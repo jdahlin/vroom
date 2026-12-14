@@ -19,7 +19,8 @@ static CodegenValue
 walker_divide_signed_power_of_two(CodegenContext *e, cc::AstQualifiedType t,
                                   CodegenValue a, const EmSdivpow2Recipe *r)
 {
-    int size = r->bits / 8, ra = walk_value_to_register_t<Target>(e, &a), rb;
+    int size = r->bits / 8, ra = walk_value_to_register_t<Target>(e, &a),
+        rb = 0;
     CodegenValue bias;
 
     if (!r->shift) {

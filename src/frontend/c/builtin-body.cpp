@@ -140,7 +140,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
     lex::Token *toks = small_toks;
     uint64_t *scratch = small_scratch;
     size_t n = strlen(text);
-    uint32_t count;
+    uint32_t count = 0;
 
     /* (a longer body, x86_lanes_body_build's: on the heap) */
     if (n >= cc::BodyTextMax || lex::scratch_size(n) > sizeof small_scratch) {
@@ -189,7 +189,7 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
 {
     std::array<pp::Ptok, 4> saved;
     int ntk = c->ntk;
-    uint32_t prevloc = c->prevloc, first, n;
+    uint32_t prevloc = c->prevloc, first = 0, n = 0;
     uint8_t prevflags = c->prevflags;
     bool lz_on = c->lz_on, lz_hc = c->lz_hc;
     uint32_t lzc = c->lzc, lze = c->lze;
@@ -273,10 +273,11 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
                                        const uint32_t *args, uint32_t n,
                                        uint32_t loc)
 {
-    cc::AstQualifiedType result = cc::builtin_signature_type(c, b->sig[0]), t;
+    cc::AstQualifiedType result = cc::builtin_signature_type(c, b->sig[0]),
+                         t = 0;
     std::array<uint32_t, cc::BodyParamsMax> value;
     std::array<uint32_t, cc::BodyParamsMax> pre;
-    uint32_t e;
+    uint32_t e = 0;
     unsigned np = cc::builtin_body_arity(k);
     const char *name = k->names;
 
@@ -361,7 +362,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
     for (uint32_t i = 0; i < n; i++) {
         std::array<char, 16> word;
         size_t len = 0;
-        uint32_t s;
+        uint32_t s = 0;
 
         while (name[len] && name[len] != ' ')
             len++;
@@ -481,7 +482,7 @@ uint32_t x86_header_call_build(cc::Context *c, const char *name, size_t length,
         return 0;
 
     cc::AstQualifiedType result = cc::builtin_signature_type(c, k->result);
-    uint32_t pre = 0, value = 0, e;
+    uint32_t pre = 0, value = 0, e = 0;
 
     if (n) {
         value = cc::conversion_decay(c, args[0]);

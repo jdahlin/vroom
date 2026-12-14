@@ -1,5 +1,7 @@
 /* lld's replaceCommonSymbols: a NOBITS section per common symbol. */
 
+#include <algorithm>
+
 #include "ld-internal.h"
 
 namespace ld
@@ -36,8 +38,8 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
             if (y->st_shndx != ld::ShnCommon || !s->common ||
                 s->state != ld::LdSymbolStateObject)
                 continue;
-            if (y->st_value > s->value)
-                s->value = y->st_value; /* the alignment, until placed */
+            s->value = std::max(y->st_value,
+                                s->value); /* the alignment, until placed */
             if (s->object == LD_NONE || y->st_size > s->size)
                 s->object = i, s->symbol_index = k, s->size = y->st_size;
         }
@@ -59,7 +61,7 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
             if (!s->common || s->state != ld::LdSymbolStateObject ||
                 s->input_section != LD_NONE)
                 continue;
-            uint32_t align;
+            uint32_t align = 0;
             if (s->value) {
                 align = static_cast<uint32_t>(s->value);
             } else {

@@ -1,4 +1,6 @@
 /* vcc front end: __atomic_*, __c11_atomic_* and __sync_* calls; see builtin-table.c for where a builtin's other facts live */
+#include <algorithm>
+
 #include "common/indexed-table.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -121,7 +123,8 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
 {
     int id = b->id, want = atomic_arguments(id);
     cc::IdList &args = *argument_list;
-    cc::AstQualifiedType pt, t, rt = cc::type_basic(cc::AstTypeVoid), tp;
+    cc::AstQualifiedType pt = 0, t = 0, rt = cc::type_basic(cc::AstTypeVoid),
+                         tp = 0;
 
     for (auto &arg : args)
         arg = cc::conversion_decay(c, arg);
@@ -178,7 +181,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
     if (b->sig[1] == 'i' ||
         b->sig[1] ==
             'u') { /* __sync_fetch_and_{,u}{max,min}: volatile int * / unsigned * */
-        int selected;
+        int selected = 0;
         if (b->sig[1] == 'i') {
             selected = cc::AstTypeInt;
         } else {
@@ -193,7 +196,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
     if (id == cc::CcBuiltinAtomicTestAndSet || id == cc::CcBuiltinAtomicClear) {
         /* (p, order) on the byte at p: __atomic_exchange_n(p, 1, o) != 0 / __atomic_store_n(p, 0, o) */
         cc::AstQualifiedType bt = cc::type_basic(cc::AstTypeUnsignedChar);
-        uint32_t r;
+        uint32_t r = 0;
         cc::IdList a;
 
         cc::id_list_init(&a);
@@ -205,7 +208,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
                                                AST_TYPE(c, pt)->base) &
                                            cc::AstQualifierVolatile))),
                 cc::AstCastNop));
-        I128 selected_2;
+        I128 selected_2 = 0;
         if (id == cc::CcBuiltinAtomicClear) {
             selected_2 = 0;
         } else {
@@ -377,13 +380,13 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
     bool always = !strcmp(b->name, "__atomic_always_lock_free");
     uint32_t size =
         cc::conversion_apply(c, cc::conversion_decay(c, args.v[0]), c->t_size);
-    uint32_t pointer;
+    uint32_t pointer = 0;
     if (want == 2) {
         pointer = cc::conversion_decay(c, args.v[1]);
     } else {
         pointer = cc::node_integer_new(c, 0, c->t_size, loc);
     }
-    uint64_t alignment;
+    uint64_t alignment = 0;
     if (cc::type_is_pointer(c, AST_NODE(pointer)->ty)) {
         alignment =
             cc::type_alignment(c, AST_TYPE(c, AST_NODE(pointer)->ty)->base);
@@ -403,13 +406,11 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
                              : UINT64_MAX;
         } else if (pv.sym) {
             alignment = cc::type_alignment(c, c->syms[pv.sym].ty);
-            if (c->syms[pv.sym].align > alignment)
-                alignment = c->syms[pv.sym].align;
+            alignment = std::max<uint64_t>(c->syms[pv.sym].align, alignment);
             if (pv.i) {
                 uint64_t offset_align = static_cast<uint64_t>(pv.i) &
                                         (0 - static_cast<uint64_t>(pv.i));
-                if (offset_align < alignment)
-                    alignment = offset_align;
+                alignment = std::min(offset_align, alignment);
             }
         }
     }
@@ -420,8 +421,7 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
         AST_NODE(AST_NODE(address)->a)->op == cc::AstNodeMember) {
         const cc::Node *member = AST_NODE(AST_NODE(address)->a);
         uint64_t member_align = c->types.tags[member->b].f[member->c].align;
-        if (member_align < alignment)
-            alignment = member_align;
+        alignment = std::min(member_align, alignment);
     }
     pointer = cc::conversion_apply(
         c, pointer,

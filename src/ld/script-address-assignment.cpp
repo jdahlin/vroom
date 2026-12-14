@@ -14,7 +14,7 @@ static ld::ExpressionValue assignment_operator_apply(ld::Context *ctx, char op,
                                                      ld::ExpressionValue lhs,
                                                      ld::ExpressionValue v)
 {
-    uint64_t x, y;
+    uint64_t x = 0, y = 0;
     switch (op) {
     case '=':
         return v;
@@ -31,13 +31,15 @@ static ld::ExpressionValue assignment_operator_apply(ld::Context *ctx, char op,
     case '/':
         if (!y)
             ld::error_report(ctx, "division by zero");
-        uint64_t selected;
-        if (y) {
-            selected = x / y;
-        } else {
-            selected = 0;
+        {
+            uint64_t selected = 0;
+            if (y) {
+                selected = x / y;
+            } else {
+                selected = 0;
+            }
+            return ld::expression_value_absolute_make(selected);
         }
-        return ld::expression_value_absolute_make(selected);
     case '<':
         return ld::expression_value_absolute_make(x << (y % 64));
     case '>':

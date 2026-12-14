@@ -22,22 +22,22 @@ namespace codegen
 {
 
 enum {
-    Rax,
-    Rcx,
-    Rdx,
-    Rbx,
-    Rsp,
-    Rbp,
-    Rsi,
-    Rdi,
-    R8,
-    R9,
-    R10,
-    R11,
-    R12,
-    R13,
-    R14,
-    R15,
+    Rax = 0,
+    Rcx = 1,
+    Rdx = 2,
+    Rbx = 3,
+    Rsp = 4,
+    Rbp = 5,
+    Rsi = 6,
+    Rdi = 7,
+    R8 = 8,
+    R9 = 9,
+    R10 = 10,
+    R11 = 11,
+    R12 = 12,
+    R13 = 13,
+    R14 = 14,
+    R15 = 15,
     Xmm0 = 16,
     Xmm8 = 24,
     Xmm15 = 31,
@@ -463,13 +463,14 @@ VPRIV int x64_asm_register_lookup(const char *s);
 VPRIV void x64_asm_flag_output_append(common::Tbuf *rb, const char *condition,
                                       int r);
 /* the lowering functions of x86-64 that VIR's lowering (arch/x64/vir/) calls */
-VPRIV CodegenLvalue x64_fr(int64_t off);               /* frame slot off */
-VPRIV int x64_treg(CodegenContext *e);                 /* a free temporary */
-VPRIV void x64_mov(CodegenContext *e, int rd, int rs); /* rd = rs (64 bits) */
-VPRIV void x64_debugtrap(
-    CodegenContext *e,
-    uint32_t
-        immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
+VPRIV CodegenLvalue x64_fr(int64_t off); /* frame slot off */
+VPRIV int x64_treg(CodegenContext *e);   /* a free temporary */
+VPRIV                                    /* rd = rs (64 bits) */
+    VPRIV void
+    x64_debugtrap(
+        CodegenContext *e,
+        uint32_t
+            immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
 VPRIV void x64_dbgrow(CodegenContext *e,
                       uint32_t loc); /* -g: line row at the next instruction */
 VPRIV void x64_label(CodegenContext *e, uint32_t l);

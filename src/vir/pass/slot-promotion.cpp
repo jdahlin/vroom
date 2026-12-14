@@ -957,7 +957,7 @@ uint32_t arguments_make(vir::Function *f, uint32_t p, uint32_t t,
     uint32_t np = vir::snapshot::blocks[t].parameter_count, list = 0;
 
     for (uint32_t j = 0; j < np + S.phi_count[t]; j++) {
-        uint32_t w;
+        uint32_t w = 0;
         if (j < np)
             w = f->extra[old_list + j];
         else
@@ -1016,7 +1016,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
             return false;
         pads_reach(f, off, succ);
     }
-    uint32_t nm, nf = fields_find(f, &nm);
+    uint32_t nm = 0, nf = fields_find(f, &nm);
     /* each field's accesses (stores and loads; a memset counts for the fields it covers) */
     for (uint32_t g = 0; g <= nf; g++)
         S.access_first[g] = 0;
@@ -1128,7 +1128,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
         }
         vir::OperandIterator it;
         vir::operand_iterator_init(&it, f, &f->insns[t], true);
-        for (uint32_t *q; (q = vir::operand_iterator_next(&it));) {
+        for (uint32_t *q = nullptr; (q = vir::operand_iterator_next(&it));) {
             uint32_t to = *q;
 
             if (to >= f->block_count || !S.phi_count[to])

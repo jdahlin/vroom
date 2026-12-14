@@ -141,7 +141,7 @@ VPRIV void input_sections_assign(ld::Context *ctx)
             &ctx->inputs.sections.v[ctx->layout.orphans.v[i]];
         if (is->output_section == LD_OUTPUT_SECTION_DISCARD)
             continue;
-        const char *oname;
+        const char *oname = nullptr;
         if (ctx->dyn.deflayout) {
             oname = ld::default_output_section_name(is->name);
         } else {
@@ -272,7 +272,7 @@ VPRIV void input_sections_assign(ld::Context *ctx)
                     d->sections.v[w++] = si;
                     continue;
                 }
-                uint32_t m;
+                uint32_t m = 0;
                 for (m = first_merge; m < ctx->inputs.merge_sections.n; m++) {
                     ld::MergeSection *mg = &ctx->inputs.merge_sections.v[m];
                     if (mg->flags == is->flags &&
@@ -301,8 +301,7 @@ VPRIV void input_sections_assign(ld::Context *ctx)
                     d->sections.v[w++] = syn;
                 }
                 ld::MergeSection *mg = &ctx->inputs.merge_sections.v[m];
-                if (is->alignment > mg->alignment)
-                    mg->alignment = is->alignment;
+                mg->alignment = std::max(is->alignment, mg->alignment);
                 ld::MergeInput mi = {.input_section = si,
                                      .synthetic_section =
                                          mg->synthetic_section};

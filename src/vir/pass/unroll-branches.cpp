@@ -242,7 +242,7 @@ bool loop_trips(const vir::Function *f, BranchLoop *L)
                 dominates = false;
         }
         const vir::Insn &compare = f->insns[f->insns[t].a];
-        int64_t bound;
+        int64_t bound = 0;
         if (!dominates || compare.op != vir::Op::Icmp ||
             !vir::alias::integer_constant(f, compare.b, &bound))
             continue;
@@ -250,7 +250,7 @@ bool loop_trips(const vir::Function *f, BranchLoop *L)
             uint32_t p = k->first + pi;
             vir::Type ty = f->insns[p].type;
             uint32_t step_value = 0;
-            int64_t first, step = 0;
+            int64_t first = 0, step = 0;
 
             if ((ty != vir::Type::I32 && ty != vir::Type::I64) ||
                 !vir::alias::integer_constant(f, f->extra[f->insns[et].c + pi],
@@ -329,7 +329,8 @@ bool loop_contents(const vir::Function *f, BranchLoop *L)
 
             vir::operand_iterator_init(&it, const_cast<vir::Function *>(f), &in,
                                        false);
-            for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+            for (uint32_t *o = nullptr;
+                 (o = vir::operand_iterator_next(&it));) {
                 if (!value_in_loop(f, *L, *o))
                     continue;
                 bool known = false;
@@ -445,11 +446,11 @@ void copy_insn(Copier *C, uint32_t q)
     }
     vir::OperandIterator it;
     vir::operand_iterator_init(&it, f, &in, false);
-    for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         if (loop_value(*C, *o))
             *o = C->value[*o];
     vir::operand_iterator_init(&it, f, &in, true);
-    for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         uint32_t round = C->round;
         /* (a latch goes to the next round's header; the last round's are not reached) */
         if (*o == L.header && round + 1 < L.trips)
@@ -574,7 +575,7 @@ bool loop_unroll(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
             vir::Insn in = f->insns[q];
             vir::OperandIterator it;
             vir::operand_iterator_init(&it, f, &in, false);
-            for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 reads |= loop_value(C, *o);
         }
         if (!reads)
@@ -584,7 +585,8 @@ bool loop_unroll(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
             vir::Insn in = f->insns[q];
             vir::OperandIterator it;
             vir::operand_iterator_init(&it, f, &in, false);
-            for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+            for (uint32_t *o = nullptr;
+                 (o = vir::operand_iterator_next(&it));) {
                 if (!loop_value(C, *o))
                     continue;
                 for (uint32_t j = 0; j < L->demoted_count; j++)

@@ -1112,7 +1112,7 @@ static inline void float_pool_append_float128(cc::Context *c, U128 q)
 }
 static inline U128 float_pool_float128(const cc::Context *c, uint32_t a)
 {
-    U128 q;
+    U128 q = 0;
     memcpy(&q, &c->fpool[a + 1], 16);
     return q;
 }
@@ -1381,7 +1381,7 @@ static inline uint32_t typedef_sugar_declared(cc::Context *c, uint32_t td,
                                               cc::AstQualifiedType dsty,
                                               cc::AstQualifiedType t)
 {
-    int k;
+    int k = 0;
 
     if (!td || AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
                    AST_QUALIFIED_TYPE_UNQUALIFIED(dsty))

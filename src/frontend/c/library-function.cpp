@@ -21,7 +21,7 @@ static bool library_signature_type(cc::Context *c, const char **p,
 {
     const char *s = *p;
     int lng = 0, sgn = 0, uns = 0, cplx = 0;
-    cc::AstQualifiedType t;
+    cc::AstQualifiedType t = 0;
 
     for (;; s++) {
         if (*s == 'L')
@@ -45,7 +45,7 @@ static bool library_signature_type(cc::Context *c, const char **p,
         t = cc::type_basic(cc::AstTypeBool);
         break;
     case 'c': {
-        int selected;
+        int selected = 0;
         if (uns) {
             selected = cc::AstTypeUnsignedChar;
         } else if (sgn) {
@@ -56,7 +56,7 @@ static bool library_signature_type(cc::Context *c, const char **p,
         t = cc::type_basic(selected);
     } break;
     case 's': {
-        int selected_2;
+        int selected_2 = 0;
         if (uns) {
             selected_2 = cc::AstTypeUnsignedShort;
         } else {
@@ -65,7 +65,7 @@ static bool library_signature_type(cc::Context *c, const char **p,
         t = cc::type_basic(selected_2);
     } break;
     case 'i': {
-        int selected_3;
+        int selected_3 = 0;
         if (lng == 0) {
             if (uns) {
                 selected_3 = cc::AstTypeUnsignedInt;
@@ -99,15 +99,17 @@ static bool library_signature_type(cc::Context *c, const char **p,
     case 'd':
         if (lng > 1)
             return false; /* __float128 */
-        int selected_4;
-        if (lng) {
-            selected_4 = cc::AstTypeLongDouble;
-        } else {
-            selected_4 = cc::AstTypeDouble;
+        {
+            int selected_4 = 0;
+            if (lng) {
+                selected_4 = cc::AstTypeLongDouble;
+            } else {
+                selected_4 = cc::AstTypeDouble;
+            }
+            t = cc::type_basic(selected_4);
+            lng = 0;
+            break;
         }
-        t = cc::type_basic(selected_4);
-        lng = 0;
-        break;
     case 'z':
         t = c->t_size;
         break; /* size_t */
@@ -298,7 +300,7 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
     if (!b)
         return 0;
     {
-        cc::AstQualifiedType fty, ret;
+        cc::AstQualifiedType fty = 0, ret = 0;
 
         if (!cc::library_signature_function_type(c, b->sig, &fty, &ret))
             return 0;
@@ -341,11 +343,11 @@ CC_PRIVATE cc::AstQualifiedType library_implicit_type(cc::Context *c,
                                                       uint32_t id)
 {
     std::array<char, 128> nm;
-    const char *p;
-    cc::AstQualifiedType ret;
+    const char *p = nullptr;
+    cc::AstQualifiedType ret = 0;
     std::array<cc::AstQualifiedType, 16> par;
     uint32_t np = 0;
-    int fl = 0, enc;
+    int fl = 0, enc = 0;
 
     if (c->o->no_builtin ||
         cc::library_builtin_is_disabled(
@@ -441,7 +443,7 @@ static const struct LibraryNameEntry {
 static const struct cc::LibraryFunctionEntry *
 library_function_find(cc::Context *c, uint32_t id)
 {
-    const struct cc::LibraryFunctionEntry *f;
+    const struct cc::LibraryFunctionEntry *f = nullptr;
 
     if (c->o->no_builtin || cc::library_builtin_is_disabled(
                                 c->o, cc::identifier_string(id),
@@ -459,7 +461,7 @@ library_function_find(cc::Context *c, uint32_t id)
 CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
 {
     const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
-    const struct cc::LibraryNameEntry *n;
+    const struct cc::LibraryNameEntry *n = nullptr;
 
     if (f)
         return f->hdr;
@@ -497,8 +499,8 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
 {
     static constexpr const char *const none[] = {nullptr};
     const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
-    cc::AstQualifiedType fty, ret;
-    int lv;
+    cc::AstQualifiedType fty = 0, ret = 0;
+    int lv = 0;
 
     if (!f || strchr(f->sig, 'P') ||
         !cc::library_signature_function_type(c, f->sig, &fty, &ret) ||
@@ -513,7 +515,7 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
     }
     if (lv >= 0) {
         const char *t = cc::tyname(c, fty);
-        pp::DiagRecord *d;
+        pp::DiagRecord *d = nullptr;
 
         pp::diag_report_site_pc = port::return_address();
         if (lv == pp::DiagLevelError)

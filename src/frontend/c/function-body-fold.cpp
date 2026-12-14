@@ -206,7 +206,7 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
         cc::Value v = {.kind = 0};
         unsigned budget = 512;
         uint32_t nn = c->nnode, ni = c->nipool, nf = c->nfpool;
-        uint32_t selected;
+        uint32_t selected = 0;
         if (constant_p) {
             selected = c->lists[x.b];
         } else {
@@ -220,7 +220,7 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
         c->nfpool = nf;
         if (!known)
             continue;
-        uint32_t folded;
+        uint32_t folded = 0;
         if (constant_p) {
             folded = cc::node_integer_new(c, 1, x.ty, x.loc);
         } else {

@@ -128,7 +128,7 @@ bool Parser::at_ignored_gnu_attribute_specifier()
     while (at_attribute_identifier(i)) {
         OwnedBuffer spelling;
         tokens.spelling(position + i, spelling.get());
-        const char *name;
+        const char *name = {};
         size_t length = 0;
         attribute_name(spelling, &name, &length);
         if (!parser_ignores(name, length))
@@ -448,7 +448,7 @@ NodeIndex Parser::attribute(bool using_prefix, AttributeFacts &facts)
        assignment-expression is read, as clang's parser does */
     OwnedBuffer name_spelling;
     tokens.spelling(arguments - 2, name_spelling.get());
-    const char *attribute_text;
+    const char *attribute_text = {};
     size_t attribute_length = 0;
     attribute_name(name_spelling, &attribute_text, &attribute_length);
     if (name_is(attribute_text, attribute_length, "assume") &&

@@ -24,7 +24,7 @@ static VFORMAT(3, 0) void diagnostic_print(ld::Diagnostics *d, const char *kind,
 {
     va_list aq;
     char small[512], *m = small;
-    int n;
+    int n = 0;
 
     va_copy(aq, ap);
     n = vsnprintf(small, sizeof small, fmt, ap);

@@ -64,7 +64,7 @@ static bool vol(cc::Context *c, uint32_t e)
 static bool unused_value_walk(cc::Context *c, uint32_t e,
                               cc::UnusedValueState *w)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     for (;;) {
         x = AST_NODE(e);
@@ -234,8 +234,8 @@ CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e)
 CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e)
 {
     const cc::Node *x = AST_NODE(e);
-    uint32_t v;
-    bool comp;
+    uint32_t v = 0;
+    bool comp = false;
 
     if (x->op == cc::AstNodeAssign)
         v = x->a, comp = x->aux != 0;
@@ -280,7 +280,7 @@ CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma)
         ms = cc::identifier_string(c->syms[AST_NODE(w.e)->a].name),
         ml = static_cast<uint32_t>(
             cc::identifier_length(c->syms[AST_NODE(w.e)->a].name));
-    const char *selected;
+    const char *selected = nullptr;
     if (comma) {
         selected = "left operand of comma operator has no effect";
     } else {

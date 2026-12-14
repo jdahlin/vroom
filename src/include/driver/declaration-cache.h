@@ -50,7 +50,7 @@ namespace driver
 static inline void declaration_cache_boundary(cc::Context *c)
 {
     driver::DeclarationCacheState *d = c->dc;
-    uint32_t n;
+    uint32_t n = 0;
 
     if (!d || d->dead) [[likely]]
         return;

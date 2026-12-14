@@ -65,7 +65,7 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
         cc::Value cv;
         if (cc::eval(c, AST_NODE(n)->a, &cv) &&
             (cv.kind == cc::CcValueInteger || cv.kind == cc::CcValueFloat)) {
-            bool yes;
+            bool yes = false;
             if (cv.kind == cc::CcValueInteger) {
                 yes = cv.i != 0;
             } else if (cv.ld) {
@@ -73,7 +73,7 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
             } else {
                 yes = cv.f != 0;
             }
-            uint32_t selected_2;
+            uint32_t selected_2 = 0;
             if (yes) {
                 if (AST_NODE(n)->b) {
                     selected_2 = AST_NODE(n)->b;
@@ -94,7 +94,7 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
 CC_PRIVATE uint32_t lowering_save(cc::Context *c, uint32_t n, uint32_t *pre)
 {
     cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty);
-    uint32_t s, v;
+    uint32_t s = 0, v = 0;
 
     s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, AST_NODE(n)->loc);
     c->syms[s].sc = cc::AstStorageAuto;

@@ -35,8 +35,8 @@ static void pragma_pack_set(cc::Context *c, uint32_t v)
 
 static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
 {
-    const char *w, *it[3];
-    int n, len[3], ni = 0, push = 0, pop = 0;
+    const char *w = nullptr, *it[3];
+    int n = 0, len[3], ni = 0, push = 0, pop = 0;
     uint64_t id = 0;
     long v = -1;
 
@@ -61,7 +61,7 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
     }
     for (int i = 0; i < ni; i++) {
         if (it[i][0] >= '0' && it[i][0] <= '9') {
-            char *x;
+            char *x = nullptr;
             if (v >= 0)
                 return;
             v = strtol(it[i], &x, 0);
@@ -89,7 +89,7 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
     if (!push && !pop) {
         if (ni > 1)
             return;
-        uint32_t selected;
+        uint32_t selected = 0;
         if (v < 0) {
             selected = 0;
         } else {
@@ -99,7 +99,7 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
         return;
     }
     if (push) {
-        uint32_t cur;
+        uint32_t cur = 0;
         if (c->npack) {
             cur = c->pack[c->npack - 1];
         } else {
@@ -161,8 +161,8 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
                               : nullptr));
 
             if (a && b && c->nvis < 16) {
-                size_t n;
-                char *keep;
+                size_t n = 0;
+                char *keep = nullptr;
 
                 for (a++; a < b && (*a == ' ' || *a == '\t'); a++)
                     ;

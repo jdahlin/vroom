@@ -43,7 +43,7 @@ static inline bool x86_native_detect(const port::X86NativeIo *io,
                                      X86Features *features,
                                      X86Features *disabled, const char **cpu)
 {
-    unsigned max, a, b, c, d;
+    unsigned max = 0, a = 0, b = 0, c = 0, d = 0;
     if (port::x86_native_cpuid0(io, 0, &max, &b, &c, &d) || max < 1)
         return false;
     char vendor[13];

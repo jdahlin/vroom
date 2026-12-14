@@ -1,4 +1,5 @@
 /* vcc front end: _Static_assert and the notes of a failed one */
+#include <algorithm>
 #include <array>
 #include <ctype.h>
 
@@ -19,7 +20,7 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
     int npad = 0;
     uint64_t end = 0, sorted = 0;
     bool flex = false, bits = false;
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
 
     if (!g->nfield || !cc::type_complete(c, t))
         return;
@@ -29,7 +30,7 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
     d->id = "vcc_record_layout";
     for (uint32_t i = 0; i < g->nfield; i++) {
         const cc::Field *f = &g->f[i];
-        uint64_t sz;
+        uint64_t sz = 0;
         if (f->bitfield) {
             sz = 0;
         } else if (cc::type_is_array(c, f->ty) &&
@@ -55,8 +56,7 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
         if (f->bitfield) {
             uint64_t e = (f->off + f->width + 7) / 8;
 
-            if (e > end)
-                end = e;
+            end = std::max(e, end);
         } else if (f->off / 8 + sz > end)
             end = f->off / 8 + sz;
     }
@@ -96,16 +96,16 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
 static VCOLD void static_assert_sizeof_layouts(cc::Context *c, pp::DiagSpan r)
 {
     size_t len = 0;
-    const char *t = pp::source_text(c->p, r.b, r.e, &len), *e;
+    const char *t = pp::source_text(c->p, r.b, r.e, &len), *e = nullptr;
     int shown = 0;
 
     if (!t)
         return;
     e = t + len;
     for (const char *q = t; q + 6 <= e && shown < 2; q++) {
-        const char *n;
+        const char *n = nullptr;
         bool tagged = false;
-        uint32_t id, s;
+        uint32_t id = 0, s = 0;
         cc::AstQualifiedType ty = 0;
 
         if (memcmp(q, "sizeof", 6) ||
@@ -156,7 +156,7 @@ static bool static_assert_is_integer_literal(cc::Context *c, uint32_t e)
 static uint32_t static_assert_failed_term(cc::Context *c, uint32_t e)
 {
     for (;;) {
-        I128 a;
+        I128 a = 0;
 
         while (AST_NODE(e)->op == cc::AstNodeCast && !c->span[e].e)
             e = AST_NODE(e)->a;
@@ -177,7 +177,7 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
 {
     pp::DiagSpan r;
     size_t len = 0;
-    const char *t;
+    const char *t = nullptr;
 
     e = cc::static_assert_failed_term(c, e);
     r = cc::node_range(c, e);
@@ -186,7 +186,7 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
         t = "", len = 0;
     if (cc::static_assert_is_integer_literal(
             c, e)) { /* clang: a literal is no requirement */
-        const char *selected;
+        const char *selected = nullptr;
         if (msg[0]) {
             selected = ": ";
         } else {
@@ -197,11 +197,11 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
         return;
     }
     {
-        pp::DiagRecord *d;
+        pp::DiagRecord *d = nullptr;
 
         pp::diag_report_site_pc = port::return_address();
         cc::report_error_limit(c), c->errors++, c->ndiag++;
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (msg[0]) {
             selected_2 = ": ";
         } else {
@@ -224,7 +224,7 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
         e = AST_NODE(e)->a;
     if (AST_NODE(e)->op == cc::AstNodeBinary &&
         lex::token_is_comparison(AST_NODE(e)->aux)) {
-        I128 a, b;
+        I128 a = 0, b = 0;
 
         if (cc::constant_integer(c, AST_NODE(e)->a, &a) &&
             cc::constant_integer(c, AST_NODE(e)->b, &b) &&
@@ -232,7 +232,7 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
               cc::static_assert_is_integer_literal(
                   c, AST_NODE(e)->b))) { /* clang: nothing to evaluate */
             std::array<pp::DiagSpan, 2> rr = {r, r};
-            size_t ol;
+            size_t ol = 0;
             const char *op = pp::source_text(
                 c->p, AST_NODE(e)->loc,
                 pp::token_end_find(c->p, AST_NODE(e)->loc), &ol);
@@ -249,8 +249,8 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
 
 CC_PRIVATE void static_assert_parse(cc::Context *c)
 {
-    uint32_t loc = cc::tok(c)->loc, n, e, open;
-    I128 v;
+    uint32_t loc = cc::tok(c)->loc, n = 0, e = 0, open = 0;
+    I128 v = 0;
     char msg[256] = "";
 
     cc::next(c);
@@ -268,7 +268,7 @@ CC_PRIVATE void static_assert_parse(cc::Context *c)
 
         while (cc::token_kind_is_string(cc::tok(c)->kind)) {
             std::array<char, 256> b;
-            size_t l;
+            size_t l = 0;
 
             cc::token_spelling(cc::tok(c), b.data(), sizeof(b));
             l = strlen(b.data());

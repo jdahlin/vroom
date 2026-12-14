@@ -1,5 +1,7 @@
 /* arm64 lowering of VIR: calls, sibling calls and parameters. */
 
+#include <algorithm>
+
 #include "common/attributes.h"
 #include "lowering-internal.h"
 #include "port/cpu.h"
@@ -37,8 +39,8 @@ VPRIV void a64_vir_call_lower(A64VirContext *L, uint32_t b, uint32_t i,
     CodegenContext *e = L->context;
     const vir::Function *f = L->function;
     uint32_t ng = a64::vir_signature_word_count(&f->extra[in->b]);
-    A64VirArgument *a;
-    int32_t stk;
+    A64VirArgument *a = nullptr;
+    int32_t stk = 0;
 
     if (ng + 1 > L->operand_count)
         a64_vir_fail(L, VIRBUILD_FAILURE(call_operands));
@@ -63,7 +65,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *L, uint32_t b, uint32_t i,
             continue;
         }
         {
-            int sz = a64_size_log2(a[k].size), rs;
+            int sz = a64_size_log2(a[k].size), rs = 0;
 
             uint32_t value = L->operand_values[1 + k];
             if (r == vir::VirRegisterNone && a[k].size == 16 &&
@@ -116,14 +118,14 @@ VPRIV void a64_vir_call_lower(A64VirContext *L, uint32_t b, uint32_t i,
                        L->operand_registers[0] != vir::VirRegisterNone) &&
                      virbuild_call_is_sibling(L->context, L->function, L->ret32,
                                               L->tail, b, i))) {
-        A64Record *t;
+        A64Record *t = nullptr;
 
         if (L->allocation->callee[1] &&
             L->operand_registers[0] !=
                 vir::
                     VirRegisterNone) /* (the callee's address may be in x16: through x17) */
             L->frame_is_at_risk = true;
-        int selected;
+        int selected = 0;
         if (L->operand_registers[0] != vir::VirRegisterNone) {
             selected = RX17;
         } else {
@@ -153,8 +155,8 @@ VPRIV void a64_vir_call_lower(A64VirContext *L, uint32_t b, uint32_t i,
         L->skip = i + 1;
         return;
     }
-    if (stk > e->outgoing_argument_bytes_max)
-        e->outgoing_argument_bytes_max = stk;
+    e->outgoing_argument_bytes_max =
+        std::max<int64_t>(stk, e->outgoing_argument_bytes_max);
     e->has_calls = true;
     if (L->operand_registers[0] == vir::VirRegisterNone) {
         const vir::Insn *k = &f->insns[in->a];
@@ -184,8 +186,8 @@ VPRIV void a64_vir_parameter_lower(A64VirContext *L, const vir::Insn *in,
     const vir::Function *f = L->function;
     uint32_t ng = a64::vir_signature_word_count(&f->extra[f->signature]),
              word = a64::vir_parameter_word(f, in);
-    A64VirArgument *a;
-    int32_t stk;
+    A64VirArgument *a = nullptr;
+    int32_t stk = 0;
 
     if (ng > A64_VIR_OPERAND_MAX || word >= ng)
         a64_vir_fail(L, VIRBUILD_FAILURE(lowering_parameter));

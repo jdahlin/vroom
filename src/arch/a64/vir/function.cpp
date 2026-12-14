@@ -239,7 +239,7 @@ static void vl_target_order_adjust(void *ctx)
             vir::Insn t = f->insns[f->blocks[L->order[p]].first +
                                    f->blocks[L->order[p]].insn_count - 1];
             vir::OperandIterator it;
-            uint32_t *x;
+            uint32_t *x = nullptr;
 
             vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f), &t,
                                        true);
@@ -289,8 +289,8 @@ VPRIV void a64_vir_function_body_lower(A64VirContext *L)
  * is not offered them.)  Liveness of the vector values alone, a bit each */
 static bool a64_vir_vectors_cross_call(vir::Function *f)
 {
-    uint32_t nv = 0, W, *ix;
-    uint64_t *in, *out, *live;
+    uint32_t nv = 0, W = 0, *ix = nullptr;
+    uint64_t *in = nullptr, *out = nullptr, *live = nullptr;
     bool calls = false, hit = false;
 
     for (uint32_t b = 0; b < f->block_count; b++)
@@ -326,7 +326,7 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
             const vir::Block *k = &f->blocks[b];
             vir::Insn t = f->insns[k->first + k->insn_count - 1];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             memset(live, 0, W * sizeof *live);
             vir::operand_iterator_init(&it, f, &t, true);
@@ -391,7 +391,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
@@ -473,7 +473,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
             vir::alloc_check(f, &regs, &V->allocation, &msg, returns_twice);
 
         if (n) {
-            const char *selected;
+            const char *selected = nullptr;
             if (msg.p) {
                 selected = msg.p;
             } else {

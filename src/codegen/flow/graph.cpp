@@ -14,13 +14,13 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
     if (!blocks || (count && !edges))
         return false;
     /* Leave room for adjacency offsets and one reusable construction cursor. */
-    uint64_t selected;
+    uint64_t selected = 0;
     if (predecessors) {
         selected = 3;
     } else {
         selected = 2;
     }
-    uint64_t selected_2;
+    uint64_t selected_2 = 0;
     if (predecessors) {
         selected_2 = 2;
     } else {
@@ -34,7 +34,7 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
         if (edge.from >= blocks || edge.to >= blocks)
             return false;
     if (words > g->capacity) {
-        uint32_t capacity;
+        uint32_t capacity = 0;
         if (g->capacity) {
             capacity = g->capacity;
         } else {
@@ -68,7 +68,7 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
     } else {
         g->pred = nullptr;
     }
-    uint32_t *cursor;
+    uint32_t *cursor = nullptr;
     if (predecessors) {
         cursor = g->pred + count;
     } else {

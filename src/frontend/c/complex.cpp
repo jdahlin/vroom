@@ -15,7 +15,7 @@ CC_PRIVATE cc::AstQualifiedType complex_element_type(cc::Context *c,
 CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
                                              cc::AstQualifiedType et)
 {
-    int k;
+    int k = 0;
 
     et = AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, et));
     if (AST_TYPE_KIND(c, et) == cc::AstTypeEnum)
@@ -49,7 +49,7 @@ CC_PRIVATE uint32_t complex_node_new(cc::Context *c, cc::AstQualifiedType t,
 CC_PRIVATE uint32_t complex_part(cc::Context *c, uint32_t n, int k)
 {
     cc::AstQualifiedType t = AST_NODE(n)->ty;
-    uint32_t m;
+    uint32_t m = 0;
 
     if (AST_NODE(n)->op == cc::AstNodeComplex) {
         if (k) {
@@ -87,7 +87,7 @@ static void complex_parts(cc::Context *c, uint32_t n, uint32_t *re,
     }
     if (AST_NODE(n)->op == cc::AstNodeComplex &&
         !cc::lowering_is_pure(c, n, 0)) {
-        uint32_t p1, p2;
+        uint32_t p1 = 0, p2 = 0;
 
         *re = cc::lowering_once(c, AST_NODE(n)->a, &p1);
         *im = cc::lowering_once(c, AST_NODE(n)->b, &p2);
@@ -132,7 +132,7 @@ CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
     uint32_t loc = AST_NODE(n)->loc;
 
     if (cc::type_is_complex(c, AST_NODE(n)->ty)) {
-        uint32_t re, im, pre = 0;
+        uint32_t re = 0, im = 0, pre = 0;
 
         if (AST_QUALIFIED_TYPE_INDEX(cc::canon(c, AST_NODE(n)->ty)) ==
             AST_QUALIFIED_TYPE_INDEX(cc::canon(c, t)))
@@ -156,7 +156,7 @@ CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
 /* complex n != 0 */
 CC_PRIVATE uint32_t complex_to_bool(cc::Context *c, uint32_t n)
 {
-    uint32_t re, im, pre, loc = AST_NODE(n)->loc;
+    uint32_t re = 0, im = 0, pre = 0, loc = AST_NODE(n)->loc;
     cc::AstQualifiedType et = cc::complex_element_type(c, AST_NODE(n)->ty);
 
     cc::complex_parts(c, n, &re, &im, &pre);
@@ -175,8 +175,8 @@ CC_PRIVATE uint32_t complex_to_bool(cc::Context *c, uint32_t n)
 /* Scale without first constructing a power outside binary128's range. */
 static U128 complex_float128_scale(U128 q, int shift)
 {
-    int sign, exp;
-    U128 mant;
+    int sign = 0, exp = 0;
+    U128 mant = 0;
 
     if (!common::softfloat_is_nonzero(q) || common::softfloat_is_infinity(q) ||
         common::softfloat_is_nan(q))
@@ -304,9 +304,9 @@ static uint32_t complex_divide_constant(cc::Context *c, cc::AstQualifiedType ct,
                                         uint32_t loc)
 {
     std::array<U128, 4> q;
-    U128 den;
-    U128 re;
-    U128 im;
+    U128 den = 0;
+    U128 re = 0;
+    U128 im = 0;
     int be = 0;
 
     for (int i = 0; i < 4; i++) {
@@ -326,8 +326,8 @@ static uint32_t complex_divide_constant(cc::Context *c, cc::AstQualifiedType ct,
         max = other;
     if (common::softfloat_is_nonzero(max) && !common::softfloat_is_nan(max) &&
         !common::softfloat_is_infinity(max)) {
-        int sign, exp;
-        U128 mant;
+        int sign = 0, exp = 0;
+        U128 mant = 0;
 
         common::softfloat_unpack(max, &sign, &exp, &mant);
         common::softfloat_normalize(&exp, &mant);
@@ -431,7 +431,7 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
     else if (cc::float_precision_bits(c, et) == VSOFTFLOAT_X87_80)
         format = 2;
     const char *name = names[op == lex::LexTokenSlash][format];
-    uint32_t id = common::intern_cstr(name), s, fn, n;
+    uint32_t id = common::intern_cstr(name), s = 0, fn = 0, n = 0;
     std::array<cc::AstQualifiedType, 4> params = {et, et, et, et};
     cc::AstQualifiedType ft = cc::type_function(c, ct, params.data(), 4, 0);
     cc::IdList args;
@@ -476,7 +476,7 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
     if (constants == 4)
         return cc::complex_multiply_constant(c, ct, et, q.data(), loc);
 
-    uint32_t save_x, save_y;
+    uint32_t save_x = 0, save_y = 0;
     x = cc::lowering_save(c, x, &save_x);
     y = cc::lowering_save(c, y, &save_y);
     uint32_t x_nan =
@@ -488,7 +488,7 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
     /* (x_nan && y_nan ? (t = helper, x = real t, y = imag t) : 0), then the complex of x
        and y: the parts stay scalars, as clang's, where a conditional of the complex type
        picked one of two temporaries by address and copied it */
-    uint32_t save_t;
+    uint32_t save_t = 0;
     uint32_t t = cc::lowering_save(
         c, cc::complex_helper_call(c, lex::LexTokenStar, ct, et, args, loc),
         &save_t);
@@ -521,9 +521,9 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
     cc::AstQualifiedType lt = AST_NODE(l)->ty, rt = AST_NODE(r)->ty;
     bool lc = cc::type_is_complex(c, lt), rc = cc::type_is_complex(c, rt);
     cc::AstQualifiedType le = lc ? cc::complex_element_type(c, lt) : lt,
-                         re_ = rc ? cc::complex_element_type(c, rt) : rt, et,
-                         ct;
-    uint32_t a, b = 0, cr, d = 0, p1 = 0, p2 = 0, x, y;
+                         re_ = rc ? cc::complex_element_type(c, rt) : rt,
+                         et = 0, ct = 0;
+    uint32_t a = 0, b = 0, cr = 0, d = 0, p1 = 0, p2 = 0, x = 0, y = 0;
 
     if (!cc::type_is_arithmetic(c, le) || !cc::type_is_arithmetic(c, re_) ||
         !(op == lex::LexTokenPlus || op == lex::LexTokenMinus ||
@@ -633,7 +633,7 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
         }
         break;
     default: { /* == != */
-        int lop;
+        int lop = 0;
         if (op == lex::LexTokenEqualEqual) {
             lop = cc::AstNodeLogicalAnd;
         } else {
@@ -663,7 +663,7 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
 CC_PRIVATE uint32_t complex_unary(cc::Context *c, int op, uint32_t n,
                                   uint32_t loc)
 {
-    uint32_t re, im, pre;
+    uint32_t re = 0, im = 0, pre = 0;
     cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty);
 
     if (op == lex::LexTokenPlus)
@@ -688,7 +688,7 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
     bool inc = op == cc::AstNodePreIncrement || op == cc::AstNodePostIncrement,
          post =
              op == cc::AstNodePostIncrement || op == cc::AstNodePostDecrement;
-    uint32_t vars[2], pointers[2], pre;
+    uint32_t vars[2], pointers[2], pre = 0;
     uint32_t address = cc::node_new(c, cc::AstNodeAddress,
                                     cc::type_pointer(c, AST_NODE(n)->ty), loc);
     AST_NODE(address)->a = n;
@@ -765,7 +765,7 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
         cc::statement_new(
             c, cc::AstNodeDo, loc, retry,
             cc::statement_new(c, cc::AstNodeExpression, loc, update, 0, 0), 0));
-    int selected;
+    int selected = 0;
     if (post) {
         selected = 0;
     } else {
@@ -795,7 +795,7 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
     cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(
                              cc::type_unatomic(c, AST_NODE(n)->ty)),
                          et = cc::complex_element_type(c, t);
-    uint32_t pre = 0, save, tmp, value, put;
+    uint32_t pre = 0, save = 0, tmp = 0, value = 0, put = 0;
     if (!c->o->c2y) {
         static constexpr const char *const g[] = {"pedantic", nullptr};
         CC_REPORT_EXTENSION_MICROSOFT(
@@ -805,7 +805,7 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
     }
     if (AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AstTypeFlagAtomic) {
         if (cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
-            int selected;
+            int selected = 0;
             if (inc) {
                 selected = lex::LexTokenPlus;
             } else {
@@ -852,7 +852,7 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
         cc::node_new_operands(c, cc::AstNodeAssign, et, loc, desired, value);
     value = cc::node_rvalue(c, desired);
     put = cc::assignment_build(c, 0, cc::complex_part(c, n, 0), value, loc);
-    uint32_t result;
+    uint32_t result = 0;
     if (post) {
         result = cc::node_rvalue(c, tmp);
     } else {

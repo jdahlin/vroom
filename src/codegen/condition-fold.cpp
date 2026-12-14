@@ -32,7 +32,7 @@ static uint32_t codegen_expression_shift_zero_strip(cc::Context *c, uint32_t n)
 static bool codegen_expression_is_same_pure(cc::Context *c, uint32_t a,
                                             uint32_t b)
 {
-    const cc::Node *x, *y;
+    const cc::Node *x = nullptr, *y = nullptr;
 
     a = codegen_expression_shift_zero_strip(c, a),
     b = codegen_expression_shift_zero_strip(c, b);
@@ -70,7 +70,7 @@ static int codegen_comparison_outcomes(cc::Context *c, uint32_t n, uint32_t *l,
                                        uint32_t *r)
 {
     const cc::Node *x = N(n);
-    int m;
+    int m = 0;
 
     if (x->op != cc::AstNodeBinary || !lex::token_is_comparison(x->aux) ||
         codegen_type_is_float(c, N(x->a)->ty) ||
@@ -104,7 +104,7 @@ static int codegen_comparison_outcomes(cc::Context *c, uint32_t n, uint32_t *l,
 static bool codegen_type_range(cc::Context *c, cc::AstQualifiedType t, I128 *lo,
                                I128 *hi)
 {
-    uint64_t sz;
+    uint64_t sz = 0;
 
     if (!codegen_type_is_integer(c, t) || codegen_type_is_wide(c, t) ||
         KIND(c, t) == cc::AstTypeBool)
@@ -123,7 +123,7 @@ static bool codegen_expression_range(cc::Context *c, uint32_t n, uint32_t s,
                                      I128 slo, I128 shi, I128 *lo, I128 *hi)
 {
     const cc::Node *x = N(n);
-    I128 tlo, thi, alo, ahi, blo, bhi;
+    I128 tlo = 0, thi = 0, alo = 0, ahi = 0, blo = 0, bhi = 0;
 
     cc::Value cv;
 
@@ -174,7 +174,7 @@ static int codegen_expression_range_compare(cc::Context *c, uint32_t n,
                                             uint32_t s, I128 slo, I128 shi)
 {
     const cc::Node *x = N(n);
-    I128 alo, ahi, blo, bhi;
+    I128 alo = 0, ahi = 0, blo = 0, bhi = 0;
 
     if (x->op != cc::AstNodeBinary || !lex::token_is_comparison(x->aux) ||
         !codegen_expression_range(c, x->a, s, slo, shi, &alo, &ahi) ||
@@ -245,8 +245,8 @@ static bool codegen_comparison_variable_range(cc::Context *c, uint32_t n,
                                               I128 *hi)
 {
     const cc::Node *x = N(n);
-    int op;
-    I128 k;
+    int op = 0;
+    I128 k = 0;
 
     if (x->op != cc::AstNodeBinary || !lex::token_is_comparison(x->aux) ||
         N(x->a)->op != cc::AstNodeVariable ||
@@ -323,9 +323,9 @@ VPRIV int codegen_condition_fold(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::Node *x = N(n);
-    uint32_t l1, r1, l2, r2, s;
-    int m1, m2, m;
-    I128 lo, hi;
+    uint32_t l1 = 0, r1 = 0, l2 = 0, r2 = 0, s = 0;
+    int m1 = 0, m2 = 0, m = 0;
+    I128 lo = 0, hi = 0;
 
     /* a || b with b true wherever a is false (a && b: b false wherever a is true) */
     if ((x->op == cc::AstNodeLogicalAnd || x->op == cc::AstNodeLogicalOr) &&

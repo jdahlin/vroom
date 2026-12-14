@@ -316,7 +316,7 @@ struct TypeName {
 
 static common::Buffer *type_name_buffer(cc::Context *c)
 {
-    cc::TypeName *s;
+    cc::TypeName *s = nullptr;
 
     if (!c->tyb &&
         !(c->tyb = static_cast<cc::TypeName *>(malloc(8 * sizeof(*c->tyb)))))

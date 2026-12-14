@@ -51,7 +51,7 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
     if (fn) {
         common::vtext_string_append(b, "\t.def\t");
         codegen_symbol_name_append(c, b, s);
-        const char *selected;
+        const char *selected = nullptr;
         if (global) {
             selected = ";\n\t.scl\t2;\n\t.type\t32;\n\t.endef\n";
         } else {
@@ -62,7 +62,7 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
     if (a->section) {
         common::vtext_string_append(b, "\t.section\t");
         common::vtext_string_append(b, c->strs[a->section - 1].s);
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (fn) {
             selected_2 = ",\"xr\"\n";
         } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
@@ -169,7 +169,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
 
         common::vtext_string_append(b, "\t.section\t\"");
         common::vtext_string_append(b, sn);
-        const char *selected;
+        const char *selected = nullptr;
         if (fn) {
             selected = "\",\"ax\",@progbits\n";
         } else if (bss) {
@@ -204,7 +204,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         if (!base && !strncmp(defsec, "\t.section\t.", 10)) {
             /* "\t.section\t.rodata,..." -> ".rodata." and ",..." */
             const char *cm = strchr(defsec + 10, ',');
-            size_t n;
+            size_t n = 0;
             if (cm) {
                 n = static_cast<size_t>(cm - (defsec + 10));
             } else {
@@ -231,7 +231,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
         !CODEGEN_IS_WIN64(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */
-        CodegenSymbolHeader *sh;
+        CodegenSymbolHeader *sh = nullptr;
 
         codegen_item_close(e, h);
         h = codegen_item_open(e, CodegenItemSymbolHeader);
@@ -254,7 +254,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         return;
     }
     if (global) {
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if ((y.flags & cc::AstSymbolFlagWeak) && !CODEGEN_IS_WIN64(c)) {
             selected_2 = "\t.weak\t";
         } else {
@@ -276,7 +276,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         }
     }
     common::vtext_string_append(b, "\t.p2align\t");
-    uint32_t selected_3;
+    uint32_t selected_3 = 0;
     if (align) {
         selected_3 = align;
     } else {
@@ -288,7 +288,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         common::vtext_char_append(b,
                                   '\n'); /* (COFF: the .def record, no .type) */
     } else {
-        const char *selected_4;
+        const char *selected_4 = nullptr;
         if (fn) {
             selected_4 = "\n\t.type\t";
         } else {
@@ -296,7 +296,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         }
         common::vtext_string_append(b, selected_4);
         codegen_symbol_name_append(c, b, s);
-        const char *selected_5;
+        const char *selected_5 = nullptr;
         if (fn) {
             selected_5 = ",@function\n";
         } else {
@@ -353,7 +353,7 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
     }
     if (CODEGEN_IS_WIN64(c)) {
         /* MinGW: .ctors/.dtors, a priority as .ctors.NNNNN (65535 - priority), as clang */
-        const char *selected;
+        const char *selected = nullptr;
         if (fini) {
             selected = "\t.section\t.dtors";
         } else {
@@ -368,7 +368,7 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         return;
     }
 
-    const char *selected_2;
+    const char *selected_2 = nullptr;
     if (fini) {
         selected_2 = "\t.section\t.fini_array";
     } else {
@@ -379,7 +379,7 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         common::vtext_char_append(b, '.');
         common::vtext_unsigned_append(b, a->prio);
     }
-    const char *selected_3;
+    const char *selected_3 = nullptr;
     if (fini) {
         selected_3 = ",\"aw\",@fini_array\n\t.p2align\t3\n";
     } else {

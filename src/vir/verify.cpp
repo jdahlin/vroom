@@ -136,7 +136,7 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
 /* are the words of a signature at off well formed? (reports nothing) */
 static const char *verify_signature_check(const vir::Function *f, uint32_t off)
 {
-    uint32_t ng;
+    uint32_t ng = 0;
 
     if (off == 0 || off >= f->extra_count)
         return "the signature offset is out of range";
@@ -324,20 +324,20 @@ static void verify_exposure_enqueue(uint8_t *mark, uint32_t *queue,
 static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
                                   vir::VerifyExposureGraph *g)
 {
-    size_t nedges = 0, heads, edges, total;
+    size_t nedges = 0, heads = 0, edges = 0, total = 0;
     uint32_t at = 0, first = 0, last = 0;
 
     memset(g, 0, sizeof(*g));
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn x = f->insns[i];
         vir::OperandIterator it;
-        uint32_t *p, out;
+        uint32_t *p = nullptr, out = 0;
 
         if (vir::opcode_is_constant(x.op))
             continue;
         vir::operand_iterator_init(&it, f, &x, false);
         while ((p = vir::operand_iterator_next(&it))) {
-            uint32_t pos;
+            uint32_t pos = 0;
             if (x.op == vir::Op::Br) {
                 pos = static_cast<uint32_t>(p - &f->extra[x.c]);
             } else {
@@ -371,7 +371,7 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn x = f->insns[i];
         vir::OperandIterator it;
-        uint32_t *p, out;
+        uint32_t *p = nullptr, out = 0;
 
         if (vir::opcode_is_constant(x.op))
             continue;
@@ -381,7 +381,7 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
                      pos = x.op == vir::Op::Br
                                ? static_cast<uint32_t>(p - &f->extra[x.c])
                                : it.pos;
-            int kind;
+            int kind = 0;
 
             if (v >= f->insn_count)
                 continue;
@@ -428,7 +428,7 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
             static_cast<uint64_t>(in->c) + 1 + f->extra[in->c] > ne;
         break;
     case vir::Op::Br: {
-        uint32_t np;
+        uint32_t np = 0;
         if (in->a < f->block_count) {
             np = f->blocks[in->a].parameter_count;
         } else {
@@ -564,7 +564,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     {
         vir::Insn x = *in;
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
 
         vir::operand_iterator_init(&it, f, &x, false);
         while ((p = vir::operand_iterator_next(&it)))
@@ -612,7 +612,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         ((in->flags & 15) > 9 ||
          (opty[0] == vir::Type::Ptr && (in->flags & 15) >= 2 &&
           (in->flags & 15) <= 5))) {
-        const char *selected;
+        const char *selected = nullptr;
         if (opty[0] == vir::Type::Ptr) {
             selected = " on ptr";
         } else {
@@ -769,9 +769,9 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                              const vir::Insn *in)
 {
     vir::Function *f = v->function;
-    const vir::UnitAsm *a;
+    const vir::UnitAsm *a = nullptr;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1], memout = 0,
-             regout = 0, nops;
+             regout = 0, nops = 0;
 
     if (!v->unit)
         return;
@@ -821,7 +821,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                  val = f->extra[in->b + 3 + no + 2 * k];
         if (packed)
             d &= 0xff;
-        const char *c;
+        const char *c = nullptr;
         if (d < a->output_count) {
             c = a->outputs[d];
         } else if (d < nops) {
@@ -872,7 +872,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 {
     vir::Function *f = v->function;
     const char *e = vir::verify_signature_check(f, in->b);
-    uint32_t off = in->b, ng, n, expect = 0;
+    uint32_t off = in->b, ng = 0, n = 0, expect = 0;
     std::array<vir::Type, 1024> want;
 
     if (e) {
@@ -939,7 +939,7 @@ static void verify_return_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                                 const vir::Insn *in)
 {
     vir::Function *f = v->function;
-    uint32_t n = f->extra[in->c], m;
+    uint32_t n = f->extra[in->c], m = 0;
     std::array<vir::Type, 8> pt;
 
     if (vir::verify_signature_check(f, f->signature)) {
@@ -1106,13 +1106,13 @@ static void verify_uses_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     vir::Function *f = v->function;
     vir::Insn x = f->insns[idx];
     vir::OperandIterator it;
-    uint32_t *p;
+    uint32_t *p = nullptr;
 
     if (f->blocks[b].immediate_dominator == VIR_BLOCK_NONE)
         return;
     vir::operand_iterator_init(&it, f, &x, false);
     while ((p = vir::operand_iterator_next(&it))) {
-        uint32_t d = *p, db;
+        uint32_t d = *p, db = 0;
 
         if (d == 0 || d >= f->insn_count ||
             vir::opcode_is_constant(f->insns[d].op))
@@ -1165,7 +1165,7 @@ static void verify_debug_values_check(vir::VerifyState *v)
 
     for (uint32_t i = 0; i < f->debug_value_count; i++) {
         const vir::DebugValue &d = f->debug_values[i];
-        uint32_t b, db;
+        uint32_t b = 0, db = 0;
 
         if (i && d.before < f->debug_values[i - 1].before) {
             vir::verify_fail(v, "G1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
@@ -1202,7 +1202,7 @@ static void verify_debug_values_check(vir::VerifyState *v)
             continue;
         }
         db = v->value_blocks[d.value];
-        bool defined;
+        bool defined = false;
 
         if (f->insns[d.value].op == vir::Op::Invoke) {
             /* (as an operand's: on the unwind edge there is no result) */
@@ -1255,7 +1255,7 @@ static void verify_graph_check(vir::VerifyState *v)
             uint32_t idx = k->first + i;
             vir::Insn x = f->insns[idx];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             if (!vir::opcode_info(x.op).name || x.op >= vir::Op::TargetFirst)
                 continue;
@@ -1469,7 +1469,7 @@ static void verify_canonical_check(vir::VerifyState *v)
             uint32_t idx = f->blocks[b].first + i;
             vir::Insn x = f->insns[idx];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             if (x.op == vir::Op::Nop) {
                 vir::verify_fail(v, "N1", b, i, "a nop in the block region");
@@ -1508,7 +1508,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                           .value_blocks = f->scratch,
                           .is_stopped = false};
     bool tiled = true;
-    uint32_t expect;
+    uint32_t expect = 0;
 
     /* S1 */
     if (f->version != 1)
@@ -1541,7 +1541,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         const char *why = nullptr;
 
         if (!vir::opcode_is_constant(c->op)) {
-            const char *selected;
+            const char *selected = nullptr;
             if (vir::opcode_info(c->op).name) {
                 selected = vir::opcode_info(c->op).name;
             } else {
@@ -1698,7 +1698,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             }
             if (x->op == vir::Op::Param) {
                 const char *e = vir::verify_signature_check(f, f->signature);
-                uint32_t ng, w0 = 0, w1 = 0;
+                uint32_t ng = 0, w0 = 0, w1 = 0;
                 bool ok = false;
 
                 if (b != 0) {
@@ -1725,7 +1725,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                                      "group %u does not exist (%u groups)",
                                      x->a, ng);
                 } else {
-                    uint32_t cl;
+                    uint32_t cl = 0;
 
                     w0 = f->extra[f->signature + 3 + 2 * x->a];
                     w1 = f->extra[f->signature + 4 + 2 * x->a];
@@ -1769,7 +1769,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             &f->insns[f->blocks[b].first + f->blocks[b].insn_count - 1];
         vir::Insn y = *x;
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
 
         vir::operand_iterator_init(&it, f, &y, true);
         while ((p = vir::operand_iterator_next(&it)))

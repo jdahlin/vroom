@@ -1,3 +1,5 @@
+#include <algorithm>
+
 /* pe-export.cpp: the PE linker's exports (see the comment below). */
 
 namespace ld
@@ -101,7 +103,7 @@ static bool pe_should_export(ld::PeSymbol *s)
             return false;
         const char *lib = pe_basename(s->file->parent);
         const char *dot = strrchr(lib, '.');
-        size_t selected;
+        size_t selected = 0;
         if (dot) {
             selected = static_cast<size_t>(dot - lib);
         } else {
@@ -185,8 +187,7 @@ static void pe_exports_fixup()
     for (uint32_t i = 0; i < cfg.nexports; i++)
         cfg.exports[i].given_ordinal = cfg.exports[i].ordinal;
     for (uint32_t i = 0; i < cfg.nexports; i++)
-        if (cfg.exports[i].ordinal > max)
-            max = cfg.exports[i].ordinal;
+        max = std::max<uint32_t>(cfg.exports[i].ordinal, max);
     for (uint32_t i = 0; i < cfg.nexports; i++)
         if (!cfg.exports[i].ordinal)
             cfg.exports[i].ordinal = static_cast<uint16_t>(++max);
@@ -267,7 +268,7 @@ static void pe_mini_object(PeBytes *out, PeMiniSection *secs, uint32_t nsec,
     pe_bytes_u16(out, 0);
     for (uint32_t i = 0; i < nsec; i++) {
         char nm[8] = {0};
-        size_t selected;
+        size_t selected = 0;
         if (strlen(secs[i].name) < 8) {
             selected = strlen(secs[i].name);
         } else {
@@ -278,14 +279,14 @@ static void pe_mini_object(PeBytes *out, PeMiniSection *secs, uint32_t nsec,
         pe_bytes_u32(out, 0);
         pe_bytes_u32(out, 0);
         pe_bytes_u32(out, secs[i].size);
-        uint32_t selected_2;
+        uint32_t selected_2 = 0;
         if (secs[i].size) {
             selected_2 = data_off[i];
         } else {
             selected_2 = 0;
         }
         pe_bytes_u32(out, selected_2);
-        uint32_t selected_3;
+        uint32_t selected_3 = 0;
         if (secs[i].nrel) {
             selected_3 = rel_off[i];
         } else {
@@ -339,7 +340,7 @@ static void pe_ar_header(PeBytes *b, const char *name, size_t size)
 {
     char h[61];
     /* (the linker members and the long name table have mode 0, as llvm's archive writer) */
-    const char *mode;
+    const char *mode = nullptr;
     if (name[0] == '/' && (name[1] == 0 || name[1] == '/')) {
         mode = "0";
     } else {
@@ -376,7 +377,7 @@ static bool pe_implib_write(const char *path)
 {
     const char *dll = pe_basename(cfg.output);
     const char *dot = strrchr(dll, '.');
-    size_t selected;
+    size_t selected = 0;
     if (dot) {
         selected = static_cast<size_t>(dot - dll);
     } else {
@@ -526,7 +527,7 @@ static bool pe_implib_write(const char *path)
         pe_bytes_u32(&mem.body, 0);
         pe_bytes_u32(&mem.body, static_cast<uint32_t>(ln + 1 + dn + 1));
         pe_bytes_u16(&mem.body, e->given_ordinal);
-        uint16_t type;
+        uint16_t type = 0;
         if (e->data) {
             type = ImportData;
         } else if (e->constant) {
@@ -534,7 +535,7 @@ static bool pe_implib_write(const char *path)
         } else {
             type = ImportCode;
         }
-        uint16_t name_type;
+        uint16_t name_type = 0;
         if (e->no_name) {
             name_type = ImportOrdinal;
         } else {
@@ -554,7 +555,7 @@ static bool pe_implib_write(const char *path)
     uint32_t nsym = 0;
     for (uint32_t i = 0; i < nm; i++)
         nsym += m[i].nsyms;
-    size_t __nmemb;
+    size_t __nmemb = 0;
     if (nsym) {
         __nmemb = nsym;
     } else {

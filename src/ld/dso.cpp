@@ -13,6 +13,8 @@
  *     (absolute paths or -lNAME), as glibc's libc.so does.
  */
 
+#include <algorithm>
+
 #include "port/fd.h"
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -33,7 +35,7 @@ static void dso_tab_put(ld::Context *ctx, const char *name, uint32_t d,
 
     if (!ctx->dso.symbols.v ||
         (ctx->dso.symbols.n + 1) * 2 > ctx->dso.symbols.mask) {
-        uint32_t m;
+        uint32_t m = 0;
         if (ctx->dso.symbols.v) {
             m = (ctx->dso.symbols.mask + 1) * 2;
         } else {
@@ -183,15 +185,14 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                 if (!common::checked_range(off, 20, vd->sh_size))
                     DBAD("%s: invalid .gnu.version_d", d->path);
                 const uint8_t *e = b + vd->sh_offset + off;
-                uint16_t ndx;
+                uint16_t ndx = 0;
                 uint32_t aux = ld::u32_load(e + 12),
                          next = ld::u32_load(e + 16);
 
                 memcpy(&ndx, e + 4, 2);
                 ndx &= 0x7fff;
                 if (pass == 0) {
-                    if (ndx > maxndx)
-                        maxndx = ndx;
+                    maxndx = std::max<uint32_t>(ndx, maxndx);
                 } else {
                     if (!common::checked_range(off + aux, 8, vd->sh_size))
                         DBAD("%s: invalid .gnu.version_d", d->path);
@@ -216,7 +217,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
     if (dy && dy->sh_size % 16 == 0 && dy->sh_offset % 8 == 0)
         for (uint64_t k = 0; k < dy->sh_size / 16; k++) {
             const uint8_t *e = b + dy->sh_offset + 16 * k;
-            uint64_t tag, val;
+            uint64_t tag = 0, val = 0;
 
             memcpy(&tag, e, 8);
             memcpy(&val, e + 8, 8);
@@ -363,13 +364,13 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             char *c = static_cast<char *>(
                 ld::region_alloc(strlen(path) + strlen(word) + 2));
 
-            int selected;
+            int selected = 0;
             if (sl) {
                 selected = static_cast<int>(sl - path);
             } else {
                 selected = 1;
             }
-            const char *selected_2;
+            const char *selected_2 = nullptr;
             if (sl) {
                 selected_2 = path;
             } else {
@@ -409,7 +410,7 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
 VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
                         ld::InputArgument in, int depth)
 {
-    size_t n;
+    size_t n = 0;
     uint8_t *b = ld::file_map(ctx, in.path, &n);
 
     if (!b)

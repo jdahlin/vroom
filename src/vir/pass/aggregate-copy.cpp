@@ -289,7 +289,7 @@ bool is_access_address(const vir::Insn &in, uint32_t pos)
 bool result_address(const Pass *P, uint32_t v)
 {
     const vir::Insn *in = &P->f->insns[P->resolve(v)];
-    int64_t k;
+    int64_t k = 0;
 
     while (in->op == vir::Op::Ptradd && P->integer_constant(in->b, &k))
         in = &P->f->insns[P->resolve(in->a)];
@@ -313,7 +313,7 @@ void slot_operand_counts(Pass *P)
         for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
             vir::Insn *in = &f->insns[q];
             vir::OperandIterator it;
-            const uint32_t *p;
+            const uint32_t *p = nullptr;
 
             if (S.forward[q] != q || in->op == vir::Op::Nop)
                 continue;
@@ -327,7 +327,7 @@ void slot_operand_counts(Pass *P)
                 if (*p >= f->insn_count)
                     continue;
                 const vir::Insn *value = &f->insns[P->resolve(*p)];
-                int64_t displacement;
+                int64_t displacement = 0;
 
                 if (in->op != vir::Op::Ret && !is_access_address(*in, it.pos) &&
                     !(in->op == vir::Op::Ptradd && it.pos == 0 &&
@@ -365,7 +365,7 @@ bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
         P->resolve(f->extra[call.c + 1]) != copy.b)
         return false;
     uint32_t callee = f->extra[call.b + 2];
-    int64_t bytes;
+    int64_t bytes = 0;
 
     /* (a copy of no bytes, as the text form's sret of unknown size, says nothing of the call) */
     if (!P->integer_constant(copy.c, &bytes) || bytes <= 0 ||
@@ -431,7 +431,7 @@ bool retarget_points_in(const Pass *P, const Retarget *r, uint32_t value,
         return in->op == vir::Op::Slotaddr && in->a == r->to;
     }
     while (in->op == vir::Op::Ptradd) {
-        int64_t k;
+        int64_t k = 0;
 
         if (!P->integer_constant(in->b, &k))
             break;
@@ -447,7 +447,7 @@ bool retarget_beside(const Pass *P, const Retarget *r, uint32_t q, bool address,
                      int64_t offset, int64_t bytes)
 {
     const vir::Insn *in = &P->f->insns[q];
-    int64_t size = 0, k;
+    int64_t size = 0, k = 0;
 
     if (!address)
         return false;
@@ -536,7 +536,7 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
         vir::Insn *in = &f->insns[q];
         bool uses = false, destination = false, allowed = true;
         vir::OperandIterator it;
-        const uint32_t *p;
+        const uint32_t *p = nullptr;
 
         vir::operand_iterator_init(&it, f, in, false);
         while ((p = vir::operand_iterator_next(&it))) {
@@ -616,7 +616,7 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
     uint32_t to = P->resolve(in.a);
     vir::Insn dst = f->insns[to];
     const vir::Insn *source = retarget_address(P, in.b);
-    int64_t bytes;
+    int64_t bytes = 0;
 
     if (!source || source->b || source->c ||
         !P->integer_constant(in.c, &bytes) || bytes <= 0 ||
@@ -673,7 +673,7 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
     if (r.base)
         r.align =
             static_cast<uint32_t>((r.base | r.align) & -(r.base | r.align));
-    uint32_t references;
+    uint32_t references = 0;
 
     if (!retarget_allowed(P, count, copy, &r, bytes, &references) ||
         references + 1 != S.uses[r.slot].count)
@@ -755,7 +755,7 @@ void step(Pass *P, Scan *W, uint32_t q)
 {
     vir::Function *f = P->f;
     vir::Insn in = f->insns[q];
-    int64_t k;
+    int64_t k = 0;
 
     if (S.forward[q] != q || in.op == vir::Op::Nop)
         return;
@@ -908,7 +908,7 @@ bool pinned_side(const vir::Function *f, uint32_t a)
    one side at least */
 bool copy_splits(const vir::Function *f, const vir::Insn &in)
 {
-    int64_t length;
+    int64_t length = 0;
 
     return in.op == vir::Op::Memcpy &&
            vir::alias::integer_constant(f, in.c, &length) && length > 0 &&

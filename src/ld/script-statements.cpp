@@ -53,7 +53,7 @@ static ld::Assignment *script_provide_parse(ld::Context *ctx, bool hidden)
 {
     ld::script_character_expect(ctx, '(');
     char *name = ld::script_name_parse(ctx);
-    ld::Assignment *a;
+    ld::Assignment *a = nullptr;
     VVEC_PUSH(
         ctx->script.provides,
         (VCC_LITERAL(ld::Provide, .symbol = ld::global_name_intern(ctx, name))),
@@ -155,7 +155,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
 {
     uint32_t osi = ld::output_section_find(ctx, name);
     uint32_t nref0 = ctx->script.referenced_symbols.n;
-    ld::OutputSection *os;
+    ld::OutputSection *os = nullptr;
     ld::Expression *addr = nullptr;
     bool info = false, noload = false;
     /* optional address and (TYPE) */
@@ -229,7 +229,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
             ld::script_character_consume(ctx, ';');
             continue;
         }
-        int pk;
+        int pk = 0;
         if (ld::script_word_consume(ctx, "PROVIDE")) {
             pk = 1;
         } else if (ld::script_word_consume(ctx, "PROVIDE_HIDDEN")) {
@@ -319,7 +319,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
 static bool script_assignment_statement_parse(ld::Context *ctx, char **name,
                                               const char **start)
 {
-    ld::Assignment *a;
+    ld::Assignment *a = nullptr;
     *name = nullptr;
     *start = ctx->script.cursor;
     if (ld::script_word_consume(ctx, "ASSERT")) {
@@ -358,8 +358,8 @@ static void script_sections_parse(ld::Context *ctx)
     while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}')) {
         if (ld::script_character_consume(ctx, ';'))
             continue;
-        const char *save;
-        char *w;
+        const char *save = nullptr;
+        char *w = nullptr;
         if (ld::script_assignment_statement_parse(ctx, &w, &save))
             continue;
         if (!*w) {
@@ -528,8 +528,8 @@ VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len)
             ld::script_character_expect(ctx, ')');
             continue;
         }
-        const char *save;
-        char *w;
+        const char *save = nullptr;
+        char *w = nullptr;
         if (ld::script_assignment_statement_parse(ctx, &w, &save))
             continue;
         ctx->script.cursor = save;

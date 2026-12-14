@@ -104,8 +104,8 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
                                      int frame_register, int64_t delta,
                                      int incoming_register)
 {
-    CodegenDebugFrame **slot;
-    CodegenDebugFrame *f;
+    CodegenDebugFrame **slot = nullptr;
+    CodegenDebugFrame *f = nullptr;
 
     if (!e->unit->debug_frames)
         return;
@@ -693,9 +693,9 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
     if (e->unit->debug_inline_trees)
         codegen::debug_inlines_store(e, function);
 
-    CodegenDebugFrame *f;
-    CodegenDebugScope *scopes;
-    DebugPlace *places;
+    CodegenDebugFrame *f = nullptr;
+    CodegenDebugScope *scopes = nullptr;
+    DebugPlace *places = nullptr;
     uint32_t count = 0, n = e->debug_scope_count;
 
     if (!e->unit->debug_frames || !n)

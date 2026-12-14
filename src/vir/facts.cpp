@@ -28,7 +28,7 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
                  i-- > f->blocks[b].first;) {
                 vir::Insn x = f->insns[i];
                 vir::OperandIterator it;
-                uint32_t *p;
+                uint32_t *p = nullptr;
 
                 if (x.op == vir::Op::Trunc ||
                     (x.op == vir::Op::Ret &&
@@ -240,10 +240,10 @@ static bool big_endian_word_match(const vir::Function *f, uint32_t v,
 unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
                                uint32_t first, uint32_t limit, uint32_t *last)
 {
-    uint32_t end;
+    uint32_t end = 0;
     if (first >= limit || limit > f->insn_count)
         return 0;
-    unsigned width;
+    unsigned width = 0;
     if (vir::big_endian_word_match(f, first, limit, 4, &end)) {
         width = 4;
     } else if (vir::big_endian_word_match(f, first, limit, 2, &end)) {
@@ -256,13 +256,13 @@ unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
     if (width == 4 && limit - end > 18) {
         const vir::Insn *ext = &f->insns[end + 1], *shift = &f->insns[end + 2],
                         *addr = &f->insns[end + 3];
-        const vir::Insn *k;
+        const vir::Insn *k = nullptr;
         if (shift->op == vir::Op::Shl) {
             k = &f->insns[shift->b];
         } else {
             k = &f->insns[0];
         }
-        uint32_t low;
+        uint32_t low = 0;
         uint64_t a = 0, b = 0;
         if (ext->op == vir::Op::Ext && ext->type == vir::Type::I64 &&
             ext->flags == 2 && ext->a == end && shift->op == vir::Op::Shl &&
@@ -292,7 +292,7 @@ unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
     for (uint32_t v = first; v <= end; v++) {
         vir::Insn i = f->insns[v];
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
         vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f), &i,
                                    false);
         while ((p = vir::operand_iterator_next(&it)))

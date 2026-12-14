@@ -30,8 +30,8 @@ VPRIV void vir_variadic_save_areas_store(A64VirContext *L)
     CodegenContext *e = L->context;
     vir::Function *f = L->function;
     A64VirArgument none;
-    int32_t stk;
-    uint32_t ngr, nfr;
+    int32_t stk = 0;
+    uint32_t ngr = 0, nfr = 0;
 
     a64_vir_arguments_assign(false, &f->extra[f->signature],
                              common::vspan(&none, 0), &stk, &ngr, &nfr);
@@ -211,7 +211,7 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                 a.reg = VIR_REGISTER_MAKE(1, nfr++);
         }
         if (a.reg == vir::VirRegisterNone) {
-            uint32_t al;
+            uint32_t al = 0;
             if (darwin && !(VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED)) {
                 al = size;
             } else if (size == 16) {
@@ -223,7 +223,7 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
             s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
                                      ~(al - 1));
             a.stack_offset = s;
-            uint8_t selected;
+            uint8_t selected = 0;
             if (al == 8 || al == 16) {
                 selected = static_cast<uint8_t>(al);
             } else {
@@ -282,7 +282,7 @@ constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
 VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in)
 {
-    uint64_t n;
+    uint64_t n = 0;
     if (a64_vir_value_is_constant(f, in->c)) {
         n = static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]));
     } else {
@@ -301,7 +301,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     const vir::Insn *in = &f->insns[v];
     bool darwin = ctx != nullptr;
     std::array<A64VirArgument, VIR_REGISTER_CONSTRAINT_MAX> arg;
-    int32_t stk;
+    int32_t stk = 0;
 
     switch (in->op) {
     case vir::Op::Param: {

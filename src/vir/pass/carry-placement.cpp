@@ -131,7 +131,7 @@ bool carry_placement_run(vir::Function *f, vir::PassContext *ctx)
     /* every block's list at once (each block's values are its own); a block whose list changed
        is marked in its terminator's word, which no list uses */
     for (uint32_t b = 0; b < f->block_count; b++) {
-        uint32_t head, last = vir::block_terminator(f, b);
+        uint32_t head = 0, last = vir::block_terminator(f, b);
         bool moved = carry_block_place(f, b, next, &head);
 
         if (last)

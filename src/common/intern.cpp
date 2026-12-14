@@ -72,7 +72,7 @@ static void *reserve(size_t n)
 /* little-endian load of the first n (< 8) bytes of the word at s */
 static inline uint64_t tail(const char *s, size_t n)
 {
-    uint64_t w;
+    uint64_t w = 0;
 
     memcpy(&w, s, 8);
     if (n) {
@@ -83,9 +83,9 @@ static inline uint64_t tail(const char *s, size_t n)
 
 uint32_t intern_hash(const char *s, size_t len)
 {
-    uint64_t w0, w1, w;
+    uint64_t w0 = 0, w1 = 0, w = 0;
     auto h = static_cast<uint32_t>(len);
-    size_t i;
+    size_t i = 0;
 
     if (len <= 16) {
         /* as vintern_fast: always two words, zero padded */
@@ -104,8 +104,8 @@ uint32_t intern_hash(const char *s, size_t len)
 
 static inline int same(const char *a, const char *b, size_t len)
 {
-    uint64_t x, y;
-    size_t i;
+    uint64_t x = 0, y = 0;
+    size_t i = 0;
 
     for (i = 0; i + 8 <= len; i += 8) {
         memcpy(&x, a + i, 8);
@@ -196,7 +196,7 @@ static void grow(common::InternTable *t)
 static VNOINLINE uint32_t insert(const char *s, size_t len, uint32_t hash,
                                  uint64_t w0, uint64_t w1)
 {
-    uint32_t empty, id;
+    uint32_t empty = 0, id = 0;
 
     port::mutex_lock(&table_lock);
     common::InternTable *t =
@@ -238,8 +238,8 @@ static
     /* a lookup loop without the lock (most identifiers exist already) */
     uint32_t vintern(const char *s, size_t len, uint32_t hash)
 {
-    uint64_t w0, w1;
-    uint32_t empty;
+    uint64_t w0 = 0, w1 = 0;
+    uint32_t empty = 0;
 
     common::intern_words(s, len, &w0, &w1);
     uint32_t id =
@@ -258,8 +258,8 @@ uint32_t intern_long(const char *s, size_t len)
 /* the id of s if interned, else 0 (no insert) */
 uint32_t intern_find(const char *s, size_t len, uint32_t hash)
 {
-    uint64_t w0, w1;
-    uint32_t empty;
+    uint64_t w0 = 0, w1 = 0;
+    uint32_t empty = 0;
 
     common::intern_words(s, len, &w0, &w1);
     return probe(std::atomic_load_explicit(&table, std::memory_order_acquire),
@@ -275,8 +275,8 @@ uint32_t intern_copy(const char *s, size_t len)
 {
     uint32_t h = common::intern_hash(s, len),
              id = common::intern_find(s, len, h);
-    size_t off;
-    char *d;
+    size_t off = 0;
+    char *d = nullptr;
 
     if (id)
         return id;

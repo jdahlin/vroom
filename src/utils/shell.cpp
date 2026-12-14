@@ -49,7 +49,7 @@ struct TokenList {
 static bool token_push(utils::TokenList *v, int kind, bool assign, char *s)
 {
     if (v->count == v->capacity) {
-        int cap;
+        int cap = 0;
         if (v->capacity) {
             cap = 2 * v->capacity;
         } else {
@@ -84,15 +84,15 @@ static bool tokenize(const char *s, utils::TokenList *v)
     common::Buffer w = VBUFFER_STICKY_INIT;
 
     for (;;) {
-        bool quoted, assign, in_word;
-        size_t name_end;
+        bool quoted = false, assign = false, in_word = false;
+        size_t name_end = 0;
 
         while (*s == ' ' || *s == '\t')
             s++;
         if (!*s)
             break;
         if (*s == ';' || *s == '|' || *s == '>') {
-            int k;
+            int k = 0;
             if (*s == ';') {
                 k = utils::ShellTokenSemicolon;
             } else if (*s == '|') {
@@ -216,7 +216,7 @@ struct Script {
 static utils::Command *script_command_add(utils::Script *sc)
 {
     if (sc->count == sc->capacity) {
-        int cap;
+        int cap = 0;
         if (sc->capacity) {
             cap = 2 * sc->capacity;
         } else {
@@ -237,8 +237,8 @@ static utils::Command *script_command_add(utils::Script *sc)
 /* NULL-terminated copy of n token words (the strings stay owned by the tokens) */
 static char **words_to_argv(utils::Token *t, int n, common::Buffer *extra)
 {
-    int nx = 0, i;
-    char **v, *p;
+    int nx = 0, i = 0;
+    char **v = nullptr, *p = nullptr;
 
     if (extra)
         for (p = extra->p; p && *p;) {
@@ -281,11 +281,11 @@ static bool printf_format(utils::Token *a, int n, common::Buffer *out)
         return false;
     do {
         bool used = false;
-        const char *f;
+        const char *f = nullptr;
 
         for (f = fmt; *f; f++) {
             if (*f == '\\') {
-                char c;
+                char c = 0;
                 if (f[1] == 'n') {
                     c = '\n';
                 } else if (f[1] == 't') {
@@ -304,7 +304,7 @@ static bool printf_format(utils::Token *a, int n, common::Buffer *out)
                     if (!common::buffer_append(out, "%", 1))
                         return false;
                 } else if (f[1] == 's') {
-                    const char *s;
+                    const char *s = nullptr;
                     if (ai < n) {
                         s = a[ai++].text;
                     } else {
@@ -338,9 +338,9 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
 {
     utils::Token *w =
         VALLOCA(utils::Token, static_cast<size_t>(std::max(n, 1)));
-    const char *redir = nullptr, *name;
-    int nw = 0, nasg = 0, i;
-    utils::Command *c;
+    const char *redir = nullptr, *name = nullptr;
+    int nw = 0, nasg = 0, i = 0;
+    utils::Command *c = nullptr;
 
     for (i = 0; i < n; i++) {
         if (t[i].kind == utils::ShellTokenRedirect) {
@@ -577,7 +577,7 @@ static bool path_is_directory(port::Dir dir, const char *p)
 static bool directories_create(port::Dir dir, const char *path)
 {
     std::array<char, 4096> buf;
-    size_t n = strlen(path), i;
+    size_t n = strlen(path), i = 0;
 
     if (port::path_make_directory_at(dir, path, 0777) == 0 ||
         (errno == EEXIST && utils::path_is_directory(dir, path)))
@@ -603,7 +603,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                       const int fds[3], const struct utils::Callbacks *ops)
 {
     port::Directory dir;
-    int st = 0, i;
+    int st = 0, i = 0;
 
     for (i = 0; i < sc->count; i++) {
         utils::Command *c = &sc->commands[i];
@@ -703,7 +703,7 @@ int shell_run(const char *cwd, const char *script, bool errexit,
 {
     utils::TokenList v = {.tokens = nullptr};
     utils::Script sc = {.commands = nullptr};
-    int st = SHELL_DECLINE, i;
+    int st = SHELL_DECLINE, i = 0;
 
     if (utils::tokenize(script, &v) && utils::script_parse(&v, &sc, ops))
         st = utils::script_run(cwd, &sc, errexit, fds, ops);

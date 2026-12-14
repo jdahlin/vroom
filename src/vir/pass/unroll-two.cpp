@@ -140,7 +140,7 @@ int64_t two_trips(vir::Function *f, uint32_t h, uint32_t body, uint32_t j,
     const vir::Insn *br = &f->insns[vir::block_terminator(f, h)];
     const vir::Insn *cmp = &f->insns[br->a];
     uint32_t p = f->blocks[h].first + j;
-    uint64_t n;
+    uint64_t n = 0;
 
     if (cmp->op != vir::Op::Icmp || cmp->a != p || !two_constant(f, cmp->b, &n))
         return 0;
@@ -210,7 +210,7 @@ bool two_loop(vir::Function *f, uint32_t h, Twice *W)
         (hb->flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
         return false;
     uint32_t p0 = f->extra[hb->predecessor_first],
-             p1 = f->extra[hb->predecessor_first + 1], body, pre;
+             p1 = f->extra[hb->predecessor_first + 1], body = 0, pre = 0;
 
     if (f->insns[ht].b == p0 || f->insns[ht].c == p0) {
         body = p0;
@@ -241,7 +241,7 @@ bool two_loop(vir::Function *f, uint32_t h, Twice *W)
         uint32_t next = f->extra[f->insns[bt].c + j],
                  init = f->extra[f->insns[pt].c + j];
         const vir::Insn *a = &f->insns[next];
-        uint64_t first, step;
+        uint64_t first = 0, step = 0;
 
         if (a->op != vir::Op::Add || a->a != hb->first + j ||
             !two_constant(f, a->b, &step) || !two_constant(f, init, &first))
@@ -300,7 +300,7 @@ vir::Insn two_second(vir::Editor &ed, const vir::Function *f, const Twice *W,
     vir::OperandIterator it;
 
     vir::operand_iterator_init(&it, ed.f, &y, false);
-    for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         *o = two_renamed(W, *o);
     return y;
 }
@@ -366,7 +366,7 @@ bool two_apply(vir::Editor &ed, vir::Function *f, Twice *W)
     W->list = list;
     for (uint32_t j = 0; j < np; j++) {
         const vir::Insn *a = &f->insns[f->extra[list + j]];
-        uint64_t k;
+        uint64_t k = 0;
 
         W->step[j] = 0;
         if (a->op == vir::Op::Add && a->a == h_first + j &&

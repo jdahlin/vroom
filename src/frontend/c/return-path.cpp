@@ -43,7 +43,7 @@ static bool return_path_statement_expression(cc::Context *c, uint32_t n,
                                              cc::ReturnPathReachState *f)
 {
     cc::ReturnPathReachState g = *f;
-    bool end;
+    bool end = false;
 
     g.brk = g.cont = false;
     end = cc::return_path_reach(c, n, reach, &g);
@@ -56,7 +56,7 @@ static bool return_path_statement_expression(cc::Context *c, uint32_t n,
 static bool expression_is_noreturn(cc::Context *c, uint32_t n, bool reach,
                                    cc::ReturnPathReachState *f)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -100,7 +100,7 @@ static bool expression_is_noreturn(cc::Context *c, uint32_t n, bool reach,
    the branches of a constant condition) */
 static int condition_value(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
     cc::Value v;
 
     if (!n)
@@ -130,7 +130,7 @@ static int condition_value(cc::Context *c, uint32_t n)
         return -1;
     }
     case cc::AstNodeUnary: {
-        int a;
+        int a = 0;
         if (x->aux == lex::LexTokenExclamation) {
             a = cc::condition_value(c, x->a);
         } else {
@@ -161,7 +161,7 @@ static int condition_value(cc::Context *c, uint32_t n)
 static void switch_case_values(cc::Context *c, uint32_t n, I128 *v,
                                uint32_t *nv, uint32_t max)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return;
@@ -201,7 +201,7 @@ static void switch_case_values(cc::Context *c, uint32_t n, I128 *v,
 /* a default label of this switch (not of a nested one) */
 static bool switch_has_default(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -234,7 +234,7 @@ static bool switch_has_default(cc::Context *c, uint32_t n)
 CC_PRIVATE bool switch_is_enum_covered(cc::Context *c, const cc::Node *sw)
 {
     const cc::Node *x = AST_NODE(sw->a);
-    const cc::Tag *g;
+    const cc::Tag *g = nullptr;
     std::array<I128, 256> v;
     uint32_t nv = 0;
 
@@ -265,7 +265,7 @@ static bool return_path_loop_body(cc::Context *c, uint32_t body, bool reach,
                                   cc::ReturnPathReachState *f, bool *brk,
                                   bool *cont)
 {
-    bool ob = f->brk, oc = f->cont, end;
+    bool ob = f->brk, oc = f->cont, end = false;
 
     f->brk = f->cont = false;
     end = cc::return_path_reach(c, body, reach, f);
@@ -278,7 +278,7 @@ static bool return_path_loop_body(cc::Context *c, uint32_t body, bool reach,
 static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
                               cc::ReturnPathReachState *f)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return reach;
@@ -331,7 +331,7 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
     }
     case cc::AstNodeIf: {
         int k = cc::condition_value(c, x->a);
-        bool t, e;
+        bool t = false, e = false;
 
         if (cc::expression_is_noreturn(c, x->a, reach, f))
             reach = false;
@@ -345,15 +345,15 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
     }
     case cc::AstNodeWhile: {
         int k = cc::condition_value(c, x->a);
-        bool brk, cont,
-            end = cc::return_path_loop_body(c, x->b, reach && k != 0, f, &brk,
-                                            &cont);
+        bool brk = false, cont = false,
+             end = cc::return_path_loop_body(c, x->b, reach && k != 0, f, &brk,
+                                             &cont);
 
         /* the condition: from the entry, the body's end, a continue */
         return ((reach || end || cont) && k != 1) || brk;
     }
     case cc::AstNodeFor: {
-        const cc::Node *init;
+        const cc::Node *init = nullptr;
         if (x->a) {
             init = AST_NODE(x->a);
         } else {
@@ -361,7 +361,7 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
         }
         uint32_t body = c->lists[x->c + 1], step = c->lists[x->c];
         int k = cc::condition_value(c, x->b);
-        bool brk, cont, end, again;
+        bool brk = false, cont = false, end = false, again = false;
 
         if (init && init->op != cc::AstNodeBlock &&
             init->op != cc::AstNodeDeclaration &&
@@ -379,14 +379,14 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
     }
     case cc::AstNodeDo: {
         int k = cc::condition_value(c, x->a);
-        bool brk, cont,
-            end = cc::return_path_loop_body(c, x->b, reach, f, &brk, &cont);
+        bool brk = false, cont = false,
+             end = cc::return_path_loop_body(c, x->b, reach, f, &brk, &cont);
 
         /* the condition: from the body's end or a continue */
         return ((end || cont) && k != 1) || brk;
     }
     case cc::AstNodeSwitch: {
-        bool ob = f->brk, os = f->sw, end, brk, dflt;
+        bool ob = f->brk, os = f->sw, end = false, brk = false, dflt = false;
 
         if (cc::expression_is_noreturn(c, x->a, reach, f))
             reach = false;
@@ -425,7 +425,7 @@ struct ReturnPath {
 static void return_path_step_add(cc::Context *c, cc::ReturnPath *P, uint32_t b,
                                  uint32_t e, const char *what, uint32_t q)
 {
-    cc::ReturnPathStep *s;
+    cc::ReturnPathStep *s = nullptr;
 
     if (P->n == static_cast<int>(std::size(P->st))) {
         P->fail = true;
@@ -505,8 +505,8 @@ static bool return_path_sequence(cc::Context *c, const cc::Node *x, uint32_t i,
 static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
                              cc::ReturnPath *P)
 {
-    const cc::Node *x;
-    int mark = P->n, k;
+    const cc::Node *x = nullptr;
+    int mark = P->n, k = 0;
 
     if (!n)
         return reach && !brk;
@@ -524,7 +524,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
                    cc::return_path_sequence(c, x, x->c - 1, reach, false, P);
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t s = c->lists[x->b + i];
-            bool b;
+            bool b = false;
 
             in = in || cc::return_path_self_entry(c, s, P->f);
             cc::return_path_end_of(c, s, in, P->f, &b);
@@ -560,7 +560,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
                                  0);
         return true;
     case cc::AstNodeIf: {
-        bool t, e, tb, eb;
+        bool t = false, e = false, tb = false, eb = false;
 
         k = cc::condition_value(c, x->a);
         if (!reach)
@@ -595,7 +595,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
         uint32_t cnd = x->op == cc::AstNodeFor ? x->b : x->a,
                  body = x->op == cc::AstNodeFor ? c->lists[x->c + 1] : x->b;
         const char *ob = P->brk;
-        bool ok = false, b;
+        bool ok = false, b = false;
 
         if (brk || !reach)
             return false; /* (a break inside is this loop's) */
@@ -632,7 +632,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
     }
     case cc::AstNodeSwitch: {
         const char *ob = P->brk;
-        bool os = P->f->sw, ok;
+        bool os = P->f->sw, ok = false;
 
         if (brk || !reach)
             return false;
@@ -677,7 +677,7 @@ static void return_path_report(cc::Context *c, uint32_t body,
 {
     cc::ReturnPath P = {.f = f};
     std::array<char, 160> buf;
-    int i;
+    int i = 0;
 
     f->sw = false;
     if (!cc::return_path_walk(c, body, true, false, &P) || P.fail || !P.n)
@@ -692,7 +692,7 @@ static void return_path_report(cc::Context *c, uint32_t body,
         const cc::ReturnPathStep *s = &P.st[static_cast<size_t>(i)];
 
         if (s->te > s->tb) {
-            size_t len;
+            size_t len = 0;
             const char *t = pp::source_text(c->p, s->tb, s->te, &len);
 
             if (t && len <= 48 && !memchr(t, '\n', len))
@@ -723,7 +723,7 @@ CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
     uint8_t small[64];
     cc::ReturnPathReachState f = {.brk = false};
     bool end = false;
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
 
     d = cc::report_warning_begin(
         c, "return-type", true, nullptr, rbrace,
@@ -735,7 +735,7 @@ CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
     f.lab0 = lab0, f.nlab = c->nlabel - lab0;
     f.lab = static_cast<uint8_t *>(f.nlab <= sizeof small ? small
                                                           : calloc(f.nlab, 1));
-    size_t selected;
+    size_t selected = 0;
     if (f.nlab <= sizeof small) {
         selected = f.nlab;
     } else {

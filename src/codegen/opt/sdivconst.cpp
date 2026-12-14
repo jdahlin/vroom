@@ -15,7 +15,7 @@ namespace codegen
 
 VPRIV bool em_sdivconst32(int32_t divisor, bool remainder, EmSdivconstRecipe *r)
 {
-    uint32_t selected;
+    uint32_t selected = 0;
     if (divisor < 0) {
         selected = static_cast<uint32_t>(-static_cast<int64_t>(divisor));
     } else {
@@ -42,7 +42,7 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder, EmSdivconstRecipe *r)
 /* Keep host UInt128 division out of the much cheaper signed32 construction. */
 VPRIV bool em_sdivconst64(int64_t divisor, bool remainder, EmSdivconstRecipe *r)
 {
-    uint64_t selected;
+    uint64_t selected = 0;
     if (divisor < 0) {
         selected = static_cast<uint64_t>(-static_cast<I128>(divisor));
     } else {

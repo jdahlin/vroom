@@ -1,3 +1,5 @@
+#include <algorithm>
+
 /* pe-options.cpp: the PE linker's GNU ld command line (see the comment below). */
 
 namespace ld
@@ -88,7 +90,7 @@ static bool pe_parse_u64(const char *s, uint64_t *v)
 {
     if (!*s)
         return false;
-    char *end;
+    char *end = nullptr;
     errno = 0;
     unsigned long long x = strtoull(s, &end, 0);
     if (errno || *end)
@@ -102,7 +104,7 @@ static void pe_parse_reserve_commit(const char *opt, const char *s,
                                     uint64_t *reserve, uint64_t *commit)
 {
     const char *comma = strchr(s, ',');
-    size_t selected;
+    size_t selected = 0;
     if (comma) {
         selected = static_cast<size_t>(comma - s);
     } else {
@@ -120,14 +122,14 @@ static void pe_parse_version(const char *opt, const char *s, uint16_t *major,
                              uint16_t *minor)
 {
     const char *dot = strchr(s, '.');
-    size_t selected;
+    size_t selected = 0;
     if (dot) {
         selected = static_cast<size_t>(dot - s);
     } else {
         selected = strlen(s);
     }
     char *a = pe_strndup(s, selected);
-    uint64_t v;
+    uint64_t v = 0;
     if (!pe_parse_u64(a, &v) || v > 0xffff)
         pe_error("%s: invalid number: %s", opt, a);
     else
@@ -169,7 +171,7 @@ static const char *pe_library_search(const char *name, bool bstatic)
         return nullptr;
     }
     for (uint32_t d = 0; d < pe_search_dir_count; d++) {
-        const char *dir = pe_search_dirs[d], *p;
+        const char *dir = pe_search_dirs[d], *p = nullptr;
         if (!bstatic) {
             if (pe_file_exists(
                     p = pe_path_join(dir, pe_format("lib%s.dll.a", name))))
@@ -220,7 +222,7 @@ static void pe_export_parse(const char *spec, bool from_directive)
     ld::PeExport e = {.name = nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
-    size_t selected;
+    size_t selected = 0;
     if (comma) {
         selected = static_cast<size_t>(comma - spec);
     } else {
@@ -236,7 +238,7 @@ static void pe_export_parse(const char *spec, bool from_directive)
         e.name = e.symbol_name = name;
     while (comma) {
         const char *next = strchr(comma + 1, ',');
-        size_t selected_2;
+        size_t selected_2 = 0;
         if (next) {
             selected_2 = static_cast<size_t>(next - comma - 1);
         } else {
@@ -254,7 +256,7 @@ static void pe_export_parse(const char *spec, bool from_directive)
         else if (!strcmp(tok, "noname"))
             e.no_name = true;
         else if (tok[0] == '@') {
-            uint64_t v;
+            uint64_t v = 0;
             if (pe_parse_u64(tok + 1, &v) && v && v < 0x10000)
                 e.ordinal = static_cast<uint16_t>(v);
             else
@@ -282,8 +284,7 @@ static void pe_def_file_read(const char *path)
     ptrdiff_t got =
         port::file_read_bytes(fd, text, static_cast<size_t>(st.st_size));
     port::file_close(fd);
-    if (got < 0)
-        got = 0;
+    got = std::max<ptrdiff_t>(got, 0);
     text[got] = 0;
     bool in_exports = false;
     for (char *line = text; line && *line;) {
@@ -351,7 +352,7 @@ static void pe_def_file_read(const char *path)
         }
         for (; k < nt; k++) {
             if (tok[k][0] == '@') {
-                uint64_t v;
+                uint64_t v = 0;
                 if (pe_parse_u64(tok[k] + 1, &v) && v && v < 0x10000)
                     e.ordinal = static_cast<uint16_t>(v);
                 else
@@ -431,7 +432,7 @@ static constexpr const char *const pe_ignored_values[] = {
 static bool pe_subsystem_parse(const char *s)
 {
     const char *colon = strchr(s, ':');
-    size_t selected;
+    size_t selected = 0;
     if (colon) {
         selected = static_cast<size_t>(colon - s);
     } else {
@@ -591,7 +592,7 @@ static bool pe_options_parse(int argc, char **argv)
     }
 
     for (int i = 1; i < argc; i++) {
-        const char *a = argv[i], *v;
+        const char *a = argv[i], *v = nullptr;
         if (pe_msvc && pe_msvc_option(argc, argv, &i))
             continue;
         if ((a[0] != '-' && (!pe_msvc || a[0] != '/' || pe_msvc_is_path(a))) ||
@@ -689,7 +690,7 @@ static bool pe_options_parse(int argc, char **argv)
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "file-alignment"))) {
-            uint64_t x;
+            uint64_t x = 0;
             if (!pe_parse_u64(v, &x) || !std::has_single_bit(x))
                 pe_error("--file-alignment: invalid number: %s", v);
             else
@@ -697,7 +698,7 @@ static bool pe_options_parse(int argc, char **argv)
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "section-alignment"))) {
-            uint64_t x;
+            uint64_t x = 0;
             if (!pe_parse_u64(v, &x) || !std::has_single_bit(x))
                 pe_error("--section-alignment: invalid number: %s", v);
             else
@@ -725,7 +726,7 @@ static bool pe_options_parse(int argc, char **argv)
             cfg.subsystem_version_set = true;
         }
         if (v) {
-            uint64_t x;
+            uint64_t x = 0;
             if (!pe_parse_u64(v, &x) || x > 0xffff)
                 pe_error("invalid number: %s", v);
             else if (vmaj == &cfg.major_image || vmin == &cfg.minor_image)
@@ -828,7 +829,7 @@ static bool pe_options_parse(int argc, char **argv)
             bool done = false;
             for (const char *const *u = unsupported_values; *u && !done; u++)
                 if ((v = pe_value(argc, argv, &i, *u))) {
-                    const char *selected;
+                    const char *selected = nullptr;
                     if (a[1] == '-') {
                         selected = "-";
                     } else {

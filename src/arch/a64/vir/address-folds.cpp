@@ -13,7 +13,7 @@ VPRIV bool a64_vir_pointer_fold(A64VirContext *L, uint32_t b, uint32_t i)
     const vir::Function *f = L->function;
     const vir::Insn *in = &f->insns[i], *nx = &f->insns[i + 1];
     uint8_t base = L->operand_registers[0];
-    int64_t k;
+    int64_t k = 0;
 
     if (L->operand_registers[1] != vir::VirRegisterNone ||
         !a64_vir_value_is_integer_constant(f, in->b) ||
@@ -58,7 +58,7 @@ VPRIV bool a64_vir_chain_info_get(const A64VirContext *L, uint32_t b,
     const vir::Insn *in = &f->insns[c], *m = &f->insns[c + 1];
     uint32_t j = in->b, lo = k->first + k->parameter_count,
              end = k->first + k->insn_count, w = 0;
-    bool mem, sh = false;
+    bool mem = false, sh = false;
     int kk = 0;
 
     if ((in->op != vir::Op::Ptradd && in->op != vir::Op::Add &&
@@ -108,7 +108,7 @@ VPRIV bool a64_vir_chain_info_get(const A64VirContext *L, uint32_t b,
     }
     /* The shared no-overflow rule also admits shift.i32 -> sext.i64.
 	 * Preserve the allocator's lifetimes and fold into the native SXTW form. */
-    unsigned signed_scale;
+    unsigned signed_scale = 0;
     if (j + 1 == c && j > lo && a64_vir_value_is_folded(L, j) &&
         a64_vir_value_is_folded(L, j - 1) &&
         vir::sign_extend_shift_match(f, j - 1, &signed_scale) &&
@@ -154,7 +154,7 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
     const A64VirChain *x = &L->xx;
     int a = a64_vir_operand_general_register(L, 0, RX16),
         rd = res == vir::VirRegisterNone ? RX16 : a64_vir_general_register(res),
-        t; /* (a base in x16: a64_vir_store_lower takes x17) */
+        t = 0; /* (a base in x16: a64_vir_store_lower takes x17) */
 
     L->chain_consumer = VIR_BLOCK_NONE;
     switch (x->kind) {
@@ -163,7 +163,7 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
         L->index_shift = x->sh;
         return;
     case A64VirChainExt: {
-        int selected;
+        int selected = 0;
         if (op == vir::Op::Sub) {
             selected = A64OpSub;
         } else {
@@ -179,7 +179,7 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
         return;
     }
     case A64VirChainLsl: {
-        int selected_2;
+        int selected_2 = 0;
         if (op == vir::Op::Sub) {
             selected_2 = A64OpSub;
         } else {
@@ -198,7 +198,7 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
         }
     }
         a64_record_emit_move_immediate(e, 1, t, x->k);
-        int selected_3;
+        int selected_3 = 0;
         if (x->opt == 6) {
             selected_3 = A64OpSmaddl;
         } else {
@@ -229,14 +229,14 @@ VPRIV bool a64_vir_chain_fold(A64VirContext *L, uint32_t b, uint32_t i,
     for (uint32_t c = i;
          c <= i + 2 && c < f->blocks[b].first + f->blocks[b].insn_count; c++) {
         vir::Op op = f->insns[c].op;
-        uint32_t end;
-        uint8_t r;
+        uint32_t end = 0;
+        uint8_t r = 0;
 
         if (op != vir::Op::Ptradd && op != vir::Op::Add && op != vir::Op::Sub)
             continue;
         if (!a64_vir_chain_info_get(L, b, c, &x) || x.first != i)
             return false;
-        int selected;
+        int selected = 0;
         if (i == c) {
             selected = 1;
         } else {

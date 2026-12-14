@@ -48,7 +48,7 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
                                    const cc::Declarator *d)
 {
     const cc::Sym *y = &c->syms[s];
-    const Attrs *a;
+    const Attrs *a = nullptr;
     if (y->attrs) {
         a = &c->attr[y->attrs];
     } else {
@@ -257,7 +257,7 @@ CC_PRIVATE void lazy_body_closure(cc::Context *c)
         for (uint32_t i = 0; i < c->nlzf; i++) {
             const cc::LazyFunction *L = &c->lzf[i];
             const cc::Sym *y = &c->syms[L->sym];
-            const Attrs *a;
+            const Attrs *a = nullptr;
             if (y->attrs) {
                 a = &c->attr[y->attrs];
             } else {

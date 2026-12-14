@@ -170,7 +170,7 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
             if (!u || record_slot_before(s->cells[u - 1], cell))
                 s->cells[u++] = cell;
         s->cell_count = nm = u;
-        for (uint32_t k = 0, g; k < nm; k = g) {
+        for (uint32_t k = 0, g = 0; k < nm; k = g) {
             int64_t maxend = INT64_MIN;
 
             for (g = k; g < nm && s->cells[g].id == s->cells[k].id; g++)
@@ -182,8 +182,7 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
 
                 s->cells[q].bad = s->cells[q].offset < maxend ||
                                   (q + 1 < g && s->cells[q + 1].offset < end);
-                if (end > maxend)
-                    maxend = end;
+                maxend = std::max(end, maxend);
             }
         }
     }

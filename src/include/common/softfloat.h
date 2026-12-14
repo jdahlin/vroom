@@ -9,6 +9,7 @@
 #ifndef VCC_COMMON_SOFTFLOAT_H
 #define VCC_COMMON_SOFTFLOAT_H
 #include "common/int128.h"
+#include <algorithm>
 #include <bit>
 
 #include <stdbool.h>
@@ -45,7 +46,7 @@ F128_UNUSED static bool softfloat_nan_payload(const char *text, int p,
             valid = false;
     }
     for (; *text; text++) {
-        unsigned digit;
+        unsigned digit = 0;
         if (*text >= '0' && *text <= '9') {
             digit = static_cast<unsigned>(*text - '0');
         } else if (*text >= 'a' && *text <= 'f') {
@@ -104,7 +105,7 @@ F128_UNUSED static uint64_t softfloat_nan_storage(F128U q, int p, int eb)
 F128_UNUSED static F128U softfloat_round_to_integral(int s, int e, F128U m,
                                                      int p, int emax)
 {
-    int eb;
+    int eb = 0;
     if (emax == 0x7fff) {
         eb = 15;
     } else if (emax == 0x7ff) {
@@ -114,7 +115,7 @@ F128_UNUSED static F128U softfloat_round_to_integral(int s, int e, F128U m,
     } else {
         eb = 8;
     }
-    unsigned g;
+    unsigned g = 0;
 
     if (!m)
         return static_cast<F128U>(s) << (p + eb);
@@ -164,7 +165,7 @@ F128_UNUSED static F128U softfloat_round_to_integral(int s, int e, F128U m,
 F128_UNUSED static F128U softfloat_round_with_precision(int s, int e, F128U m,
                                                         int p)
 {
-    F128U r;
+    F128U r = 0;
 
     if (p == 112)
         return common::softfloat_round_to_integral(s, e, m, 112, 0x7fff);
@@ -195,8 +196,8 @@ F128_UNUSED static void softfloat_normalize(int *e, F128U *m)
 
 F128_UNUSED static F128U softfloat_add_with_precision(F128U a, F128U b, int p)
 {
-    int sa, ea, sb, eb, d;
-    F128U ma, mb, m;
+    int sa = 0, ea = 0, sb = 0, eb = 0, d = 0;
+    F128U ma = 0, mb = 0, m = 0;
 
     if (common::softfloat_is_nan(a) || common::softfloat_is_nan(b))
         return common::softfloat_quiet_nan();
@@ -252,9 +253,10 @@ F128_UNUSED static F128U softfloat_subtract_with_precision(F128U a, F128U b,
 F128_UNUSED static F128U softfloat_multiply_with_precision(F128U a, F128U b,
                                                            int p)
 {
-    F128U ma, mb, p00, p01, p10, p11, mid, lo, hi;
-    int sa, ea, sb, eb, s = static_cast<int>((a ^ b) >> 127);
-    uint64_t a0, a1, b0, b1;
+    F128U ma = 0, mb = 0, p00 = 0, p01 = 0, p10 = 0, p11 = 0, mid = 0, lo = 0,
+          hi = 0;
+    int sa = 0, ea = 0, sb = 0, eb = 0, s = static_cast<int>((a ^ b) >> 127);
+    uint64_t a0 = 0, a1 = 0, b0 = 0, b1 = 0;
 
     if (common::softfloat_is_nan(a) || common::softfloat_is_nan(b))
         return common::softfloat_quiet_nan();
@@ -292,8 +294,9 @@ F128_UNUSED static F128U softfloat_multiply(F128U a, F128U b)
 F128_UNUSED static F128U softfloat_divide_with_precision(F128U a, F128U b,
                                                          int p)
 {
-    F128U ma, mb, q = 0;
-    int sa, ea, sb, eb, s = static_cast<int>((a ^ b) >> 127), e;
+    F128U ma = 0, mb = 0, q = 0;
+    int sa = 0, ea = 0, sb = 0, eb = 0, s = static_cast<int>((a ^ b) >> 127),
+        e = 0;
 
     if (common::softfloat_is_nan(a) || common::softfloat_is_nan(b))
         return common::softfloat_quiet_nan();
@@ -362,9 +365,9 @@ F128_UNUSED static int softfloat_compare(F128U a, F128U b)
 /* exact */
 F128_UNUSED static F128U softfloat_of_double(double d)
 {
-    uint64_t u;
-    int s, e;
-    F128U m;
+    uint64_t u = 0;
+    int s = 0, e = 0;
+    F128U m = 0;
 
     memcpy(&u, &d, 8);
     s = static_cast<int>(u >> 63), e = static_cast<int>(u >> 52) & 0x7ff,
@@ -391,8 +394,8 @@ F128_UNUSED static F128U softfloat_of_double(double d)
 F128_UNUSED static uint64_t softfloat_truncate(F128U a, int p, int emax,
                                                int bias)
 {
-    int s, e, eb = emax == 0x7ff ? 11 : emax == 0x1f ? 5 : 8;
-    F128U m;
+    int s = 0, e = 0, eb = emax == 0x7ff ? 11 : emax == 0x1f ? 5 : 8;
+    F128U m = 0;
 
     common::softfloat_unpack(a, &s, &e, &m);
     if (common::softfloat_is_nan(a))
@@ -419,7 +422,7 @@ F128_UNUSED static uint16_t softfloat_to_bfloat16(F128U a)
 F128_UNUSED static double bf_to_d(uint16_t h)
 {
     uint32_t u = static_cast<uint32_t>(h) << 16;
-    float f;
+    float f = 0.0;
     memcpy(&f, &u, 4);
     return static_cast<double>(f);
 }
@@ -432,9 +435,10 @@ F128_UNUSED static uint16_t softfloat_to_half(F128U a)
 
 F128_UNUSED static double h_to_d(uint16_t h)
 {
-    uint64_t sign = static_cast<uint64_t>(h >> 15) << 63, m = h & 1023, bits;
+    uint64_t sign = static_cast<uint64_t>(h >> 15) << 63, m = h & 1023,
+             bits = 0;
     int ex = (h >> 10) & 31;
-    double d;
+    double d = 0.0;
 
     if (ex == 31)
         bits = sign | static_cast<uint64_t>(0x7ff) << 52 | m << 42;
@@ -456,7 +460,7 @@ F128_UNUSED static double h_to_d(uint16_t h)
 F128_UNUSED static double softfloat_to_double(F128U a)
 {
     uint64_t u = common::softfloat_truncate(a, 52, 0x7ff, 1023);
-    double d;
+    double d = 0.0;
 
     memcpy(&d, &u, 8);
     return d;
@@ -466,7 +470,7 @@ F128_UNUSED static float softfloat_to_float(F128U a)
 {
     auto u =
         static_cast<uint32_t>(common::softfloat_truncate(a, 23, 0xff, 127));
-    float f;
+    float f = 0.0;
 
     memcpy(&f, &u, 4);
     return f;
@@ -478,7 +482,7 @@ F128_UNUSED static F128U softfloat_of_integer_with_precision(F128I v, bool sgn,
 {
     bool neg = sgn && v < 0;
 
-    common::F128U selected;
+    common::F128U selected = 0;
     if (neg) {
         selected = -static_cast<F128U>(v);
     } else {
@@ -497,8 +501,8 @@ F128_UNUSED static F128U softfloat_of_integer(F128I v, bool sgn)
    infinity stay, a NaN's payload is cut */
 F128_UNUSED static F128U softfloat_to_precision(F128U a, int p)
 {
-    int s, e;
-    F128U m;
+    int s = 0, e = 0;
+    F128U m = 0;
 
     if (p == 112 || common::softfloat_is_infinity(a) ||
         !common::softfloat_is_nonzero(a))
@@ -529,9 +533,9 @@ F128_UNUSED static void softfloat_to_x87(F128U a, uint8_t out[10])
 F128_UNUSED static F128I softfloat_to_integer_saturating(F128U a, int bits,
                                                          bool sgn)
 {
-    int s, e;
-    F128U m, max = bits == 128 ? ~static_cast<F128U>(0)
-                               : (static_cast<F128U>(1) << bits) - 1;
+    int s = 0, e = 0;
+    F128U m = 0, max = bits == 128 ? ~static_cast<F128U>(0)
+                                   : (static_cast<F128U>(1) << bits) - 1;
 
     common::softfloat_unpack(a, &s, &e, &m);
     if (common::softfloat_is_nan(a) || e < 16383)
@@ -565,8 +569,8 @@ F128_UNUSED static F128I softfloat_to_integer_saturating(F128U a, int bits,
 /* truncated toward zero, wrapping as the host's conversions do */
 F128_UNUSED static F128I softfloat_to_integer_wrapping(F128U a)
 {
-    int s, e;
-    F128U m;
+    int s = 0, e = 0;
+    F128U m = 0;
 
     common::softfloat_unpack(a, &s, &e, &m);
     if (common::softfloat_is_nan(a) || e < 16383)
@@ -643,13 +647,13 @@ F128_UNUSED static void softfloat_big_shift_left(common::Qbig *b, int k)
     int wsh = k / 32, bsh = k % 32, n = b->n + wsh + 1;
 
     for (int i = n - 1; i >= 0; i--) {
-        uint32_t hi;
+        uint32_t hi = 0;
         if (i - wsh >= 0 && i - wsh < b->n) {
             hi = b->w[i - wsh];
         } else {
             hi = 0;
         }
-        uint32_t lo;
+        uint32_t lo = 0;
         if (i - wsh - 1 >= 0 && i - wsh - 1 < b->n) {
             lo = b->w[i - wsh - 1];
         } else {
@@ -679,13 +683,13 @@ softfloat_big_subtract_shifted(common::Qbig *r, const common::Qbig *d, int k)
         return false;
     /* compare from the top */
     for (int i = (r->n > n ? r->n : n) - 1; i >= 0; i--) {
-        uint32_t hi;
+        uint32_t hi = 0;
         if (i - wsh >= 0 && i - wsh < d->n) {
             hi = d->w[i - wsh];
         } else {
             hi = 0;
         }
-        uint32_t lo;
+        uint32_t lo = 0;
         if (i - wsh - 1 >= 0 && i - wsh - 1 < d->n) {
             lo = d->w[i - wsh - 1];
         } else {
@@ -701,19 +705,19 @@ softfloat_big_subtract_shifted(common::Qbig *r, const common::Qbig *d, int k)
         }
     }
     for (int i = 0; i < r->n; i++) {
-        uint32_t hi;
+        uint32_t hi = 0;
         if (i - wsh >= 0 && i - wsh < d->n) {
             hi = d->w[i - wsh];
         } else {
             hi = 0;
         }
-        uint32_t lo;
+        uint32_t lo = 0;
         if (i - wsh - 1 >= 0 && i - wsh - 1 < d->n) {
             lo = d->w[i - wsh - 1];
         } else {
             lo = 0;
         }
-        uint32_t dv;
+        uint32_t dv = 0;
         if (i < n) {
             if (bsh) {
                 dv = hi << bsh | lo >> (32 - bsh);
@@ -763,7 +767,7 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
         bool sticky = false, frac = false, eneg = false;
 
         for (i += 2; i < n; i++) {
-            int d;
+            int d = 0;
 
             if (s[i] == '.') {
                 frac = true;
@@ -800,10 +804,8 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
         }
         if (!m)
             return static_cast<F128U>(s0) << 127;
-        if (be > 40000)
-            be = 40000;
-        if (be < -40000)
-            be = -40000;
+        be = std::min<long>(be, 40000);
+        be = std::max<long>(be, -40000);
         if (sticky) { /* keep the sticky bit below the 116 that are rounded */
             m = m >> 1 | 1;
             be++;
@@ -815,11 +817,11 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
         /* digits D and exponent E: value D * 10^E */
         long e10 = 0, ex = 0, nd = 0;
         bool eneg = false, frac = false;
-        size_t st = i, en;
+        size_t st = i, en = 0;
         common::Qbig b, d;
-        F128U m, res;
+        F128U m = 0, res = 0;
         int k = 0;
-        bool sticky;
+        bool sticky = false;
 
         for (en = i; en < n && ((s[en] >= '0' && s[en] <= '9') || s[en] == '.');
              en++)
@@ -877,7 +879,7 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
             return static_cast<F128U>(s0) << 127;
         }
         if (e10 >= 0) {
-            int bits;
+            int bits = 0;
 
             b.w = static_cast<uint32_t *>(
                 realloc(b.w, static_cast<size_t>(b.cap + e10 / 9 + 4) * 4));

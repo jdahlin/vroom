@@ -72,7 +72,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     ld::InputSection *is = &ctx->inputs.sections.v[si];
     ld::Object *o = ctx->inputs.objects.v[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
-    ld::ElfRela *dyn;
+    ld::ElfRela *dyn = nullptr;
     if (ctx->relocations.rela_dyn_buffer) {
         dyn = ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
     } else {
@@ -126,7 +126,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             t.symbol_address = ld::dyn_plt_va(ctx, imported);
             t.address = t.symbol_address + static_cast<uint64_t>(rl->r_addend);
         }
-        int64_t v;
+        int64_t v = 0;
         switch (type) {
         case ld::RAarch64None:
             break;
@@ -182,13 +182,13 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         }
         case ld::RAarch64Call26:
         case ld::RAarch64Jump26: {
-            uint32_t th;
+            uint32_t th = 0;
             if (is->thunked) {
                 th = ld::a64_ld_thunk_relocation_find(ctx, si, r);
             } else {
                 th = LD_NONE;
             }
-            uint64_t dst;
+            uint64_t dst = 0;
             if (th != LD_NONE) {
                 dst = ld::a64_ld_thunk_address(ctx, th);
             } else {
@@ -306,7 +306,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             }
             [[fallthrough]];
         case ld::RAarch64Ld64GotLo12Nc: {
-            uint64_t selected;
+            uint64_t selected = 0;
             if (symi < o->first_global_index) {
                 selected = o->local_got_index[symi];
             } else {
@@ -409,7 +409,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         case ld::RAarch64Ldst32AbsLo12Nc:
         case ld::RAarch64Ldst64AbsLo12Nc:
         case ld::RAarch64Ldst128AbsLo12Nc: {
-            int sh;
+            int sh = 0;
             if (type == ld::RAarch64Ldst16AbsLo12Nc) {
                 sh = 1;
             } else if (type == ld::RAarch64Ldst32AbsLo12Nc) {

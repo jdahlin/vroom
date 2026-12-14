@@ -74,10 +74,10 @@ static void virbuild_preir_check_operand(VirbuildPreirChecker *k, uint32_t q,
                                          uint32_t o)
 {
     VirbuildContext *V = k->context;
-    uint32_t r;
+    uint32_t r = 0;
 
     if (o == 0 || o >= V->insn_count) {
-        const char *selected;
+        const char *selected = nullptr;
         if (o) {
             selected = "past the last value";
         } else {
@@ -135,7 +135,7 @@ static void virbuild_preir_check_lists(VirbuildPreirChecker *k, uint32_t b,
         for (uint32_t q = list ? B->first_parameter : B->first_insn;
              q && !k->bad; q = V->insns[q].next) {
             if (q >= V->insn_count) {
-                const char *selected;
+                const char *selected = nullptr;
                 if (list) {
                     selected = "parameter";
                 } else {
@@ -228,7 +228,7 @@ static void virbuild_preir_check_order(VirbuildPreirChecker *k)
         goto out;
     reach[0] = 1, stk[sp++] = 0;
     while (sp && !k->bad) {
-        uint32_t b = stk[--sp], n;
+        uint32_t b = stk[--sp], n = 0;
 
         if (!virbuild_preir_check_successors_are_ok(k, b))
             break;
@@ -264,7 +264,7 @@ static void virbuild_preir_check_predecessors(VirbuildPreirChecker *k)
             return;
         }
         for (uint32_t j = 0; j < B->predecessor_count && !k->bad; j++) {
-            uint32_t p = V->predecessors[B->predecessor_first + j], n,
+            uint32_t p = V->predecessors[B->predecessor_first + j], n = 0,
                      found = 0;
 
             for (uint32_t l = 0; l < j; l++)
@@ -286,7 +286,7 @@ static void virbuild_preir_check_predecessors(VirbuildPreirChecker *k)
     }
     /* every edge from a block of V->order is in its target's list */
     for (uint32_t i = 0; i < V->block_order_count && !k->bad; i++) {
-        uint32_t b = V->block_order[i], n;
+        uint32_t b = V->block_order[i], n = 0;
 
         if (!virbuild_preir_check_successors_are_ok(k, b))
             return;
@@ -445,7 +445,7 @@ static void virbuild_preir_check_use(VirbuildPreirChecker *k,
                                      bool at_end)
 {
     VirbuildContext *V = k->context;
-    uint32_t r = virbuild_preir_check_value_find(V, o), rb;
+    uint32_t r = virbuild_preir_check_value_find(V, o), rb = 0;
 
     if (!r || V->insns[r].block == VIRBUILD_BLOCK_NONE)
         return;
@@ -507,7 +507,7 @@ VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
 {
     VirbuildContext *V = e->vir_builder;
     VirbuildPreirChecker k = {.context = V, .buf = buf, .count = n};
-    uint8_t *seen;
+    uint8_t *seen = nullptr;
 
     if (!V->insn_count) {
         snprintf(buf, n, "no values (value 0, none, is missing)");

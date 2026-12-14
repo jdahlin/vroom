@@ -105,7 +105,7 @@ VPRIV void virbuild_block_order_compute(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
     uint32_t n = 0, sp = 0;
-    uint32_t *stk, *it;
+    uint32_t *stk = nullptr, *it = nullptr;
 
     VIRBUILD_ARRAY_GROW(V->block_map, 0, V->block_map_capacity,
                         2 * V->block_count + 2);

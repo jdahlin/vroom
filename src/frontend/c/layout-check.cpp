@@ -156,7 +156,7 @@ CC_PRIVATE void layout_check(cc::Context *c)
     /* enumerators: value and type */
     for (uint32_t i = 1; i < c->nsym; i++) {
         const cc::Sym *s = &c->syms[i];
-        const char *tn;
+        const char *tn = nullptr;
 
         if (s->kind != cc::AstSymbolEnumerator || s->depth != 0 ||
             cc::symbol_lookup(c, s->name) != i)

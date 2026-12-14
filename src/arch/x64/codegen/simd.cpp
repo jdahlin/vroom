@@ -6,6 +6,7 @@
  * not have) is applied, and the result is stored to its frame object.  What
  * SSE2 cannot express stays lane by lane.
  */
+#include <algorithm>
 #include <array>
 #include "x64-internal.h"
 #include "../../../codegen/walk/proto.h"
@@ -302,8 +303,7 @@ static bool x64_shuffle_control(const int *bytes, int width, int from,
         }
         *control |= pick << (2 * i);
     }
-    if (*operand < 0)
-        *operand = 0;
+    *operand = std::max(*operand, 0);
     return true;
 }
 
@@ -356,10 +356,8 @@ static X64ShufflePlan x64_shuffle_plan_for(const int *bytes)
                 high |= (s % 4) << (2 * (i - 2));
         }
         if (pairs) {
-            if (p.first < 0)
-                p.first = 0;
-            if (p.second < 0)
-                p.second = 0;
+            p.first = std::max(p.first, 0);
+            p.second = std::max(p.second, 0);
             p.control = low | (high << 4);
             p.kind = X64ShufflePairs;
             return p;
@@ -1022,8 +1020,9 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
 
     if (code >= sizeof x64_x86_operators / sizeof *x64_x86_operators)
         return false;
-    if (count > 255) /* (past every lane's width, as 255 is) */
-        count = 255;
+    count = std::min<uint32_t>(count,
+                               255); /* (past every lane's width, as 255 is) */
+
     for (const char *shift : shifts)
         if (!strcmp(shift, x64_x86_operators[code])) {
             *out = code | X64X86Shift | count << 16;

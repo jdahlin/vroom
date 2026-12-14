@@ -11,8 +11,8 @@ namespace codegen
 VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *x = N(n), *inner, *operand;
-    uint64_t size;
+    const cc::Node *x = N(n), *inner = nullptr, *operand = nullptr;
+    uint64_t size = 0;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != cc::AstNodeUnary ||

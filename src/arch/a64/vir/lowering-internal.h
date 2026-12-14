@@ -147,7 +147,7 @@ static inline uint64_t a64_vir_constant_logical_immediate(const vir::Insn *k)
 static inline int a64_vir_constant_log2(
     const vir::Insn *k) /* log2 of a positive power of two, else -1 */
 {
-    uint64_t v;
+    uint64_t v = 0;
     if (k->type == vir::Type::I32) {
         v = static_cast<uint64_t>(k->b);
     } else {
@@ -164,7 +164,7 @@ static inline int a64_vir_constant_log2(
  * (2^n + 1) << s, 2^n - 1; the constant is materialized next to the madd, where it sees it */
 static inline bool a64_vir_constant_is_multiplier(const vir::Insn *k)
 {
-    int w;
+    int w = 0;
     if (k->type == vir::Type::I32) {
         w = 32;
     } else {
@@ -175,7 +175,7 @@ static inline bool a64_vir_constant_is_multiplier(const vir::Insn *k)
                       ? static_cast<uint64_t>(k->b)
                       : static_cast<uint64_t>(a64_vir_constant_bits(k))) &
                  m;
-    int sh;
+    int sh = 0;
 
     if (!c || c == m)
         return c != 0;

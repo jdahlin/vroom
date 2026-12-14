@@ -22,7 +22,7 @@ static ld::LazySymbol *lazy_symbol_find(ld::Context *ctx, const char *name)
 
     if (!ctx->inputs.lazy_symbols.v ||
         (ctx->inputs.lazy_symbols.n + 1) * 2 > ctx->inputs.lazy_symbols.mask) {
-        uint32_t m;
+        uint32_t m = 0;
         if (ctx->inputs.lazy_symbols.v) {
             m = (ctx->inputs.lazy_symbols.mask + 1) * 2;
         } else {
@@ -111,7 +111,7 @@ static void lazy_member_extract(ld::Context *ctx, uint32_t c);
 VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 {
     uint32_t n = 0;
-    const char *str;
+    const char *str = nullptr;
     VVEC_PUSH(ctx->inputs.lazy_order, p, ld::region_alloc);
     ld::PendingMember *q =
         &ctx->inputs.lazy_order.v[ctx->inputs.lazy_order.n - 1];
@@ -151,7 +151,7 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
 {
     for (uint32_t c = c0; c < c1; c++) {
         uint32_t n = 0;
-        const char *str;
+        const char *str = nullptr;
         const ld::ElfSymbol *y = ld::lazy_object_globals(
             ctx, &ctx->inputs.lazy_candidates.v[c], &n, &str);
 

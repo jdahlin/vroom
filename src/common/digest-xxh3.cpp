@@ -14,13 +14,13 @@ namespace common
 
 static inline uint64_t rd64(const uint8_t *p)
 {
-    uint64_t v;
+    uint64_t v = 0;
     memcpy(&v, p, 8);
     return v;
 }
 static inline uint32_t rd32(const uint8_t *p)
 {
-    uint32_t v;
+    uint32_t v = 0;
     memcpy(&v, p, 4);
     return v;
 }

@@ -338,7 +338,7 @@ static void alloc_web_single_set(
     uint32_t v) /* while joining: whead/wlst/wnext list a web's parameters */
 {
     const vir::Function *f = a->function;
-    uint32_t d;
+    uint32_t d = 0;
 
     if (ax.wpar[v] != VIR_ALLOC_NO_WEB)
         return;
@@ -556,7 +556,7 @@ static uint32_t alloc_insn_operands(vir::Allocator *a, uint32_t i)
 {
     vir::Insn in = a->function->insns[i];
     vir::OperandIterator it;
-    uint32_t *p, n = 0;
+    uint32_t *p = nullptr, n = 0;
 
     if (in.op < vir::Op::TargetFirst &&
         !(ax.vfm[std::to_underlying(in.op)] &
@@ -667,7 +667,7 @@ static void alloc_loop_depths(vir::Allocator *a)
         }
     }
     for (uint32_t l = lp->count; l-- > 0;) {
-        uint32_t h = lp->loops[l].head, e = lp->loops[l].end, n = 0, dep,
+        uint32_t h = lp->loops[l].head, e = lp->loops[l].end, n = 0, dep = 0,
                  nl = 0;
         std::array<uint32_t, 8> latch;
         bool few = true;
@@ -818,7 +818,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
         for (uint32_t i = k->first + k->insn_count; i-- > k->first;) {
             const vir::Insn *in = &f->insns[i];
             vir::RegisterConstraint fx;
-            uint32_t n;
+            uint32_t n = 0;
 
             if (in->op == vir::Op::Bparam)
                 break;
@@ -905,10 +905,8 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             if (li != VIR_BLOCK_NONE) {
                 uint32_t *m = &ax.maxp[2 * li];
 
-                if (cnt[0] > m[0])
-                    m[0] = cnt[0];
-                if (cnt[1] > m[1])
-                    m[1] = cnt[1];
+                m[0] = std::max(cnt[0], m[0]);
+                m[1] = std::max(cnt[1], m[1]);
             }
         }
         for (uint32_t j = k->parameter_count;
@@ -967,15 +965,14 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                           f->blocks[h].immediate_dominator != VIR_BLOCK_NONE &&
                           f->blocks[d].immediate_dominator != VIR_BLOCK_NONE &&
                           (d == h || !vir::block_dominates(f, d, h));
-                uint32_t e;
+                uint32_t e = 0;
                 if (in) {
                     e = ax.tendi[b];
                 } else {
                     e = ax.tend[b];
                 }
 
-                if (ax.lend[v] < e)
-                    ax.lend[v] = e;
+                ax.lend[v] = std::max(ax.lend[v], e);
                 ax.vfl[v] |= in ? nsi : ns;
                 if (ax.nrng < (1u << 27)) {
                     ax.rlo[ax.nrng] = f->blocks[ax.tbeg[b]].first;
@@ -998,10 +995,9 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
 
         if (p != VIR_BLOCK_NONE) {
             for (int c = 0; c < 2; c++)
-                if (ax.maxp[2 * l + static_cast<uint32_t>(c)] >
-                    ax.maxp[2 * p + static_cast<uint32_t>(c)])
-                    ax.maxp[2 * p + static_cast<uint32_t>(c)] =
-                        ax.maxp[2 * l + static_cast<uint32_t>(c)];
+                ax.maxp[2 * p + static_cast<uint32_t>(c)] =
+                    std::max(ax.maxp[2 * l + static_cast<uint32_t>(c)],
+                             ax.maxp[2 * p + static_cast<uint32_t>(c)]);
             ax.lcall[p] |= ax.lcall[l];
         }
     }
@@ -1094,7 +1090,7 @@ static uint32_t alloc_definition_position(const vir::Function *f, uint32_t v)
 static void alloc_spill_slot_assign(vir::Allocator *a, uint32_t v)
 {
     vir::Function *f = a->function;
-    uint32_t c, s = VIR_BLOCK_NONE;
+    uint32_t c = 0, s = VIR_BLOCK_NONE;
 
     if (ax.slot[v] != VIR_BLOCK_NONE || vir::alloc_value_is_constant(f, v))
         return;
@@ -1149,10 +1145,8 @@ static void alloc_spill_slot_assign(vir::Allocator *a, uint32_t v)
             ax.cring[c] = (ax.cring[c] + 1) & 7;
         }
     }
-    if (ax.endp[v] > ax.send[s])
-        ax.send[s] = ax.endp[v];
-    if (vir::alloc_definition_position(f, v) > ax.send[s])
-        ax.send[s] = vir::alloc_definition_position(f, v);
+    ax.send[s] = std::max(ax.endp[v], ax.send[s]);
+    ax.send[s] = std::max(vir::alloc_definition_position(f, v), ax.send[s]);
     ax.slot[v] = s;
     a->out->statistics.spills++;
 }
@@ -1189,7 +1183,7 @@ static uint64_t alloc_next_use_distance(vir::Allocator *a, uint32_t v,
 {
     const vir::Loops *lp = a->loops;
     uint32_t n = ax.nu[v], l = a->current_loop;
-    uint64_t d;
+    uint64_t d = 0;
 
     if (l != VIR_BLOCK_NONE) {
         uint32_t le = ax.lendpos[l];
@@ -1337,7 +1331,7 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
             return static_cast<int>(r);
     }
     {
-        uint32_t w = vir::alloc_web_is_valid(a, v), r;
+        uint32_t w = vir::alloc_web_is_valid(a, v), r = 0;
 
         if (w != VIR_ALLOC_NO_WEB && (r = ax.wreg[w]) != vir::VirRegisterNone &&
             VIR_REGISTER_CLASS(r) == c && (m >> VIR_REGISTER_NUMBER(r) & 1) &&
@@ -1405,7 +1399,7 @@ static int alloc_register_victim_find(vir::Allocator *a, uint32_t n, uint32_t c,
     while (m) {
         uint32_t r = VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m)),
                  v = ax.regval[r];
-        uint64_t d;
+        uint64_t d = 0;
 
         m &= m - 1;
         d = vir::alloc_victim_key(a, v, p) * 2 +
@@ -1590,7 +1584,7 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
             rq[nr++] = i;
     while (done < n) {
         while (h < nr) {
-            uint32_t i = rq[h++], d, kind = pm[i].kind;
+            uint32_t i = rq[h++], d = 0, kind = pm[i].kind;
 
             if (kind == 0xff ||
                 VIR_ALLOC_LIVE_COUNT(d = vir::alloc_location_index(pm[i].dst)))
@@ -1611,7 +1605,7 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
         h = nr = 0;
         /* a cycle: every pending destination is read by another pending move */
         for (uint32_t i = 0; i < n; i++) {
-            uint32_t d, c, held, t = vir::VirRegisterNone;
+            uint32_t d = 0, c = 0, held = 0, t = vir::VirRegisterNone;
 
             if (pm[i].kind == 0xff)
                 continue;
@@ -1701,8 +1695,8 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
 static bool alloc_landing_pad_reads(vir::Allocator *a, uint32_t v, uint32_t b)
 {
     vir::Function *f = a->function;
-    uint32_t nb = f->block_count, top = 0, *stack;
-    uint8_t *seen;
+    uint32_t nb = f->block_count, top = 0, *stack = nullptr;
+    uint8_t *seen = nullptr;
     bool hit = false;
 
     stack = static_cast<uint32_t *>(
@@ -1719,7 +1713,7 @@ static bool alloc_landing_pad_reads(vir::Allocator *a, uint32_t v, uint32_t b)
 
         for (uint32_t i = k->first; i < k->first + k->insn_count && !hit; i++) {
             vir::OperandIterator it;
-            uint32_t *q;
+            uint32_t *q = nullptr;
 
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((q = vir::operand_iterator_next(&it)) && !hit)
@@ -1768,7 +1762,7 @@ static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
         if (v >= t->first && v < t->first + t->parameter_count)
             continue;
         if (ax.tmk[v] == g) {
-            uint32_t x;
+            uint32_t x = 0;
 
             for (x = 0; x < ax.ent_n[b] && ax.pv[ax.ent_off[b] + x] != v; x++)
                 ;
@@ -1806,7 +1800,8 @@ static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
     }
     if (ti->op == vir::Op::Br && ti->a == b)
         for (uint32_t j = 0; j < t->parameter_count; j++) {
-            uint32_t q = t->first + j, x = f->extra[ti->c + j], dst, src;
+            uint32_t q = t->first + j, x = f->extra[ti->c + j], dst = 0,
+                     src = 0;
             uint8_t r = ax.opr[ax.boff[b] + j];
             vir::AllocParallelMove *m = &ax.pm[n];
 
@@ -1906,7 +1901,7 @@ static bool alloc_value_is_read_next(vir::Allocator *a, uint32_t b, uint32_t q)
         for (uint32_t i = k->first + k->parameter_count;
              i < end && !hit && !vir::op_is_call(f->insns[i].op); i++) {
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
@@ -1958,8 +1953,8 @@ static int alloc_argument_register_vote(vir::Allocator *a, uint32_t b,
     if (k->predecessor_count < 3 || k->predecessor_count > 32)
         return -1;
     for (uint32_t i = 0; i < k->predecessor_count; i++) {
-        uint32_t p = f->extra[k->predecessor_first + i], x;
-        const vir::Insn *t;
+        uint32_t p = f->extra[k->predecessor_first + i], x = 0;
+        const vir::Insn *t = nullptr;
 
         if (p >= b)
             continue;
@@ -2015,9 +2010,9 @@ static void alloc_loop_values_preload(vir::Allocator *a, uint32_t b, uint32_t l,
             cand[nc++] = v;
     }
     while (nc) {
-        uint32_t x = 0, v, c, nr, used, extra;
-        uint64_t set;
-        int r;
+        uint32_t x = 0, v = 0, c = 0, nr = 0, used = 0, extra = 0;
+        uint64_t set = 0;
+        int r = 0;
         bool st = true;
 
         for (uint32_t j = 1; j < nc; j++)
@@ -2084,7 +2079,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     const vir::Block *k = &f->blocks[b];
     uint32_t best = VIR_BLOCK_NONE, bs = 0, l = a->loops->inner[b];
     bool loop_header = l != VIR_BLOCK_NONE && a->loops->loops[l].head == b;
-    bool relocate;
+    bool relocate = false;
 
     if (!++ax.bgen) { /* a new path state: nothing stored (the stamps wrapped: clear) */
         memset(ax.sst, 0, static_cast<size_t>(VIR_MAX_INS) * 4);
@@ -2339,7 +2334,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                               a->registers->alloc[static_cast<size_t>(c)] &
                               a->registers->callee[c],
                          u = fc & a->used_callee[static_cast<size_t>(c)];
-                uint32_t r2;
+                uint32_t r2 = 0;
 
                 m &= m - 1;
                 if (!fc)
@@ -2421,10 +2416,10 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
         }
     }
     for (;;) {
-        uint32_t j = n, first = n, v, R;
+        uint32_t j = n, first = n, v = 0, R = 0;
 
         for (uint32_t k = 0; k < n && k < fx.operand_count && j == n; k++) {
-            uint32_t w;
+            uint32_t w = 0;
             bool ok = true;
 
             if (a->operand_state[k])
@@ -2812,7 +2807,7 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             return VIR_BLOCK_NONE; /* (an unreachable block: not worth the care) */
         for (uint32_t i = k->first + k->parameter_count;
              i < k->first + k->insn_count && !need; i++) {
-            uint32_t n;
+            uint32_t n = 0;
 
             switch (f->insns[i].op) {
             case vir::Op::Call:
@@ -2944,7 +2939,7 @@ static void alloc_slot_uses(vir::Allocator *a, AllocSlotShare *x, uint32_t i,
     vir::Function *f = a->function;
     vir::Insn copy = f->insns[i];
     vir::OperandIterator it;
-    uint32_t *p;
+    uint32_t *p = nullptr;
 
     vir::operand_iterator_init(&it, f, &copy, false);
     while ((p = vir::operand_iterator_next(&it))) {
@@ -2963,7 +2958,7 @@ static void alloc_spill_slots_share(vir::Allocator *a)
     uint32_t ns = a->spill_count, nb = f->block_count, ni = f->insn_count,
              nk = 0, colours = 0;
     AllocSlotShare x;
-    bool changed;
+    bool changed = false;
 
     if (ns < 2 || (a->options && a->options->private_spills))
         return;
@@ -3121,7 +3116,7 @@ static void alloc_spill_slots_share(vir::Allocator *a)
     /* greedy, in slot order: the first colour of the same size none of whose slots it meets */
     for (uint32_t s = 0; s < ns; s++) {
         const uint64_t *m = &x.meet[static_cast<size_t>(s) * x.sw];
-        uint32_t c;
+        uint32_t c = 0;
 
         for (c = 0; c < colours; c++) {
             const uint64_t *g = &x.members[static_cast<size_t>(c) * x.sw];
@@ -3200,8 +3195,8 @@ bool alloc_stores_hoist(Allocator *a)
         uint32_t from = alloc_loop_depth(a, edge->from);
         uint32_t to = alloc_loop_depth(a, edge->to);
 
-        if (to < from)
-            from = to; /* an edge out of a loop runs once per entry */
+        from =
+            std::min(to, from); /* an edge out of a loop runs once per entry */
         for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
             const EdgeMove *move = &ax.move[m];
 
@@ -3273,7 +3268,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     for (uint32_t b = 0; b < nb; b++) {
         vir::Insn t = f->insns[vir::alloc_block_last(f, b)];
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
         bool early = false;
 
         ax.soff[b] = ns;
@@ -3342,8 +3337,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
             if (x <= e && !sm)
                 continue;
             if (gs != VIR_BLOCK_NONE && x <= ge && x <= e) {
-                if (sm > ge)
-                    ge = sm;
+                ge = std::max(sm, ge);
                 continue;
             }
             /* a group [gs, ge] ends: its targets of this loop take ge */

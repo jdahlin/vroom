@@ -1,4 +1,6 @@
 /* vcc front end: the __builtin_object_size analysis; see builtin-table.c for where a builtin's other facts live */
+#include <algorithm>
+
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -34,8 +36,7 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
         uint64_t es = cc::type_size(c, AST_TYPE(c, ty)->base);
         for (uint32_t i = 0; i < x->c; i++) {
             uint64_t end = (static_cast<uint64_t>(v[3 * i + 1]) + 1) * es;
-            if (end > size)
-                size = end;
+            size = std::max(end, size);
         }
     } else if (cc::type_is_record(c, ty)) {
         const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
@@ -46,8 +47,7 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
             uint64_t end =
                 f->off / 8 + cc::builtin_object_size_initializer_extent(
                                  c, f->ty, v[i], depth + 1);
-            if (end > size)
-                size = end;
+            size = std::max(end, size);
         }
     }
     return size;
@@ -79,7 +79,7 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
     switch (x->op) {
     case cc::AstNodeVariable:
     case cc::AstNodeCompoundLiteral: {
-        uint32_t selected;
+        uint32_t selected = 0;
         if (x->op == cc::AstNodeVariable) {
             selected = x->a;
         } else {
@@ -200,7 +200,7 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
         else
             return false;
         const cc::Ctype *ft = AST_TYPE(c, s->ty);
-        uint32_t nargs;
+        uint32_t nargs = 0;
         if (multiply || ai) {
             nargs = 2;
         } else {
@@ -287,7 +287,7 @@ bool builtin_object_size(cc::Context *c, uint32_t pointer, unsigned mode,
     if (mode > 3 ||
         !cc::builtin_object_size_pointer_bound(c, pointer, &b, 0, mode))
         return false;
-    I128 end;
+    I128 end = 0;
     if ((mode & 1) && (b.whole < 0 || b.sub < b.whole)) {
         end = b.sub;
     } else {

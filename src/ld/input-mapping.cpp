@@ -69,7 +69,7 @@ VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
         if (cursor.thin) {
             char *full = static_cast<char *>(
                 ld::region_alloc(strlen(dir) + strlen(name) + 1));
-            const char *__src;
+            const char *__src = nullptr;
             if (name[0] == '/') {
                 __src = "";
             } else {

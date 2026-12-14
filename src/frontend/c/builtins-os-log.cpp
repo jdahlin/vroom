@@ -156,7 +156,7 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
         if (p >= e)
             break;
         char cv = *p;
-        int kind;
+        int kind = 0;
         switch (cv) {
         case 's':
         case 'S':
@@ -215,7 +215,7 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
             CC_BUILTIN_OS_LOG_ADD(0x60 | flags, -1, 0, 0);
             continue;
         }
-        int a;
+        int a = 0;
         if (pos >= 0) {
             a = pos;
         } else {
@@ -248,7 +248,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
-    unsigned first;
+    unsigned first = 0;
     if (id == cc::CcBuiltinOsLogFormat) {
         first = 1;
     } else {
@@ -325,7 +325,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
         CC_BUILTIN_OS_LOG_BYTE(off + 1, it[static_cast<size_t>(i)].size);
         off += 2;
         if (it[static_cast<size_t>(i)].size) {
-            uint32_t v;
+            uint32_t v = 0;
             if (it[static_cast<size_t>(i)].arg >= 0) {
                 v = va[it[static_cast<size_t>(i)].arg];
             } else {

@@ -78,7 +78,7 @@ static inline bool leb128_unsigned_load(const uint8_t **p, const uint8_t *end,
     const uint8_t *q = *p;
     uint64_t v = 0;
     unsigned shift = 0;
-    uint8_t c;
+    uint8_t c = 0;
 
     do {
         if (q >= end) {
@@ -101,7 +101,7 @@ static inline bool leb128_signed_load(const uint8_t **p, const uint8_t *end,
     const uint8_t *q = *p;
     uint64_t v = 0;
     unsigned shift = 0;
-    uint8_t c;
+    uint8_t c = 0;
 
     do {
         if (q >= end) {

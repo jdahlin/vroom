@@ -259,7 +259,7 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
                 return false;
             continue;
         }
-        uint8_t other;
+        uint8_t other = 0;
         if (xmm) {
             if (reader->opcode < X64OpFadd || reader->opcode > X64OpFdiv ||
                 reader->size != load->size ||

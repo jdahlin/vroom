@@ -62,7 +62,7 @@ static bool table_contains(const char *name, unsigned int len,
                            utils::Item *tab[])
 {
     unsigned int hash = utils::string_hash(name, len);
-    utils::Item *a;
+    utils::Item *a = nullptr;
 
     for (a = tab[hash % FIXDEP_HASH_SIZE]; a; a = a->next)
         if (a->hash == hash && a->len == len &&
@@ -82,7 +82,7 @@ static bool table_contains(const char *name, unsigned int len,
 static void table_free(utils::Item *tab[])
 {
     for (int i = 0; i < FIXDEP_HASH_SIZE; i++)
-        for (utils::Item *a = tab[i], *n; a; a = n) {
+        for (utils::Item *a = tab[i], *n = nullptr; a; a = n) {
             n = a->next;
             free(a);
         }
@@ -105,7 +105,7 @@ static char *configs_scan(const char *text)
 {
     std::array<utils::Item *, FIXDEP_HASH_SIZE> seen = {nullptr};
     common::Buffer b = {.p = nullptr};
-    const char *p = text, *q, *r;
+    const char *p = text, *q = nullptr, *r = nullptr;
 
     while ((p = strstr(p, "CONFIG_"))) {
         if (p > text &&
@@ -176,8 +176,8 @@ struct Job {
 static int file_use(utils::Job *j, const char *path)
 {
     std::array<char, 4096> abs;
-    const lex::File *f;
-    const char *names;
+    const lex::File *f = nullptr;
+    const char *names = nullptr;
 
     if (path[0] != '/' && j->cwd)
         snprintf(abs.data(), sizeof(abs), "%s/%s", j->cwd, path);
@@ -210,8 +210,8 @@ static int depfile_parse(utils::Job *j, char *p, const char *target)
 {
     std::array<utils::Item *, FIXDEP_HASH_SIZE> files = {nullptr};
     bool saw_any_target = false, is_target = true, is_source = false,
-         need_parse;
-    char *q, saved_c;
+         need_parse = false;
+    char *q = nullptr, saved_c = 0;
     int rc = 0;
 
     while (*p && !rc) {
@@ -318,8 +318,8 @@ static int depfile_parse(utils::Job *j, char *p, const char *target)
 static char *file_read(const char *cwd, const char *path, char *abs, size_t cap)
 {
     port::FileStat st;
-    char *buf;
-    int fd;
+    char *buf = nullptr;
+    int fd = 0;
 
     if (path[0] != '/' && cwd)
         snprintf(abs, cap, "%s/%s", cwd, path);
@@ -357,7 +357,7 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
     common::
         intern_init(); /* the token cache interns; vsh may run fixdep before any compile */
     char *d = utils::file_read(cwd, depfile, dabs.data(), sizeof(dabs));
-    int fd, rc;
+    int fd = 0, rc = 0;
 
     if (!d) {
         dprintf(errfd, "fixdep: error opening file: %s: %s\n", depfile,

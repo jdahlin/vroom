@@ -12,6 +12,8 @@
  * nops (block parameters are never nops).  Block ranges are contiguous and in
  * block order, as vir_canon makes them.
  */
+#include <algorithm>
+
 #include "vir-internal.h"
 #include "vir/pass.h"
 #include "common/span.h"
@@ -58,8 +60,8 @@ static void constant_permute(vir::Function *f, uint32_t *tmp, uint32_t nconst)
 uint32_t function_compact(vir::Function *f)
 {
     uint32_t *tmp = f->scratch, nins = f->insn_count,
-             nconst = f->constant_count, nc = 1, k;
-    uint32_t q;
+             nconst = f->constant_count, nc = 1, k = 0;
+    uint32_t q = 0;
 
     if (!nconst || nconst > nins || !f->block_count)
         return 0;
@@ -75,7 +77,7 @@ uint32_t function_compact(vir::Function *f)
              i++) {
             vir::Insn y = f->insns[i];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             if (y.op == vir::Op::Nop)
                 continue;
@@ -111,8 +113,7 @@ uint32_t function_compact(vir::Function *f)
              common::vspan(f->locations, f->location_count)) {
             vir::Location r = location;
 
-            if (q < r.first)
-                q = r.first;
+            q = std::max(q, r.first);
             while (q < nins && tmp[q] == VIR_COMPACT_NONE)
                 q++;
             if (q >= nins)
@@ -153,7 +154,7 @@ uint32_t function_compact(vir::Function *f)
         for (uint32_t i = kb->first; i < end && i < nins; i++) {
             vir::Insn y = f->insns[i];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             if (y.op == vir::Op::Nop)
                 continue;

@@ -78,7 +78,7 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
         size_t n = strlen(m->prefix[k]);
 
         if (n == 1) { /* v + facility + _ */
-            const void *selected;
+            const void *selected = nullptr;
             if (len > 2) {
                 selected = memchr(name + 1, '_', len - 1);
             } else {
@@ -100,9 +100,9 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
 
     for (uint32_t i = 1; i < c->nsym; i++) {
         const cc::Sym *y = &c->syms[i];
-        const LintModule *m;
-        const char *file, *name;
-        uint32_t flen, line, col, nlen, at;
+        const LintModule *m = nullptr;
+        const char *file = nullptr, *name = nullptr;
+        uint32_t flen = 0, line = 0, col = 0, nlen = 0, at = 0;
         bool fn = y->kind == cc::AstSymbolFunction, defined = false;
 
         if ((y->kind != cc::AstSymbolVariable && !fn) || y->depth || !y->name ||

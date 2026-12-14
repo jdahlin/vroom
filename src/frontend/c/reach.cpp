@@ -26,7 +26,7 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
     /* clang's tryEvaluateBool: && and || with one known side, !, a const variable's initializer */
     switch (AST_NODE(n)->op) {
     case cc::AstNodeLogicalOr: {
-        int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b;
+        int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b = 0;
 
         if (a == 1)
             return 1;
@@ -40,7 +40,7 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         return -1;
     }
     case cc::AstNodeLogicalAnd: {
-        int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b;
+        int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b = 0;
 
         if (a == 0)
             return 0;
@@ -118,7 +118,7 @@ CC_PRIVATE bool reach_is_noreturn(cc::ReachState *f, uint32_t e)
 static bool reach_has_noreturn(cc::ReachState *f, uint32_t e)
 {
     cc::Context *c = f->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!e)
         return false;
@@ -164,7 +164,7 @@ static void reach_label_mark(cc::ReachState *f, uint32_t l)
 CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, I128 v)
 {
     cc::Context *c = f->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -197,7 +197,7 @@ CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, I128 v)
 CC_PRIVATE bool reach_has_default(cc::ReachState *f, uint32_t n)
 {
     cc::Context *c = f->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -230,7 +230,7 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in);
 static bool reach_loop_body(cc::ReachState *f, uint32_t body, bool in,
                             bool *brk, bool *cont)
 {
-    bool sb = f->brk, sc = f->cont, out;
+    bool sb = f->brk, sc = f->cont, out = false;
 
     f->brk = f->cont = false;
     out = cc::reach_statement(f, body, in);
@@ -242,7 +242,7 @@ static bool reach_loop_body(cc::ReachState *f, uint32_t body, bool in,
 static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
 {
     cc::Context *c = f->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return in;
@@ -278,21 +278,22 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
     }
     case cc::AstNodeWhile: {
         int k = cc::reach_condition_constant(f, x->a);
-        bool brk, cont,
-            end = cc::reach_loop_body(f, x->b, in && k != 0, &brk, &cont);
+        bool brk = false, cont = false,
+             end = cc::reach_loop_body(f, x->b, in && k != 0, &brk, &cont);
 
         return brk || ((in || end || cont) && k != 1);
     }
     case cc::AstNodeDo: {
         int k = cc::reach_condition_constant(f, x->a);
-        bool brk, cont, end = cc::reach_loop_body(f, x->b, in, &brk, &cont);
+        bool brk = false, cont = false,
+             end = cc::reach_loop_body(f, x->b, in, &brk, &cont);
 
         return brk || ((end || cont) && k != 1);
     }
     case cc::AstNodeFor: {
         uint32_t step = c->lists[x->c], body = c->lists[x->c + 1];
-        int k;
-        bool brk, cont, end;
+        int k = 0;
+        bool brk = false, cont = false, end = false;
 
         in = cc::reach_statement(f, x->a, in);
         k = cc::reach_condition_constant(f, x->b);
@@ -307,7 +308,7 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
     }
     case cc::AstNodeSwitch: {
         bool sb = f->brk, sc = f->cont, si = f->sw_in, sk = f->sw_const,
-             sh = f->sw_hit, out, def = false;
+             sh = f->sw_hit, out = false, def = false;
         I128 sv = f->sw_val;
         cc::Value cv;
 

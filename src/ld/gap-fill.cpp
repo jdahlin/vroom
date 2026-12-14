@@ -28,7 +28,7 @@ VPRIV void gap_fills_write(ld::Context *ctx)
             !os->fill && ctx->inputs.x86 && (os->flags & ld::ShfExecinstr);
         if (!os->live || (!os->fill && !trap) || os->type == ld::ShtNobits)
             continue;
-        uint32_t v;
+        uint32_t v = 0;
         if (trap) {
             v = 0xccccccccu;
         } else {

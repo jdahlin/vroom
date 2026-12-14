@@ -55,7 +55,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
                                   const char *detail)
 {
     CodegenUnit *E = e->unit;
-    int k;
+    int k = 0;
 
     if (!E->vir_statistics)
         return;
@@ -74,7 +74,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
     port::mutex_lock(&E->diagnostic_mutex);
     if (!E->vir_failures[k].count++) {
         E->vir_failures[k].sym = s;
-        const char *selected;
+        const char *selected = nullptr;
         if (detail) {
             selected = detail;
         } else {
@@ -391,9 +391,9 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
     char nm[128] = "";
-    bool
-        timed; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
-    uint32_t npass;
+    bool timed =
+        false; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
+    uint32_t npass = 0;
     port::Perf t0 = {.ins = 0, .cyc = 0};
 
     e->vir_try = true;
@@ -463,13 +463,13 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
         }
         if (m & VirbuildModeDump) {
             vir::print_function(&b, nullptr, &V->f);
-            const char *selected;
+            const char *selected = nullptr;
             if (nm[0]) {
                 selected = nm;
             } else {
                 selected = "?";
             }
-            const char *selected_2;
+            const char *selected_2 = nullptr;
             if (b.p) {
                 selected_2 = b.p;
             } else {
@@ -494,9 +494,9 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
                                   VIRBUILD_FAILURE_verifier_rejected, n);
         }
         if (!nerr) {
-            const char *why;
+            const char *why = nullptr;
 
-            bool ok;
+            bool ok = false;
 
             V->failure_detail[0] = 0;
             if (timed)

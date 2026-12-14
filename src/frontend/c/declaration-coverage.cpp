@@ -58,7 +58,7 @@ static bool replay_coverage_has_boundary(const cc::Context *c, uint64_t x)
 
 CC_PRIVATE void replay_coverage_finish(cc::Context *c)
 {
-    uint32_t n;
+    uint32_t n = 0;
     const pp::Hitreg *h = pp::hit_regions(c->p, &n);
     uint64_t ok = 0, oktok = 0, oktop = 0, htok = 0, eb = 0, sb = 0;
 

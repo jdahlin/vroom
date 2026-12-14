@@ -49,7 +49,7 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
     case vir::Op::Iconst: {
         uint64_t x = static_cast<uint64_t>(in->c) << 32 | in->b;
 
-        long long selected;
+        long long selected = 0;
         if (in->type == vir::Type::I32) {
             selected = static_cast<long long>(static_cast<int32_t>(x));
         } else {
@@ -64,7 +64,7 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
                      static_cast<uint64_t>(in->c) << 32 | in->b));
         break;
     case vir::Op::Symaddr: {
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (d->unit && in->a < d->unit->symbol_count) {
             selected_2 = d->unit->symbols[in->a].name;
         } else {
@@ -130,14 +130,14 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                 d.names[i] = nv++;
     vir::print_function(&t, u, f);
     for (size_t i = 0; i < t.n;) {
-        size_t j = i, ls;
+        size_t j = i, ls = 0;
 
         while (j < t.n && t.p[j] != '\n')
             j++;
         ls = b->n;
         common::buffer_append(b, t.p + i, j - i);
         if (j - i >= 2 && t.p[i] == 'b' && t.p[j - 1] == ':') {
-            const vir::Block *k;
+            const vir::Block *k = nullptr;
 
             if (blk == VIR_BLOCK_NONE) {
                 blk = 0;
@@ -172,7 +172,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                     snprintf(s2.data(), sizeof(s2), "ss%u", o->slot[v]);
                 else
                     strcpy(s2.data(), "-");
-                const char *selected;
+                const char *selected = nullptr;
                 if (q) {
                     selected = ",";
                 } else {
@@ -187,7 +187,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
             const vir::Insn *in = &f->insns[ins];
             vir::Insn x = *in;
             vir::OperandIterator it;
-            uint32_t *p, n = 0;
+            uint32_t *p = nullptr, n = 0;
             size_t mark = b->n, back = ls;
 
             /* the edits go before the line: move the line after them */
@@ -280,7 +280,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
             vir::alloc_print_location_name(s1.data(), sizeof(s1), mv->dst);
             vir::alloc_print_value_name(&d, s3.data(), sizeof(s3), mv->value);
             if (mv->kind == vir::VirEditRematerialize) {
-                const char *selected_2;
+                const char *selected_2 = nullptr;
                 if (m) {
                     selected_2 = ";";
                 } else {
@@ -290,13 +290,13 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                                              s1.data(), s3.data());
             } else {
                 vir::alloc_print_location_name(s2.data(), sizeof(s2), mv->src);
-                const char *selected_3;
+                const char *selected_3 = nullptr;
                 if (m) {
                     selected_3 = ";";
                 } else {
                     selected_3 = "";
                 }
-                const char *selected_4;
+                const char *selected_4 = nullptr;
                 if (mv->kind == vir::VirEditExchange) {
                     selected_4 = "<->";
                 } else {
@@ -334,7 +334,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
     {
         const vir::AllocStatistics *s = &o->statistics;
 
-        const char *selected_5;
+        const char *selected_5 = nullptr;
         if (s->linear) {
             selected_5 = " linear";
         } else {

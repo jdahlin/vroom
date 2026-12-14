@@ -66,14 +66,14 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
     if (!a)
         cc::report_fatal(c, loc, "out of memory");
     size_t used = 1;
-    size_t start;
+    size_t start = 0;
     if (base == 16 || base == 2) {
         start = 2;
     } else {
         start = 0;
     }
     for (size_t i = start; i < len; i++) {
-        unsigned d;
+        unsigned d = 0;
         auto ch = static_cast<unsigned char>(s[i]);
         if (ch == '\'')
             continue;
@@ -94,7 +94,7 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
     }
     while (used > 1 && !a[used - 1])
         used--;
-    unsigned bits;
+    unsigned bits = 0;
     if (a[used - 1]) {
         bits = static_cast<unsigned>((used - 1) * 32 + 32 -
                                      static_cast<size_t>(std::countl_zero(
@@ -180,7 +180,7 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
     size_t used = n;
     while (used && !words[used - 1])
         used--;
-    unsigned bits;
+    unsigned bits = 0;
     if (used) {
         bits =
             static_cast<unsigned>((used - 1) * 32 + 32 -
@@ -219,7 +219,7 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
                                       : k == cc::AstTypeFloat16  ? 10
                                       : k == cc::AstTypeBfloat16 ? 7
                                                                  : 52;
-    int bias;
+    int bias = 0;
     if (k == cc::AstTypeFloat16) {
         bias = 15;
     } else if (k == cc::AstTypeFloat || k == cc::AstTypeBfloat16) {
@@ -232,7 +232,7 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
         2 * bias + 1));
     if (k == cc::AstTypeFloat) {
         auto u = static_cast<uint32_t>(raw);
-        float f;
+        float f = 0.0;
         memcpy(&f, &u, 4);
         v->f = f;
     } else if (k == cc::AstTypeFloat16)
@@ -249,8 +249,8 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
 static bool bitint_from_float(uint32_t *out, size_t n, unsigned bits, bool sign,
                               U128 q)
 {
-    int neg, e;
-    U128 m;
+    int neg = 0, e = 0;
+    U128 m = 0;
     common::softfloat_unpack(q, &neg, &e, &m);
     e -= 16383;
     bool range =
@@ -307,7 +307,7 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
     size_t used = n;
     while (used && !a[used - 1])
         used--;
-    unsigned bits;
+    unsigned bits = 0;
     if (used) {
         bits = static_cast<unsigned>((used - 1) * 32 + 32 -
                                      static_cast<size_t>(std::countl_zero(
@@ -334,7 +334,7 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
             exact = bits <= limit;
     } else if (cc::type_is_float(c, to)) {
         int k = AST_TYPE_KIND(c, to);
-        unsigned precision;
+        unsigned precision = 0;
         if (k == cc::AstTypeFloat16) {
             precision = 11;
         } else if (k == cc::AstTypeBfloat16) {
@@ -347,7 +347,7 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
             precision =
                 static_cast<unsigned>(cc::float_precision_bits(c, to)) + 1;
         }
-        unsigned maximum;
+        unsigned maximum = 0;
         if (k == cc::AstTypeFloat16) {
             maximum = 16;
         } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
@@ -460,7 +460,7 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
         bool sa = cc::type_is_signed(c, AST_NODE(x->a)->ty),
              na = sa && (c->lists[a.big + a.nbig - 1] >> 31),
              nb = sa && (c->lists[b.big + b.nbig - 1] >> 31);
-        int cmp;
+        int cmp = 0;
         if (na != nb) {
             if (na) {
                 cmp = -1;
@@ -470,7 +470,7 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
         } else {
             cmp = common::vbi_cmp(c->lists + a.big, c->lists + b.big, a.nbig);
         }
-        I128 out;
+        I128 out = 0;
         switch (x->aux) {
         case lex::LexTokenEqualEqual:
             out = cmp == 0;

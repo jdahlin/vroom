@@ -26,7 +26,7 @@ VPRIV CodegenValue a64_udivconst(CodegenContext *e, CodegenValue a,
 {
     int x = r->bits == 64;
     int n = toreg(e, &a);
-    int q;
+    int q = 0;
     if (r->add || r->remainder) {
         q = treg(e);
     } else {

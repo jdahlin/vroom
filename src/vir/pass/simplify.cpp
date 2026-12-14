@@ -189,7 +189,7 @@ bool uses_count(State *S)
             vir::OperandIterator it;
 
             vir::operand_iterator_init(&it, f, in, false);
-            for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 use_count_increment(S, *o);
             if (!has_memcmp && in->op == vir::Op::Call && S->host)
                 has_memcmp =
@@ -283,7 +283,7 @@ void address_offsets_fold(State *S)
         for (uint32_t q = S->first[b], pq = 0; q; pq = q, q = S->next[q]) {
             vir::Insn in = f->insns[q];
             uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
-            int64_t k;
+            int64_t k = 0;
 
             if ((in.op != vir::Op::Load && in.op != vir::Op::Store) ||
                 q >= S->value_count || S->resolve(q) != q ||
@@ -367,7 +367,7 @@ void dead_remove(State *S, bool conversions_only)
         vir::OperandIterator it;
 
         vir::operand_iterator_init(&it, f, &f->insns[q], false);
-        for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
             uint32_t x = S->resolve(*o);
 
             use_count_decrement(S, x);
@@ -384,7 +384,7 @@ void dead_remove(State *S, bool conversions_only)
 bool literal_string(const State *S, uint32_t v, uint64_t *length)
 {
     const vir::Insn *at = &S->f->insns[v];
-    uint64_t size;
+    uint64_t size = 0;
 
     if (at->op != vir::Op::Symaddr)
         return false;
@@ -417,7 +417,7 @@ void literal_string_call_fold(State *S, uint32_t q)
         S->host->library_function(S->host->host, &f->insns[call.a]);
     uint32_t arguments = f->extra[call.c];
     uint32_t source = S->resolve(f->extra[call.c + arguments]);
-    uint64_t length;
+    uint64_t length = 0;
 
     if (name == vir::LibraryFunction::Strlen && arguments == 1 &&
         call.type == vir::Type::I64 && literal_string(S, source, &length)) {
@@ -457,7 +457,7 @@ void literal_memcmp_fold(State *S, uint32_t q)
 {
     vir::Function *f = S->f;
     vir::Insn cmp = f->insns[q];
-    int64_t zero, size;
+    int64_t zero = 0, size = 0;
     bool branch = cmp.op == vir::Op::Brif;
 
     if (!branch &&
@@ -484,7 +484,7 @@ void literal_memcmp_fold(State *S, uint32_t q)
     for (unsigned side = 0; side < 2; side++) {
         uint32_t ptr = f->extra[call.c + 1 + side];
         const vir::Insn *literal = &f->insns[f->extra[call.c + 2 - side]];
-        uint64_t n;
+        uint64_t n = 0;
 
         if (f->insns[ptr].type != vir::Type::Ptr ||
             literal->op != vir::Op::Symaddr || literal->b || literal->c)
@@ -727,7 +727,7 @@ bool simplify_run(vir::Function *f, vir::PassContext *ctx)
    else of it: no numbering, no forwarding, no branch folded) */
 bool fold_constants_run(vir::Function *f, vir::PassContext *ctx)
 {
-    bool folded;
+    bool folded = false;
 
     return simplify_once(f, ctx, &folded, true);
 }

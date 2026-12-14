@@ -110,7 +110,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
                                       : binary64                 ? 52
                                       : x87                      ? 63
                                                                  : 112;
-    int bias;
+    int bias = 0;
     if (k == cc::AstTypeFloat16) {
         bias = 15;
     } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
@@ -120,7 +120,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
     } else {
         bias = 16383;
     }
-    int eb;
+    int eb = 0;
     if (k == cc::AstTypeFloat16) {
         eb = 5;
     } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
@@ -130,7 +130,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
     } else {
         eb = 15;
     }
-    cc::AstQualifiedType selected;
+    cc::AstQualifiedType selected = 0;
     if (into) {
         selected = from;
     } else {
@@ -279,7 +279,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
                 cc::bitint_cast_conditional(
                     &b, overflow, cc::bitint_cast_int_node(&b, 2 * bias + 1),
                     exp)));
-        U128 selected_2;
+        U128 selected_2 = 0;
         if (x87) {
             selected_2 = static_cast<U128>(1) << 63;
         } else {
@@ -289,7 +289,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
             &b, sig,
             cc::bitint_cast_conditional(
                 &b, overflow, cc::bitint_cast_u128_node(&b, selected_2), sig));
-        uint32_t fraction;
+        uint32_t fraction = 0;
         if (x87) {
             fraction = sig;
         } else {

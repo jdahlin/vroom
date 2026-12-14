@@ -12,6 +12,7 @@
 #include <link.h>
 #include <sys/auxv.h>
 #include <malloc.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -132,8 +133,7 @@ size_t resident_bytes(uintptr_t at, size_t size)
     size_t last = 0;
     for (size_t chunk = 0; chunk < size; chunk += size_t{1} << 30) {
         size_t n = size - chunk;
-        if (n > (size_t{1} << 30))
-            n = size_t{1} << 30;
+        n = std::min(n, size_t{1} << 30);
         if (mincore(pointer_at(at + chunk), n, resident.data()))
             return size;
         for (size_t page = n / PAGE; page-- > 0;)
@@ -209,7 +209,7 @@ void image_capture_executable()
 {
     auto data_bytes = static_cast<size_t>(&_end - &__data_start);
     auto changed = [](const char *then, const char *now) {
-        uint64_t v;
+        uint64_t v = 0;
         memcpy(&v, now, 8);
         return memcmp(then, now, 8) && !stack_address(v);
     };
@@ -280,7 +280,7 @@ bool image_zone_create()
 static void *alloc_nolock(size_t n)
 {
     ZoneHeader *h = header();
-    size_t block;
+    size_t block = 0;
     if (n > IMAGE_HEAP_BYTES)
         return nullptr;
     unsigned k = class_of(n, &block);
@@ -469,7 +469,7 @@ const char *image_map_file(const char *path, size_t *size)
         static_cast<MappedFile *>(image_alloc(sizeof(MappedFile) + length + 1));
     ZoneHeader *h = header();
     size_t all = round_up(n + 16, PAGE);
-    uintptr_t at;
+    uintptr_t at = 0;
     {
         ZoneLock lock;
         at = h->region_bump;
@@ -832,8 +832,7 @@ void *image_realloc_any(void *p, size_t n)
     void *q = image_alloc(n);
     if (q) {
         size_t have = malloc_usable_size(p);
-        if (have > n)
-            have = n;
+        have = std::min(have, n);
         memcpy(q, p, have);
         ::free(p);
     }

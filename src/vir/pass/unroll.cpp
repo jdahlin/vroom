@@ -150,7 +150,7 @@ bool unroll_count(const vir::Function *f, Loop *L)
     L->size = 0;
     L->has_vector = false;
     for (uint32_t i = 0; i < L->block_count; i++) {
-        uint32_t begin, end;
+        uint32_t begin = 0, end = 0;
 
         block_body(f, L->block[i], &begin, &end);
         for (uint32_t q = begin; q < end; q++) {
@@ -251,7 +251,7 @@ uint32_t region(vir::Function *f, const Loop *L, uint32_t from,
         if (!t)
             continue;
         vir::operand_iterator_init(&it, f, &f->insns[t], true);
-        for (uint32_t *s;
+        for (uint32_t *s = nullptr;
              count < UNROLL_BLOCKS && (s = vir::operand_iterator_next(&it));) {
             bool seen = *s == L->header;
 
@@ -291,7 +291,7 @@ bool block_reads_check(vir::Function *f, Loop *L, uint32_t b, uint32_t exit_of,
                        bool after_exit)
 {
     const vir::Block *k = &f->blocks[b];
-    uint32_t begin, end, t = vir::block_terminator(f, b);
+    uint32_t begin = 0, end = 0, t = vir::block_terminator(f, b);
     vir::OperandIterator it;
 
     for (uint32_t j = 0; k->parameter_count && j < k->predecessor_count; j++) {
@@ -306,13 +306,13 @@ bool block_reads_check(vir::Function *f, Loop *L, uint32_t b, uint32_t exit_of,
     block_body(f, b, &begin, &end);
     for (uint32_t x = begin; x < end; x++) {
         vir::operand_iterator_init(&it, f, &f->insns[x], false);
-        for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             if (!exit_read(f, L, *o, exit_of, after_exit))
                 return false;
     }
     if (t && f->insns[t].op != vir::Op::Br) {
         vir::operand_iterator_init(&it, f, &f->insns[t], false);
-        for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             if (!exit_read(f, L, *o, exit_of, after_exit))
                 return false;
     }
@@ -640,7 +640,7 @@ void unroll_shared_records_clear(vir::Editor *ed, const Loop *L)
     while (count) {
         uint32_t t = vir::block_terminator(f, queue[--count]);
         vir::OperandIterator it;
-        uint32_t *s;
+        uint32_t *s = nullptr;
 
         if (!t)
             continue;
@@ -693,7 +693,7 @@ void unroll_debug_values(vir::Editor *ed, const Loop *L, uint32_t from,
 void unroll_copy(vir::Editor *ed, Loop *L, uint32_t b)
 {
     vir::Function *f = ed->f;
-    uint32_t begin, end;
+    uint32_t begin = 0, end = 0;
 
     block_body(f, b, &begin, &end);
     for (uint32_t q = begin; q < end; q++) {
@@ -702,7 +702,7 @@ void unroll_copy(vir::Editor *ed, Loop *L, uint32_t b)
 
         unroll_debug_values(ed, L, q, q + 1);
         vir::operand_iterator_init(&it, f, &in, false);
-        for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             *o = unroll_value(L, *o);
         unroll_map(L, q, ed->insert(in, q));
     }
@@ -868,7 +868,7 @@ bool unroll_apply(vir::Function *f, Loop *L)
         if (!nv)
             continue;
         std::array<uint32_t, UNROLL_EXIT_VALUES> parameter;
-        uint32_t begin, end, terminator = vir::block_terminator(f, x);
+        uint32_t begin = 0, end = 0, terminator = vir::block_terminator(f, x);
 
         block_body(f, x, &begin, &end);
         ed.block_restart(x);
@@ -879,7 +879,7 @@ bool unroll_apply(vir::Function *f, Loop *L)
                           begin);
         /* its region's reads of them */
         for (uint32_t r = 0; r < L->exit_region_count[i]; r++) {
-            uint32_t rb = L->exit_region[i][r], rbegin, rend;
+            uint32_t rb = L->exit_region[i][r], rbegin = 0, rend = 0;
             uint32_t rt = vir::block_terminator(f, rb);
 
             if (rb == x)
@@ -896,7 +896,8 @@ bool unroll_apply(vir::Function *f, Loop *L)
                 vir::OperandIterator it;
 
                 vir::operand_iterator_init(&it, f, &f->insns[at], false);
-                for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+                for (uint32_t *o = nullptr;
+                     (o = vir::operand_iterator_next(&it));)
                     for (uint32_t j = 0; j < nv; j++)
                         if (L->exit_value[i][j] == *o)
                             *o = parameter[j];

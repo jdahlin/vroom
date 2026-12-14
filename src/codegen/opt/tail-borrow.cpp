@@ -75,7 +75,7 @@ static bool em_borrow_element(const EmBorrow *B, uint32_t n)
 static bool em_borrow_derived(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -112,7 +112,7 @@ static bool em_borrow_derived(EmBorrow *B, uint32_t n)
 static bool em_borrow_rooted(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -295,7 +295,7 @@ static bool em_borrow_declaration(EmBorrow *B, const cc::Node *x)
 {
     cc::Context *c = B->c;
     const cc::Sym *y = &c->syms[x->a];
-    const cc::Node *init;
+    const cc::Node *init = nullptr;
     bool table = false;
 
     if (y->kind == cc::AstSymbolVariable &&
@@ -342,7 +342,7 @@ static bool em_borrow_declaration(EmBorrow *B, const cc::Node *x)
 static bool em_borrow_ok(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return true;
@@ -552,7 +552,7 @@ bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
                                 int depth, bool *returns)
 {
     const cc::Sym *y = &c->syms[fn];
-    const cc::Node *body;
+    const cc::Node *body = nullptr;
 
     if (depth > EmBorrowDepthMax || y->kind != cc::AstSymbolFunction ||
         !(y->flags & cc::AstSymbolFlagDefined) || !y->body ||

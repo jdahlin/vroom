@@ -99,7 +99,7 @@ struct UninitializedWalk {
 /* the condition can be a constant (cc_reach_condition_constant's cases): most are not, and cc_eval is not free */
 static bool uninitialized_condition_may_be_constant(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return true;
@@ -178,7 +178,7 @@ static void uninitialized_pending_add(cc::UninitializedWalk *w, uint32_t n,
                                       const cc::UninitializedState *a,
                                       const cc::UninitializedState *b, bool f)
 {
-    uint64_t m;
+    uint64_t m = 0;
 
     if (!b4->live || !a->live || !b->live)
         return;
@@ -223,7 +223,7 @@ static pp::DiagSpan uninitialized_case_range(cc::Context *c, uint32_t n)
     uint32_t b = AST_NODE(n)->loc;
     size_t len = 0;
     const char *t = nullptr;
-    size_t i = 0, e;
+    size_t i = 0, e = 0;
 
     for (uint32_t n2 = 256; !t && n2 >= 8;
          n2 /= 2) /* (near the end of the file) */
@@ -295,8 +295,8 @@ static void uninitialized_read(cc::UninitializedWalk *w, uint32_t n,
                                cc::UninitializedState *st)
 {
     cc::Context *c = w->c;
-    int k;
-    uint64_t b;
+    int k = 0;
+    uint64_t b = 0;
 
     if (!st->live)
         return;
@@ -363,7 +363,7 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
                                      cc::UninitializedState *st, bool ignore)
 {
     cc::Context *c = w->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!e)
         return;
@@ -565,7 +565,7 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
 static void uninitialized_goto(cc::UninitializedWalk *w, uint32_t l,
                                const cc::UninitializedState *st)
 {
-    cc::UninitializedState *d;
+    cc::UninitializedState *d = nullptr;
     cc::UninitializedState o;
 
     if (!st->live || l < w->first || l - w->first >= w->nlab)
@@ -587,25 +587,25 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::Node *x,
                            out = {.u = 0, .i = 0, .live = false};
     bool rep = w->report;
     cc::UninitializedState *sb = w->brk, *sc = w->cont;
-    uint32_t cond;
+    uint32_t cond = 0;
     if (x->op == cc::AstNodeFor) {
         cond = x->b;
     } else {
         cond = x->a;
     }
-    uint32_t body;
+    uint32_t body = 0;
     if (x->op == cc::AstNodeFor) {
         body = c->lists[x->c + 1];
     } else {
         body = x->b;
     }
-    uint32_t step;
+    uint32_t step = 0;
     if (x->op == cc::AstNodeFor) {
         step = c->lists[x->c];
     } else {
         step = 0;
     }
-    int k;
+    int k = 0;
     if (cond || x->op != cc::AstNodeFor) {
         k = cc::uninitialized_condition_constant(w, cond);
     } else {
@@ -670,7 +670,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                                     cc::UninitializedState *st)
 {
     cc::Context *c = w->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return;
@@ -774,14 +774,14 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                 !cc::uninitialized_condition_has_logic(c, x->a) &&
                 (tb.live != eb.live) &&
                 (tb.live ? !t.live && e.live : !e.live && t.live)) {
-                const cc::UninitializedState *a;
+                const cc::UninitializedState *a = nullptr;
                 if (tb.live) {
                     a = &tb;
                 } else {
                     a = &eb;
                 }
 
-                const cc::UninitializedState *o;
+                const cc::UninitializedState *o = nullptr;
                 if (tb.live) {
                     o = &e;
                 } else {
@@ -913,7 +913,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
     case cc::AstNodeSwitch: {
         cc::UninitializedState *sb = w->brk, *si = w->swin,
                                brk = {.u = 0, .i = 0, .live = false}, in;
-        bool sk = w->sw_const, sh = w->sw_hit, def;
+        bool sk = w->sw_const, sh = w->sw_hit, def = false;
         I128 sv = w->sw_val;
         cc::Value cv;
 
@@ -1053,7 +1053,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             cc::uninitialized_expression(w, a->ops[i].expr, st, false);
         for (const auto &operand : common::vspan(a->ops, a->nout)) {
             uint32_t e = operand.expr;
-            const char *cs;
+            const char *cs = nullptr;
             if (operand.constraint) {
                 cs = c->strs[operand.constraint - 1].s;
             } else {
@@ -1142,7 +1142,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
             r[0] =
                 VCC_LITERAL(pp::DiagSpan, cr.b, cc::node_range_bare(c, x->c).b);
         d = VCC_LITERAL(pp::DiagInfo, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
-        const char *selected;
+        const char *selected = nullptr;
         if (f) {
             selected = "true";
         } else {
@@ -1154,7 +1154,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
         return true;
     }
     if (kd == 6) {
-        uint32_t selected_2;
+        uint32_t selected_2 = 0;
         if (x->op == cc::AstNodeWhile) {
             selected_2 = x->a;
         } else {
@@ -1242,7 +1242,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                                ? cc::uninitialized_statement_end(c, x->b)
                                : c->span[x->b].e); /* (no else: the whole if) */
     d = VCC_LITERAL(pp::DiagInfo, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
-    const char *selected_3;
+    const char *selected_3 = nullptr;
     if (f) {
         selected_3 = "true";
     } else {
@@ -1376,7 +1376,7 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                 AST_TYPE_KIND(
                     c, cc::canon(c, AST_TYPE(c, cc::canon(c, y->ty))->base)) ==
                     cc::AstTypeFunction;
-            uint32_t selected;
+            uint32_t selected = 0;
             if (fp && y->ple && !y->asmname && !y->attrs) {
                 selected = y->ple;
             } else {

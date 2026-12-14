@@ -88,7 +88,7 @@ static void virbuild_eh_node_slots_note(CodegenContext *e, uint32_t node)
     codegen::virbuild_eh_nodes_reserve(V, W->cleanup_node_count + 1);
     for (uint32_t m = node; m && !V->eh_node_slots[m];
          m = W->cleanup_nodes[m].parent) {
-        int64_t rel;
+        int64_t rel = 0;
         uint32_t s = virbuild_slot_find(
             e, virbuild_walk_local_slot(e, virbuild_eh_node_variable(e, m)), 1,
             &rel);
@@ -207,7 +207,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
     VirbuildContext *V = e->vir_builder;
     WalkState *W = e->walk_state;
     cc::Context *c = e->compile_context;
-    uint32_t n = W->cleanup_node_count, resume;
+    uint32_t n = W->cleanup_node_count, resume = 0;
     bool any = false, catches = false;
 
     if (!V->eh_used)
@@ -218,7 +218,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         if (V->eh_pad_blocks[m])
             for (uint32_t k = m; k && k <= n && !run[k];
                  k = W->cleanup_nodes[k].parent) {
-                uint32_t count;
+                uint32_t count = 0;
                 const uint32_t *h =
                     codegen_catch_scope(c, W->cleanup_nodes[k].symbol, &count);
                 bool closes = false;

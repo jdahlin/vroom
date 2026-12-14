@@ -25,7 +25,7 @@ VPRIV int a64_vir_integer_compare_lower(
         in) /* the flags for an icmp; its code (swapped if the operands were) */
 {
     CodegenContext *e = L->context;
-    int x = a64_vir_value_is_64_bit(L->function, in->a), a;
+    int x = a64_vir_value_is_64_bit(L->function, in->a), a = 0;
 
     if (L->operand_registers[0] == vir::VirRegisterNone &&
         a64_vir_value_is_integer_constant(L->function, in->a) &&
@@ -74,7 +74,7 @@ VPRIV bool a64_vir_compare_chain_lower(A64VirContext *L, uint32_t b, uint32_t i)
              j = i + 1;
 
     for (;;) {
-        const vir::Insn *c, *k;
+        const vir::Insn *c = nullptr, *k = nullptr;
 
         if (j + 2 >= end || L->uses[v] != 1 ||
             L->allocation->slot[v] != VIR_BLOCK_NONE || L->uses[j] != 1 ||
@@ -108,10 +108,10 @@ VPRIV void a64_vir_compare_chained_lower(A64VirContext *L, const vir::Insn *in,
         2, 0, 0, 8, 0, 4, 0, 0}; /* nzcv satisfying a condition */
     CodegenContext *e = L->context;
     int x = a64_vir_value_is_64_bit(L->function, in->a), code = in->flags & 15,
-        condition, rn, rm = -1;
+        condition = 0, rn = 0, rm = -1;
     int64_t k = 0;
     bool imm = false;
-    uint32_t w;
+    uint32_t w = 0;
 
     if (L->operand_registers[0] == vir::VirRegisterNone &&
         a64_vir_value_is_integer_constant(L->function, in->a) &&
@@ -140,13 +140,13 @@ VPRIV void a64_vir_compare_chained_lower(A64VirContext *L, const vir::Insn *in,
         imm = false;
     }
     condition = a64_vir_integer_condition_codes[code];
-    unsigned int selected;
+    unsigned int selected = 0;
     if (isor) {
         selected = static_cast<unsigned int>(L->chain_condition ^ 1);
     } else {
         selected = static_cast<unsigned int>(L->chain_condition);
     }
-    int selected_2;
+    int selected_2 = 0;
     if (isor) {
         selected_2 = condition;
     } else {
@@ -200,7 +200,7 @@ VPRIV A64VirCondition a64_vir_branch_condition_get(A64VirContext *L,
 VPRIV void a64_vir_branch_conditional_emit(CodegenContext *e, A64VirCondition c,
                                            bool inv, uint32_t l)
 {
-    int cc;
+    int cc = 0;
     if (inv) {
         cc = c.code ^ 1;
     } else {
@@ -252,7 +252,7 @@ VPRIV bool a64_vir_test_branch_fold(A64VirContext *L, uint32_t b, uint32_t i)
     const vir::Insn *in = &f->insns[i];
     uint32_t j = i;
     int x = in->type != vir::Type::I32, cc = A64ConditionNe, k = 0;
-    uint64_t wm = x ? ~0ull : 0xffffffffull, m, tm = ~0ull;
+    uint64_t wm = x ? ~0ull : 0xffffffffull, m = 0, tm = ~0ull;
 
     if (L->operand_registers[0] == vir::VirRegisterNone ||
         !a64_vir_value_is_used_by_next(L, b, i))

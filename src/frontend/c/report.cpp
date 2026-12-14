@@ -39,7 +39,7 @@ CC_PRIVATE void diag(cc::Context *c, uint32_t loc, const char *what,
                      const char *fmt, va_list ap)
 {
     c->ndiag++;
-    int level;
+    int level = 0;
     if (what[0] == 'e') {
         level = pp::DiagLevelError;
     } else if (what[0] == 'w') {
@@ -155,7 +155,7 @@ CC_PRIVATE void report(cc::Context *c, const char *what, uint32_t loc,
                        int nfx, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
-    int lv;
+    int lv = 0;
     if (what[0] == 'e') {
         lv = pp::DiagLevelError;
     } else if (what[0] == 'w') {
@@ -242,7 +242,7 @@ bool report_warning(cc::Context *c, const char *flag, bool on,
 {
     pp::diag_report_site_pc = port::return_address();
     int lv = pp::diag_warning_level(c->p, flag, on, groups, loc);
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
     va_list ap;
 
     if (lv < 0) {
@@ -294,7 +294,7 @@ CC_PRIVATE pp::DiagRecord *report_warning_begin(cc::Context *c,
                                                 ...)
 {
     int lv = pp::diag_warning_level(c->p, flag, on, groups, loc);
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
     va_list ap;
 
     if (lv < 0) {
@@ -333,11 +333,11 @@ static const auto extension_groups = std::to_array<const char *const>(
 CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
                                        const char *const *groups)
 {
-    uint32_t i;
+    uint32_t i = 0;
 
     if (c->ext_off <
         0) { /* off unless an option names one of them ("-Wx", "-Werror=x") */
-        int nw;
+        int nw = 0;
         const char *const *wa = pp::diag_warning_arguments(c->p, &nw);
 
         c->nenable = pp::diag_warning_enabled_count_reference(c->p);
@@ -389,8 +389,8 @@ CC_PRIVATE void report_extension(cc::Context *c, const char *flag,
                                  const char *const *groups, uint32_t loc,
                                  const char *fmt, ...)
 {
-    int lv;
-    pp::DiagRecord *d;
+    int lv = 0;
+    pp::DiagRecord *d = nullptr;
     va_list ap;
 
     pp::diag_report_site_pc = port::return_address();
@@ -420,8 +420,8 @@ void report_runtime_defer(cc::Context *c, const char *flag,
                           uint32_t mlen, const char *fmt, ...)
 {
     va_list ap;
-    int lv;
-    pp::DiagRecord *d;
+    int lv = 0;
+    pp::DiagRecord *d = nullptr;
 
     pp::diag_report_site_pc = port::return_address();
     if ((lv = pp::diag_warning_level(c->p, flag, true, groups, loc)) < 0)

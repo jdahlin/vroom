@@ -242,7 +242,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         }
         if (i->opcode == X64OpJmp || i->opcode == X64OpJcc) {
             uint32_t target = x64_encode_label(R, fid, i->label);
-            int condition_2;
+            int condition_2 = 0;
             if (i->opcode == X64OpJmp) {
                 condition_2 = 16;
             } else {
@@ -259,7 +259,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
                 R->compile_context->o->pic &&
                 (CODEGEN_REFERENCE_KIND(i->reference) == CodegenReferenceName ||
                  codegen_symbol_needs_got(R->compile_context, i->reference));
-            int selected;
+            int selected = 0;
             if (plt) {
                 selected = as::XmPlt;
             } else {
@@ -487,14 +487,16 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         }
             sz = 0;
             count = 1;
-            int selected_2;
-            if (i->opcode == X64OpPush) {
-                selected_2 = static_cast<int>(i->registers[1]);
-            } else {
-                selected_2 = static_cast<int>(i->registers[0]);
+            {
+                int selected_2 = 0;
+                if (i->opcode == X64OpPush) {
+                    selected_2 = static_cast<int>(i->registers[1]);
+                } else {
+                    selected_2 = static_cast<int>(i->registers[0]);
+                }
+                x64_encode_register(&o[0], selected_2, 8);
+                break;
             }
-            x64_encode_register(&o[0], selected_2, 8);
-            break;
         case X64OpCqo: {
             if (sz == 8) {
                 mn = "cqto";
@@ -550,7 +552,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         case X64OpFdiv: {
             static const auto op2 =
                 std::to_array<const char *const>({"add", "sub", "mul", "div"});
-            const char *selected_3;
+            const char *selected_3 = nullptr;
             if (sz == 4) {
                 selected_3 = "ss";
             } else {
@@ -574,7 +576,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         if (count >= 2 && dst >= 0)
             x64_encode_register(&o[1], dst, dst_size);
         if (op >= 0) {
-            int size_2;
+            int size_2 = 0;
             if (sz) {
                 size_2 = sz;
             } else {

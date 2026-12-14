@@ -114,7 +114,7 @@ VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
         total += ctx->inputs.objects.v[i]->section_header_count;
     }
     if (total > ctx->inputs.sections.cap) {
-        uint32_t nc;
+        uint32_t nc = 0;
         if (ctx->inputs.sections.cap) {
             nc = ctx->inputs.sections.cap;
         } else {

@@ -255,7 +255,7 @@ void command_split(const char *s, Array<const char *> &words)
 
 Array<Command> commands_read(const char *path)
 {
-    size_t n;
+    size_t n = 0;
     char *text = file_read(path, &n);
     JsonReader r{.at = text, .end = text + n};
     Array<Command> commands;
@@ -558,8 +558,7 @@ void pass_run(int width)
         if (state.second_pass)
             when = "with the rename, ";
         size_t shown = j.errors_length;
-        if (shown > 2000)
-            shown = 2000;
+        shown = std::min<size_t>(shown, 2000);
         refuse("%sthe C++ front end rejects %s:\n%.*s", when, j.c->file,
                static_cast<int>(shown), j.errors);
     }
@@ -943,7 +942,7 @@ bool dependencies_hold(const Job &j, const char *name, size_t n)
     if (fd < 0)
         return true;
     port::file_close(fd);
-    size_t length;
+    size_t length = 0;
     char *text = file_read(path.data(), &length);
     if (file_holds(j.c->file, name, n)) {
         free(text);
@@ -980,7 +979,7 @@ bool dependencies_hold(const Job &j, const char *name, size_t n)
    source each: their texts appended to state.chunks.  0 if it is none */
 size_t unity_split(const Command &c, size_t target)
 {
-    size_t length;
+    size_t length = 0;
     /* (`file` may be relative to `directory`) */
     char source[PATH_MAX];
     if (port::path_is_absolute(c.file))
@@ -1137,7 +1136,7 @@ Options options_read(int argc, char **argv)
 void selection_read(const Options &o, const char *cwd, uint32_t *file,
                     uint32_t *offset)
 {
-    size_t length;
+    size_t length = 0;
     char *text = file_read(o.file, &length);
     unsigned line = 0, column = 0;
     if (sscanf(o.location, "%u:%u", &line, &column) != 2 || !line || !column)
@@ -1187,7 +1186,7 @@ void jobs_make()
             snprintf(real_file.data(), sizeof real_file, "%s", c.file);
         for (size_t k = 1; k < c.arguments.count; k++) {
             const char *a = c.arguments[k];
-            bool with_value;
+            bool with_value = false;
             if (dropped(a, &with_value)) {
                 if (!strcmp(a, "-MF") && k + 1 < c.arguments.count)
                     j.dependencies = c.arguments[k + 1];
@@ -1507,8 +1506,7 @@ void second_pass_check(Job &j)
     records_read(j, j.second);
     records_sort(j.second);
     size_t n = expected.count;
-    if (j.second.count < n)
-        n = j.second.count;
+    n = std::min(j.second.count, n);
     size_t i = 0;
     while (i < n && !record_order(expected[i], j.second[i]))
         i++;
@@ -1866,7 +1864,7 @@ void entities_block_macros(const Array<Record> &all)
         if (all[i].file == last_file)
             continue;
         last_file = all[i].file;
-        size_t n;
+        size_t n = 0;
         char *text = file_read(state.files.names[last_file], &n);
         for (size_t p = 0; p < n;) {
             size_t q = p;
@@ -2254,7 +2252,7 @@ int rename_symbol_main(int argc, char **argv)
     std::array<char, PATH_MAX> cwd;
     if (!port::path_current_directory(cwd.data(), sizeof cwd))
         refuse("no current directory");
-    uint32_t selected_file, selected;
+    uint32_t selected_file = 0, selected = 0;
     selection_read(o, cwd.data(), &selected_file, &selected);
     state.commands = commands_read(o.commands);
     jobs_make();
@@ -2271,7 +2269,7 @@ int rename_symbol_main(int argc, char **argv)
     Array<Record> all = first_pass_records();
 
     /* 2: the entity, its tokens, the edits */
-    uint32_t key_file, key_offset;
+    uint32_t key_file = 0, key_offset = 0;
     entity_of(all, selected_file, selected, &key_file, &key_offset);
     size_t occurrences = edits_plan(all, key_file, key_offset);
     edited_texts();

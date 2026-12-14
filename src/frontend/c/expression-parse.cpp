@@ -1,4 +1,6 @@
 /* vcc front end: expression parsers: unary, cast, binary, conditional, assignment, comma, sizeof */
+#include <algorithm>
+
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -62,8 +64,7 @@ static uint32_t alignof_expression_build(cc::Context *c, uint32_t e)
 
         while (cc::type_is_array(c, t))
             t = AST_TYPE(c, t)->base;
-        if (cc::type_alignment(c, t) > a)
-            a = cc::type_alignment(c, t);
+        a = std::max(cc::type_alignment(c, t), a);
     }
     return a;
 }
@@ -76,7 +77,7 @@ static uint32_t unary(cc::Context *c);
 static uint32_t sizeof_operand_parse(cc::Context *c, cc::AstQualifiedType *ty,
                                      pp::DiagSpan *r)
 {
-    uint32_t n;
+    uint32_t n = 0;
 
     if (cc::token_is(c, lex::LexTokenLeftParen)) {
         uint32_t ploc = cc::tok(c)->loc;
@@ -105,13 +106,13 @@ static uint32_t sizeof_operand_parse(cc::Context *c, cc::AstQualifiedType *ty,
 static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
 {
     pp::Ptok *t = cc::tok(c);
-    uint32_t loc = t->loc, n;
+    uint32_t loc = t->loc, n = 0;
     int kw = cc::token_keyword(t);
 
     switch (t->kind) {
     case lex::LexTokenPlusPlus:
     case lex::LexTokenMinusMinus: {
-        int op;
+        int op = 0;
         if (t->kind == lex::LexTokenPlusPlus) {
             op = cc::AstNodePreIncrement;
         } else {
@@ -128,7 +129,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
             return cc::complex_increment(c, n, op, loc);
         if ((AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AstTypeFlagAtomic) &&
             cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
-            int selected;
+            int selected = 0;
             if (op == cc::AstNodePreIncrement) {
                 selected = lex::LexTokenPlus;
             } else {
@@ -226,7 +227,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         }
     }
     case lex::LexTokenExclamation: {
-        uint32_t r;
+        uint32_t r = 0;
 
         cc::next(c);
         n = cc::cast_expression_parse(c);
@@ -248,7 +249,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         return cc::bitint_node_fold(c, r);
     }
     case lex::LexTokenAmpersandAmpersand: { /* &&label */
-        uint32_t r;
+        uint32_t r = 0;
 
         cc::next(c);
         if (!cc::token_is(c, lex::LexTokenIdentifier))
@@ -270,7 +271,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
     }
     switch (kw) {
     case cc::KW_sizeof: {
-        cc::AstQualifiedType ty;
+        cc::AstQualifiedType ty = 0;
         pp::DiagSpan r;
 
         cc::next(c);
@@ -278,7 +279,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         if (n == UINT32_MAX) {
             if (cc::token_is(
                     c, lex::LexTokenLeftBrace)) { /* sizeof (AST_TYPE){...} */
-                uint32_t init, s, cl;
+                uint32_t init = 0, s = 0, cl = 0;
 
                 init = cc::initializer_parse(c, &ty, !c->fn);
                 s = cc::symbol_new(c, cc::AstSymbolVariable, 0, ty, loc);
@@ -300,7 +301,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
     case cc::KW__Alignof:
     case cc::KW___alignof__:
     case cc::KW___alignof: {
-        cc::AstQualifiedType ty;
+        cc::AstQualifiedType ty = 0;
 
         cc::next(c);
         n = cc::sizeof_operand_parse(c, &ty, nullptr);
@@ -364,7 +365,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
 static uint32_t unary(cc::Context *c)
 {
     const pp::Ptok *t = cc::tok(c);
-    uint32_t b = t->loc, n;
+    uint32_t b = t->loc, n = 0;
 
     switch (t->kind) {
     case lex::LexTokenPlusPlus:
@@ -406,8 +407,8 @@ static uint32_t unary(cc::Context *c)
 static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
                                     cc::AstQualifiedType to, uint32_t loc)
 {
-    int k;
-    uint32_t r;
+    int k = 0;
+    uint32_t r = 0;
 
     if (AST_NODE_IS_ERROR(n))
         return n;
@@ -477,7 +478,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
     if (cc::type_is_complex(c, to) ||
         (cc::type_is_complex(c, AST_NODE(n)->ty) &&
          cc::type_is_arithmetic(c, to))) {
-        uint32_t r3;
+        uint32_t r3 = 0;
 
         if (!cc::type_is_arithmetic(c, AST_NODE(n)->ty) &&
             !cc::type_is_complex(c, AST_NODE(n)->ty)) {
@@ -585,17 +586,17 @@ CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
 static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
 {
     {
-        uint32_t n, first_bound = c->nnode;
+        uint32_t n = 0, first_bound = c->nnode;
         int e0 = c->errors;
-        cc::AstQualifiedType ty;
-        bool bad;
+        cc::AstQualifiedType ty = 0;
+        bool bad = false;
 
         ty = cc::type_name_parse(c);
         bad = c->errors !=
               e0; /* the type had its error: clang's invalid cast, silent */
         cc::token_expect_match(c, lex::LexTokenRightParen, loc);
         if (cc::token_is(c, lex::LexTokenLeftBrace)) { /* compound literal */
-            uint32_t init, s;
+            uint32_t init = 0, s = 0;
             bool st = !c->fn;
 
             init = cc::initializer_parse(c, &ty, st);
@@ -616,7 +617,7 @@ static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
                 c, cc::vla_bounds_capture(c, ty, first_bound, n, loc));
         }
         {
-            uint32_t td = c->tn_tdef, r;
+            uint32_t td = c->tn_tdef, r = 0;
 
             n = cc::cast_expression_parse(c);
             if (bad) [[unlikely]]
@@ -636,8 +637,8 @@ static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
 static bool cast_is_parenthesized_type_typo(cc::Context *c)
 {
     pp::Ptok *t = cc::tok(c);
-    uint32_t kw;
-    int k;
+    uint32_t kw = 0;
+    int k = 0;
 
     if (t->kind != lex::LexTokenIdentifier || cc::token_keyword(t) ||
         cc::symbol_lookup(c, t->id) ||
@@ -660,7 +661,7 @@ static bool cast_is_parenthesized_type_typo(cc::Context *c)
 
 CC_PRIVATE uint32_t cast_expression_parse(cc::Context *c)
 {
-    uint32_t b = cc::tok(c)->loc, n;
+    uint32_t b = cc::tok(c)->loc, n = 0;
 
     if (port::
             stack_guard_low()) /* every nested expression comes through here */
@@ -778,7 +779,7 @@ static VNOINLINE uint32_t binary_operators_parse(cc::Context *c, int minp,
 {
     for (;;) {
         int op = cc::tok(c)->kind, p = cc::binary_precedence(op);
-        uint32_t loc, r;
+        uint32_t loc = 0, r = 0;
 
         if (!p || p < minp)
             return l;
@@ -857,10 +858,10 @@ static uint32_t binary_parse(cc::Context *c, int minp)
 static VNOINLINE uint32_t conditional_rest_parse(cc::Context *c, uint32_t cnd)
 {
     {
-        uint32_t loc = cc::tok(c)->loc, a = 0, b;
+        uint32_t loc = cc::tok(c)->loc, a = 0, b = 0;
 
         cc::Value cv;
-        int k;
+        int k = 0;
 
         cc::next(c);
         if (!cc::type_is_bool_vector(c, AST_NODE(cnd)->ty))
@@ -942,7 +943,7 @@ static int assignment_operator(int k)
 static VNOINLINE uint32_t assignment_rest_parse(cc::Context *c, uint32_t l,
                                                 int op)
 {
-    uint32_t loc = cc::tok(c)->loc, r;
+    uint32_t loc = cc::tok(c)->loc, r = 0;
     bool mac = cc::tok(c)->flags & pp::PpTokenFlagFromMacro;
 
     cc::next(c);
@@ -964,7 +965,7 @@ static VNOINLINE uint32_t assignment_rest_parse(cc::Context *c, uint32_t l,
         !(c->prevflags &
           pp::PpTokenFlagFromMacro)) /* (the right side's last token) */
         cc::expression_self_assign_warn(c, l, r, loc);
-    int selected;
+    int selected = 0;
     if (op < 0) {
         selected = 0;
     } else {
@@ -990,7 +991,7 @@ static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
 {
     while (cc::token_is(c, lex::LexTokenComma) &&
            !cc::token_is_not_expression_start(c, cc::token_peek(c, 1))) {
-        uint32_t loc = cc::tok(c)->loc, r;
+        uint32_t loc = cc::tok(c)->loc, r = 0;
 
         cc::next(c);
         r = cc::assignment_parse(c);
@@ -1021,7 +1022,7 @@ CC_PRIVATE uint32_t expr(cc::Context *c)
 /* a constant expression as an int (array sizes, widths, enum values, cases) */
 CC_PRIVATE bool constant_expression_parse(cc::Context *c, I128 *v, uint32_t *np)
 {
-    uint32_t n;
+    uint32_t n = 0;
 
     c->cexpr++;
     n = cc::node_rvalue(c, cc::conditional_parse(c));

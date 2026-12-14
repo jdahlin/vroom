@@ -1028,7 +1028,7 @@ static void dump_bindings(const SemanticAnalysis &analysis,
             print(line.get(), "\t", how, "\t",
                   binding_kind(analysis.entity_table[e],
                                analysis.entity_table[e].kind));
-            const char *declared_file;
+            const char *declared_file = {};
             uint32_t declared_offset = 0;
             TokenIndex declared_at = first[e];
             if (declared_at && !tokens.expansion(declared_at) &&

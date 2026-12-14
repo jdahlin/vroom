@@ -2,6 +2,8 @@
  * ms: the Microsoft convention (Windows x64; PLAN-win64.md WIN2): argument g in its position's register (rcx rdx r8 r9 or
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
+#include <algorithm>
+
 #include "lowering-internal.h"
 namespace codegen
 {
@@ -68,7 +70,7 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
         for (uint32_t j = 0; j < pieces; j++)
             gp += VIR_GROUP_CLASS(w0, j) == vir::VirClassInt;
         bool memory = VIR_GROUP_KIND(w0) == vir::VirGroupMem;
-        uint32_t words;
+        uint32_t words = 0;
         if (memory) {
             words = 1;
         } else {
@@ -149,7 +151,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     const auto *target = static_cast<const X64VirContext *>(ctx);
     bool r10 = target && target->scratch_register10, ms = target && target->ms;
     if (i->op == vir::Op::Param) {
-        int stack;
+        int stack = 0;
         x->result = x64_vir_argument_register(
             f, f->signature, x64_vir_param_word(f, i), &stack, ms);
     } else if (i->op == vir::Op::Setjmp) {
@@ -172,7 +174,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->operand_count = 1;
         }
         x->mem = 1;
-        int64_t k;
+        int64_t k = 0;
         if (x64::vir_store_immediate(f, i, &k))
             x->mem |= 2;
     } else if (x64::vir_store_immediate(f, i, nullptr)) {
@@ -226,7 +228,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         }
         x->operand_count = static_cast<uint8_t>(n + 1);
         for (uint32_t k = 0; k < n; k++) {
-            int stack;
+            int stack = 0;
             x->operands[k + 1] =
                 x64_vir_argument_register(f, i->b, k, &stack, callms);
             /* (a record copied to the stack from a slot: the copy reads
@@ -302,14 +304,14 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     } else if (i->op == vir::Op::Shl || i->op == vir::Op::Lshr ||
                i->op == vir::Op::Ashr || i->op == vir::Op::Rotl) {
         x->operand_count = 2;
-        int64_t k;
+        int64_t k = 0;
         if (x64_vir_value_immediate(f, i->b, &k) && k >= 0 &&
             k < (i->type == vir::Type::I32 ? 32 : 64))
             x->mem = 2;
         else if (!target || !target->bmi2)
             x->operands[1] = Rcx;
     }
-    int64_t k;
+    int64_t k = 0;
     if (!vir::register_class(i->type) &&
         (i->op == vir::Op::Add || i->op == vir::Op::Sub ||
          i->op == vir::Op::Ptradd || i->op == vir::Op::Psub ||
@@ -376,8 +378,7 @@ VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
         if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || ni + g > 6 ||
             nf + pieces - g > 8) {
             uint32_t a = 1u << VIR_GROUP_ALIGN_LOG2(w1);
-            if (a > align)
-                align = a;
+            align = std::max(a, align);
         } else {
             ni += g;
             nf += pieces - g;
@@ -422,9 +423,9 @@ VPRIV void vir_variadic_save_area_store(X64VirContext *L)
 {
     CodegenContext *e = L->context;
     X64LoweringContext *X = e->x64_context;
-    int gp, fp, stack;
+    int gp = 0, fp = 0, stack = 0;
     uint32_t skip = virbuild_walk_label_new(e);
-    Record *j;
+    Record *j = nullptr;
 
     vir_named_arguments_count(L->function, &gp, &fp, &stack);
     X->general_register_arguments = gp, X->float_register_arguments = fp;

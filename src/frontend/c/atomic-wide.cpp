@@ -126,7 +126,7 @@ static uint32_t atomic_wide_memory_build(cc::Context *c, int id,
                                          cc::AstQualifiedType t,
                                          cc::IdList *args, uint32_t loc)
 {
-    cc::AstQualifiedType result;
+    cc::AstQualifiedType result = 0;
     if (id == cc::CcBuiltinAtomicCmpxchg) {
         result = cc::type_basic(cc::AstTypeBool);
     } else {
@@ -143,7 +143,7 @@ static uint32_t atomic_wide_memory_build(cc::Context *c, int id,
             continue; /* generic ABI is strong; weak has already been evaluated */
         cc::id_list_append(c, &call, args->v[i]);
     }
-    const char *name;
+    const char *name = nullptr;
     if (id == cc::CcBuiltinAtomicLoad) {
         name = "__atomic_load";
     } else if (id == cc::CcBuiltinAtomicStore) {
@@ -229,7 +229,7 @@ CC_PRIVATE uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
         c, &body,
         cc::atomic_wide_memory_build(c, cc::CcBuiltinAtomicLoad, t, &args, loc),
         loc);
-    uint32_t value;
+    uint32_t value = 0;
     if (incdec && cc::type_is_complex(c, plain)) {
         cc::AstQualifiedType et = cc::complex_element_type(c, plain);
         uint32_t re = cc::binary_build(
@@ -273,7 +273,7 @@ CC_PRIVATE uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
         cc::statement_new(
             c, cc::AstNodeDo, loc, retry,
             cc::statement_new(c, cc::AstNodeExpression, loc, update, 0, 0), 0));
-    uint32_t selected;
+    uint32_t selected = 0;
     if (post) {
         selected = expected;
     } else {
@@ -348,7 +348,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
             cc::atomic_wide_memory_build(c, cc::CcBuiltinAtomicLoad, t, &args,
                                          loc),
             loc);
-        uint32_t value;
+        uint32_t value = 0;
         if (k < 6) {
             value = cc::binary_build(c, ops[static_cast<size_t>(k)],
                                      cc::node_rvalue(c, old),
@@ -412,7 +412,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
         }
         if (id != cc::CcBuiltinAtomicLoadN) {
             tmp = cc::atomic_wide_buffer_new(c, &body, t, loc);
-            int selected;
+            int selected = 0;
             if (id == cc::CcBuiltinAtomicCmpxchgN) {
                 selected = 2;
             } else {

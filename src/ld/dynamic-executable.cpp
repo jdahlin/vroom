@@ -1,4 +1,5 @@
 /* x86-64 and arm64 dynamic executable sections, imports, PLT, and default layout (arm64's pieces: arch/a64/ld/dynamic.cpp). */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <algorithm>
@@ -180,7 +181,7 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
 /* .got.plt: dynamic executables, and _GLOBAL_OFFSET_TABLE_ in a static one */
 VPRIV void dyn_add_gotplt(ld::Context *ctx)
 {
-    uint32_t g;
+    uint32_t g = 0;
     if (ctx->inputs.x86 && !ctx->options.relocatable) {
         g = ld::global_name_find(ctx, "_GLOBAL_OFFSET_TABLE_");
     } else {
@@ -472,7 +473,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                          where.data());
     } else if (type == RX866432 || type == RX866432s) {
         ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
-        const char *selected;
+        const char *selected = nullptr;
         if (type == RX866432s) {
             selected = "S";
         } else {
@@ -616,18 +617,16 @@ VPRIV void dyn_localize(ld::Context *ctx)
                                    "copy relocation of %s, which has no size",
                                    ld::global_name(ctx, g));
             uint64_t v = y->st_value;
-            uint32_t a;
+            uint32_t a = 0;
             if (v) {
                 a = 1u << std::countr_zero(v);
             } else {
                 a = 16;
             }
 
-            if (a > 32)
-                a = 32;
+            a = std::min<uint32_t>(a, 32);
             coff = ld::value_align_up(coff, a);
-            if (a > calign)
-                calign = a;
+            calign = std::max(a, calign);
             /* the same object under other names (environ, __environ): one copy, all of them
 			 * exported (the shared object's own references bind to the copy) */
             {
@@ -833,7 +832,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         if (!vn)
             continue;
         /* one Vernaux per (file, version) */
-        uint32_t k;
+        uint32_t k = 0;
 
         for (k = 0; k < ctx->dyn.needvers.n; k++)
             if (ctx->dyn.needvers.v[k].dso == s->dso1 - 1 &&
@@ -1120,7 +1119,7 @@ VPRIV void dyn_write(ld::Context *ctx)
             memcpy(e + 2, &cnt, 2);
             ld::u32_store(e + 4, ld::xstr_add(ctx, ctx->dso.dsos.v[d]->soname));
             ld::u32_store(e + 8, 16);
-            uint32_t selected;
+            uint32_t selected = 0;
             if (last) {
                 selected = 0;
             } else {
@@ -1135,7 +1134,7 @@ VPRIV void dyn_write(ld::Context *ctx)
                 memcpy(a + 4, &fl, 2);
                 memcpy(a + 6, &oth, 2);
                 ld::u32_store(a + 8, ctx->dyn.needvers.v[k + j].name);
-                uint32_t selected_2;
+                uint32_t selected_2 = 0;
                 if (j + 1 == c) {
                     selected_2 = 0;
                 } else {
@@ -1270,7 +1269,7 @@ VPRIV void dyn_write(ld::Context *ctx)
                                                    0)); /* DT_VERNEED */
         XDYN(0x6fffffff, ctx->dyn.nverneed);            /* DT_VERNEEDNUM */
     }
-    uint32_t g;
+    uint32_t g = 0;
 
     if ((g = ld::global_name_find(ctx, "_init")) != LD_NONE &&
         ctx->symbols.globals[g].state == ld::LdSymbolStateObject)

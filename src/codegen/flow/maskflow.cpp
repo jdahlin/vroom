@@ -7,7 +7,7 @@ static bool em_flow_live_grow(EmFlowLive *live, uint32_t blocks)
 {
     if (blocks <= live->capacity)
         return true;
-    uint32_t capacity;
+    uint32_t capacity = 0;
     if (live->capacity) {
         capacity = live->capacity;
     } else {

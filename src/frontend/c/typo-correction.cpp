@@ -1,5 +1,6 @@
 /* vcc front end: "did you mean" for undeclared identifiers and keywords (clang's typo correction) */
 #include "port/cpu.h"
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -19,19 +20,16 @@ static int typo_edit_distance(const char *a, int na, const char *b, int nb,
     for (int j = 0; j <= nb; j++)
         row[j] = j;
     for (int i = 1; i <= na; i++) {
-        int diag = row[0], best;
+        int diag = row[0], best = 0;
 
         row[0] = best = i;
         for (int j = 1; j <= nb; j++) {
             int up = row[j], v = diag + (a[i - 1] != b[j - 1]);
 
-            if (up + 1 < v)
-                v = up + 1;
-            if (row[j - 1] + 1 < v)
-                v = row[j - 1] + 1;
+            v = std::min(up + 1, v);
+            v = std::min(row[j - 1] + 1, v);
             diag = up, row[j] = v;
-            if (v < best)
-                best = v;
+            best = std::min(v, best);
         }
         if (best > max)
             return max + 1;
@@ -75,7 +73,7 @@ static bool typo_keyword_is_offered(cc::Context *c, uint16_t k)
 static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
                                  int kws, uint32_t *kw)
 {
-    int n, max, best;
+    int n = 0, max = 0, best = 0;
     const char *s = cc::identifier_name(id, &n);
     uint32_t pick = 0, kpick = 0;
     int lim = pp::option_spell_limit(c->p);
@@ -89,8 +87,8 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
     max = best = (n + 2) / 3;
     for (uint32_t i = 1; i < c->nsym; i++) {
         const cc::Sym *y = &c->syms[i];
-        int m, d;
-        const char *t;
+        int m = 0, d = 0;
+        const char *t = nullptr;
 
         if (!y->name || y->name == id ||
             (y->kind == cc::AstSymbolTypedef) != types ||
@@ -107,13 +105,13 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
             pick = i, best = d;
     }
     for (int l = 0; kws && l < 2; l++) {
-        const uint16_t *v;
+        const uint16_t *v = nullptr;
         if (l) {
             v = cc::typo_keywords_statement;
         } else {
             v = cc::typo_keywords_type;
         }
-        size_t nv;
+        size_t nv = 0;
         if (l) {
             nv = std::size(cc::typo_keywords_statement);
         } else {
@@ -123,8 +121,8 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
         if (l && !(kws & cc::CcTypoKeywordsStatement))
             break;
         for (auto entry : common::vspan(v, nv)) {
-            int m, d;
-            const char *t;
+            int m = 0, d = 0;
+            const char *t = nullptr;
 
             if (!cc::typo_keyword_is_offered(c, entry))
                 continue;
@@ -145,7 +143,7 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
    may stand (CC_TYPO_KEYWORDS_TYPE), if a keyword is its best correction; 0 if not */
 CC_PRIVATE uint32_t typo_keyword_find(cc::Context *c, uint32_t id, int kws)
 {
-    uint32_t kw;
+    uint32_t kw = 0;
 
     if (cc::tok(c)->flags & pp::PpTokenFlagFromMacro)
         return 0;
@@ -191,8 +189,8 @@ static const char *typo_c23_word(cc::Context *c, uint32_t id)
          .h = "'typeof_unqual' is a keyword in C23: before it, use "
               "'__typeof_unqual__'"},
     };
-    int m;
-    const char *n;
+    int m = 0;
+    const char *n = nullptr;
 
     if (c->o->std >= 23)
         return nullptr;
@@ -233,7 +231,7 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
     if (kw)
         *kw = k;
     if (mac) {
-        int m;
+        int m = 0;
         const char *t = cc::identifier_name(id, &m);
         pp::DiagInfo d = {.what = "error",
                           .loc = loc,
@@ -253,8 +251,8 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
     }
 
     if (s || k) {
-        int m;
-        uint32_t selected;
+        int m = 0;
+        uint32_t selected = 0;
         if (s) {
             selected = c->syms[s].name;
         } else {
@@ -281,7 +279,7 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
                    *w = cc::typo_c23_word(c, id);
 
         if (h || w) {
-            pp::DiagRecord *d;
+            pp::DiagRecord *d = nullptr;
 
             cc::report_error_limit(c), c->errors++, c->ndiag++;
             d = pp::diag_record_begin(

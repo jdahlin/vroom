@@ -98,7 +98,7 @@ VPRIV void x64_vir_simd_emit(X64VirContext *L, const char *op, int d, int a,
 {
     char s[160];
     /* A three-address noncommutative operation may overwrite its second source. */
-    int out;
+    int out = 0;
     if (d == b && d != a) {
         out = (Xmm0 + 14);
     } else {
@@ -183,7 +183,7 @@ VPRIV void x64_vir_x86_wide_emit(X64VirContext *L, uint32_t code, int d, int a,
             return;
         }
     }
-    uint32_t immediate;
+    uint32_t immediate = 0;
 
     if (!(code & (X64X86Shift | X64X86Unary | X64X86Immediate)) &&
         x64_x86_shift_immediate_code(code, 0, &immediate))
@@ -248,7 +248,7 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
     } else if (i->op == vir::Op::Iconst) {
         auto bits = static_cast<uint64_t>(x64_vir_constant_bits(i));
         /* A 32-bit destination zero-extends, and MOV preserves flags across edits. */
-        int selected;
+        int selected = 0;
         if (bits <= UINT32_MAX) {
             selected = 4;
         } else {
@@ -399,7 +399,7 @@ static void x64_vir_exchange(X64VirContext *L, uint8_t tmp, uint8_t d,
 
 VPRIV void vx_edit(X64VirContext *L, const vir::Edit *x)
 {
-    unsigned bit;
+    unsigned bit = 0;
     if (x->kind == vir::VirEditReload) {
         bit = 0;
     } else if (x->kind == vir::VirEditRematerialize) {
@@ -454,7 +454,7 @@ VPRIV void vx_edge_moves(X64VirContext *L, uint32_t g)
             vir::register_class(L->function->insns[m->value].type)
                 ? VIR_REGISTER_MAKE(1, 14)
                 : L->general_temporary);
-        unsigned bit;
+        unsigned bit = 0;
         if (m->kind == vir::VirEditRematerialize) {
             bit = 4;
         } else if (m->kind == vir::VirEditExchange) {
@@ -469,7 +469,7 @@ VPRIV void vx_edge_moves(X64VirContext *L, uint32_t g)
         vx_mark(L, true, bit, ed->from, ed->first + j, m->value, m->dst, m->src,
                 ed->to);
         if (m->kind == vir::VirEditRematerialize) {
-            uint8_t selected;
+            uint8_t selected = 0;
             if (ds) {
                 selected = tmp;
             } else {

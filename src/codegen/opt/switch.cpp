@@ -97,14 +97,13 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
             r.lo = lo;
             hi = top;
         }
-        I128 base;
+        I128 base = 0;
         if (lo < r.lo) {
             base = lo;
         } else {
             base = r.lo;
         }
-        if (top > hi)
-            hi = top;
+        hi = std::max(top, hi);
         if (static_cast<U128>(hi) - static_cast<U128>(base) >= 64)
             return false;
         if (base < r.lo)
@@ -130,7 +129,7 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
         r.lo = 0;
     }
     r.span = static_cast<uint8_t>(hi - r.lo);
-    unsigned long selected;
+    unsigned long selected = 0;
     if (r.span == 63) {
         selected = UINT64_MAX;
     } else {

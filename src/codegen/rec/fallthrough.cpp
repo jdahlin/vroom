@@ -19,7 +19,7 @@ VPRIV uint32_t record_fallthrough_drop(
         if (remap)
             remap(ctx, k, n);
         if (i[layout->op_offset] == layout->jump_op) {
-            uint32_t target;
+            uint32_t target = 0;
 
             memcpy(&target, i + layout->label_offset, sizeof(target));
             /* Only consecutive local labels can be crossed. Raw asm, named
@@ -29,7 +29,7 @@ VPRIV uint32_t record_fallthrough_drop(
             for (uint32_t j = k + 1; j < count; j++) {
                 const unsigned char *next =
                     base + static_cast<size_t>(j) * layout->stride;
-                uint32_t label;
+                uint32_t label = 0;
 
                 if (next[layout->op_offset] != layout->label_op)
                     break;

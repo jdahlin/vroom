@@ -50,7 +50,7 @@ VPRIV void a64_jump_emit(CodegenContext *e, uint32_t l)
 
 VPRIV void a64_branch_condition_emit(CodegenContext *e, int cond, uint32_t l)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -64,12 +64,12 @@ VPRIV void a64_branch_condition_emit(CodegenContext *e, int cond, uint32_t l)
 VPRIV void a64_branch_compare_zero_emit(CodegenContext *e, bool nz, int x,
                                         int r, uint32_t l)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
     a64_label_edge_add(e, l);
-    int selected;
+    int selected = 0;
     if (nz) {
         selected = A64OpCbnz;
     } else {
@@ -85,12 +85,12 @@ VPRIV void a64_branch_compare_zero_emit(CodegenContext *e, bool nz, int x,
 VPRIV void a64_branch_test_bit_emit(CodegenContext *e, bool nz, int r, int bit,
                                     uint32_t l)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
     a64_label_edge_add(e, l);
-    int selected;
+    int selected = 0;
     if (nz) {
         selected = A64OpTbnz;
     } else {

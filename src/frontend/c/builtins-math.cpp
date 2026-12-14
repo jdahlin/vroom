@@ -53,8 +53,8 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
                                             const cc::Builtin *b,
                                             const uint32_t *argv, uint32_t loc)
 {
-    I128 mask;
-    uint32_t pre;
+    I128 mask = 0;
+    uint32_t pre = 0;
     cc::IdList args;
     cc::id_list_init(&args);
     cc::id_list_append(c, &args, argv[0]);
@@ -94,7 +94,7 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
         uint32_t pos = cc::node_integer_new(
             c, !!(mask & (static_cast<I128>(1) << bits[i][1])),
             cc::type_basic(cc::AstTypeInt), loc);
-        uint32_t cond;
+        uint32_t cond = 0;
         if (i) {
             cond = sign;
         } else {
@@ -173,7 +173,7 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
             AST_TYPE_KIND(c, AST_NODE(arg)->ty) != f.kind)
             continue;
         cc::AstQualifiedType t = cc::type_basic(f.kind);
-        uint32_t pre, x = cc::lowering_once(c, arg, &pre);
+        uint32_t pre = 0, x = cc::lowering_once(c, arg, &pre);
         uint32_t neg =
             cc::node_binary_new(c, lex::LexTokenMinus, t,
                                 cc::node_integer_new(c, 0, t, loc), x, loc);
@@ -233,7 +233,7 @@ CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
            folds) */
         if (cc::eval(c, arg[0], &constant))
             return 0;
-        uint32_t pre, x = cc::lowering_once(c, arg[0], &pre);
+        uint32_t pre = 0, x = cc::lowering_once(c, arg[0], &pre);
         cc::IdList one;
 
         cc::id_list_init(&one);
@@ -253,8 +253,8 @@ CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
     }
     /* a NaN argument gives the other one:
        x != x ? y : y < x ? y : x (fmax: y > x) */
-    uint32_t pre_x, pre_y, x = cc::lowering_once(c, arg[0], &pre_x),
-                           y = cc::lowering_once(c, arg[1], &pre_y);
+    uint32_t pre_x = 0, pre_y = 0, x = cc::lowering_once(c, arg[0], &pre_x),
+             y = cc::lowering_once(c, arg[1], &pre_y);
     int better = lex::LexTokenLess;
 
     if (high)

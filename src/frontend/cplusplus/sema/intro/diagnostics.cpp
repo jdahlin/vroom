@@ -13,6 +13,7 @@
  * can compare them; how severe each one is follows clang's command line
  * (-W<group>, -Wno-<group>, -pedantic, -pedantic-errors, -Werror, -w).
  */
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 
@@ -236,8 +237,7 @@ DiagnosticMessage &DiagnosticMessage::text(const char *t, size_t length)
         DiagnosticArgument &a = arguments[argument_count++];
         a.is_integer = false;
         size_t kept = length;
-        if (kept > sizeof a.text)
-            kept = sizeof a.text;
+        kept = std::min(kept, sizeof a.text);
         a.length = static_cast<uint8_t>(kept);
         memcpy(a.text, t, a.length);
     }

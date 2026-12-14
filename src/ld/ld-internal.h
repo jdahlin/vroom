@@ -1047,7 +1047,7 @@ VPRIV bool first_input_is_macho(int argc, char **argv, port::Dir dirfd);
 /* unaligned 32/64-bit loads and stores, alignment */
 static inline uint32_t u32_load(const void *p)
 {
-    uint32_t v;
+    uint32_t v = 0;
     memcpy(&v, p, 4);
     return v;
 }
@@ -1144,7 +1144,7 @@ static inline void relocation_target_final_find(ld::Context *ctx,
 static inline uint64_t merge_piece_length(ld::Context *ctx,
                                           const ld::MergeInput *m, uint32_t p)
 {
-    uint64_t end;
+    uint64_t end = 0;
     if (p + 1 < m->piece_count) {
         end = m->input_offsets[p + 1];
     } else {

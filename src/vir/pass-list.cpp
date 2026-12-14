@@ -186,7 +186,7 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
     uint32_t was = f->valid, vir_alloc_checker = was & keeps,
              nextra = f->extra_count, mark = x->cfg_mark, end = x->cfg_end,
              nb = f->block_count;
-    vir::Block *snap;
+    vir::Block *snap = nullptr;
     uint32_t *lists = nullptr, nl = 0;
     const char *vir_alloc_check_failure_add = nullptr;
 
@@ -200,7 +200,7 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
     if ((vir_alloc_checker & vir::VirValidCfg) && end >= mark &&
         end <= f->extra_count) {
         nl = end - mark;
-        size_t selected;
+        size_t selected = 0;
         if (nl) {
             selected = nl;
         } else {
@@ -276,7 +276,7 @@ static void debug_variables_check(const vir::Function *f,
                                   const uint32_t *before, uint32_t count,
                                   const char *pass, char *err, size_t n)
 {
-    uint32_t after_count, *after = vir::debug_variables(f, &after_count);
+    uint32_t after_count = 0, *after = vir::debug_variables(f, &after_count);
 
     for (uint32_t i = 0; i < count && !*err; i++)
         if (!std::binary_search(after, after + after_count, before[i],

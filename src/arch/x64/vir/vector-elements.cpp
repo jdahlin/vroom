@@ -114,7 +114,7 @@ uint32_t wide(const Builder &W, const Elements *E, vir::Type ty)
             return 0;
     vir::Type type = W.type(E->value[0]);
     uint32_t word = E->value[0];
-    int64_t constant;
+    int64_t constant = 0;
 
     if (type == vir::Type::F32 && width == 4) {
         /* a float in every lane: its bits */

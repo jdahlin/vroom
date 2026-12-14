@@ -15,7 +15,7 @@ static VNOINLINE uint32_t conversion_float_to_integer_fold(
 
     if (!cc::type_is_bitint(c, to) && cc::constant_eval(c, n, &v) &&
         v.kind == cc::CcValueFloat && v.f > -9.3e18 && v.f < 1.8e19) {
-        U128 q;
+        U128 q = 0;
         if (v.ld) {
             q = v.q;
         } else {
@@ -37,7 +37,7 @@ static VNOINLINE uint32_t conversion_float_to_integer_fold(
 CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
                                 cc::AstQualifiedType to, int kind)
 {
-    uint32_t r;
+    uint32_t r = 0;
 
     if ((kind == cc::AstCastFloatToInteger) &&
         (r = cc::conversion_float_to_integer_fold(c, n, to)) != UINT32_MAX)
@@ -222,7 +222,7 @@ CC_PRIVATE bool conversion_is_union_target(cc::Context *c,
 /* an expression that changes something (for sizes evaluated only for their effects) */
 CC_PRIVATE bool expression_has_side_effects(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -294,7 +294,7 @@ CC_PRIVATE VNOINLINE uint32_t conversion_apply_slow(cc::Context *c, uint32_t n,
                                                     cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = AST_NODE(n)->ty;
-    int k;
+    int k = 0;
 
     if (cc::type_is_complex(c, to) &&
         (cc::type_is_arithmetic(c, from) || cc::type_is_complex(c, from)))
@@ -342,8 +342,8 @@ static VNOINLINE uint32_t node_rvalue_promote(cc::Context *c, uint32_t n)
 /* value of n as an rvalue of its promoted type */
 CC_PRIVATE uint32_t node_rvalue(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
-    const cc::Ctype *t;
+    const cc::Node *x = nullptr;
+    const cc::Ctype *t = nullptr;
 
     n = cc::conversion_decay(c, n);
     x = AST_NODE(n), t = AST_TYPE(c, x->ty);

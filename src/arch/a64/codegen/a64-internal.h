@@ -7,7 +7,7 @@ namespace codegen
 
 static inline void a64_register_name_append(common::Tbuf *b, int r, int x)
 {
-    char *p;
+    char *p = nullptr;
 
     common::vtext_need(b, 4);
     p = b->p + b->n;
@@ -38,7 +38,7 @@ static inline void a64_register_name_append(common::Tbuf *b, int r, int x)
 
 static inline A64Record *a64_record_emit(CodegenContext *e, int op)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (e->record_count == e->record_capacity) [[unlikely]] {
         common::job_fail("function too large");
@@ -53,7 +53,7 @@ static inline void a64_record_emit_three_registers(CodegenContext *e, int op,
                                                    int x, int rd, int rn,
                                                    int rm)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -65,7 +65,7 @@ static inline void a64_record_emit_three_registers(CodegenContext *e, int op,
 static inline void a64_record_emit_three_registers_shifted(
     CodegenContext *e, int op, int x, int rd, int rn, int rm, int kind, int sh)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -80,7 +80,7 @@ static inline void a64_record_emit_four_registers(CodegenContext *e, int op,
                                                   int x, int rd, int rn, int rm,
                                                   int ra)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -93,7 +93,7 @@ static inline void a64_record_emit_four_registers(CodegenContext *e, int op,
 static inline void a64_record_emit_immediate(CodegenContext *e, int op, int x,
                                              int rd, int rn, int64_t imm)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -109,7 +109,7 @@ static inline void a64_record_emit_immediate(CodegenContext *e, int op, int x,
 static inline void a64_record_emit_bitfield(CodegenContext *e, int op, int x,
                                             int rd, int rn, int immr, int imms)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -134,7 +134,7 @@ static inline void a64_record_emit_move(CodegenContext *e, int x, int rd,
 static inline void a64_record_emit_condition_set(CodegenContext *e, int rd,
                                                  int cond)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -148,7 +148,7 @@ static inline void a64_record_emit_condition_set(CodegenContext *e, int rd,
 static inline int a64_record_condition_set_last(CodegenContext *e,
                                                 const CodegenValue *v)
 {
-    const A64Record *i;
+    const A64Record *i = nullptr;
 
     if (v->kind != CodegenValueRegister || !e->is_reachable ||
         !e->record_count || e->unit->options->opt < 1)
@@ -164,7 +164,7 @@ static inline void a64_record_emit_memory(CodegenContext *e, int op, int sz,
                                           int ext, int rd, int base,
                                           int64_t off)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -181,7 +181,7 @@ static inline void a64_record_emit_symbol(CodegenContext *e, int op, int sz,
                                           int ext, int rd, int rn, uint32_t ref,
                                           int64_t off)
 {
-    A64Record *i;
+    A64Record *i = nullptr;
 
     if (!e->is_reachable)
         return;

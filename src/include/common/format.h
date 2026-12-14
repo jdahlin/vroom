@@ -21,7 +21,7 @@ namespace common
 static inline size_t format_unsigned(char *buf, uint64_t v)
 {
     char t[20];
-    size_t i = sizeof t, n;
+    size_t i = sizeof t, n = 0;
 
     do
         t[--i] = static_cast<char>('0' + v % 10);
@@ -34,7 +34,7 @@ static inline size_t format_unsigned(char *buf, uint64_t v)
 
 static inline size_t format_hex(char *buf, uint64_t v)
 {
-    size_t n;
+    size_t n = 0;
     if (v) {
         n = static_cast<size_t>(67 - std::countl_zero(v)) >> 2;
     } else {

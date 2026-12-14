@@ -32,6 +32,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "common/fail.h"
 #include "common/checked-arithmetic.h"
 
@@ -41,10 +43,9 @@ namespace common
 /* the next capacity (8, then doubling) that holds `need` elements of `size` bytes, or 0 when the byte count overflows */
 static inline size_t vector_capacity(size_t cap, size_t need, size_t size)
 {
-    size_t bytes;
+    size_t bytes = 0;
 
-    if (cap < 8)
-        cap = 8;
+    cap = std::max<size_t>(cap, 8);
     while (cap < need) {
         if (cap > SIZE_MAX / 2)
             return 0;
@@ -60,7 +61,7 @@ static inline size_t vector_capacity(size_t cap, size_t need, size_t size)
 static inline void *vector_reserve(void *p, uint32_t *cap, size_t need,
                                    size_t size)
 {
-    size_t c;
+    size_t c = 0;
 
     if (need <= *cap)
         return p;

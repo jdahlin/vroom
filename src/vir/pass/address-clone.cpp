@@ -171,7 +171,7 @@ bool row_offset_constant(const vir::Function *f, uint32_t v, int64_t *k)
 uint32_t row_address(const vir::Function *f, const uint32_t *s, uint32_t q)
 {
     const vir::Insn *in = &f->insns[q];
-    int64_t k;
+    int64_t k = 0;
 
     if (in->op != vir::Op::Load && in->op != vir::Op::Store)
         return 0;
@@ -218,7 +218,7 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
                  bool counts, Split *m)
 {
     const vir::Insn *in = &f->insns[q];
-    int64_t k, unused;
+    int64_t k = 0, unused = 0;
 
     if (in->op != vir::Op::Load && in->op != vir::Op::Store)
         return false;
@@ -266,7 +266,7 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
     k *= scale;
     uint32_t row =
         0; /* (a base that is itself a constant offset: its displacement joins this one) */
-    int64_t row_offset, joined;
+    int64_t row_offset = 0, joined = 0;
 
     if (base >= f->constant_count && f->insns[base].op == vir::Op::Ptradd &&
         address_constant(f, f->insns[base].b, &row_offset) &&
@@ -372,7 +372,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
             vir::OperandIterator it;
-            const uint32_t *p;
+            const uint32_t *p = nullptr;
 
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
@@ -390,7 +390,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
             vir::OperandIterator it;
-            const uint32_t *p;
+            const uint32_t *p = nullptr;
 
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))

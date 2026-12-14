@@ -369,7 +369,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
                                .target_heap = nullptr,
                                .location_base = base,
                                .failed = false};
-    driver::Snapshot *s;
+    driver::Snapshot *s = nullptr;
 
     for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         driver::snapshot_array_base(c, a, &sz[a]);
@@ -392,7 +392,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
         }
     }
     for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
-        size_t m;
+        size_t m = 0;
 
         img[static_cast<size_t>(a)] =
             driver::snapshot_image_buffer + off[static_cast<size_t>(a)];
@@ -434,7 +434,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
                                  : DRIVER_SNAPSHOT_PAGE_SIZE;
                 const char *src =
                     img[static_cast<size_t>(a)] + i * DRIVER_SNAPSHOT_PAGE_SIZE;
-                char *pg;
+                char *pg = nullptr;
 
                 if (par &&
                     i * DRIVER_SNAPSHOT_PAGE_SIZE + len <=
@@ -473,8 +473,8 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     common::asan_unpoison(c->heap,
                           s->arrays[driver::DriverSnapshotArrayHeap].bytes);
     for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
-        size_t n;
-        char *to;
+        size_t n = 0;
+        char *to = nullptr;
         if (a == driver::DriverSnapshotArrayHeap) {
             to = c->heap;
         } else {
@@ -564,7 +564,7 @@ static uint64_t snapshot_options_signature(const cc::Options *o)
 
 static driver::SnapshotNode *snapshot_root_get(uint64_t sig)
 {
-    driver::SnapshotRoot *r, *h;
+    driver::SnapshotRoot *r = nullptr, *h = nullptr;
 
     for (;;) {
         h = std::atomic_load_explicit(&driver::snapshot_roots,
@@ -587,7 +587,7 @@ static driver::SnapshotNode *snapshot_node_child(driver::SnapshotNode *n,
                                                  const void *e, unsigned ctr,
                                                  bool make)
 {
-    driver::SnapshotNode *h, *x;
+    driver::SnapshotNode *h = nullptr, *x = nullptr;
 
     for (;;) {
         h = std::atomic_load_explicit(&n->children, std::memory_order_acquire);
@@ -678,7 +678,7 @@ void declaration_cache_boundary_slow(cc::Context *c)
     driver::DeclarationCacheState *d = c->dc;
 
     for (;;) {
-        uint32_t n;
+        uint32_t n = 0;
         const pp::Topev *ev = pp::top_events(c->p, &n);
         uint64_t N = pp::token_count(c->p);
 

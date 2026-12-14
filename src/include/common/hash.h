@@ -19,7 +19,7 @@ namespace common
    is a bucket */
 static inline uint32_t hash_bytes(const char *s, size_t n)
 {
-    uint64_t h = 0x9e3779b97f4a7c15ull ^ n, w;
+    uint64_t h = 0x9e3779b97f4a7c15ull ^ n, w = 0;
     const char *e = s + n;
     size_t n0 = n, r = n & 7;
     while (n >= 8) {
@@ -35,7 +35,7 @@ static inline uint32_t hash_bytes(const char *s, size_t n)
         memcpy(&w, e - 8, 8);
         w >>= 8 * (8 - r);
     } else if (r >= 4) {
-        uint32_t x, y;
+        uint32_t x = 0, y = 0;
         memcpy(&x, s, 4);
         memcpy(&y, e - 4, 4);
         w = x | static_cast<uint64_t>(y) << (8 * (r - 4));

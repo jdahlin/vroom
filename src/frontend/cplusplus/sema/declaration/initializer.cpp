@@ -15,6 +15,7 @@
  * of a return value, or when an initializer follows a declarator."
  */
 #include "common/int128.h"
+#include <algorithm>
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -4192,8 +4193,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
         }
         all = combined_constness(all, one.evaluation);
         pos = last + 1;
-        if (pos > extent)
-            extent = pos;
+        extent = std::max(pos, extent);
     }
     /* the elements: those no clause initializes by [dcl.init.aggr]/5 */
     uint64_t count = extent;

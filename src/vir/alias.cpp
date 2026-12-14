@@ -39,7 +39,7 @@ bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
 bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
                         int64_t *length)
 {
-    int64_t byte;
+    int64_t byte = 0;
 
     return in->op == vir::Op::Memset &&
            vir::alias::integer_constant(f, in->b, &byte) && !byte &&
@@ -49,7 +49,7 @@ bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
 bool slot_access(const vir::Function *f, const vir::Insn *in,
                  vir::alias::SlotRange *range)
 {
-    int64_t length;
+    int64_t length = 0;
 
     if (!vir::alias::slot_address(f, in->a, &range->slot, &range->offset))
         return false;
@@ -68,7 +68,7 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
 {
     auto *g = const_cast<vir::Function *>(
         f); /* const_cast: the iterator only reads */
-    int64_t length;
+    int64_t length = 0;
 
     memset(escaped, 0, f->slot_count);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
@@ -77,11 +77,12 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
                             in->op == vir::Op::Store ||
                             vir::alias::memset_zero_length(f, in, &length);
         vir::OperandIterator it;
-        uint32_t slot;
-        int64_t offset;
+        uint32_t slot = 0;
+        int64_t offset = 0;
 
         vir::operand_iterator_init(&it, g, in, false);
-        for (const uint32_t *p; (p = vir::operand_iterator_next(&it));) {
+        for (const uint32_t *p = nullptr;
+             (p = vir::operand_iterator_next(&it));) {
             if (address_only && it.pos == 0)
                 continue;
             if (vir::alias::slot_address(f, *p, &slot, &offset) &&

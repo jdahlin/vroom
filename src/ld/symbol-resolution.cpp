@@ -60,7 +60,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
                      hh = ld::name_hash(name, len);
 
             if (!tab || (n + 1) * 2 > mask) {
-                uint32_t m;
+                uint32_t m = 0;
                 if (tab) {
                     m = (mask + 1) * 2;
                 } else {
@@ -200,7 +200,7 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
         } else {
             s->binding = ld::StbGlobal;
         }
-        const ld::DsoSym *ds;
+        const ld::DsoSym *ds = nullptr;
         if (ctx->dso.dsos.n && !ctx->options.relocatable) {
             ds = ld::dso_lookup(ctx, ld::global_name(ctx, g));
         } else {

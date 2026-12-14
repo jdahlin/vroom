@@ -1,5 +1,6 @@
 /* vcc front end: declaration specifiers, tags and typeof */
 #include "common/int128.h"
+#include <algorithm>
 #include <bit>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -26,7 +27,7 @@ CC_PRIVATE void declaration_specifiers_unknown_type_report(
     cc::Context *c, cc::DeclarationSpecifiers *ds, bool allow_sc)
 {
     bool ud = c->undecl_ty;
-    uint32_t kw = 0, loc = cc::tok(c)->loc, s;
+    uint32_t kw = 0, loc = cc::tok(c)->loc, s = 0;
 
     c->undecl_ty = 0;
     s = cc::undeclared_report(
@@ -76,7 +77,7 @@ CC_PRIVATE bool token_is_declaration_start(cc::Context *c, const pp::Ptok *t)
 CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
                             uint32_t loc)
 {
-    uint32_t ti = c->types.ntag++, t;
+    uint32_t ti = c->types.ntag++, t = 0;
     cc::Tag *r = &c->types.tags[ti];
 
     memset(r, 0, sizeof(*r));
@@ -101,7 +102,7 @@ CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
 static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
                                   uint32_t loc, bool define, bool bare_decl)
 {
-    uint32_t s;
+    uint32_t s = 0;
     if (name) {
         s = cc::tag_lookup(c, name);
     } else {
@@ -160,7 +161,7 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
     (void)c;
     switch (base) {
     case cc::KW_char: {
-        int selected;
+        int selected = 0;
         if (sgn == 0) {
             selected = cc::AstTypeChar;
         } else if (sgn > 0) {
@@ -171,7 +172,7 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
         return cc::type_basic(selected);
     }
     case cc::KW_short: {
-        int selected_2;
+        int selected_2 = 0;
         if (sgn < 0) {
             selected_2 = cc::AstTypeUnsignedShort;
         } else {
@@ -180,7 +181,7 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
         return cc::type_basic(selected_2);
     }
     case cc::KW___int128: {
-        int selected_3;
+        int selected_3 = 0;
         if (sgn < 0) {
             selected_3 = cc::AstTypeUint128;
         } else {
@@ -190,7 +191,7 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
     }
     default:
         if (nlong == 1) {
-            int selected_4;
+            int selected_4 = 0;
             if (sgn < 0) {
                 selected_4 = cc::AstTypeUnsignedLong;
             } else {
@@ -201,7 +202,7 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
         if (nlong >= 2) {
             if (nlong > 2)
                 cc::report_error(c, loc, "'long long long' is invalid");
-            int selected_5;
+            int selected_5 = 0;
             if (sgn < 0) {
                 selected_5 = cc::AstTypeUnsignedLongLong;
             } else {
@@ -209,7 +210,7 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
             }
             return cc::type_basic(selected_5);
         }
-        int selected_6;
+        int selected_6 = 0;
         if (sgn < 0) {
             selected_6 = cc::AstTypeUnsignedInt;
         } else {
@@ -253,8 +254,8 @@ declaration_specifiers_typeof_evaluated(cc::Context *c, cc::AstQualifiedType ty,
 static cc::AstQualifiedType declaration_specifiers_typeof_parse(cc::Context *c,
                                                                 bool unqual)
 {
-    cc::AstQualifiedType t;
-    uint32_t open;
+    cc::AstQualifiedType t = 0;
+    uint32_t open = 0;
 
     cc::next(c);
     uint32_t loc = cc::tok(c)->loc; /* clang: at the '(' */
@@ -263,7 +264,7 @@ static cc::AstQualifiedType declaration_specifiers_typeof_parse(cc::Context *c,
     if (cc::token_is_type_start(c, cc::tok(c))) {
         t = cc::type_name_parse(c);
     } else {
-        uint32_t n;
+        uint32_t n = 0;
 
         c->unevaluated++;
         n = cc::expr(c);
@@ -384,7 +385,7 @@ declaration_specifiers_tag_width_report(cc::Context *c,
 {
     int k =
         AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty, 0));
-    const char *tn;
+    const char *tn = nullptr;
     if (k == cc::AstTypeEnum) {
         tn = "enum";
     } else if (k == cc::AstTypeUnion) {
@@ -444,7 +445,7 @@ static VNOINLINE VCOLD bool
 declaration_specifiers_is_valid_after_tag(cc::Context *c)
 {
     const pp::Ptok *t = cc::tok(c);
-    int kw;
+    int kw = 0;
 
     switch (t->kind) {
     case lex::LexTokenSemicolon:
@@ -493,7 +494,7 @@ declaration_specifiers_is_valid_after_tag(cc::Context *c)
     case cc::KW_constexpr: {
         /* likely the next declaration's, unless a type specifier follows (isKnownToBeTypeSpecifier) */
         const pp::Ptok *n = cc::token_peek(c, 1);
-        int k;
+        int k = 0;
         if (n->kind == lex::LexTokenIdentifier) {
             k = cc::token_keyword(n);
         } else {
@@ -520,7 +521,7 @@ declaration_specifiers_is_valid_after_tag(cc::Context *c)
 static VNOINLINE VCOLD void
 declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 {
-    uint32_t e;
+    uint32_t e = 0;
     if (c->prevflags & pp::PpTokenFlagFromMacro) {
         e = cc::tok(c)->loc;
     } else {
@@ -534,7 +535,7 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
             DiagApplicabilityMaybe}; /* (a guess: often two names in a row) */
     pp::Ptok *t = c->tk;
 
-    const char *selected;
+    const char *selected = nullptr;
     if (kind == cc::AstTypeEnum) {
         selected = "enum";
     } else if (kind == cc::AstTypeUnion) {
@@ -548,8 +549,7 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
     cc::token_peek(c, 0);
     if (c->ntk >= 4)
         return;
-    if (c->ntk < 1)
-        c->ntk = 1;
+    c->ntk = std::max(c->ntk, 1);
     memmove(t + 1, t, static_cast<size_t>(c->ntk) * sizeof(*t));
     c->ntk++;
     t[0] = VCC_LITERAL(pp::Ptok, .s = ";", .len = 1, .loc = e,
@@ -614,8 +614,8 @@ static VNOINLINE VCOLD cc::AstQualifiedType
 declaration_specifiers_implicit_int_name(cc::Context *c,
                                          cc::DeclarationSpecifiers *ds)
 {
-    pp::Ptok *t;
-    uint32_t kwc, s;
+    pp::Ptok *t = nullptr;
+    uint32_t kwc = 0, s = 0;
 
     if (cc::token_keyword(cc::tok(c)) ||
         cc::token_is_valid_after_declarator_identifier(cc::token_peek(c, 1)))
@@ -722,7 +722,7 @@ again:
         case cc::KW_static:
         case cc::KW_auto:
         case cc::KW_register: {
-            int sc;
+            int sc = 0;
             if (kw == cc::KW_typedef) {
                 sc = cc::AstStorageTypedef;
             } else if (kw == cc::KW_extern) {
@@ -832,14 +832,14 @@ again:
         case cc::KW___extension__:
             break;
         case cc::KW__Alignas: {
-            uint32_t a, open, aloc = t->loc;
+            uint32_t a = 0, open = 0, aloc = t->loc;
 
             cc::next(c);
             open = cc::token_expect_left_paren(c);
             if (cc::token_is_type_start(c, cc::tok(c))) {
                 a = cc::type_alignment(c, cc::type_name_parse(c));
             } else {
-                I128 v;
+                I128 v = 0;
                 uint32_t vn = 0;
 
                 cc::constant_expression_parse(c, &v, &vn);
@@ -847,7 +847,7 @@ again:
                                  v)) > 1) { /* 0: no effect (C11) */
                     pp::DiagSpan r = cc::node_range(c, vn);
 
-                    int selected;
+                    int selected = 0;
                     if (vn) {
                         selected = 1;
                     } else {
@@ -864,13 +864,12 @@ again:
                 }
             }
             cc::token_expect_match(c, lex::LexTokenRightParen, open);
-            if (a > ds->align)
-                ds->align = a;
+            ds->align = std::max(a, ds->align);
             continue;
         }
         case cc::KW__BitInt: {
             I128 width = 0;
-            uint32_t loc = t->loc, open;
+            uint32_t loc = t->loc, open = 0;
 
             if (t->id == cc::KW__ExtInt)
                 cc::report_warning(
@@ -996,7 +995,7 @@ again:
         case cc::KW_struct:
         case cc::KW_union:
         case cc::KW_enum: {
-            int kind;
+            int kind = 0;
             if (kw == cc::KW_struct) {
                 kind = cc::AstTypeStruct;
             } else if (kw == cc::KW_union) {
@@ -1004,9 +1003,9 @@ again:
             } else {
                 kind = cc::AstTypeEnum;
             }
-            uint32_t loc = t->loc, name = 0, ti;
+            uint32_t loc = t->loc, name = 0, ti = 0;
             Attrs pre = {}, post = {};
-            bool body;
+            bool body = false;
 
             if (base && !have_named) [[unlikely]] {
                 cc::declaration_specifiers_clash_report(c, ds, base);
@@ -1164,7 +1163,7 @@ done:
     } else if (base == cc::KW__Float16 || base == cc::KW___fp16) {
         ds->ty = cc::type_basic(cc::AstTypeFloat16);
     } else if (base == cc::KW_double) {
-        int selected_2;
+        int selected_2 = 0;
         if (nlong) {
             selected_2 = cc::AstTypeLongDouble;
         } else {

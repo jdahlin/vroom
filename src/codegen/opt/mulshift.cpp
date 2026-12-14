@@ -20,7 +20,7 @@ VPRIV bool em_mulshift(cc::Context *c, cc::AstQualifiedType ty, int *op,
     uint64_t size = codegen_type_size(c, ty);
     if (size != 4 && size != 8)
         return false;
-    uint64_t factor;
+    uint64_t factor = 0;
     if (size == 4) {
         factor = static_cast<uint32_t>(*rhs);
     } else {

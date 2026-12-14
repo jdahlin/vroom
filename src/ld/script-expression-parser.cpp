@@ -104,7 +104,7 @@ VPRIV int script_operator_peek(ld::Context *ctx, char out[4])
         return 0;
     char c = ctx->script.cursor[0], c1 = left > 1 ? ctx->script.cursor[1] : 0,
          c2 = left > 2 ? ctx->script.cursor[2] : 0;
-    int n;
+    int n = 0;
     switch (c) {
     case '<':
     case '>': {
@@ -287,8 +287,8 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
     if (isdigit(static_cast<unsigned char>(tok[0]))) {
         ld::Expression *e =
             ld::script_expression_create(ld::LdExpressionNumber);
-        char *end;
-        uint64_t v;
+        char *end = nullptr;
+        uint64_t v = 0;
         size_t n = strlen(tok);
         if (n > 1 && (tok[n - 1] == 'h' || tok[n - 1] == 'H') &&
             !(tok[0] == '0' && (tok[1] == 'x' || tok[1] == 'X'))) {
@@ -310,7 +310,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         e->number = v;
         return e;
     }
-    ld::Expression *e;
+    ld::Expression *e = nullptr;
     if (!strcmp(tok, "ABSOLUTE")) {
         e = ld::script_expression_create(ld::LdExpressionAbsolute);
         e->first_operand = ld::script_parenthesized_expression_parse(ctx);
@@ -373,7 +373,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         return e;
     }
     if (!strcmp(tok, "MAX") || !strcmp(tok, "MIN")) {
-        uint8_t selected;
+        uint8_t selected = 0;
         if (tok[1] == 'A') {
             selected = ld::LdExpressionMax;
         } else {

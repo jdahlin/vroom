@@ -11,8 +11,8 @@ namespace codegen
 VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
                        I128 rhs, EmSdivpow2Recipe *r)
 {
-    I128 d;
-    uint64_t mag;
+    I128 d = 0;
+    uint64_t mag = 0;
 
     if ((op != lex::LexTokenSlash && op != lex::LexTokenPercent) ||
         !codegen_type_is_integer(c, ty) || !codegen_type_is_signed(c, ty) ||
@@ -21,7 +21,7 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
         return false;
     d = codegen_integer_truncate(c, rhs, ty);
     /* Int128 contains every supported dividend/divisor, including INT64_MIN. */
-    uint64_t selected;
+    uint64_t selected = 0;
     if (d < 0) {
         selected = static_cast<uint64_t>(-d);
     } else {

@@ -107,13 +107,13 @@ static inline void vtext_signed_append(common::Tbuf *b, int64_t v)
 /* lower-case hex digits, no prefix: label numbers */
 static inline void vtext_hex_digits_append(common::Tbuf *b, uint32_t v)
 {
-    int n;
+    int n = 0;
     if (v) {
         n = (35 - std::countl_zero(v)) >> 2;
     } else {
         n = 1;
     }
-    char *p;
+    char *p = nullptr;
 
     common::vtext_need(b, 8);
     p = b->p + b->n;
@@ -139,7 +139,7 @@ static inline void vtext_hex_prefixed_append(common::Tbuf *b, uint64_t v)
 /* a name from a char[8] table: one 8-byte copy, the length from the first zero byte */
 static inline void vtext_name_append(common::Tbuf *b, const char s[8])
 {
-    uint64_t w, z;
+    uint64_t w = 0, z = 0;
 
     memcpy(&w, s, 8);
     common::vtext_need(b, 8);
@@ -156,7 +156,7 @@ VFORMAT(2, 3)
 static inline void vtext_format_append(common::Tbuf *b, const char *fmt, ...)
 {
     va_list ap;
-    int n;
+    int n = 0;
     /* the buffer is a reservation of gigabytes, and POSIX lets vsnprintf
        fail (EOVERFLOW) for a size above INT_MAX: Fil-C's libc does, glibc's
        and Alpine's musl do not */

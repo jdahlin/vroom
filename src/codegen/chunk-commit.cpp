@@ -24,7 +24,7 @@ VPRIV int codegen_commit_fail(CodegenCommitContext *R, const char *msg)
 VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind)
 {
     common::Tbuf *b = &e->out;
-    size_t h;
+    size_t h = 0;
 
     if (!codegen_context_is_direct(e))
         return SIZE_MAX;
@@ -51,7 +51,7 @@ VPRIV void codegen_item_close(CodegenContext *e, size_t h)
 
 VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n)
 {
-    void *p;
+    void *p = nullptr;
 
     common::vtext_need(&e->out, n + 8);
     p = e->out.p + e->out.n;
@@ -62,7 +62,7 @@ VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n)
 /* the assembler's symbol for a reference (named as the printer names it) */
 VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *R, uint32_t ref)
 {
-    uint32_t *slot = nullptr, i = CODEGEN_REFERENCE_INDEX(ref), y;
+    uint32_t *slot = nullptr, i = CODEGEN_REFERENCE_INDEX(ref), y = 0;
 
     switch (CODEGEN_REFERENCE_KIND(ref)) {
     case CodegenReferenceSymbol:
@@ -115,7 +115,7 @@ static int codegen_commit_data(CodegenCommitContext *R,
         return 0;
     }
     for (uint32_t k = 0; k <= h->relocation_count; k++) {
-        uint64_t end;
+        uint64_t end = 0;
         if (k < h->relocation_count) {
             end = rel[k].offset;
         } else {
@@ -124,7 +124,7 @@ static int codegen_commit_data(CodegenCommitContext *R,
 
         if (end > at) {
             /* bytes in [at, end): what was initialised, then zeros */
-            uint64_t have;
+            uint64_t have = 0;
             if (at < h->count) {
                 have = (end < h->count ? end : h->count) - at;
             } else {
@@ -137,7 +137,7 @@ static int codegen_commit_data(CodegenCommitContext *R,
             at = end;
         }
         if (k < h->relocation_count) {
-            uint32_t sz;
+            uint32_t sz = 0;
             if (rel[k].size_bytes) {
                 sz = rel[k].size_bytes;
             } else {
@@ -190,7 +190,7 @@ static int codegen_commit_symbol_header(CodegenCommitContext *R,
     obj::ElfObj *o = R->object;
     uint32_t y = codegen_commit_symbol_find(
                  R, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, h->symbol)),
-             frag;
+             frag = 0;
 
     if (h->bind) {
         obj::elf_reg(o, y);
@@ -218,7 +218,7 @@ static int codegen_commit_symbol_header(CodegenCommitContext *R,
                         obj::ShfExecinstr) != 0,
                        0, 0);
     obj::elf_reg(o, y);
-    int type;
+    int type = 0;
     if (h->is_function) {
         type = obj::SttFunc;
     } else {
@@ -242,7 +242,7 @@ static int codegen_commit_function_end(CodegenCommitContext *R, uint32_t s)
     obj::ElfObj *o = R->object;
     uint32_t y = codegen_commit_symbol_find(
                  R, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s)),
-             l;
+             l = 0;
     obj::ElfVal a, b;
 
     R->name_buffer.n = 0;

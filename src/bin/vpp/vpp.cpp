@@ -37,6 +37,7 @@
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
+#include <algorithm>
 #include <array>
 #include <algorithm>
 #include <atomic>
@@ -46,8 +47,6 @@
 #include <time.h>
 #include "port/process.h"
 #include "common/span.h"
-
-extern char **environ;
 
 #include "frontend/pp/pp.h"
 #include "driver/declaration-cache.h"
@@ -88,7 +87,7 @@ static void vpp_job_run(void *arg, size_t k)
                              .errfd =
                                  getenv("VPP_BATCH_ERR") ? 2 : vpp_null_fd};
     port::Perf v0, ph0[driver::DriverPhaseCount];
-    double t0;
+    double t0 = 0.0;
 
     (void)arg;
     memcpy(ph0, driver::phase_counters,
@@ -117,8 +116,8 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 {
     int fd = port::file_open_read(file);
     port::FileStat st;
-    char *s, *e;
-    double t0, wall, sum = 0;
+    char *s = nullptr, *e = nullptr;
+    double t0 = 0.0, wall = 0.0, sum = 0;
     port::Perf tot = {.ins = 0, .cyc = 0},
                ph[driver::DriverPhaseCount] = {{.ins = 0, .cyc = 0}};
     int bad = 0;
@@ -140,8 +139,8 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     vpp_job_count = 0;
     for (char *l = s; *l; l = e + 1) {
         int n = 1;
-        char *ref, *c;
-        VppJob *j;
+        char *ref = nullptr, *c = nullptr;
+        VppJob *j = nullptr;
 
         e = strchr(l, '\n');
         if (!e)
@@ -164,10 +163,8 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         while ((c = strsep(&l, "\x1f")))
             j->argv[j->argc++] = c;
     }
-    if (nthr > 64)
-        nthr = 64;
-    if (nthr < 1)
-        nthr = 1;
+    nthr = std::min(nthr, 64);
+    nthr = std::max(nthr, 1);
     port::task_budget_set(nthr);
     vpp_null_fd = port::file_open_write("/dev/null");
     for (int w = 0; w < vpp_warmup; w++)

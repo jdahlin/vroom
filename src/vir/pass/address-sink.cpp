@@ -27,6 +27,7 @@
 #include "vir/edit.h"
 #include "vir/pass.h"
 
+#include <algorithm>
 #include <array>
 
 namespace vir
@@ -148,7 +149,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
             vir::OperandIterator it;
-            const uint32_t *p;
+            const uint32_t *p = nullptr;
 
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
@@ -163,8 +164,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
                     if (q && sink_kind(f, b, *q) && sink_depth(s, *q) + 1 > d)
                         d = sink_depth(s, *q) + 1;
                 }
-                if (d > 7)
-                    d = 7;
+                d = std::min<uint32_t>(d, 7);
                 s[i] |= d << SINK_DEPTH_SHIFT;
             }
         }
@@ -243,7 +243,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
         ed.block_restart(b);
         /* (a value placed once already has its copy in the map: the next is a new instruction) */
         auto place = [&](uint32_t v, const SinkOperands &operands) {
-            uint32_t q;
+            uint32_t q = 0;
 
             if (ed.map[v] == v) {
                 q = ed.copy(v);

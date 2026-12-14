@@ -139,8 +139,8 @@ static inline void buffer_flush(common::Buffer *b)
 /* make room for `extra` more bytes and the NUL (it flushes, grows by doubling, or fails: see the flags) */
 VNOINLINE VUNUSED static bool buffer_make_room(common::Buffer *b, size_t extra)
 {
-    size_t cap;
-    char *p;
+    size_t cap = 0;
+    char *p = nullptr;
 
     if (b->flags & common::VbufferFd) {
         common::buffer_flush(b);
@@ -211,17 +211,17 @@ VFORMAT(2, 3)
 static inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
 {
     va_list ap, again;
-    size_t room;
+    size_t room = 0;
     if (b->failed || !b->p) {
         room = 0;
     } else {
         room = b->cap - b->n;
     }
-    int len;
+    int len = 0;
 
     va_start(ap, fmt);
     va_copy(again, ap);
-    char *selected;
+    char *selected = nullptr;
     if (room) {
         selected = b->p + b->n;
     } else {

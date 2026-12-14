@@ -106,7 +106,7 @@ struct Pass {
             for (uint32_t i = blocks[b].first;
                  i < blocks[b].first + blocks[b].insn_count; i++) {
                 vir::OperandIterator it;
-                const uint32_t *o;
+                const uint32_t *o = nullptr;
 
                 block_of[i] = b;
                 vir::operand_iterator_init(&it, f, &f->insns[i], false);
@@ -121,7 +121,7 @@ struct Pass {
     {
         const vir::Insn *in = &f->insns[c];
         int cc = in->flags & 15;
-        int64_t k;
+        int64_t k = 0;
 
         if (!integer_constant(f, in->b, &k))
             return false;
@@ -158,7 +158,7 @@ struct Pass {
     bool arm_is_hoistable(uint32_t a, uint32_t s) const
     {
         const vir::Block *k = &blocks[a];
-        uint32_t t = terminator(f, a), begin, end, n = 0;
+        uint32_t t = terminator(f, a), begin = 0, end = 0, n = 0;
 
         if (a == s || !t || f->insns[t].op != vir::Op::Br ||
             k->predecessor_count != 1 || predecessor(f, a, 0) != s ||
@@ -302,7 +302,7 @@ bool Pass::fold_and_thread()
         }
         if (p != km->first || uses[p] != 1)
             continue;
-        uint32_t begin, end;
+        uint32_t begin = 0, end = 0;
         bool only = true;
         block_body(f, M, &begin, &end);
         for (uint32_t q = begin; q < end; q++)
@@ -411,7 +411,7 @@ bool Pass::join_round()
         for (int side = 0; side < 2; side++) {
             uint32_t S = f->insns[t].b,
                      Oe = f->insns[t].c; /* (Oe: b's edge toward O) */
-            bool onfalse = side != 0, flip;
+            bool onfalse = side != 0, flip = false;
 
             if (side)
                 S = f->insns[t].c, Oe = f->insns[t].b;
@@ -422,7 +422,7 @@ bool Pass::join_round()
                 !ts || f->insns[ts].op != vir::Op::Brif ||
                 f->insns[ts].b == f->insns[ts].c)
                 continue;
-            uint32_t Xe, Se; /* S's edges toward X and toward O */
+            uint32_t Xe = 0, Se = 0; /* S's edges toward X and toward O */
             if (behind(f, f->insns[ts].b) == O)
                 Xe = f->insns[ts].c, Se = f->insns[ts].b,
                 flip =
@@ -443,7 +443,7 @@ bool Pass::join_round()
                    the same).  The arm is S's edge toward X: if-conversion on VIR takes an
                    edge block for an arm too. */
                 bool ex = arm_is_hoistable(Xe, S);
-                uint32_t jx = NONE, ot = terminator(f, O), ob, oe;
+                uint32_t jx = NONE, ot = terminator(f, O), ob = 0, oe = 0;
                 if (ex)
                     jx = f->insns[terminator(f, Xe)].a;
                 block_body(f, O, &ob, &oe);
@@ -453,14 +453,14 @@ bool Pass::join_round()
                 if (!ex || (jx != O && !(eo && f->insns[ot].a == jx)))
                     continue;
             }
-            uint32_t c2 = f->insns[ts].a, sb, se;
+            uint32_t c2 = f->insns[ts].a, sb = 0, se = 0;
             block_body(f, S, &sb, &se);
             if (blocks[S].parameter_count || se - sb != 1 || sb != c2 ||
                 f->insns[c2].op != vir::Op::Icmp || uses[c2] != 1 ||
                 is_zero_test(c2) || !is_chainable(c1, b))
                 continue;
             /* c1 is b's last instruction, or a compare that can move there */
-            uint32_t bb, be;
+            uint32_t bb = 0, be = 0;
             block_body(f, b, &bb, &be);
             if ((be == bb || be - 1 != c1) && f->insns[c1].op != vir::Op::Icmp)
                 continue;

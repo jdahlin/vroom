@@ -166,7 +166,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                     uint32_t found = LD_NONE;
                     for (uint32_t x = 0; x < ctx->relocations.thunks.n; x++) {
                         ld::A64LdThunk *tx = &ctx->relocations.thunks.v[x];
-                        bool same;
+                        bool same = false;
                         if (dsec != LD_NONE) {
                             same = (tx->input_section == dsec &&
                                     tx->value == dval);
@@ -198,7 +198,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                             ctx->inputs.sections.v[ts].offset = d->thunk_offset;
                             d->thunk_section = ts;
                         }
-                        unsigned int selected;
+                        unsigned int selected = 0;
                         if (dsec == LD_NONE) {
                             selected = dg;
                         } else {
@@ -216,7 +216,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                                 tn.global_symbol = LD_NONE;
                             }
                         }
-                        const char *dn;
+                        const char *dn = nullptr;
                         if (dg != LD_NONE) {
                             dn = ld::global_name(ctx, dg);
                         } else {

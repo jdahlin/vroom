@@ -65,7 +65,7 @@ static void archive_long_name_find(const common::ArchiveCursor *cursor,
 {
     uint64_t offset = common::archive_field_number(member->header + 1, 15);
     const char *names = cursor->long_names;
-    size_t end;
+    size_t end = 0;
 
     if (!names || offset >= cursor->long_names_size)
         return;

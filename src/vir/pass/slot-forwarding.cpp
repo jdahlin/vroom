@@ -334,8 +334,8 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     /* what there is to do: a load of a slot (forwarding), a pointer stored (its loads may be
        call words) or a p2i */
     bool slot_loads = false, pointer_words = false;
-    uint32_t any_slot;
-    int64_t any_offset;
+    uint32_t any_slot = 0;
+    int64_t any_offset = 0;
 
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn &in = f->insns[i];
@@ -363,7 +363,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t i = f->constant_count; pointer_words && i < f->insn_count;
          i++) {
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
         bool call = vir::op_is_call(f->insns[i].op);
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
@@ -379,7 +379,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         S.stored_only[v] = 2; /* (2: no use yet) */
     for (uint32_t i = f->constant_count; slot_loads && i < f->insn_count; i++) {
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
         /* (a store of the value's whole width: a narrower one keeps an integer operand) */
         bool store = f->insns[i].op == vir::Op::Store &&
                      f->insns[i].b < f->insn_count &&
@@ -410,7 +410,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
             vir::Insn *in = &f->insns[i];
             vir::alias::SlotRange r;
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             /* operands first: a store's size is its value's type, and the value may be a load
                already replaced */
@@ -434,7 +434,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
 
             if (in->op == vir::Op::Load) {
                 const Entry *e = nullptr;
-                bool same;
+                bool same = false;
 
                 if (slot &&
                     !vol) /* (a pinned slot's stores are never entered) */
@@ -463,7 +463,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 continue;
             }
             if (slot) {
-                int64_t length;
+                int64_t length = 0;
                 bool pinned = f->slot[r.slot].flags & vir::VirSlotFlagPinned;
                 if (in->op == vir::Op::Store && !vol && !pinned)
                     t.add(r, in->b);
@@ -494,7 +494,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
 
         if (f->insns[i].op == vir::Op::Nop)
             continue;

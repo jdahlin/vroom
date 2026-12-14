@@ -12,7 +12,7 @@ namespace codegen
 static uint32_t virbuild_to_vir_value(CodegenContext *e, uint32_t v)
 {
     VirbuildContext *V = e->vir_builder;
-    VirbuildPreirInsn *q;
+    VirbuildPreirInsn *q = nullptr;
 
     v = virbuild_value_resolve(V, v);
     if (V->value_map[v])
@@ -69,7 +69,7 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
     switch (in.op) {
     case vir::Op::Call:
     case vir::Op::Invoke: {
-        uint32_t n = V->extra[in.c], o, successors = 0;
+        uint32_t n = V->extra[in.c], o = 0, successors = 0;
 
         if (in.op == vir::Op::Invoke)
             successors = 2;
@@ -278,7 +278,7 @@ VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
 
 VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
 {
-    uint32_t b, after;
+    uint32_t b = 0, after = 0;
 
     if (!e->unit->options->debug || !debug_note_place(e, &b, &after))
         return;
@@ -294,7 +294,7 @@ VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
 VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
                                 bool wide)
 {
-    uint32_t b, after, before = e->debug_local_count;
+    uint32_t b = 0, after = 0, before = e->debug_local_count;
 
     if (!e->unit->options->debug || !e->vir_builder)
         return;
@@ -578,7 +578,7 @@ VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
 
 VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope)
 {
-    uint32_t b, after;
+    uint32_t b = 0, after = 0;
 
     if (!e->unit->options->debug || !debug_note_place(e, &b, &after))
         return;

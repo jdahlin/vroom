@@ -238,7 +238,7 @@ static uint32_t insn_push(vir::Function *f, vir::Op op, vir::Type ty,
                           uint32_t fl, uint32_t a, uint32_t b, uint32_t c)
 {
     vir::Context *x = vir::context_get();
-    vir::Insn *p;
+    vir::Insn *p = nullptr;
 
     if (f->insn_count >= VIR_MAX_INS) {
         x->fail = true;
@@ -287,7 +287,7 @@ uint32_t constant_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t a,
 uint32_t block_add(vir::Function *f, uint16_t fl)
 {
     vir::Context *x = vir::context_get();
-    vir::Block *b;
+    vir::Block *b = nullptr;
 
     if (f->block_count >= VIR_MAX_BLK) {
         x->fail = true;
@@ -331,8 +331,8 @@ static bool insn_fits_table(const vir::Function *f, uint32_t idx)
 uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
                   uint32_t a, uint32_t b, uint32_t c)
 {
-    vir::Block *k;
-    uint32_t v;
+    vir::Block *k = nullptr;
+    uint32_t v = 0;
 
     if (!f->block_count) {
         vir::context_get()->fail = true;
@@ -369,7 +369,7 @@ uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
 uint32_t slot_add(vir::Function *f, uint64_t size, uint32_t align, uint32_t fl,
                   int64_t hint)
 {
-    vir::Slot *s;
+    vir::Slot *s = nullptr;
 
     if (f->slot_count >= VIR_MAX_SLOT) {
         vir::context_get()->fail = true;
@@ -507,7 +507,7 @@ void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
                 it->count = n;
             }
         } else if (op == vir::Op::Br) {
-            uint32_t n;
+            uint32_t n = 0;
             if (in->a < f->block_count) {
                 n = f->blocks[in->a].parameter_count;
             } else {
@@ -535,7 +535,7 @@ void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
         vir::Type ty = vir::Type::Void;
         if (in->a < f->insn_count)
             ty = f->insns[in->a].type;
-        uint32_t st;
+        uint32_t st = 0;
         if (ty == vir::Type::I32) {
             st = 3;
         } else if (ty == vir::Type::I64) {
@@ -618,7 +618,7 @@ VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
-        uint32_t t;
+        uint32_t t = 0;
 
         off[b] = e;
         if (static_cast<uint64_t>(k->first) + k->insn_count > f->insn_count ||
@@ -628,7 +628,7 @@ VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
         if (t && vir::opcode_is_terminator(f->insns[t].op)) {
             vir::Insn x = f->insns[t];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             vir::operand_iterator_init(&it, f, &x, true);
             while ((p = vir::operand_iterator_next(&it))) {
@@ -645,7 +645,7 @@ VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
 bool cfg_build(vir::Function *f)
 {
     vir::Context *x = vir::context_get();
-    uint32_t *off = x->bs[0], *cnt = x->bs[1], *succ = x->sc, ne,
+    uint32_t *off = x->bs[0], *cnt = x->bs[1], *succ = x->sc, ne = 0,
              n = f->block_count;
 
     if (f->valid & vir::VirValidCfg)
@@ -791,8 +791,7 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
                 }
                 u = lab[u];
             }
-            if (semi[u] < semi[v])
-                semi[v] = semi[u];
+            semi[v] = std::min(semi[u], semi[v]);
         }
         anc[v] = par[v];
     }
@@ -814,7 +813,7 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
 bool dominators_build(vir::Function *f)
 {
     vir::Context *x = vir::context_get();
-    uint32_t n = f->block_count, np, *rpo = x->bs[2], *stk = x->bs[3],
+    uint32_t n = f->block_count, np = 0, *rpo = x->bs[2], *stk = x->bs[3],
              *rn = x->bs[4], *id = x->bs[5];
     uint32_t *off = x->bs[0], *succ = x->sc, *sz = x->bs[1], *nx = x->bs[3];
     bool fresh = !(f->valid & vir::VirValidCfg);
@@ -866,7 +865,7 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
              i < k->first + k->insn_count && i < f->insn_count; i++) {
             vir::Insn x = f->insns[i];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             if (vir::opcode_is_constant(x.op))
                 continue;
@@ -940,12 +939,12 @@ static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
 bool canon_dominated(vir::Function *f, const uint32_t *replaced)
 {
     vir::Context *x = vir::context_get();
-    uint32_t n = f->block_count, np, *rpo, *order, nord = 0, *tmp = f->scratch,
-             *nb;
-    vir::Insn *dst;
-    vir::Block *nbk;
-    vir::Location *nl;
-    uint32_t nc = 1, k;
+    uint32_t n = f->block_count, np = 0, *rpo = nullptr, *order = nullptr,
+             nord = 0, *tmp = f->scratch, *nb = nullptr;
+    vir::Insn *dst = nullptr;
+    vir::Block *nbk = nullptr;
+    vir::Location *nl = nullptr;
+    uint32_t nc = 1, k = 0;
     bool keep = true;
 
     rpo = x->bs[2];
@@ -994,7 +993,7 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
                 vir::Insn *y = &f->insns[q]; /* only read */
                 vir::OperandIterator it;
-                uint32_t *p;
+                uint32_t *p = nullptr;
 
                 if (y->op == vir::Op::Nop || vir::opcode_is_constant(y->op))
                     continue;
@@ -1009,7 +1008,7 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
                         continue;
                     {
                         vir::Insn cc = f->insns[v];
-                        uint32_t slot = 0, h;
+                        uint32_t slot = 0, h = 0;
 
                         if (cc.op == vir::Op::Labeladdr) {
                             if (cc.a >= n || nb[cc.a] == VIR_BLOCK_NONE)
@@ -1082,7 +1081,7 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
                 vir::Op op = f->insns[q].op;
                 vir::OperandIterator iv, ib;
-                uint32_t *p;
+                uint32_t *p = nullptr;
 
                 if (op == vir::Op::Nop || vir::opcode_is_constant(op))
                     continue;
@@ -1176,7 +1175,7 @@ void unit_init(vir::Unit *u)
 
 VPRIV void *unit_alloc(vir::Unit *u, size_t n)
 {
-    size_t __size;
+    size_t __size = 0;
     if (n) {
         __size = n;
     } else {
@@ -1294,7 +1293,7 @@ uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
 
 static void *array_duplicate(const void *p, size_t n)
 {
-    size_t __size;
+    size_t __size = 0;
     if (n) {
         __size = n;
     } else {

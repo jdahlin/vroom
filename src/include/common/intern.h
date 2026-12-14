@@ -97,7 +97,7 @@ static inline VALWAYS_INLINE void intern_words16(const char *s, size_t len,
 static inline VALWAYS_INLINE void intern_words(const char *s, size_t len,
                                                uint64_t *w0, uint64_t *w1)
 {
-    size_t selected;
+    size_t selected = 0;
     if (len < 16) {
         selected = len;
     } else {
@@ -110,8 +110,8 @@ static inline VALWAYS_INLINE void intern_words(const char *s, size_t len,
 static inline VALWAYS_INLINE uint32_t intern_fast(common::InternCache *c,
                                                   const char *s, size_t len)
 {
-    uint64_t w0, w1;
-    uint32_t h;
+    uint64_t w0 = 0, w1 = 0;
+    uint32_t h = 0;
 
     if (len > 16) [[unlikely]] {
         VI_STAT(2);

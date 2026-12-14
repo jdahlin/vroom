@@ -1,6 +1,7 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
 #include "common/int128.h"
+#include <algorithm>
 #include <bit>
 #include <array>
 #include "common/checked-arithmetic.h"
@@ -121,7 +122,7 @@ bool value_is_boolean(const State *S, uint32_t v, unsigned depth)
     const vir::Function *f = S->f;
     uint32_t at = S->resolve(v);
     const vir::Insn *in = &f->insns[at];
-    int64_t k;
+    int64_t k = 0;
 
     if (vir::type_is_vector(in->type))
         return false;
@@ -173,7 +174,7 @@ uint32_t value_zero_extended_bytes(const State *S, uint32_t v)
 {
     const vir::Insn *in = &S->f->insns[v];
     uint32_t sz = vir::type_size(in->type);
-    int64_t k;
+    int64_t k = 0;
 
     switch (in->op) {
     case vir::Op::Load:
@@ -214,7 +215,7 @@ uint32_t value_zero_extended_bytes(const State *S, uint32_t v)
 uint32_t value_sign_extended_bytes(const State *S, uint32_t v)
 {
     const vir::Insn *in = &S->f->insns[v];
-    uint32_t sz = vir::type_size(in->type), z;
+    uint32_t sz = vir::type_size(in->type), z = 0;
 
     if ((in->op == vir::Op::Load || in->op == vir::Op::Ext) &&
         (in->flags & vir::VirInsnFlagMs)) {
@@ -238,8 +239,7 @@ bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
         common::Comparison::Greater, common::Comparison::GreaterEqual,
         common::Comparison::Less,    common::Comparison::LessEqual,
         common::Comparison::Greater, common::Comparison::GreaterEqual};
-    if (cc > 9)
-        cc = 9; /* (as before: anything past uge is uge) */
+    cc = std::min<uint32_t>(cc, 9); /* (as before: anything past uge is uge) */
     bool is_signed = cc >= 2 && cc <= 5;
     common::IntegerType type{.bits = 8 * vir::type_size(ty),
                              .is_signed = is_signed};
@@ -264,14 +264,14 @@ uint32_t constant_float(State *S, vir::Type ty, uint64_t bits)
 /* an integer constant converted (s2f, u2f): the constant (to nearest, as the instruction) */
 bool integer_to_float_fold(State *S, const vir::Insn &in, uint32_t *r)
 {
-    int64_t k;
+    int64_t k = 0;
 
     if (!value_integer_constant(S, in.a, &k))
         return false;
     bool wide = S->f->insns[in.a].type != vir::Type::I32;
     bool is_signed = in.op == vir::Op::S2f;
-    double d;
-    float fl;
+    double d = 0.0;
+    float fl = 0.0;
 
     if (is_signed && wide) {
         d = static_cast<double>(k), fl = static_cast<float>(k);
@@ -285,8 +285,8 @@ bool integer_to_float_fold(State *S, const vir::Insn &in, uint32_t *r)
         d = static_cast<double>(static_cast<uint32_t>(k));
         fl = static_cast<float>(static_cast<uint32_t>(k));
     }
-    uint64_t bits;
-    uint32_t fb;
+    uint64_t bits = 0;
+    uint32_t fb = 0;
 
     memcpy(&bits, &d, 8), memcpy(&fb, &fl, 4);
     if (in.type == vir::Type::F32)
@@ -315,8 +315,8 @@ void float_arithmetic_fold(State *S, const vir::Insn &in, uint32_t *r)
     else if (in.op == vir::Op::Fmul)
         operation = common::FloatOperation::Multiply;
     if (in.type == vir::Type::F32) {
-        float lhs, rhs;
-        uint32_t pb = x.b, qb = y.b, zb;
+        float lhs = 0.0, rhs = 0.0;
+        uint32_t pb = x.b, qb = y.b, zb = 0;
 
         memcpy(&lhs, &pb, 4), memcpy(&rhs, &qb, 4);
         common::FloatResult z = common::float_operate(
@@ -330,10 +330,10 @@ void float_arithmetic_fold(State *S, const vir::Insn &in, uint32_t *r)
         *r = constant_float(S, vir::Type::F32, zb);
         return;
     }
-    double lhs, rhs;
+    double lhs = 0.0, rhs = 0.0;
     uint64_t pb = static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c) << 32,
              qb = static_cast<uint64_t>(y.b) | static_cast<uint64_t>(y.c) << 32,
-             zb;
+             zb = 0;
 
     memcpy(&lhs, &pb, 8), memcpy(&rhs, &qb, 8);
     common::FloatResult z = common::float_operate(
@@ -373,8 +373,8 @@ void float_conversion_fold(State *S, const vir::Insn &in, uint32_t *r)
     uint64_t bits = static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c)
                                                      << 32;
     auto fb = static_cast<uint32_t>(bits);
-    double d;
-    float fl;
+    double d = 0.0;
+    float fl = 0.0;
 
     if (in.op == vir::Op::Fext) {
         memcpy(&fl, &fb, 4);
@@ -459,7 +459,7 @@ bool ext_simplify(State *S, uint32_t q, uint32_t *r)
     bool s = in.flags & vir::VirInsnFlagMs;
     vir::Insn xi = f->insns[x];
     uint32_t xs = vir::type_size(xi.type);
-    int64_t k;
+    int64_t k = 0;
 
     if (value_integer_constant(S, x, &k)) {
         auto u = static_cast<uint64_t>(k);
@@ -542,7 +542,7 @@ bool trunc_simplify(State *S, uint32_t q, uint32_t *r)
     vir::Insn in = f->insns[q];
     uint32_t x = in.a;
     vir::Insn xi = f->insns[x];
-    int64_t k;
+    int64_t k = 0;
 
     if (value_integer_constant(S, x, &k)) {
         *r = constant_integer(S, vir::Type::I32,
@@ -579,7 +579,7 @@ bool trunc_simplify(State *S, uint32_t q, uint32_t *r)
            its word) does not reach the low half: the trunc is of the other one */
         auto high_only = [&](uint32_t v) {
             const vir::Insn &m = f->insns[S->resolve(v)];
-            int64_t mask;
+            int64_t mask = 0;
 
             if (value_integer_constant(S, v, &mask))
                 return static_cast<uint32_t>(mask) == 0;
@@ -749,7 +749,7 @@ bool icmp_simplify(State *S, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = S->f;
     vir::Insn in = f->insns[q];
-    int64_t k, k2;
+    int64_t k = 0, k2 = 0;
     uint32_t cc = in.flags & 15;
 
     if (value_integer_constant(S, in.a, &k) &&
@@ -847,7 +847,7 @@ bool shift_simplify(State *S, uint32_t q, uint32_t *r)
 {
     vir::Function *f = S->f;
     vir::Insn in = f->insns[q];
-    int64_t k, j = 0, width = 64;
+    int64_t k = 0, j = 0, width = 64;
 
     if (!value_integer_constant(S, in.b, &k))
         return false;
@@ -883,7 +883,7 @@ bool ptradd_simplify(State *S, uint32_t q, uint32_t *r)
 {
     vir::Function *f = S->f;
     vir::Insn in = f->insns[q];
-    int64_t k, k2;
+    int64_t k = 0, k2 = 0;
 
     if (!value_integer_constant(S, in.b, &k))
         return false;
@@ -927,19 +927,19 @@ bool constant_sum_overflows(vir::Type t, int64_t c1, int64_t c2, bool is_signed)
 {
     if (t == vir::Type::I32) {
         if (is_signed) {
-            int32_t r;
+            int32_t r = 0;
             return !common::checked_add(static_cast<int32_t>(c1),
                                         static_cast<int32_t>(c2), &r);
         }
-        uint32_t r;
+        uint32_t r = 0;
         return !common::checked_add(static_cast<uint32_t>(c1),
                                     static_cast<uint32_t>(c2), &r);
     }
     if (is_signed) {
-        int64_t r;
+        int64_t r = 0;
         return !common::checked_add(c1, c2, &r);
     }
-    uint64_t r;
+    uint64_t r = 0;
     return !common::checked_add(static_cast<uint64_t>(c1),
                                 static_cast<uint64_t>(c2), &r);
 }
@@ -950,7 +950,7 @@ bool constant_sum_overflows(vir::Type t, int64_t c1, int64_t c2, bool is_signed)
 bool add_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
 {
     vir::Function *f = S->f;
-    int64_t k, j;
+    int64_t k = 0, j = 0;
 
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
         !value_integer_constant(S, in.b, &k) || S->is_constant(in.a))
@@ -985,7 +985,7 @@ bool add_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
    division that would trap stays */
 bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
 {
-    int64_t k, k2;
+    int64_t k = 0, k2 = 0;
 
     if (in.type != vir::Type::I32 && in.type != vir::Type::I64)
         return false;
@@ -1085,7 +1085,7 @@ bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
 void constant_second(State *S, uint32_t q)
 {
     vir::Insn *in = &S->f->insns[q];
-    int64_t k, k2;
+    int64_t k = 0, k2 = 0;
 
     if (opcode_is_commutative(in->op) && value_integer_constant(S, in->a, &k) &&
         !value_integer_constant(S, in->b, &k2)) {
@@ -1100,7 +1100,7 @@ void constant_second(State *S, uint32_t q)
 bool insn_simplify(State *S, uint32_t q, uint32_t *r)
 {
     vir::Function *f = S->f;
-    int64_t k, k2;
+    int64_t k = 0, k2 = 0;
 
     *r = q;
     constant_second(S, q);

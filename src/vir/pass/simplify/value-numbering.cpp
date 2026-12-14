@@ -51,7 +51,7 @@ void operands_resolve(State *S, uint32_t q)
     vir::OperandIterator it;
 
     vir::operand_iterator_init(&it, S->f, &S->f->insns[q], false);
-    for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         *o = S->resolve(*o);
 }
 
@@ -60,7 +60,7 @@ void operands_use_decrement(State *S, uint32_t q)
     vir::OperandIterator it;
 
     vir::operand_iterator_init(&it, S->f, &S->f->insns[q], false);
-    for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         use_count_decrement(S, *o);
 }
 
@@ -138,8 +138,8 @@ bool load_retyped_rewrite(State *S, uint32_t q, uint32_t v)
    has its own (vir/alias.h: only its own accesses write it), everything else the shared one */
 uint32_t memory_generation_of(const State *S, uint32_t a)
 {
-    uint32_t slot;
-    int64_t offset;
+    uint32_t slot = 0;
+    int64_t offset = 0;
 
     if (vir::alias::slot_address(S->f, S->resolve(a), &slot, &offset) &&
         !S->escaped[slot])
@@ -209,7 +209,7 @@ void store_remember(State *S, uint32_t q)
 void zero_memset_remember(State *S, uint32_t q)
 {
     vir::Insn in = S->f->insns[q];
-    int64_t length;
+    int64_t length = 0;
 
     if ((in.flags & vir::VirInsnFlagVol) ||
         !vir::alias::memset_zero_length(S->f, &in, &length) || length > 8 ||
@@ -388,8 +388,8 @@ static bool operands_all_constant(const State *S, const vir::Insn &in)
 Step insn_number(State *S, uint32_t q)
 {
     vir::Function *f = S->f;
-    uint32_t r;
-    ValueEntry key, *t;
+    uint32_t r = 0;
+    ValueEntry key, *t = nullptr;
 
     operands_resolve(S, q);
     if (S->constants_only) {
@@ -525,7 +525,7 @@ Step insn_number(State *S, uint32_t q)
 
             for (int step = 0; step < 8; step++) { /* (bounded, as above) */
                 const vir::Insn &in = f->insns[x];
-                uint32_t next;
+                uint32_t next = 0;
 
                 if (x >= S->value_count)
                     break;
@@ -647,7 +647,7 @@ Step insn_number(State *S, uint32_t q)
 
         address_decompose(S, f->insns[q].a, &A);
         if (A.off > -FAR_LOAD_OFFSET_MAX && A.off < FAR_LOAD_OFFSET_MAX) {
-            bool ok;
+            bool ok = false;
 
             /* this memory state's entry first: the two lookups may meet in one empty slot */
             S->value_add(t);

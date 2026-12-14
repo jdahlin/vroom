@@ -182,7 +182,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     ld::Object *o = ctx->inputs.objects.v[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
     ld::RelocationTarget t;
-    ld::ElfRela *dyn;
+    ld::ElfRela *dyn = nullptr;
     if (ctx->relocations.rela_dyn_buffer && is->dynamic_relocation_count) {
         dyn = ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
     } else {
@@ -196,7 +196,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                  symi = rl->r_info >> 32;
         uint8_t *loc = buf + rl->r_offset;
         uint64_t P = secva + rl->r_offset;
-        int64_t v;
+        int64_t v = 0;
 
         if (rl->r_offset >= is->size + (type == RX8664None)) {
             ld::error_report(ctx, "%s:(%s): relocation offset out of range",
@@ -241,7 +241,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case RX866416:
         case RX8664Pc16: {
-            uint16_t selected;
+            uint16_t selected = 0;
             if (type == RX866416) {
                 selected = static_cast<uint16_t>(t.address);
             } else {
@@ -254,7 +254,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         }
         case RX86648:
         case RX8664Pc8: {
-            uint8_t selected_2;
+            uint8_t selected_2 = 0;
             if (type == RX86648) {
                 selected_2 = static_cast<uint8_t>(t.address);
             } else {
@@ -272,7 +272,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case RX8664Size32:
         case RX8664Size64: {
-            uint64_t sz;
+            uint64_t sz = 0;
             if (symi < o->first_global_index) {
                 sz = o->symbols[symi].st_size;
             } else {
@@ -324,7 +324,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 loc[-3] = static_cast<uint8_t>((rex & ~0x4) | (rex & 0x4) >> 2);
                 ld::u32_store(loc, static_cast<uint32_t>(a));
             } else {
-                uint64_t selected_3;
+                uint64_t selected_3 = 0;
                 if (symi < o->first_global_index) {
                     selected_3 = o->local_got_index[symi];
                 } else {
@@ -369,7 +369,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case RX8664Gottpoff: {
             /* initial-exec -> local-exec (lld's relaxTlsIeToLe) */
-            uint8_t *in = loc - 3, reg;
+            uint8_t *in = loc - 3, reg = 0;
 
             if (rl->r_offset < 3) {
                 ld::a64_ld_relocation_error_report(

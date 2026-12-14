@@ -47,6 +47,7 @@
  * Why: llvm-ar is a ~167 M-instruction process start on macOS (dyld binds
  * libLLVM.dylib), and Kbuild runs it once per directory (~420 times).
  */
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -111,7 +112,7 @@ static VFORMAT(2, 3) void error_report(utils::Request *q, const char *fmt, ...)
 {
     std::array<char, 4200> line;
     va_list ap;
-    int n;
+    int n = 0;
 
     va_start(ap, fmt);
     n = vsnprintf(line.data(), sizeof(line), fmt, ap);
@@ -128,7 +129,7 @@ static VFORMAT(2, 3) void error_report(utils::Request *q, const char *fmt, ...)
 static bool member_list_push(utils::MemberList *l, utils::Member m)
 {
     if (l->count == l->capacity) {
-        size_t cap;
+        size_t cap = 0;
         if (l->capacity) {
             cap = l->capacity * 2;
         } else {
@@ -170,7 +171,7 @@ static char *path_normalize(const char *base, const char *path)
 {
     size_t bl = path[0] == '/' ? 0 : strlen(base), pl = strlen(path), n = 0;
     char *in = static_cast<char *>(malloc(bl + pl + 2)),
-         *out = static_cast<char *>(malloc(bl + pl + 2)), *s;
+         *out = static_cast<char *>(malloc(bl + pl + 2)), *s = nullptr;
 
     if (!in || !out) {
         free(in);
@@ -181,8 +182,8 @@ static char *path_normalize(const char *base, const char *path)
     in[bl] = '/';
     memcpy(in + bl + 1, path, pl + 1);
     for (s = in; *s;) {
-        char *e;
-        size_t l;
+        char *e = nullptr;
+        size_t l = 0;
 
         while (*s == '/')
             s++;
@@ -213,7 +214,7 @@ static char *path_directory(const char *abs)
 {
     const char *s = strrchr(abs, '/');
 
-    size_t selected;
+    size_t selected = 0;
     if (s == abs) {
         selected = 1;
     } else {
@@ -225,9 +226,9 @@ static char *path_directory(const char *abs)
 /* abs relative to dir (both absolute, normalized) */
 static char *path_relative(const char *dir, const char *abs)
 {
-    size_t k = 0, last = 0, up = 0, i;
-    const char *rest;
-    char *r, *p;
+    size_t k = 0, last = 0, up = 0, i = 0;
+    const char *rest = nullptr;
+    char *r = nullptr, *p = nullptr;
 
     if (!strcmp(dir, "/"))
         return strdup(abs + 1);
@@ -351,7 +352,7 @@ static bool member_file_add(utils::Request *q, const char *path,
     common::AutoFree abs = utils::path_normalize(q->cwd, path);
     port::FileStat st;
     port::MappedFile d;
-    bool ok;
+    bool ok = false;
 
     if (!abs)
         return false;
@@ -437,7 +438,7 @@ static void symbol_add(utils::SymbolTable *t, uint32_t member,
     size_t pl = strlen(prefix);
 
     if (t->count == t->capacity) {
-        size_t cap;
+        size_t cap = 0;
         if (t->capacity) {
             cap = t->capacity * 2;
         } else {
@@ -474,8 +475,8 @@ static bool elf_symbols_read(const port::FileMapping *d, utils::SymbolTable *t,
                              uint32_t member)
 {
     const unsigned char *p = d->p;
-    uint64_t shoff, shnum, i;
-    unsigned shentsize;
+    uint64_t shoff = 0, shnum = 0, i = 0;
+    unsigned shentsize = 0;
 
     if (d->n < 64 || memcmp(p, "\177ELF", 4) || p[4] != 2 || p[5] != 1)
         return true;
@@ -490,9 +491,9 @@ static bool elf_symbols_read(const port::FileMapping *d, utils::SymbolTable *t,
     if (shnum > (d->n - shoff) / shentsize)
         return true;
     for (i = 0; i < shnum; i++) {
-        const unsigned char *sh = p + shoff + i * shentsize, *str;
-        uint64_t off, size, ent, n, j, soff, ssize;
-        unsigned link;
+        const unsigned char *sh = p + shoff + i * shentsize, *str = nullptr;
+        uint64_t off = 0, size = 0, ent = 0, n = 0, j = 0, soff = 0, ssize = 0;
+        unsigned link = 0;
 
         if (utils::load_u32_le(sh + 4) != 2) /* SHT_SYMTAB */
             continue;
@@ -513,7 +514,7 @@ static bool elf_symbols_read(const port::FileMapping *d, utils::SymbolTable *t,
             const unsigned char *s = p + off + j * ent;
             unsigned bind = s[4] >> 4, type = s[4] & 15;
             uint32_t nm = utils::load_u32_le(s);
-            size_t len;
+            size_t len = 0;
 
             if (bind == 0 || type == 3 || type == 4 ||
                 utils::load_u16_le(s + 6) == 0)
@@ -664,9 +665,9 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
                                            utils::SymbolTable *t,
                                            uint32_t member)
 {
-    uint64_t sections, table, symbols, entry, section_table;
-    uint64_t strtab, strtab_size, i;
-    unsigned machine;
+    uint64_t sections = 0, table = 0, symbols = 0, entry = 0, section_table = 0;
+    uint64_t strtab = 0, strtab_size = 0, i = 0;
+    unsigned machine = 0;
     bool big = false;
 
     if (n >= 56 && utils::load_u16_le(p) == 0 &&
@@ -711,8 +712,7 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
     strtab_size = utils::load_u32_le(p + strtab);
     if (strtab + strtab_size > n)
         return utils::ArReadOk;
-    if (strtab_size < 4)
-        strtab_size = 4;
+    strtab_size = std::max<uint64_t>(strtab_size, 4);
     if (strtab_size > 4 && p[strtab + strtab_size - 1] != 0)
         return utils::ArReadOk;
     for (i = table; i != strtab && i + entry <= n;) {
@@ -725,7 +725,7 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
         } else {
             i = strtab;
         }
-        int64_t section;
+        int64_t section = 0;
         if (big) {
             section = static_cast<int32_t>(utils::load_u32_le(s + 12));
         } else {
@@ -758,7 +758,7 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
                 strnlen(reinterpret_cast<const char *>(p) + strtab + offset,
                         strtab_size - offset));
         } else {
-            size_t length;
+            size_t length = 0;
             if (s[7]) {
                 length = 8;
             } else {
@@ -781,13 +781,13 @@ static utils::ReadResult coff_import_symbols_read(const unsigned char *p,
                                                   utils::SymbolTable *t,
                                                   uint32_t member)
 {
-    const unsigned char *name;
+    const unsigned char *name = nullptr;
     if (n > 20) {
         name = p + 20;
     } else {
         name = reinterpret_cast<const unsigned char *>("");
     }
-    size_t length;
+    size_t length = 0;
     if (n > 20) {
         length = strnlen(reinterpret_cast<const char *>(name), n - 20);
     } else {
@@ -886,7 +886,7 @@ static bool symbols_collect(utils::Request *q, const utils::MemberList *l,
 static int symbol_compare(const utils::SymbolTable *t, uint32_t a, uint32_t b)
 {
     const utils::Symbol *x = &t->symbols[a], *y = &t->symbols[b];
-    uint32_t n;
+    uint32_t n = 0;
     if (x->length < y->length) {
         n = x->length;
     } else {
@@ -930,7 +930,7 @@ static void symbols_sort(const utils::SymbolTable *t, uint32_t *v,
 static long symbols_first_occurrences(const utils::SymbolTable *t, bool *keep)
 {
     size_t cap = 16, kept = 0;
-    uint32_t *slot;
+    uint32_t *slot = nullptr;
 
     while (cap < 2 * t->count)
         cap *= 2;
@@ -942,7 +942,7 @@ static long symbols_first_occurrences(const utils::SymbolTable *t, bool *keep)
             reinterpret_cast<const unsigned char *>(t->names.p) +
             t->symbols[i].offset;
         uint64_t h = 1469598103934665603ull;
-        size_t k;
+        size_t k = 0;
 
         for (uint32_t j = 0; j < t->symbols[i].length; j++)
             h = (h ^ s[j]) * 1099511628211ull;
@@ -1053,7 +1053,7 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
     common::ScopeExit syms_finish{[&] { ar_symbol_table_finish(&syms); }};
     common::AutoFree mpos =
         static_cast<uint64_t *>(calloc(l->count + 1, sizeof(uint64_t)));
-    uint64_t pos, symsize = 0, total;
+    uint64_t pos = 0, symsize = 0, total = 0;
     port::FileMapping d;
 
     if (!mpos)
@@ -1090,7 +1090,7 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
         uint64_t start = out->n;
 
         utils::symbol_table_header_append(q, out, "#1/12", symsize);
-        const char *selected;
+        const char *selected = nullptr;
         if (w == 8) {
             selected = "__.SYMDEF_64";
         } else {
@@ -1131,7 +1131,7 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
                                 strerror(errno));
             return false;
         }
-        unsigned long selected_2;
+        unsigned long selected_2 = 0;
         if (l->members[i].size < d.n) {
             selected_2 = l->members[i].size;
         } else {
@@ -1213,7 +1213,7 @@ static bool long_names_build(const utils::MemberList *l, bool thin, bool coff,
         return false;
     memset(slot, 0xff, slots * sizeof(*slot));
     for (size_t i = 0; i < l->count; i++) {
-        const char *nm;
+        const char *nm = nullptr;
         if (thin) {
             nm = l->members[i].name;
         } else {
@@ -1224,7 +1224,7 @@ static bool long_names_build(const utils::MemberList *l, bool thin, bool coff,
             continue; /* regular: "name/" in the header */
         if (!thin) {
             uint64_t h = 1469598103934665603ull;
-            size_t k;
+            size_t k = 0;
 
             for (const auto *c = reinterpret_cast<const unsigned char *>(nm);
                  *c; c++)
@@ -1265,10 +1265,11 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
     common::AutoFree<uint64_t> name_offset = nullptr;
     common::AutoFree<char> tmp = nullptr;
     uint64_t total = 0, total_bytes = 0, unique = 0, unique_bytes = 0;
-    uint64_t pos, symsize = 0, symsize2 = 0;
-    size_t i;
-    int fd;
+    uint64_t pos = 0, symsize = 0, symsize2 = 0;
+    size_t i = 0;
+    int fd = 0;
     bool ok = false;
+    const char *selected = nullptr;
 
     if (kind == utils::ArKindBsd) {
         if (!utils::bsd_symbol_table_build(q, &out, l, symtab))
@@ -1295,7 +1296,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
     if (!symtab || kind != utils::ArKindCoff) {
         kind = utils::ArKindGnu;
     } else {
-        long kept;
+        long kept = 0;
 
         if (!(keep = static_cast<bool *>(calloc(total + 1, sizeof(*keep)))) ||
             !(sorted = static_cast<uint32_t *>(
@@ -1313,221 +1314,226 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             return false;
         utils::symbols_sort(&syms, sorted, sorted + unique, unique);
     }
+    {
+        if (thin) {
+            selected = "!<thin>\n";
+        } else {
+            selected = "!<arch>\n";
+        }
+        common::buffer_append(&out, selected, 8);
+        if (l->count || symtab) {
+            common::AutoFree mpos =
+                static_cast<uint64_t *>(calloc(l->count + 1, sizeof(uint64_t)));
 
-    const char *selected;
-    if (thin) {
-        selected = "!<thin>\n";
-    } else {
-        selected = "!<arch>\n";
-    }
-    common::buffer_append(&out, selected, 8);
-    if (l->count || symtab) {
-        common::AutoFree mpos =
-            static_cast<uint64_t *>(calloc(l->count + 1, sizeof(uint64_t)));
-
-        if (!mpos)
-            return false;
-        /* llvm-ar: "/SYM64/" (8-byte count and offsets) once a member starts at or past the
+            if (!mpos)
+                return false;
+            /* llvm-ar: "/SYM64/" (8-byte count and offsets) once a member starts at or past the
 		   threshold, 4 GB (SYM64_THRESHOLD in the server's environment, as llvm-ar's, for tests);
 		   a COFF archive then becomes GNU's (one table, every symbol, GNU's long names) */
-        const char *thr_s = getenv("SYM64_THRESHOLD");
-        uint64_t thr;
-        if (thr_s) {
-            thr = strtoull(thr_s, nullptr, 0);
-        } else {
-            thr = static_cast<uint64_t>(1) << 32;
-        }
-        bool sym64 = false;
-
-        for (int pass = 0; pass < 2; pass++) {
-            uint64_t w;
-            if (sym64) {
-                w = 8;
+            const char *thr_s = getenv("SYM64_THRESHOLD");
+            uint64_t thr = 0;
+            if (thr_s) {
+                thr = strtoull(thr_s, nullptr, 0);
             } else {
-                w = 4;
+                thr = static_cast<uint64_t>(1) << 32;
             }
+            bool sym64 = false;
 
-            if (!utils::long_names_build(l, thin, kind == utils::ArKindCoff,
-                                         &names, name_offset)) {
-                utils::error_report(q, "ar: error: %s%s\n", "out of memory",
-                                    "");
-                return false;
-            }
-            if (symtab && kind == utils::ArKindCoff) {
-                symsize = 4 + 4 * unique + unique_bytes;
-                symsize += symsize & 1;
-                symsize2 = 4 + 4 * static_cast<uint64_t>(l->count) + 4 +
-                           2 * unique + unique_bytes;
-                symsize2 += symsize2 & 1;
-            } else if (symtab) {
-                /* llvm-ar: no names at all get three NULs (older Solaris tools want a table) */
-                symsize = w + w * total + (total_bytes ? total_bytes : 3);
-                symsize += symsize & 1;
-            }
-            pos = 8 + (symtab ? 60 + symsize : 0) +
-                  (symtab && kind == utils::ArKindCoff ? 60 + symsize2 : 0) +
-                  (names.n || thin ? 60 + names.n : 0);
-            for (i = 0; i < l->count; i++) {
-                mpos[i] = pos;
-                pos +=
-                    60 +
-                    (thin ? 0 : l->members[i].size + (l->members[i].size & 1));
-            }
-            if (sym64 || !symtab || !l->count || mpos[l->count - 1] < thr)
-                break;
-            sym64 = true;
-            kind = utils::ArKindGnu;
-        }
-        if (symtab) {
-            uint64_t start = out.n;
-            bool coff = kind == utils::ArKindCoff;
-
-            const char *name_2;
-            if (sym64) {
-                name_2 = "/SYM64/";
-            } else {
-                name_2 = "/";
-            }
-            utils::symbol_table_header_append(q, &out, name_2, symsize);
-            if (sym64)
-                utils::buffer_append_u32_be(&out, 0);
-            uint32_t selected_2;
-            if (coff) {
-                selected_2 = static_cast<uint32_t>(unique);
-            } else {
-                selected_2 = static_cast<uint32_t>(total);
-            }
-            utils::buffer_append_u32_be(&out, selected_2);
-            for (size_t k = 0; k < syms.count; k++) {
-                if (coff && !keep[k])
-                    continue;
-                if (sym64)
-                    utils::buffer_append_u32_be(
-                        &out, static_cast<uint32_t>(
-                                  mpos[syms.symbols[k].member] >> 32));
-                utils::buffer_append_u32_be(
-                    &out, static_cast<uint32_t>(mpos[syms.symbols[k].member]));
-            }
-            for (size_t k = 0; k < syms.count; k++)
-                if (!coff || keep[k])
-                    common::buffer_append(&out,
-                                          syms.names.p + syms.symbols[k].offset,
-                                          syms.symbols[k].length + 1);
-            common::buffer_append(&out, utils::zero_padding,
-                                  60 + symsize - (out.n - start));
-            if (coff) {
-                start = out.n;
-                utils::symbol_table_header_append(q, &out, "/", symsize2);
-                utils::buffer_append_u32_le(&out,
-                                            static_cast<uint32_t>(l->count));
-                for (i = 0; i < l->count; i++)
-                    utils::buffer_append_u32_le(&out,
-                                                static_cast<uint32_t>(mpos[i]));
-                utils::buffer_append_u32_le(&out,
-                                            static_cast<uint32_t>(unique));
-                for (auto entry : common::vspan(sorted.get(), unique)) {
-                    uint32_t m = syms.symbols[entry].member + 1;
-                    std::array<unsigned char, 2> c = {
-                        static_cast<unsigned char>(m),
-                        static_cast<unsigned char>(m >> 8)};
-
-                    common::buffer_append(&out, c.data(), 2);
+            for (int pass = 0; pass < 2; pass++) {
+                uint64_t w = 0;
+                if (sym64) {
+                    w = 8;
+                } else {
+                    w = 4;
                 }
-                for (auto entry : common::vspan(sorted.get(), unique))
-                    common::buffer_append(
-                        &out, syms.names.p + syms.symbols[entry].offset,
-                        syms.symbols[entry].length + 1);
-                common::buffer_append(&out, utils::zero_padding,
-                                      60 + symsize2 - (out.n - start));
-            }
-        }
-        if (names.n || thin) {
-            utils::header_append(&out, "//", "", "", "", "", names.n);
-            common::buffer_append(&out, names.p, names.n);
-        }
-        for (i = 0; i < l->count; i++) {
-            const char *bn;
-            if (thin) {
-                bn = l->members[i].name;
-            } else {
-                bn = utils::path_base(l->members[i].name);
-            }
-            std::array<char, 24> nm;
 
-            if (thin || strlen(bn) >= 16) {
-                snprintf(nm.data(), sizeof(nm), "/%llu",
-                         static_cast<unsigned long long>(name_offset[i]));
-            } else {
-                snprintf(nm.data(), sizeof(nm), "%s/", bn);
-            }
-            utils::member_header_append(q, &out, nm.data(), &l->members[i],
-                                        l->members[i].size);
-            if (!thin) {
-                port::FileMapping d;
-
-                if (!utils::member_map(&l->members[i], &d)) {
-                    utils::error_report(q, "ar: error: %s: %s\n",
-                                        l->members[i].name, strerror(errno));
+                if (!utils::long_names_build(l, thin, kind == utils::ArKindCoff,
+                                             &names, name_offset)) {
+                    utils::error_report(q, "ar: error: %s%s\n", "out of memory",
+                                        "");
                     return false;
                 }
-                unsigned long selected_3;
-                if (l->members[i].size < d.n) {
-                    selected_3 = l->members[i].size;
-                } else {
-                    selected_3 = d.n;
+                if (symtab && kind == utils::ArKindCoff) {
+                    symsize = 4 + 4 * unique + unique_bytes;
+                    symsize += symsize & 1;
+                    symsize2 = 4 + 4 * static_cast<uint64_t>(l->count) + 4 +
+                               2 * unique + unique_bytes;
+                    symsize2 += symsize2 & 1;
+                } else if (symtab) {
+                    /* llvm-ar: no names at all get three NULs (older Solaris tools want a table) */
+                    symsize = w + w * total + (total_bytes ? total_bytes : 3);
+                    symsize += symsize & 1;
                 }
-                common::buffer_append(&out, d.p, selected_3);
-                utils::member_unmap(&l->members[i], &d);
-                if (l->members[i].size & 1)
-                    common::buffer_append(&out, "\n", 1);
+                pos =
+                    8 + (symtab ? 60 + symsize : 0) +
+                    (symtab && kind == utils::ArKindCoff ? 60 + symsize2 : 0) +
+                    (names.n || thin ? 60 + names.n : 0);
+                for (i = 0; i < l->count; i++) {
+                    mpos[i] = pos;
+                    pos += 60 + (thin ? 0
+                                      : l->members[i].size +
+                                            (l->members[i].size & 1));
+                }
+                if (sym64 || !symtab || !l->count || mpos[l->count - 1] < thr)
+                    break;
+                sym64 = true;
+                kind = utils::ArKindGnu;
+            }
+            if (symtab) {
+                uint64_t start = out.n;
+                bool coff = kind == utils::ArKindCoff;
+
+                const char *name_2 = nullptr;
+                if (sym64) {
+                    name_2 = "/SYM64/";
+                } else {
+                    name_2 = "/";
+                }
+                utils::symbol_table_header_append(q, &out, name_2, symsize);
+                if (sym64)
+                    utils::buffer_append_u32_be(&out, 0);
+                uint32_t selected_2 = 0;
+                if (coff) {
+                    selected_2 = static_cast<uint32_t>(unique);
+                } else {
+                    selected_2 = static_cast<uint32_t>(total);
+                }
+                utils::buffer_append_u32_be(&out, selected_2);
+                for (size_t k = 0; k < syms.count; k++) {
+                    if (coff && !keep[k])
+                        continue;
+                    if (sym64)
+                        utils::buffer_append_u32_be(
+                            &out, static_cast<uint32_t>(
+                                      mpos[syms.symbols[k].member] >> 32));
+                    utils::buffer_append_u32_be(
+                        &out,
+                        static_cast<uint32_t>(mpos[syms.symbols[k].member]));
+                }
+                for (size_t k = 0; k < syms.count; k++)
+                    if (!coff || keep[k])
+                        common::buffer_append(
+                            &out, syms.names.p + syms.symbols[k].offset,
+                            syms.symbols[k].length + 1);
+                common::buffer_append(&out, utils::zero_padding,
+                                      60 + symsize - (out.n - start));
+                if (coff) {
+                    start = out.n;
+                    utils::symbol_table_header_append(q, &out, "/", symsize2);
+                    utils::buffer_append_u32_le(
+                        &out, static_cast<uint32_t>(l->count));
+                    for (i = 0; i < l->count; i++)
+                        utils::buffer_append_u32_le(
+                            &out, static_cast<uint32_t>(mpos[i]));
+                    utils::buffer_append_u32_le(&out,
+                                                static_cast<uint32_t>(unique));
+                    for (auto entry : common::vspan(sorted.get(), unique)) {
+                        uint32_t m = syms.symbols[entry].member + 1;
+                        std::array<unsigned char, 2> c = {
+                            static_cast<unsigned char>(m),
+                            static_cast<unsigned char>(m >> 8)};
+
+                        common::buffer_append(&out, c.data(), 2);
+                    }
+                    for (auto entry : common::vspan(sorted.get(), unique))
+                        common::buffer_append(
+                            &out, syms.names.p + syms.symbols[entry].offset,
+                            syms.symbols[entry].length + 1);
+                    common::buffer_append(&out, utils::zero_padding,
+                                          60 + symsize2 - (out.n - start));
+                }
+            }
+            if (names.n || thin) {
+                utils::header_append(&out, "//", "", "", "", "", names.n);
+                common::buffer_append(&out, names.p, names.n);
+            }
+            for (i = 0; i < l->count; i++) {
+                const char *bn = nullptr;
+                if (thin) {
+                    bn = l->members[i].name;
+                } else {
+                    bn = utils::path_base(l->members[i].name);
+                }
+                std::array<char, 24> nm;
+
+                if (thin || strlen(bn) >= 16) {
+                    snprintf(nm.data(), sizeof(nm), "/%llu",
+                             static_cast<unsigned long long>(name_offset[i]));
+                } else {
+                    snprintf(nm.data(), sizeof(nm), "%s/", bn);
+                }
+                utils::member_header_append(q, &out, nm.data(), &l->members[i],
+                                            l->members[i].size);
+                if (!thin) {
+                    port::FileMapping d;
+
+                    if (!utils::member_map(&l->members[i], &d)) {
+                        utils::error_report(q, "ar: error: %s: %s\n",
+                                            l->members[i].name,
+                                            strerror(errno));
+                        return false;
+                    }
+                    unsigned long selected_3 = 0;
+                    if (l->members[i].size < d.n) {
+                        selected_3 = l->members[i].size;
+                    } else {
+                        selected_3 = d.n;
+                    }
+                    common::buffer_append(&out, d.p, selected_3);
+                    utils::member_unmap(&l->members[i], &d);
+                    if (l->members[i].size & 1)
+                        common::buffer_append(&out, "\n", 1);
+                }
             }
         }
-    }
-write:
-    if (out.failed || names.failed || syms.failed) {
-        utils::error_report(q, "ar: error: %s%s\n", "out of memory", "");
-        return false;
-    }
+    write:
+        if (out.failed || names.failed || syms.failed) {
+            utils::error_report(q, "ar: error: %s%s\n", "out of memory", "");
+            return false;
+        }
 
-    if (!(tmp = static_cast<char *>(malloc(strlen(archive_abs) + 20))))
-        return false;
-    sprintf(tmp, "%s.tmp-ar-XXXXXX", archive_abs);
-    if ((fd = mkstemp(tmp)) < 0) {
-        utils::error_report(q, "ar: error: %s: %s\n", shown, strerror(errno));
-        return false;
-    }
-    fchmod(fd, 0644);
-    {
-        const char *p = out.p;
-        size_t n = out.n;
+        if (!(tmp = static_cast<char *>(malloc(strlen(archive_abs) + 20))))
+            return false;
+        sprintf(tmp, "%s.tmp-ar-XXXXXX", archive_abs);
+        if ((fd = mkstemp(tmp)) < 0) {
+            utils::error_report(q, "ar: error: %s: %s\n", shown,
+                                strerror(errno));
+            return false;
+        }
+        fchmod(fd, 0644);
+        {
+            const char *p = out.p;
+            size_t n = out.n;
 
-        ok = true;
-        while (n && ok) {
-            ptrdiff_t w = port::file_write_bytes(fd, p, n);
+            ok = true;
+            while (n && ok) {
+                ptrdiff_t w = port::file_write_bytes(fd, p, n);
 
-            if (w < 0 && errno == EINTR)
-                continue;
-            ok = w > 0;
-            if (w > 0) {
-                p += w;
-            } else {
-                p += 0;
-            }
-            if (w > 0) {
-                n -= static_cast<size_t>(w);
-            } else {
-                n -= 0;
+                if (w < 0 && errno == EINTR)
+                    continue;
+                ok = w > 0;
+                if (w > 0) {
+                    p += w;
+                } else {
+                    p += 0;
+                }
+                if (w > 0) {
+                    n -= static_cast<size_t>(w);
+                } else {
+                    n -= 0;
+                }
             }
         }
+        if (port::file_close(fd))
+            ok = false;
+        if (!ok || rename(tmp, archive_abs)) {
+            utils::error_report(q, "ar: error: %s: %s\n", shown,
+                                strerror(errno));
+            port::path_remove(tmp);
+            ok = false;
+        }
+        return ok;
     }
-    if (port::file_close(fd))
-        ok = false;
-    if (!ok || rename(tmp, archive_abs)) {
-        utils::error_report(q, "ar: error: %s: %s\n", shown, strerror(errno));
-        port::path_remove(tmp);
-        ok = false;
-    }
-    return ok;
 }
 
 /* ---------------- reading a regular archive: t, p, x ---------------- */
@@ -1697,7 +1703,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     char op = 0;
     common::AutoFree<char> archive_abs = nullptr;
     common::AutoFree<char *> files = nullptr;
-    int nfiles = 0, i, rc = 1;
+    int nfiles = 0, i = 0, rc = 1;
     utils::MemberList old = {.members = nullptr}, res = {.members = nullptr},
                       moved = {.members = nullptr};
     common::ScopeExit old_free{[&] { ar_member_list_free(&old); }};
@@ -1714,7 +1720,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     common::ResponseMemory **rsp_keep = &rsp;
     common::ScopeExit rsp_free{[&] { ar_response_free(&rsp_keep); }};
     {
-        const char *__file;
+        const char *__file = nullptr;
         if (cwd) {
             __file = cwd;
         } else {
@@ -1842,7 +1848,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     if (op == 't') {
         /* the archive argument's directory, then the stored name */
         const char *s = strrchr(archive, '/');
-        size_t dl;
+        size_t dl = 0;
         if (s) {
             dl = static_cast<size_t>(s - archive);
         } else {
@@ -1853,7 +1859,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 
         for (const auto &member : old.members_range()) {
             if (s) {
-                size_t selected;
+                size_t selected = 0;
                 if (dl) {
                     selected = dl;
                 } else {
@@ -1921,7 +1927,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
             if (relpos && !strcmp(m->name, relpos))
                 insert = static_cast<long>(res.count) + (after ? 1 : 0);
             for (i = 0; i < nfiles && match < 0; i++) {
-                char *fa;
+                char *fa = nullptr;
 
                 if (used[i])
                     continue;
