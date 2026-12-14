@@ -1432,6 +1432,14 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                 matched_nondeduced_pattern = true;
                 return true;
             }
+            /* /5.7: a pack expansion not at the end (tuple<Types..., int>)
+               deduces nothing: the arguments before it did, the substituted
+               arguments decide */
+            if (!ordering && matching_partial && k + 1 != x.count &&
+                k <= y.count) {
+                matched_nondeduced_pattern = true;
+                return true;
+            }
             if (k + 1 != x.count || e.value == UINT32_MAX) {
                 deduction_unknowns++;
                 return false;
