@@ -3124,6 +3124,10 @@ vcc/popcount_width -O0
 vcc/popcount_width -O2
 vcc/pow_no_fast -O0
 vcc/pow_no_fast -O2
+vcc/pragma_pack -O0
+vcc/pragma_pack -O2
+vcc/pragma_pack_pop -O0
+vcc/pragma_pack_pop -O2
 vcc/prepass_threaded -O0
 vcc/prepass_threaded -O2
 vcc/rare_call_loop_registers -O0

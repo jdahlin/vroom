@@ -108,8 +108,21 @@ static bool known_pragma(Preprocessor &p, const PreprocessingToken &t)
 void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                                            size_t count)
 {
+    /* a label's identity: the hash of its spelling (never 0) */
+    auto spelling_hash = [&](const PreprocessingToken &n) -> uint32_t {
+        OwnedBuffer b;
+        files.spelling(n, b.get());
+        uint32_t h = 2166136261u;
+        for (size_t i = 0; i < b.size(); i++)
+            h = (h ^ static_cast<uint8_t>(b.data()[i])) * 16777619u;
+        return h | 1;
+    };
     /* the packing a number token sets */
     auto packing = [&](const PreprocessingToken &n) -> uint8_t {
+        /* (0 is the default; anything else that is no power of two to 16
+           is invalid: 255) */
+        if (punctuator_is(files, n, "0"))
+            return 0;
         for (unsigned value = 1; value <= 16; value *= 2) {
             std::array<char, 4> spelled;
             snprintf(spelled.data(), sizeof spelled, "%u", value);
@@ -124,17 +137,62 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
             if (count == 1)
                 files.pack_pragma = 0;
         } else if (spelled_as(files, t[2], "push")) {
-            files.pack_stack.append(files.pack_pragma);
-            for (size_t i = 3; i < count; i++)
-                if (t[i].kind == PreprocessingTokenKind::PpNumber)
-                    files.pack_pragma = packing(t[i]);
-        } else if (spelled_as(files, t[2], "pop")) {
-            if (files.pack_stack.size()) {
-                files.pack_pragma = files.pack_stack.back();
-                files.pack_stack.resize(files.pack_stack.size() - 1);
+            /* "push[, identifier][, N]": the label names the entry for a
+               later "pop, identifier" */
+            uint32_t label = 0;
+            bool malformed = false, numbered = false;
+            uint8_t value = files.pack_pragma;
+            for (size_t i = 3; i < count; i++) {
+                if (t[i].kind == PreprocessingTokenKind::PpNumber) {
+                    value = packing(t[i]);
+                    malformed = malformed || value == 255;
+                    numbered = true;
+                } else if (is_identifier(t[i])) {
+                    /* (the label comes before the number) */
+                    malformed = malformed || numbered;
+                    label = spelling_hash(t[i]);
+                }
             }
+            if (!malformed) {
+                files.pack_stack.append(files.pack_pragma);
+                files.pack_labels.append(label);
+                files.pack_pragma = value;
+            }
+        } else if (spelled_as(files, t[2], "pop")) {
+            /* "pop[, identifier]": the entries down to the one that label
+               names (none by that name: nothing is popped) */
+            uint32_t label = 0;
+            uint8_t value = 0;
+            for (size_t i = 3; i < count; i++) {
+                if (is_identifier(t[i]))
+                    label = spelling_hash(t[i]);
+                else if (t[i].kind == PreprocessingTokenKind::PpNumber &&
+                         packing(t[i]) != 255)
+                    value = packing(t[i]);
+            }
+            size_t keep = files.pack_stack.size();
+            if (label == 0) {
+                if (keep)
+                    keep--;
+            } else {
+                size_t found = keep;
+                while (found && files.pack_labels[found - 1] != label)
+                    found--;
+                if (found)
+                    keep = found - 1;
+            }
+            if (keep < files.pack_stack.size()) {
+                files.pack_pragma = files.pack_stack[keep];
+                files.pack_stack.resize(keep);
+                files.pack_labels.resize(keep);
+            }
+            /* "pop, N": the packing is N after the pop */
+            if (value)
+                files.pack_pragma = value;
         } else if (t[2].kind == PreprocessingTokenKind::PpNumber) {
-            files.pack_pragma = packing(t[2]);
+            /* (an invalid value is ignored) */
+            if (packing(t[2]) != 255)
+                files.pack_pragma = packing(t[2]);
         } else if (punctuator_is(files, t[2], ")")) {
             files.pack_pragma = 0;
         }
