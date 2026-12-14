@@ -15828,6 +15828,17 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         a.token_spelling(node(named).at, spelled.get());
         Name whole = {.text = spelled.data(), .length = spelled.size()};
         const char *library_name = library_builtin(whole);
+        /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
+        size_t length = strlen(library_name);
+        if (r.windows && length > 1 && library_name[length - 1] == 'l') {
+            std::array<char, 64> shorter = {};
+            snprintf(shorter.data(), shorter.size(), "__builtin_%.*s",
+                     static_cast<int>(length - 1), library_name);
+            const char *plain = library_builtin(
+                {.text = shorter.data(), .length = strlen(shorter.data())});
+            if (*plain)
+                library_name = plain;
+        }
         if (*library_name)
             library_symbol = r.unit.cpu_symbol(library_name, 0).index;
         if (library_symbol)

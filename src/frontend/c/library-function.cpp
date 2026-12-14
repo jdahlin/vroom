@@ -320,6 +320,18 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
                 lib = CC_X86_64(c)                 ? "__powixf2"
                       : cc::type_size(c, ret) == 8 ? "__powidf2"
                                                    : "__powitf2";
+            /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
+            if (c->o->microsoft_abi && strstr(b->sig, "Ld") &&
+                strlen(b->lib) > 1 && b->lib[strlen(b->lib) - 1] == 'l') {
+                char plain[64];
+
+                snprintf(plain, sizeof plain, "__builtin_%.*s",
+                         static_cast<int>(strlen(b->lib) - 1), b->lib);
+                const struct cc::LibraryBuiltinEntry *shorter =
+                    cc::library_builtin_find(plain, strlen(plain));
+                if (shorter)
+                    lib = shorter->lib;
+            }
             size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
             char *keep =
                 static_cast<char *>(cc::heap_allocate(c, ll + pre + 1));

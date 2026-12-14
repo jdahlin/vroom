@@ -166,6 +166,10 @@ static void pe_msvc_runtime_add()
     strcpy(last + 1, "vccrt.lib");
     if (pe_file_exists(self))
         pe_input_add(pe_strdup(self), false, false, true);
+    /* the POSIX spellings the CRT's headers declare (strdup, read, ...) are oldnames.lib's, which cl names in
+       every object it writes (/DEFAULTLIB:oldnames); ours carry none */
+    if (pe_msvc_lookup("oldnames.lib"))
+        pe_input_add("oldnames.lib", false, true, true);
 }
 
 /* "R,C" and "V,W" as the GNU forms take them */
