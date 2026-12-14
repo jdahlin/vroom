@@ -715,6 +715,11 @@ bool CEmitter::object_size(const SemanticNode &n, uint64_t *size)
     return false;
 }
 
+int CEmitter::strict_flex_arrays()
+{
+    return cc::ast_builder_options(c)->strict_flex_arrays;
+}
+
 namespace
 {
 
