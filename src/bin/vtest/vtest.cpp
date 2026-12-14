@@ -1271,6 +1271,8 @@ int main(int argc, char **argv)
         return system("python3 bench/cxx-sema-snapshot.py") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
         return system("python3 src/tools/gen-diagids.py") != 0;
+    if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "eh-lsda"))
+        return vtest_suite::eh_lsda_snapshot(".");
     if (argc > 1 && !strcmp(argv[1], "gen"))
         return vtest_check::check_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "check"))

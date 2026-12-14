@@ -429,8 +429,8 @@ bench/vcc-ctests.py -j 6 -O3 --vflags '-fvir-verify -fvir-check'   # ... with fl
 bench/vcc-ctests.py -j 6 --cpu cortex-a53   # vcc's binaries on a CPU without LSE (atomics as LL/SC)
 VCC_LDCMP=1 bench/vcc-ctests.py -j 6 --no-cache  # also link with vlink: loaded image byte-identical to lld's (VCC_LD=vlink: run vlink's)
                                     # VCC_CFLAGS=-fasynchronous-unwind-tables: extra flags for both compilers (.eh_frame)
-bench/vcc-eh.py -j 6 [-O 0123] [--target aarch64|x86_64]   # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions), C++ halves by clang++; glibc, arm64 under qemu-aarch64 (<30 s)
-bench/vcc-eh.py --lsda -j 6 [-v] [--target ...]   # the C++ tests' .gcc_except_table at -O0 vs clang++'s, as structure (bench/lsda.py): handlers per function must match; -v also call-site/cleanup-region differences (<10 s)
+vtest suite eh -j 6 [-O L]          # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions) and the C++ tests, built and run natively with libstdc++ (arm64 hosts natively; VTEST_QEMU=1 elsewhere)
+vtest suite eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
 build/linux/src/vtest suite stress -j 6 [-k vpp/|-k vccd/]   # pathological inputs fail cleanly, vccd survives and still serves (50 cases by vpp, 46 through the shim and a private vccd; ~9 s)
 bench/vcc-abi.py                    # cross-compiler calls, clang/vcc x caller/callee, qemu (src/test/abi; C++: src/test/cxx/abi, listed as cxx/NAME; ~3 s)
 bench/vcc-abi.py --host             # the same for the Apple arm64 ABI, run natively

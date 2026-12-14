@@ -1,0 +1,2 @@
+_Z10rethrowingv: catch ..., catch _ZTIi
+main: catch _ZTIi

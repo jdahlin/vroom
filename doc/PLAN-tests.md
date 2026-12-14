@@ -430,7 +430,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   `abi`, `abi-cxx-vir`, `eh` entries are now `vtest-c-O0..3`, `gcc-dg-O0`, `cxx-run`, `abi`, `abi-cxx-vir` (cxx-abi), `eh`,
   `atomic`, `bitint`.  Still Python on the arm64 job, with the reason: `runtime-exceptions` (tests vcc-ctests.py's
   qemu-system runner, which the asan, tsan, macos and musl jobs still use), `vir-run-check-a64` (the VIR interpreter
-  against compiled code, a Python harness not yet ported), `eh-lsda` (compares `.gcc_except_table` with clang++'s),
+  against compiled code, a Python harness not yet ported),
   `vccd`, `vref`, `vlink-msvc-cmdline`.  Not done: macOS arm64 (no host to test on; the Darwin loader and `-S` harness
   `vcc-darwin-s.py` remain), `vcc-ctests.py` / `test-runtime-exceptions.py` / `test-runtime-oracle.py` are not deleted
   (vcc-ctests.py is imported by vcc-same.py, vcc-darwin-s.py, vcc-abi.py, cxx-c-suites.py, vcc-mutate.py, debug-coverage.py,
@@ -459,7 +459,7 @@ Status by step:
 | T1-T4 | done (`vtest collect|suite|run`, `.expect`/`.symbols`/`.stderr`, bless, cxx-run) |
 | T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
 | T6 | arm64 done through the system loader and `ld.lld`, verified under qemu-aarch64 only (no arm64 host here); open: `A64-vlink-glibc` (vlink for aarch64 glibc executables, then the link line moves in process), macOS arm64 (no host) |
-| T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, `eh-lsda`, the `vccd` cases, `vref-test` (needs the separate vref build), `gen-diagids`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
+| T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, the `vccd` cases, `vref-test` (needs the separate vref build), `gen-diagids`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
 | T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays (imported by `refactor.py`, `record-passes.py`, `sqlite/run.py`, `llvm-test-suite/run.py` and others).  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
 
 Unreferenced, candidates for removal (nothing in CI, the docs or another script names them; the user decides):
@@ -491,3 +491,15 @@ new vtest sources and `src/test/codegen-units` (designated initializers, C array
 namespace functions) from the parallel branches.
 
 Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`, `tsan` (other hosts or sanitizer builds), anything under `work/` (kernel, PostgreSQL, V8, Skia, Stockfish, the fetched suites).
+
+- T7 rest, eh-lsda (branch `tests/t7-rest`): `vtest suite eh-lsda` (`suite-eh-lsda.cpp`, a check suite: a case runs in a
+  forked child, as `cxx-apple`, because `-fvir-report` writes to the process's stderr) replaces `vcc-eh.py` and
+  `lsda.py`.  Per `src/test/eh/cxx_*.cpp` (37): the `// eh-prebuilt:` / `// eh-refused:` markers (8 files, 32 lines)
+  against `-fvir-report` at the run's level, and the object at -O0 read in process (the .eh_frame FDEs, their LSDAs
+  and the type tables by relocations) as handlers per function, `catch T`, `catch ...`, `filter(T, ...)`, compared
+  with `NAME.lsda`, which is clang++'s, taken once by `vtest snapshot eh-lsda` (never `--bless`, which would record
+  vcc's).  Verified: the reader's output on clang++'s objects equals lsda.py's clauses for all 37; the Python's
+  verdict was 37/37 with 11 call-site/cleanup-region notes, which are not compared (they were never failures);
+  the suite passes for x86-64 and, with `VTEST_QEMU=1` (an arm64 target, compile only), for aarch64; a corrupted
+  `.lsda` line and a corrupted marker each fail.  The old script's C-test half had been replaced by `vtest suite eh`.
+  ctest `eh-lsda-O0..3`; the arm64 job's `eh-lsda` entry runs it.

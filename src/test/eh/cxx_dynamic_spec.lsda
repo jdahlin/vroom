@@ -1,0 +1,3 @@
+_Z4nonev: filter()
+_Z7allowedi: filter(_ZTI4Base, _ZTIPKc, _ZTIi)
+main: catch _ZTI4Base, catch _ZTIPKc, catch _ZTIi
