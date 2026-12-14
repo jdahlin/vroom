@@ -141,15 +141,10 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
     flags->add() = text_format("--target=%s", h.triple);
     if (run)
         flags->v[flags->n - 1] = text_format("--target=%s", h.native_triple);
-    if (windows) /* (the system's headers need Microsoft extensions in C: the test runtime's declarations stand in) */
-        hosted = false;
+    if (windows) /* the SDK's and the CRT's headers, found through the registry */
+        hosted = true;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
-        if (windows) { /* (found first: errno, setjmp for UCRT) */
-            flags->add() = text_dup("-I");
-            flags->add() =
-                text_format("%s/src/test/rt/include-win64", h.source_root);
-        }
         flags->add() = text_dup("-I");
         flags->add() = text_format("%s/src/test/rt/include", h.source_root);
     }
@@ -205,11 +200,20 @@ void runtime_source_add(const Host &h, Case *c)
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
     char *target = text_format("--target=%s", h.native_triple);
-    const std::array<const char *, 8> argv = {
-        target,     "-nostdinc", "-I",  runtime_headers,
-        "-isystem", headers,     "-O2", assert_c};
-    /* (UCRT's errno and streams come from rt/include's own #ifdef _WIN32 and include-win64) */
-    compile_add(c, argv.data(), static_cast<int>(argv.size()));
+    Array<const char *> argv;
+    argv.add() = target;
+    if (strcmp(
+            h.os,
+            "windows")) { /* (Windows: the SDK's headers, found through the registry) */
+        argv.add() = "-nostdinc";
+        argv.add() = "-I";
+        argv.add() = runtime_headers;
+    }
+    argv.add() = "-isystem";
+    argv.add() = headers;
+    argv.add() = "-O2";
+    argv.add() = assert_c;
+    compile_add(c, argv.v, static_cast<int>(argv.n));
     free(runtime_headers);
     free(headers);
     free(assert_c);

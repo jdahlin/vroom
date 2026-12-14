@@ -143,10 +143,20 @@ void cxx_runtime_add(const Host &h, Case *c)
         text_format("%s/src/test/rt/include", h.source_root);
     char *headers = text_format("%s/freestanding", h.headers);
     char *target = text_format("--target=%s", h.native_triple);
-    const std::array<const char *, 8> argv = {
-        target,     "-nostdinc", "-I",  runtime_headers,
-        "-isystem", headers,     "-O2", source};
-    compile_add(c, argv.data(), static_cast<int>(argv.size()));
+    Array<const char *> argv;
+    argv.add() = target;
+    if (strcmp(
+            h.os,
+            "windows")) { /* (Windows: the SDK's headers, found through the registry) */
+        argv.add() = "-nostdinc";
+        argv.add() = "-I";
+        argv.add() = runtime_headers;
+    }
+    argv.add() = "-isystem";
+    argv.add() = headers;
+    argv.add() = "-O2";
+    argv.add() = source;
+    compile_add(c, argv.v, static_cast<int>(argv.n));
     free(headers);
     free(runtime_headers);
     free(source);

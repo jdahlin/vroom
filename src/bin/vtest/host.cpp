@@ -257,7 +257,7 @@ bool host_runs_native_c(const Host &h)
     if (!strcmp(
             h.os,
             "windows")) /* (the C runtime is the system's: UCRT through LIB) */
-        return !strcmp(h.cpu, "x86_64") && getenv("LIB");
+        return !strcmp(h.cpu, "x86_64");
     return host_has_native_runtime(h);
 }
 
