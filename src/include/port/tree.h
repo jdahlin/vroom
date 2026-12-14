@@ -76,6 +76,29 @@ inline bool file_copy(const char *from, const char *to)
     return ok;
 }
 
+/* two files with the same bytes */
+inline bool file_equal(const char *a, const char *b)
+{
+    int x = file_open_read(a);
+    int y = file_open_read(b);
+    char left[65536], right[65536];
+    bool same = x >= 0 && y >= 0;
+
+    while (same) {
+        intptr_t n = file_read_bytes(x, left, sizeof left);
+        intptr_t m = file_read_bytes(y, right, sizeof right);
+
+        same = n == m && n >= 0 && !memcmp(left, right, static_cast<size_t>(n));
+        if (n <= 0)
+            break;
+    }
+    if (x >= 0)
+        file_close(x);
+    if (y >= 0)
+        file_close(y);
+    return same;
+}
+
 inline bool tree_copy(const char *from, const char *to)
 {
     if (!tree_make(to))

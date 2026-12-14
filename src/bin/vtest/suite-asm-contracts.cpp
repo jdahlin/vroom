@@ -780,6 +780,8 @@ char *judge_contract(void *context, int index)
             setenv("VCC_NOOPT", "1", 1);
         char *source = text_format("%s/src/test/vcc/switch_bitsets.c", c->root);
         char *assembly = assemble(c, target, level, source, &why);
+        unsetenv(
+            "VCC_NOOPT"); /* (cases run in one process where there is no fork) */
         if (!assembly)
             return why;
         return check_bitsets(assembly, arm, level > 0 && !disabled);

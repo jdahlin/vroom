@@ -122,19 +122,20 @@ char *judge_file(void *context, int index)
         return text_format("pattern: %s", why);
     for (const char *line = assembly; line && *line;) {
         const char *eol = strchr(line, '\n');
-        size_t n = strlen(line);
         const char *next = nullptr;
+        size_t n;
         if (eol) {
             n = static_cast<size_t>(eol - line);
             next = eol + 1;
+        } else {
+            n = strlen(
+                line); /* (the last line only: not one scan of the rest per line) */
         }
         if (n && line[0] == '\t' && line[1] != '.') {
-            char *one = text_format("%.*s", static_cast<int>(n), line);
-            bool bad = regex_search(registers, one, n) ||
-                       regex_search(mnemonics, one, n);
+            bool bad = regex_search(registers, line, n) ||
+                       regex_search(mnemonics, line, n);
             if (bad)
-                return text_format("%s", one + 1);
-            free(one);
+                return text_format("%.*s", static_cast<int>(n - 1), line + 1);
         }
         line = next;
     }

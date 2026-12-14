@@ -58,6 +58,24 @@ bool matches(const Options &o, const char *name)
 
 } // namespace
 
+void cases_drop_needing(CheckCases *cases, const char *dir, const char *needle)
+{
+    int kept = 0;
+
+    for (int i = 0; i < cases->names.n; i++) {
+        char *path = text_format("%s/%s", dir, cases->names[i]);
+        size_t length = 0;
+        char *text = file_text(path, &length);
+
+        if (text && strstr(text, needle))
+            cases->skipped.add() = text_format("%s: needs %s, not on this host",
+                                               cases->names[i], needle);
+        else
+            cases->names[kept++] = cases->names[i];
+    }
+    cases->names.n = kept;
+}
+
 int check_run(CheckCases *cases, const Options &o)
 {
     double t0 = port::clock_seconds();

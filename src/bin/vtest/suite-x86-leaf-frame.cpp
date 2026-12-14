@@ -154,6 +154,8 @@ char *check_extras(const Context *c, int which)
         setenv("VCC_NOOPT", "1", 1);
         const std::array<const char *, 1> flags = {"-O2"};
         why = assemble(c, "noopt", flags.data(), 1, &text);
+        unsetenv(
+            "VCC_NOOPT"); /* (no fork on Windows: the next case runs in this process) */
         if (why)
             return why;
         char *body = function(text, "fl_literal", &why);

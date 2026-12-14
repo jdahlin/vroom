@@ -200,7 +200,10 @@ char *replace_all(const char *text, const char *from, const char *to)
 
 char *relative_paths(const char *original, const char *cwd)
 {
-    char *uri = text_format("file://%s/", cwd);
+    const char *drive_slash = "/"; /* C:/dir is file:///C:/dir */
+    if (cwd[0] == '/')
+        drive_slash = "";
+    char *uri = text_format("file://%s%s/", drive_slash, cwd);
     const char *text = replace_all(original, uri, "file:///SRCROOT/");
     free(uri);
     char *prefix = text_format("%s/", cwd);
@@ -386,11 +389,15 @@ bool fix_check(const Options &o, const Case &c, const Probe &p, char **detail)
         *detail = text_dup("cannot make the --fix directory");
         return false;
     }
-    char *cmd = text_format("cp '%s'/*.h '%s' 2>/dev/null; cp '%s' '%s'", c.cwd,
-                            dir, c.path, dir);
-    if (system(cmd)) {
+    port::DirList entries(c.cwd);
+    while (const char *name = entries.next()) {
+        size_t length = strlen(name);
+        if (length > 2 && !strcmp(name + length - 2, ".h"))
+            port::file_copy(text_format("%s/%s", c.cwd, name),
+                            text_format("%s/%s", dir, name));
     }
     const char *slash = strrchr(c.path, '/');
+    port::file_copy(c.path, text_format("%s/%s", dir, slash + 1));
     char *copy = text_format("%s/%s", dir, slash + 1);
     bool settled = false;
     for (int pass = 0; pass < 4; pass++) {
@@ -408,7 +415,6 @@ bool fix_check(const Options &o, const Case &c, const Probe &p, char **detail)
     bool ok = got && snapshot_compare(o, p.expect_path, got, detail);
     free(got);
     free(copy);
-    free(cmd);
     free(dir);
     return ok;
 }

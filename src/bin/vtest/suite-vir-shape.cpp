@@ -418,6 +418,9 @@ int run_shape(const Host &h, const Options &o)
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
     files_below(shape_context.directory, suffixes.data(), 2,
                 &shape_cases.names);
+    if (!h.intrinsics_include) /* (the intrinsics headers are clang's, not ours) */
+        cases_drop_needing(&shape_cases, shape_context.directory,
+                           "mmintrin.h>");
     shape_cases.judge = judge_shape;
     shape_cases.context = &shape_context;
     shape_cases.forked = true;
