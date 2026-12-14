@@ -224,6 +224,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                 : AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat  ? 23
                 : AST_TYPE_KIND(c, x->ty) == cc::AstTypeDouble ? 52
                 : c->o->target == pp::PpDarwin                 ? 52
+                : c->o->microsoft_abi                          ? 52
                 : CC_X86_64(c)                                 ? 63
                                                                : 112;
         if (!common::softfloat_nan_payload(text, p, x->aux == cc::CcBuiltinNans,
@@ -255,7 +256,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             minimum = static_cast<unsigned int>(16383 - 14);
         } else if (kind == cc::AstTypeFloat || kind == cc::AstTypeBfloat16) {
             minimum = static_cast<unsigned int>(16383 - 126);
-        } else if (kind == cc::AstTypeDouble || c->o->target == pp::PpDarwin) {
+        } else if (kind == cc::AstTypeDouble || c->o->target == pp::PpDarwin ||
+                   c->o->microsoft_abi) {
             minimum = static_cast<unsigned int>(16383 - 1022);
         } else {
             minimum = 1;
@@ -317,7 +319,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                 } else if (kind == cc::AstTypeFloat) {
                     bits = 23;
                 } else if (kind == cc::AstTypeDouble ||
-                           c->o->target == pp::PpDarwin) {
+                           c->o->target == pp::PpDarwin ||
+                           c->o->microsoft_abi) {
                     bits = 52;
                 } else {
                     bits = cc::float_precision_bits(c, AST_NODE(arg[i])->ty);
