@@ -483,6 +483,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                     "among its elements");
             omitted_count++;
         }
+        for (TokenIndex t = init.first_token(); t < init.end_token(); t++)
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::Ellipsis))
+                return not_supported_because(
+                    n, "expr.new",
+                    "an array new-declarator with no bound, and a pack "
+                    "expansion among its elements");
         const Type::Kind element_kind = type_table[type.unqualified()].kind;
         if (!omitted_count || (element_kind != Type::Kind::Fundamental &&
                                element_kind != Type::Kind::Pointer &&
