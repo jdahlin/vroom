@@ -1044,6 +1044,30 @@ AnalysisResult SemanticAnalysis::same_type_copy(SyntaxRef at,
                                                 Constness evaluation,
                                                 InitializedValue &result)
 {
+    /* (clang's extension) _Complex T from a real arithmetic value: the
+       real part the value converted to T, the imaginary part 0 */
+    if (m.type.unqualified() != type.unqualified() &&
+        type_table[type.unqualified()].kind == Type::Kind::Complex &&
+        (is_integral(m.type) ||
+         fundamental_type_is_floating(fundamental_of(m.type)))) {
+        QualifiedType part = type_table[type.unqualified()].operand;
+        InitializedValue re, im;
+        VTRY(r1, initialize_with(at, m, part, InitForm::Copy).into(re));
+        ExpressionMeaning zero =
+            integer_constant(FundamentalType::Int, 0, at.first_token());
+        VTRY(r2, initialize_with(at, zero, part, InitForm::Copy).into(im));
+        ExpressionMeaning c;
+        c.type = QualifiedType::make(type.unqualified(), cv_none);
+        c.category = ValueCategory::Prvalue;
+        c.evaluation = combined_constness(re.evaluation, im.evaluation);
+        c.beyond_integral_constant = true;
+        c.node = expression_node(SemanticNode::Kind::ComplexValue, c,
+                                 at.first_token(), re.node, im.node);
+        result = InitializedValue();
+        result.node = c.node;
+        result.evaluation = c.evaluation;
+        return AnalysisResult::WellFormed;
+    }
     if (m.type.unqualified() != type.unqualified())
         return not_supported_because(
             at, "dcl.init", "an extension type initialized from another type");
