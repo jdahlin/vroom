@@ -263,7 +263,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        (which takes the VTT after this and leaves the virtual bases out),
        0 any other function; its class, its this and its VTT parameter */
     int structor_variant = 0;
-    EntityIndex structor_class = nullptr, structor_this = nullptr;
+    EntityIndex structor_class, structor_this;
     uint32_t vtt_parameter = 0;
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
@@ -381,7 +381,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        the address point of the table it then points to; variant: a
        destructor's (1 complete object, 0 deleting) */
     struct ThunkRecord {
-        EntityIndex f = nullptr;
+        EntityIndex f;
         int64_t adjustment = 0, vcall = 0;
         int variant = 2;
         uint32_t symbol = 0;
@@ -403,7 +403,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t hand_over_arguments(size_t first, OwnedArray<uint32_t> &arguments,
                                  Optional<uint32_t &> callee = {});
     /* the declaration lowered now: the owner of what it makes live */
-    EntityIndex declaring = nullptr;
+    EntityIndex declaring;
 
     const SemanticNode &node(SemanticIndex n) const
     {
@@ -485,7 +485,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        initialization is being lowered and the initializer's root node: a
        prvalue bound to the reference initialized there has static storage
        ([class.temporary]/6), _ZGR<name>_ */
-    EntityIndex static_owner = nullptr;
+    EntityIndex static_owner;
     SemanticIndex static_root;
     /* the temporaries of static_owner named so far (the discriminator of
        the next one's symbol, itanium_reference_temporary_name) */
@@ -518,8 +518,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     TokenIndex type_specifier_token(TokenIndex at) const;
     TokenIndex parameter_token(EntityIndex e, TokenIndex first,
                                TokenIndex end) const;
-    TokenIndex call_site_at = nullptr;
-    EntityIndex call_site_function = nullptr;
+    TokenIndex call_site_at;
+    EntityIndex call_site_function;
     /* [impl.clang] one __builtin_source_location() object per content */
     struct EmittedSourceLocation {
         const char *file{};

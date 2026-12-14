@@ -53,8 +53,8 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
         parameters.append(p);
     }
     structor_variant = variant;
-    structor_class = nullptr;
-    structor_this = nullptr;
+    structor_class = {};
+    structor_this = {};
     vtt_parameter = 0;
     if (variant) {
         structor_class = x.enclosing;
@@ -120,8 +120,8 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
     in_function = false;
     defining_symbol = 0;
     structor_variant = 0;
-    structor_class = nullptr;
-    structor_this = nullptr;
+    structor_class = {};
+    structor_this = {};
     vtt_parameter = 0;
     /* -Wpsabi of the definition: its sites, not its statements */
     psabi_definition(e, s, body, parameters);
@@ -1305,10 +1305,10 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
 bool CEmitter::variable_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
-    uint32_t s = symbol(e, nullptr);
+    uint32_t s = symbol(e, {});
     if (!s)
         return false;
-    if (!static_zero_initialization(x, s, nullptr))
+    if (!static_zero_initialization(x, s, {}))
         return false;
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
@@ -1543,7 +1543,7 @@ bool CEmitter::translation_unit()
             names_unanalysed_class(x.type))
             continue;
         declaring_symbols = true;
-        bool made = symbol(d.entity, nullptr);
+        bool made = symbol(d.entity, {});
         declaring_symbols = false;
         if (!made)
             return false;
@@ -1640,8 +1640,7 @@ bool CEmitter::translation_unit()
     for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
         Optional<const DynamicClass &> d = analysis.dynamic_of(k);
         if (d && d->key_function &&
-            analysis.entity_table[d->key_function].defined &&
-            !vtable(k, nullptr))
+            analysis.entity_table[d->key_function].defined && !vtable(k, {}))
             return false;
         /* [temp.explicit]/10, [impl.clang]: an explicit instantiation
            definition of a polymorphic class emits its virtual table, though
@@ -1649,7 +1648,7 @@ bool CEmitter::translation_unit()
            instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
         if (d && analysis.entity_table[k].details().explicitly_instantiated ==
                      EntityDetails::InstantiationKind::Definition) {
-            uint32_t table = vtable(k, nullptr);
+            uint32_t table = vtable(k, {});
             if (!table)
                 return false;
             cc::ast_builder_symbol_keep(c, table);
