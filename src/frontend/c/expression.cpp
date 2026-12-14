@@ -1305,6 +1305,10 @@ static uint32_t primary_parse(cc::Context *c)
                                     id, t->flags & pp::PpTokenFlagFromMacro);
 #endif
         cc::next(c);
+        /* MSVC's __va_start(&ap, last): the builtin, though vadefs.h declares a function of that name */
+        if (s && id == c->id_ms_va_start && c->o->microsoft_abi &&
+            cc::token_is(c, lex::LexTokenLeftParen)) [[unlikely]]
+            s = 0;
         if (s) [[likely]]
             return cc::primary_symbol_build(c, s, id, loc);
         return cc::primary_unbound_parse(c, id, loc);

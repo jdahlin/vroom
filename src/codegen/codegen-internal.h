@@ -1413,6 +1413,8 @@ static inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
     if (y.kind != cc::AstSymbolFunction ||
         !(y.flags & cc::AstSymbolFlagDefined) || !y.has_body)
         return false;
+    if (y.flags & cc::AstSymbolFlagLinkonce)
+        return false; /* a COMDAT definition (MSVC's inline): emitted where used */
     if ((y.flags & cc::AstSymbolFlagGnuInline) &&
         !(y.flags & cc::AstSymbolFlagInlineWithoutExtern))
         return true;

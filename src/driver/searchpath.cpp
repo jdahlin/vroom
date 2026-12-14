@@ -17,6 +17,8 @@
 #include "driver-internal.h"
 #include "common/span.h"
 
+#include "port/msvc-toolchain.h"
+
 namespace driver
 {
 
@@ -208,7 +210,28 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             ADD(VCC_INCDIR "/freestanding");
             ADD(VCC_INCDIR "/x86");
         }
-        if (!job->target_msvc && job->sysroot && *job->sysroot) {
+        if (job->target_msvc) {
+            /* cl's: INCLUDE (set by vcvars), else the installed Visual Studio and Windows SDK (the registry) */
+            static thread_local char found[8][1100];
+            static thread_local char *list;
+            const char *include = driver::environment_get(env, "INCLUDE");
+
+            if (include && *include) {
+                free(list);
+                list = strdup(include);
+                for (char *at = list, *end = nullptr; at; at = end) {
+                    if ((end = strchr(at, ';')))
+                        *end++ = 0;
+                    if (*at)
+                        ADD(at);
+                }
+            } else {
+                int n = port::msvc_include_directories(found, 8);
+
+                for (int k = 0; k < n; k++)
+                    ADD(found[k]);
+            }
+        } else if (job->sysroot && *job->sysroot) {
             snprintf(win[0], sizeof(win[0]), "%s/x86_64-w64-mingw32/include",
                      job->sysroot);
             snprintf(win[1], sizeof(win[1]),

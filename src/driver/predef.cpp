@@ -28,6 +28,32 @@ static constexpr int MsvcPredefTarget = 4;
 namespace driver
 {
 
+/* MSVC's keywords for the C front end, which has them as macros over GNU's spellings (MinGW's _mingw.h does the
+   same); the C++ front end parses them.  The SDK's and the CRT's headers read: __int64, the calling conventions,
+   __declspec, __pragma, the pointer qualifiers. */
+static constexpr const char predef_msvc_c_keywords[] =
+    "#define __int8 char\n"
+    "#define __int16 short\n"
+    "#define __int32 int\n"
+    "#define __int64 long long\n"
+    "#define __cdecl __attribute__((__cdecl__))\n"
+    "#define __stdcall __attribute__((__stdcall__))\n"
+    "#define __fastcall __attribute__((__fastcall__))\n"
+    "#define __thiscall __attribute__((__thiscall__))\n"
+    "#define __vectorcall __attribute__((__vectorcall__))\n"
+    "#define _cdecl __cdecl\n"
+    "#define _stdcall __stdcall\n"
+    "#define _fastcall __fastcall\n"
+    "#define __declspec(x) __attribute__((x))\n"
+    "#define __pragma(x) _Pragma(#x)\n"
+    "#define __forceinline inline __attribute__((always_inline))\n"
+    "#define __unaligned\n"
+    "#define __ptr64\n"
+    "#define __ptr32\n" /* (parsed, not modelled: the SDK uses it for 32-bit handles in a few inline helpers) */
+    "#define __sptr\n"
+    "#define __uptr\n"
+    "#define __w64\n";
+
 /* -f[un]signed-char against the target's default, the math flags, -pthread */
 static VNOINLINE VCOLD void predef_flags_append(driver::Buffer *pre, int darwin,
                                                 int uchar_def, int uchar,
@@ -139,6 +165,8 @@ VPRIV void predef_build(driver::Job *job)
                                                        : predef_aarch64_linux);
     if (job->target_msvc && !job->undefine_predefined)
         driver::buffer_append_string(&job->predefines, predef_msvc_delta);
+    if (job->target_msvc && !job->cxx && !job->undefine_predefined)
+        driver::buffer_append_string(&job->predefines, predef_msvc_c_keywords);
     if (job->cxx && !job->undefine_predefined) {
         /* C++: the C base plus clang++'s difference for the target and standard (gen-cxxpredef.py);
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */

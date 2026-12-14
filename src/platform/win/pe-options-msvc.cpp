@@ -123,10 +123,20 @@ static void pe_msvc_push(const char ***list, uint32_t *count, const char *x)
     *list = grown;
 }
 
-/* the LIB environment variable's directories */
+/* the LIB environment variable's directories; without one, the installed toolchain's (the registry, as cl's
+   vcvars would set them: port/msvc-toolchain.h) */
 static void pe_msvc_env_read()
 {
     const char *lib = getenv("LIB");
+    if (!lib || !*lib) {
+        static char found[4][1100];
+        int n = port::msvc_library_directories(found, 4);
+
+        for (int k = 0; k < n; k++)
+            pe_msvc_push(&pe_msvc_lib_env, &pe_msvc_lib_env_count,
+                         pe_strdup(found[k]));
+        return;
+    }
     while (lib && *lib) {
         const char *end = strchr(lib, ';');
         size_t n = strlen(lib);

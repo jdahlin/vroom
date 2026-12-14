@@ -35,6 +35,19 @@ CC_PRIVATE uint32_t attribute_new(cc::Context *c, const Attrs *a)
     return i;
 }
 
+/* The Microsoft compiler has no C99 inline definitions: an inline function that is not static is a COMDAT
+   definition in every unit that uses it, which the linker keeps one of (the SDK's headers define printf and the
+   like that way).  Clang's -fms-compatibility does the same in C. */
+static void msvc_inline_comdat(cc::Context *c, cc::Sym *y,
+                               const cc::DeclarationSpecifiers *ds)
+{
+    if (!c->o->microsoft_abi || !ds->inline_ ||
+        ds->sc == cc::AstStorageStatic || ds->sc == cc::AstStorageExtern)
+        return;
+    y->flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
+                cc::AstSymbolFlagComdat;
+}
+
 /* clang's -Wdeprecated-declarations for a use at loc of name, a: the record */
 CC_PRIVATE VNOINLINE VCOLD void
 deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
@@ -56,17 +69,20 @@ deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
     if (c->fn && (c->syms[c->fn].flags & cc::AstSymbolFlagDeprecated) &&
         !c->attr[c->syms[c->fn].attrs].unavail)
         return; /* clang: not inside a deprecated function */
+    bool reported;
     if (a->deprmsg)
-        cc::report_warning(c, "deprecated-declarations", true, nullptr, loc,
-                           nullptr, 0, nullptr, 0, "'%.*s' is deprecated: %s",
-                           CC_IDENTIFIER(name), c->strs[a->deprmsg - 1].s);
+        reported = cc::report_warning(
+            c, "deprecated-declarations", true, nullptr, loc, nullptr, 0,
+            nullptr, 0, "'%.*s' is deprecated: %s", CC_IDENTIFIER(name),
+            c->strs[a->deprmsg - 1].s);
     else
-        cc::report_warning(c, "deprecated-declarations", true, nullptr, loc,
-                           nullptr, 0, nullptr, 0, "'%.*s' is deprecated",
-                           CC_IDENTIFIER(name));
-    cc::report_note(c, a->depr,
-                    "'%.*s' has been explicitly marked deprecated here",
-                    CC_IDENTIFIER(name));
+        reported = cc::report_warning(
+            c, "deprecated-declarations", true, nullptr, loc, nullptr, 0,
+            nullptr, 0, "'%.*s' is deprecated", CC_IDENTIFIER(name));
+    if (reported) /* (a warning left out, in a system header, takes its note with it) */
+        cc::report_note(c, a->depr,
+                        "'%.*s' has been explicitly marked deprecated here",
+                        CC_IDENTIFIER(name));
 }
 
 /* a deprecated tag: its record */
@@ -361,6 +377,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                             (ds->sc != cc::AstStorageExtern
                                  ? cc::AstSymbolFlagInlineWithoutExtern
                                  : 0);
+            msvc_inline_comdat(c, y, ds);
             if (ds->noreturn)
                 y->flags |= cc::AstSymbolFlagNoreturn;
             cc::attribute_apply_symbol(c, y, &at);
@@ -444,6 +461,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                             (ds->sc != cc::AstStorageExtern
                                  ? cc::AstSymbolFlagInlineWithoutExtern
                                  : 0);
+            msvc_inline_comdat(c, y, ds);
             if (kind == cc::AstSymbolFunction && file &&
                 (!ds->inline_ || ds->sc == cc::AstStorageExtern))
                 y->flags |= cc::AstSymbolFlagExternalDeclaration;
@@ -480,6 +498,8 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                         (ds->sc != cc::AstStorageExtern
                              ? cc::AstSymbolFlagInlineWithoutExtern
                              : 0);
+        if (kind == cc::AstSymbolFunction)
+            msvc_inline_comdat(c, y, ds);
         if (kind == cc::AstSymbolFunction && file &&
             (!ds->inline_ || ds->sc == cc::AstStorageExtern))
             y->flags |= cc::AstSymbolFlagExternalDeclaration;

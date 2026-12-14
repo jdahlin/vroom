@@ -12,6 +12,7 @@
  */
 #ifndef VCC_PE_LINKER_INTERNAL_H
 #define VCC_PE_LINKER_INTERNAL_H
+#include "port/msvc-toolchain.h"
 #include "port/strings.h"
 #include "platform/win/coff-format.h"
 

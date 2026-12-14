@@ -342,6 +342,11 @@ static constexpr cc::Builtin builtin_table[] = {
      .id = cc::CcBuiltinVaStart,
      .flags = 0,
      .sig = "vV."},
+    /* MSVC's intrinsic, which vadefs.h declares and calls as __va_start(&ap, last) */
+    {.name = "__va_start",
+     .id = cc::CcBuiltinVaStart,
+     .flags = 0,
+     .sig = "vM."},
     {.name = "__builtin_c23_va_start",
      .id = cc::CcBuiltinVaStart,
      .flags = 0,
