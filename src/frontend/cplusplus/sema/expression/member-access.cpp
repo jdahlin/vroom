@@ -664,6 +664,16 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "a non-static member function can be named only as part of "
                 "a class member access or to form a pointer to member",
                 "expr.prim.id");
+        /* [expr.prim.id]/3: a non-static data member named where there is no
+           this and no object, in an evaluated operand (a static data
+           member's initializer, a static member function): clang's
+           "invalid use of non-static data member" */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            !unevaluated && !instantiation_depth && !substituting &&
+            entity_table[e].kind == Entity::Kind::Variable &&
+            entity_table[e].nonstatic_member)
+            return ill_formed_at_token(
+                at, "invalid use of a non-static data member", "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
