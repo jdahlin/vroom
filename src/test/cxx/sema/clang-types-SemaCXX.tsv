@@ -32192,6 +32192,10 @@ E	1524:22-1524:28	prvalue	<bound member function type>
 E	1524:22-1524:30	prvalue	int
 E	1524:23-1524:27	prvalue	<bound member function type>
 E	1542:12-1542:13	prvalue	int	0
+E	1544:17-1544:21	-
+E	1544:17-1544:23	-
+E	1544:17-1544:28	-
+E	1544:27-1544:28	-
 @	SemaCXX/constant-expression-cxx2b.cpp	-std=c++20 -Wno-c++23-extensions
 D	139:5	int ()
 D	148:22	const int
