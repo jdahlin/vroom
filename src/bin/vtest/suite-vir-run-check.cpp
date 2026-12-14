@@ -1,14 +1,15 @@
 /*
- * VIR's interpreter against compiled code (doc/PLAN-vir-passes.md P1), x86-64: every function of the C suites that
+ * VIR's interpreter against compiled code (doc/PLAN-vir-passes.md P1), x86-64 and arm64: every function of the C suites that
  * the interpreter runs without touching memory outside its slots and without calls (virtest --run: `ok`), and whose
  * arguments and result are scalars, is called natively with the same arguments; the result must be the
  * interpreter's.  A case is a source file: it is compiled with -fvir-dump-after=canon (`main` renamed), each unit is
  * run by virtest::run on a few argument sets, a generated caller (fork per call) is linked with the object by vlink
  * against glibc and run.  A TU that does not link (the suites' runtime is not linked), has constructors, or that
- * vpp rejects is not checked.  (arm64 under qemu is not run here.)
+ * vpp rejects is not checked.  (arm64: on an arm64 host, or under VTEST_QEMU=1; a result of 32 bits or fewer is compared in its low half.)
  */
 #include "../virtest/virtest.h"
 #include "check.h"
+#include "collect.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -30,7 +31,7 @@ namespace
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    const char *level = "-O2";
+    const Options *options = nullptr;
     int calls = 4;
     CheckCases cases = {};
 };
@@ -215,6 +216,7 @@ struct Case {
     Array<uint64_t> args;
     char *type = nullptr;
     uint64_t want = 0;
+    bool narrow = false;
 };
 
 /* virtest --run on a unit: the `ret TY:0xHEX` line when it ran ok; 0 when not; -1 on a virtest failure */
@@ -315,12 +317,67 @@ char *literal(Kind k, uint64_t bits)
                        static_cast<unsigned long long>(bits));
 }
 
-void common_flags(const Context *c, Array<char *> *a)
+/* the C functions of a source whose declared return type is known not to be an integer of 32 bits or fewer: vpp's
+   own declaration check (--vcc-layout-checks spells each function's type with typedefs resolved; a type it cannot
+   spell, a vector's, leaves the function out).  arm64 leaves the upper half of a narrow result undefined, so every
+   other function counts as narrow.  False when the source does not compile. */
+bool wide_functions(const Context *c, const Array<char *> &flags,
+                    Array<char *> *names)
 {
-    a->add() = text_dup("--target=x86_64-linux-gnu");
-    a->add() = text_dup(c->level);
-    a->add() = text_dup("-w");
-    a->add() = text_dup("-fno-PIE");
+    Array<char *> a;
+    for (int i = 0; i < flags.n; i++)
+        a.add() = flags.v[i];
+    a.add() = text_dup("--vcc-layout-checks");
+    a.add() = text_dup("-fsyntax-only");
+    char *err = nullptr, *text = nullptr;
+    if (compile_capture(c->root, a.v, a.n, &err, &text) || !text)
+        return false;
+    static constexpr const char *marker =
+        "__builtin_types_compatible_p(__typeof__(";
+    for (char *at = strstr(text, marker); at; at = strstr(at, marker)) {
+        at += strlen(marker);
+        char *close = strchr(at, ')');
+        char *eol = strchr(at, '\n');
+        if (!close || !eol || close > eol)
+            break;
+        char *type = close + 3; /* "), " */
+        char *end = strstr(type, "\"vcc\"");
+        if (!end)
+            break;
+        end -= 3; /* ")," and the space before the string: ")" ends the type */
+        char *open =
+            nullptr; /* the parameter list; "(*" is a function returning a function pointer */
+        for (char *p = type; p < end && !open; p++) {
+            if (p[0] == ' ' && p[1] == '(' && p[2] != '*')
+                open = p;
+        }
+        if (!open)
+            continue;
+        static const std::array<const char *, 15> narrow = {
+            "_Bool",       "char",
+            "signed char", "unsigned char",
+            "short",       "unsigned short",
+            "int",         "unsigned int",
+            "short int",   "unsigned short int",
+            "signed int",  "unsigned",
+            "signed",      "bool",
+            "const int"};
+        bool is_narrow = !strncmp(type, "enum ", 5);
+        for (const char *n : narrow) {
+            if (strlen(n) == static_cast<size_t>(open - type) &&
+                !strncmp(type, n, strlen(n)))
+                is_narrow = true;
+        }
+        if (!is_narrow) {
+            char *name = static_cast<char *>(
+                malloc(static_cast<size_t>(close - at) + 1));
+            memcpy(name, at, static_cast<size_t>(close - at));
+            name[close - at] = 0;
+            names->add() = name;
+        }
+        at = end;
+    }
+    return true;
 }
 
 char *judge(void *ctx, int index)
@@ -331,16 +388,7 @@ char *judge(void *ctx, int index)
     char *tag = text_format("t%d", index);
     char *object = text_format("%s/%s.o", c->work, tag);
     Array<char *> a;
-    common_flags(c, &a);
-    for (const char *f :
-         {"-nostdinc", "-fno-strict-aliasing", "-ffp-contract=off",
-          "-Wno-error=implicit-function-declaration", "-Wno-error=implicit-int",
-          "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types",
-          "-Wno-error=return-type",
-          "-Wno-error=incompatible-function-pointer-types"})
-        a.add() = text_dup(f);
-    a.add() = text_format("-I%s/src/test/rt/include", c->root);
-    a.add() = text_format("-isystem%s/freestanding", c->host.headers);
+    c_native_flags(c->host, *c->options, &a, false);
     a.add() = text_dup("-Dmain=vir_check_original_main");
     a.add() = text_dup("-fvir-dump-after=canon");
     a.add() = text_dup("-c");
@@ -363,6 +411,16 @@ char *judge(void *ctx, int index)
     if (!image || !read_object(image, size, &globals, &constructors) ||
         constructors)
         return nullptr;
+    const bool arm64 = !strcmp(c->host.cpu, "aarch64");
+    Array<char *> wide;
+    if (arm64) {
+        Array<char *> declaration_flags;
+        c_native_flags(c->host, *c->options, &declaration_flags, false);
+        declaration_flags.add() = text_dup("-Dmain=vir_check_original_main");
+        declaration_flags.add() = source;
+        if (!wide_functions(c, declaration_flags, &wide))
+            return nullptr;
+    } /* (no declarations: arm64's results cannot be compared) */
     Array<Case> cases;
     char *problems = text_dup("");
     for (char *at = strstr(dump, "; function "); at;) {
@@ -427,6 +485,10 @@ char *judge(void *ctx, int index)
                 continue;
             cs.type = type;
             cs.want = value;
+            cs.narrow = true;
+            for (int i = 0; i < wide.n; i++)
+                if (!strcmp(wide[i], function))
+                    cs.narrow = false;
             cases.add() = cs;
         }
     }
@@ -507,14 +569,8 @@ char *judge(void *ctx, int index)
     }
     char *caller_o = text_format("%s/%s-caller.o", c->work, tag);
     Array<char *> b;
-    b.add() = text_dup("--target=x86_64-linux-gnu");
+    b.add() = text_format("--target=%s", c->host.triple);
     b.add() = text_dup("-w");
-    b.add() = text_dup("-isystem");
-    b.add() = text_dup(c->host.headers);
-    b.add() = text_dup("-isystem");
-    b.add() = text_dup("/usr/include/x86_64-linux-gnu");
-    b.add() = text_dup("-isystem");
-    b.add() = text_dup("/usr/include");
     b.add() = text_dup("-c");
     b.add() = caller_c;
     b.add() = text_dup("-o");
@@ -530,6 +586,10 @@ char *judge(void *ctx, int index)
         if (problems[0])
             return problems;
         return nullptr;
+    }
+    if (FILE *f = fopen(text_format("%s/%s.calls", c->work, tag), "wb")) {
+        fprintf(f, "%d\n", cases.n);
+        fclose(f);
     }
     for (int i = 0; i < cases.n; i++) {
         const Case &cs = cases[i];
@@ -550,6 +610,10 @@ char *judge(void *ctx, int index)
         uint64_t mask = ~0ULL;
         if (!strcmp(cs.type, "i32") || !strcmp(cs.type, "f32"))
             mask = 0xffffffffULL;
+        if (present && arm64 && cs.narrow && !strcmp(cs.type, "i64") &&
+            (have & 0xffffffffULL) == (cs.want & 0xffffffffULL) &&
+            (cs.want >> 32 == 0 || cs.want >> 32 == 0xffffffffULL))
+            continue; /* (a C function returning 32 bits or fewer, whose result VIR extends: AAPCS64 leaves the upper half of the register undefined) */
         if (present && is_nan_bits(cs.type, have) &&
             is_nan_bits(cs.type, cs.want))
             continue;
@@ -569,13 +633,13 @@ char *judge(void *ctx, int index)
 
 int run_suite(const Host &h, const Options &o)
 {
-    if (!host_has_runtime(h)) {
-        fprintf(stderr, "vir-run-check: needs x86-64 Linux with glibc\n");
+    if (!host_has_native_runtime(h)) {
+        fprintf(stderr, "vir-run-check: needs Linux with glibc\n");
         return 0;
     }
     context.host = h;
     context.root = text_dup(h.source_root);
-    context.level = o.level;
+    context.options = &o;
     mkdir(text_format("%s/build", h.source_root), 0777);
     context.work = text_format("%s/build/vtest-vir-run-check", h.source_root);
     mkdir(context.work, 0777);
@@ -593,12 +657,32 @@ int run_suite(const Host &h, const Options &o)
     context.cases.judge = judge;
     context.cases.context = &context;
     context.cases.forked = true;
-    return check_run(&context.cases, o);
+    char **old = nullptr;
+    int old_count = directory_names(context.work, ".calls", &old);
+    for (int i = 0; i < old_count; i++)
+        unlink(text_format("%s/%s", context.work, old[i]));
+    int status = check_run(&context.cases, o);
+    /* each judged case left the number of calls it checked (a case runs in a child process) */
+    char **counted = nullptr;
+    int files = directory_names(context.work, ".calls", &counted);
+    long calls = 0;
+    for (int i = 0; i < files; i++) {
+        size_t size = 0;
+        char *text =
+            file_text(text_format("%s/%s", context.work, counted[i]), &size);
+        if (text)
+            calls += strtol(text, nullptr, 10);
+    }
+    printf("vir-run-check: %ld calls in %d TUs\n", calls, files);
+    if (!calls && !o.list && !o.filters.n)
+        return 1;
+    return status;
 }
 
 Suite run_check_suite = {
     .name = "vir-run-check",
-    .about = "VIR's interpreter against natively called functions (x86-64)",
+    .about =
+        "VIR's interpreter against natively called functions (x86-64, arm64)",
     .run = run_suite};
 SuiteRegistration run_check_registration(&run_check_suite);
 

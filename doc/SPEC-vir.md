@@ -1019,7 +1019,7 @@ and reported separately.
   256- and 512-bit vector types.
 - The step limit defaults to 10^6.
 
-`bench/vir-run-check.py` checks it against compiled code: every suite
+`vtest suite vir-run-check` checks it against compiled code: every suite
 function it runs without `outside`, `addresses` or `unwritten` is called
 natively with the same arguments and must return the same bits.
 

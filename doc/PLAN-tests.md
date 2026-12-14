@@ -466,8 +466,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   results unchanged (vcc 532, cxx-run 2880, abi 43, ...).  `src/ci-tests.cmake`: the arm64 job's `ctests*`,
   `abi`, `abi-cxx-vir`, `eh` entries are now `vtest-c-O0..3`, `gcc-dg-O0`, `cxx-run`, `abi`, `abi-cxx-vir` (cxx-abi), `eh`,
   `atomic`, `bitint`.  Still Python on the arm64 job, with the reason: `runtime-exceptions` (tests vcc-ctests.py's
-  qemu-system runner, which the asan, tsan, macos and musl jobs still use), `vir-run-check-a64` (the VIR interpreter
-  against compiled code, a Python harness not yet ported),
+  qemu-system runner, which the asan, tsan, macos and musl jobs still use), `vir-run-check` (ported to arm64 afterwards: see "T8 hostenv" below),
   `vlink-msvc-cmdline` (`vccd`, `vref` and `eh-lsda` moved to vtest suites in T7 rest, below).  Not done: macOS arm64 (no host to test on; the Darwin loader and `-S` harness
   `vcc-darwin-s.py` remain), `vcc-ctests.py` / `test-runtime-exceptions.py` / `test-runtime-oracle.py` are not deleted
   (vcc-ctests.py is imported by vcc-same.py, vcc-darwin-s.py, vcc-abi.py, cxx-c-suites.py, vcc-mutate.py, debug-coverage.py,
@@ -493,7 +492,7 @@ Status by step:
 | T1-T4 | done (`vtest collect|suite|run`, `.expect`/`.symbols`/`.stderr`, bless, cxx-run) |
 | T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
 | T6 | arm64 done through the system loader and vlink (ld.lld only as `VTEST_LINKER`'s oracle), verified under qemu-aarch64 only (no arm64 host here); open: macOS arm64 (no host) |
-| T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
+| T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
 | T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays as the one shared host-paths helper (LLVM tools, work/, build dir, MinGW sysroot, Wine, `cmake_build`): ~75 scripts import it and each uses different pieces, so inlining would copy it 75 times; it is not a test library and no `bench/vtestlib.py` remains.  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
 
 Unreferenced scripts: the 16 that nothing named (`alloc-compare`, `cxx-deep`, `cxx-libcxx-tests`, `frame-sizes`, `libcxx-build`, `test-vcc-small`, `vcc-bodies`, `vccdm`, `vcc-kbuild`, `vcc-kernel-time`, `vcc-mulconst-parity`, `vcc-opt-cost`, `vcc-x86-unwind-locals`, `vir-clones`, `vld-rcmp`, `vlink-msvc-directives`) are deleted (in git history); a rescan of `bench/**/*.py` for their basenames in the CMake files, AGENTS.md, ci, .github, bench, src/tools, doc and TODO.md finds no other.

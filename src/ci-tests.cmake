@@ -28,7 +28,7 @@ ci_test(arm64 vref-bindings "" [=["$BUILD/vtest" suite vref-bindings]=])
 ci_test(arm64 runtime-exceptions "" [=[python3 bench/test-runtime-exceptions.py]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" suite builtin-consistency]=])
 ci_test(arm64 builtin-bodies "" [=["$BUILD/vtest" suite builtins -k body/]=])
-ci_test(arm64 vir-run-check-a64 "" [=[python3 bench/vir-run-check.py -j "$J" --target aarch64-linux-gnu --bin-dir "$BUILD"]=])
+ci_test(arm64 vir-run-check "" [=["$BUILD/vtest" suite vir-run-check -j "$J"]=])
 ci_test(arm64 cxx-unsupported "" [=["$BUILD/vtest" suite cxx-unsupported]=])
 ci_test(arm64 cxx-libcxx-apps [=[-d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}"]=] [=["$BUILD/vtest" suite cxx-libcxx-apps -j "$J"]=])
 # The C and C++ suites on arm64, natively (no qemu, no clang reference: vtest links with vlink and runs the

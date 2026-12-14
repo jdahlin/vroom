@@ -537,7 +537,7 @@ build/linux/src/vtest suite vir-shape [-k PAT] # src/test/vir-shape: per builder
 bench/vir-coverage.py [--no-build] [--lines F]   # line coverage of src/codegen/vir over the suites and the shape tests (build/linux/src-cov; ~15 min)
 build/linux/src/vtest suite vir-dump|vir-dump-x86 [-O L]   # the suites' functions as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~14 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
-python3 bench/vir-run-check.py -j 6 [-O L] [--target T] [PAT]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64 under qemu-aarch64) with the same arguments (~13 s)
+vtest suite vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 bench/vas-enc.py $PWD/src/test/vas   # vas encodings vs llvm-mc
 build/linux/src/vtest suite vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
 bench/vas-corpus.py -j 6 [-O2] [PAT] # clang -S of the test C files: clang -c vs vasm (~6 min for -O0 -O2)

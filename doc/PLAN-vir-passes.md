@@ -277,7 +277,7 @@ Status (2026-12-07): done.
   their items); unsupported on x86-64 is mostly the `x86` instruction (774)
   and `va_start` (196), on arm64 `va_start` and `asm`.  Run time: about 10 s
   per target at -j 6 for both sides on 4 seeds.
-- Validation (`bench/vir-run-check.py`): every global function of the suites
+- Validation (`vtest suite vir-run-check`): every global function of the suites
   that the interpreter runs without outside memory, calls, address
   arithmetic it chose or unwritten frame bytes, with scalar arguments and
   result, is called natively with the same 4 argument sets (each call in its
@@ -295,7 +295,7 @@ Status (2026-12-07): done.
   (inlining, P8) must not rely on the extension VIR's `ret` says it has.
   The check's first runs also found that the interpreter gave `alloca` areas
   no bounds (fixed: an `alloca` is a bounded object).  CI: `vir-run-check`
-  in the x86 job, `vir-run-check-a64` in the arm64 job.
+  in the x86 job, `vir-run-check` in the arm64 job too.
 
 ### P2 The first port: `redundant-extensions`
 
