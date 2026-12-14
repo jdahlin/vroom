@@ -2960,14 +2960,17 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         /* [dcl.init.list]/3.4 (CWG 2311): in C++17 and later, a braced-init-list
            of a single prvalue of the same class type directly initializes the
            object with no copy/move constructor */
-        if (tokens.files.behavior.edition >= StandardEdition::Cplusplus17) {
-            result.node = arguments[0].node;
-            result.evaluation = arguments[0].evaluation;
-            result.value = arguments[0].value;
-            return AnalysisResult::WellFormed;
+        /* before C++17 it is the copy or move constructor, which may be
+           elided ([class.copy.elision]/1) but is called all the same: its
+           default arguments are instantiated, as for T t = prvalue */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+            VTRY(copied, elided_copy_default_arguments(
+                             list, type_table[type.unqualified()].entity));
         }
-        return not_supported_because(list, "dcl.init.list",
-                                     "a list of one prvalue of the same class");
+        result.node = arguments[0].node;
+        result.evaluation = arguments[0].evaluation;
+        result.value = arguments[0].value;
+        return AnalysisResult::WellFormed;
     }
     /* [dcl.init.list]/3.7, CWG 2327: direct-list-initialization of a class
        from a single expression of another class type with an explicit
