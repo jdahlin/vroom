@@ -144,12 +144,6 @@ not-compiled __builtin_arm_cls c++/arm64/O2 # C++ code generation does not handl
 not-compiled __builtin_arm_cls64 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_cls64 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_cls64 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz64 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz64 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz64 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rbit c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rbit c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rbit c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
