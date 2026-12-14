@@ -9226,6 +9226,16 @@ class SemanticAnalysis
     SyntaxElement dedup_pack_pattern(SyntaxElement pattern) const;
     bool is_builtin_dedup_pack(uint32_t name) const;
     TemplateArgument dependent_pack_element(SyntaxElement pattern);
+    /* the structured type of a pack expansion's pattern (Tail& of Tail&...),
+       analysed with the pack named as the parameter it is, kept beside the
+       written type that dependent_pack_element returns: what deduction
+       steps through (deduce_pack_argument) */
+    struct PackPatternType {
+        EntityIndex written;
+        QualifiedType structured;
+    };
+    OwnedArray<PackPatternType> pack_pattern_types;
+    QualifiedType structured_pack_pattern(EntityIndex written) const;
     /* its types, each once, in the order first written; or dependent */
     AnalysisResult dedup_pack_types(SyntaxRef id,
                                     OwnedArray<QualifiedType> &types,

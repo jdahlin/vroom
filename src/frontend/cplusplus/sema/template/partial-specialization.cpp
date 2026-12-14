@@ -1429,6 +1429,41 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                the substituted arguments decide ([temp.class.spec.match]/2) */
             if (!ordering && matching_partial && k + 1 == x.count &&
                 e.value == UINT32_MAX) {
+                /* a pattern naming one pack through references, pointers
+                   and cv (Tail&...): each remaining argument of y deduces
+                   one element, as a function parameter pack's does */
+                const QualifiedType pattern =
+                    structured_pack_pattern(e.template_entity);
+                EntityIndex named;
+                if (pattern.unqualified())
+                    named = pack_pattern_parameter(pattern);
+                if (named && entity_table[named].value < d.size() &&
+                    k <= y.count && !set[entity_table[named].value]) {
+                    const uint64_t slot = entity_table[named].value;
+                    OwnedArray<TemplateArgument> rest;
+                    for (uint32_t r = k; r < y.count; r++) {
+                        const TemplateArgument &at =
+                            pack_arguments[y.value + r];
+                        if (at.kind != TemplateArgument::KindT::Type)
+                            return false;
+                        OwnedArray<TemplateArgument> one;
+                        OwnedArray<bool> one_set;
+                        for (size_t j = 0; j < d.size(); j++) {
+                            one.append(d[j]);
+                            one_set.append(set[j]);
+                        }
+                        one[slot] = TemplateArgument{};
+                        one_set[slot] = false;
+                        if (!deduce_type(pattern, at.type, one, one_set,
+                                         true) ||
+                            !one_set[slot])
+                            return false;
+                        rest.append(one[slot]);
+                    }
+                    d[slot] = make_pack({rest.data(), rest.size()});
+                    set[slot] = true;
+                    return true;
+                }
                 matched_nondeduced_pattern = true;
                 return true;
             }
