@@ -441,11 +441,11 @@ vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ
   LINK_FLAGS ${vpp_ld})
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
-# vtest: compile, link (vlink) and run many tests in one process (x86-64 Linux)
+# vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
 include(CheckCXXSymbolExists)
 check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
-if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
+if((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
@@ -511,7 +511,7 @@ vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
 # vcc: every tool, the default target
-add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
+add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd compile-commands ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp

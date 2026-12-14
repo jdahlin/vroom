@@ -1,7 +1,7 @@
 // [impl.clang] a static function whose only use is one call is inlined
 // whatever its size (clang's last-call-to-static bonus); the one use is
 // found in the directly built functions' VIR (codegen_function_once_flags).
-// CHECK-O2: __Z3runv: (?s)\A(?:(?!\tbl?\t).)*\Z
+// CHECK-O2: __Z3runv: ^(?:(?!\tbl?\t)(?:.|\n))*$
 extern int sink[64];
 
 static void large()
