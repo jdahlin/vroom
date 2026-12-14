@@ -3101,6 +3101,16 @@ vcc/no_builtin_named -O0
 vcc/no_builtin_named -O2
 vcc/no_strict_aliasing_pun -O0
 vcc/no_strict_aliasing_pun -O2
+vcc/object_size_flex0 -O0
+vcc/object_size_flex0 -O2
+vcc/object_size_flex1 -O0
+vcc/object_size_flex1 -O2
+vcc/object_size_flex2 -O0
+vcc/object_size_flex2 -O2
+vcc/object_size_flex3 -O0
+vcc/object_size_flex3 -O2
+vcc/object_size_strict -O0
+vcc/object_size_strict -O2
 vcc/once -O0
 vcc/once -O2
 vcc/once_tri -O0

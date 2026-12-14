@@ -719,6 +719,20 @@ class Emitter
                            uint64_t &offset) const;
     bool member_remaining(SemanticIndex lvalue, bool closest,
                           uint64_t &remaining) const;
+    /* __builtin_object_size's bounds of a pointer or an lvalue: the whole
+       object (-1 unknown), the subobject, the offset into them */
+    struct ObjectBound {
+        int64_t whole = -1, sub = -1, offset = 0;
+        bool storage = false;
+        QualifiedType storage_type;
+    };
+    bool flexible_member(EntityIndex member) const;
+    bool lvalue_bound(SemanticIndex index, ObjectBound &bound, unsigned mode,
+                      unsigned depth) const;
+    bool pointer_bound(SemanticIndex index, ObjectBound &bound, unsigned mode,
+                       unsigned depth) const;
+    bool object_bound_size(SemanticIndex pointer, unsigned mode,
+                           uint64_t &size) const;
     bool small_constant(SemanticIndex index, uint64_t &value) const;
     bool subobject_cleanups(SemanticIndex block, bool complete = false);
     /* inside a new-expression's initialization, whose exception would free
@@ -1189,7 +1203,7 @@ class Emitter
     QualifiedType atomic_held(SemanticIndex pointer) const;
     Value atomic_operand(SemanticIndex item, Scalar to);
     Value atomic_extremum(const Place &p, Value operand, bool larger,
-                          bool is_signed, Value *stored = nullptr);
+                          bool is_signed, Value &stored);
     Value atomic_builtin(const SemanticNode &n, Name name,
                          Optional<const Address &> into, bool &handled);
     bool va_list_record(QualifiedType t) const;
@@ -13001,7 +13015,7 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
    a compare and swap, repeated until no other write came between; the value
    before is the result */
 Value Emitter::atomic_extremum(const Place &p, Value operand, bool larger,
-                               bool is_signed, Value *stored)
+                               bool is_signed, Value &stored)
 {
     uint32_t size = ::codegen::gen::scalar_size(p.scalar);
     Place held_old = {
@@ -13027,8 +13041,7 @@ Value Emitter::atomic_extremum(const Place &p, Value operand, bool larger,
     b->store(held_old, seen_now);
     b->branch_if(b->compare(Compare::Eq, seen_now, old, false), done, again);
     b->place(done);
-    if (stored)
-        *stored = b->load(chosen);
+    stored = b->load(chosen);
     return old;
 }
 
@@ -13183,9 +13196,10 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
             handled = false;
             return {};
         }
-        return atomic_extremum(p, first, larger,
-                               !as_unsigned &&
-                                   ::codegen::gen::scalar_is_signed(s));
+        Value unused;
+        return atomic_extremum(
+            p, first, larger,
+            !as_unsigned && ::codegen::gen::scalar_is_signed(s), unused);
     }
     if (add || added || subtract || subtracted) {
         Value delta = first;
@@ -13696,14 +13710,14 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         if (n.evaluation == Constness::Constant || !scalar_of(n.type, to))
             return {};
         handled = true;
-        uint64_t which = 0;
-        const bool closest =
-            small_constant(a.semantics.nodes(call_node.arguments_first())[1],
-                           which) &&
-            (which & 1);
+        uint64_t mode_value = 4;
+        (void)small_constant(a.semantics.nodes(call_node.arguments_first())[1],
+                             mode_value);
         if (r.unit.object_size(n, &size) ||
+            object_bound_size(a.semantics.nodes(call_node.arguments_first())[0],
+                              static_cast<unsigned>(mode_value), size) ||
             object_remaining(a.semantics.nodes(call_node.arguments_first())[0],
-                             closest, size))
+                             (mode_value & 1) != 0, size))
             return constant(to, size);
         /* [ext:clang_builtin_functions] not known (a parameter's pointer):
            the largest size, or 0 for the minimum of types 2 and 3; the
@@ -13797,6 +13811,192 @@ bool Emitter::small_constant(SemanticIndex index, uint64_t &value) const
     default:
         return false;
     }
+}
+
+/* [ext:clang_builtin_functions] a trailing array member is a flexible
+   array member for object sizes as -fstrict-flex-arrays says: level 0 any
+   bound, 1 up to one element, 2 none but zero; an incomplete one always */
+bool Emitter::flexible_member(EntityIndex member) const
+{
+    const Entity &m = a.entity_table[member];
+    QualifiedType t = m.type;
+    if (record(t).kind != Type::Kind::Array)
+        return false;
+    EntityIndex last;
+    for (EntityIndex k : a.members_of(m.enclosing))
+        if (!a.entity_table[k].base_subobject)
+            last = k;
+    if (last != member)
+        return false;
+    const struct Type &array = record(t);
+    if (!array.bound_known)
+        return true;
+    int level = r.unit.strict_flex_arrays();
+    return level == 0 || (level == 1 && array.bound <= 1) ||
+           (level == 2 && array.bound == 0);
+}
+
+bool Emitter::lvalue_bound(SemanticIndex index, ObjectBound &bound,
+                           unsigned mode, unsigned depth) const
+{
+    if (depth > 64)
+        return false;
+    const SemanticNode &n = node(index);
+    switch (n.kind) {
+    case SemanticNode::Kind::Entity: {
+        if (n.op || a.entity_table[n.entity_a()].kind != Entity::Kind::Variable)
+            return false;
+        QualifiedType declared = a.entity_table[n.entity_a()].type;
+        QualifiedType to;
+        if (referee_of(declared, to))
+            return false;
+        uint64_t size = a.size_of_type(declared);
+        if (size == 0)
+            return false;
+        bound = {.whole = static_cast<int64_t>(size),
+                 .sub = static_cast<int64_t>(size),
+                 .offset = 0,
+                 .storage = true,
+                 .storage_type = declared};
+        return true;
+    }
+    case SemanticNode::Kind::Member: {
+        auto member_node = n.as<SemanticNode::Kind::Member>();
+        const Entity &m = a.entity_table[n.entity_b()];
+        if (m.bit_field)
+            return false;
+        bool flexible = flexible_member(n.entity_b());
+        uint64_t size = a.size_of_type(m.type);
+        if (!lvalue_bound(member_node.object(), bound, mode, depth + 1)) {
+            /* the array's declared bound does not depend on the unknown
+               enclosing allocation */
+            const struct Type &t = record(m.type);
+            if (t.kind != Type::Kind::Array || !t.bound_known ||
+                (flexible && mode != 3))
+                return false;
+            bound = {.whole = -1,
+                     .sub = static_cast<int64_t>(size),
+                     .offset = 0,
+                     .storage = true,
+                     .storage_type = m.type};
+            return true;
+        }
+        bound.offset += static_cast<int64_t>(m.details().offset);
+        bool complete = record(m.type).kind != Type::Kind::Array ||
+                        record(m.type).bound_known;
+        if (mode == 3 || !flexible || (bound.storage && complete))
+            bound.sub = bound.offset + static_cast<int64_t>(size);
+        bound.storage = true;
+        bound.storage_type = m.type;
+        return true;
+    }
+    case SemanticNode::Kind::Subscript: {
+        auto subscript_node = n.as<SemanticNode::Kind::Subscript>();
+        SemanticIndex base = subscript_node.base();
+        SemanticIndex element = subscript_node.index();
+        if (subscript_node.index_first())
+            std::swap(base, element);
+        uint64_t value = 0;
+        if (!pointer_bound(base, bound, mode, depth + 1) ||
+            !small_constant(element, value) ||
+            record(node(base).type).kind != Type::Kind::Pointer)
+            return false;
+        uint64_t step = a.size_of_type(record(node(base).type).operand);
+        bound.offset +=
+            static_cast<int64_t>(value) * static_cast<int64_t>(step);
+        if (record(n.type).kind == Type::Kind::ClassType && bound.storage) {
+            QualifiedType held = bound.storage_type;
+            if (record(held).kind == Type::Kind::Array)
+                held = record(held).operand;
+            if (held.unqualified() == n.type.unqualified())
+                bound.sub =
+                    bound.offset + static_cast<int64_t>(a.size_of_type(n.type));
+        }
+        if (bound.storage &&
+            record(bound.storage_type).kind == Type::Kind::Array)
+            bound.storage_type = record(bound.storage_type).operand;
+        return true;
+    }
+    case SemanticNode::Kind::Indirection:
+        return pointer_bound(n.as<SemanticNode::Kind::Indirection>().operand(),
+                             bound, mode, depth + 1);
+    default:
+        return false;
+    }
+}
+
+bool Emitter::pointer_bound(SemanticIndex index, ObjectBound &bound,
+                            unsigned mode, unsigned depth) const
+{
+    if (depth > 64)
+        return false;
+    const SemanticNode &n = node(index);
+    switch (n.kind) {
+    case SemanticNode::Kind::Address:
+        return lvalue_bound(n.as<SemanticNode::Kind::Address>().operand(),
+                            bound, mode, depth + 1);
+    case SemanticNode::Kind::Conversion: {
+        SemanticIndex operand =
+            n.as<SemanticNode::Kind::Conversion>().operand();
+        if (n.conversion() == ConversionKind::ArrayToPointer)
+            return lvalue_bound(operand, bound, mode, depth + 1);
+        if (record(n.type).kind != Type::Kind::Pointer ||
+            n.conversion() == ConversionKind::LvalueToRvalue ||
+            record(node(operand).type).kind != Type::Kind::Pointer ||
+            !pointer_bound(operand, bound, mode, depth + 1))
+            return false;
+        /* a pointer cast to another record: the subobject is the object */
+        QualifiedType target = record(n.type).operand;
+        if (record(target).kind == Type::Kind::ClassType) {
+            QualifiedType held = bound.storage_type;
+            if (bound.storage && record(held).kind == Type::Kind::Array)
+                held = record(held).operand;
+            if (!bound.storage || held.unqualified() != target.unqualified()) {
+                bound.sub = bound.whole;
+                bound.storage = false;
+            }
+        }
+        return true;
+    }
+    case SemanticNode::Kind::Binary: {
+        auto binary_node = n.as<SemanticNode::Kind::Binary>();
+        PreprocessingOpOrPunc op = n.operator_token();
+        if ((op != PreprocessingOpOrPunc::Plus &&
+             op != PreprocessingOpOrPunc::Minus) ||
+            record(n.type).kind != Type::Kind::Pointer)
+            return false;
+        uint64_t value = 0;
+        if (!small_constant(binary_node.right(), value) ||
+            !pointer_bound(binary_node.left(), bound, mode, depth + 1))
+            return false;
+        auto step =
+            static_cast<int64_t>(a.size_of_type(record(n.type).operand));
+        auto delta = static_cast<int64_t>(value) * step;
+        if (op == PreprocessingOpOrPunc::Minus)
+            delta = -delta;
+        bound.offset += delta;
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+bool Emitter::object_bound_size(SemanticIndex pointer, unsigned mode,
+                                uint64_t &size) const
+{
+    ObjectBound bound;
+    if (mode > 3 || !pointer_bound(pointer, bound, mode, 0))
+        return false;
+    int64_t end = bound.whole;
+    if ((mode & 1) && (bound.whole < 0 || bound.sub < bound.whole))
+        end = bound.sub;
+    if (end < 0)
+        return false;
+    size = 0;
+    if (bound.offset >= 0 && bound.offset <= end)
+        size = static_cast<uint64_t>(end - bound.offset);
+    return true;
 }
 
 /* __builtin_object_size of a pointer into a variable: the bytes from it to
@@ -14114,7 +14314,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                 Value stored;
                 Value old = atomic_extremum(
                     word, operand, larger,
-                    ::codegen::gen::scalar_is_signed(held), &stored);
+                    ::codegen::gen::scalar_is_signed(held), stored);
                 if (after)
                     return stored;
                 return old;

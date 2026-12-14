@@ -326,6 +326,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool thread_pointer_asm(uint32_t *index) override;
     bool noop_coroutine(uint32_t *frame, uint32_t *function) override;
     bool object_size(const SemanticNode &n, uint64_t *size) override;
+    int strict_flex_arrays() override;
     /* [ext:clang_builtin_functions] the function of a no-operation
        coroutine's frame */
     uint32_t noop_coroutine_function();
