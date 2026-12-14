@@ -879,13 +879,6 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        deduced"); a pack expansion that is not the last of a function
        type's parameters or of a specialization's arguments is a
        non-deduced context ([temp.deduct.type]/5.7): not judged */
-    for (const TemplateArgument &a : arguments)
-        if (a.kind == TemplateArgument::KindT::Type &&
-            pack_expansion_not_last(a.type))
-            return not_supported_because(
-                n, "temp.deduct.type",
-                "a partial specialization's argument with a pack expansion "
-                "that is not last");
     /* [temp.class.spec]/9.2: a parameter used only in expressions of the
        arguments (<I + 5, I * 2>), a non-deduced context, is not
        deducible: an error when no argument deduces anything */

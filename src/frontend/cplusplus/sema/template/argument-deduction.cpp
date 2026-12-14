@@ -730,6 +730,25 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     fixed = i;
                     continue;
                 }
+                if (i + 1 != pr.parameter_count && matching_partial &&
+                    !ordering && exact) {
+                    /* [temp.deduct.type]/5.7: a function parameter pack
+                       not at the end is a non-deduced context: the
+                       parameters before it deduce, the substituted
+                       arguments decide ([temp.class.spec.match]/2) */
+                    if (ar.parameter_count < i)
+                        return false;
+                    if (!deduce_type(pr.operand, ar.operand, deduced, set,
+                                     exact))
+                        return false;
+                    for (uint32_t j = 0; j < i; j++)
+                        if (type_table[ap[j].unqualified()].kind ==
+                                Type::Kind::PackExpansion ||
+                            !deduce_type(pp[j], ap[j], deduced, set, exact))
+                            return false;
+                    matched_nondeduced_pattern = true;
+                    return true;
+                }
                 if (i + 1 != pr.parameter_count ||
                     pack_pattern_parameter(
                         type_table[pp[i].unqualified()].operand) ==
