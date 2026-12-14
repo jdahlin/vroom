@@ -87,7 +87,7 @@ char *build_and_run(const Context *c, const char *tag, Array<char *> *flags,
     objects.add() = obj;
     objects.add() = entry_o;
     if (thunk) {
-        char *t = write_file(c, "thunk.S",
+        char *t = write_file(c, text_format("%s-thunk.S", tag),
                              ".text\n.globl __x86_return_thunk\n"
                              "__x86_return_thunk:\nret\n.section "
                              ".note.GNU-stack,\"\",@progbits\n");
@@ -224,7 +224,7 @@ char *judge(void *ctx, int index)
     } else
         flags.add() = flag("-muintr");
     flags.add() = flag("-mgeneral-regs-only");
-    char *src = write_file(c, "uintr.c", text);
+    char *src = write_file(c, text_format("%s-uintr.c", tag), text);
     char *s = text_format("%s/%s.s", c->work, tag);
     char *why = vpp(c, &flags, "-S", src, s, &assembly);
     if (why)
