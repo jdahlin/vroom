@@ -23,3 +23,6 @@ over.best.ics-float128-to-double-overload	oracle		__float128 is not supported on
 vir-direct-wide-arithmetic	oracle		bit-casts a long double to a 16-byte integer: long double is 8 bytes on this target (clang rejects it too)
 musttail	oracle	exit 0 want 5	main returns nothing: the clang-built reference's exit status is not the test's result (vcc prints the same values; every chain is a jump)
 musttail	cioracle	exit 0 want -1073741819	clang++ -O2 for the MSVC target builds a musttail chain that crashes (access violation) on the runner; vcc's program returns 0 as it does everywhere
+old-class-templates	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long: clang++ -O2 for the MSVC target traps (breakpoint, 0x80000003) where vcc's program returns 0
+expr.eq-member-function-pointer-composite	gap		C++ code generation does not handle a pointer to member function of more than a word yet (Microsoft ABI)
+shufflevector-pack	gap		C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet

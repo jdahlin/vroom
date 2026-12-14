@@ -174,6 +174,20 @@ char *judge_msvc(void *, int index)
             return text_format("%s has no rows", path);
         return nullptr;
     }
+    if (!strcmp(name, "ci-result-lines")) {
+        /* the lines of CI run 49227848883's judge job, against the real known rows */
+        char *path = text_format("%s/bench/msvc-run-known.txt", context.root);
+        char *report = nullptr;
+        int status = msvc_run_judge(
+            path,
+            "PASS a\nCOMPILE  expr.eq-member-function-pointer-composite\n"
+            "COMPILE  shufflevector-pack\n"
+            "FAIL  old-class-templates exit 0 want -2147483645\n",
+            &report);
+        if (status)
+            return text_format("%s: status %d\n%s", name, status, report);
+        return nullptr;
+    }
     if (!strcmp(name, "select-150") || !strcmp(name, "select-5")) {
         int count = 150;
         if (!strcmp(name, "select-5"))
@@ -220,6 +234,7 @@ int run_msvc(const Host &h, const Options &o)
     for (const JudgeCase &c : judge_cases)
         context.cases.names.add() = text_dup(c.name);
     context.cases.names.add() = text_dup("known-file-rows");
+    context.cases.names.add() = text_dup("ci-result-lines");
     context.cases.names.add() = text_dup("select-150");
     context.cases.names.add() = text_dup("select-5");
     context.cases.judge = judge_msvc;
