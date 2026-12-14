@@ -12,7 +12,7 @@ template <class V, class W = V> struct R;
 template <class X, class Y> struct R { static int f() { return sizeof(X) * 10 + sizeof(Y); } };
 
 int main() {
-    if (S<char>::size() != 1 || S<long>::size() != 8)
+    if (S<char>::size() != 1 || S<long>::size() != sizeof(long))
         return 1;
     if (S<char, short>::ptr() != 2 || S<char>::ptr() != sizeof(char *))
         return 2;

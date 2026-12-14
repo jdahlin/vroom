@@ -8,4 +8,4 @@ template <class T> [[deprecated]] constexpr int size_v = sizeof(T);
 static_assert(four_v<int>, "");
 static_assert(!four_v<char>, "");
 
-int main() { return size_v<long> == 8 && four_v<float> ? 0 : 1; }
+int main() { return size_v<long> == sizeof(long) && four_v<float> ? 0 : 1; }

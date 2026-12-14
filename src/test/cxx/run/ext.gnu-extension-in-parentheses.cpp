@@ -3,13 +3,13 @@
    not a cast.  glibc's CPU_ISSET_S expands to
    (__extension__ ({ size_t __cpu = (cpu); ... })), which Stockfish's
    numa.h uses. */
-typedef unsigned long mask_t;
+typedef unsigned long long mask_t;
 struct cpu_set {
     mask_t bits[2];
 };
 #define ISSET(cpu, setsize, set)                                               \
     (__extension__({                                                           \
-        unsigned long cpu_ = (cpu);                                            \
+        unsigned long long cpu_ = (cpu);                                            \
         cpu_ / 8 < (setsize)                                                   \
             ? ((((const mask_t *)((set)->bits))[cpu_ / (8 * sizeof(mask_t))] & \
                 ((mask_t)1 << (cpu_ % (8 * sizeof(mask_t))))) != 0)            \

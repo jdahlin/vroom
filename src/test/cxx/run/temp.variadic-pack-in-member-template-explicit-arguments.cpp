@@ -22,5 +22,5 @@ int main() {
   s.Case<int, char, long>(f);
   Der d;
   d.Case<int, char, short, long>(f);
-  return (s.r == 4 + 1 + 8 && d.r == 4 + 1 + 2 + 8) ? 0 : 1;
+  return (s.r == 4 + 1 + sizeof(long) && d.r == 4 + 1 + 2 + sizeof(long)) ? 0 : 1;
 }

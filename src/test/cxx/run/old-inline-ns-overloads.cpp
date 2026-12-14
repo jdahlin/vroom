@@ -18,5 +18,5 @@ int main() {
   x.a[0] = 1, x.a[1] = 2;
   int i = 3;
   s::il<int> l{&i};
-  return *s::bg(x) == 1 && *s::bg(l) == 3 && F<X>::v == 1 && F<int>::v == 0 && sizeof(decltype(s::bg(x), 2L)) == 8 ? 0 : 1;
+  return *s::bg(x) == 1 && *s::bg(l) == 3 && F<X>::v == 1 && F<int>::v == 0 && sizeof(decltype(s::bg(x), 2L)) == sizeof(long) ? 0 : 1;
 }

@@ -49,6 +49,6 @@ int main()
     printf("%d %d %d %d %d %d %d %d\n", a, b, v + w, n, *d, f(g),
            (int)sizeof(__remove_extent(int[2][3])),
            (int)sizeof(__decay(int[3])));
-    return which(g) == 1 && sizeof(__remove_all_extents(long[4][5])) == 8 ? 0
+    return which(g) == 1 && sizeof(__remove_all_extents(long[4][5])) == sizeof(long) ? 0
                                                                           : 1;
 }

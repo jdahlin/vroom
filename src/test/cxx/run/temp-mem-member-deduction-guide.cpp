@@ -14,5 +14,5 @@ int main()
 {
     O::Box b(3);
     O::Tagged t('a');
-    return b.v - 3 + int(t.v) - 'a' + (sizeof(t.v) != 8);
+    return b.v - 3 + int(t.v) - 'a' + (sizeof(t.v) != sizeof(long));
 }
