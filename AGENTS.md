@@ -422,15 +422,12 @@ build/linux/src/vtest suite asm-shape      # src/test/asm-shape: C in, assembly 
 build/linux/src/vtest suite vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
 VTEST_MUTANTS=3000 build/linux/src-asan/vtest suite vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
 build/linux/src/vtest suite vcc|gcc|tcc|inline|alias|abi|cxx-abi|eh|bitint|atomic|cxx-run -j 6 [-O L]   # the same suites for the arm64 Linux target: on an arm64 host natively (images linked by ld.lld against glibc, run directly, no qemu), on x86-64 with VTEST_QEMU=1 (needs qemu-aarch64, the cross sysroot /usr/aarch64-linux-gnu or VTEST_QEMU_SYSROOT, ld.lld; run by `qemu-aarch64 -cpu max -L SYSROOT`); NAME.aarch64.expect / .aarch64.symbols / skip-aarch64.tsv / xfail-aarch64.tsv hold what differs from x86-64's; `--bless` on an arm64 target writes only those (doc/PLAN-tests.md T6)
-bench/vcc-ctests.py -j 6 --suite vcc # our own regression tests (src/test/vcc), ~1 s
-bench/vcc-ctests.py -j 6 --suite inline   # gcc/llvm inlining and IPA run tests (src/test/inline)
-bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2; -O2 up the vectorizer); clang stays -O2
-bench/vcc-ctests.py -j 6 -O3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
-bench/vcc-ctests.py -j 6 --cpu cortex-a53   # vcc's binaries on a CPU without LSE (atomics as LL/SC)
-VCC_LDCMP=1 bench/vcc-ctests.py -j 6 --no-cache  # also link with vlink: loaded image byte-identical to lld's (VCC_LD=vlink: run vlink's)
+build/linux/src/vtest suite vcc -j 6   # our own regression tests (src/test/vcc), ~1 s; also gcc, tcc, inline, alias (x86-64 and arm64 Linux, glibc)
+build/linux/src/vtest suite vcc -j 6 -O 1   # vcc at another level (default -O2; -O2 up the vectorizer)
+build/linux/src/vtest suite vcc -j 6 -O 3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
                                     # VCC_CFLAGS=-fasynchronous-unwind-tables: extra flags for both compilers (.eh_frame)
-bench/vcc-eh.py -j 6 [-O 0123] [--target aarch64|x86_64]   # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions), C++ halves by clang++; glibc, arm64 under qemu-aarch64 (<30 s)
-bench/vcc-eh.py --lsda -j 6 [-v] [--target ...]   # the C++ tests' .gcc_except_table at -O0 vs clang++'s, as structure (bench/lsda.py): handlers per function must match; -v also call-site/cleanup-region differences (<10 s)
+vtest suite eh -j 6 [-O L]          # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions) and the C++ tests, built and run natively with libstdc++ (arm64 hosts natively; VTEST_QEMU=1 elsewhere)
+vtest suite eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
 build/linux/src/vtest suite stress -j 6 [-k vpp/|-k vccd/]   # pathological inputs fail cleanly, vccd survives and still serves (50 cases by vpp, 46 through the shim and a private vccd; ~9 s)
 bench/vcc-abi.py                    # cross-compiler calls, clang/vcc x caller/callee, qemu (src/test/abi; C++: src/test/cxx/abi, listed as cxx/NAME; ~3 s)
 bench/vcc-abi.py --host             # the same for the Apple arm64 ABI, run natively
@@ -443,7 +440,7 @@ build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++
 build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc (--no-unity: file by file, from a tree of its own)
 build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = vpp --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
-bench/vref-test.py                  # vref's commands: C single-file refactorings, rename-symbol on C++ TUs sharing a header (~5 s)
+vtest suite vref                    # vref's commands (after `cmake --build --preset vcc --target vref`): C refactorings, recipes and rename-symbol over C++ TUs; each patch applied in process and the result compiled by vcc and run natively (<2 s)
 vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
 build/linux/src/vtest suite vref-bindings [--bless] # vpp -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
 build/linux/src/vtest suite cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
@@ -469,7 +466,8 @@ vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against t
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 build/linux/src/vtest suite field-uses   # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <0.1 s); src/tools/rename-table.py --selftest stays apart
 build/linux/src/vtest suite diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vpp-flags: --lint */ for `lint_naming`)
-src/tools/gen-diagids.py [--check]      # diag/diagnostic-ids.inc: each diagnostic format's id (clang's name or vcc_*)
+vtest gen diagids --check           # diag/diagnostic-ids.inc against the sources, no clang: sorted, unique, every DFMT id is a DID, every format a diagnostic call passes has a row (<1 s)
+vtest snapshot diagids              # developer-only: src/tools/gen-diagids.py regenerates the table from clang's Diagnostic*.td (bench/clangdiag.py fetch; needs clang; it has drifted from the sources: TODO.md)
 VCC_TRACK_DIAG=1 vpp ... -fdiagnostics-show-id   # each diagnostic's id and where vcc reported it
 bench/vcc-mutate.py -j 6 --formats  # ... and every mutant's JSON rebuilds its text (diag-render.py), SARIF checked, HTML page has the text
 vpp ... -fdiagnostics-add-output=html:file=F   # a standalone page of the TU's diagnostics, vcc style in colour
@@ -504,13 +502,13 @@ build/linux/src/vtest suite x86-intrinsics[-cxx] [-O L] [-k PAT]   # every built
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
 cmake --build --preset vbuild           # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
-bench/vccd-test.py                  # vccd as a service: socket, bad requests, cache invalidation, a file rewritten within a build, the win64 shim (~11 s)
+vtest suite vccd -j 6                # vccd as a service, 37 cases each against a private vccd: socket access, bad requests, caches across builds, second user (needs sudo -u nobody), autostart, killed client, scheduling groups, diagnostics store, link isolation, the win64 shim (needs the MinGW sysroot, libvccrt.a; Wine optional) (~9 s)
 vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
 bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
 build/linux/src/vtest check type-names [--bless] [FILE...]   # types and enumerators are CamelCase: none beyond bench/type-names.baseline (pre-commit and CI; <5 s)
-bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vcc-ctests.py vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
+bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vtest suite vcc vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)
@@ -582,7 +580,7 @@ Fast loop while iterating (cold numbers on a loaded machine, in brackets):
 `vcc-sema.py batch` (3 s [33 s]), `vcc-diff.py batch --cmp --kernel` (3 s
 [14 s]; `cmp` 16 s [40 s]: each reference's token-stream hash is kept in
 `work/ppref/X.i.th`, keyed by its size and mtime, so a match lexes only our
-side; `VPP_CMP_NOCACHE=1` compares in full), `vcc-ctests.py -j 6` (5 s [32 s]: a vcc object byte-identical to one
+side; `VPP_CMP_NOCACHE=1` compares in full), `vtest suite vcc -j 6` (5 s [32 s]: a vcc object byte-identical to one
 that passed is not linked or run again; `--no-cache` runs all) and
 `vcc-sema.py layout` (clang only rechecks TUs whose claims changed;
 `NOCACHE=1` rechecks all).  The batch modes share caches across TUs as vccd

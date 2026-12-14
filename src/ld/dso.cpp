@@ -1,5 +1,5 @@
 /*
- * Shared objects as inputs (x86-64 dynamic executables): part of ld/ld.cpp
+ * Shared objects as inputs (x86-64 and arm64 dynamic executables): part of ld/ld.cpp
  * (#included there, before symbol resolution).
  *
  *   - an ELF ET_DYN input is read for its .dynsym (defined globals, their
@@ -122,8 +122,10 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
         return false;                                                          \
     } while (0)
 
-    if (eh->e_machine != 62)
-        DBAD("%s: shared objects are supported for x86-64 only", d->path);
+    if (eh->e_machine != 62 && eh->e_machine != 183)
+        DBAD("%s: shared objects are supported for x86-64 and arm64 only",
+             d->path);
+    d->machine = eh->e_machine;
     if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(ld::ElfSectionHeader) ||
         eh->e_shoff % 8 ||
         !common::checked_range(eh->e_shoff,

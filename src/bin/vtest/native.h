@@ -21,11 +21,12 @@ struct NativeResult {
 /* run an image (inherits the environment): exit code and the captured output file */
 void native_run(const char *image, const char *out, NativeResult *r);
 
-/* extra: more linker inputs (objects, -z now ...); pie: -pie, else -no-pie; gc_rdynamic: --gc-sections -rdynamic */
+/* extra: more linker inputs (objects, -z now ...); pie: -pie, else -no-pie; static_link: -static against libc.a */
 NativeResult native_link_and_run(const Host &h, const char *directory,
                                  const char *name, char **objects,
                                  int object_count, char **extra,
-                                 int extra_count, bool pie);
+                                 int extra_count, bool pie,
+                                 bool static_link = false);
 
 } // namespace vtest_suite
 

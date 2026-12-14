@@ -1,6 +1,6 @@
 # vcc test suites
 
-Run them with `bench/vcc-ctests.py -j 6` (see its docstring).  Each test is
+Run them with `vtest suite vcc -j 6` (and gcc, tcc, inline, alias; `bench/vcc-ctests.py` is the macOS runner only).  Each test is
 built by clang (the oracle) and by vcc, linked with the bare-metal runtime in
 `rt/` and run under `qemu-system-aarch64 -M virt`; vcc passes when it prints
 and exits like clang's build.

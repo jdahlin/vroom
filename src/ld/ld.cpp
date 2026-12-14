@@ -64,6 +64,7 @@
 #include "symbol-table-locals.cpp"
 #include "../arch/a64/ld/relocation-apply.cpp"
 #include "dynamic-executable.cpp"
+#include "../arch/a64/ld/dynamic.cpp"
 #include "../arch/x64/ld/relocation.cpp"
 #include "section-write.cpp"
 #include "eh-frame-header.cpp"

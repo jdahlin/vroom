@@ -3,7 +3,8 @@
  * fresh directory under build/, no backend) and checks one property: access to the socket, malformed requests,
  * idle connections, cache invalidation between builds, the client's umask.  Requests go through the real shim
  * (vcc, next to vccd: the build ids match) or by a raw client here that speaks protocol.h, to send what the shim
- * never would.  The cases of the old bench/vccd-test.py that remain Python are listed in doc/PLAN-tests.md.
+ * never would.  All 37 cases of the old bench/vccd-test.py are here; the one that needs a second user and the
+ * Windows one (a MinGW sysroot, libvccrt.a, Wine) are dropped at collection when the host lacks them.
  */
 #include "check.h"
 #include "protocol.h"
@@ -70,6 +71,7 @@ struct Run {
     const char *unset = nullptr;
     int umask_value = -1;
     bool group = true;
+    pid_t join_group = 0; /* the group to join; 0: a new one */
     const char *input = nullptr;
     int timeout = 60;
     /* results */
@@ -102,7 +104,7 @@ void run_start(Run *r, const char *dir)
     r->pid = fork();
     if (r->pid == 0) {
         if (r->group)
-            setpgid(0, 0);
+            setpgid(0, r->join_group);
         if (r->cwd && chdir(r->cwd))
             _exit(126);
         int out = open(r->out_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
@@ -133,6 +135,8 @@ void run_start(Run *r, const char *dir)
         execv(r->argv[0], r->argv.v);
         _exit(127);
     }
+    if (r->group) /* (both sides, so the group exists when the caller goes on) */
+        setpgid(r->pid, r->join_group);
 }
 
 /* wait for the program, up to its timeout; true when it finished */
@@ -1512,12 +1516,1033 @@ char *case_memory_restart_between_builds(VccdContext *c)
     return why;
 }
 
+/* ---- the cases of the old bench/vccd-test.py that needed more than a socket ---- */
+
+constexpr int long_functions = 600000;
+
+/* a compile still running when the caller goes on: a TU of many functions, in a group of its own */
+void write_big_tu(const char *dir, int functions)
+{
+    directory_make(dir);
+    FILE *f = fopen(text_format("%s/big.c", dir), "wb");
+    for (int i = 0; i < functions; i++)
+        fprintf(f, "int f%d(int x) { return x * %d + (x >> 3) - %d; }\n", i, i,
+                i);
+    fclose(f);
+}
+
+int slow_functions(VccdContext *c)
+{
+    if (strstr(c->build, "tsan"))
+        return long_functions / 4;
+    return long_functions;
+}
+
+Run *shim_start_cc(Server *s, const char *cwd, const char *src, const char *out,
+                   pid_t group)
+{
+    auto *r = static_cast<Run *>(calloc(1, sizeof(Run)));
+    r->umask_value = -1;
+    r->group = true;
+    r->join_group = group;
+    r->timeout = 120;
+    shim_args(r, s, true);
+    run_arg(r, "-c");
+    run_arg(r, "-o");
+    run_arg(r, out);
+    run_arg(r, src);
+    r->cwd = cwd;
+    run_start(r, s->dir);
+    return r;
+}
+
+/* the long job of the caches cases: null, or why it ended before the test could use it */
+Run *long_job(VccdContext *c, Server *s, const char *d, char **why)
+{
+    write_big_tu(d, slow_functions(c));
+    Run *r = shim_start_cc(s, d, "big.c", "big.o", 0);
+    sleep_seconds(0.5);
+    int st = 0;
+    if (waitpid(r->pid, &st, WNOHANG) == r->pid) {
+        *why = text_dup("the long job ended too early for this test");
+        return nullptr;
+    }
+    return r;
+}
+
+void long_job_end(Run *r)
+{
+    if (!r)
+        return;
+    kill(r->pid, SIGKILL);
+    run_finish(r);
+}
+
+/* how often NEEDLE is in TEXT */
+int occurrences(const char *text, const char *needle)
+{
+    int n = 0;
+    for (const char *at = text; (at = strstr(at, needle)); at++)
+        n++;
+    return n;
+}
+
+char *case_peer_other_user(VccdContext *c)
+{
+    Server s;
+    ServerOptions o;
+    o.dir_mode = 0755;
+    if (!server_start(&s, c, o))
+        return text_dup("vccd did not start");
+    /* even when the file mode lets it through, the uid check must not */
+    chmod(s.sock, 0777);
+    char *d = text_format("%s/w", s.dir);
+    char *src = tu(d, "a.c");
+    chmod(d, 0777);
+    Run r;
+    for (const char *a : {"/usr/bin/env", "sudo", "-n", "-u", "nobody", "env"})
+        run_arg(&r, a);
+    run_arg(&r, text_format("VCC_SOCK=%s", s.sock));
+    run_arg(&r, text_format("%s/vcc", s.build));
+    for (const char *t : target)
+        run_arg(&r, t);
+    run_arg(&r, "-c");
+    run_arg(&r, src);
+    r.cwd = d;
+    run_wait_dir(&r, s.dir);
+    char *problem = nullptr;
+    if (!r.status)
+        problem = text_dup("a job from uid nobody was run");
+    server_stop(&s);
+    return problem;
+}
+
+char *case_autostart_default_socket(VccdContext *c)
+{
+    char *t = build_dir_for(c->root, "vtest-auto");
+    if (!t)
+        return text_dup("no directory");
+    char *d = text_format("%s/w", t);
+    char *src = tu(d);
+    Array<Run *> runs;
+    for (int i = 0; i < 4; i++) {
+        auto *r = static_cast<Run *>(calloc(1, sizeof(Run)));
+        r->umask_value = -1;
+        r->group = true;
+        r->timeout = 30;
+        run_arg(r, text_format("%s/vcc", c->build));
+        for (const char *a : target)
+            run_arg(r, a);
+        run_arg(r, "-c");
+        run_arg(r, "-o");
+        run_arg(r, text_format("%d.o", i));
+        run_arg(r, src);
+        r->unset = "VCC_SOCK XDG_RUNTIME_DIR";
+        r->environment.add() = text_format("TMPDIR=%s", t);
+        r->cwd = d;
+        run_start(r, t);
+        runs.add() = r;
+    }
+    char *problem = nullptr;
+    for (int i = 0; i < 4; i++) {
+        run_finish(runs[i]);
+        if (!problem && runs[i]->status)
+            problem = text_format("shim %d: exit %d %s", i, runs[i]->status,
+                                  runs[i]->err);
+    }
+    char *pattern = text_format("vccd --sock %s/", t);
+    if (!problem) {
+        Run p;
+        run_arg(&p, "/usr/bin/pgrep");
+        run_arg(&p, "-f");
+        run_arg(&p, pattern);
+        p.group = false;
+        run_wait_dir(&p, t);
+        int servers = 0;
+        for (const char *l = p.out; *l;) {
+            servers++;
+            const char *nl = strchr(l, '\n');
+            if (!nl)
+                break;
+            l = nl + 1;
+        }
+        if (servers != 1)
+            problem = text_format("%d servers started", servers);
+    }
+    Run k;
+    run_arg(&k, "/usr/bin/pkill");
+    run_arg(&k, "-f");
+    run_arg(&k, pattern);
+    k.group = false;
+    run_wait_dir(&k, t);
+    return problem;
+}
+
+char *case_killed_client_no_output(VccdContext *c)
+{
+    Server s;
+    if (!server_start(&s, c, {}))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    write_big_tu(d, long_functions);
+    Run *r = shim_start_cc(&s, d, "big.c", "big.o", 0);
+    sleep_seconds(0.4);
+    kill(r->pid, SIGKILL);
+    run_finish(r);
+    sleep_seconds(3);
+    char *problem = nullptr;
+    if (!access(text_format("%s/big.o", d), F_OK))
+        problem = text_dup("object written for a client that had gone");
+    if (!problem) {
+        /* (a temporary beside the object would be left behind) */
+        char *listing = command_output(text_format("ls '%s'", d));
+        if (listing && strstr(listing, ".tmp"))
+            problem = text_dup("temporary left behind");
+    }
+    if (!problem) {
+        char *err = nullptr;
+        int st = shim_cc(&s, d, tu(d), "a.o", &err);
+        if (st)
+            problem = text_format("server after: %d %s", st, err);
+    }
+    /* SIGTERM waits for the abandoned job: the next request's new build no longer drains it */
+    server_stop(&s, 300);
+    return problem;
+}
+
+char *case_edit_seen_by_build_started_while_another_runs(VccdContext *c)
+{
+    Server s;
+    if (!server_start(&s, c, {}))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "h.h", "#define N 1\n");
+    char *src = tu(d, "a.c", "#include \"h.h\"\nint v = N;\n");
+    char *problem = nullptr;
+    Run *a = long_job(c, &s, d, &problem);
+    if (a) {
+        char *err = nullptr;
+        int st = shim_cc(&s, d, src, "1.o", &err);
+        if (st)
+            problem = text_format("%s", err);
+        if (!problem) {
+            sleep_seconds(0.01);
+            file_set(d, "h.h", "#define N 22222\n");
+            st = shim_cc(&s, d, src, "2.o", &err);
+            if (st)
+                problem = text_format("%s", err);
+        }
+        int wait_status = 0;
+        if (!problem && waitpid(a->pid, &wait_status, WNOHANG) == a->pid)
+            problem = text_dup("the long job ended before the second build: "
+                               "the test did not test the case");
+        if (!problem)
+            problem = objects_differ(d, "the build started while another ran "
+                                        "used the header from before the edit");
+        if (!problem) {
+            size_t bn = 0, fn = 0;
+            char *b = object_bytes(d, "2.o", &bn);
+            char *f = nullptr;
+            if (!fresh_object(c, d, src, "3.o", &f, &fn) ||
+                !same_bytes(b, bn, f, fn))
+                problem = text_dup("second build differs from a fresh server");
+        }
+        long_job_end(a);
+    }
+    server_stop(&s, 120);
+    return problem;
+}
+
+/* the other half: a file that did not change is not read again by a build that starts while another
+   runs.  The check is a stat (size, mtime, identity), so a rewrite of the same size with the same mtime
+   goes unseen: that is how this shows that the cached copy was used */
+char *case_unedited_files_hit_the_cache_for_a_new_build(VccdContext *c)
+{
+    Server s;
+    if (!server_start(&s, c, {}))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "h.h", "#define N 1111\n");
+    char *src = tu(d, "a.c", "#include \"h.h\"\nint v = N;\n");
+    char *problem = nullptr;
+    Run *a = long_job(c, &s, d, &problem);
+    if (a) {
+        char *err = nullptr;
+        int st = shim_cc(&s, d, src, "1.o", &err);
+        if (st)
+            problem = text_format("%s", err);
+        if (!problem) {
+            char *header = text_format("%s/h.h", d);
+            struct stat before = {};
+            stat(header, &before);
+            FILE *f = fopen(header, "r+");
+            fputs("#define N 2222\n", f); /* same size, same inode */
+            fclose(f);
+            std::array<timespec, 2> times = {before.st_atim, before.st_mtim};
+            utimensat(AT_FDCWD, header, times.data(), 0);
+            st = shim_cc(&s, d, src, "2.o", &err);
+            if (st)
+                problem = text_format("%s", err);
+        }
+        if (!problem) {
+            size_t an = 0, bn = 0;
+            char *x = object_bytes(d, "1.o", &an);
+            char *y = object_bytes(d, "2.o", &bn);
+            if (!same_bytes(x, an, y, bn))
+                problem = text_dup("an unchanged file (size, mtime) was read "
+                                   "again");
+        }
+        long_job_end(a);
+    }
+    server_stop(&s, 120);
+    return problem;
+}
+
+/* two builds at once through one server (Q-SCHED-01): they do not flush each other's caches (at most the
+   first switch, when nothing is running), every object is right, and a build after an edit still sees it */
+char *case_two_groups_share_caches(VccdContext *c)
+{
+    Server s;
+    ServerOptions o;
+    o.env_name = "VCC_LOG";
+    o.env_value = "1";
+    if (!server_start(&s, c, o))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "h.h", "#define N 1\n");
+    Array<Run *> leaders;
+    for (int i = 0; i < 2; i++) {
+        auto *r = static_cast<Run *>(calloc(1, sizeof(Run)));
+        r->umask_value = -1;
+        r->group = true;
+        r->timeout = 120;
+        run_arg(r, "/usr/bin/sleep");
+        run_arg(r, "60");
+        run_start(r, s.dir);
+        leaders.add() = r;
+    }
+    char *problem = nullptr;
+    constexpr int jobs = 48, width = 6;
+    for (int first = 0; first < jobs && !problem; first += width) {
+        Array<Run *> runs;
+        for (int i = first; i < first + width; i++) {
+            char *name = text_format("a%d.c", i);
+            tu(d, name,
+               text_format("#include \"h.h\"\nint v%d = N + %d;\nint f%d(void) "
+                           "{ return v%d * 3; }\n",
+                           i, i, i, i));
+            runs.add() = shim_start_cc(&s, d, name, text_format("a%d.o", i),
+                                       leaders[i % 2]->pid);
+        }
+        for (int i = 0; i < runs.n; i++) {
+            run_finish(runs[i]);
+            int job = first + i;
+            if (!problem && runs[i]->status)
+                problem = text_format("job %d: %d %s", job, runs[i]->status,
+                                      runs[i]->err);
+            if (!problem) {
+                size_t length = 0;
+                char *bytes =
+                    object_bytes(d, text_format("a%d.o", job), &length);
+                char *want = text_format("v%d", job);
+                if (!bytes || !memmem(bytes, length, want, strlen(want)))
+                    problem = text_format("job %d: object does not define v%d",
+                                          job, job);
+            }
+        }
+    }
+    for (int i = 0; i < leaders.n; i++) {
+        kill(leaders[i]->pid, SIGKILL);
+        run_finish(leaders[i]);
+    }
+    if (!problem) {
+        size_t before_length = 0;
+        char *before = object_bytes(d, "a0.o", &before_length);
+        sleep_seconds(0.01);
+        file_set(d, "h.h", "#define N 22222\n");
+        char *err = nullptr;
+        int st = shim_cc(&s, d, "a0.c", "b0.o", &err);
+        if (st) {
+            problem = text_format("%s", err);
+        } else {
+            size_t after_length = 0;
+            char *after = object_bytes(d, "b0.o", &after_length);
+            if (same_bytes(before, before_length, after, after_length))
+                problem = text_dup("a build after the header edit used the "
+                                   "stale header");
+        }
+    }
+    server_stop(&s);
+    if (!problem) {
+        size_t length = 0;
+        char *log = file_text(s.log, &length);
+        const char *at = strstr(log, " builds (cache flushes)");
+        if (!at) {
+            problem = text_dup("no flush count in the vccd log");
+        } else {
+            const char *start = at;
+            while (start > log && start[-1] >= '0' && start[-1] <= '9')
+                start--;
+            int flushes = atoi(start);
+            if (flushes > 2)
+                problem = text_format("%d cache flushes: at most one for the "
+                                      "first switch and one for the build "
+                                      "after the edit",
+                                      flushes);
+        }
+    }
+    return problem;
+}
+
+/* ---- diagnostics across the build (PLAN-diag.md D7) ---- */
+
+/* the shim's commands run as one build (one process group): the status; err gets the diagnostics */
+int shim_build(Server *s, const char *d,
+               std::initializer_list<const char *> commands, char **err,
+               const char *env_name = nullptr, const char *env_value = nullptr)
+{
+    char *script = text_dup("");
+    const char *separator = "";
+    for (const char *command : commands) {
+        script = text_format(
+            "%s%s%s/vcc --target=aarch64-linux-gnu -nostdinc -ffreestanding "
+            "-fno-color-diagnostics -fdiagnostics-style=clang %s",
+            script, separator, s->build, command);
+        separator = "; ";
+    }
+    Run r;
+    run_arg(&r, "/bin/sh");
+    run_arg(&r, "-c");
+    run_arg(&r, script);
+    r.environment.add() = text_format("VCC_SOCK=%s", s->sock);
+    if (env_name)
+        r.environment.add() = text_format("%s=%s", env_name, env_value);
+    r.cwd = d;
+    r.timeout = 60;
+    run_wait_dir(&r, s->dir);
+    *err = r.err;
+    return r.status;
+}
+
+/* `vcc --vccd-diagnostics[=WHAT]`: its standard output, null with *why when it fails */
+char *diagnostics_query(Server *s, const char *what, char **why)
+{
+    Run r;
+    run_arg(&r, text_format("%s/vcc", s->build));
+    if (what)
+        run_arg(&r, text_format("--vccd-diagnostics=%s", what));
+    else
+        run_arg(&r, "--vccd-diagnostics");
+    r.environment.add() = text_format("VCC_SOCK=%s", s->sock);
+    r.group = false;
+    r.timeout = 10;
+    run_wait_dir(&r, s->dir);
+    if (r.status) {
+        *why = text_format("query %s: %d %s", text_or_empty(what), r.status,
+                           r.err);
+        return nullptr;
+    }
+    return r.out;
+}
+
+char *case_own_warnings_reach_client(VccdContext *c)
+{
+    Server s;
+    if (!server_start(&s, c, {}))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "a.c", "int f(void) { int u; return 0; }\n");
+    char *err = nullptr;
+    int st = shim_build(&s, d, {"-Wall -c a.c"}, &err);
+    char *problem = nullptr;
+    if (st)
+        problem = text_format("rc %d %s", st, err);
+    else if (!strstr(err, "a.c:1:19: warning: unused variable 'u' "
+                          "[-Wunused-variable]"))
+        problem = text_format("no warning: %s", err);
+    server_stop(&s);
+    return problem;
+}
+
+char *case_header_warning_dedup(VccdContext *c)
+{
+    Server s;
+    if (!server_start(&s, c, {}))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "h.h", "#warning from h\n");
+    tu(d, "a.c", "#include \"h.h\"\nint a;\n");
+    tu(d, "b.c", "#include \"h.h\"\nint b;\n");
+    char *err = nullptr;
+    char *problem = nullptr;
+    int st = shim_build(&s, d, {"-c a.c", "-c b.c"}, &err);
+    if (st || occurrences(err, "warning: from h") != 2)
+        problem = text_format("without dedup: %d %s", st, err);
+    for (int build = 1; build <= 2 && !problem;
+         build++) { /* the second build starts with an empty set */
+        st = shim_build(&s, d, {"-c a.c", "-c b.c"}, &err, "VCC_DIAG_DEDUP",
+                        "1");
+        if (st || occurrences(err, "warning: from h") != 1)
+            problem = text_format("dedup build %d: %d %s", build, st, err);
+        else if (!strstr(err, "1 header warning left out: printed by another "
+                              "TU of this build."))
+            problem = text_format("no count: %s", err);
+    }
+    if (!problem) {
+        char *summary = diagnostics_query(&s, nullptr, &problem);
+        if (summary &&
+            !strstr(summary, "1 header warning left out in this build"))
+            problem = text_dup("summary without the count");
+    }
+    server_stop(&s);
+    return problem;
+}
+
+/* the value of "KEY":"TEXT" in a JSON line, the basename of a path when BASENAME */
+char *json_text(const char *line, const char *key, bool basename)
+{
+    char *needle = text_format(R"("%s":")", key);
+    const char *at = strstr(line, needle);
+    if (!at)
+        return nullptr;
+    at += strlen(needle);
+    const char *end = strchr(at, '"');
+    if (!end)
+        return nullptr;
+    if (basename) {
+        for (const char *p = at; p < end; p++) {
+            if (*p == '/')
+                at = p + 1;
+        }
+    }
+    return text_format("%.*s", static_cast<int>(end - at), at);
+}
+
+/* the lines of TEXT, each as its own string */
+void lines_of(const char *text, Array<char *> *out)
+{
+    for (const char *at = text; at && *at;) {
+        const char *nl = strchr(at, '\n');
+        size_t n = strlen(at);
+        if (nl)
+            n = static_cast<size_t>(nl - at);
+        out->add() = text_format("%.*s", static_cast<int>(n), at);
+        if (!nl)
+            break;
+        at = nl + 1;
+    }
+}
+
+/* the store holds each TU's records; compiling it again replaces exactly them */
+char *case_records_replaced_per_tu(VccdContext *c)
+{
+    Server s;
+    if (!server_start(&s, c, {}))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "a.c", "int f(void) { int u; return 0; }\n");
+    tu(d, "b.c", "int g(void) { int w; return 0; }\n");
+    char *err = nullptr;
+    char *problem = nullptr;
+    int st = shim_build(&s, d, {"-Wall -c a.c", "-Wall -c b.c"}, &err);
+    if (st)
+        problem = text_format("%s", err);
+    Array<char *> records;
+    if (!problem) {
+        char *json = diagnostics_query(&s, "json", &problem);
+        lines_of(json, &records);
+    }
+    if (!problem) {
+        char *list = text_dup("");
+        for (int i = 0; i < records.n; i++)
+            list =
+                text_format("%s%s ", list,
+                            text_or_empty(json_text(records[i], "tu", true)));
+        bool both = !strcmp(list, "a.c b.c ") || !strcmp(list, "b.c a.c ");
+        if (records.n != 2 || !both)
+            problem = text_format("records %s", list);
+        for (int i = 0; i < records.n && !problem; i++) {
+            const char *location = strstr(records[i], R"("location":)");
+            if (!strstr(records[i], R"("flag":"unused-variable")") ||
+                !location || !strstr(location, R"("line":1,)"))
+                problem = text_format("record %s", records[i]);
+        }
+    }
+    if (!problem) {
+        char *summary = diagnostics_query(&s, nullptr, &problem);
+        if (summary && (!strstr(summary, "2 warnings and 0 errors in 2 TUs") ||
+                        !strstr(summary, "-Wunused-variable")))
+            problem = text_format("summary: %s", summary);
+    }
+    if (!problem) {
+        tu(d, "a.c", "int f(void) { return 0; }\n");
+        st = shim_build(&s, d, {"-Wall -c a.c"}, &err);
+        if (st)
+            problem = text_format("%s", err);
+    }
+    if (!problem) {
+        Array<char *> after;
+        lines_of(diagnostics_query(&s, "json", &problem), &after);
+        if (!problem &&
+            (after.n != 1 ||
+             strcmp(text_or_empty(json_text(after[0], "tu", true)), "b.c")))
+            problem = text_format("after fixing a.c: %d records", after.n);
+    }
+    if (!problem) { /* past 500 records a TU keeps counts and one "omitted" line */
+        char *text = text_dup("void h(void) {\n");
+        for (int i = 0; i < 600; i++)
+            text = text_format("%sint u%d;\n", text, i);
+        text = text_format("%s}\n", text);
+        tu(d, "c.c", text);
+        st = shim_build(&s, d, {"-Wall -c c.c"}, &err);
+        if (st)
+            problem = text_format("%s", err);
+    }
+    if (!problem) {
+        Array<char *> all;
+        lines_of(diagnostics_query(&s, "json", &problem), &all);
+        int in_c = 0;
+        char *last = nullptr;
+        for (int i = 0; i < all.n; i++) {
+            if (strstr(all[i], "/c.c\"")) {
+                in_c++;
+                last = all[i];
+            }
+        }
+        if (!problem &&
+            (in_c != 501 || !last || !strstr(last, R"("omitted":100)")))
+            problem = text_format("c.c: %d lines, last %s", in_c,
+                                  text_or_empty(last));
+    }
+    if (!problem) {
+        char *summary = diagnostics_query(&s, nullptr, &problem);
+        if (summary && !strstr(summary, "601 warnings and 0 errors in 2 TUs"))
+            problem = text_format("summary: %s", summary);
+    }
+    if (!problem) {
+        Run p;
+        run_arg(&p, text_format("%s/vcc", s.build));
+        run_arg(&p, "--vccd-diagnostics=xml");
+        p.environment.add() = text_format("VCC_SOCK=%s", s.sock);
+        p.group = false;
+        p.timeout = 10;
+        run_wait_dir(&p, s.dir);
+        if (p.status != 1 || !strstr(p.err, "summary or json"))
+            problem = text_format("bad query: %d %s", p.status, p.err);
+    }
+    server_stop(&s);
+    return problem;
+}
+
+/* ---- links in process ---- */
+
+/* a program of the build directory run to its end in dir: the status, stderr in *err */
+int tool_run(Server *s, const char *tool,
+             std::initializer_list<const char *> arguments, const char *cwd,
+             bool through_vccd, char **err)
+{
+    Run r;
+    run_arg(&r, text_format("%s/%s", s->build, tool));
+    for (const char *a : arguments)
+        run_arg(&r, a);
+    if (through_vccd)
+        r.environment.add() = text_format("VCC_SOCK=%s", s->sock);
+    r.cwd = cwd;
+    r.group = false;
+    r.timeout = 30;
+    run_wait_dir(&r, s->dir);
+    *err = r.err;
+    return r.status;
+}
+
+bool file_equals(const char *dir, const char *a, const char *b)
+{
+    size_t an = 0, bn = 0;
+    char *x = object_bytes(dir, a, &an);
+    char *y = object_bytes(dir, b, &bn);
+    return x && y && same_bytes(x, an, y, bn);
+}
+
+/* links one after another in one vccd (vld in process, state reset per link) give vlink's output */
+char *case_links_in_process_independent(VccdContext *c)
+{
+    Server s;
+    ServerOptions o;
+    o.workers = 1;
+    if (!server_start(&s, c, o))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    /* many named sections, so the script's section-name cache grows past its first size */
+    constexpr int sections = 1500;
+    directory_make(d);
+    FILE *f = fopen(text_format("%s/m.c", d), "wb");
+    for (int i = 0; i < sections; i++)
+        fprintf(f,
+                "__attribute__((section(\".t.f%d\"))) int f%d(void) { return "
+                "%d; }\n",
+                i, i, i);
+    for (int k = 0; k < 4; k++)
+        fprintf(f,
+                "__attribute__((section(\"set_%d\"), used)) static const int "
+                "s%d[2] = { %d, %d };\n",
+                k, k, k, k);
+    fputs("extern const int __start_set_1[], __stop_set_1[];\n"
+          "long span(void) { return __stop_set_1 - __start_set_1; }\n",
+          f);
+    fclose(f);
+    char *err = nullptr;
+    char *problem = nullptr;
+    int st = shim_cc(&s, d, "m.c", "m.o", &err);
+    if (st)
+        problem = text_format("compile: %s", err);
+    file_set(d, "a.lds",
+             "SECTIONS { . = 0x10000; .text : { *(.t.*) *(.text*) } .data : { "
+             "*(.data*) } }\n");
+    file_set(d, "b.lds",
+             "SECTIONS { . = 0x40000; .tx : { *(.text*) } .t : { *(.t.f1*) } "
+             ".rest : { *(.t.*) } }\n");
+    struct Link {
+        const char *first, *second, *third, *fourth;
+    };
+    static constexpr std::array<Link, 4> links = {
+        {{.first = "--eh-frame-hdr",
+          .second = "-T",
+          .third = "a.lds",
+          .fourth = nullptr},
+         {.first = "-T",
+          .second = "b.lds",
+          .third = nullptr,
+          .fourth = nullptr},
+         {.first = "-T", .second = "a.lds", .third = "-e", .fourth = "f7"},
+         {.first = "-T", .second = "b.lds", .third = "-e", .fourth = "f3"}}};
+    std::array<const char *, 4> out_names = {"out0", "out1", "out2", "out3"};
+    std::array<const char *, 4> ref_names = {"ref0", "ref1", "ref2", "ref3"};
+    for (size_t i = 0; i < links.size() && !problem; i++) {
+        /* (vccd's vld adds --vroom-stubs) */
+        Run r;
+        run_arg(&r, text_format("%s/vlink", s.build));
+        for (const char *a : {"--vroom-stubs", "-o", ref_names[i], "m.o"})
+            run_arg(&r, a);
+        for (const char *a : {links[i].first, links[i].second, links[i].third,
+                              links[i].fourth}) {
+            if (a)
+                run_arg(&r, a);
+        }
+        r.cwd = d;
+        r.group = false;
+        run_wait_dir(&r, s.dir);
+        if (r.status)
+            problem = text_format("vlink %s: %s", links[i].second, r.err);
+    }
+    for (int round = 0; round < 3 && !problem; round++) {
+        for (size_t i = 0; i < links.size() && !problem; i++) {
+            Run r;
+            run_arg(&r, text_format("%s/vld", s.build));
+            for (const char *a : {"-o", out_names[i], "m.o"})
+                run_arg(&r, a);
+            for (const char *a : {links[i].first, links[i].second,
+                                  links[i].third, links[i].fourth}) {
+                if (a)
+                    run_arg(&r, a);
+            }
+            r.environment.add() = text_format("VCC_SOCK=%s", s.sock);
+            r.cwd = d;
+            r.group = false;
+            run_wait_dir(&r, s.dir);
+            if (!server_alive(&s))
+                problem =
+                    text_format("vccd died in link %zu (round %d)", i, round);
+            else if (r.status)
+                problem =
+                    text_format("link %zu (round %d): %s", i, round, r.err);
+            else if (!file_equals(d, out_names[i], ref_names[i]))
+                problem = text_format(
+                    "link %zu (round %d) differs from vlink's", i, round);
+        }
+    }
+    server_stop(&s);
+    return problem;
+}
+
+/* compile or assemble NAME for a target with the build's vpp: null, or why not */
+char *vpp_run(Server *s, const char *d, const char *target_flag,
+              const char *input, const char *output, const char *extra)
+{
+    char *err = nullptr;
+    Run r;
+    run_arg(&r, text_format("%s/vpp", s->build));
+    run_arg(&r, target_flag);
+    if (extra) {
+        run_arg(&r, extra);
+        run_arg(&r, "-ffreestanding");
+    }
+    for (const char *a : {"-c", "-o", output, input})
+        run_arg(&r, a);
+    r.cwd = d;
+    r.group = false;
+    r.timeout = 30;
+    run_wait_dir(&r, s->dir);
+    err = r.err;
+    if (r.status)
+        return text_format("%s: %s", input, err);
+    return nullptr;
+}
+
+/* an x86-64 link leaves nothing behind: the next arm64 link in the same vccd is vlink's */
+char *case_link_machine_reset(VccdContext *c)
+{
+    Server s;
+    ServerOptions o;
+    o.workers = 1;
+    if (!server_start(&s, c, o))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "m.c",
+       "int f(void) { return 1; }\nint _start(void) { return f(); }\n");
+    char *problem =
+        vpp_run(&s, d, "--target=aarch64-linux-gnu", "m.c", "a.o", "-nostdinc");
+    if (!problem)
+        problem = vpp_run(&s, d, "--target=x86_64-linux-gnu", "m.c", "x.o",
+                          "-nostdinc");
+    char *err = nullptr;
+    for (const char *name : {"a.o", "x.o"}) {
+        if (problem)
+            break;
+        char *ref = text_format("ref-%s", name);
+        if (tool_run(&s, "vlink", {"--vroom-stubs", "-o", ref, name}, d, false,
+                     &err))
+            problem = text_format("vlink %s: %s", name, err);
+    }
+    for (const char *name : {"a.o", "x.o", "a.o"}) {
+        if (problem)
+            break;
+        char *out = text_format("out-%s", name);
+        if (tool_run(&s, "vld", {"-o", out, name}, d, true, &err))
+            problem = text_format("link %s: %s", name, err);
+        else if (!file_equals(d, out, text_format("ref-%s", name)))
+            problem = text_format("link %s differs from vlink's", name);
+    }
+    if (!problem) {
+        int st =
+            tool_run(&s, "vld", {"-o", "mix", "a.o", "x.o"}, d, true, &err);
+        if (!st || !strstr(err, "incompatible"))
+            problem = text_format("mixed machines: rc %d %s", st, err);
+    }
+    server_stop(&s);
+    return problem;
+}
+
+/* a link with a PT_TLS leaves no thread-local base behind: the next link, which has none but a DTPOFF
+   relocation, is what a fresh vlink makes */
+char *case_link_tls_reset(VccdContext *c)
+{
+    Server s;
+    ServerOptions o;
+    o.workers = 1;
+    if (!server_start(&s, c, o))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    directory_make(d);
+    file_set(d, "tls.s",
+             "\t.globl _start\n_start:\tret\n\t.section "
+             ".tdata,\"awT\",@progbits\n\t.long 5\n"
+             "\t.section .tbss,\"awT\",@nobits\n\t.zero 8\n");
+    file_set(d, "dtp.s",
+             "\t.globl _start\n_start:\tleaq dv@DTPOFF(%rax), "
+             "%rcx\n\tret\n\t.data\n\t.globl dv\ndv:\t.long 1\n");
+    char *problem =
+        vpp_run(&s, d, "--target=x86_64-linux-gnu", "tls.s", "tls.o", nullptr);
+    if (!problem)
+        problem = vpp_run(&s, d, "--target=x86_64-linux-gnu", "dtp.s", "dtp.o",
+                          nullptr);
+    char *err = nullptr;
+    if (!problem &&
+        tool_run(&s, "vlink", {"--vroom-stubs", "-o", "ref", "dtp.o"}, d, false,
+                 &err))
+        problem = text_format("vlink: %s", err);
+    for (const char *name : {"tls.o", "dtp.o"}) {
+        if (problem)
+            break;
+        if (tool_run(&s, "vld", {"-o", text_format("out-%s", name), name}, d,
+                     true, &err))
+            problem = text_format("link %s: %s", name, err);
+    }
+    if (!problem && !file_equals(d, "out-dtp.o", "ref"))
+        problem =
+            text_dup("the link after a TLS link differs from a fresh vlink's");
+    server_stop(&s);
+    return problem;
+}
+
+/* ---- Windows: the shim for x86_64-w64-mingw32 (PLAN-win64.md WIN8) ---- */
+
+/* the llvm-mingw tree: $VCC_MINGW_SYSROOT, else the newest work/llvm-mingw/llvm-mingw-*-ucrt-*-x86_64 */
+char *mingw_sysroot(const char *root)
+{
+    const char *given = getenv("VCC_MINGW_SYSROOT");
+    if (given)
+        return text_dup(given);
+    const char *work = getenv("VROOM_WORK");
+    char *base = text_format("%s/work", root);
+    if (work)
+        base = text_dup(work);
+    char *listing = command_output(
+        text_format("ls -d '%s'/llvm-mingw/llvm-mingw-*-ucrt-*-x86_64 "
+                    "2>/dev/null | tail -1",
+                    base));
+    if (!listing || !*listing)
+        return nullptr;
+    listing[strcspn(listing, "\n")] = 0;
+    return listing;
+}
+
+char *vccrt_path(VccdContext *c)
+{
+    const char *given = getenv("VCC_VCCRT");
+    if (given)
+        return text_dup(given);
+    return text_format("%s/vccrt/libvccrt.a", c->build);
+}
+
+/* why this host cannot run the Windows case, or null */
+const char *win64_missing(VccdContext *c)
+{
+    char *sysroot = mingw_sysroot(c->root);
+    if (!sysroot ||
+        access(text_format("%s/x86_64-w64-mingw32/lib", sysroot), F_OK))
+        return "no MinGW sysroot (bench/fetch-testsuites.sh llvm-mingw, or "
+               "VCC_MINGW_SYSROOT)";
+    if (access(vccrt_path(c), F_OK))
+        return "no libvccrt.a (cmake -DVCC_WIN64=ON, target vccrt)";
+    return nullptr;
+}
+
+/* the vcc shim for x86_64-w64-mingw32: vccd compiles (COFF) and links in process (vlink-PE, libvccrt.a, the
+   sysroot's CRT); the program runs under Wine when there is one */
+char *case_win64_cross_build_through_the_shim(VccdContext *c)
+{
+    Server s;
+    if (!server_start(&s, c, {}))
+        return text_dup("vccd did not start");
+    char *d = text_format("%s/w", s.dir);
+    tu(d, "a.c",
+       "#include <stdio.h>\n#include <windows.h>\nint twice(int);\n"
+       "int main(void) { printf(\"%d %d\\n\", twice(21), (int)sizeof(long)); "
+       "return GetCurrentProcessId() ? 7 : 1; }\n");
+    tu(d, "b.c", "int twice(int x) { return 2 * x; }\n");
+    char *sysroot = mingw_sysroot(c->root);
+    char *vccrt = vccrt_path(c);
+    char *win = text_format("%s/vcc --target=x86_64-w64-mingw32 --sysroot=%s",
+                            s.build, sysroot);
+    Run r;
+    run_arg(&r, "/bin/sh");
+    run_arg(&r, "-c");
+    run_arg(
+        &r,
+        text_format(
+            "%s -O2 -c b.c -o b.o && %s -O2 -v a.c b.o -o a.exe -Wl,-Map=a.map",
+            win, win));
+    r.environment.add() = text_format("VCC_SOCK=%s", s.sock);
+    r.environment.add() = text_format("VCC_VCCRT=%s", vccrt);
+    r.environment.add() = text_dup("PATH=/usr/bin:/bin");
+    r.cwd = d;
+    r.timeout = 120;
+    run_wait_dir(&r, s.dir);
+    char *problem = nullptr;
+    if (r.status)
+        problem = text_format("rc %d: %s", r.status, r.err);
+    if (!problem) {
+        /* `vcc -v` without input: configure scripts read it */
+        Run v;
+        run_arg(&v, text_format("%s/vcc", s.build));
+        run_arg(&v, "--target=x86_64-w64-mingw32");
+        run_arg(&v, text_format("--sysroot=%s", sysroot));
+        run_arg(&v, "-v");
+        v.environment.add() = text_format("VCC_SOCK=%s", s.sock);
+        v.group = false;
+        v.timeout = 30;
+        run_wait_dir(&v, s.dir);
+        if (v.status || !strstr(v.err, "clang") ||
+            !strstr(v.err, "x86_64-w64-mingw32"))
+            problem =
+                text_format("`vcc -v` without input: %d %s", v.status, v.err);
+    }
+    if (!problem) {
+        size_t n = 0;
+        char *b = object_bytes(d, "b.o", &n);
+        char *exe = object_bytes(d, "a.exe", &n);
+        if (!b || static_cast<unsigned char>(b[0]) != 0x64 ||
+            static_cast<unsigned char>(b[1]) != 0x86)
+            problem = text_dup("b.o is not a COFF x86-64 object");
+        else if (!exe || exe[0] != 'M' || exe[1] != 'Z')
+            problem = text_dup("a.exe is not a PE image");
+    }
+    if (!problem) {
+        bool vlink_line = false;
+        Array<char *> lines;
+        lines_of(r.err, &lines);
+        for (int i = 0; i < lines.n; i++) {
+            if (!strncmp(lines[i], "vlink ", 6) &&
+                strstr(lines[i], "libvccrt.a"))
+                vlink_line = true;
+        }
+        if (!vlink_line)
+            problem = text_format("no vlink line: %s", r.err);
+    }
+    if (!problem) {
+        size_t n = 0;
+        char *map = object_bytes(d, "a.map", &n);
+        if (!map || strstr(map, "clang_rt") || strstr(map, "libgcc") ||
+            strstr(map, "compiler-rt"))
+            problem = text_dup("foreign input in the map");
+    }
+    const char *wine = getenv("WINE");
+    if (!wine)
+        wine = "/usr/bin/wine";
+    if (!problem && !access(wine, X_OK)) {
+        /* a prefix of its own, no debug channels, no display; the first program starts Wine's services */
+        char *prefix = text_format("%s/wine", s.build);
+        for (const char *program : {"cmd", "a.exe"}) {
+            Run w;
+            run_arg(&w, wine);
+            if (!strcmp(program, "cmd")) {
+                run_arg(&w, "cmd");
+                run_arg(&w, "/c");
+                run_arg(&w, "exit");
+            } else {
+                run_arg(&w, text_format("%s/a.exe", d));
+            }
+            w.environment.add() = text_format("WINEPREFIX=%s", prefix);
+            w.environment.add() = text_dup("WINEDEBUG=-all");
+            w.environment.add() = text_dup("WINEDLLOVERRIDES=mscoree,mshtml=");
+            w.environment.add() = text_dup("DISPLAY=");
+            w.cwd = d;
+            w.group = false;
+            w.timeout = 300;
+            run_wait_dir(&w, s.dir);
+            if (strcmp(program, "a.exe"))
+                continue;
+            char *clean = text_dup(w.out);
+            char *to = clean;
+            for (const char *from = w.out; *from; from++) {
+                if (!(from[0] == '\r' && from[1] == '\n'))
+                    *to++ = *from;
+            }
+            *to = 0;
+            if (w.status != 7 || strcmp(clean, "42 4\n"))
+                problem = text_format("under Wine: %d %s", w.status, w.out);
+        }
+    }
+    server_stop(&s);
+    return problem;
+}
+
 struct CaseEntry {
     const char *name;
     char *(*run)(VccdContext *);
 };
 
-const std::array<CaseEntry, 24> entries = {{
+const std::array<CaseEntry, 37> entries = {{
     {.name = "native-compile-and-link", .run = case_native_compile_and_link},
     {.name = "command-help", .run = case_command_help},
     {.name = "socket-mode-ignores-umask",
@@ -1552,6 +2577,24 @@ const std::array<CaseEntry, 24> entries = {{
     {.name = "concurrent-jobs-isolated", .run = case_concurrent_jobs_isolated},
     {.name = "memory-restart-between-builds",
      .run = case_memory_restart_between_builds},
+    {.name = "peer-other-user", .run = case_peer_other_user},
+    {.name = "autostart-default-socket", .run = case_autostart_default_socket},
+    {.name = "killed-client-no-output", .run = case_killed_client_no_output},
+    {.name = "win64-cross-build-through-the-shim",
+     .run = case_win64_cross_build_through_the_shim},
+    {.name = "two-groups-share-caches", .run = case_two_groups_share_caches},
+    {.name = "edit-seen-by-build-started-while-another-runs",
+     .run = case_edit_seen_by_build_started_while_another_runs},
+    {.name = "unedited-files-hit-the-cache-for-a-new-build",
+     .run = case_unedited_files_hit_the_cache_for_a_new_build},
+    {.name = "own-warnings-reach-client",
+     .run = case_own_warnings_reach_client},
+    {.name = "header-warning-dedup", .run = case_header_warning_dedup},
+    {.name = "records-replaced-per-tu", .run = case_records_replaced_per_tu},
+    {.name = "links-in-process-independent",
+     .run = case_links_in_process_independent},
+    {.name = "link-machine-reset", .run = case_link_machine_reset},
+    {.name = "link-tls-reset", .run = case_link_tls_reset},
 }};
 
 char *judge_vccd(void *context, int index)
@@ -1575,8 +2618,25 @@ int run_vccd(const Host &h, const Options &o)
             *slash = 0;
     }
     vccd_context.build = text_dup(self.data());
-    for (auto entrie : entries)
+    bool second_user = false;
+    if (!system("sudo -n -u nobody true >/dev/null 2>&1"))
+        second_user = true;
+    const char *win64 = win64_missing(&vccd_context);
+    for (auto entrie : entries) {
+        if (!strcmp(entrie.name, "peer-other-user") && !second_user) {
+            vccd_context.cases.skipped.add() =
+                text_dup("peer-other-user: no passwordless sudo -u nobody (a "
+                         "second user)");
+            continue;
+        }
+        if (!strcmp(entrie.name, "win64-cross-build-through-the-shim") &&
+            win64) {
+            vccd_context.cases.skipped.add() =
+                text_format("win64-cross-build-through-the-shim: %s", win64);
+            continue;
+        }
         vccd_context.cases.names.add() = text_dup(entrie.name);
+    }
     vccd_context.cases.judge = judge_vccd;
     vccd_context.cases.context = &vccd_context;
     vccd_context.cases.forked = true;

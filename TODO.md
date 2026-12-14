@@ -245,7 +245,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.
 - vccd tests: cancel on disconnect, SIGTERM, version mismatch, memory after
-  N builds, fd leaks into children (`bench/vccd-test.py`).
+  N builds, fd leaks into children (`vtest suite vccd`).
 - Code-shape checks (`vtest suite asm-contracts`) were written for the direct
   emitter and are off; they need VIR expectations.
 - Atomic vector types are not supported by the front end.
@@ -382,7 +382,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   exits through libssp's message, compared with clang's.
 - [ ] **Windows x64: `--own` under vccd in a harness** [T].  The shim with
   `--target=x86_64-w64-mingw32` compiles and links (driver/link-mingw.c in
-  vccd); `bench/vccd-test.py win64-cross-build-through-the-shim` and
+  vccd); `vtest suite vccd -k win64` and
   `bench/zlib/run.py --target win64` (zlib's ./configure and Makefile through
   the shim) cover it since WIN8, but `vcc-win64.py` drives vpp only.
   *Validate:* a `vcc-win64.py --vccd` mode (private vccd, the shim as CC)
@@ -1381,9 +1381,10 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 
 ## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
 
-- [ ] **A64-vlink-glibc**: vlink links no arm64 glibc executables (no aarch64 shared-object reader, PLT/GOT, IRELATIVE
-  or `__init_array_start` symbols for a static libc.a); vtest links its arm64 programs with ld.lld meanwhile.
-  Validated by: `vtest suite vcc` with the linker switched to vlink.
+- [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries,
+  and x86-64's static `libc.a` link lacks IRELATIVE (a local ifunc in an x86-64 program is unsupported; `vlink-dyn`'s `ifunc.aarch64.c`
+  and static mode are arm64's).  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest suite vlink-dyn`
+  without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
 - [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
 - [ ] **A64-fold-link-error**: gcc-dg/torture builtin-cproj-2, builtin-ctype-1/2, builtin-wctype-1 and gcc-execute ieee/compare-fp-3,
   fp-cmp-6, fp-cmp-9 leave a `link_error`/`link_failure` call at -O1..-O3 on arm64 (as on x86-64 at -O1+, see T-gcc-optimizer-gaps).
@@ -1398,3 +1399,8 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
   (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
   *Validate:* `ctest --preset generic -R cxx-lint`.
+
+- [ ] **`src/tools/gen-diagids.py` has drifted from the sources.**  Run against clang's .td files it
+  regenerates a table of 116 ids and 132 formats, where the checked-in one has 502 ids and 572 formats:
+  most diagnostics of today are reported through calls its scanner (`bench/vcc-diagcov.py` CALLS) does not
+  know.  Until the call table covers them the table is edited by hand (`vtest gen diagids --check` is the gate).

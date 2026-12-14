@@ -1,4 +1,4 @@
-/* x86-64 dynamic executable sections, imports, PLT, and default layout. */
+/* x86-64 and arm64 dynamic executable sections, imports, PLT, and default layout (arm64's pieces: arch/a64/ld/dynamic.cpp). */
 #include <array>
 #include <bit>
 #include <algorithm>
@@ -57,6 +57,64 @@ VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
 VPRIV const ld::ElfSymbol *g_dsosym(ld::Context *ctx, const ld::GlobalSymbol *s)
 {
     return &ctx->dso.dsos.v[s->dso1 - 1]->dsym[s->dsym];
+}
+
+VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
+{
+    if (ctx->inputs.x86) {
+        switch (kind) {
+        case ld::DynRelocKind::Abs64:
+            return RX866464;
+        case ld::DynRelocKind::Relative:
+            return RX8664Relative;
+        case ld::DynRelocKind::GlobDat:
+            return 6; /* R_X86_64_GLOB_DAT */
+        case ld::DynRelocKind::JumpSlot:
+            return RX8664JumpSlot;
+        case ld::DynRelocKind::Copy:
+            return RX8664Copy;
+        case ld::DynRelocKind::Irelative:
+            return 37; /* R_X86_64_IRELATIVE */
+        }
+    }
+    switch (kind) {
+    case ld::DynRelocKind::Abs64:
+        return RAarch64Abs64;
+    case ld::DynRelocKind::Relative:
+        return RAarch64Relative;
+    case ld::DynRelocKind::GlobDat:
+        return RAarch64GlobDat;
+    case ld::DynRelocKind::JumpSlot:
+        return RAarch64JumpSlot;
+    case ld::DynRelocKind::Copy:
+        return RAarch64Copy;
+    case ld::DynRelocKind::Irelative:
+        return RAarch64Irelative;
+    }
+    return 0;
+}
+
+/* x86-64: PLT0 and 16-byte entries; arm64: a 32-byte header and 16-byte entries (none in a static executable) */
+VPRIV uint64_t dyn_plt_offset(ld::Context *ctx, uint32_t index)
+{
+    if (ctx->inputs.x86)
+        return 16 * (static_cast<uint64_t>(index) + 1);
+    if (!ctx->dyn
+             .dynexe) /* a static executable: ifunc entries only, no header */
+        return 16 * static_cast<uint64_t>(index);
+    return 32 + 16 * static_cast<uint64_t>(index);
+}
+
+VPRIV uint32_t dyn_plt_count(ld::Context *ctx)
+{
+    return ctx->dyn.plts.n + ctx->dyn.ifuncs.n;
+}
+
+VPRIV uint64_t dyn_plt_size(ld::Context *ctx, uint32_t count)
+{
+    if (!count)
+        return 0;
+    return ld::dyn_plt_offset(ctx, count);
 }
 
 /* ---- the sections, created with the other synthetic ones (sized in dyn_after_scan) ---- */
@@ -135,6 +193,20 @@ VPRIV void dyn_add_gotplt(ld::Context *ctx)
         ctx->dyn.gotplt_isec = ld::input_section_create(
             ctx, ".got.plt", ld::LdSectionKindGotPlt, ld::ShtProgbits,
             ld::ShfAlloc | ld::ShfWrite, 8);
+    if (!ctx->inputs.x86 && !ctx->dyn.dynexe && ctx->dyn.deflayout) {
+        /* a static arm64 executable: the ifuncs' PLT entries, slots and IRELATIVE relocations (dropped when none) */
+        ctx->dyn.plt_isec = ld::input_section_create(
+            ctx, ".iplt", ld::LdSectionKindPlt, ld::ShtProgbits,
+            ld::ShfAlloc | ld::ShfExecinstr, 16);
+        ctx->dyn.gotplt_isec = ld::input_section_create(
+            ctx, ".igot.plt", ld::LdSectionKindGotPlt, ld::ShtProgbits,
+            ld::ShfAlloc | ld::ShfWrite, 8);
+        ctx->dyn.relaplt_isec = ld::input_section_create(
+            ctx, ".rela.iplt", ld::LdSectionKindPltRelocations, ld::ShtRela,
+            ld::ShfAlloc, 8);
+        ctx->inputs.sections.v[ctx->dyn.relaplt_isec].entry_size =
+            sizeof(ld::ElfRela);
+    }
 }
 
 /* ---- linker-defined symbols ---- */
@@ -164,8 +236,9 @@ VPRIV void define_reserved(ld::Context *ctx)
 {
     for (uint32_t i = 0; i < NRESERVED; i++) {
         ctx->dyn.reserved_g[i] = LD_NONE;
-        if (!ctx->inputs.x86 || ctx->options.relocatable)
-            continue;
+        if (ctx->options.relocatable ||
+            (!ctx->inputs.x86 && !ctx->dyn.dynexe && !ctx->dyn.deflayout))
+            continue; /* (arm64's script-driven links define their own) */
         if (i == 0 && !ctx->dyn.deflayout)
             continue; /* (the headers are loaded only in the default layout) */
         if (i == 2 && !ctx->dyn.dynexe)
@@ -267,9 +340,16 @@ VPRIV void patch_reserved(ld::Context *ctx)
             if (o != LD_NONE)
                 v = ctx->script.sections.v[o].address +
                     (strstr(n, "_end") ? ctx->script.sections.v[o].size : 0);
-        } else if (i <= 10)
+        } else if (i <= 10) {
             v = base; /* no .rela.iplt: empty */
-        else if (i <= 12)
+            if (!ctx->inputs.x86 && !ctx->dyn.dynexe &&
+                ctx->dyn.relaplt_isec != LD_NONE &&
+                ld::input_section_is_live(ctx, ctx->dyn.relaplt_isec)) {
+                v = ld::input_section_address(ctx, ctx->dyn.relaplt_isec, 0);
+                if (i == 10)
+                    v += ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size;
+            }
+        } else if (i <= 12)
             v = etext;
         else if (i <= 14)
             v = edata;
@@ -420,8 +500,8 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
         return;
     if (s) {
         dyn[*nd].r_offset = P;
-        dyn[*nd].r_info =
-            static_cast<uint64_t>(s->dynamic_index) << 32 | RX866464;
+        dyn[*nd].r_info = static_cast<uint64_t>(s->dynamic_index) << 32 |
+                          ld::dyn_reloc_type(ctx, ld::DynRelocKind::Abs64);
         dyn[*nd].r_addend = rl->r_addend;
         (*nd)++;
         return;
@@ -439,9 +519,8 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s)
 {
     if (s->needplt) {
-        return ld::input_section_address(
-            ctx, ctx->dyn.plt_isec,
-            16 * (static_cast<uint64_t>(s->pltidx) + 1));
+        return ld::input_section_address(ctx, ctx->dyn.plt_isec,
+                                         ld::dyn_plt_offset(ctx, s->pltidx));
     }
     return 0;
 }
@@ -529,7 +608,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
             s->expression_value = VCC_LITERAL(
                 ld::ExpressionValue, .kind = ld::LdValueKindInputSection,
                 .index = ctx->dyn.plt_isec,
-                .value = 16 * ((uint64_t)s->pltidx + 1), .alignment = 1);
+                .value = ld::dyn_plt_offset(ctx, s->pltidx), .alignment = 1);
             s->type = ld::SttFunc;
         } else if (s->needcopy) {
             if (!y->st_size)
@@ -819,15 +898,11 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         static_cast<uint64_t>(nh) * 4;
     ctx->inputs.sections.v[ctx->output.dynstr_section].size = ctx->dyn.xstr.n;
     ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size =
-        static_cast<uint64_t>(ctx->dyn.plts.n) * sizeof(ld::ElfRela);
-    if (ctx->dyn.plts.n) {
-        ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
-            16 * (static_cast<uint64_t>(ctx->dyn.plts.n) + 1);
-    } else {
-        ctx->inputs.sections.v[ctx->dyn.plt_isec].size = 0;
-    }
+        static_cast<uint64_t>(ld::dyn_plt_count(ctx)) * sizeof(ld::ElfRela);
+    ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
+        ld::dyn_plt_size(ctx, ld::dyn_plt_count(ctx));
     ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size =
-        8 * (3 + static_cast<uint64_t>(ctx->dyn.plts.n));
+        8 * (3 + static_cast<uint64_t>(ld::dyn_plt_count(ctx)));
     ctx->inputs.sections.v[ctx->output.dynamic_section].size =
         static_cast<uint64_t>(ctx->dyn.nxdyn) * 16;
     /* copy relocations go in .rela.dyn with the copy section's address */
@@ -838,7 +913,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
             ctx->symbols.globals[entry].state == ld::LdSymbolStateScript)
             nc++;
     ctx->inputs.sections.v[ctx->dyn.copy_isec].dynamic_relocation_count = nc;
-    if (!ctx->dyn.plts.n) {
+    if (!ld::dyn_plt_count(ctx)) {
         ld::drop_isec(ctx, ctx->dyn.plt_isec);
         ld::drop_isec(ctx, ctx->dyn.relaplt_isec);
     }
@@ -918,11 +993,20 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
         return;
     uint8_t *gp = ld::isec_out(ctx, ctx->dyn.gotplt_isec);
 
+    if (!ctx->inputs.x86 && !ctx->dyn.dynexe) {
+        if (ctx->dyn.ifuncs.n)
+            ld::a64_dyn_plt_write(ctx);
+        return;
+    }
     if (ctx->dyn.dynexe)
         ld::u64_store(
             gp, ld::input_section_address(ctx, ctx->output.dynamic_section, 0));
-    if (!ctx->dyn.dynexe || !ctx->dyn.plts.n)
+    if (!ctx->dyn.dynexe || !ld::dyn_plt_count(ctx))
         return;
+    if (!ctx->inputs.x86) {
+        ld::a64_dyn_plt_write(ctx);
+        return;
+    }
     uint64_t gva = ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
              pva = ld::input_section_address(ctx, ctx->dyn.plt_isec, 0);
     uint8_t *p = ld::isec_out(ctx, ctx->dyn.plt_isec);
@@ -954,7 +1038,7 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
             static_cast<uint64_t>(
                 ctx->symbols.globals[ctx->dyn.plts.v[i]].dynamic_index)
                 << 32 |
-            RX8664JumpSlot;
+            ld::dyn_reloc_type(ctx, ld::DynRelocKind::JumpSlot);
         jr[i].r_addend = 0;
     }
 }
@@ -1128,8 +1212,8 @@ VPRIV void dyn_write(ld::Context *ctx)
                 continue;
             r[k].r_offset =
                 ld::global_symbol_address(ctx, ctx->dyn.xdsyms.v[i]);
-            r[k].r_info =
-                static_cast<uint64_t>(s->dynamic_index) << 32 | RX8664Copy;
+            r[k].r_info = static_cast<uint64_t>(s->dynamic_index) << 32 |
+                          ld::dyn_reloc_type(ctx, ld::DynRelocKind::Copy);
             r[k].r_addend = 0;
             k++;
         }
@@ -1160,7 +1244,7 @@ VPRIV void dyn_write(ld::Context *ctx)
                     .size);           /* DT_RELASZ */
         XDYN(9, sizeof(ld::ElfRela)); /* DT_RELAENT */
     }
-    if (ctx->dyn.plts.n) {
+    if (ld::dyn_plt_count(ctx)) {
         XDYN(23, ld::input_section_address(ctx, ctx->dyn.relaplt_isec,
                                            0)); /* DT_JMPREL */
         XDYN(2, ctx->inputs.sections.v[ctx->dyn.relaplt_isec]

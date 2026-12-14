@@ -1,9 +1,12 @@
 /*
- * vlink's x86-64 dynamic executables against glibc (src/test/vlink-dyn): every C file compiled by vpp in five
+ * vlink's x86-64 and arm64 dynamic executables against glibc (src/test/vlink-dyn): every C file compiled by vpp in five
  * modes (-fPIE -pie; -fno-pic -no-pie with copy relocations and canonical PLT entries; -fPIE -pie -z now;
  * -fPIC -pie; -fPIE -ffunction-sections -pie -rdynamic --gc-sections), linked by vlink with the host's C
  * runtime, run: the exit status is 0 and the output is NAME.expected, or NAME.expected-MODE when the mode changes it (what clang + ld.lld's program printed, taken
- * once), the image has no DT_TEXTREL and names libc.so.6 in DT_NEEDED.
+ * once), the image has no DT_TEXTREL and names libc.so.6 in DT_NEEDED.  On an arm64 target (a native arm64 host,
+ * or VTEST_QEMU=1 on another CPU: the image runs under qemu-aarch64, not on arm64 hardware) the same files
+ * run, and NAME.aarch64.expected[-MODE] replaces the expectation where the arm64 program prints something
+ * else; NAME.aarch64.c files are arm64's alone (what vlink does for arm64 only: ifuncs).
  */
 #include "check.h"
 #include "native.h"
@@ -25,9 +28,11 @@ struct Mode {
     std::array<const char *, 2> compile;
     bool pie;
     std::array<const char *, 3> link;
+    bool
+        static_link; /* -static against libc.a (arm64: ifuncs through IRELATIVE, TLS set up by libc) */
 };
 
-const std::array<Mode, 5> modes = {{
+const std::array<Mode, 6> modes = {{
     {.name = "pie",
      .compile = {"-fPIE", ""},
      .pie = true,
@@ -48,6 +53,11 @@ const std::array<Mode, 5> modes = {{
      .compile = {"-fPIE", "-ffunction-sections"},
      .pie = true,
      .link = {"--export-dynamic", "--gc-sections", ""}},
+    {.name = "static",
+     .compile = {"-fno-pic", ""},
+     .pie = false,
+     .link = {"", "", ""},
+     .static_link = true},
 }};
 
 struct Context {
@@ -122,6 +132,21 @@ char *check_dynamic(const char *image, size_t size)
     return text_dup("libc.so.6 is not in DT_NEEDED");
 }
 
+/* null when the image is a static executable (no PT_INTERP, no PT_DYNAMIC), else why not */
+char *check_static(const char *image, size_t size)
+{
+    if (size < sizeof(Elf64_Ehdr) || memcmp(image, ELFMAG, SELFMAG))
+        return text_dup("not an ELF image");
+    const auto eh = load_at<Elf64_Ehdr>(image, 0);
+    for (int i = 0; i < eh.e_phnum; i++) {
+        const auto ph = load_at<Elf64_Phdr>(
+            image, eh.e_phoff + static_cast<size_t>(i) * eh.e_phentsize);
+        if (ph.p_type == PT_INTERP || ph.p_type == PT_DYNAMIC)
+            return text_dup("a static image has a PT_INTERP or PT_DYNAMIC");
+    }
+    return nullptr;
+}
+
 char *judge(void *ctx, int index)
 {
     auto *c = static_cast<Context *>(ctx);
@@ -130,7 +155,19 @@ char *judge(void *ctx, int index)
     char *tag = text_format("%s-%s", program, m.name);
     char *obj = text_format("%s/%s.o", c->work, tag);
     Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
+    a.add() = text_format("--target=%s", c->host.triple);
+    if (!strcmp(c->host.cpu, "aarch64")) {
+        /* the system's glibc headers: the cross sysroot's, else the multiarch directory */
+        a.add() = text_dup("-isystem");
+        a.add() = text_format("%s/freestanding", c->host.headers);
+        a.add() = text_dup("-isystem");
+        if (c->host.sysroot)
+            a.add() = text_format("%s/include", c->host.sysroot);
+        else
+            a.add() = text_dup("/usr/include/aarch64-linux-gnu");
+        a.add() = text_dup("-isystem");
+        a.add() = text_dup("/usr/include");
+    }
     a.add() = text_dup("-O1");
     a.add() = text_dup("-c");
     for (const char *f : m.compile)
@@ -146,18 +183,27 @@ char *judge(void *ctx, int index)
     for (const char *f : m.link)
         if (*f)
             extra.add() = text_dup(f);
-    NativeResult r = native_link_and_run(c->host, c->work, tag, &obj, 1,
-                                         extra.v, extra.n, m.pie);
+    NativeResult r = native_link_and_run(
+        c->host, c->work, tag, &obj, 1, extra.v, extra.n, m.pie, m.static_link);
     if (r.why)
         return r.why;
     if (r.exit_code)
         return text_format("exit %d: %.300s", r.exit_code, r.output);
     size_t n = 0;
-    char *expected_path = text_format("%s/src/test/vlink-dyn/%s.expected-%s",
-                                      c->root, program, m.name);
-    if (!file_exists(expected_path))
-        expected_path =
-            text_format("%s/src/test/vlink-dyn/%s.expected", c->root, program);
+    std::array<char *, 4> candidates = {
+        text_format("%s/src/test/vlink-dyn/%s.%s.expected-%s", c->root, program,
+                    c->host.cpu, m.name),
+        text_format("%s/src/test/vlink-dyn/%s.%s.expected", c->root, program,
+                    c->host.cpu),
+        text_format("%s/src/test/vlink-dyn/%s.expected-%s", c->root, program,
+                    m.name),
+        text_format("%s/src/test/vlink-dyn/%s.expected", c->root, program)};
+    char *expected_path = candidates[3];
+    for (char *candidate : candidates)
+        if (file_exists(candidate)) {
+            expected_path = candidate;
+            break;
+        }
     char *expected = file_text(expected_path, &n);
     if (!expected || strlen(r.output) != n || memcmp(r.output, expected, n))
         return text_format("output differs: %.200s", r.output);
@@ -165,15 +211,17 @@ char *judge(void *ctx, int index)
     char *image = file_text(text_format("%s/%s.exe", c->work, tag), &size);
     if (!image)
         return text_dup("no image");
+    if (m.static_link)
+        return check_static(image, size);
     return check_dynamic(image, size);
 }
 
 int run_suite(const Host &h, const Options &o)
 {
-    if (!host_has_runtime(h) || !h.scrt1 || !h.crtbegin_s || !h.crtend_s) {
-        fprintf(
-            stderr,
-            "vlink-dyn: needs x86-64 Linux with glibc (PIE runtime files)\n");
+    if (!host_has_native_runtime(h) || !h.scrt1 || !h.crtbegin_s ||
+        !h.crtend_s) {
+        fprintf(stderr, "vlink-dyn: needs x86-64 or arm64 Linux with glibc "
+                        "(PIE runtime files)\n");
         return 0;
     }
     context.host = h;
@@ -190,7 +238,16 @@ int run_suite(const Host &h, const Options &o)
     for (int i = 0; i < files.n; i++) {
         char *program = text_dup(files[i]);
         program[strlen(program) - 2] = 0;
+        /* NAME.aarch64.c: another target's program is not ours */
+        if (strstr(program, ".aarch64") && strcmp(h.cpu, "aarch64"))
+            continue;
         for (size_t m = 0; m < modes.size(); m++) {
+            /* a static link is arm64's (vlink's x86-64 has no IRELATIVE); dlsym needs the loader */
+            if (modes[m].static_link &&
+                (strcmp(h.cpu, "aarch64") || !h.libc_a || !h.crtbegin_t ||
+                 !h.libgcc_eh || strstr(program, "canon") ||
+                 strstr(program, "rdynamic")))
+                continue;
             k.names.add() = text_format("%s/%s", program, modes[m].name);
             context.programs.add() = program;
             context.mode_of.add() = static_cast<int>(m);

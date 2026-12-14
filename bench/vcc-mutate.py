@@ -13,7 +13,7 @@ MUTATORS), runs `-fsyntax-only` with both compilers and measures:
   - follow-on errors (errors after the first): vcc fewer / the same / more than clang.
 
 Sources: `torture` (tests/gcc-torture/execute, tests/tcc-tests2, tests/vcc,
-with vcc-ctests.py's flags) and `kernel` (work/build-o0 TUs, as vcc-sema.py).
+with the vtest suites' flags) and `kernel` (work/build-o0 TUs, as vcc-sema.py).
 The seed is fixed, so a run is deterministic; clang's results are cached in
 build/src/mutate/clang/ (keyed by the mutant and the flags), so a rerun only
 runs vcc.  Details of every mutant go to build/src/mutate/last.jsonl.

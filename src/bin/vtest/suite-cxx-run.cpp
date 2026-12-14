@@ -12,6 +12,7 @@
  * code where clang has constant data): the symbols the main object defines.
  */
 #include "collect.h"
+#include <unistd.h>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,19 +96,29 @@ char *macro_parameters_source()
     return text;
 }
 
+/* BYTES written to PATH in one step: another run (a ctest entry for another -O level) may write the
+   same file at the same time, and a reader must never see half of it */
+void file_write_atomic(const char *path, const char *bytes, size_t length)
+{
+    char *temporary =
+        text_format("%s.%d.tmp", path, static_cast<int>(getpid()));
+    if (FILE *out = fopen(temporary, "wb")) {
+        fwrite(bytes, 1, length, out);
+        fclose(out);
+        rename(temporary, path);
+    }
+    free(temporary);
+}
+
 char *generated_path(const Host &h, const char *name)
 {
     char *dir = text_format("%s/build/vtest-generated", h.source_root);
     mkdir(dir, 0777);
     char *path = text_format("%s/%s.cpp", dir, name);
     free(dir);
-    FILE *f = fopen(path, "wb");
-    if (f) {
-        char *text = macro_parameters_source();
-        fputs(text, f);
-        free(text);
-        fclose(f);
-    }
+    char *text = macro_parameters_source();
+    file_write_atomic(path, text, strlen(text));
+    free(text);
     /* its expectation and symbols are checked in (src/test/cxx/generated), copied beside the source */
     for (const char *suffix : {".expect", ".symbols"}) {
         char *from = text_format("%s/src/test/cxx/generated/%s%s",
@@ -116,10 +127,7 @@ char *generated_path(const Host &h, const char *name)
                                name, suffix);
         size_t length = 0;
         if (char *bytes = file_text(from, &length)) {
-            if (FILE *out = fopen(to, "wb")) {
-                fwrite(bytes, 1, length, out);
-                fclose(out);
-            }
+            file_write_atomic(to, bytes, length);
             free(bytes);
         }
         free(from);
@@ -308,7 +316,7 @@ void line_words(const char *source, const char *name, Array<char *> *flags)
 /* src/test/eh: exceptions through vcc's code, hosted (the system's libstdc++ unwinder).  cxx_NAME.cpp is a C++
    program; NAME.c is the C half (with NAME.cpp, the C++ half with main, when there is one), both built by vcc with
    -fexceptions.  `// eh-std: F` and `// eh-vflags: F` steer a C++ file.  The clang builds of the old
-   bench/vcc-eh.py are gone; the -fvir-report markers and the arm64 and --lsda modes stay there. */
+   bench/vcc-eh.py are gone; `eh-lsda` has the -fvir-report markers and the exception tables. */
 void collect_eh(const Host &h, const Options &o, Collected *out)
 {
     const char *cxx_library = cxx_library_find(h);

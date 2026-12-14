@@ -112,7 +112,8 @@ int run_objects(const Host &h, const Options &o)
     objects_context.host = h;
     objects_context.options = o;
     objects_context.cases.suite = "x86-objects";
-    char *scratch = text_format("%s/build/vtest-x86-objects", h.source_root);
+    char *scratch =
+        text_format("%s/build/vtest-x86-objects%s", h.source_root, o.level);
     char *make = text_format("rm -rf '%s' && mkdir -p '%s'", scratch, scratch);
     if (system(make))
         return 2;

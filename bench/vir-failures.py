@@ -11,7 +11,7 @@ frequent first, with one example function and what the reason leaves out.
 
 Sets (--sets, comma separated; default all that exist on this machine):
   suites    the vendored C suites (src/test/{vcc,gcc-torture,tcc-tests2,inline}),
-            aarch64 Linux, flags as bench/vcc-ctests.py
+            aarch64 Linux, flags as bench/ctests_lib.py
   kernel    the kernel TUs of work/build-o0 (hostenv.KTREE), -n N evenly spaced
   postgres  work/build-pg-*/compile_commands.json (a macOS build), -n N spaced
   sqlite    the amalgamation sqlite3.c under work/sqlite, -O2 as run.py speed
@@ -88,9 +88,9 @@ def sample(items, n):
 
 def set_suites():
     try:
-        ct = load('vcc_ctests', f'{HERE}/vcc-ctests.py')
+        ct = load('vcc_ctests', f'{HERE}/ctests_lib.py')
     except Exception as e:	# (needs clang's resource directory)
-        return None, f'bench/vcc-ctests.py would not load: {e}'
+        return None, f'bench/ctests_lib.py would not load: {e}'
     out = []
     for suite in ('vcc', 'gcc', 'tcc', 'inline'):
         for s, name, path in ct.tests(suite, None):

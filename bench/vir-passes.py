@@ -20,7 +20,7 @@ per process) is taken off each pass and off @build.
 
 --bisect: for a TU whose VIR build misbehaves, rerun it with each optional pass
 left out in turn (-fvir-passes=-NAME) and say which leaving-out makes it
-pass.  PAT is a test of bench/vcc-ctests.py (run at -O3, the option given to vcc
+pass.  PAT is a test of vtest's suites (`vtest suite SUITE -k PAT`, run at -O3, the option given to vcc
 alone with --vflags); --cmd runs any command instead (exit status 0: it passes),
 with `{vir}` in it replaced by the option (and by nothing for the first run).
 
@@ -190,12 +190,12 @@ def bisect():
     else:
         if len(ARGS) != 1:
             sys.exit(__doc__)
-        what = f'vcc-ctests.py --suite {SUITE} {ARGS[0]}'
+        what = f'vtest suite {SUITE} -k {ARGS[0]}'
 
         def passes(option):
             env = dict(os.environ, VCC_BIN=BIN)
-            p = subprocess.run([sys.executable, f'{HERE}/vcc-ctests.py', '-j', '1', '-O3', '--no-cache', '--suite', SUITE]
-                               + (['--vflags', option] if option else []) + [ARGS[0]], env=env, capture_output=True, text=True)
+            p = subprocess.run([f'{BIN}/vtest', 'suite', SUITE, '-j', '1', '-O', '3', '-k', ARGS[0]]
+                               + (['--vflags', option] if option else []), env=env, capture_output=True, text=True)
             return p.returncode == 0
     print(f'bisect: {what}')
     if passes(''):
