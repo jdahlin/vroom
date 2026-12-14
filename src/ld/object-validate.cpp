@@ -258,8 +258,10 @@ VPRIV void object_parse(void *arg, size_t i)
         return;
     }
     if (eh->e_machine == 62)
-        ctx->inputs.x86 =
-            true; /* (one machine for all inputs: checked above) */
+        ctx->inputs.x86.store(
+            true,
+            std::
+                memory_order_relaxed); /* (one machine for all inputs: checked above) */
     if (!ld::object_is_valid(ctx, o, eh)) {
         o->file_bytes = nullptr;
         return;

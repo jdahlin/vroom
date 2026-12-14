@@ -606,7 +606,9 @@ struct Dynamic {
 
 /* the objects, their sections and the merge sets, and the loading passes */
 struct Inputs {
-    bool x86; /* the inputs are x86-64 (arch/x64/ld/relocation.cpp) */
+    /* the inputs are x86-64 (arch/x64/ld/relocation.cpp); set by object
+       parses on the pool's threads, so atomic */
+    std::atomic<bool> x86;
     std::atomic<uint16_t>
         machine; /* e_machine of the first object loaded (ld_object_parse) */
     VVEC(ld::Object *) objects;

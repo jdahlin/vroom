@@ -326,12 +326,7 @@ int suite_main(int argc, char **argv)
     double t0 = port::clock_seconds();
     Host host = {};
     host_probe(&host, argv[0]);
-    if (suite->run) {
-        o.list = collect_only;
-        o.why = o.why && collect_only;
-        return suite->run(host, o);
-    }
-    /* before collecting: a suite writes its generated inputs into it */
+    /* a suite's scratch directory, also for the suites that run themselves: they write into it */
     if (!o.out_directory) {
         /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
         std::array<char, 4096> self = {};
@@ -346,6 +341,11 @@ int suite_main(int argc, char **argv)
         }
         o.out_directory =
             text_format("%s/vtest-out/%s%s", base, suite->name, o.level);
+    }
+    if (suite->run) {
+        o.list = collect_only;
+        o.why = o.why && collect_only;
+        return suite->run(host, o);
     }
     char *out_dir = text_format("%s", o.out_directory);
     char *command =
