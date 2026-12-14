@@ -1091,10 +1091,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 while (type_table[u.unqualified()].kind == Type::Kind::Array)
                     u = type_table[u.unqualified()].operand;
                 if (u.unqualified() == self)
-                    return not_supported_because(
-                        n, "class.abstract",
-                        "a static data member of the class's own type in an "
-                        "abstract class");
+                    return ill_formed(n,
+                                      "a static data member of the class's "
+                                      "own abstract type",
+                                      "class.abstract");
                 continue;
             }
             if (m.kind != Entity::Kind::Function ||
