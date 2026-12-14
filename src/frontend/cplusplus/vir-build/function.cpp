@@ -13979,16 +13979,16 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         bool barrier;
     };
     static constexpr std::array<HintBuiltin, 10> hint_builtins = {
-        {{"__builtin_arm_nop", 0xd503201f, false},
-         {"__builtin_arm_yield", 0xd503203f, false},
-         {"__builtin_arm_wfe", 0xd503205f, false},
-         {"__builtin_arm_wfi", 0xd503207f, false},
-         {"__builtin_arm_sev", 0xd503209f, false},
-         {"__builtin_arm_sevl", 0xd50320bf, false},
-         {"__builtin_arm_clrex", 0xd5033f5f, false},
-         {"__builtin_arm_isb", 0xd50330df, true},
-         {"__builtin_arm_dmb", 0xd50330bf, true},
-         {"__builtin_arm_dsb", 0xd503309f, true}}};
+        {{.name = "__builtin_arm_nop", .word = 0xd503201f, .barrier = false},
+         {.name = "__builtin_arm_yield", .word = 0xd503203f, .barrier = false},
+         {.name = "__builtin_arm_wfe", .word = 0xd503205f, .barrier = false},
+         {.name = "__builtin_arm_wfi", .word = 0xd503207f, .barrier = false},
+         {.name = "__builtin_arm_sev", .word = 0xd503209f, .barrier = false},
+         {.name = "__builtin_arm_sevl", .word = 0xd50320bf, .barrier = false},
+         {.name = "__builtin_arm_clrex", .word = 0xd5033f5f, .barrier = false},
+         {.name = "__builtin_arm_isb", .word = 0xd50330df, .barrier = true},
+         {.name = "__builtin_arm_dmb", .word = 0xd50330bf, .barrier = true},
+         {.name = "__builtin_arm_dsb", .word = 0xd503309f, .barrier = true}}};
     for (const HintBuiltin &h : hint_builtins) {
         if (!is(h.name))
             continue;
