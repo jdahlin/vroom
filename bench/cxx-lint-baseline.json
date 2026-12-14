@@ -1750,7 +1750,7 @@
  "custom-print-not-format": {
   "src/frontend/cplusplus/dump/analysis.cpp": 1,
   "src/frontend/cplusplus/dump/dump.cpp": 1,
-  "src/frontend/cplusplus/dump/tokens.cpp": 5,
+  "src/frontend/cplusplus/dump/tokens.cpp": 4,
   "src/frontend/cplusplus/emit/operators-and-calls.cpp": 1
  },
  "modernize-avoid-c-arrays": {
