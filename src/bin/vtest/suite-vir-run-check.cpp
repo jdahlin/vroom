@@ -1,0 +1,593 @@
+/*
+ * VIR's interpreter against compiled code (doc/PLAN-vir-passes.md P1), x86-64: every function of the C suites that
+ * the interpreter runs without touching memory outside its slots and without calls (virtest --run: `ok`), and whose
+ * arguments and result are scalars, is called natively with the same arguments; the result must be the
+ * interpreter's.  A case is a source file: it is compiled with -fvir-dump-after=canon (`main` renamed), each unit is
+ * run by virtest::run on a few argument sets, a generated caller (fork per call) is linked with the object by vlink
+ * against glibc and run.  A TU that does not link (the suites' runtime is not linked), has constructors, or that
+ * vpp rejects is not checked.  (arm64 under qemu is not run here.)
+ */
+#include "../virtest/virtest.h"
+#include "check.h"
+#include "native.h"
+#include "regex.h"
+#include <array>
+#include <elf.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct Context {
+    Host host = {};
+    char *root = nullptr, *work = nullptr;
+    const char *level = "-O2";
+    int calls = 4;
+    CheckCases cases = {};
+};
+
+Context context;
+
+uint64_t splitmix(uint64_t *state)
+{
+    uint64_t z = (*state += 0x9e3779b97f4a7c15ULL);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+
+enum class Kind { Int, F32, F64 };
+
+struct Signature {
+    Array<Kind> args;
+    Kind result = Kind::Int;
+    char *result_text = nullptr;
+};
+
+uint64_t sample(Kind kind, uint64_t *state)
+{
+    if (kind == Kind::Int) {
+        const std::array<uint64_t, 11> pool = {
+            0, 1, 2, 7, 100, ~0ULL, ~99ULL, 0x7fffffff, 0x80000000, 0, 0};
+        uint64_t pick = splitmix(state) % pool.size();
+        if (pick == 9)
+            return splitmix(state);
+        if (pick == 10)
+            return splitmix(state) & 0xffff;
+        return pool[pick];
+    }
+    const std::array<double, 6> pool = {0.0, 1.0, -2.5, 0.1, 1e9, 0.0};
+    uint64_t pick = splitmix(state) % pool.size();
+    double x = pool[pick];
+    if (pick == 5)
+        x = static_cast<double>(
+                static_cast<int64_t>(splitmix(state) % 2000000) - 1000000) /
+            1000.0;
+    if (kind == Kind::F32) {
+        float f = static_cast<float>(x);
+        uint32_t bits = 0;
+        memcpy(&bits, &f, 4);
+        return bits;
+    }
+    uint64_t bits = 0;
+    memcpy(&bits, &x, 8);
+    return bits;
+}
+
+bool is_nan_bits(const char *ty, uint64_t bits)
+{
+    if (!strcmp(ty, "f32"))
+        return (bits & 0x7f800000) == 0x7f800000 && (bits & 0x7fffff);
+    if (!strcmp(ty, "f64"))
+        return (bits & 0x7ff0000000000000ULL) == 0x7ff0000000000000ULL &&
+               (bits & 0xfffffffffffffULL);
+    return false;
+}
+
+bool kind_of(const char *s, size_t n, Kind *k)
+{
+    if (n == 3 && !strncmp(s, "int", 3))
+        *k = Kind::Int;
+    else if (n == 3 && !strncmp(s, "f32", 3))
+        *k = Kind::F32;
+    else if (n == 3 && !strncmp(s, "f64", 3))
+        *k = Kind::F64;
+    else
+        return false;
+    return true;
+}
+
+/* the signature of `func @NAME %sN` through its `sig %sN = (a, b) -> r` line; false when not scalar */
+bool signature_of(const char *unit, const char *name, Signature *sig)
+{
+    char *needle = text_format("\nfunc @%s ", name);
+    const char *at = strstr(unit, needle);
+    free(needle);
+    if (!at)
+        return false;
+    at += strlen(name) + 8;
+    const char *end = at;
+    while (*end && *end != ' ' && *end != '\n' && *end != '(')
+        end++;
+    char *id = static_cast<char *>(malloc(static_cast<size_t>(end - at) + 1));
+    memcpy(id, at, static_cast<size_t>(end - at));
+    id[end - at] = 0;
+    char *line = text_format("\nsig %s = ", id);
+    const char *def = strstr(unit, line);
+    free(id);
+    free(line);
+    if (!def)
+        return false;
+    def += strlen("\nsig ") + static_cast<size_t>(end - at) + 3;
+    if (*def != '(')
+        return false;
+    const char *close = strchr(def, ')');
+    const char *eol = strchr(def, '\n');
+    if (!close || !eol || close > eol || strncmp(close, ") -> ", 5))
+        return false;
+    const char *p = def + 1;
+    while (p < close) {
+        while (*p == ' ' || *p == ',')
+            p++;
+        if (p >= close)
+            break;
+        const char *q = p;
+        while (q < close && *q != ',' && *q != ' ')
+            q++;
+        Kind k = Kind::Int;
+        if (!kind_of(p, static_cast<size_t>(q - p), &k))
+            return false;
+        sig->args.add() = {};
+        sig->args[sig->args.n - 1] = k;
+        p = q;
+    }
+    const char *r = close + 5;
+    const char *re = eol;
+    while (re > r && (re[-1] == ' ' || re[-1] == '\r'))
+        re--;
+    return kind_of(r, static_cast<size_t>(re - r), &sig->result);
+}
+
+bool has_call(const char *unit)
+{
+    const char *pattern = "^\\s*(\\S+ = )?(call|invoke)\\b";
+    Regex *r = regex_compile(pattern, nullptr);
+    for (const char *line = unit; *line;) {
+        const char *eol = strchr(line, '\n');
+        size_t n = strlen(line);
+        if (eol)
+            n = static_cast<size_t>(eol - line);
+        if (regex_search(r, line, n))
+            return true;
+        if (!eol)
+            break;
+        line = eol + 1;
+    }
+    return false;
+}
+
+/* an object's global functions, and whether it has constructor sections */
+bool read_object(const char *image, size_t size, Array<char *> *globals,
+                 bool *constructors)
+{
+    if (size < sizeof(Elf64_Ehdr))
+        return false;
+    const auto *eh = reinterpret_cast<const Elf64_Ehdr *>(image);
+    const auto *sh = reinterpret_cast<const Elf64_Shdr *>(image + eh->e_shoff);
+    const char *names = image + sh[eh->e_shstrndx].sh_offset;
+    for (int i = 0; i < eh->e_shnum; i++) {
+        const char *n = names + sh[i].sh_name;
+        if (!strncmp(n, ".init_array", 11) || !strncmp(n, ".fini_array", 11) ||
+            !strncmp(n, ".ctors", 6))
+            *constructors = true;
+        if (sh[i].sh_type != SHT_SYMTAB)
+            continue;
+        const auto *syms =
+            reinterpret_cast<const Elf64_Sym *>(image + sh[i].sh_offset);
+        const char *strings = image + sh[sh[i].sh_link].sh_offset;
+        size_t count = sh[i].sh_size / sizeof(Elf64_Sym);
+        for (size_t k = 0; k < count; k++)
+            if (ELF64_ST_BIND(syms[k].st_info) == STB_GLOBAL &&
+                ELF64_ST_TYPE(syms[k].st_info) == STT_FUNC && syms[k].st_shndx)
+                globals->add() = text_dup(strings + syms[k].st_name);
+    }
+    return true;
+}
+
+struct Case {
+    char *function = nullptr;
+    Signature sig;
+    Array<uint64_t> args;
+    char *type = nullptr;
+    uint64_t want = 0;
+};
+
+/* virtest --run on a unit: the `ret TY:0xHEX` line when it ran ok; 0 when not; -1 on a virtest failure */
+int interpret(const char *text, size_t length, const char *args, char **type,
+              uint64_t *value, char **why)
+{
+    int fd = memfd_create("unit", 0);
+    if (write(fd, text, length) != static_cast<ssize_t>(length)) {
+        close(fd);
+        return 0;
+    }
+    char *path = text_format("/proc/self/fd/%d", fd);
+    std::array<char *, 6> a = {const_cast<char *>("virtest"),
+                               const_cast<char *>("--run"),
+                               const_cast<char *>("--args"),
+                               const_cast<char *>(args),
+                               path,
+                               nullptr};
+    int count = 5;
+    if (!args[0]) {
+        a[2] = path;
+        a[3] = nullptr;
+        count = 3;
+    }
+    Capture cap;
+    capture_begin(&cap);
+    int status = virtest::run(count, a.data());
+    char *out = nullptr, *err = nullptr;
+    size_t on = 0, en = 0;
+    capture_end(&cap, &out, &on, &err, &en);
+    close(fd);
+    free(path);
+    if (status) {
+        *why = text_format("virtest exit %d: %.200s", status, err);
+        return -1;
+    }
+    const char *eol = strchr(out, '\n');
+    size_t first = strlen(out);
+    if (eol)
+        first = static_cast<size_t>(eol - out);
+    if (first < 4 || strncmp(out + first - 4, ": ok", 4))
+        return 0;
+    const char *ret = strstr(out, "\nret ");
+    if (!ret && !strncmp(out, "ret ", 4))
+        ret = out - 1;
+    if (!ret)
+        return 0;
+    ret += 5;
+    const char *colon = strstr(ret, ":0x");
+    if (!colon)
+        return 0;
+    *type = static_cast<char *>(malloc(static_cast<size_t>(colon - ret) + 1));
+    memcpy(*type, ret, static_cast<size_t>(colon - ret));
+    (*type)[colon - ret] = 0;
+    *value = strtoull(colon + 3, nullptr, 16);
+    return 1;
+}
+
+/* what goes before argument i */
+const char *separator(int i)
+{
+    if (i)
+        return ", ";
+    return "";
+}
+
+const char *comma(int i)
+{
+    if (i)
+        return ",";
+    return "";
+}
+
+void put(Array<char> *to, const char *s)
+{
+    for (; *s; s++)
+        to->add() = *s;
+}
+
+const char *c_type(Kind k)
+{
+    if (k == Kind::F32)
+        return "float";
+    if (k == Kind::F64)
+        return "double";
+    return "long";
+}
+
+char *literal(Kind k, uint64_t bits)
+{
+    if (k == Kind::Int)
+        return text_format("(long)%#llxul",
+                           static_cast<unsigned long long>(bits));
+    if (k == Kind::F32)
+        return text_format("bits_f32(%#llxu)",
+                           static_cast<unsigned long long>(bits));
+    return text_format("bits_f64(%#llxul)",
+                       static_cast<unsigned long long>(bits));
+}
+
+void common_flags(const Context *c, Array<char *> *a)
+{
+    a->add() = text_dup("--target=x86_64-linux-gnu");
+    a->add() = text_dup(c->level);
+    a->add() = text_dup("-w");
+    a->add() = text_dup("-fno-PIE");
+}
+
+char *judge(void *ctx, int index)
+{
+    auto *c = static_cast<Context *>(ctx);
+    const char *relative = c->cases.names[index];
+    char *source = text_format("%s/src/test/%s", c->root, relative);
+    char *tag = text_format("t%d", index);
+    char *object = text_format("%s/%s.o", c->work, tag);
+    Array<char *> a;
+    common_flags(c, &a);
+    for (const char *f :
+         {"-nostdinc", "-fno-strict-aliasing", "-ffp-contract=off",
+          "-Wno-error=implicit-function-declaration", "-Wno-error=implicit-int",
+          "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types",
+          "-Wno-error=return-type",
+          "-Wno-error=incompatible-function-pointer-types"})
+        a.add() = text_dup(f);
+    a.add() = text_format("-I%s/src/test/rt/include", c->root);
+    a.add() = text_format("-isystem%s/freestanding", c->host.headers);
+    a.add() = text_dup("-Dmain=vir_check_original_main");
+    a.add() = text_dup("-fvir-dump-after=canon");
+    a.add() = text_dup("-c");
+    a.add() = text_dup("-o");
+    a.add() = object;
+    a.add() = source;
+    Capture cap;
+    capture_begin(&cap);
+    char *err = nullptr;
+    int status = compile_capture(c->root, a.v, a.n, &err, nullptr);
+    char *out = nullptr, *dump = nullptr;
+    size_t on = 0, dn = 0;
+    capture_end(&cap, &out, &on, &dump, &dn);
+    if (status)
+        return nullptr; /* (a test vcc rejects: the suites report it) */
+    size_t size = 0;
+    char *image = file_text(object, &size);
+    Array<char *> globals;
+    bool constructors = false;
+    if (!image || !read_object(image, size, &globals, &constructors) ||
+        constructors)
+        return nullptr;
+    Array<Case> cases;
+    char *problems = text_dup("");
+    for (char *at = strstr(dump, "; function "); at;) {
+        char *name = at + 11;
+        char *space = strchr(name, ' ');
+        char *line_end = strchr(name, '\n');
+        if (!space || !line_end)
+            break;
+        char *function =
+            static_cast<char *>(malloc(static_cast<size_t>(space - name) + 1));
+        memcpy(function, name, static_cast<size_t>(space - name));
+        function[space - name] = 0;
+        char *body = line_end + 1;
+        char *next = strstr(body, "\n; function ");
+        size_t length = strlen(body);
+        if (next)
+            length = static_cast<size_t>(next - body) + 1;
+        char *unit = static_cast<char *>(malloc(length + 2));
+        unit[0] = '\n';
+        memcpy(unit + 1, body, length);
+        unit[length + 1] = 0;
+        at = next;
+        if (at)
+            at++;
+        bool global = false;
+        for (int i = 0; i < globals.n; i++)
+            global = global || !strcmp(globals[i], function);
+        Signature sig;
+        if (!strcmp(function, "vir_check_original_main") || !global ||
+            !signature_of(unit, function, &sig) || has_call(unit))
+            continue;
+        uint64_t state = 0;
+        for (const char *p = relative; *p; p++)
+            state = state * 131 + static_cast<unsigned char>(*p);
+        for (const char *p = function; *p; p++)
+            state = state * 131 + static_cast<unsigned char>(*p);
+        for (int k = 0; k < c->calls; k++) {
+            Case cs;
+            cs.function = function;
+            cs.sig = sig;
+            char *list = text_dup("");
+            for (int i = 0; i < sig.args.n; i++) {
+                uint64_t v = sample(sig.args[i], &state);
+                cs.args.add() = v;
+                char *more = text_format("%s%s%llu", list, comma(i),
+                                         static_cast<unsigned long long>(v));
+                free(list);
+                list = more;
+            }
+            char *type = nullptr;
+            uint64_t value = 0, *dummy = nullptr;
+            (void)dummy;
+            char *why = nullptr;
+            int r = interpret(unit + 1, length, list, &type, &value, &why);
+            if (r < 0) {
+                char *more = text_format("%s%s: %s\n", problems, function, why);
+                free(problems);
+                problems = more;
+                break;
+            }
+            if (r == 0 || !strcmp(type, "ptr"))
+                continue;
+            cs.type = type;
+            cs.want = value;
+            cases.add() = cs;
+        }
+    }
+    if (!cases.n)
+        return problems[0] ? problems : nullptr;
+    Array<char> src;
+    put(&src, "extern int printf(const char *, ...);\nextern int fflush(void "
+              "*);\nextern int fork(void);\n"
+              "extern int waitpid(int, int *, int);\nextern void _exit(int);\n"
+              "#define CALL(i, body) do { fflush(0); int vc_pid = fork(); if "
+              "(!vc_pid) { body; fflush(0); _exit(0); } "
+              "int vc_st; waitpid(vc_pid, &vc_st, 0); if (vc_st) printf(\"%d "
+              "status:%x\\n\", i, vc_st); } while (0)\n"
+              "static float bits_f32(unsigned b) { float f; "
+              "__builtin_memcpy(&f, &b, 4); return f; }\n"
+              "static double bits_f64(unsigned long b) { double d; "
+              "__builtin_memcpy(&d, &b, 8); return d; }\n");
+    Array<char *> declared;
+    for (int i = 0; i < cases.n; i++) {
+        bool done = false;
+        for (int j = 0; j < declared.n; j++)
+            done = done || !strcmp(declared[j], cases[i].function);
+        if (done)
+            continue;
+        declared.add() = cases[i].function;
+        const Signature &s = cases[i].sig;
+        const char *ret = "unsigned long";
+        if (s.result == Kind::F32)
+            ret = "float";
+        if (s.result == Kind::F64)
+            ret = "double";
+        char *params = text_dup("");
+        for (int k = 0; k < s.args.n; k++) {
+            char *more =
+                text_format("%s%s%s", params, separator(k), c_type(s.args[k]));
+            free(params);
+            params = more;
+        }
+        if (!s.args.n)
+            params = text_dup("void");
+        put(&src,
+            text_format("extern %s %s(%s);\n", ret, cases[i].function, params));
+    }
+    put(&src, "int main(void) {\n");
+    for (int i = 0; i < cases.n; i++) {
+        const Case &cs = cases[i];
+        char *args = text_dup("");
+        for (int k = 0; k < cs.sig.args.n; k++) {
+            char *more = text_format("%s%s%s", args, separator(k),
+                                     literal(cs.sig.args[k], cs.args[k]));
+            free(args);
+            args = more;
+        }
+        if (cs.sig.result == Kind::Int)
+            put(&src, text_format("  CALL(%d, unsigned long vc_r = %s(%s); "
+                                  "printf(\"%%d %%lx\\n\", %d, vc_r));\n",
+                                  i, cs.function, args, i));
+        else if (cs.sig.result == Kind::F32)
+            put(&src, text_format("  CALL(%d, float vc_r = %s(%s); unsigned "
+                                  "vc_b; __builtin_memcpy(&vc_b, &vc_r, 4); "
+                                  "printf(\"%%d %%x\\n\", %d, vc_b));\n",
+                                  i, cs.function, args, i));
+        else
+            put(&src, text_format("  CALL(%d, double vc_r = %s(%s); unsigned "
+                                  "long vc_b; __builtin_memcpy(&vc_b, &vc_r, "
+                                  "8); printf(\"%%d %%lx\\n\", %d, vc_b));\n",
+                                  i, cs.function, args, i));
+    }
+    put(&src, "  return 0;\n}\n");
+    src.add() = 0;
+    char *caller_c = text_format("%s/%s-caller.c", c->work, tag);
+    if (FILE *f = fopen(caller_c, "wb")) {
+        fputs(&src[0], f);
+        fclose(f);
+    }
+    char *caller_o = text_format("%s/%s-caller.o", c->work, tag);
+    Array<char *> b;
+    b.add() = text_dup("--target=x86_64-linux-gnu");
+    b.add() = text_dup("-w");
+    b.add() = text_dup("-isystem");
+    b.add() = text_dup(c->host.headers);
+    b.add() = text_dup("-isystem");
+    b.add() = text_dup("/usr/include/x86_64-linux-gnu");
+    b.add() = text_dup("-isystem");
+    b.add() = text_dup("/usr/include");
+    b.add() = text_dup("-c");
+    b.add() = caller_c;
+    b.add() = text_dup("-o");
+    b.add() = caller_o;
+    if (compile_capture(c->root, b.v, b.n, &err, nullptr))
+        return text_format("caller does not compile: %.300s",
+                           text_or_empty(err));
+    std::array<char *, 2> objects = {caller_o, object};
+    NativeResult r = native_link_and_run(c->host, c->work, tag, objects.data(),
+                                         2, nullptr, 0, false);
+    if (r.why)
+        return problems[0] ? problems
+                           : nullptr; /* (the suites' runtime is not linked) */
+    for (int i = 0; i < cases.n; i++) {
+        const Case &cs = cases[i];
+        char *prefix = text_format("\n%d ", i);
+        char *text = text_format("\n%s", r.output);
+        const char *line = strstr(text, prefix);
+        uint64_t have = 0;
+        bool present = false;
+        if (line) {
+            const char *v = line + strlen(prefix);
+            if (!strncmp(v, "status:8", 8))
+                continue; /* (SIGFPE: an overflowing or zero division the interpreter wraps; undefined in C) */
+            if (strncmp(v, "status:", 7)) {
+                have = strtoull(v, nullptr, 16);
+                present = true;
+            }
+        }
+        uint64_t mask = ~0ULL;
+        if (!strcmp(cs.type, "i32") || !strcmp(cs.type, "f32"))
+            mask = 0xffffffffULL;
+        if (present && is_nan_bits(cs.type, have) &&
+            is_nan_bits(cs.type, cs.want))
+            continue;
+        if (!present || (have & mask) != (cs.want & mask)) {
+            char *more = text_format("%s%s: interpreter %s:%#llx, native %s\n",
+                                     problems, cs.function, cs.type,
+                                     static_cast<unsigned long long>(cs.want),
+                                     present ? "other" : "missing");
+            free(problems);
+            problems = more;
+        }
+    }
+    return problems[0] ? problems : nullptr;
+}
+
+int run_suite(const Host &h, const Options &o)
+{
+    if (!host_has_runtime(h)) {
+        fprintf(stderr, "vir-run-check: needs x86-64 Linux with glibc\n");
+        return 0;
+    }
+    context.host = h;
+    context.root = text_dup(h.source_root);
+    context.level = o.level;
+    mkdir(text_format("%s/build", h.source_root), 0777);
+    context.work = text_format("%s/build/vtest-vir-run-check", h.source_root);
+    mkdir(context.work, 0777);
+    context.cases.suite = "vir-run-check";
+    const std::array<const char *, 4> suites = {"vcc", "gcc-torture",
+                                                "tcc-tests2", "c90"};
+    const std::array<const char *, 1> suffixes = {".c"};
+    for (const char *s : suites) {
+        Array<char *> files;
+        files_below(text_format("%s/src/test/%s", h.source_root, s),
+                    suffixes.data(), 1, &files);
+        for (int i = 0; i < files.n; i++)
+            context.cases.names.add() = text_format("%s/%s", s, files[i]);
+    }
+    context.cases.judge = judge;
+    context.cases.context = &context;
+    context.cases.forked = true;
+    return check_run(&context.cases, o);
+}
+
+Suite run_check_suite = {
+    .name = "vir-run-check",
+    .about = "VIR's interpreter against natively called functions (x86-64)",
+    .run = run_suite};
+SuiteRegistration run_check_registration(&run_check_suite);
+
+} // namespace
+
+} // namespace vtest_suite
