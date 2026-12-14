@@ -2519,9 +2519,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
        declaration"; C++11's constexpr member is const, [dcl.constexpr]/8,
        which the comparison above does not know) */
     if (!alike_count && !recorded && entity_table[c].defined &&
-        !entity_table[c].instantiation &&
-        !(s.constexpr_ &&
-          tokens.files.behavior.edition < StandardEdition::Cplusplus14))
+        !entity_table[c].instantiation)
         return ill_formed(declaration,
                           "an out-of-class definition of a member template "
                           "that matches no declaration of it",
