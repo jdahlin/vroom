@@ -3,7 +3,7 @@
  * that every part of vcc draws from (doc/quality/WORK-scheduler.md).
  *
  * The budget is the number of threads that may run CPU work at once:
- * pool threads inside an item or a job, plus outside threads (main, vccd's
+ * pool threads inside an item or a job, plus outside threads (main
  * old workers) while they run a vtask_parallel_for.  It defaults to the
  * cores the process is granted (vtask_cpus_probe) and is set by a tool's -j
  * or VCC_JOBS.  Nested work only ever borrows idle pool threads while the
@@ -46,10 +46,6 @@ int task_budget();
 void task_budget_set(int n);
 /* VCC_JOBS from the environment if it is a positive number, else fallback */
 int task_jobs_from_environment(int fallback);
-/* the stack of every pool thread; before the first one starts (later calls
-   are ignored).  0 (the default): as large as the main thread's (its rlimit),
-   so that input nests as deep on a pool thread as in a one-thread tool. */
-void task_stack_size_set(size_t bytes);
 
 using TaskItemFn = void(void *arg, size_t index);
 using TaskFn = void(void *arg);

@@ -6,7 +6,7 @@
  * (gigabytes, MAP_NORESERVE).  Linux counts every mapping toward
  * RLIMIT_AS (ulimit -v), PROT_NONE and untouched pages included, so a
  * hello world "used" 330 GiB, and a 39-bit arm64 kernel (512 GiB of user
- * address space) or a container with a memory ulimit could not run vccd.
+ * address space) could not run in a container with a memory ulimit.
  *
  * vaddress_reserve(n) on Linux maps one page and claims [p, p + n) in a
  * zone of the address space the kernel does not place mappings in (between

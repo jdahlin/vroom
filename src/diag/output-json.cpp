@@ -1,4 +1,4 @@
-/* JSON lines, and the record sink vccd reads. */
+/* JSON lines. */
 #include <array>
 #include "port/fd.h"
 #include "common/attributes.h"
@@ -131,7 +131,7 @@ static void diag_json_include_stack_append(pp::Context *p, common::Buffer *b,
     common::buffer_string_append(b, "]");
 }
 
-/* top: 0 a child, 1 a record, 2 a record without "rendered" (vccd's store) */
+/* top: 0 a child, 1 a record, 2 a record without "rendered" */
 static void diag_json_record_append(pp::Context *p, common::Buffer *b,
                                     const pp::DiagRecord *d, int top)
 {
@@ -249,32 +249,6 @@ VPRIV void diag_json_record_flush(pp::Context *p)
 }
 
 /* ---------------- SARIF ---------------- */
-
-VPRIV VNOINLINE VCOLD void diag_sink_records_send(pp::Context *p)
-{
-    for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
-        pp::DiagSinkRecord r = {.level = d->level, .flag = d->flag};
-        const pp::FileEntry *e;
-        const char *name;
-        uint32_t nl;
-        common::Buffer b = {.p = nullptr};
-
-        if (d->loc != UINT32_MAX && pp::location_is_valid(p, d->loc, &e) &&
-            pp::diag_location_presumed(p, d->loc, &name, &nl, &r.line, &r.col))
-            r.path = e->lex_file->path;
-        if (!p->options->dsink->nojson) {
-            diag_json_record_append(p, &b, d, 2);
-            if (b.p) {
-                r.json = b.p;
-            } else {
-                r.json = "";
-            }
-            r.jlen = b.n;
-        }
-        p->options->dsink->record(p->options->dsink, &r);
-        free(b.p);
-    }
-}
 
 /* ---------------- -fdiagnostics-add-output=html:file=F ---------------- */
 

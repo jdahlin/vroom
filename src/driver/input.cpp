@@ -4,8 +4,7 @@
  * Regular files are mapped by the preprocessor itself; this covers what cannot be (stdin, kbuild's
  * probes that compile /dev/null).  The lexer wants one padded piece, so the input is read to the end
  * into a per-thread buffer that is reused by the next job on the thread (the result points into it:
- * valid until the thread's next driver_input_stdin_read).  Under vccd the client's stdin comes from env->infd,
- * or already read (env->input_text, which vccd keeps for a retry).  Fails the job (status 1, message on
+ * valid until the thread's next driver_input_stdin_read).  The input is read from env->infd.  Fails the job (status 1, message on
  * the job's error fd) on a read error or input of 2 GB or more; assembler input from stdin is a usage
  * error (status 2).
  */
@@ -72,9 +71,7 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env)
         job->status = 2;
         return 1;
     }
-    if (!strcmp(job->main_file, "-") && env->input_text) {
-        job->stdin_src = env->input_text, job->stdin_len = env->input_length;
-    } else if (!strcmp(job->main_file, "-")) {
+    if (!strcmp(job->main_file, "-")) {
         if (driver::input_stdin_read(env->infd, job->errfd, &job->stdin_src,
                                      &job->stdin_len)) {
             job->status = 1;

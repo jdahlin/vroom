@@ -84,7 +84,7 @@
       },
       "filter": {
         "exclude": {
-          "label": "^(arm64|generic|asan|tsan|tsan-vccd|musl|macos|msvc)$"
+          "label": "^(arm64|generic|asan|tsan|musl|macos|msvc)$"
         }
       }
     },
@@ -230,22 +230,6 @@
       "output": {
         "outputOnFailure": true
       }
-    },
-    {
-      "name": "tsan-vccd",
-      "inherits": "vcc",
-      "configurePreset": "vcc-tsan",
-      "filter": {
-        "include": {
-          "label": "^tsan-vccd$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
     }
   ],
   "workflowPresets": [
@@ -382,23 +366,6 @@
         {
           "type": "test",
           "name": "tsan"
-        }
-      ]
-    },
-    {
-      "name": "tsan-vccd",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "vcc-tsan"
-        },
-        {
-          "type": "build",
-          "name": "vcc-tsan"
-        },
-        {
-          "type": "test",
-          "name": "tsan-vccd"
         }
       ]
     }

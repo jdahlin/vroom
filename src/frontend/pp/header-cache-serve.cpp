@@ -181,7 +181,7 @@ static void header_cache_entry_apply(pp::Context *p,
             /*
 			 * Recording: the entry's tokens are a segment of the enclosing
 			 * levels, which publish skips; reserve their positions instead of
-			 * copying every token (pp_header_cache_token_record was ~13% of vccd).
+			 * copying every token (pp_header_cache_token_record was ~13% of a build).
 			 */
             bool reserve = false;
 

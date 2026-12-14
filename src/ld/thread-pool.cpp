@@ -7,7 +7,7 @@ namespace ld
 {
 
 int thread_count = 1; /* this link's width: --threads, else the P cores */
-/* the process is one link at a time (vlink, not vccd): --threads is its task budget */
+/* the process is one link at a time (vlink): --threads is its task budget */
 bool standalone;
 
 /* fn(arg, i) for i in [0, n), dynamically scheduled; a call whose items are
