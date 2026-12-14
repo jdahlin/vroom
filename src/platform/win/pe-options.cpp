@@ -1,3 +1,4 @@
+/* pe-options.cpp: the PE linker's GNU ld command line (see the comment below). */
 
 namespace ld
 {

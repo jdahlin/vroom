@@ -1,3 +1,4 @@
+/* int128.h: __int128 for a Windows host compiler that has none (the POSIX host's where the compiler does). */
 #ifdef __SIZEOF_INT128__
 /* clang and vcc have the type: the POSIX host's implementation is the compiler's own */
 #include "../../host-posix/host/int128.h"
