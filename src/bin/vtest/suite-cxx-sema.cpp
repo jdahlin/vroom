@@ -32,8 +32,34 @@ struct SemaRun {
     char *rel = nullptr;
     char *opts = nullptr;
     char *skip = nullptr;
-    Array<int> errors, syntax;
+    Array<int> errors, syntax, instantiation;
     int fatal = 0, crash = 0;
+    int layout_first = 0,
+        layout_count = 0; /* clang's records in SemaContext::layouts */
+    bool layout_known = false, layout_timeout = false;
+    bool symbols_known = false;
+    bool refs_known = false, refs_none = false;
+    int refs_first = 0, refs_count = 0; /* uses in SemaContext::uses */
+    Array<char *>
+        symbols; /* what clang -O0's object defines, from clang-symbols.tsv */
+};
+
+/* a record clang laid out: name, "sizeof,dsize,align", the components as in clang-layouts.tsv */
+struct LayoutRecord {
+    char *name = nullptr;
+    char *sizes = nullptr;
+    Array<char *> components;
+};
+
+/* what a run produced now: its failure lines and its we-accept lines */
+struct Slot {
+    Array<char *> failed, accepted;
+};
+
+/* a use of a name in the test file, with the declaration chains of what clang says it refers to */
+struct Use {
+    int row = 0, column = 0;
+    Array<char *> chains; /* FILE:ROW:COLUMN;... first declaration first */
 };
 
 struct SemaContext {
@@ -41,6 +67,10 @@ struct SemaContext {
     char *tests = nullptr;
     char *resource = nullptr;
     Array<SemaRun> runs;
+    bool bless = false;
+    Array<Slot> slots; /* --bless: what each run produced now */
+    Array<LayoutRecord> layouts;
+    Array<Use> uses;
     Array<char *> failures;    /* known lines of kind verdict, tree, crash */
     Array<char *> accepted;    /* known lines TEST:LINE OPTS */
     Array<char *> differences; /* TEST:LINE of known-differences.txt */
@@ -84,6 +114,244 @@ char *replace_text(const char *text, const char *from, const char *to)
         }
     }
     return out;
+}
+
+void failure_add(Array<char *> *failed, const SemaRun &r, const char *kind,
+                 const char *why);
+
+bool symbols_read(const char *path)
+{
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    if (!text)
+        return false;
+    int next_run = 0;
+    for (char *line = text; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (*line != '#' && *line) {
+            char *rel = line;
+            char *tab = strchr(rel, '\t');
+            if (!tab)
+                return false;
+            *tab = 0;
+            char *opts = tab + 1;
+            tab = strchr(opts, '\t');
+            char *rest = nullptr;
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            }
+            int run = -1;
+            for (int i = next_run; i < sema.runs.n; i++)
+                if (!strcmp(sema.runs.v[i].rel, rel) &&
+                    !strcmp(sema.runs.v[i].opts, opts)) {
+                    run = i;
+                    break;
+                }
+            if (run < 0)
+                return false;
+            next_run = run + 1;
+            SemaRun &r = sema.runs.v[run];
+            r.symbols_known = true;
+            while (rest) {
+                tab = strchr(rest, '\t');
+                char *symbol = rest;
+                rest = nullptr;
+                if (tab) {
+                    *tab = 0;
+                    rest = tab + 1;
+                }
+                if (strcmp(symbol, "!none"))
+                    r.symbols.add() = symbol;
+                else
+                    r.symbols_known = false;
+            }
+        }
+        line = next;
+    }
+    return true;
+}
+
+/* -fcxx-dump=symbols against the symbols clang -O0's object defines (a symbol of internal linkage clang
+   did not emit is not a failure) */
+void symbols_check(const SemaRun &r, const char *said, Array<char *> *failed)
+{
+    for (const char *line = said; line && *line;) {
+        const char *eol = strchr(line, '\n');
+        size_t n = strlen(line);
+        const char *next = nullptr;
+        if (eol) {
+            n = static_cast<size_t>(eol - line);
+            next = eol + 1;
+        }
+        char *copy = text_format("%.*s", static_cast<int>(n), line);
+        line = next;
+        std::array<char *, 4> f = {};
+        size_t k = 0;
+        for (char *rest = copy; rest && k < f.size();) {
+            f[k++] = rest;
+            char *tab = strchr(rest, '\t');
+            rest = nullptr;
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            }
+        }
+        if (k != 3 || strcmp(f[1], "defined"))
+            continue;
+        bool found = false;
+        for (int i = 0; i < r.symbols.n && !found; i++)
+            found = !strcmp(r.symbols.v[i], f[0]);
+        if (!found && !strcmp(f[2], "external"))
+            failure_add(
+                failed, r, "symbols",
+                text_format("%s is not a symbol clang -O0 defines", f[0]));
+    }
+}
+
+bool references_read(const char *path)
+{
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    if (!text)
+        return false;
+    int run = -1, next_run = 0;
+    for (char *line = text; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (*line == '#' || !*line) {
+            line = next;
+            continue;
+        }
+        if (line[0] == '@' && line[1] == '\t') {
+            char *rel = line + 2;
+            char *tab = strchr(rel, '\t');
+            if (!tab)
+                return false;
+            *tab = 0;
+            run = -1;
+            for (int i = next_run; i < sema.runs.n; i++)
+                if (!strcmp(sema.runs.v[i].rel, rel) &&
+                    !strcmp(sema.runs.v[i].opts, tab + 1)) {
+                    run = i;
+                    break;
+                }
+            if (run < 0)
+                return false;
+            next_run = run + 1;
+            sema.runs.v[run].refs_known = true;
+            sema.runs.v[run].refs_first = sema.uses.n;
+        } else if (run >= 0 && !strcmp(line, "!none")) {
+            sema.runs.v[run].refs_none = true;
+        } else if (run >= 0) {
+            Use &u = sema.uses.add();
+            char *rest = line;
+            char *tab = strchr(rest, '\t');
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            } else
+                rest = nullptr;
+            u.row = atoi(line);
+            const char *colon = strchr(line, ':');
+            u.column = 0;
+            if (colon)
+                u.column = atoi(colon + 1);
+            while (rest) {
+                u.chains.add() = rest;
+                tab = strchr(rest, '\t');
+                rest = nullptr;
+                if (tab) {
+                    *tab = 0;
+                    rest = tab + 1;
+                }
+            }
+            sema.runs.v[run].refs_count++;
+        }
+        line = next;
+    }
+    return true;
+}
+
+bool layouts_read(const char *path)
+{
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    if (!text)
+        return false;
+    int run = -1;
+    int next_run = 0;
+    for (char *line = text; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (*line == '#' || !*line) {
+            line = next;
+            continue;
+        }
+        if (line[0] == '@' && line[1] == '\t') {
+            char *rel = line + 2;
+            char *tab = strchr(rel, '\t');
+            if (!tab)
+                return false;
+            *tab = 0;
+            char *opts = tab + 1;
+            run = -1;
+            for (int i = next_run; i < sema.runs.n; i++)
+                if (!strcmp(sema.runs.v[i].rel, rel) &&
+                    !strcmp(sema.runs.v[i].opts, opts)) {
+                    run = i;
+                    break;
+                }
+            if (run < 0)
+                return false;
+            next_run = run + 1;
+            sema.runs.v[run].layout_known = true;
+            sema.runs.v[run].layout_first = sema.layouts.n;
+        } else if (run >= 0 && !strcmp(line, "!timeout")) {
+            sema.runs.v[run].layout_timeout = true;
+        } else if (run >= 0) {
+            LayoutRecord &rec = sema.layouts.add();
+            char *rest = line;
+            rec.name = rest;
+            char *tab = strchr(rest, '\t');
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+                rec.sizes = rest;
+                tab = strchr(rest, '\t');
+                rest = nullptr;
+                if (tab) {
+                    *tab = 0;
+                    rest = tab + 1;
+                }
+                while (rest) {
+                    rec.components.add() = rest;
+                    tab = strchr(rest, '\t');
+                    rest = nullptr;
+                    if (tab) {
+                        *tab = 0;
+                        rest = tab + 1;
+                    }
+                }
+            }
+            sema.runs.v[run].layout_count++;
+        }
+        line = next;
+    }
+    return true;
 }
 
 bool oracle_read(const char *path)
@@ -133,6 +401,8 @@ bool oracle_read(const char *path)
                         r.skip = field + 5;
                     else if (!strncmp(field, "err=", 4))
                         numbers_parse(field + 4, &r.errors);
+                    else if (!strncmp(field, "inst=", 5))
+                        numbers_parse(field + 5, &r.instantiation);
                     else if (!strncmp(field, "syn=", 4))
                         numbers_parse(field + 4, &r.syntax);
                     else if (!strncmp(field, "fatal=", 6))
@@ -187,7 +457,9 @@ bool starts_with(const char *s, const char *prefix)
 /* the part of a dump named NAME in the `#cxx-dump NAME` sections of OUT: malloc'ed, empty when missing */
 char *section_of(const char *out, const char *name)
 {
-    char *body = text_dup("");
+    size_t total = strlen(out);
+    char *body = static_cast<char *>(malloc(total + 1));
+    size_t used = 0;
     bool inside = false;
     for (const char *line = out; line && *line;) {
         const char *eol = strchr(line, '\n');
@@ -201,10 +473,13 @@ char *section_of(const char *out, const char *name)
             inside =
                 n - 10 == strlen(name) && !strncmp(line + 10, name, n - 10);
         } else if (inside) {
-            body = text_format("%s%.*s\n", body, static_cast<int>(n), line);
+            memcpy(body + used, line, n);
+            used += n;
+            body[used++] = '\n';
         }
         line = next;
     }
+    body[used] = 0;
     return body;
 }
 
@@ -287,6 +562,373 @@ int compare_text(const void *a, const void *b)
                   *static_cast<char *const *>(b));
 }
 
+/* "1,1,4" as the Python printed the tuple: "(1, 1, 4)" */
+char *sizes_tuple(const char *sizes)
+{
+    char *out = text_dup("(");
+    for (const char *p = sizes; *p; p++) {
+        if (*p == ',')
+            out = text_format("%s, ", out);
+        else
+            out = text_format("%s%c", out, *p);
+    }
+    return text_format("%s)", out);
+}
+
+/* "vptr\tOFF" ... lines of a layout-claims section as the components of clang-layouts.tsv: kind:numbers:name */
+char *component_text(const char *kind, const char *a, const char *b,
+                     const char *c)
+{
+    if (!strcmp(kind, "vptr"))
+        return text_format("vptr:%s", a);
+    if (!strcmp(kind, "bits"))
+        return text_format("bits:%s:%s:%s", a, b, c);
+    return text_format("%s:%s:%s", kind, a, b);
+}
+
+/* a component "base:0:A" as the Python printed its tuple: "base 0 A" */
+char *component_words(const char *component)
+{
+    char *copy = text_dup(component);
+    int splits = 2;
+    if (!strncmp(copy, "vptr", 4))
+        splits = 1;
+    else if (!strncmp(copy, "bits", 4))
+        splits = 3;
+    for (char *p = copy; *p && splits > 0; p++)
+        if (*p == ':') {
+            *p = ' ';
+            splits--;
+        }
+    return copy;
+}
+
+/* -fcxx-dump=layout-claims against clang's records of the run (a class at a line clang rejects, or whose name
+   clang laid out other than once, is not checked) */
+void layout_check(const SemaRun &r, const char *name, const char *claims,
+                  const Array<int> &rejected_lines, Array<char *> *failed)
+{
+    if (r.layout_timeout)
+        return;
+    struct Claim {
+        char *file = nullptr;
+        int row = 0;
+        char *name = nullptr;
+        char *sizes = nullptr;
+        Array<char *> components;
+    };
+    Array<Claim> found;
+    for (const char *line = claims; line && *line;) {
+        const char *eol = strchr(line, '\n');
+        size_t n = strlen(line);
+        const char *next = nullptr;
+        if (eol) {
+            n = static_cast<size_t>(eol - line);
+            next = eol + 1;
+        }
+        char *copy = text_format("%.*s", static_cast<int>(n), line);
+        line = next;
+        std::array<char *, 8> f = {};
+        size_t k = 0;
+        for (char *rest = copy; rest && k < f.size();) {
+            f[k++] = rest;
+            char *tab = strchr(rest, '\t');
+            rest = nullptr;
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            }
+        }
+        if (!strcmp(f[0], "record") && k == 6) {
+            /* FILE:L:C */
+            char *c = strrchr(f[1], ':');
+            if (!c)
+                continue;
+            *c = 0;
+            char *l = strrchr(f[1], ':');
+            if (!l)
+                continue;
+            *l = 0;
+            Claim &cl = found.add();
+            cl.file = f[1];
+            cl.row = atoi(l + 1);
+            cl.name = f[2];
+            cl.sizes = text_format("%s,%s,%s", f[3], f[4], f[5]);
+        } else if (found.n == 0) {
+            continue;
+        } else if (!strcmp(f[0], "vptr") && k == 2) {
+            found.v[found.n - 1].components.add() =
+                component_text("vptr", f[1], nullptr, nullptr);
+        } else if ((!strcmp(f[0], "base") || !strcmp(f[0], "field")) &&
+                   k == 3) {
+            found.v[found.n - 1].components.add() =
+                component_text(f[0], f[1], f[2], nullptr);
+        } else if (!strcmp(f[0], "bits") && k == 4) {
+            found.v[found.n - 1].components.add() =
+                component_text("bits", f[1], f[2], f[3]);
+        }
+    }
+    for (int i = 0; i < found.n; i++) {
+        const Claim &cl = found.v[i];
+        const LayoutRecord *theirs = nullptr;
+        int same = 0;
+        for (int j = 0; j < r.layout_count; j++)
+            if (!strcmp(sema.layouts.v[r.layout_first + j].name, cl.name)) {
+                theirs = &sema.layouts.v[r.layout_first + j];
+                same++;
+            }
+        if (same != 1 ||
+            (!strcmp(cl.file, name) && has(rejected_lines, cl.row)))
+            continue;
+        bool equal = !strcmp(cl.sizes, theirs->sizes) &&
+                     cl.components.n == theirs->components.n;
+        for (int k = 0; equal && k < cl.components.n; k++)
+            if (strcmp(cl.components.v[k], theirs->components.v[k]))
+                equal = false;
+        if (equal)
+            continue;
+        char *why = nullptr;
+        if (strcmp(cl.sizes, theirs->sizes)) {
+            why =
+                text_format("sizeof, dsize, align %s, clang %s",
+                            sizes_tuple(cl.sizes), sizes_tuple(theirs->sizes));
+        } else {
+            int common = cl.components.n;
+            if (theirs->components.n < common)
+                common = theirs->components.n;
+            for (int k = 0; k < common && !why; k++)
+                if (strcmp(cl.components.v[k], theirs->components.v[k]))
+                    why = text_format("%s, clang %s",
+                                      component_words(cl.components.v[k]),
+                                      component_words(theirs->components.v[k]));
+            if (!why)
+                why = text_format("%d bases and members, clang %d",
+                                  cl.components.n, theirs->components.n);
+        }
+        failure_add(
+            failed, r, "layout",
+            text_format("%d: layout of `%s`: %s", cl.row, cl.name, why));
+    }
+}
+
+/* the elements of a chain "A;B;C" */
+void chain_split(char *chain, Array<char *> *out)
+{
+    for (char *rest = chain; rest;) {
+        char *semi = strchr(rest, ';');
+        out->add() = rest;
+        rest = nullptr;
+        if (semi) {
+            *semi = 0;
+            rest = semi + 1;
+        }
+    }
+}
+
+/* "FILE:R:C" of the test file as "R:C", another file's stays; a leading ./ goes */
+const char *short_form(const char *declaration, const char *name)
+{
+    if (!strncmp(declaration, "./", 2))
+        declaration += 2;
+    size_t n = strlen(name);
+    if (!strncmp(declaration, name, n) && declaration[n] == ':')
+        return declaration + n + 1;
+    return declaration;
+}
+
+/* "R:C" (the test file) or "FILE:R:C" */
+bool in_main_file(const char *place)
+{
+    const char *colon = strchr(place, ':');
+    if (!colon)
+        return false;
+    return !strchr(colon + 1, ':');
+}
+
+/* the "R:C" at the end of a place */
+const char *last_two(const char *place)
+{
+    const char *p = place + strlen(place);
+    int colons = 0;
+    while (p > place) {
+        p--;
+        if (*p == ':' && ++colons == 2)
+            return p + 1;
+    }
+    return place;
+}
+
+/* the use at ROW:COLUMN of the run (uses are sorted by place) */
+const Use *use_find(const SemaRun &r, int row, int column)
+{
+    int lo = 0, hi = r.refs_count - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        const Use &u = sema.uses.v[r.refs_first + mid];
+        if (u.row == row && u.column == column)
+            return &u;
+        if (u.row < row || (u.row == row && u.column < column))
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return nullptr;
+}
+
+bool line_directive(const char *text)
+{
+    for (const char *p = text; *p;) {
+        const char *q = p;
+        while (*q == ' ' || *q == '\t')
+            q++;
+        if (*q == '#') {
+            q++;
+            while (*q == ' ' || *q == '\t')
+                q++;
+            if (!strncmp(q, "line", 4)) {
+                q += 4;
+                while (*q == ' ' || *q == '\t' || *q == '\f' || *q == '\v')
+                    q++;
+            }
+            if (*q >= '0' && *q <= '9')
+                return true;
+        }
+        const char *eol = strchr(p, '\n');
+        if (!eol)
+            break;
+        p = eol + 1;
+    }
+    return false;
+}
+
+/* the text of line ROW (1-based) up to column COLUMN-1, malloc'ed */
+char *line_prefix(const char *text, int row, int column)
+{
+    const char *p = text;
+    for (int i = 1; i < row && p; i++) {
+        p = strchr(p, '\n');
+        if (p)
+            p++;
+    }
+    if (!p)
+        return text_dup("");
+    const char *eol = strchr(p, '\n');
+    size_t n = strlen(p);
+    if (eol)
+        n = static_cast<size_t>(eol - p);
+    if (static_cast<size_t>(column - 1) < n)
+        n = static_cast<size_t>(column - 1);
+    return text_format("%.*s", static_cast<int>(n), p);
+}
+
+bool ends_with_operator(const char *prefix)
+{
+    size_t n = strlen(prefix);
+    while (n > 0 && (prefix[n - 1] == ' ' || prefix[n - 1] == '\t'))
+        n--;
+    if (n < 8 || strncmp(prefix + n - 8, "operator", 8))
+        return false;
+    if (n > 8) {
+        char c = prefix[n - 9];
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+            (c >= 'A' && c <= 'Z') || c == '_')
+            return false;
+    }
+    return true;
+}
+
+/* -fcxx-dump=lookup-claims against the declarations clang's AST says each name use refers to */
+void lookup_check(const SemaRun &r, const char *name, const char *source,
+                  const char *claims, const Array<int> &error_lines,
+                  const Array<int> &unanalysed, Array<char *> *failed)
+{
+    if (r.refs_none || line_directive(source))
+        return;
+    for (const char *line = claims; line && *line;) {
+        const char *eol = strchr(line, '\n');
+        size_t n = strlen(line);
+        const char *next = nullptr;
+        if (eol) {
+            n = static_cast<size_t>(eol - line);
+            next = eol + 1;
+        }
+        char *copy = text_format("%.*s", static_cast<int>(n), line);
+        line = next;
+        std::array<char *, 5> f = {};
+        size_t k = 0;
+        for (char *rest = copy; rest && k < f.size();) {
+            f[k++] = rest;
+            char *tab = strchr(rest, '\t');
+            rest = nullptr;
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            }
+        }
+        if (k != 5)
+            continue;
+        const char *file = f[0];
+        if (!strncmp(file, "./", 2))
+            file += 2;
+        if (strcmp(file, name))
+            continue;
+        int row = atoi(f[1]);
+        const char *colon = strchr(f[1], ':');
+        int column = 0;
+        if (colon)
+            column = atoi(colon + 1);
+        const char *declared = short_form(f[4], name);
+        const Use *use = use_find(r, row, column);
+        char *prefix = line_prefix(source, row, column);
+        if (ends_with_operator(prefix) || !use || has(error_lines, row))
+            continue;
+        Array<char *> firsts;
+        bool verified = false, skip = false;
+        for (int i = 0; i < use->chains.n; i++) {
+            Array<char *> chain;
+            chain_split(text_dup(use->chains.v[i]), &chain);
+            firsts.add() = chain.v[0];
+            if (!strcmp(chain.v[0], declared))
+                verified = true;
+        }
+        if (verified)
+            continue;
+        for (int i = 0; i < use->chains.n && !skip; i++) {
+            Array<char *> chain;
+            chain_split(text_dup(use->chains.v[i]), &chain);
+            int at = -1;
+            for (int j = 1; j < chain.n; j++)
+                if (!strcmp(chain.v[j], declared))
+                    at = j;
+            if (at < 0)
+                continue;
+            /* the earlier declarations all in lines we did not analyse */
+            bool all = true;
+            for (int j = 0; j < at; j++)
+                if (!in_main_file(chain.v[j]) ||
+                    !has(unanalysed, atoi(chain.v[j])))
+                    all = false;
+            if (all)
+                skip = true;
+        }
+        if (skip)
+            continue;
+        char *found_text = text_dup("");
+        for (int i = 0; i < firsts.n && i < 2; i++) {
+            const char *p = last_two(firsts.v[i]);
+            if (i)
+                found_text = text_format("%s, %s", found_text, p);
+            else
+                found_text = text_dup(p);
+        }
+        failure_add(
+            failed, r, "lookup",
+            text_format(
+                "%d:%d: `%s` finds the %s declared at %s, clang the one at %s",
+                row, column, f[2], f[3], last_two(declared), found_text));
+    }
+}
+
 char *judge_sema(void *, int index)
 {
     const SemaRun &r = sema.runs.v[index];
@@ -326,7 +968,13 @@ char *judge_sema(void *, int index)
     char *analysis = section_of(out, "analysis");
     char *tree = section_of(out, "check-tree");
     char *all = text_format("%s%s", analysis, tree);
-    Array<int> rejected, accepted;
+    Array<int> rejected, accepted, clang_error_lines, clang_all_error_lines,
+        unanalysed;
+    for (int i = 0; i < r.errors.n; i++)
+        if (!has(r.instantiation, r.errors.v[i]))
+            clang_all_error_lines.add() = r.errors.v[i];
+    for (int i = 0; i < r.syntax.n; i++)
+        clang_all_error_lines.add() = r.syntax.v[i];
     for (const char *line = all; line && *line;) {
         const char *eol = strchr(line, '\n');
         size_t n = strlen(line);
@@ -354,17 +1002,27 @@ char *judge_sema(void *, int index)
             continue;
         bool any_syntax = false, clang_rejects = false;
         bool known_difference = false;
+        bool declaration_rejected = false;
+        if (strcmp(result.data(), "well-formed"))
+            for (int l = first; l <= last; l++)
+                unanalysed.add() = l;
         for (int l = first; l <= last; l++) {
             if (has(r.syntax, l))
                 any_syntax = true;
             if (has(r.errors, l))
                 clang_rejects = true;
+            if (has(r.errors, l) || has(r.syntax, l))
+                declaration_rejected = true;
             char *needle = text_format("%s:%d", r.rel, l);
             for (int k = 0; k < sema.differences.n; k++)
                 if (!strcmp(sema.differences.v[k], needle))
                     known_difference = true;
             free(needle);
         }
+        /* every line of a declaration clang has an error in */
+        for (int l = first; declaration_rejected && l <= last; l++)
+            if (!has(clang_error_lines, l))
+                clang_error_lines.add() = l;
         if (r.fatal && first > r.fatal)
             continue;
         if (r.crash && last >= r.crash)
@@ -382,6 +1040,21 @@ char *judge_sema(void *, int index)
         } else
             accepted.add() = first;
     }
+    if (!r.crash && r.refs_known) {
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        if (source)
+            lookup_check(r, name, source, section_of(out, "lookup-claims"),
+                         clang_all_error_lines, unanalysed, &failed);
+    }
+    if (!r.crash && r.symbols_known) {
+        char *said = section_of(out, "symbols");
+        if (*said)
+            symbols_check(r, said, &failed);
+    }
+    if (!r.crash && r.layout_known)
+        layout_check(r, name, section_of(out, "layout-claims"),
+                     clang_error_lines, &failed);
     if (rejected.n)
         failure_add(&failed, r, "verdict",
                     text_format("ill-formed for us, accepted by clang: line %d "
@@ -428,6 +1101,14 @@ char *judge_sema(void *, int index)
         now_accepted.add() =
             text_format("%s:%d %s", r.rel, accepted.v[i],
                         replace_text(r.opts, "@RESOURCE@", canonical_resource));
+    if (sema.bless) {
+        Slot &slot = sema.slots.v[index];
+        for (int i = 0; i < failed.n; i++)
+            slot.failed.add() = failed.v[i];
+        for (int i = 0; i < now_accepted.n; i++)
+            slot.accepted.add() = now_accepted.v[i];
+        return nullptr;
+    }
     Array<char *> listed_accepted;
     for (int k = 0; k < sema.accepted.n; k++) {
         const char *line = sema.accepted.v[k];
@@ -502,6 +1183,78 @@ char *resource_find()
     return found;
 }
 
+/* rewrite clang-failures.txt (its lines of other kinds stay: the claim checks of bench/cxx-sema.py) and
+   clang-accepted.txt from what the runs produced */
+void lists_bless(const char *base)
+{
+    Array<char *> failures, accepted;
+    char *failures_path = text_format("%s/clang-failures.txt", base);
+    size_t length = 0;
+    char *old = file_text(failures_path, &length);
+    char *header = text_dup("");
+    for (char *line = old; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (*line == '#')
+            header = text_format("%s%s\n", header, line);
+        else if (*line) {
+            const char *space = strchr(line, ' ');
+            char *kind =
+                text_format("%.*s", static_cast<int>(space - line), line);
+            char *needle = text_format(" %s ", kind);
+            if (!strstr(" verdict tree crash layout symbols lookup ", needle))
+                failures.add() = line;
+        }
+        line = next;
+    }
+    for (int i = 0; i < sema.slots.n; i++) {
+        for (int k = 0; k < sema.slots.v[i].failed.n; k++)
+            failures.add() = sema.slots.v[i].failed.v[k];
+        for (int k = 0; k < sema.slots.v[i].accepted.n; k++)
+            accepted.add() = sema.slots.v[i].accepted.v[k];
+    }
+    qsort(failures.v, static_cast<size_t>(failures.n), sizeof(char *),
+          compare_text);
+    qsort(accepted.v, static_cast<size_t>(accepted.n), sizeof(char *),
+          compare_text);
+    char *accepted_path = text_format("%s/clang-accepted.txt", base);
+    size_t accepted_length = 0;
+    char *accepted_old = file_text(accepted_path, &accepted_length);
+    char *accepted_header = text_dup("");
+    for (char *line = accepted_old; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (*line == '#')
+            accepted_header = text_format("%s%s\n", accepted_header, line);
+        line = next;
+    }
+    FILE *f = fopen(failures_path, "w");
+    if (!f)
+        return;
+    fputs(header, f);
+    for (int i = 0; i < failures.n; i++)
+        if (i == 0 || strcmp(failures.v[i], failures.v[i - 1]))
+            fprintf(f, "%s\n", failures.v[i]);
+    fclose(f);
+    f = fopen(accepted_path, "w");
+    if (!f)
+        return;
+    fputs(accepted_header, f);
+    for (int i = 0; i < accepted.n; i++)
+        fprintf(f, "%s\n", accepted.v[i]);
+    fclose(f);
+    fprintf(stderr, "cxx-sema: (up to) %d failures and %d accepts written\n",
+            failures.n, accepted.n);
+}
+
 int run_sema(const Host &h, const Options &o)
 {
     sema.root = text_dup(h.source_root);
@@ -520,12 +1273,15 @@ int run_sema(const Host &h, const Options &o)
     }
     char *base = text_format("%s/src/test/cxx/sema", h.source_root);
     char *oracle = text_format("%s/clang-oracle.tsv", base);
-    if (!oracle_read(oracle)) {
-        fprintf(stderr, "cannot read %s\n", oracle);
+    char *layout_file = text_format("%s/clang-layouts.tsv", base);
+    if (!oracle_read(oracle) || !layouts_read(layout_file) ||
+        !references_read(text_format("%s/clang-references.tsv", base)) ||
+        !symbols_read(text_format("%s/clang-symbols.tsv", base))) {
+        fprintf(stderr, "cannot read %s or %s\n", oracle, layout_file);
         return 1;
     }
     lines_read(text_format("%s/clang-failures.txt", base), &sema.failures,
-               " verdict tree crash ");
+               " verdict tree crash layout symbols lookup ");
     lines_read(text_format("%s/clang-accepted.txt", base), &sema.accepted,
                nullptr);
     Array<char *> diff_lines;
@@ -544,7 +1300,16 @@ int run_sema(const Host &h, const Options &o)
     sema.cases.suite = "cxx-sema";
     sema.cases.judge = judge_sema;
     sema.cases.forked = true;
-    return check_run(&sema.cases, o);
+    sema.bless = o.bless;
+    if (o.bless) {
+        sema.cases.forked = false;
+        for (int i = 0; i < sema.runs.n; i++)
+            sema.slots.add();
+    }
+    int status = check_run(&sema.cases, o);
+    if (o.bless)
+        lists_bless(base);
+    return status;
 }
 
 Suite sema_suite = {.name = "cxx-sema",

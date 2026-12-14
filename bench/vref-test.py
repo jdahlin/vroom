@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Run each vref command, apply its patch and execute the result: the
 single-file commands on C, rename-symbol on C++ translation units that share
-a header (frontend/cplusplus's -fcxx-dump=bindings, compile_commands.json)."""
+a header (frontend/cplusplus's -fcxx-dump=bindings, compile_commands.json).
+
+The patched programs are compiled and run with the host compiler (CC, CXX: default cc, c++), no clang; vref
+itself is the separate `vref` build (cmake --preset vref).  Kept a Python driver for now: it needs the vref binary
+and `git apply`, which the vtest suites do not spawn (doc/PLAN-tests.md, T7)."""
 
 import argparse
 import json
@@ -69,7 +73,7 @@ with tempfile.TemporaryDirectory() as td:
             changed = run(directory, file, SOURCE, op, where, *params)
             assert expected in changed, (op, changed)
             subprocess.run(
-                [os.environ.get("CLANG", "clang"), "-DTEST=1", file, "-o", "check"],
+                [os.environ.get("CC", "cc"), "-DTEST=1", file, "-o", "check"],
                 cwd=directory,
                 check=True,
             )
@@ -99,7 +103,7 @@ with tempfile.TemporaryDirectory() as td:
         changed = run(directory, file, source, "recipe", recipe)
         assert "right[row] = pairs[row].second;" in changed
         subprocess.run(
-            [os.environ.get("CLANG", "clang"), file, "-o", "check"], cwd=directory, check=True
+            [os.environ.get("CC", "cc"), file, "-o", "check"], cwd=directory, check=True
         )
         subprocess.run([directory / "check"], cwd=directory, check=True)
         run(directory, file, source.replace("limit * 2", "limit * 3"), "recipe", recipe, fail=True)
@@ -159,7 +163,7 @@ int main(void) { Box b = {2}; return fill(&b) != 6; }
             and "if (p->n)\n        increment(p);" in changed
         )
         subprocess.run(
-            [os.environ.get("CLANG", "clang"), file, "-o", "check"], cwd=directory, check=True
+            [os.environ.get("CC", "cc"), file, "-o", "check"], cwd=directory, check=True
         )
         subprocess.run([directory / "check"], cwd=directory, check=True)
         for blocked in ["return 1;", "p = 0;", "goto out;"]:
@@ -191,7 +195,7 @@ int main(void) { return f(-1) != 1 || f(1) != 0 || f(0) != 2; }
     changed = run(directory, "status.c", source, "recipe", outline)
     assert "return status(count, p);" in changed
     subprocess.run(
-        [os.environ.get("CLANG", "clang"), "status.c", "-o", "check"], cwd=directory, check=True
+        [os.environ.get("CC", "cc"), "status.c", "-o", "check"], cwd=directory, check=True
     )
     subprocess.run([directory / "check"], cwd=directory, check=True)
     for replacement in ("if (*p) return 0;", "count++; return 0;"):
@@ -263,7 +267,7 @@ with tempfile.TemporaryDirectory() as td:
     assert "template <typename T> T Crate<T>::get()" in changed["box.h"]
     assert "~Crate()" in changed["box.h"] and "struct Holder : Crate<long>" in changed["b.cpp"]
     subprocess.run(
-        [os.environ.get("CLANGXX", "clang++"), "-std=c++20", "a.cpp", "b.cpp", "-o", "check"],
+        [os.environ.get("CXX", "c++"), "-std=c++20", "a.cpp", "b.cpp", "-o", "check"],
         cwd=directory,
         check=True,
     )
