@@ -14808,8 +14808,27 @@ static const char *library_builtin(const Name &whole)
     static constexpr auto more = std::to_array<const char *>(
         {"cbrtf", "cbrtl", "hypot", "hypotf", "hypotl", "expm1", "expm1f",
          "expm1l", "log1p", "log1pf", "log1pl", "fmod", "fmodf", "fmodl"});
+    static constexpr auto math = std::to_array<const char *>(
+        {"floor",       "floorf",      "floorl",     "ceil",       "ceilf",
+         "ceill",       "trunc",       "truncf",     "truncl",     "round",
+         "roundf",      "roundl",      "roundeven",  "roundevenf", "roundevenl",
+         "rint",        "rintf",       "rintl",      "nearbyint",  "nearbyintf",
+         "nearbyintl",  "sqrt",        "sqrtf",      "sqrtl",      "fma",
+         "fmaf",        "fmal",        "fmin",       "fminf",      "fminl",
+         "fmax",        "fmaxf",       "fmaxl",      "fdim",       "fdimf",
+         "fdiml",       "erf",         "erff",       "erfl",       "erfc",
+         "erfcf",       "erfcl",       "lgamma",     "lgammaf",    "lgammal",
+         "tgamma",      "tgammaf",     "tgammal",    "logb",       "logbf",
+         "logbl",       "scalbn",      "scalbnf",    "scalbnl",    "scalbln",
+         "scalblnf",    "scalblnl",    "remainder",  "remainderf", "remainderl",
+         "remquo",      "remquof",     "remquol",    "modf",       "modff",
+         "modfl",       "nextafter",   "nextafterf", "nextafterl", "nexttoward",
+         "nexttowardf", "nexttowardl", "exp10",      "exp10f",     "exp10l"});
     if (!whole.starts_with("__builtin_"))
         return "";
+    for (const char *name : math)
+        if (whole.from(10) == name)
+            return name;
     for (const char *name : names)
         if (whole.from(10) == name)
             return name;
