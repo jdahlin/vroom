@@ -526,6 +526,10 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
             static_cast<common::UInt128>(static_cast<common::Int128>(t)));
         return;
     }
+    /* [ext:clang] a conversion between floating types quiets a signaling
+       NaN (its payload kept), as the hardware's does */
+    if (fundamental_type_is_floating(to) && floating_is_signaling_nan(m.value))
+        m.value |= UINT64_C(0x0008000000000000);
     if (to == FundamentalType::Float) {
         /* [conv.double]/1: "If the source value can be exactly represented
            in the destination type, the result of the conversion is that
