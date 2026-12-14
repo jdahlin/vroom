@@ -12562,7 +12562,9 @@ Value Emitter::bit_operation(Name name, Name what, Value v, Value fallback,
         }
         made = op(Binary::Shr, b->bits(vir::Op::Bswap, made), word(64 - width));
     } else if (redundant) {
-        Value s = b->convert(v, from, Scalar::I64);
+        /* (the operand's width sign-extended, whatever its signedness) */
+        Value s = b->binary(Binary::Shr, op(Binary::Shl, x, word(64 - width)),
+                            word(64 - width), true, false);
         Value sign = b->binary(Binary::Shr, s, word(63), true, false);
         Value folded = op(Binary::And, op(Binary::Xor, s, sign), word(mask));
         made = op(Binary::Sub, leading(folded), one);
@@ -13965,7 +13967,14 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     Value of_family = overflow_builtin(n, rest, handled);
     if (handled)
         return of_family;
-    of_family = bit_builtin(n, rest, handled);
+    /* [ext:clang_arm_acle] __rbit and __cls are the generic bit reversal and
+       count of redundant sign bits, of the operand's width */
+    Name bit_name = rest;
+    if (rest.starts_with("arm_rbit"))
+        bit_name = {.text = "bitreverse", .length = 10};
+    else if (rest.starts_with("arm_cls"))
+        bit_name = {.text = "clrsb", .length = 5};
+    of_family = bit_builtin(n, bit_name, handled);
     if (handled)
         return of_family;
     of_family = atomic_builtin(n, whole, into, handled);
