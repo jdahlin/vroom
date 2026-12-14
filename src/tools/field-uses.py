@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LINUX = platform.system() == 'Linux'
 ENV = {'VCC_EAGER': '1', 'VCC_NODC': '1', 'VPP_NOHC': '1'}
-CONFIGS = ['files', 'unity', 'x86', 'asan', 'tsan', 'fuzz']
+CONFIGS = ['files', 'x86', 'asan', 'tsan', 'fuzz']
 KEEP_PREFIX = ('-D', '-U', '-I', '-isystem', '-include', '-std=', '-f', '-m', '--target=')
 KEEP_SEPARATE = ('-D', '-U', '-I', '-isystem', '-include')   # the value may be the next argument
 DROP_WITH_ARG = ('-o', '-MF', '-MT', '-MQ', '-x', '-Xclang', '-Xlinker', '-L', '-l')

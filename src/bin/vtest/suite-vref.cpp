@@ -691,7 +691,8 @@ struct ThreeFiles {
     const char *header, *a, *b;
 };
 
-/* vref rename-symbol box.h WHERE NAME over a.cpp and b.cpp: the patch applied, null with *why when it
+/* vref rename-symbol box.h WHERE NAME over a.cpp and b.cpp (their commands carry CMake's PCH options, which
+   the bindings run must drop): the patch applied, null with *why when it
    failed or, with FAIL, did not refuse cleanly */
 bool rename_cxx(const char *dir, const ThreeFiles &files, const char *where,
                 const char *name, bool fail, char **why)
@@ -699,12 +700,16 @@ bool rename_cxx(const char *dir, const ThreeFiles &files, const char *where,
     file_write(dir, "box.h", files.header);
     file_write(dir, "a.cpp", files.a);
     file_write(dir, "b.cpp", files.b);
+    file_write(dir, "clang.pch",
+               "CPCH, not vcc's image"); /* what clang wrote */
     char *commands = text_dup("[");
     const char *separator = "";
     for (const char *tu : {"a.cpp", "b.cpp"}) {
         commands = text_format("%s%s{\"directory\": \"%s\", \"file\": "
                                "\"%s/%s\", \"arguments\": [\"clang++\", "
                                "\"-x\", \"c++\", \"-std=c++20\", \"-c\", "
+                               "\"-Xclang\", \"-include-pch\", \"-Xclang\", "
+                               "\"missing.pch\", "
                                "\"%s\", \"-o\", \"%s.o\"]}",
                                commands, separator, dir, dir, tu, tu, tu);
         separator = ", ";
