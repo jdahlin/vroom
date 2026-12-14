@@ -2368,9 +2368,29 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [temp.deduct.decl]/1: a member function template's cv-qualifiers
        are part of the function type compared (the declarator's are
        refused above) */
-    if (!t.has_qualifiers(cv, ref))
+    /* C++11 [dcl.constexpr]/8: a constexpr non-static member function is
+       const: a specialization that is neither const nor constexpr does
+       not match one that is (clang: "no function template matches") */
+    Qualifiers effective_cv = cv;
+    if (s.constexpr_ && t.nonstatic_member &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus14)
+        effective_cv |= cv_const;
+    /* (the template's own const is implied the same way) */
+    bool matches = t.has_qualifiers(effective_cv, ref);
+    if (!matches && t.nonstatic_member && t.constexpr_ &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus14 &&
+        effective_cv.has(cv_const))
+        matches = t.has_qualifiers(effective_cv.without(cv_const), ref);
+    if (!matches) {
+        if (t.nonstatic_member && t.constexpr_ &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus14)
+            return ill_formed(n,
+                              "no function template matches the function "
+                              "template specialization",
+                              "temp.deduct.decl");
         return not_supported_because(n, "temp.deduct.decl",
                                      "a cv-qualified member function template");
+    }
     EntityIndex template_home = t.enclosing;
     while (template_home != owner_scope && template_home &&
            entity_table[template_home].inline_)
