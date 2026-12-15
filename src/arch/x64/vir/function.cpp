@@ -375,6 +375,22 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
         L.vector_size = std::max(static_cast<int>(vir::type_size(insn.type)),
                                  L.vector_size);
+    /* Microsoft x64 keeps only the low 128 bits of xmm6-xmm15 across a call: a 256- or 512-bit value in one of them
+       would come back with its upper half undefined.  A function with such values and a call is not offered them
+       (a 128-bit one still is; the call's clobbers are in calling-convention.cpp) */
+    if (L.vector_size > 16) {
+        bool calls = false, ms_calls = false;
+        for (const auto &insn : common::vspan(f->insns, f->insn_count)) {
+            calls |= vir::op_is_call(insn.op) || insn.op == vir::Op::Memcpy ||
+                     insn.op == vir::Op::Memset;
+            if (insn.op == vir::Op::Call || insn.op == vir::Op::Invoke)
+                ms_calls |= vir::signature_is_ms(f->extra[insn.b]);
+        }
+        if (calls && (ms || ms_calls)) {
+            regs.alloc[1] &= (1u << 6) - 1;
+            regs.callee[1] = 0;
+        }
+    }
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (L.vector_size == 64 &&
         x86_feature_has(cc::x86_features_get(e->compile_context, sym),

@@ -53,5 +53,4 @@ vir-direct-throwing-virtual-base-destructor	xfail	Windows link: undefined symbol
 vir-direct-wide-arithmetic	xfail	Windows compile: src/test/cxx/run/vir-direct-wide-arithmetic.cpp:20:16: error: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
 vir-direct-x86-builtins	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-builtins.cpp:51:1: error: C++ code generation does not handle a call of an instruction's header function yet
 vir-direct-x86-header-calls	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-header-calls.cpp:9:1: error: C++ code generation does not handle a call of an instruction's header function yet
-vir-direct-x86-operators	xfail:123	Windows output: the output differs from src/test/cxx/run/vir-direct-x86-operators.expect (3000 bytes, expected 3002)
 x86-header-calls	xfail	Windows compile: src/test/cxx/run/x86-header-calls.cpp:31:1: error: C++ code generation does not handle a call of an instruction's header function yet
