@@ -1635,14 +1635,42 @@ AnalysisResult SemanticAnalysis::matching_specialization(
             if (partial_count > 1 || !direct)
                 matching_substituted = false;
         }
-        for (uint32_t i = 0; i < count && match; i++) {
-            const TemplateArgument x = template_arguments[s.first_pattern + i];
-            const TemplateArgument &y = arguments[i];
-            if (x.kind == TemplateArgument::KindT::Pack &&
-                y.kind == TemplateArgument::KindT::Pack)
-                match = deduce_pack_argument(x, y, d, set);
-            else
-                match = deduce_argument(x, y, d, set);
+        /* [temp.deduct.type]/8: a bool parameter that is alone the
+           noexcept-specifier of a function type in the pattern takes the
+           value the argument's function type has: the types match with
+           their noexcept-specifiers left out */
+        OwnedArray<bool> lone_noexcept;
+        bool any_lone = false;
+        for (uint32_t i = 0; i < s.parameter_count; i++) {
+            EntityIndex parameter = template_parameters_of(s)[i];
+            bool lone = false;
+            if (!template_parameter_pack(parameter) &&
+                entity_table[parameter].name)
+                for (SyntaxRef x : dependent_exception_specifications)
+                    if (x.first_token() >= s.declaration.first_token() &&
+                        x.first_token() < s.declaration.end_token() &&
+                        x.end_token() == x.first_token() + 4 &&
+                        tokens[x.first_token() + 2].kind ==
+                            TokenKind::Identifier &&
+                        tokens.identifier(x.first_token() + 2) ==
+                            entity_table[parameter].name)
+                        lone = true;
+            lone_noexcept.append(lone);
+            any_lone = any_lone || lone;
+        }
+        {
+            ScopedValue ignoring(ordering_dependent_noexcept,
+                                 ordering_dependent_noexcept || any_lone);
+            for (uint32_t i = 0; i < count && match; i++) {
+                const TemplateArgument x =
+                    template_arguments[s.first_pattern + i];
+                const TemplateArgument &y = arguments[i];
+                if (x.kind == TemplateArgument::KindT::Pack &&
+                    y.kind == TemplateArgument::KindT::Pack)
+                    match = deduce_pack_argument(x, y, d, set);
+                else
+                    match = deduce_argument(x, y, d, set);
+            }
         }
         matching_partial = false;
         matching_substituted = false;
@@ -1653,17 +1681,83 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         /* [temp.deduct.type]/8: noexcept(B) of a function type in the
            pattern, value-dependent: the type keeps no B to deduce, so a
            mismatch is not known to be one */
-        if (!match && value_dependent_noexcept_in(s.declaration, s.definition))
-            return not_supported_because(
-                at, "temp.deduct.type",
-                "a mismatch involving a value-dependent noexcept "
-                "specification");
+        if (!match &&
+            value_dependent_noexcept_in(s.declaration, s.definition)) {
+            /* (a mismatch that stays with the noexcept-specifiers left out is
+               no mismatch of theirs: libstdc++'s _Weak_result_type_impl of
+               a function pointer against the member function pointer
+               patterns, noexcept(_NE) in each) */
+            OwnedArray<TemplateArgument> alike_deduced;
+            OwnedArray<bool> alike_set;
+            for (uint32_t i = 0; i < s.parameter_count; i++) {
+                alike_deduced.append(TemplateArgument());
+                alike_set.append(false);
+            }
+            bool alike = true;
+            {
+                ScopedValue ignoring(ordering_dependent_noexcept, true);
+                matching_partial = true;
+                for (uint32_t i = 0; i < count && alike; i++) {
+                    const TemplateArgument x =
+                        template_arguments[s.first_pattern + i];
+                    const TemplateArgument &y = arguments[i];
+                    if (x.kind == TemplateArgument::KindT::Pack &&
+                        y.kind == TemplateArgument::KindT::Pack)
+                        alike = deduce_pack_argument(x, y, alike_deduced,
+                                                     alike_set);
+                    else
+                        alike = deduce_argument(x, y, alike_deduced, alike_set);
+                }
+                matching_partial = false;
+            }
+            if (alike)
+                return not_supported_because(
+                    at, "temp.deduct.type",
+                    "a mismatch involving a value-dependent noexcept "
+                    "specification");
+        }
         if (!match)
             continue;
         if (!s.parameter_count) {
             pattern = k + 1;
             deduced.clear();
             return AnalysisResult::WellFormed;
+        }
+        /* (that value: the argument's function type's) */
+        for (uint32_t i = 0; i < s.parameter_count; i++) {
+            EntityIndex parameter = template_parameters_of(s)[i];
+            if (set[i] || !lone_noexcept[i])
+                continue;
+            bool throws_not = false;
+            bool found_function = false;
+            for (uint32_t position = 0; position < count && !found_function;
+                 position++) {
+                if (arguments[position].kind != TemplateArgument::KindT::Type)
+                    continue;
+                QualifiedType t = arguments[position].type;
+                for (;;) {
+                    const struct Type &walked = type_table[t.unqualified()];
+                    if (walked.kind == Type::Kind::Function) {
+                        throws_not = walked.non_throwing;
+                        found_function = true;
+                        break;
+                    }
+                    if (walked.kind != Type::Kind::Pointer &&
+                        walked.kind != Type::Kind::LvalueReference &&
+                        walked.kind != Type::Kind::RvalueReference &&
+                        walked.kind != Type::Kind::PointerToMember)
+                        break;
+                    t = walked.operand;
+                }
+            }
+            if (!found_function)
+                continue;
+            TemplateArgument value;
+            value.kind = TemplateArgument::KindT::Value;
+            value.type = entity_table[parameter].type;
+            value.value = throws_not;
+            d[i] = value;
+            set[i] = true;
         }
         /* [temp.class.spec.match]/2: a parameter the arguments do not
            determine is not deduced (clang's "can never be used") */
