@@ -3976,12 +3976,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool cxx03 = !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     for (EntityIndex q : constructors_of(x))
         if (copy_or_move_constructor(c, q) &&
-            !(cxx03 && first_parameter_rvalue_reference(q)) &&
-            /* (one a constrained defaulted constructor superseded) */
-            !(entity_table[q].constraint_unsatisfied &&
-              (x.defaulted_copy_constructor ||
-               (first_parameter_rvalue_reference(q) &&
-                x.defaulted_move_constructor))))
+            !(cxx03 && first_parameter_rvalue_reference(q)))
             declares_copy = true;
     /* [class.copy.ctor]/8: "If the definition of a class X does not
        explicitly declare a move constructor, a non-explicit one will be
