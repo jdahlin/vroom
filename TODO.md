@@ -17,6 +17,19 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
+  (1) `--failed` keeps earlier failures only when it selects them: a filtered
+  run without it drops the others from `build/vtest-failed` (collect.cpp
+  `failures_record`; load the record independently of the selection).
+  (2) Snapshot suites (`diag`) return before `-x` and `failures_record`, so
+  `-x` and `--failed` do not apply to them.  (3) `--coverage` credits triples
+  before the case passes (vir-roundtrip, vir-run-check, dwarf): stage per case
+  and merge on success; check the corpus file's write and close.  (4) The
+  object checkers (object-check.cpp) trust vcc's own objects: no bound on a
+  malformed section-name table, DIE tree, line-table counts or FDE records,
+  and no `Object` owner that frees.  *Validate:* each fixed with a case in
+  src/test/check or the suite's own selftest.
+
 - [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work is a
   `vtest suite` (AGENTS.md).  The C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
   the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
