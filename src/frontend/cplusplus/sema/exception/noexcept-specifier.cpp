@@ -143,6 +143,9 @@ bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
         return true;
     const InstantiationRecord &x =
         instantiations[entity_table[r.entity].instantiation];
+    /* (its member-specification is being analysed) */
+    if (x.defining)
+        return true;
     for (uint32_t i = 0; i < x.argument_count; i++) {
         const TemplateArgument &argument =
             template_arguments[x.first_argument + i];
