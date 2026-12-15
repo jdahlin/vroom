@@ -1198,14 +1198,16 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
             continue;
         count++;
     }
-    for (bool progress = true; progress;) {
+    bool full = false;
+    for (bool progress = true; progress && !full;) {
         progress = false;
         for (uint32_t i = 0; i < count; i++) {
             if (taken[i] || !macho_member_needed(ctx, &member[i]))
                 continue;
             if (ctx->object_count >= ctx->object_capacity) {
                 macho_error_report(ctx, "%s: too many archive members", path);
-                return;
+                full = true; /* (the members not taken are freed below) */
+                break;
             }
             taken[i] = true;
             progress = true;
