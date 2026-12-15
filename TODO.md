@@ -17,10 +17,6 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
-- [ ] **T-packages-lzma liblzma built by vcc crashes.**  `packages.liblzma.smoke-run.x64-linux-vcc` (`ctest -L
-  packages`, packages/tests/lzma-smoke.c): encoding works, `lzma_stream_buffer_decode` segfaults in `lzma_decode`
-  (vcpkg's release build, v++ -O2 default); the clang build passes.  zlib, libpng and lzo built by vcc pass.
-  *Validate:* the ctest passes (marked WILL_FAIL until then: an XPASS fails it, remove the marker).
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
   clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
   implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`

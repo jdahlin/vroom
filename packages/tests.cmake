@@ -55,8 +55,6 @@ if(VCPKG AND NOT MSVC)
   package_smoke(sqlite3 sqlite3-smoke.c "sum=30" libsqlite3.a)
   package_smoke(zlib zlib-smoke.c "zlib .* ok" libz.a)
   package_smoke(liblzma lzma-smoke.c "lzma ok" liblzma.a)
-  # xfail: TODO.md T-packages-lzma (vcc's liblzma crashes in lzma_decode); remove with the fix
-  set_tests_properties(packages.liblzma.smoke-run.${pkg_arch}-linux-vcc PROPERTIES WILL_FAIL TRUE)
   package_smoke(libpng png-smoke.c "png .* ok" libpng16.a libz.a)
 
   # stockfish: `bench` searches a fixed set of positions; the node count must be the clang build's

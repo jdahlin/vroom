@@ -853,6 +853,14 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.simplify_host = &host;
     ctx.simplifies_after = e->unit->options->opt >= 2;
     std::array<char, 130> name;
+    const cc::VirAids &aid = e->unit->options->vir_aid;
+    if (aid.bisect) {
+        ctx.bisect = true;
+        ctx.bisect_limit = aid.bisect_limit;
+        ctx.bisect_print = aid.bisect_print;
+        ctx.bisect_function = aid.bisect_function;
+        ctx.function_name = virbuild_function_name(e, name.data(), name.size());
+    }
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
