@@ -1,0 +1,214 @@
+/*
+ * hoist-loop-addresses (-fhoist-loop-addresses): a pointer addition of an innermost loop whose
+ * operands the loop does not change is made once in front of it.
+ *
+ *     for (j = 0; j <= n; j++) if (p[i][j]) ...      lea (p, i), then (%rcx,%rdx,4) each round
+ *
+ * Only the addition of a base and an index that is no constant (a constant offset is part of the
+ * addressing mode and costs nothing), with the extensions, scalings and additions that make its
+ * operands when those are invariant too, at most HOIST_ADDRESS_MAX to a loop, since each holds a
+ * register.  They are pure, so running them where the loop may not run at all changes nothing.
+ * The loop is a natural loop with a preheader (natural-loop.h) that has no loop inside it, no
+ * call, atomic, barrier or asm, and whose header tests at its top (a `brif`).
+ *
+ * The preheader is rebuilt on the editing layer (vir/edit.h) with the moved values at its end,
+ * and the blocks of the loop that held them without.
+ */
+#include <array>
+
+#include "../vir-internal.h"
+#include "natural-loop.h"
+#include "vir/edit.h"
+#include "vir/pass.h"
+
+namespace vir
+{
+
+namespace
+{
+
+constexpr uint32_t HOIST_ADDRESS_MAX = 4, HOIST_ADDRESS_WORK = 128;
+
+struct Move {
+    uint32_t insn, pre;
+};
+
+struct Work {
+    std::array<Move, HOIST_ADDRESS_WORK> moves;
+    uint32_t count;
+};
+
+/* the block that holds value v (the blocks are in the order of their values) */
+uint32_t block_of(const vir::Function *f, uint32_t v)
+{
+    uint32_t lo = 0, hi = f->block_count;
+
+    while (hi - lo > 1) {
+        uint32_t m = lo + (hi - lo) / 2;
+
+        if (f->blocks[m].first <= v)
+            lo = m;
+        else
+            hi = m;
+    }
+    return lo;
+}
+
+/* the instructions that make an address from invariant parts */
+bool address_kind(const vir::Insn &in)
+{
+    switch (in.op) {
+    case vir::Op::Ptradd:
+        return true;
+    case vir::Op::Ext:
+    case vir::Op::Mul:
+    case vir::Op::Shl:
+    case vir::Op::Add:
+        return in.type == vir::Type::I64;
+    default:
+        return false;
+    }
+}
+
+/* value v does not change in the loop: a constant, or made outside it, or moved already */
+bool invariant(const LoopFinder &L, const Work *W, uint32_t v)
+{
+    const vir::Function *f = L.f;
+
+    if (v < f->constant_count)
+        return true;
+    if (L.in_loop[block_of(f, v)] != L.stamp)
+        return true;
+    for (uint32_t i = 0; i < W->count; i++)
+        if (W->moves[i].insn == v)
+            return true;
+    return false;
+}
+
+/* the loop's invariant address additions, with what they need, into W */
+void collect(const LoopFinder &L, uint32_t pre, uint32_t count, Work *W)
+{
+    const vir::Function *f = L.f;
+    uint32_t first = W->count, indexed = 0;
+
+    /* (twice: a value that needs another moved first is found after it) */
+    for (uint32_t round = 0; round < 3; round++)
+        for (uint32_t i = 0; i < count; i++) {
+            const vir::Block *k = &f->blocks[L.queue[i]];
+
+            for (uint32_t q = k->first + k->parameter_count;
+                 q < vir::block_terminator(f, L.queue[i]); q++) {
+                const vir::Insn &in = f->insns[q];
+                bool moved = false;
+
+                if (!address_kind(in) || !invariant(L, W, in.a) ||
+                    (in.op != vir::Op::Ext && !invariant(L, W, in.b)))
+                    continue;
+                for (uint32_t m = first; m < W->count; m++)
+                    moved |= W->moves[m].insn == q;
+                if (moved || W->count == HOIST_ADDRESS_WORK ||
+                    W->count - first == 3 * HOIST_ADDRESS_MAX)
+                    continue;
+                if (in.op == vir::Op::Ptradd && in.b < f->constant_count)
+                    continue; /* (a displacement: free) */
+                W->moves[W->count++] = Move{.insn = q, .pre = pre};
+            }
+        }
+    /* only what an addition of a base and an index needs: a chain no such addition reads goes
+       back */
+    for (uint32_t m = first; m < W->count; m++)
+        if (f->insns[W->moves[m].insn].op == vir::Op::Ptradd)
+            indexed++;
+    if (!indexed || indexed > HOIST_ADDRESS_MAX) {
+        W->count = first;
+        return;
+    }
+    for (uint32_t m = W->count; m-- > first;) {
+        uint32_t q = W->moves[m].insn;
+        bool wanted = f->insns[q].op == vir::Op::Ptradd;
+
+        for (uint32_t n = m + 1; n < W->count && !wanted; n++) {
+            const vir::Insn &user = f->insns[W->moves[n].insn];
+
+            wanted = user.a == q || user.b == q;
+        }
+        if (!wanted) {
+            for (uint32_t n = m; n + 1 < W->count; n++)
+                W->moves[n] = W->moves[n + 1];
+            W->count--;
+        }
+    }
+}
+
+bool apply(vir::Function *f, vir::PassContext *ctx, const Work *W,
+           uint32_t *rebuild)
+{
+    uint32_t nb = f->block_count;
+
+    for (uint32_t b = 0; b < nb; b++)
+        rebuild[b] = 0;
+    for (uint32_t i = 0; i < W->count; i++) {
+        rebuild[W->moves[i].pre] = 1;
+        rebuild[block_of(f, W->moves[i].insn)] = 1;
+    }
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < nb; b++) {
+        const vir::Block *k = &f->blocks[b];
+        uint32_t first = k->first, np = k->parameter_count,
+                 t = vir::block_terminator(f, b);
+
+        if (!rebuild[b])
+            continue;
+        ed.block_restart(b);
+        for (uint32_t v = first; v < first + np; v++)
+            ed.copy(v);
+        for (uint32_t v = first + np; v < t; v++) {
+            bool moved = false;
+
+            for (uint32_t i = 0; i < W->count; i++)
+                moved |= W->moves[i].insn == v;
+            if (!moved)
+                ed.copy(v);
+        }
+        /* (in order of value number: an operand comes before what reads it) */
+        for (uint32_t v = 0; v < f->insn_count; v++)
+            for (uint32_t i = 0; i < W->count; i++)
+                if (W->moves[i].insn == v && W->moves[i].pre == b)
+                    ed.copy(v);
+        ed.copy(t);
+    }
+    ctx->changes += ed.changes;
+    return ed.finish();
+}
+
+} // namespace
+
+bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx)
+{
+    if (!vir::dominators_build(f))
+        return false;
+    vir::Context *x = vir::context_get();
+    static thread_local Work W;
+    LoopFinder L = {.f = f, .in_loop = x->bs[6], .queue = x->bs[7], .stamp = 0};
+    uint32_t nb = f->block_count;
+
+    W.count = 0;
+    for (uint32_t b = 0; b < nb; b++)
+        L.in_loop[b] = 0;
+    for (uint32_t h = nb; h-- > 1;) {
+        uint32_t pre = 0, count = 0, t = vir::block_terminator(f, h);
+
+        if (f->blocks[h].predecessor_count != 2 || !t ||
+            f->insns[t].op != vir::Op::Brif || !(count = L.find(h, &pre)) ||
+            !loop_is_innermost(L, h, count) || !loop_is_plain(f, L, count))
+            continue;
+        collect(L, pre, count, &W);
+    }
+    if (!W.count)
+        return false;
+    apply(f, ctx, &W, x->bs[10]); /* (a failure is vir::is_failed) */
+    return true;
+}
+
+} // namespace vir

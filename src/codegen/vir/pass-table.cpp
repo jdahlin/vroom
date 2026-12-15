@@ -549,6 +549,16 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir,
      .vir = vir::pass_find("unroll-two", 10)},
+    {.name = "hoist-loop-addresses",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("hoist-loop-addresses", 20),
+     .option =
+         &cc::Optimizations::
+             hoist_loop_addresses}, /* vir/pass/hoist-loop-addresses.cpp */
     {.name = "hoist-loop-loads",
      .run = nullptr,
      .needs = 0,

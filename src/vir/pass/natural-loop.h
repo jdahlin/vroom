@@ -87,4 +87,39 @@ struct LoopFinder {
     }
 };
 
+/* the loop's blocks hold no call, atomic, barrier or asm (a pinned value would have to live
+   across it) */
+inline bool loop_is_plain(const vir::Function *f, const LoopFinder &L,
+                          uint32_t count)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Block *k = &f->blocks[L.queue[i]];
+
+        for (uint32_t v = k->first; v < vir::block_terminator(f, L.queue[i]);
+             v++)
+            if (vir::opcode_info(f->insns[v].op).effects &
+                (vir::VirEffectC | vir::VirEffectA | vir::VirEffectT))
+                return false;
+    }
+    return true;
+}
+
+/* no other loop inside the loop of header h: a block of it with a back edge to another block */
+inline bool loop_is_innermost(const LoopFinder &L, uint32_t h, uint32_t count)
+{
+    const vir::Function *f = L.f;
+
+    for (uint32_t i = 1; i < count; i++) {
+        const vir::Block *k = &f->blocks[L.queue[i]];
+
+        for (uint32_t j = 0; j < k->predecessor_count; j++) {
+            uint32_t p = f->extra[k->predecessor_first + j];
+
+            if (L.dominates(L.queue[i], p))
+                return false;
+        }
+    }
+    return L.queue[0] == h;
+}
+
 } // namespace vir

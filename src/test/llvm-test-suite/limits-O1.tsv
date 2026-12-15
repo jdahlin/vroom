@@ -1,10 +1,10 @@
-Dhrystone/dry 7.40
-Stanford/Puzzle 1.60
+Dhrystone/dry 7.30
+Stanford/Puzzle 1.45
 Stanford/Treesort 1.25
 McGill/chomp 1.90
 Misc/richards_benchmark 1.35
 Misc/mandel 1.37
 BenchmarkGame/n-body 1.05
 BenchmarkGame/spectral-norm 1.23
-Polybench/linear-algebra/kernels/mvt/mvt 1.36 ccab35356cdee87b7c30bff4c0e9179f
+Polybench/linear-algebra/kernels/mvt/mvt 1.32 ccab35356cdee87b7c30bff4c0e9179f
 Adobe-C++/loop_unroll 3.45
