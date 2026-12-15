@@ -10,6 +10,7 @@
  * implemented; callers must never use the Itanium layout as a fallback.
  */
 #include <algorithm>
+#include <bit>
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -243,14 +244,17 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         return true;
     }
     case Type::Kind::Atomic: {
-        /* [ext:clang_atomic] _Atomic(T): T's size, rounded up to a power
-           of two up to 8 bytes (clang's), aligned to it */
+        /* [ext:clang_atomic] _Atomic(T): a T of up to 16 bytes widened to a
+           power of two and aligned to it; a larger one as it is (clang's) */
         SizeAlign inner;
-        if (!type_layout(analysis, t.operand, inner, depth + 1) ||
-            inner.size > 8 || (inner.size & (inner.size - 1)))
+        if (!type_layout(analysis, t.operand, inner, depth + 1) || !inner.size)
             return false;
-        out = {.size = inner.size,
-               .alignment = static_cast<uint32_t>(inner.size)};
+        out = inner;
+        if (inner.size <= 16) {
+            uint64_t widened = std::bit_ceil(inner.size);
+            out = {.size = widened,
+                   .alignment = static_cast<uint32_t>(widened)};
+        }
         return true;
     }
     case Type::Kind::Enumeration: {
