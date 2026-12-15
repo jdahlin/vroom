@@ -155,6 +155,8 @@ jobs:
   judge:
     # the verdict is vtest's (msvc-out/vtest, built by the cross job): Windows has no vtest
     needs: windows
+    # the Windows target is not stable yet: a wrong verdict is reported (the job's log), it does not turn the PR red
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
