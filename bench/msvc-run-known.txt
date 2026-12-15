@@ -34,3 +34,4 @@ basic.stc.thread.destructor	gap	exit 0 want 2	the test calls the callback that _
 vir-direct-popcount-bit-int	gap		the direct builder refuses a call of a builtin on the Microsoft target (C++ code generation does not handle a call of a builtin or attributed function yet)
 vir-direct-x86-builtins	gap		the direct builder refuses a call of an instruction's header function on the Microsoft target
 temp.friend.namespace-qualified-template	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long is undefined: the test's second check gives clang for the MSVC target another value (as old-class-templates)
+basic.start.dynamic-reference-bound-to-reference	cioracle	exit 0 want 1	clang++ for the MSVC target on the runner returns 1 (&B1 != &object): the reference is not bound to the object find() returns; vcc binds it and returns 0 as everywhere
