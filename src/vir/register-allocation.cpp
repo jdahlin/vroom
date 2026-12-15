@@ -2354,6 +2354,31 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
         }
 }
 
+/* The registers of the projections that follow instruction i of the same multi-result
+ * instruction: their values sit there, in fixed registers, until their own instruction,
+ * so nothing may be moved or computed into them before. */
+static std::array<uint64_t, 2> alloc_pending_projections(vir::Allocator *a,
+                                                         uint32_t i)
+{
+    const vir::Function *f = a->function;
+    std::array<uint64_t, 2> mask = {0, 0};
+
+    if (f->insns[i].op != vir::Op::Proj)
+        return mask;
+    for (uint32_t k = i + 1;
+         k < f->insn_count && f->insns[k].op == vir::Op::Proj &&
+         f->insns[k].a == f->insns[i].a;
+         k++) {
+        vir::RegisterConstraint sibling = {};
+
+        vir::alloc_fix_get(a, k, &sibling);
+        if (sibling.result != vir::VirRegisterNone)
+            mask[VIR_REGISTER_CLASS(sibling.result)] |=
+                1ull << VIR_REGISTER_NUMBER(sibling.result);
+    }
+    return mask;
+}
+
 static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                               bool term)
 {
@@ -2402,6 +2427,12 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
         if (fx.operands[j] != vir::VirRegisterNone)
             fixm[VIR_REGISTER_CLASS(fx.operands[j])] |=
                 1ull << VIR_REGISTER_NUMBER(fx.operands[j]);
+    std::array<uint64_t, 2> pending = alloc_pending_projections(a, i);
+
+    lock[0] |= pending[0];
+    lock[1] |= pending[1];
+    fixm[0] |= pending[0];
+    fixm[1] |= pending[1];
     a->register_mask[0] |= fixm[0];
     a->register_mask[1] |= fixm[1];
     /* 1: fixed operands, as a parallel move: first those whose register does not hold a
@@ -2682,7 +2713,8 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             !(a->registers->callee[c] >> VIR_REGISTER_NUMBER(r) & 1) &&
             i + 1 <= vir::alloc_block_last(f, b)) {
             uint64_t m = ax.fr[c] & a->registers->alloc[c] &
-                         a->registers->callee[c] & ~a->parallel_avoid[c];
+                         a->registers->callee[c] & ~a->parallel_avoid[c] &
+                         ~alloc_pending_projections(a, i)[c];
 
             if (m) {
                 uint64_t u = m & a->used_callee[c];

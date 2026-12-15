@@ -701,29 +701,30 @@ inline constexpr bool signature_is_ms(uint32_t w)
     65535u /* a block's parameters (vir_block.parameter_count is 16 bits) */
 
 /* ---- the opcode table: what the printer, the parser and the verifier read ---- */
-enum { /* result type sets */
-       VirTypeMaskV = vir::type_bit(vir::Type::Void),
-       VirTypeMaskI32 = vir::type_bit(vir::Type::I32),
-       VirTypeMaskI64 = vir::type_bit(vir::Type::I64),
-       VirTypeMaskF32 = vir::type_bit(vir::Type::F32),
-       VirTypeMaskF64 = vir::type_bit(vir::Type::F64),
-       VirTypeMaskPtr = vir::type_bit(vir::Type::Ptr),
-       VirTypeMaskMulti = vir::type_bit(vir::Type::Multi),
-       VirTypeMaskI = vir::VirTypeMaskI32 | vir::VirTypeMaskI64,
-       VirTypeMaskF = vir::VirTypeMaskF32 | vir::VirTypeMaskF64,
-       VirTypeMaskAny = vir::VirTypeMaskI | vir::VirTypeMaskF |
-           vir::VirTypeMaskPtr,
-       VirTypeMaskF32x4 = vir::type_bit(vir::Type::F32x4),
-       VirTypeMaskI32x4 = vir::type_bit(vir::Type::I32x4),
-       VirTypeMaskF64x2 = vir::type_bit(vir::Type::F64x2),
-       VirTypeMaskI64x2 = vir::type_bit(vir::Type::I64x2),
-       VirTypeMaskI16x8 = vir::type_bit(vir::Type::I16x8),
-       VirTypeMaskI64x4 = vir::type_bit(vir::Type::I64x4),
-       VirTypeMaskI64x8 = vir::type_bit(vir::Type::I64x8),
-       VirTypeMaskWide = vir::VirTypeMaskI64x4 | vir::VirTypeMaskI64x8,
-       VirTypeMaskVi = vir::VirTypeMaskI32x4 | vir::VirTypeMaskI64x2,
-       VirTypeMaskVf = vir::VirTypeMaskF32x4 | vir::VirTypeMaskF64x2,
-       VirTypeMaskVec = vir::VirTypeMaskVi | vir::VirTypeMaskVf
+/* the values are constexpr calls: every enumerator is initialised */
+enum { // NOLINT(readability-enum-initial-value)
+    VirTypeMaskV = vir::type_bit(vir::Type::Void),
+    VirTypeMaskI32 = vir::type_bit(vir::Type::I32),
+    VirTypeMaskI64 = vir::type_bit(vir::Type::I64),
+    VirTypeMaskF32 = vir::type_bit(vir::Type::F32),
+    VirTypeMaskF64 = vir::type_bit(vir::Type::F64),
+    VirTypeMaskPtr = vir::type_bit(vir::Type::Ptr),
+    VirTypeMaskMulti = vir::type_bit(vir::Type::Multi),
+    VirTypeMaskI = vir::VirTypeMaskI32 | vir::VirTypeMaskI64,
+    VirTypeMaskF = vir::VirTypeMaskF32 | vir::VirTypeMaskF64,
+    VirTypeMaskAny = vir::VirTypeMaskI | vir::VirTypeMaskF |
+        vir::VirTypeMaskPtr,
+    VirTypeMaskF32x4 = vir::type_bit(vir::Type::F32x4),
+    VirTypeMaskI32x4 = vir::type_bit(vir::Type::I32x4),
+    VirTypeMaskF64x2 = vir::type_bit(vir::Type::F64x2),
+    VirTypeMaskI64x2 = vir::type_bit(vir::Type::I64x2),
+    VirTypeMaskI16x8 = vir::type_bit(vir::Type::I16x8),
+    VirTypeMaskI64x4 = vir::type_bit(vir::Type::I64x4),
+    VirTypeMaskI64x8 = vir::type_bit(vir::Type::I64x8),
+    VirTypeMaskWide = vir::VirTypeMaskI64x4 | vir::VirTypeMaskI64x8,
+    VirTypeMaskVi = vir::VirTypeMaskI32x4 | vir::VirTypeMaskI64x2,
+    VirTypeMaskVf = vir::VirTypeMaskF32x4 | vir::VirTypeMaskF64x2,
+    VirTypeMaskVec = vir::VirTypeMaskVi | vir::VirTypeMaskVf
 };
 enum {                     /* operand kinds (a, b, c) */
        VirOperandKindNone, /* must be 0 */
