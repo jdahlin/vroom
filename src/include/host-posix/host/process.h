@@ -28,7 +28,7 @@ inline int process_run(const char *path, char *const *argv)
     pid_t pid = 0;
     int st = 0;
 
-    if (posix_spawn(&pid, path, nullptr, nullptr, argv, environ))
+    if (posix_spawnp(&pid, path, nullptr, nullptr, argv, environ))
         return 1;
     while (waitpid(pid, &st, 0) < 0)
         ;
@@ -64,7 +64,7 @@ inline bool process_start(const char *path, char *const *argv,
     if (err_fd >= 0)
         posix_spawn_file_actions_adddup2(&actions, err_fd, 2);
     int failed =
-        posix_spawn(&child->pid, path, &actions, nullptr, argv, environ);
+        posix_spawnp(&child->pid, path, &actions, nullptr, argv, environ);
 
     posix_spawn_file_actions_destroy(&actions);
     return !failed;
@@ -139,7 +139,7 @@ inline int process_run_in(const char *path, char *const *argv,
         posix_spawn_file_actions_adddup2(&actions, output_fd, 1);
         posix_spawn_file_actions_adddup2(&actions, output_fd, 2);
     }
-    int failed = posix_spawn(&pid, path, &actions, nullptr, argv, environ);
+    int failed = posix_spawnp(&pid, path, &actions, nullptr, argv, environ);
 
     posix_spawn_file_actions_destroy(&actions);
     if (failed)

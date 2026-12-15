@@ -56,6 +56,14 @@
     {
       "name": "vcc-tsan",
       "configurePreset": "vcc-tsan"
+    },
+    {
+      "name": "windows",
+      "configurePreset": "vcc",
+      "targets": [
+        "vcc",
+        "unit-tests"
+      ]
     }
   ],
   "testPresets": [
@@ -68,6 +76,18 @@
       "filter": {
         "exclude": {
           "label": "^(arm64|generic|asan|tsan|musl|macos|msvc)$"
+        }
+      }
+    },
+    {
+      "name": "windows",
+      "configurePreset": "vcc",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(asan|tsan|musl|macos|msvc)$"
         }
       }
     },
@@ -361,11 +381,11 @@
         },
         {
           "type": "build",
-          "name": "vcc"
+          "name": "windows"
         },
         {
           "type": "test",
-          "name": "vcc"
+          "name": "windows"
         }
       ]
     }

@@ -245,9 +245,17 @@ inline int path_stat(const char *path, FileStat *out)
          static_cast<long>(t % 10000000ull * 100)}};
     return 0;
 }
+/* as path_stat, but a junction or symbolic link (a reparse point) is not a directory: a walk must not go through it */
 inline int path_stat_link(const char *path, FileStat *out)
 {
-    return path_stat(path, out); // no symbolic links to tell apart
+    if (path_stat(path, out))
+        return -1;
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes != INVALID_FILE_ATTRIBUTES &&
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        out->st_mode = (out->st_mode & ~static_cast<unsigned>(_S_IFMT)) |
+                       static_cast<unsigned>(_S_IFREG);
+    return 0;
 }
 inline uint32_t user_id()
 {

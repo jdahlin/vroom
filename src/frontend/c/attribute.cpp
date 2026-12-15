@@ -582,6 +582,11 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             }
             aid = t->id; /* t is gone after next() */
             an = cc::attribute_lookup(aid);
+            /* cl's __declspec(align(N)) is __attribute__((aligned(N))) (predef.cpp's __declspec macro passes the name on) */
+            if (!an && c->o->microsoft_abi &&
+                common::intern_ents[aid].len == 5 &&
+                !memcmp(common::intern_ents[aid].s, "align", 5))
+                an = cc::CcAttributeAligned;
             if (!an && cc::token_keyword(t) == cc::KW_const)
                 an = cc::CcAttributeNone;
             const uint32_t tid =

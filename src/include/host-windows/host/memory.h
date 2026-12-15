@@ -152,7 +152,8 @@ inline void lazy_install()
         lazy_callers = static_cast<void *(*)[6]>(
             VirtualAlloc(nullptr, sizeof(void *[6]) * LAZY_SLOTS,
                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
-        atexit(lazy_report);
+        if (lazy_callers)
+            atexit(lazy_report);
     }
 }
 

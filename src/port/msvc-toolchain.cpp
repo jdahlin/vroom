@@ -2,6 +2,7 @@
 #include "port/msvc-toolchain.h"
 #include "port/fd.h"
 #include "port/file.h"
+#include "port/sync.h"
 #include <array>
 #include <host/registry.h>
 #include <stdio.h>
@@ -38,18 +39,28 @@ bool exists(const char *path)
     return !port::path_access(path, port::ACCESS_EXISTS);
 }
 
-/* the newest subdirectory of dir whose `marker` (relative to it) exists: its name in `name` */
-bool newest_child(const char *dir, const char *marker, char *name, size_t cap)
+/* a version directory's name: digits and dots only (a "14.52.1-backup" is not one) */
+bool version_name(const char *name)
+{
+    if (name[0] < '0' || name[0] > '9')
+        return false;
+    for (const char *c = name; *c; c++)
+        if (*c != '.' && (*c < '0' || *c > '9'))
+            return false;
+    return true;
+}
+
+/* whether the version directory `entry` of `dir` is a whole install */
+using Accept = bool (*)(const char *dir, const char *entry, const char *root);
+
+/* the newest version subdirectory of dir that `accept` takes: its name in `name` */
+bool newest_child(const char *dir, const char *root, Accept accept, char *name,
+                  size_t cap)
 {
     bool found = false;
 
     for (port::DirList list(dir); const char *entry = list.next();) {
-        std::array<char, 2200> probe = {};
-
-        if (entry[0] < '0' || entry[0] > '9')
-            continue;
-        snprintf(probe.data(), probe.size(), "%s/%s/%s", dir, entry, marker);
-        if (!exists(probe.data()))
+        if (!version_name(entry) || !accept(dir, entry, root))
             continue;
         if (!found || version_newer(entry, name)) {
             snprintf(name, cap, "%s", entry);
@@ -59,6 +70,32 @@ bool newest_child(const char *dir, const char *marker, char *name, size_t cap)
     return found;
 }
 
+/* a compiler's headers: include/vcruntime.h */
+bool vc_complete(const char *dir, const char *entry, const char *)
+{
+    std::array<char, 2200> probe = {};
+
+    snprintf(probe.data(), probe.size(), "%s/%s/include/vcruntime.h", dir,
+             entry);
+    return exists(probe.data());
+}
+
+/* every directory the include and library lists name, for this version */
+bool sdk_complete(const char *, const char *entry, const char *root)
+{
+    for (const char *part :
+         {"Include/%s/ucrt/stdio.h", "Include/%s/shared/winerror.h",
+          "Include/%s/um/windows.h", "Lib/%s/ucrt/x64", "Lib/%s/um/x64"}) {
+        std::array<char, 2200> format = {}, probe = {};
+
+        snprintf(format.data(), format.size(), "%s/%s", root, part);
+        snprintf(probe.data(), probe.size(), format.data(), entry);
+        if (!exists(probe.data()))
+            return false;
+    }
+    return true;
+}
+
 /* the tools of one Visual Studio install root: its newest MSVC version, when it has the compiler's headers */
 bool vc_of(const char *root, char *vc, size_t cap, char *version, size_t vcap)
 {
@@ -66,7 +103,7 @@ bool vc_of(const char *root, char *vc, size_t cap, char *version, size_t vcap)
     std::array<char, 64> name = {};
 
     snprintf(tools.data(), tools.size(), "%s/VC/Tools/MSVC", root);
-    if (!newest_child(tools.data(), "include/vcruntime.h", name.data(),
+    if (!newest_child(tools.data(), root, vc_complete, name.data(),
                       name.size()))
         return false;
     snprintf(vc, cap, "%s/%s", tools.data(), name.data());
@@ -178,7 +215,7 @@ bool find_sdk(char *sdk, size_t cap, char *version, size_t vcap)
         slashes(root.data());
     }
     snprintf(include.data(), include.size(), "%s/Include", root.data());
-    if (!newest_child(include.data(), "ucrt/stdio.h", version, vcap))
+    if (!newest_child(include.data(), root.data(), sdk_complete, version, vcap))
         return false;
     snprintf(sdk, cap, "%s", root.data());
     return true;
@@ -186,23 +223,30 @@ bool find_sdk(char *sdk, size_t cap, char *version, size_t vcap)
 
 } // namespace
 
+namespace
+{
+
+MsvcToolchain discovered;
+bool discovered_ok = false;
+port::Once discovered_once = PORT_ONCE_INIT;
+
+/* once per process: concurrent jobs all get the finished answer */
+void discover()
+{
+    discovered_ok =
+        find_vc(discovered.vc.data(), discovered.vc.size()) &&
+        find_sdk(discovered.sdk.data(), discovered.sdk.size(),
+                 discovered.sdk_version.data(), discovered.sdk_version.size());
+}
+
+} // namespace
+
 bool msvc_toolchain_find(MsvcToolchain *out)
 {
-    static MsvcToolchain cached;
-    static int state; /* 0: not looked for, 1: found, 2: not found */
-
-    if (!state) {
-        bool ok =
-            find_vc(cached.vc.data(), cached.vc.size()) &&
-            find_sdk(cached.sdk.data(), cached.sdk.size(),
-                     cached.sdk_version.data(), cached.sdk_version.size());
-        state = 2;
-        if (ok)
-            state = 1;
-    }
-    if (state != 1)
+    port::once(&discovered_once, discover);
+    if (!discovered_ok)
         return false;
-    *out = cached;
+    *out = discovered;
     return true;
 }
 

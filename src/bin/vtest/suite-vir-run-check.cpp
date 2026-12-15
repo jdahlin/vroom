@@ -250,7 +250,6 @@ int interpret(const char *text, size_t length, const char *args, char **type,
     size_t on = 0, en = 0;
     capture_end(&cap, &out, &on, &err, &en);
     port::file_temporary_close(fd, scratch.data());
-    free(path);
     if (status) {
         *why = text_format("virtest exit %d: %.200s", status, err);
         return -1;

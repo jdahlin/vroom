@@ -82,6 +82,12 @@ VPRIV void searchpath_alloc(driver::Job *job, int argc,
     size_t nenvd =
         driver::searchpath_environment_count(job->cpath_value) +
         driver::searchpath_environment_count(job->c_include_path_value);
+    /* cl's INCLUDE: semicolon separated */
+    if (const char *include = driver::environment_get(env, "INCLUDE")) {
+        for (; *include; include++)
+            nenvd += *include == ';';
+        nenvd++;
+    }
     size_t per = static_cast<size_t>(argc) + 64 + nenvd;
 
     if (5 * per > dircap) {

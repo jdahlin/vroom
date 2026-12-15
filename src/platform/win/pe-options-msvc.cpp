@@ -160,9 +160,10 @@ static void pe_msvc_runtime_add()
 
     port::process_executable(self.data(), self.size());
     char *last = port::path_last_separator(self.data());
-    if (!last)
+    if (!last || static_cast<size_t>(last - self.data()) + sizeof "/vccrt.lib" >
+                     self.size())
         return;
-    strcpy(last + 1, "vccrt.lib");
+    memcpy(last + 1, "vccrt.lib", sizeof "vccrt.lib");
     if (pe_file_exists(self.data()))
         pe_input_add(pe_strdup(self.data()), false, false, true);
     /* the POSIX spellings the CRT's headers declare (strdup, read, ...) are oldnames.lib's, which cl names in

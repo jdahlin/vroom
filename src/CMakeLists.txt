@@ -460,7 +460,7 @@ set(vtest_files bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bi
 if(MSVC)
   # (vtest reads ELF objects and images through include/host-windows/elf.h; the suites of Linux's process model are left out)
   set(vtest_windows_files ${vtest_files})
-  set(vtest_unavailable host-dispatch vref stress vlink-dyn)
+  set(vtest_unavailable host-dispatch vref stress vlink-dyn vir-run-check)
   list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(host-dispatch|vref|stress|vlink-dyn)\\.cpp$")
   set(vtest_files ${vtest_windows_files} bin/vtest/check-forked-windows.cpp bin/vtest/image-windows.cpp)
   set(vtest_link "")
@@ -538,9 +538,6 @@ endif()
 if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()
-if(TARGET vtest AND TARGET vccrt-msvc)
-  add_dependencies(vtest vccrt-msvc)
-endif()
 
 # vccrt.lib for x86_64-pc-windows-msvc: the helpers generated code calls, compiled by v++, archived by lib.exe,
 # found by vlink beside itself
@@ -563,6 +560,9 @@ if(MSVC)
     DEPENDS ${vccrt_objects} VERBATIM)
   add_custom_target(vccrt-msvc DEPENDS "${OUT}/vccrt.lib")
   set(vccrt_msvc_dep vccrt-msvc)
+  if(TARGET vtest)
+    add_dependencies(vtest vccrt-msvc) # (the images vtest links take vccrt.lib)
+  endif()
 endif()
 
 set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test)

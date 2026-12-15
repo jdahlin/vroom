@@ -98,7 +98,11 @@ bool link_run(Array<char *> &a, const char *directory, const char *log)
         char *slash = port::path_last_separator(self.data());
         if (slash) {
             *slash = 0;
+#ifdef _WIN32
+            a.v[0] = text_format("%s/vlink.exe", self.data());
+#else
             a.v[0] = text_format("%s/vlink", self.data());
+#endif
         }
     }
     /* VTEST_LINKER=ld.lld: the same line by another linker, as the checked-in outputs were taken */

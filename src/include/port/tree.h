@@ -16,14 +16,33 @@
 namespace port
 {
 
+/* ".", "..", the root and a path that ends in them are never a tree to remove: the files would go before the
+   directory's own removal fails */
+inline bool tree_path_protected(const char *path)
+{
+    size_t length = strlen(path);
+
+    while (length > 1 && (path[length - 1] == '/' || path[length - 1] == '\\'))
+        length--;
+    size_t start = length;
+    while (start > 0 && path[start - 1] != '/' && path[start - 1] != '\\')
+        start--;
+    size_t last = length - start;
+    return length == 0 || (last == 1 && path[start] == '.') ||
+           (last == 2 && path[start] == '.' && path[start + 1] == '.') ||
+           (length == 1 && (path[0] == '/' || path[0] == '\\'));
+}
+
 inline bool tree_remove(const char *path)
 {
     FileStat st = {};
 
+    if (tree_path_protected(path))
+        return false;
     if (path_stat_link(path, &st))
         return true;
     if (!mode_is_directory(st.st_mode))
-        return path_remove(path) == 0;
+        return path_remove(path) == 0 || path_remove_directory(path) == 0;
     {
         DirList entries(path);
 

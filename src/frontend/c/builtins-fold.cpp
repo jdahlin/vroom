@@ -261,7 +261,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         } else if (kind == cc::AstTypeFloat || kind == cc::AstTypeBfloat16) {
             minimum = static_cast<unsigned int>(16383 - 126);
         } else if (kind == cc::AstTypeDouble || c->o->target == pp::PpDarwin ||
-                   c->o->microsoft_abi) {
+                   (c->o->microsoft_abi && kind != cc::AstTypeFloat128)) {
             minimum = static_cast<unsigned int>(16383 - 1022);
         } else {
             minimum = 1;
@@ -324,7 +324,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                     bits = 23;
                 } else if (kind == cc::AstTypeDouble ||
                            c->o->target == pp::PpDarwin ||
-                           c->o->microsoft_abi) {
+                           (c->o->microsoft_abi &&
+                            kind != cc::AstTypeFloat128)) {
                     bits = 52;
                 } else {
                     bits = cc::float_precision_bits(c, AST_NODE(arg[i])->ty);
