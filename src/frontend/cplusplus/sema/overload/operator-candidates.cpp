@@ -1961,6 +1961,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             bool declares_move = false, const_move = false;
             for (const OverloadCandidate &k : candidates)
                 if (!k.rewritten && !k.reversed &&
+                    !entity_table[k.function].implicit &&
                     move_assignment_operator(k.function, c)) {
                     declares_move = true;
                     QualifiedType p = type_table.parameters(
