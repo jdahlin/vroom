@@ -22,7 +22,7 @@ struct Alloc {
     }
     template <class U> __attribute__((always_inline)) void destroy(U *p) noexcept(__is_nothrow_destructible(U)) { Noisy::note(); p->~U(); }
 };
-inline void *operator new(unsigned long, void *p) noexcept { return p; }
+inline void *operator new(__SIZE_TYPE__, void *p) noexcept { return p; }
 struct Holder final : Base {
     alignas(Noisy) char storage[sizeof(Noisy)];
     template <class... Args> Holder(Alloc a, Args &&...args)
