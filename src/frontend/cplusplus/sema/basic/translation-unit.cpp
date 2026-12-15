@@ -1880,6 +1880,26 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         if (!target && other_overload)
             overloading = true;
         EntityIndex member = entity_table.find(space, name);
+        /* [basic.link]/7: the function the block declares is the
+           namespace's, one that lookup did not find because the
+           namespace declares it after the inline function whose body this
+           is (libstdc++'s std::__terminate declaring std::terminate before
+           <exception> does): the one of its signature */
+        if (!target && !overloading && member && !using_ignored &&
+            kind == Entity::Kind::Function &&
+            entity_table[member].kind == Entity::Kind::Function) {
+            OwnedArray<EntityIndex> declared;
+            overload_set(member, declared);
+            for (EntityIndex f : declared)
+                if (entity_table[f].kind == Entity::Kind::Function &&
+                    entity_table[f].enclosing == space &&
+                    same_parameters(type_table,
+                                    entity_table[f].type.unqualified(),
+                                    type.unqualified()))
+                    target = f;
+            if (!target)
+                overloading = true;
+        }
         if (!target && !overloading && member && !using_ignored)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */
