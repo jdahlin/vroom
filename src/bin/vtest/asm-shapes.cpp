@@ -792,12 +792,14 @@ Statement Generator::asm_statement()
     Statement s;
     while (true) {
         const int labels = function->label_count;
+        const int variables = function->variables.n;
         s = {};
         s.jumps = random.chance(20);
         asm_operands(&s);
         if (s.operands.n && s.operands[0].output && asm_steps(&s))
             break;
         function->label_count = labels;
+        function->variables.n = variables;
     }
     s.is_volatile = random.chance(50);
     s.clobbers_memory = random.chance(20);

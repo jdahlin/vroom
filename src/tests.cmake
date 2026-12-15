@@ -26,7 +26,7 @@ foreach(target x86_64 aarch64)
   endif()
   set(object ${OUT}/allocation-check-${target}.o)
   add_test(NAME allocation-check-failure-${target} COMMAND sh -c
-    "rm -f ${object}; VCC_TEST_ALLOCATION_CHECK=1 ${OUT}/v++ --target=${target}-linux-gnu -c ${SRC}/test/driver/allocation-check.c -o ${object} 2> ${object}.err; test $? = 70 && test ! -e ${object} && grep -q \"internal error in function 'scaled'.*allocation check failed\" ${object}.err")
+    "rm -f '${object}'; VCC_TEST_ALLOCATION_CHECK=1 '${OUT}/v++' --target=${target}-linux-gnu -c '${SRC}/test/driver/allocation-check.c' -o '${object}' 2> '${object}.err'; test $? = 70 && test ! -e '${object}' && grep -q \"internal error in function 'scaled'.*allocation check failed\" '${object}.err'")
   set_tests_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
 set(BENCH "${SRC}/../bench")

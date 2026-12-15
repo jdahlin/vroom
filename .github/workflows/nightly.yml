@@ -64,7 +64,8 @@ jobs:
           # (2000 at a time: the suite keeps every program of a run in memory)
           for level in 0 1 2 3; do
             for ((done = 0; done < PROGRAMS; done += 2000)); do
-              VTEST_SEED=$((first + done)) VTEST_PROGRAMS=2000 build/linux/src/vtest suite asm-random -O $level -j "$(nproc)" \
+              batch=$((PROGRAMS - done < 2000 ? PROGRAMS - done : 2000))
+              VTEST_SEED=$((first + done)) VTEST_PROGRAMS=$batch build/linux/src/vtest suite asm-random -O $level -j "$(nproc)" \
                 --vflags "-fvir-verify -fvir-passes=verify" >> build/linux/ci-logs/O$level.log 2>&1 || failed=1
             done
             grep -v ' 0 failed' build/linux/ci-logs/O$level.log | head -n 20 || true
