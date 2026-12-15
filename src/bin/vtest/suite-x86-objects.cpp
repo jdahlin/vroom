@@ -30,6 +30,8 @@ ObjectsContext objects_context;
 void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
 {
     c_native_flags(c.host, c.options, flags, false, true, false);
+    flags->add() = text_dup(
+        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
     for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
         at += strlen("vcc-flags:");
         const char *end = strstr(at, "*/");
@@ -127,7 +129,6 @@ int run_objects(const Host &h, const Options &o)
     }
     objects_context.cases.judge = judge_objects;
     objects_context.cases.context = &objects_context;
-    objects_context.cases.forked = true;
     return check_run(&objects_context.cases, o);
 }
 

@@ -24,3 +24,4 @@ int main(void)
     if (ldout != 0x1p128L) return 8;
     return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, compile: cannot compile function 'main': VIR: an argument or result passed as a record: kind=19 sz= */

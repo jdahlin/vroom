@@ -188,8 +188,11 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
               (VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagPassesLast |
                VirbuildPassFlagTargetX64)))
             last = changed;
-        if (w->dump_after == i + 1)
+        if (w->dump_after == i + 1) {
             codegen::virbuild_function_dump_after(e, i);
+            if (e->compile_context->o->vir_aid.dump_only)
+                break; /* (-fvir-dump-only: the later passes are not wanted) */
+        }
     }
     return true;
 }

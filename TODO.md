@@ -27,6 +27,18 @@ and need rechecking against VIR.
   `locale::use_facet` under `Position::set` (`ss >> int` on an istringstream, called from `Engine::Engine`);
   the clang build's `bench` runs.  A plain `istringstream >> int` works, so the reduction is still to be found.
   *Validate:* the ctest passes (it is marked WILL_FAIL until then: an XPASS fails it, remove the marker).
+- [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
+  (1) `--failed` keeps earlier failures only when it selects them: a filtered
+  run without it drops the others from `build/vtest-failed` (collect.cpp
+  `failures_record`; load the record independently of the selection).
+  (2) Snapshot suites (`diag`) return before `-x` and `failures_record`, so
+  `-x` and `--failed` do not apply to them.  (3) `--coverage` credits triples
+  before the case passes (vir-roundtrip, vir-run-check, dwarf): stage per case
+  and merge on success; check the corpus file's write and close.  (4) The
+  object checkers (object-check.cpp) trust vcc's own objects: no bound on a
+  malformed section-name table, DIE tree, line-table counts or FDE records,
+  and no `Object` owner that frees.  *Validate:* each fixed with a case in
+  src/test/check or the suite's own selftest.
 
 - [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work is a
   `vtest suite` (AGENTS.md).  The C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
@@ -55,6 +67,21 @@ and need rechecking against VIR.
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
   (stdio's flush state is not only the FILE bytes).
+
+- [ ] **T-darwin-vtest vtest on macOS (arm64-apple-macos), native.**  `vtest all [-j N] [-O L]` runs every suite
+  the host can run (a child `vtest suite NAME` each, one line per suite, logs in `build/vtest-all/`; a suite that
+  needs another host or a corpus is skipped); `ctest --preset macos` runs it.  Images are linked by vlink's Mach-O
+  linker (`-lc`, no crt files; `libvcc.a` beside the tools is added by the linker itself, members only for symbols
+  left undefined: `___truncsfbf2`, `___divsc3`, `isnanf`) and run by an in-process loader in a forked child
+  (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
+  checks each new file's signature at its first launch, 30 ms and more; images with thread-local storage or an
+  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
+  `src/test/vcc` (27).  Single-threaded `vtest all` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
+  (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
+  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Failing today: `abi/bitfield_layout`,
+  `tcc/{108_constructor (destructors need atexit on Apple), 73_arm64, 85_asm-outside-function}`, `gcc/pr92904`,
+  `inline/ipa-pta-19`, 20 of `cxx-run`, `eh-lsda` (37), `cxx-debug-lines` (6), `cxx-depfile`, `stress/cxx-address-space-25M`.
+  Not ported: the asan and tsan macos entries (still `bench/vcc-ctests.py`), `NAME.darwin.expect`.
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB

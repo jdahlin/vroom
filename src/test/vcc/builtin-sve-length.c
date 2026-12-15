@@ -16,3 +16,4 @@ int main(void) { return check(); }
 #else
 int main(void) { return 0; }
 #endif
+/* vcc-xfail-darwin: T-darwin-vtest, signal: signal 4 */

@@ -186,6 +186,7 @@ VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
                                size_t cap);
 VPRIV int output_write_all(int fd, const char *p, size_t n);
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f);
+extern thread_local bool direct_output;
 VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
                             size_t n, int errfd);
 VPRIV int output_write(const char *cwd, const char *out, int outfd,

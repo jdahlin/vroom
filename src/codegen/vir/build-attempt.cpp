@@ -494,6 +494,8 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             virbuild_failure_note(e, s, VIRBUILD_FAILURE(verifier_rejected),
                                   VIRBUILD_FAILURE_verifier_rejected, n);
         }
+        if (!nerr && e->compile_context->o->vir_aid.dump_only)
+            return true; /* (-fvir-dump-only: no lowering) */
         if (!nerr) {
             const char *why = nullptr;
 

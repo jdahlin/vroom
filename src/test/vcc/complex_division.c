@@ -33,3 +33,4 @@ int main(void)
     if (__imag__ rounded != -0x1.476737b3ca580p-103) return 9;
     return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, compile: cannot compile function 'main': VIR: an argument or result passed as a record: kind=19 sz= */

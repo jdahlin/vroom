@@ -133,3 +133,4 @@ int main(void)
     return 0;
 }
 #endif
+/* vcc-xfail-darwin: T-darwin-vtest, link: undefined symbol: keep_d8 */

@@ -138,6 +138,8 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->bisect_print = !no;
     else if (!no && !strncmp(name, "vir-bisect-function=", 20))
         v->bisect_function = name + 20;
+    else if (!strcmp(name, "vir-dump-only"))
+        v->dump_only = !no;
     else if (!no && !strncmp(name, "vir-dump-after=", 15))
         v->dump_after = name + 15;
     else if ((row = driver::optimization_find(name)) >= 0) {

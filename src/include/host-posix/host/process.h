@@ -30,8 +30,10 @@ inline int process_run(const char *path, char *const *argv)
 
     if (posix_spawnp(&pid, path, nullptr, nullptr, argv, environ))
         return 1;
-    while (waitpid(pid, &st, 0) < 0)
-        ;
+    while (waitpid(pid, &st, 0) < 0) {
+        if (errno != EINTR)
+            return 1; /* (no status to read: an ignored SIGCHLD reaps the child) */
+    }
     if (WIFEXITED(st))
         return WEXITSTATUS(st);
     return 1;
@@ -76,7 +78,11 @@ inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
     long long waited_us = 0;
 
     for (;;) {
-        pid_t done = waitpid(child->pid, &st, WNOHANG);
+        /* (no limit: block, no polling sleeps) */
+        int wait_flags = WNOHANG;
+        if (milliseconds < 0)
+            wait_flags = 0;
+        pid_t done = waitpid(child->pid, &st, wait_flags);
 
         if (done == child->pid)
             break;
@@ -144,8 +150,10 @@ inline int process_run_in(const char *path, char *const *argv,
     posix_spawn_file_actions_destroy(&actions);
     if (failed)
         return 1;
-    while (waitpid(pid, &st, 0) < 0)
-        ;
+    while (waitpid(pid, &st, 0) < 0) {
+        if (errno != EINTR)
+            return 1; /* (no status to read: an ignored SIGCHLD reaps the child) */
+    }
     if (WIFEXITED(st))
         return WEXITSTATUS(st);
     return 1;

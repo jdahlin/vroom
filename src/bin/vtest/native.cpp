@@ -1,4 +1,5 @@
 #include "native.h"
+
 #include "check.h"
 #include <host/posix.h>
 #include "port/fd.h"
@@ -36,6 +37,19 @@ bool link_program(const Host &h, const char *directory, const char *image,
         for (const char *lib : {"msvcrt.lib", "vcruntime.lib", "ucrt.lib",
                                 "kernel32.lib", "legacy_stdio_definitions.lib"})
             a.add() = text_dup(lib);
+        a.add() = nullptr;
+        return link_run(a, directory, log);
+    }
+    if (!strcmp(
+            h.os,
+            "darwin")) { /* a Mach-O program: vlink picks the format from the objects; libSystem, no crt files */
+        a.add() = text_dup("-o");
+        a.add() = text_dup(image);
+        for (int i = 0; i < object_count; i++)
+            a.add() = objects[i];
+        for (int i = 0; i < extra_count; i++)
+            a.add() = extra[i];
+        a.add() = text_dup("-lc");
         a.add() = nullptr;
         return link_run(a, directory, log);
     }
@@ -137,13 +151,30 @@ void native_run(const char *image, const char *out, NativeResult *r)
         argv[k++] = const_cast<char *>("-L");
         argv[k++] = const_cast<char *>(sysroot);
     }
+    bool blocking = false; /* (image-run sets its own alarm) */
+#ifdef __APPLE__
+    /* a Mach-O image through `vtest image-run`: vtest's own signature is checked once, a new image's at every first
+       launch (30 ms and more); the loader declines what it cannot run and execs it */
+    std::array<char, 4096> self = {};
+    if (!getenv("VTEST_EXEC") && !getenv("VTEST_QEMU_BIN") &&
+        port::process_executable(self.data(), self.size()) > 0) {
+        program = self.data();
+        argv[k++] = self.data();
+        argv[k++] = const_cast<char *>("image-run");
+        blocking = true;
+    }
+#endif
     argv[k++] = const_cast<char *>(image);
     port::ChildProcess child;
     port::ChildExit how;
     r->exit_code = 127;
     if (port::process_start(program, argv.data(), &child, nullptr, in, fd,
                             fd)) {
-        if (!port::process_wait(&child, 20000, &how)) { /* (the 20 s alarm) */
+        int wait_milliseconds = 20000;
+        if (blocking)
+            wait_milliseconds = -1;
+        if (!port::process_wait(&child, wait_milliseconds,
+                                &how)) { /* (the 20 s alarm) */
             port::process_kill(&child);
             how.code = 0;
             how.signal = 14;

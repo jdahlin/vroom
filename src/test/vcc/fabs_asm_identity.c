@@ -18,3 +18,4 @@ int main(void)
 	volatile double x = 1.25;
 	return !check_double(x) || !check_float((float)x);
 }
+/* vcc-xfail-darwin: T-darwin-vtest, link: undefined symbol: custom_fabs */

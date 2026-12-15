@@ -205,6 +205,12 @@ char *elf_section_digest(
     const char
         *section); /* SHA-256 of a section's bytes as hex, null when absent */
 char *elf_data_text(const char *path, bool x87_padding_masked);
+/* object-check.cpp: an ELF64 object checked in this process (no llvm-dwarfdump, no llvm-nm); false with *detail */
+bool dwarf_object_check(const char *path, char **detail);
+/* when set (a thread's own), called with a key for each DWARF feature the checked object uses: a DIE's tag, each
+   attribute with its form, each line-program opcode (the suites choose the sources that cover every feature) */
+extern thread_local void (*dwarf_feature_hook)(uint64_t key);
+bool cfi_object_check(const char *path, char **detail);
 char *elf_summary_text(const char *path, bool sections_only);
 char *object_symbols_text(const char *path, const char **why);
 
@@ -232,6 +238,12 @@ struct Options {
     const char *failed_file = nullptr; /* build/vtest-failed/SUITE-LEVEL.txt */
     const char *build_directory =
         nullptr; /* where vtest and vxx are (the directory of argv[0]) */
+    bool full =
+        false; /* --full: every source of a suite that runs a coverage-minimal corpus */
+    bool isolate =
+        false; /* --isolate: each case in a process of its own, where a suite can run them in this one */
+    const char *coverage =
+        nullptr; /* --coverage FILE (with -j 1): write the corpus list again, as the suite's .inc text */
 };
 
 struct Collected {
@@ -299,6 +311,7 @@ Probe &probe_add(Case *c, const char *const *argv, int argc,
                  const char *expect_path);
 
 int suite_main(int argc, char **argv);
+int all_main(int argc, char **argv);
 /* vtest snapshot eh-lsda (suite-eh-lsda.cpp): src/test/eh/cxx_NAME.lsda from clang++ */
 int eh_lsda_snapshot(const char *root);
 

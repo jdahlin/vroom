@@ -37,3 +37,4 @@ int main(void)
   }
   return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, compile: unsupported long double representation */

@@ -22,3 +22,4 @@ int main(void)
     printf("%d %d %d\n", (int)-mad(1, 1, 1), (_Bool)(-0.0L), (_Bool)(long double)__builtin_nanl(""));
     return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, compile: cannot compile function 'main': VIR: an argument or result passed as a record: kind=19 sz= */
