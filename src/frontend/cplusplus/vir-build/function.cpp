@@ -5247,6 +5247,8 @@ struct AsmOperand {
     /* arm64's "x" and "y": v0-v7 */
     bool low = false;
     uint32_t reg = no_register;
+    /* more descriptor bits (gen.h's asm_stand_in_bits) */
+    uint32_t bits = 0;
     /* a matching constraint's output, -1 none */
     int tied = -1;
     Value value;
@@ -5646,14 +5648,20 @@ bool Emitter::asm_statement(const SemanticNode &n)
             made.reg = 1U << 6 | reg; /* (VIR_REGISTER_MAKE: a vector) */
             continue;
         }
-        if (made.reg == no_register)
-            made.reg = take();
+        if (made.reg != no_register) {
+            made.bits = ::codegen::gen::asm_stand_in_bits(r.target, made.reg);
+            if (!made.bits)
+                continue;
+            clobbered |= 1U << made.reg;
+        }
+        made.reg = take();
         if (made.reg == no_register)
             return refuse("more asm operands than registers");
     }
     for (AsmOperand &o : operands)
         if (o.tied >= 0) {
             o.reg = operands[static_cast<uint32_t>(o.tied)].reg;
+            o.bits = operands[static_cast<uint32_t>(o.tied)].bits;
             o.in_out = true;
         }
     auto result = [](const AsmOperand &o) {
@@ -5697,7 +5705,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
             clobbered |= 1U << o.reg;
         if (label_count)
             continue;
-        words.append(descriptor(i, o.reg, o.kind));
+        words.append(descriptor(i, o.reg, o.kind) | o.bits);
         results++;
         type = o.type;
     }
@@ -5705,7 +5713,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
         const AsmOperand &o = operands[i];
         if (result(o) && !o.in_out && !label_count)
             continue;
-        uint32_t d = descriptor(i, o.reg, o.kind);
+        uint32_t d = descriptor(i, o.reg, o.kind) | o.bits;
         if (result(o))
             d |= asm_in_out;
         words.append(d);

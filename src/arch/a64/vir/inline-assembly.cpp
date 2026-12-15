@@ -3,6 +3,7 @@
    descriptors in preir.h); the allocator put the values there. */
 
 #include <array>
+#include <utility>
 #include "lowering-internal.h"
 #include "port/cpu.h"
 namespace codegen
@@ -43,6 +44,22 @@ VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d)
         common::vtext_string_append(rb, "\n\t");
 }
 
+/* between descriptor d's stand-in and the register the template names */
+static void a64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
+{
+    int from = vir_asm_template_register(d),
+        to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+
+    if (load)
+        std::swap(from, to);
+    common::vtext_string_append(rb, "mov\t");
+    a64_register_name_append(rb, to, 1);
+    common::vtext_string_append(rb, ", ");
+    a64_register_name_append(rb, from, 1);
+    if (load)
+        common::vtext_string_append(rb, "\n\t");
+}
+
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a branch, as an invoke's normal edge) */
 VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
@@ -69,6 +86,8 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
     uint32_t nsve = 0;
     std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> pairs;
     uint32_t npairs = 0;
+    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> stand_ins = {};
+    uint32_t nstand = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
         a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
@@ -90,8 +109,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
         A64AsmOperand *o = &op[vir_asm_descriptor_index(d)];
 
         o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
-        o->register_number = static_cast<uint8_t>(
-            VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)));
+        o->register_number = vir_asm_template_register(d);
     }
     for (uint32_t j = 0; j < ni; j++) {
         uint32_t d = f->extra[in->b + 2 + no + 2 * j],
@@ -136,14 +154,16 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
             sve[nsve++] = d;
             continue;
         }
+        if (vir_asm_has_stand_in(d))
+            stand_ins[nstand++] = d;
         if (d & VIR_ASM_INOUT) { /* (the output's register) */
             o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
-            o->register_number = static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
+            o->register_number = vir_asm_template_register(d);
             continue;
         }
         o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
         if (r != vir::VirRegisterNone) {
-            o->register_number = static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
+            o->register_number = vir_asm_template_register(d);
             continue;
         }
         if (o->kind == A64AsmOperandZero)
@@ -186,7 +206,17 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
     for (uint32_t k = 0; k < npairs; k++)
         if (pairs[k] & VIR_ASM_SVE_READ)
             codegen::a64_vir_pair_access(rb, "ldp", pairs[k]);
+    for (uint32_t k = 0; k < nstand; k++)
+        a64_vir_stand_in_move(rb, true, stand_ins[k]);
     a64_asm_template_append(e, rb, a, e->current_location, op, trampolines);
+    for (uint32_t k = 0; k < no; k++) {
+        uint32_t d = f->extra[in->b + 2 + k];
+
+        if (!vir_asm_has_stand_in(d))
+            continue;
+        common::vtext_string_append(rb, "\n\t");
+        a64_vir_stand_in_move(rb, false, d);
+    }
     for (uint32_t k = 0; k < npairs; k++)
         if (pairs[k] & VIR_ASM_INOUT)
             codegen::a64_vir_pair_access(rb, "\n\tstp", pairs[k]);

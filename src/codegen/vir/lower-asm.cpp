@@ -691,6 +691,20 @@ bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
     return !bad && (!strcmp(name, "memory") || !strcmp(name, "cc"));
 }
 
+uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg)
+{
+    /* arm64: the lowering's x16 and x17, the platform's x18, fp and lr */
+    uint32_t reserved = 7u << 16 | 3u << 29;
+
+    /* (r10 is the lowering's scratch in some functions, r12 the base of a
+       realigned frame) */
+    if (target == vir::Target::X8664linux)
+        reserved = 1u << R10 | 1u << R11 | 1u << R12;
+    if (!(reserved >> reg & 1))
+        return 0;
+    return VIR_ASM_STAND_IN | reg << 27;
+}
+
 bool asm_immediate_letter(vir::Target target, char letter, int64_t value)
 {
     AsmLetters letters = asm_letters(target == vir::Target::X8664linux);
@@ -1143,6 +1157,9 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             o->reg = vir::VirRegisterNone;
     }
     uint32_t sve_predicates = 0; /* p0-p7: none of VIR's */
+    vir::Target target = vir::Target::A64Linux;
+    if (x64)
+        target = vir::Target::X8664linux;
     /* registers: every operand its own, the register variables' as bound */
     for (uint32_t i = 0; i < nops; i++) {
         AsmPlan *o = &plan[i];
@@ -1178,16 +1195,21 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             o->reg = asm_register_take(e, &used);
             continue;
         }
-        if ((o->kind == A64AsmOperandRegister ||
-             o->kind == A64AsmOperandMemory) &&
-            o->reg == vir::VirRegisterNone)
-            o->reg = asm_register_take(e, &used);
-        else if (o->kind == A64AsmOperandMemory)
+        if (o->kind == A64AsmOperandRegister &&
+            o->reg != vir::VirRegisterNone) {
+            o->bits = gen::asm_stand_in_bits(target, o->reg);
+            if (!o->bits)
+                continue;
+            clobbered_integer |= 1u << o->reg;
+        }
+        if (o->kind == A64AsmOperandRegister || o->kind == A64AsmOperandMemory)
             o->reg = asm_register_take(e, &used);
     }
     for (uint32_t i = a->nout; i < nops; i++)
-        if (asm_is_result(&plan[i]) && plan[i].inout)
+        if (asm_is_result(&plan[i]) && plan[i].inout) {
+            plan[i].bits = plan[plan[i].reg].bits;
             plan[i].reg = plan[plan[i].reg].reg;
+        }
     /* the operand list (preir.h) */
     uint32_t nreg = 0, nin = 0;
     for (uint32_t i = 0; i < a->nout; i++) {
@@ -1257,7 +1279,8 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     values[nv++] = nin;
     for (uint32_t i = 0; i < a->nout; i++)
         if (asm_is_result(&plan[i]) && !slots)
-            words[nw++] = vir_asm_descriptor(i, plan[i].reg, plan[i].kind);
+            words[nw++] =
+                vir_asm_descriptor(i, plan[i].reg, plan[i].kind) | plan[i].bits;
     for (uint32_t i = 0; i < nops; i++) {
         AsmPlan *o = &plan[i];
         uint32_t d = vir_asm_descriptor(i, o->reg, o->kind) | o->bits;
