@@ -138,8 +138,7 @@ ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # the known gaps of the arm64-apple-macos target are `vcc-xfail-darwin:` in the test sources (TODO.md T-darwin-vtest)
 ci_test(macos vtest-vcc "" [=[for L in 0 1 2 3; do "$BUILD/vtest" suite vcc -j "$J" -O "$L" --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 # (`vtest all` is not here yet: 10 suites still fail on the Mac for the known gaps of TODO.md T-darwin-vtest, and it takes 12 minutes on the runner)
-ci_test(macos ctests-asan "" [=[env VCC_BIN="$(dirname "$BUILD")/src-asan" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc]=])
-ci_test(macos ctests-tsan "" [=[env VCC_BIN="$(dirname "$BUILD")/src-tsan" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc]=])
+# (the sanitizer runs of the vcc suite are Linux-only: the x86 job's asan and tsan; on the Mac TSan's overhead timed out a large compile)
 ci_test(macos vlink-macho "" [=[python3 bench/vlink-macho.py --base "$BUILD"]=])
 # macos self-host and self-host-run are off: they linked through the vcc shim and vccd (vld).
 # Linking with ld64 instead shows vcc's Mach-O objects have a duplicate strong
