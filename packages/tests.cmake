@@ -25,23 +25,39 @@ if(VCPKG AND NOT MSVC)
       RESOURCE_LOCK vcpkg-install)
   endfunction()
 
-  foreach(port sqlite3 stockfish)
+  # the installs, in both triplets: the libraries first (the programs of the next ports link them), then the
+  # projects; nlohmann-json-tests and openttd test inside their install (the port runs the project's tests / `openttd -h`)
+  set(libraries zlib liblzma libpng lzo sqlite3)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
     package_install(${port} ${port} ${pkg_arch}-linux) # clang: the reference
   endforeach()
+  set_tests_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc
+    PROPERTIES DEPENDS packages.zlib.${pkg_arch}-linux-vcc)
 
-  # sqlite3: a program linked with each build's library runs and prints the same sum
-  foreach(t ${pkg_arch}-linux-vcc ${pkg_arch}-linux)
-    add_test(NAME packages.sqlite3.smoke.${t} COMMAND ${OUT}/v++ ${PKG}/tests/sqlite3-smoke.c
-      -I${PKG_BUILD}/installed/${t}/include ${PKG_BUILD}/installed/${t}/lib/libsqlite3.a -lm -ldl -lpthread
-      -o ${PKG_BUILD}/sqlite3-smoke-${t})
-    add_test(NAME packages.sqlite3.smoke-run.${t} COMMAND ${PKG_BUILD}/sqlite3-smoke-${t})
-    set_tests_properties(packages.sqlite3.smoke.${t} PROPERTIES LABELS "packages" DEPENDS packages.sqlite3.${t}
-      FIXTURES_SETUP sqlite3-smoke-${t})
-    set_tests_properties(packages.sqlite3.smoke-run.${t} PROPERTIES LABELS "packages" FIXTURES_REQUIRED sqlite3-smoke-${t}
-      PASS_REGULAR_EXPRESSION "sum=30")
-  endforeach()
-  set_tests_properties(packages.sqlite3.smoke.${pkg_arch}-linux PROPERTIES DEPENDS packages.sqlite3.${pkg_arch}-linux)
+  # package_smoke(NAME SOURCE LIBRARY...): a program linked with each build's static libraries runs and prints PASS_RE
+  function(package_smoke name source pass_re)
+    foreach(t ${pkg_arch}-linux-vcc ${pkg_arch}-linux)
+      set(inst ${PKG_BUILD}/installed/${t})
+      set(libs "")
+      foreach(l ${ARGN})
+        list(APPEND libs ${inst}/lib/${l})
+      endforeach()
+      add_test(NAME packages.${name}.smoke.${t} COMMAND ${OUT}/v++ ${PKG}/tests/${source} -I${inst}/include ${libs}
+        -lm -ldl -lpthread -o ${PKG_BUILD}/${name}-smoke-${t})
+      add_test(NAME packages.${name}.smoke-run.${t} COMMAND ${PKG_BUILD}/${name}-smoke-${t})
+      set_tests_properties(packages.${name}.smoke.${t} PROPERTIES LABELS "packages" FIXTURES_SETUP ${name}-smoke-${t}
+        DEPENDS "packages.${name}.${t}")
+      set_tests_properties(packages.${name}.smoke-run.${t} PROPERTIES LABELS "packages" FIXTURES_REQUIRED ${name}-smoke-${t}
+        PASS_REGULAR_EXPRESSION "${pass_re}")
+    endforeach()
+  endfunction()
+  package_smoke(sqlite3 sqlite3-smoke.c "sum=30" libsqlite3.a)
+  package_smoke(zlib zlib-smoke.c "zlib .* ok" libz.a)
+  package_smoke(liblzma lzma-smoke.c "lzma ok" liblzma.a)
+  # xfail: TODO.md T-packages-lzma (vcc's liblzma crashes in lzma_decode); remove with the fix
+  set_tests_properties(packages.liblzma.smoke-run.${pkg_arch}-linux-vcc PROPERTIES WILL_FAIL TRUE)
+  package_smoke(libpng png-smoke.c "png .* ok" libpng16.a libz.a)
 
   # stockfish: `bench` searches a fixed set of positions; the node count must be the clang build's
   add_test(NAME packages.stockfish.bench COMMAND ${CMAKE_COMMAND}

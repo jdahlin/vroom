@@ -31,7 +31,8 @@ else()
 endif()
 if(VCPKG_CHAINLOAD_TOOLCHAIN_FILE MATCHES "vcc-toolchain")
     set(SF_CXX "${vcc_bin}/v++")
-    set(SF_STDLIB -stdlib=libc++) # v++ finds libc++'s headers, not libstdc++'s
+    # libc++: libstdc++'s <iostream> is refused ([temp.dep.candidate]) and four TUs hang, TODO.md T-packages-libstdcxx
+    set(SF_STDLIB -stdlib=libc++)
 else()
     set(SF_CXX clang++)
     set(SF_STDLIB "")
