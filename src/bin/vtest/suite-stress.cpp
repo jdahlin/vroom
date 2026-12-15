@@ -895,6 +895,8 @@ char *judge_stress(void *context, int index)
         if (!strcmp(c.name, slash + 1))
             found = &c;
     const StressCase &c = *found;
+    if (!isatty(2)) /* (in a log: the case a hung run stopped at is the last one named) */
+        fprintf(stderr, "stress: %s\n", slash + 1);
     std::array<char, PATH_MAX> directory = {};
     snprintf(directory.data(), directory.size(), "%s/build/vtest-stress-XXXXXX",
              ctx->root);
@@ -1027,6 +1029,13 @@ int run_stress(const Host &h, const Options &o)
             continue;
         /* macOS does not enforce RLIMIT_AS */
         if (c.address_space && !strcmp(h.os, "darwin"))
+            continue;
+        /* the slowest cases (9 of the 11 s here; Linux CI runs them): macOS CI is where the suite has to be quick */
+        if (!strcmp(h.os, "darwin") &&
+            (!strcmp(c.name, "vir-66k-loop-variables") ||
+             !strcmp(c.name, "pp-macro-nest-100k") ||
+             !strcmp(c.name, "case-labels-100k-forward") ||
+             !strcmp(c.name, "case-labels-100k-reverse")))
             continue;
         stress_context.cases.names.add() = text_format("v++/%s", c.name);
     }
