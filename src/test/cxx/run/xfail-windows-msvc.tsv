@@ -32,7 +32,6 @@ mangle-decltype-sizeof-alignof	xfail	Windows compile: the rules of [temp.deduct.
 mangle-dependent-argument-operators	xfail	Windows compile: no viable function: a default template argument of the only candidate is ill-formed for its arguments ([temp.d
 member-function-section	xfail	Windows link: vlink: error: undefined symbol: __start_member_sec
 member-pointers	xfail	Windows compile: C++ code generation does not handle a pointer to member function moved to another class on Windows x64 yet
-old-builtins-table	xfail	Windows compile: C++ code generation does not handle a constant whose value analysis does not know yet
 old-null-macro	xfail	Windows exit: exit 1, expected 0
 old-template-arg-u64	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
 old-using-operator	xfail	Windows compile: the declaration of a literal operator shall have one of the parameter-declaration-clauses of [over.literal]/3 
