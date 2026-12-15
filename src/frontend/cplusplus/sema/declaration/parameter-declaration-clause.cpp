@@ -220,6 +220,14 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
     if (member)
         return not_supported_because(
             n, "dcl.fct", "a member's parameter of a qualified function type");
+    /* (a member function template's specialization's is a member's:
+       [temp.mem]; libstdc++'s default_delete<T[]>::operator() const) */
+    if (instantiating &&
+        !is_namespace(entity_table[instantiations[InstantiationRef::from_number(
+                                                      instantiating)]
+                                       .template_entity]
+                          .enclosing))
+        return AnalysisResult::WellFormed;
     return ill_formed(n,
                       "a function type with a cv-qualifier-seq or a "
                       "ref-qualifier shall appear only as the function type "
