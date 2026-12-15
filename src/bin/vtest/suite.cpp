@@ -341,12 +341,14 @@ constexpr std::array darwin_gaps = std::to_array<DarwinGap>({
     {"tcc/73_arm64", "T-darwin-vtest: signal 11"},
     {"tcc/85_asm-outside-function", "T-darwin-vtest: asm labels do not link"},
     {"inline/gcc/gcc.dg-ipa-ipa-pta-19", "T-darwin-vtest: signal 6"},
-    {"abi/bitfield_layout", "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
+    {"abi/bitfield_layout",
+     "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
 });
 constexpr std::array darwin_suite_gaps = std::to_array<DarwinGap>({
     {"eh-lsda", "T-darwin-vtest: compares ELF .gcc_except_table"},
     {"cxx-debug-lines", "T-darwin-vtest: line rows of the Mach-O object"},
-    {"cxx-depfile", "T-darwin-vtest: the depfile text differs from clang's on this host"},
+    {"cxx-depfile",
+     "T-darwin-vtest: the depfile text differs from clang's on this host"},
 });
 
 int all_main(int argc, char **argv)

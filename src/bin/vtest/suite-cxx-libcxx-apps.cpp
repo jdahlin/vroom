@@ -76,8 +76,10 @@ int run_apps(const Host &h, const Options &o)
         apps.library = text_dup(lib);
     struct stat st = {};
     if (stat(apps.library, &st)) {
-        fprintf(stderr, "cxx-libcxx-apps: needs libc++ headers (none in %s, LIBCXX_INC)\n",
-                apps.library);
+        fprintf(
+            stderr,
+            "cxx-libcxx-apps: needs libc++ headers (none in %s, LIBCXX_INC)\n",
+            apps.library);
         return 2;
     }
     char *scratch = text_format("%s/build", h.source_root);
