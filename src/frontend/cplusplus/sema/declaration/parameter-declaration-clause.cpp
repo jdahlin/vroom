@@ -916,8 +916,17 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             value = dynamic_exception_value(dynamic_exceptions, types);
         }
     } else if (dynamic_exceptions) {
-        /* not analysed with the declaration ([temp.inst]/15) */
-        value.allows = ExceptionSpecification::Allowance::Unknown;
+        /* not analysed with the declaration ([temp.inst]/15): but throw()
+           lists nothing to analyse (an override of libstdc++'s
+           codecvt::do_encoding() const throw() compares with it) */
+        if (dynamic_exceptions.end_token() - dynamic_exceptions.first_token() ==
+            3) {
+            OwnedArray<uint32_t> none;
+            value = dynamic_exception_value(dynamic_exceptions, none);
+            value.written = specified_exceptions;
+        } else {
+            value.allows = ExceptionSpecification::Allowance::Unknown;
+        }
     }
     deferred_noexcept = deferred_dynamic;
     deferred_first_parameter = deferred_parameter_count = 0;
