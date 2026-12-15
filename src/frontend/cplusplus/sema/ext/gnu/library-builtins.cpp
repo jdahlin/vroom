@@ -921,6 +921,13 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
         if (auto enumeration = enumeration_of(pointee)) {
             bool moves =
                 c11 && !spelled_with(spelling, length, "__c11_atomic_fetch_");
+            /* (the generic __atomic_load, _store, _exchange and
+               _compare_exchange take any trivially copyable object, a
+               scoped enumeration's: libstdc++'s atomic<Enum>) */
+            if (!c11 && !spelled_with(spelling, length, "_n") &&
+                !spelled_with(spelling, length, "__sync_") &&
+                !spelled_with(spelling, length, "fetch"))
+                moves = true;
             if (scoped_enumeration(pointee) && !moves)
                 return ill_formed(n,
                                   "address argument to atomic operation must "
