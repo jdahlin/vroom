@@ -1398,6 +1398,12 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     }
     if (!constrained)
         return AnalysisResult::WellFormed;
+    /* [temp.class.spec.match]: a partial specialization is matched while
+       the class that asked for it is being defined: the type-constraints
+       are looked up from the template's namespace, not from that class
+       (std::indirectly_readable_traits<_Tp>'s __detail:: from a class
+       template's member alias) */
+    ScopedValue<EntityIndex> outside_class(defining_class, EntityIndex());
     EntityIndex scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
                        template_lexical_outer(ft));
