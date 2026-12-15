@@ -273,6 +273,16 @@ byte 11"), but no test bound an operand there.
   error above.  The asm now keeps x29 itself, always.  Test:
   `src/test/vcc/asm-fp-clobber-arm64.c`.
 
+### Registers over an unwind on Windows (found by the checker in every compile, 2026-12-15)
+
+Class A.  A Microsoft callee keeps xmm6-xmm15, so the allocator left a value there
+over an `invoke`; a cleanup pad runs inside the unwinder (`runtime/seh-pad.S`), which does not
+bring them back, and read something else at `-O2`.  The pad's constraint said so,
+but it stood at the `landingpad`, after the moves that had read the registers.
+The constraint also named rsi and rdi, which that runtime does bring back.  An
+`invoke` now clobbers what its pad does not get.  Tests: `windows-unwind-registers-O*`,
+`src/test/cxx/run/unwind-past-microsoft-call.cpp`.
+
 ## Status
 
 IV0 done (this file).  IV1 done 2026-12-15: with ae7b7f245's allocator change
@@ -294,7 +304,7 @@ When the checks run:
 |---|---|
 | every compile | the allocation checker |
 | every PR and push to main | x86-64 Linux `checks`: the verifier after every pass, C and C++ suites, `eh`, 48 fixed `asm-random` programs, `-O0` to `-O3`; `arm64`: the C suites and `asm-random` the same way |
-| nightly (`nightly.yml`) | `asm-random` with new seeds, 20000 programs a level on x86-64, 2000 on arm64 |
+| nightly (`nightly.yml`) | `asm-random` with new seeds, 20000 programs a level on x86-64 and as many on arm64 |
 | by hand, before a release | Windows: `gh workflow run msvc.yml --ref main -f image=$(ci/image-tag.sh)` and `gh workflow run windows.yml --ref main` |
 
 The Windows runs have the allocation checker, as every compile does, but not the

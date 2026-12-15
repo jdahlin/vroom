@@ -103,7 +103,7 @@ __attribute__((noinline)) static u goto_outputs(u x)
     register u r __asm__("r12");
     register u q __asm__("r11") = x;
     __asm__ goto("leaq 5(%2), %0\n\taddq $1, %1\n\ttestq %2, %2\n\tjz %l[zero]"
-                 : "=r"(r), "+r"(q) : "r"(x) : "cc" : zero);
+                 : "=&r"(r), "+&r"(q) : "r"(x) : "cc" : zero);
     return a[1] + a[7] + r * q;
 zero:
     return a[3] * 100 + r + q;

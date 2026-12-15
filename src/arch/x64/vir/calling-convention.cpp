@@ -145,12 +145,25 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     return Rax;
 }
 
+/* what does not have its value at the call any more in a landing pad: the unwinder
+   brings back the callee-saved registers of the target's own convention, rsi and rdi
+   too on Windows.  Not xmm6-xmm15 there: a cleanup pad runs inside the unwinder
+   (runtime/seh-pad.S), with its vector registers */
+static void unwound_registers_clobber(vir::RegisterConstraint *x, bool windows)
+{
+    x->clobbered[0] |= X64_TEMPORARIES;
+    if (windows)
+        x->clobbered[0] &= ~((1u << Rsi) | (1u << Rdi));
+    x->clobbered[1] |= ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
+}
+
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx)
 {
     const vir::Insn *i = &f->insns[v];
     const auto *target = static_cast<const X64VirContext *>(ctx);
     bool r10 = target && target->scratch_register10, ms = target && target->ms;
+    bool windows = target && CODEGEN_IS_WIN64(target->context->compile_context);
     if (i->op == vir::Op::Param) {
         int stack = 0;
         x->result = x64_vir_argument_register(
@@ -211,13 +224,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->operands[2] = Rcx;
         x->clobbered[0] = (1u << Rdi) | (1u << Rcx) |
                           (i->op == vir::Op::Memcpy ? 1u << Rsi : 0);
-    } else if (
-        i->op ==
-        vir::Op::
-            Landingpad) { /* the unwinder keeps only the callee-saved registers, which
-                             it restores to their values at the call (.eh_frame's rules) */
-        x->clobbered[0] = X64_TEMPORARIES;
-        x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
+    } else if (i->op == vir::Op::Landingpad) {
+        unwound_registers_clobber(x, windows);
     } else if (vir::op_is_call(i->op)) {
         uint32_t n = f->extra[i->c];
         bool callms = vir::signature_is_ms(f->extra[i->b]);
@@ -255,6 +263,9 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->clobbered[0] &= ~((1u << Rsi) | (1u << Rdi));
             x->clobbered[1] = ((1u << 6) - 1) | X64_VIR_HIGH_VECTORS;
         }
+        if (i->op ==
+            vir::Op::Invoke) /* (its pad reads what the unwinder kept) */
+            unwound_registers_clobber(x, windows);
         /* The second return resumes at this call. Keep every live value
 		 * recoverable from its own frame slot or by rematerialization. */
         if (target && target->has_returns_twice &&

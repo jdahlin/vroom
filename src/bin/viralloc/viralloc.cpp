@@ -121,6 +121,21 @@ void viralloc_debug_locations_print(common::Buffer *out, vir::Function *f,
 }
 } // namespace
 
+namespace viralloc
+{
+/* an asm with more inputs than a constraint holds, which the compiler never builds; 0: none */
+static uint32_t asm_over_limit(const vir::Function *f)
+{
+    for (uint32_t v = 0; v < f->insn_count; v++) {
+        const vir::Insn *in = &f->insns[v];
+        if ((in->op == vir::Op::Asm || in->op == vir::Op::Asmgoto) &&
+            f->extra[in->b + 1] > VIR_REGISTER_CONSTRAINT_MAX)
+            return v;
+    }
+    return 0;
+}
+} // namespace viralloc
+
 /* allocate and check one function with one configuration; 0 ok */
 static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
                                            const vir::Loops *lp, uint32_t r[4],
@@ -626,6 +641,14 @@ int main(int argc, char **argv)
         if (vir::verify(&f, &u, &ver, 10)) {
             common::buffer_append(&out, ver.p, ver.n);
             free(ver.p);
+            nbad++;
+            continue;
+        }
+        uint32_t wide = viralloc::asm_over_limit(&f);
+        if (wide) {
+            common::buffer_format_append(
+                &out, "@%s: asm v%u has more than %d inputs\n",
+                vir::function_name(&u, &f), wide, VIR_REGISTER_CONSTRAINT_MAX);
             nbad++;
             continue;
         }

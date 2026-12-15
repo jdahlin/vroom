@@ -199,7 +199,8 @@ constexpr std::array<FixedRegister, 11> x64_registers = {{
     {.name = "r11", .letter = nullptr},
     {.name = "r12", .letter = nullptr},
 }};
-/* (the last three are never clobbered: the platform's, the frame's and the link register) */
+/* (the last three are never clobbered: the frame's, the link and the platform's register,
+   which Apple reserves) */
 constexpr std::array<FixedRegister, 15> arm64_registers = {{
     {.name = "x0", .letter = nullptr},
     {.name = "x1", .letter = nullptr},
@@ -213,9 +214,9 @@ constexpr std::array<FixedRegister, 15> arm64_registers = {{
     {.name = "x17", .letter = nullptr},
     {.name = "x19", .letter = nullptr},
     {.name = "x20", .letter = nullptr},
-    {.name = "x18", .letter = nullptr},
     {.name = "x29", .letter = nullptr},
     {.name = "x30", .letter = nullptr},
+    {.name = "x18", .letter = nullptr},
 }};
 
 uint64_t truncated(uint64_t value, int bits)
@@ -230,6 +231,11 @@ uint64_t truncated(uint64_t value, int bits)
 struct Generator {
     Random random;
     AsmTarget target = AsmTarget::X64;
+#ifdef __APPLE__
+    int reserved = 1; /* x18 */
+#else
+    int reserved = 0;
+#endif
     Function *function = nullptr;
 
     bool x64() const
@@ -246,7 +252,7 @@ struct Generator {
     {
         if (x64())
             return static_cast<int>(x64_registers.size());
-        return static_cast<int>(arm64_registers.size());
+        return static_cast<int>(arm64_registers.size()) - reserved;
     }
     const Variable &variable(int index) const
     {
@@ -302,7 +308,7 @@ struct Generator {
     void statements(Array<Statement> *list, int count, int depth);
     Statement asm_statement();
     void asm_operands(Statement *s);
-    void asm_steps(Statement *s);
+    bool asm_steps(Statement *s);
     void asm_uses(Statement *s);
     bool fix(const Statement &s, Operand *o);
     void generate(Function *f);
@@ -508,7 +514,7 @@ void Generator::asm_operands(Statement *s)
             continue;
         int clobberable = fixed_register_count();
         if (!x64())
-            clobberable -= 3;
+            clobberable = static_cast<int>(arm64_registers.size()) - 3;
         const int candidate = random.below(clobberable);
         bool used = s->clobbers[0] == candidate;
         for (int k = 0; k < s->operands.n; k++)
@@ -669,7 +675,8 @@ struct Body {
     }
 };
 
-void Generator::asm_steps(Statement *s)
+/* false: an input that no step reads (a vector, with general outputs only) */
+bool Generator::asm_steps(Statement *s)
 {
     Body body = {.g = this, .s = s};
     Array<int> early, late, stores, inputs;
@@ -753,6 +760,10 @@ void Generator::asm_steps(Statement *s)
         s->label = function->label_count++;
         break;
     }
+    for (int k = 0; k < inputs.n; k++)
+        if (!body.read[static_cast<size_t>(inputs[k])])
+            return false;
+    return true;
 }
 
 /* what reads the asm's temporaries: at once, or after a call */
@@ -780,15 +791,16 @@ Statement Generator::asm_statement()
 {
     Statement s;
     while (true) {
+        const int labels = function->label_count;
         s = {};
         s.jumps = random.chance(20);
         asm_operands(&s);
-        if (s.operands.n && s.operands[0].output)
+        if (s.operands.n && s.operands[0].output && asm_steps(&s))
             break;
+        function->label_count = labels;
     }
     s.is_volatile = random.chance(50);
     s.clobbers_memory = random.chance(20);
-    asm_steps(&s);
     asm_uses(&s);
     return s;
 }

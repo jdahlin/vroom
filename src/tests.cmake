@@ -13,12 +13,21 @@ add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
 endif()
-# an allocation the checker refuses ends the compile with an internal error, on both targets
+# what a landing pad reads on Windows is in no register the unwinder loses: the allocation checker refuses it else
+foreach(level 0 2)
+  add_test(NAME windows-unwind-registers-O${level} COMMAND ${OUT}/v++ --target=x86_64-pc-windows-msvc -std=c++14 -fexceptions -O${level}
+           -c ${SRC}/test/cxx/run/unwind-past-microsoft-call.cpp -o ${OUT}/windows-unwind-registers-O${level}.o)
+  set_tests_properties(windows-unwind-registers-O${level} PROPERTIES LABELS "checks;fast")
+endforeach()
+# an allocation the checker refuses ends the compile with an internal error (status 70, no object), on both targets
 foreach(target x86_64 aarch64)
-  add_test(NAME allocation-check-failure-${target} COMMAND ${CMAKE_COMMAND} -E env VCC_TEST_ALLOCATION_CHECK=1
-           ${OUT}/v++ --target=${target}-linux-gnu -c ${SRC}/test/driver/allocation-check.c -o ${OUT}/allocation-check-${target}.o)
-  set_tests_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast"
-    PASS_REGULAR_EXPRESSION "internal error in function 'scaled'.*allocation check failed")
+  if(MSVC) # (the command is sh's)
+    break()
+  endif()
+  set(object ${OUT}/allocation-check-${target}.o)
+  add_test(NAME allocation-check-failure-${target} COMMAND sh -c
+    "rm -f ${object}; VCC_TEST_ALLOCATION_CHECK=1 ${OUT}/v++ --target=${target}-linux-gnu -c ${SRC}/test/driver/allocation-check.c -o ${object} 2> ${object}.err; test $? = 70 && test ! -e ${object} && grep -q \"internal error in function 'scaled'.*allocation check failed\" ${object}.err")
+  set_tests_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
 set(BENCH "${SRC}/../bench")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)

@@ -1,5 +1,5 @@
 # Random programs with new seeds every night (doc/PLAN-invariants.md IV4): vtest's asm-random suite, inline asm
-# constraint shapes that check themselves, native on x86-64 and for arm64 under qemu, each level with VIR's verifier
+# constraint shapes that check themselves, native on x86-64 and on arm64, each level with VIR's verifier
 # after every pass (the allocation check is on in every compile).  A pull request runs 48 fixed programs per level.
 #
 # The seed is the run's number times a million, so no two nights share programs and a rerun repeats its own.  A
@@ -16,7 +16,7 @@ on:
         type: string
         default: ''
       programs:
-        description: programs per level on x86-64 (arm64 runs a tenth)
+        description: programs per level
         type: string
         default: '20000'
 permissions:
@@ -28,13 +28,20 @@ jobs:
       packages: write
     uses: ./.github/workflows/ci-image.yml
   asm-random:
+    name: asm-random ${{ matrix.arch }}
     needs: image
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
     permissions:
       contents: read
       packages: read
     container:
-      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-amd64
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -47,22 +54,26 @@ jobs:
       - run: ci/setup-debian.sh
       - run: cd src && cmake --preset vcc && cmake --build --preset vcc
       - name: random programs
+        shell: bash
         run: |
           mkdir -p build/linux/ci-logs
           export VTEST_SEED="${SEED:-$((GITHUB_RUN_NUMBER * 1000000))}"
           echo "seed $VTEST_SEED"
+          first=$VTEST_SEED
           failed=0
+          # (2000 at a time: the suite keeps every program of a run in memory)
           for level in 0 1 2 3; do
-            VTEST_PROGRAMS=$PROGRAMS build/linux/src/vtest suite asm-random -O $level -j "$(nproc)" \
-              --vflags "-fvir-verify -fvir-passes=verify" > build/linux/ci-logs/x86-64-O$level.log 2>&1 || failed=1
-            VTEST_QEMU=1 VTEST_PROGRAMS=$((PROGRAMS / 10)) build/linux/src/vtest suite asm-random -O $level -j "$(nproc)" \
-              --vflags "-fvir-verify -fvir-passes=verify" > build/linux/ci-logs/aarch64-O$level.log 2>&1 || failed=1
+            for ((done = 0; done < PROGRAMS; done += 2000)); do
+              VTEST_SEED=$((first + done)) VTEST_PROGRAMS=2000 build/linux/src/vtest suite asm-random -O $level -j "$(nproc)" \
+                --vflags "-fvir-verify -fvir-passes=verify" >> build/linux/ci-logs/O$level.log 2>&1 || failed=1
+            done
+            grep -v ' 0 failed' build/linux/ci-logs/O$level.log | head -n 20 || true
+            tail -n 1 build/linux/ci-logs/O$level.log
           done
-          tail -n 12 build/linux/ci-logs/*.log
           exit $failed
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: nightly-logs
+          name: nightly-logs-${{ matrix.arch }}
           path: build/linux/ci-logs/
           if-no-files-found: ignore

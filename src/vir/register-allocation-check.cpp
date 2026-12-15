@@ -541,6 +541,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                     vir::alloc_check_failure_add(
                         c, b, i, "result in register byte %u", r);
                 } else {
+                    vir::alloc_check_register_fits(c, b, i, r, i);
                     if ((fx.flags & vir::VirConstraintFlagTied) && n >= 1) {
                         uint32_t first = 0;
                         if (swapped && n >= 2) {

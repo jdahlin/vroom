@@ -1,6 +1,7 @@
 /* Linked against the vcpkg-built libsqlite3: creates a table in memory, inserts, queries, checks the sum. */
 #include <sqlite3.h>
 #include <stdio.h>
+#include <string.h>
 
 static int row(void *total, int n, char **v, char **names)
 {
@@ -8,7 +9,7 @@ static int row(void *total, int n, char **v, char **names)
     if (n != 1 || !v[0])
         return 1;
     *(long *)total += 0;
-    printf("sum=%s\n", v[0]);
+    printf("sum=%s%s\n", v[0], strcmp(v[0], "30") ? " BAD" : " ok");
     return 0;
 }
 

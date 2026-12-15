@@ -28,7 +28,7 @@ namespace driver
    whose include/c++/N exists), its headers at ../../../../include/c++/N, the multiarch ones at
    ../../../../include/TRIPLE/c++/N and backward/, each spelled as clang prints it (-v, -H) and only if present */
 struct LibstdcxxDirectories {
-    std::array<std::array<char, 160>, 3> path;
+    std::array<std::array<char, 160>, 4> path;
     size_t count;
 };
 
@@ -48,6 +48,14 @@ static bool libstdcxx_for_triple(const char *triple,
         snprintf(found.path[0].data(), found.path[0].size(),
                  "%s/../../../../include/c++/%d", gcc.data(), version);
         found.count = 1;
+        snprintf(probe.data(), probe.size(), "/usr/include/c++/%d/%s", version,
+                 triple);
+        if (!port::path_access(probe.data(), port::ACCESS_EXISTS)) {
+            snprintf(found.path[found.count].data(), found.path[0].size(),
+                     "%s/../../../../include/c++/%d/%s", gcc.data(), version,
+                     triple);
+            found.count++;
+        }
         snprintf(probe.data(), probe.size(), "/usr/include/%s/c++/%d", triple,
                  version);
         if (!port::path_access(probe.data(), port::ACCESS_EXISTS)) {
@@ -64,7 +72,7 @@ static bool libstdcxx_for_triple(const char *triple,
     return false;
 }
 
-static LibstdcxxDirectories libstdcxx_directories(bool x64)
+[[maybe_unused]] static LibstdcxxDirectories libstdcxx_directories(bool x64)
 {
     static constexpr std::array<const char *, 3> x64_triples{
         "x86_64-linux-gnu", "x86_64-pc-linux-gnu", "x86_64-redhat-linux"};

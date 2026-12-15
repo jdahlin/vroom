@@ -12,7 +12,7 @@
 #endif
 
 extern "C" int printf(const char *, ...);
-using u = unsigned long;
+using u = unsigned long long;
 
 __attribute__((noinline)) void fill(u *p, u x)
 {
@@ -42,6 +42,6 @@ __attribute__((noinline)) u frame(u x)
 int main()
 {
     u word = 7;
-    printf("%lu\n", output(10, &word));
-    printf("%lu\n", frame(10));
+    printf("%llu\n", output(10, &word));
+    printf("%llu\n", frame(10));
 }
