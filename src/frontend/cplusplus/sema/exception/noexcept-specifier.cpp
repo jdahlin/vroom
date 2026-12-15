@@ -240,7 +240,10 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             f.exceptions.allows = ExceptionSpecification::Allowance::None;
         else
             f.exceptions.allows = ExceptionSpecification::Allowance::All;
-        if (!non_throwing)
+        /* [except.spec]/2: part of the type since C++17 only (as the
+           declarator's own type, whose definition must match) */
+        if (!non_throwing || !tokens.files.behavior.has(
+                                 LanguageFeature::ExceptionSpecificationInType))
             continue;
         const struct Type old = type_table[f.type.unqualified()];
         OwnedArray<QualifiedType> parameters;
