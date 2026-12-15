@@ -566,12 +566,12 @@ enum { CcCcmpSelect, CcCcmpAll, CcCcmpNone };
  * that goes through VIR, except passes, ccmp, probe and map. */
 struct VirAids {
     bool
-        verify; /* -fvir-verify: the verifier runs on every function built; a rejected one falls back */
+        verify; /* -fvir-verify: the verifier runs on every function built; a rejected one is an internal error */
     bool dump;  /* -fvir-dump: each function's VIR on stderr */
     bool
         report; /* -fvir-report: a line per function on stderr: built, lowered, or why not */
     bool
-        check; /* -fvir-check: the allocation checker runs on every function; a failure falls back */
+        no_check; /* -fno-vir-check: without the allocation checker, which runs on every function; a failure is an internal error */
     bool
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool

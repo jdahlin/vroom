@@ -265,7 +265,7 @@ kbuild's probes do not see them.  They work at every level.
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest suite vir-dump` splits and checks them) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
-| `-fvir-check` | the allocation checker runs on every function; a failure is an error, with a message |
+| `-fno-vir-check` | without the allocation checker, which runs on every function at every level (`-fvir-check`, the default); a failure is an internal error (status 70) naming the function |
 | `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`bench/vir-failures.py`) |
 | `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes (at `-O1` only its required rows run, whatever the items); `codegen/vir/pass-table.c` |
 | `-fvir-bisect-limit=N`, `-f[no-]vir-bisect-print`, `-fvir-bisect-function=NAME` | clang's `-opt-bisect-limit` for wrong code: a pass that offers items (slot promotion: each slot) transforms only the first N of a function, `-fvir-bisect-print` names each (`BISECT: running #k pass=P ...`), `-fvir-bisect-function` limits the count to one function; binary search N for the first bad item |

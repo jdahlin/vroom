@@ -8,7 +8,8 @@
  *   -fvir-dump             print it to stderr
  *   -fvir-report           one line per function to stderr: built, lowered, or why not
  *                          (with -fvir-cxx=on, why a C++ function was not prebuilt)
- *   -fvir-check            the allocation checker runs after the allocator
+ *   -fno-vir-check         without the allocation checker, which runs after the allocator
+ *                          on every function (virbuild_allocation_check)
  *   -fvir-stats            per TU, on stderr, how many functions went through VIR
  *                          and why the others did not (reasons: failure.h); see
  *                          virbuild_statistics_print
@@ -538,6 +539,48 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
     return false;
 }
 
+/* The allocation of f checked, on both targets and at every level: a wrong one must
+ * not become a wrong program.  False: the failures are in the builder's
+ * failure_detail, the first one, and all on stderr. */
+VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
+                                     const vir::TargetRegisters *registers,
+                                     bool returns_twice)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    if (e->unit->options->vir_aid.no_check)
+        return true;
+    common::Buffer message = {.p = nullptr};
+    uint32_t failures =
+        vir::alloc_check(f, registers, &V->allocation, &message, returns_twice);
+    if (!failures && getenv("VCC_TEST_ALLOCATION_CHECK") != nullptr) {
+        /* (vtest: what a failure does) */
+        common::buffer_format_append(&message, "VCC_TEST_ALLOCATION_CHECK\n");
+        failures = 1;
+    }
+    if (failures) {
+        size_t line = 0;
+
+        while (line < message.n && message.p[line] != '\n')
+            line++;
+        snprintf(V->failure_detail, sizeof V->failure_detail, "%.*s",
+                 static_cast<int>(line), message.p);
+        fprintf(stderr, "vir: allocation check: %u failures\n%.*s", failures,
+                static_cast<int>(message.n), message.p);
+    }
+    free(message.p);
+    return failures == 0;
+}
+
+/* the function VIR built or its allocation is wrong: vcc's bug, which building the
+   function another way would only hide */
+static bool virbuild_failure_is_internal(const char *why)
+{
+    return why == VIRBUILD_FAILURE(allocation_check_failed) ||
+           why == VIRBUILD_FAILURE(x64_allocation_check_failed) ||
+           why == VIRBUILD_FAILURE(verifier_rejected);
+}
+
 /* a function through VIR; what VIR cannot compile is an error naming the function and the reason */
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
 {
@@ -551,11 +594,13 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
        operands for the allocator) built again with most of its locals in
        their slots; one directly built also without inlining, which can leave
        the allocator a value it cannot move on an unwind edge */
-    e->vir_local_variable_max = VIRBUILD_LOCAL_VARIABLE_RETRY_MAX;
-    bool built = virbuild_function_try(e, s);
-    e->vir_local_variable_max = 0;
-    if (built)
-        return;
+    if (!virbuild_failure_is_internal(why)) {
+        e->vir_local_variable_max = VIRBUILD_LOCAL_VARIABLE_RETRY_MAX;
+        bool built = virbuild_function_try(e, s);
+        e->vir_local_variable_max = 0;
+        if (built)
+            return;
+    }
     why = e->vir_failure_reason;
     if (why == VIRBUILD_FAILURE(emitter_error))
         return;
@@ -570,6 +615,15 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
     const common::Vident *id =
         &common::intern_ents[SymbolInfo::of(e->compile_context, s, false)
                                  .name_id];
+    if (virbuild_failure_is_internal(why)) {
+        e->unit->internal_error = true;
+        codegen_error_report(
+            e, SymbolInfo::of(e->compile_context, s, false).location,
+            "internal error in function '%.*s': %s%s%s (this is a bug in vcc, "
+            "not in the program)",
+            static_cast<int>(id->len), id->s, why, separator, detail);
+        return;
+    }
     codegen_error_report(
         e, SymbolInfo::of(e->compile_context, s, false).location,
         "cannot compile function '%.*s': %s%s%s", static_cast<int>(id->len),

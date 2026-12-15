@@ -13,6 +13,13 @@ add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
 endif()
+# an allocation the checker refuses ends the compile with an internal error, on both targets
+foreach(target x86_64 aarch64)
+  add_test(NAME allocation-check-failure-${target} COMMAND ${CMAKE_COMMAND} -E env VCC_TEST_ALLOCATION_CHECK=1
+           ${OUT}/v++ --target=${target}-linux-gnu -c ${SRC}/test/driver/allocation-check.c -o ${OUT}/allocation-check-${target}.o)
+  set_tests_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast"
+    PASS_REGULAR_EXPRESSION "internal error in function 'scaled'.*allocation check failed")
+endforeach()
 set(BENCH "${SRC}/../bench")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
 set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
@@ -83,13 +90,24 @@ if(vtest_dep)
   add_test(NAME check-selftest COMMAND ${OUT}/vtest check all --selftest WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vtest_suite(vtest-self "x86;vtest" vtest-self)
-  # the C suites, natively, no clang: VIR's verifier and allocation check on, as CI ran them
+  # CI's checks job: VIR's verifier after every pass, and the allocation check (on in every compile)
+  # the C suites, natively, no clang
   foreach(suite vcc gcc tcc inline alias) # (not on Windows: the C suites are not ported to its target yet)
     if(MSVC)
       break()
     endif()
     foreach(level 0 1 2 3)
-      vtest_suite(${suite}-verify-O${level} "x86;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
+      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
+                  -d ${OUT}/vtest-out/${suite}-verify-O${level})
+    endforeach()
+  endforeach()
+  # the C++ programs and exceptions through both languages
+  foreach(suite cxx-run eh)
+    if(MSVC)
+      break()
+    endif()
+    foreach(level 0 1 2 3)
+      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
                   -d ${OUT}/vtest-out/${suite}-verify-O${level})
     endforeach()
   endforeach()

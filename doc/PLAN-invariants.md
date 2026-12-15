@@ -238,3 +238,6 @@ reverted, `-fvir-check` refuses the reproducer at `-O1` to `-O3` ("r3 holds
 v14, not v17"), and `viralloc`'s mutants cover each blind spot (Audits).
 IV2 done 2026-12-15 (Audits: 4 bugs fixed, 2 sites suspected and closed).
 IV4 started 2026-12-15.
+IV8 partly, 2026-12-15: the allocation checker is on in every compile, a failure
+an internal error (PLAN-robustness.md R6); CI's `checks` job runs the verifier
+after every pass over the C and C++ suites.

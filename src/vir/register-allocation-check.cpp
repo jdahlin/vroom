@@ -13,8 +13,9 @@
  * its moves in order, then each block parameter's location must hold its
  * argument and is renamed to the parameter.  Block entry states meet by
  * intersection (a location keeps a value only if every incoming edge agrees)
- * and are iterated to a fixed point; the checks run once more on the final
- * states, so a failure means some path reads a wrong value.
+ * and are iterated to a fixed point; when a check failed on the way they run
+ * once more on the final states, so a failure means some path reads a wrong
+ * value.
  *
  * What an instruction leaves in fixed registers for later ones is in the state
  * from the moment it is there, not from the instruction that names it: each
@@ -35,6 +36,7 @@
  * first), registers are allocatable, and every callee-saved register written
  * is in the output's set.  Not a fast path: it allocates with calloc.
  */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -57,6 +59,7 @@ struct AllocChecker {
     uint32_t *result_first, *result_next;
     std::array<uint64_t, 2> written_count;
     bool in_worklist; /* report (the last round) */
+    bool failed;      /* a check failed before the last round */
     const vir::AllocObserver
         *observer; /* alloc_observe's, told the last round's states */
 };
@@ -106,8 +109,10 @@ static void alloc_check_failure_add(vir::AllocChecker *c, uint32_t b,
     std::array<char, 300> t;
     va_list ap;
 
-    if (!c->in_worklist)
+    if (!c->in_worklist) {
+        c->failed = true;
         return;
+    }
     if (c->error_count++ >= 10)
         return;
     va_start(ap, fmt);
@@ -461,16 +466,19 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                            (j >= fx.operand_count &&
                             (fx.flags & vir::VirConstraintFlagRestMemory));
 
-                vir::alloc_check_value_name(c, t1.data(), v);
                 if (r == vir::VirRegisterNone) {
+                    bool in_slot =
+                        o->slot[v] != VIR_BLOCK_NONE &&
+                        st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[v])] == v;
+
+                    if (mem && (v < f->constant_count || in_slot))
+                        continue;
+                    vir::alloc_check_value_name(c, t1.data(), v);
                     if (!mem)
                         vir::alloc_check_failure_add(
                             c, b, i, "operand %u (%s) has no register", j,
                             t1.data());
-                    else if (v >= f->constant_count &&
-                             (o->slot[v] == VIR_BLOCK_NONE ||
-                              st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[v])] !=
-                                  v))
+                    else
                         vir::alloc_check_failure_add(
                             c, b, i, "memory operand %u: %s is not in its slot",
                             j, t1.data());
@@ -482,6 +490,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                     continue;
                 }
                 if (st[r] != v) {
+                    vir::alloc_check_value_name(c, t1.data(), v);
                     vir::alloc_register_name(t3.data(), r);
                     if (st[r])
                         vir::alloc_check_value_name(c, t2.data(), st[r]);
@@ -689,6 +698,7 @@ static uint32_t alloc_check_run(vir::Function *f,
                            .result_next = nullptr,
                            .written_count = {0, 0},
                            .in_worklist = false,
+                           .failed = false,
                            .observer = observer};
     uint32_t nb = f->block_count, *wl = nullptr, nwl = 0, *st = nullptr,
              *tmp = nullptr, **ent = nullptr, n = 0;
@@ -729,17 +739,27 @@ static uint32_t alloc_check_run(vir::Function *f,
         if (f->insns[i].op == vir::Op::Param)
             vir::alloc_check_pending_define(&c, i, ent[0]);
     seen[0] = inwl[0] = true;
-    wl[nwl++] = 0;
-    while (nwl) { /* LIFO; terminates because states only lose entries */
-        uint32_t b = wl[--nwl];
-
+    /* the first block waiting, in the blocks' order, so that a block is visited
+       after its predecessors but for back edges; terminates because states
+       only lose entries */
+    for (uint32_t b = 0; b < nb;) {
+        if (!inwl[b]) {
+            b++;
+            continue;
+        }
         inwl[b] = false;
         memcpy(st, ent[b], static_cast<size_t>(c.location_count) * 4);
         vir::alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
+        while (nwl)
+            b = std::min(b, wl[--nwl]);
     }
+    for (uint32_t b = 0; b < nb; b++)
+        if (!seen[b])
+            c.failed = true;
+    /* A block's last visit above had its final entry state, so when no visit
+       failed the last round would find nothing: it is there to report. */
     c.in_worklist = true;
-    c.written_count[0] = c.written_count[1] = 0;
-    for (uint32_t b = 0; b < nb; b++) {
+    for (uint32_t b = 0; b < nb && (c.failed || observer); b++) {
         if (!seen[b]) {
             vir::alloc_check_failure_add(&c, b, 0, "not reached");
             continue;

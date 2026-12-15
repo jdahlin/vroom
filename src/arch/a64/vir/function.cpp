@@ -467,25 +467,9 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         }
         L.save_point = ao.shrink ? V->allocation.save_point : VIR_BLOCK_NONE;
     }
-    if (e->unit->options->vir_aid.check) {
-        common::Buffer msg = {.p = nullptr};
-        uint32_t n =
-            vir::alloc_check(f, &regs, &V->allocation, &msg, returns_twice);
-
-        if (n) {
-            const char *selected = nullptr;
-            if (msg.p) {
-                selected = msg.p;
-            } else {
-                selected = "";
-            }
-            fprintf(stderr, "vir: allocation check: %u failures\n%.*s", n,
-                    static_cast<int>(msg.n), selected);
-            free(msg.p);
-            *why = VIRBUILD_FAILURE(allocation_check_failed);
-            return false;
-        }
-        free(msg.p);
+    if (!virbuild_allocation_check(e, f, &regs, returns_twice)) {
+        *why = VIRBUILD_FAILURE(allocation_check_failed);
+        return false;
     }
     codegen::debug_locations_build(e, f, &regs);
     L.context = e, L.function = f, L.allocation = &V->allocation;

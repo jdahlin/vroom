@@ -90,7 +90,7 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     else if (!strcmp(name, "vir-report"))
         v->report = !no;
     else if (!strcmp(name, "vir-check"))
-        v->check = !no;
+        v->no_check = no;
     else if (!strcmp(name, "vir-stats"))
         v->stats = !no;
     else if (!strcmp(name, "vir-vectorize-report"))

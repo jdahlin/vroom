@@ -350,3 +350,21 @@ costs): -O1 2.24 s base, +0 % verify, +7 % check, +7 % both; -O2 1.47 s,
 free and the checker costs about 5 % of compile time, so turn both on by
 default in the release build if R0's larger corpus (kernel, SQLite) shows
 the same; otherwise every 8th function under vccd.
+
+R6 (2026-12-15): the allocation checker runs on every function of every compile
+(`-fno-vir-check` leaves it out).  A refused allocation, or with
+`-fvir-verify` a refused function, is an internal error naming the function:
+status 70, no object, and no second attempt with fewer locals promoted, which
+could hide it (`virbuild_allocation_check`, one for both targets).  The 5 to 7 % above
+did not hold on larger files; instructions on x86-64, checker alone:
+
+| File | `-O0` | `-O2` |
+|---|---|---|
+| SQLite's amalgamation, before | +27.6 % | +17.0 % |
+| names formatted only for a failure | +13.3 % | +9.3 % |
+| no second round when nothing failed, blocks visited in order | +6.1 % | +3.4 % |
+
+(Stockfish, before those changes: search.cpp +3.4 %, +2.8 %; position.cpp +0.9 %, +1.0 %.)
+The verifier stays `-fvir-verify`, +5.7 % and +2.5 % on SQLite, on in CI's `checks` job:
+the C suites, `cxx-run` and `eh` at `-O0` to `-O3`, after every pass.  Not
+measured: the kernel.

@@ -1158,6 +1158,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         ecx_free(&ctx[i], xr[i]);
     free(ctx);
     errors = E.errors;
+    if (E.internal_error)
+        common::job_internal_error = true;
     port::job_region_release(&er[0], codegen_symbol_count(c) + 64);
     port::job_region_release(&er[1], codegen_symbol_count(c) + 64);
     port::job_region_release(&er[2], codegen_symbol_count(c) + 64);
