@@ -8,7 +8,7 @@ struct pinned {
     pinned(const pinned &o) : v(o.v) {}
     pinned(pinned &&) = delete;
 };
-inline void *operator new(unsigned long, void *p, int) { return p; }
+inline void *operator new(__SIZE_TYPE__, void *p, int) { return p; }
 
 template <class T> void construct(void *at, T &&x)
 {

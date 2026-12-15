@@ -57,7 +57,7 @@ template <class T, class... Args> T *make_new(Args... args)
 static char arena[64];
 static int arena_used, arena_freed;
 struct Pooled {
-    long x;
+    long long x;
     void *operator new(size_t n)
     {
         arena_used += n;

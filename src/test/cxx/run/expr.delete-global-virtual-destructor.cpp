@@ -2,20 +2,20 @@
    global deallocation function, on the most derived object, not the
    class's */
 extern "C" int printf(const char *, ...);
-extern "C" void *malloc(unsigned long);
+extern "C" void *malloc(__SIZE_TYPE__);
 extern "C" void free(void *);
 
 static char *base;
 static int destroyed, own, global;
 
-void *operator new(unsigned long n) { return malloc(n); }
+void *operator new(__SIZE_TYPE__ n) { return malloc(n); }
 void operator delete(void *p) noexcept
 {
     global++;
     printf("global %d\n", static_cast<int>(static_cast<char *>(p) - base));
     free(p);
 }
-void operator delete(void *p, unsigned long n) noexcept
+void operator delete(void *p, __SIZE_TYPE__ n) noexcept
 {
     global++;
     printf("global %d %lu\n", static_cast<int>(static_cast<char *>(p) - base),

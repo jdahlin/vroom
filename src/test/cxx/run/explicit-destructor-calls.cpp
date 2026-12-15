@@ -3,7 +3,7 @@
 // typedef or alias, in templates where T is a class or a scalar; a virtual destructor called through a base pointer
 // (the final overrider) and, qualified, not; pseudo-destructors that only evaluate the object expression; a
 // placement-new container as libc++'s and vcc's own owned_objects.
-void *operator new(unsigned long, void *p) noexcept { return p; }
+void *operator new(__SIZE_TYPE__, void *p) noexcept { return p; }
 
 static int log[16];
 static int logged;
@@ -23,7 +23,7 @@ namespace N { struct Ns { ~Ns() { note(50); } }; }
 
 template <class T> struct Owned
 {
-	unsigned long storage[(4 * sizeof(T) + 7) / 8];
+	__SIZE_TYPE__ storage[(4 * sizeof(T) + 7) / 8];
 	int count = 0;
 	T *at(int i) { return reinterpret_cast<T *>(storage) + i; }
 	T *push() { return new (at(count++)) T; }
@@ -39,10 +39,10 @@ int *advance(int *p) { ++steps; return p; }
 typedef int I;
 int *scalar_alias(int *p) { (advance(p))->~I(); advance(p)->I::~I(); return p; }
 
-unsigned long buffer[(sizeof(Plain) + 7) / 8];
-unsigned long leaf[(sizeof(Leaf) + 7) / 8];
-unsigned long held[(sizeof(Holder) + 7) / 8];
-unsigned long ns[(sizeof(N::Ns) + 7) / 8];
+__SIZE_TYPE__ buffer[(sizeof(Plain) + 7) / 8];
+__SIZE_TYPE__ leaf[(sizeof(Leaf) + 7) / 8];
+__SIZE_TYPE__ held[(sizeof(Holder) + 7) / 8];
+__SIZE_TYPE__ ns[(sizeof(N::Ns) + 7) / 8];
 
 int main()
 {

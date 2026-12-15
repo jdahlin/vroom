@@ -1,7 +1,7 @@
 // [expr.new]/23, [dcl.init]/17.6.2: a new-expression's parenthesized expression-list for a class
 // whose only constructors are templates (no implicit copy constructor: a base's is deleted) calls
 // the constructor overload resolution chooses (libc++'s __shared_ptr_emplace in make_shared)
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 void *operator new(size_t, void *p) noexcept { return p; }
 struct base {
   base() {}

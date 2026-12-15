@@ -43,13 +43,13 @@ struct Built {
 // a destructor and no constructor: a cookie, nothing to construct
 static int gone;
 struct Only {
-    long a, b;
+    long long a, b;
     ~Only() { gone++; }
 };
 
-// aligned to 16 (long double on AArch64): 16 bytes of cookie
-struct Wide {
-    long double d;
+// aligned to 16 (alignas): 16 bytes of cookie
+struct alignas(16) Wide {
+    double d;
     char c;
     Wide() : d(0), c(1) {}
     ~Wide() { gone += c; }
