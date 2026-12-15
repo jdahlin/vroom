@@ -318,10 +318,14 @@ struct DarwinGap {
 constexpr std::array darwin_gaps = std::to_array<DarwinGap>({
     {.name = "cxx-run/array-cookies-sized", .why = "T-darwin-vtest"},
     {.name = "cxx-run/asm-labels", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/bit.cast-constant-class-array-wide", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/expr.new-array-value-initialized", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/ext-clang-builtin-thread-pointer", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/ext.gnu-inline-overloadable-address", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/bit.cast-constant-class-array-wide",
+     .why = "T-darwin-vtest"},
+    {.name = "cxx-run/expr.new-array-value-initialized",
+     .why = "T-darwin-vtest"},
+    {.name = "cxx-run/ext-clang-builtin-thread-pointer",
+     .why = "T-darwin-vtest"},
+    {.name = "cxx-run/ext.gnu-inline-overloadable-address",
+     .why = "T-darwin-vtest"},
     {.name = "cxx-run/file-scope-asm", .why = "T-darwin-vtest"},
     {.name = "cxx-run/gnu-complex-types", .why = "T-darwin-vtest"},
     {.name = "cxx-run/gnu-constructor-destructor", .why = "T-darwin-vtest"},
@@ -337,18 +341,25 @@ constexpr std::array darwin_gaps = std::to_array<DarwinGap>({
     {.name = "cxx-run/vir-direct-fallbacks-types", .why = "T-darwin-vtest"},
     {.name = "cxx-run/vir-direct-wide-arithmetic", .why = "T-darwin-vtest"},
     {.name = "gcc/pr92904", .why = "T-darwin-vtest: signal 11"},
-    {.name = "tcc/108_constructor", .why = "T-darwin-vtest: constructor order output"},
+    {.name = "tcc/108_constructor",
+     .why = "T-darwin-vtest: constructor order output"},
     {.name = "tcc/73_arm64", .why = "T-darwin-vtest: signal 11"},
-    {.name = "tcc/85_asm-outside-function", .why = "T-darwin-vtest: asm labels do not link"},
-    {.name = "inline/gcc/gcc.dg-ipa-ipa-pta-19", .why = "T-darwin-vtest: signal 6"},
-    {"abi/bitfield_layout",
-     "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
+    {.name = "tcc/85_asm-outside-function",
+     .why = "T-darwin-vtest: asm labels do not link"},
+    {.name = "inline/gcc/gcc.dg-ipa-ipa-pta-19",
+     .why = "T-darwin-vtest: signal 6"},
+    {.name = "abi/bitfield_layout",
+     .why =
+         "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
 });
 constexpr std::array darwin_suite_gaps = std::to_array<DarwinGap>({
-    {.name = "eh-lsda", .why = "T-darwin-vtest: compares ELF .gcc_except_table"},
-    {.name = "cxx-debug-lines", .why = "T-darwin-vtest: line rows of the Mach-O object"},
-    {"cxx-depfile",
-     "T-darwin-vtest: the depfile text differs from clang's on this host"},
+    {.name = "eh-lsda",
+     .why = "T-darwin-vtest: compares ELF .gcc_except_table"},
+    {.name = "cxx-debug-lines",
+     .why = "T-darwin-vtest: line rows of the Mach-O object"},
+    {.name = "cxx-depfile",
+     .why =
+         "T-darwin-vtest: the depfile text differs from clang's on this host"},
 });
 
 int all_main(int argc, char **argv)
