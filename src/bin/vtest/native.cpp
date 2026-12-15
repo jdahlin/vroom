@@ -40,7 +40,9 @@ bool link_program(const Host &h, const char *directory, const char *image,
         a.add() = nullptr;
         return link_run(a, directory, log);
     }
-    if (!strcmp(h.os, "darwin")) { /* a Mach-O program: vlink picks the format from the objects; libSystem, no crt files */
+    if (!strcmp(
+            h.os,
+            "darwin")) { /* a Mach-O program: vlink picks the format from the objects; libSystem, no crt files */
         a.add() = text_dup("-o");
         a.add() = text_dup(image);
         for (int i = 0; i < object_count; i++)
@@ -168,7 +170,8 @@ void native_run(const char *image, const char *out, NativeResult *r)
     r->exit_code = 127;
     if (port::process_start(program, argv.data(), &child, nullptr, in, fd,
                             fd)) {
-        if (!port::process_wait(&child, blocking ? -1 : 20000, &how)) { /* (the 20 s alarm) */
+        if (!port::process_wait(&child, blocking ? -1 : 20000,
+                                &how)) { /* (the 20 s alarm) */
             port::process_kill(&child);
             how.code = 0;
             how.signal = 14;

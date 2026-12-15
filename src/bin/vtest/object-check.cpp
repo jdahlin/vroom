@@ -16,7 +16,6 @@ namespace vtest_suite
 
 thread_local void (*dwarf_feature_hook)(uint64_t key) = nullptr;
 
-
 namespace
 {
 
@@ -81,7 +80,8 @@ bool object_open(const char *path, Object *o, char **detail)
     for (int i = 0; i < o->sections.n; i++) {
         if (o->sections[i].sh_type != SHT_SYMTAB)
             continue;
-        for (uint64_t k = 0; k < o->sections[i].sh_size / sizeof(Elf64_Sym); k++)
+        for (uint64_t k = 0; k < o->sections[i].sh_size / sizeof(Elf64_Sym);
+             k++)
             memcpy(&o->symbols.add(),
                    o->file + o->sections[i].sh_offset + k * sizeof(Elf64_Sym),
                    sizeof(Elf64_Sym));
@@ -97,7 +97,8 @@ uint8_t *section_relocated(const Object &o, int index, char **detail)
     memcpy(bytes, o.file + s.sh_offset, s.sh_size);
     for (int r = 0; r < o.sections.n; r++) {
         const Elf64_Shdr &rs = o.sections[r];
-        if (rs.sh_type != SHT_RELA || rs.sh_info != static_cast<uint32_t>(index))
+        if (rs.sh_type != SHT_RELA ||
+            rs.sh_info != static_cast<uint32_t>(index))
             continue;
         for (uint64_t k = 0; k < rs.sh_size / sizeof(Elf64_Rela); k++) {
             Elf64_Rela rel;
@@ -116,17 +117,27 @@ uint8_t *section_relocated(const Object &o, int index, char **detail)
                              static_cast<uint64_t>(rel.r_addend);
             size_t width = 0;
             if (o.header.e_machine == MachineAarch64)
-                width = type == RelAarch64Abs64 ? 8 : type == RelAarch64Abs32 ? 4 : 0;
+                width = type == RelAarch64Abs64   ? 8
+                        : type == RelAarch64Abs32 ? 4
+                                                  : 0;
             else if (o.header.e_machine == MachineX86_64)
-                width = (type == RelX86_64_64 || type == RelX86_64_Dtpoff64) ? 8 : (type == RelX86_64_32 || type == RelX86_64_32S || type == RelX86_64_Dtpoff32) ? 4 : 0;
-            if (!width || rel.r_offset > s.sh_size || width > s.sh_size - rel.r_offset) {
-                *detail = text_format("%s: relocation type %u at %#llx is not one a debug section has",
-                                      o.section_name(index), type,
-                                      static_cast<unsigned long long>(rel.r_offset));
+                width = (type == RelX86_64_64 || type == RelX86_64_Dtpoff64) ? 8
+                        : (type == RelX86_64_32 || type == RelX86_64_32S ||
+                           type == RelX86_64_Dtpoff32)
+                            ? 4
+                            : 0;
+            if (!width || rel.r_offset > s.sh_size ||
+                width > s.sh_size - rel.r_offset) {
+                *detail =
+                    text_format("%s: relocation type %u at %#llx is not one a "
+                                "debug section has",
+                                o.section_name(index), type,
+                                static_cast<unsigned long long>(rel.r_offset));
                 free(bytes);
                 return nullptr;
             }
-            memcpy(bytes + rel.r_offset, &value, width); /* (little-endian hosts and targets) */
+            memcpy(bytes + rel.r_offset, &value,
+                   width); /* (little-endian hosts and targets) */
         }
     }
     return bytes;
@@ -136,7 +147,9 @@ struct Reader {
     const uint8_t *p, *end;
     bool bad = false;
 
-    Reader(const uint8_t *begin, const uint8_t *limit) : p(begin), end(limit) {}
+    Reader(const uint8_t *begin, const uint8_t *limit) : p(begin), end(limit)
+    {
+    }
     bool has(uint64_t n) const
     {
         return static_cast<uint64_t>(end - p) >= n;
@@ -154,10 +167,22 @@ struct Reader {
         p += n;
         return v;
     }
-    uint64_t u8() { return unsigned_n(1); }
-    uint64_t u16() { return unsigned_n(2); }
-    uint64_t u32() { return unsigned_n(4); }
-    uint64_t u64() { return unsigned_n(8); }
+    uint64_t u8()
+    {
+        return unsigned_n(1);
+    }
+    uint64_t u16()
+    {
+        return unsigned_n(2);
+    }
+    uint64_t u32()
+    {
+        return unsigned_n(4);
+    }
+    uint64_t u64()
+    {
+        return unsigned_n(8);
+    }
     uint64_t uleb()
     {
         uint64_t v = 0;
@@ -213,19 +238,52 @@ struct Reader {
 };
 
 enum {
-    FormAddr = 0x01, FormBlock2 = 0x03, FormBlock4 = 0x04, FormData2 = 0x05,
-    FormData4 = 0x06, FormData8 = 0x07, FormString = 0x08, FormBlock = 0x09,
-    FormBlock1 = 0x0a, FormData1 = 0x0b, FormFlag = 0x0c, FormSdata = 0x0d,
-    FormStrp = 0x0e, FormUdata = 0x0f, FormRefAddr = 0x10, FormRef1 = 0x11,
-    FormRef2 = 0x12, FormRef4 = 0x13, FormRef8 = 0x14, FormRefUdata = 0x15,
-    FormIndirect = 0x16, FormSecOffset = 0x17, FormExprloc = 0x18,
-    FormFlagPresent = 0x19, FormStrx = 0x1a, FormAddrx = 0x1b,
-    FormRefSup4 = 0x1c, FormStrpSup = 0x1d, FormData16 = 0x1e,
-    FormLineStrp = 0x1f, FormRefSig8 = 0x20, FormImplicitConst = 0x21,
-    FormLoclistx = 0x22, FormRnglistx = 0x23, FormRefSup8 = 0x24,
-    FormStrx1 = 0x25, FormStrx2 = 0x26, FormStrx3 = 0x27, FormStrx4 = 0x28,
-    FormAddrx1 = 0x29, FormAddrx2 = 0x2a, FormAddrx3 = 0x2b, FormAddrx4 = 0x2c,
-    AtLowPc = 0x11, AtHighPc = 0x12, AtStmtList = 0x10
+    FormAddr = 0x01,
+    FormBlock2 = 0x03,
+    FormBlock4 = 0x04,
+    FormData2 = 0x05,
+    FormData4 = 0x06,
+    FormData8 = 0x07,
+    FormString = 0x08,
+    FormBlock = 0x09,
+    FormBlock1 = 0x0a,
+    FormData1 = 0x0b,
+    FormFlag = 0x0c,
+    FormSdata = 0x0d,
+    FormStrp = 0x0e,
+    FormUdata = 0x0f,
+    FormRefAddr = 0x10,
+    FormRef1 = 0x11,
+    FormRef2 = 0x12,
+    FormRef4 = 0x13,
+    FormRef8 = 0x14,
+    FormRefUdata = 0x15,
+    FormIndirect = 0x16,
+    FormSecOffset = 0x17,
+    FormExprloc = 0x18,
+    FormFlagPresent = 0x19,
+    FormStrx = 0x1a,
+    FormAddrx = 0x1b,
+    FormRefSup4 = 0x1c,
+    FormStrpSup = 0x1d,
+    FormData16 = 0x1e,
+    FormLineStrp = 0x1f,
+    FormRefSig8 = 0x20,
+    FormImplicitConst = 0x21,
+    FormLoclistx = 0x22,
+    FormRnglistx = 0x23,
+    FormRefSup8 = 0x24,
+    FormStrx1 = 0x25,
+    FormStrx2 = 0x26,
+    FormStrx3 = 0x27,
+    FormStrx4 = 0x28,
+    FormAddrx1 = 0x29,
+    FormAddrx2 = 0x2a,
+    FormAddrx3 = 0x2b,
+    FormAddrx4 = 0x2c,
+    AtLowPc = 0x11,
+    AtHighPc = 0x12,
+    AtStmtList = 0x10
 };
 
 struct Attribute {
@@ -240,16 +298,22 @@ struct Abbreviation {
 };
 
 struct DwarfSections {
-    const uint8_t *abbrev = nullptr, *info = nullptr, *line = nullptr, *str = nullptr, *line_str = nullptr;
-    size_t abbrev_size = 0, info_size = 0, line_size = 0, str_size = 0, line_str_size = 0;
-    uint64_t text_size = 0; /* the largest executable section: what an address range must fit in */
+    const uint8_t *abbrev = nullptr, *info = nullptr, *line = nullptr,
+                  *str = nullptr, *line_str = nullptr;
+    size_t abbrev_size = 0, info_size = 0, line_size = 0, str_size = 0,
+           line_str_size = 0;
+    uint64_t text_size =
+        0; /* the largest executable section: what an address range must fit in */
 };
 
 /* the abbreviations of the table at offset */
-bool abbreviations_read(const DwarfSections &d, uint64_t offset, Array<Abbreviation> *out, char **detail)
+bool abbreviations_read(const DwarfSections &d, uint64_t offset,
+                        Array<Abbreviation> *out, char **detail)
 {
     if (offset >= d.abbrev_size) {
-        *detail = text_format(".debug_abbrev offset %#llx is outside the section", static_cast<unsigned long long>(offset));
+        *detail =
+            text_format(".debug_abbrev offset %#llx is outside the section",
+                        static_cast<unsigned long long>(offset));
         return false;
     }
     Reader r(d.abbrev + offset, d.abbrev + d.abbrev_size);
@@ -266,12 +330,15 @@ bool abbreviations_read(const DwarfSections &d, uint64_t offset, Array<Abbreviat
         a.tag = static_cast<uint32_t>(r.uleb());
         uint64_t children = r.u8();
         if (children > 1) {
-            *detail = text_format("abbreviation %llu: children flag %llu", static_cast<unsigned long long>(code), static_cast<unsigned long long>(children));
+            *detail = text_format("abbreviation %llu: children flag %llu",
+                                  static_cast<unsigned long long>(code),
+                                  static_cast<unsigned long long>(children));
             return false;
         }
         a.children = children == 1;
         if (dwarf_feature_hook)
-            dwarf_feature_hook(1ULL << 56 | static_cast<uint64_t>(a.tag) << 8 | children);
+            dwarf_feature_hook(1ULL << 56 | static_cast<uint64_t>(a.tag) << 8 |
+                               children);
         for (;;) {
             Attribute at = {};
             at.name = static_cast<uint32_t>(r.uleb());
@@ -285,50 +352,120 @@ bool abbreviations_read(const DwarfSections &d, uint64_t offset, Array<Abbreviat
             if (!at.name && !at.form)
                 break;
             if (dwarf_feature_hook)
-                dwarf_feature_hook(2ULL << 56 | static_cast<uint64_t>(a.tag) << 32 | static_cast<uint64_t>(at.name) << 16 | at.form);
+                dwarf_feature_hook(
+                    2ULL << 56 | static_cast<uint64_t>(a.tag) << 32 |
+                    static_cast<uint64_t>(at.name) << 16 | at.form);
             a.attributes.add() = at;
         }
         for (int i = 0; i + 1 < out->n; i++)
             if (out->v[i].code == code) {
-                *detail = text_format("abbreviation code %llu is defined twice", static_cast<unsigned long long>(code));
+                *detail = text_format("abbreviation code %llu is defined twice",
+                                      static_cast<unsigned long long>(code));
                 return false;
             }
     }
 }
 
 /* one attribute value of the form: its size consumed, and for the forms a check needs, the value */
-bool form_read(Reader *r, uint32_t form, int address_size, int version, int64_t implicit,
-               uint64_t *value, bool *is_reference)
+bool form_read(Reader *r, uint32_t form, int address_size, int version,
+               int64_t implicit, uint64_t *value, bool *is_reference)
 {
     *value = 0;
     *is_reference = false;
     switch (form) {
-    case FormAddr: *value = r->unsigned_n(address_size); break;
-    case FormData1: case FormFlag: case FormStrx1: case FormAddrx1: *value = r->u8(); break;
-    case FormRef1: *value = r->u8(); *is_reference = true; break;
-    case FormData2: case FormStrx2: case FormAddrx2: *value = r->u16(); break;
-    case FormRef2: *value = r->u16(); *is_reference = true; break;
-    case FormStrx3: case FormAddrx3: *value = r->unsigned_n(3); break;
-    case FormData4: case FormStrx4: case FormAddrx4: case FormRefSup4: *value = r->u32(); break;
-    case FormRef4: *value = r->u32(); *is_reference = true; break;
-    case FormData8: case FormRefSig8: case FormRefSup8: *value = r->u64(); break;
-    case FormRef8: *value = r->u64(); *is_reference = true; break;
-    case FormData16: r->skip(16); break;
-    case FormSdata: *value = static_cast<uint64_t>(r->sleb()); break;
-    case FormUdata: case FormStrx: case FormAddrx: case FormLoclistx: case FormRnglistx: *value = r->uleb(); break;
-    case FormRefUdata: *value = r->uleb(); *is_reference = true; break;
-    case FormString: r->skip_string(); break;
-    case FormStrp: case FormLineStrp: case FormSecOffset: case FormStrpSup: case FormRefAddr:
+    case FormAddr:
+        *value = r->unsigned_n(address_size);
+        break;
+    case FormData1:
+    case FormFlag:
+    case FormStrx1:
+    case FormAddrx1:
+        *value = r->u8();
+        break;
+    case FormRef1:
+        *value = r->u8();
+        *is_reference = true;
+        break;
+    case FormData2:
+    case FormStrx2:
+    case FormAddrx2:
+        *value = r->u16();
+        break;
+    case FormRef2:
+        *value = r->u16();
+        *is_reference = true;
+        break;
+    case FormStrx3:
+    case FormAddrx3:
+        *value = r->unsigned_n(3);
+        break;
+    case FormData4:
+    case FormStrx4:
+    case FormAddrx4:
+    case FormRefSup4:
+        *value = r->u32();
+        break;
+    case FormRef4:
+        *value = r->u32();
+        *is_reference = true;
+        break;
+    case FormData8:
+    case FormRefSig8:
+    case FormRefSup8:
+        *value = r->u64();
+        break;
+    case FormRef8:
+        *value = r->u64();
+        *is_reference = true;
+        break;
+    case FormData16:
+        r->skip(16);
+        break;
+    case FormSdata:
+        *value = static_cast<uint64_t>(r->sleb());
+        break;
+    case FormUdata:
+    case FormStrx:
+    case FormAddrx:
+    case FormLoclistx:
+    case FormRnglistx:
+        *value = r->uleb();
+        break;
+    case FormRefUdata:
+        *value = r->uleb();
+        *is_reference = true;
+        break;
+    case FormString:
+        r->skip_string();
+        break;
+    case FormStrp:
+    case FormLineStrp:
+    case FormSecOffset:
+    case FormStrpSup:
+    case FormRefAddr:
         *value = r->u32();
         (void)version;
         break;
-    case FormBlock1: r->skip(r->u8()); break;
-    case FormBlock2: r->skip(r->u16()); break;
-    case FormBlock4: r->skip(r->u32()); break;
-    case FormBlock: case FormExprloc: r->skip(r->uleb()); break;
-    case FormFlagPresent: break;
-    case FormImplicitConst: *value = static_cast<uint64_t>(implicit); break;
-    default: return false;
+    case FormBlock1:
+        r->skip(r->u8());
+        break;
+    case FormBlock2:
+        r->skip(r->u16());
+        break;
+    case FormBlock4:
+        r->skip(r->u32());
+        break;
+    case FormBlock:
+    case FormExprloc:
+        r->skip(r->uleb());
+        break;
+    case FormFlagPresent:
+        break;
+    case FormImplicitConst:
+        *value = static_cast<uint64_t>(implicit);
+        break;
+    default:
+        return false;
     }
     return !r->bad;
 }
@@ -340,7 +477,10 @@ bool info_verify(const DwarfSections &d, char **detail)
         uint64_t unit = static_cast<uint64_t>(r.p - d.info);
         uint64_t length = r.u32();
         if (length == 0xffffffffu || r.bad || !r.has(length)) {
-            *detail = text_format(".debug_info unit at %#llx: length %#llx is not DWARF32 or leaves the section", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(length));
+            *detail = text_format(".debug_info unit at %#llx: length %#llx is "
+                                  "not DWARF32 or leaves the section",
+                                  static_cast<unsigned long long>(unit),
+                                  static_cast<unsigned long long>(length));
             return false;
         }
         Reader u(r.p, r.p + length);
@@ -350,9 +490,14 @@ bool info_verify(const DwarfSections &d, char **detail)
             uint64_t type = u.u8();
             address_size = u.u8();
             abbrev_offset = u.u32();
-            if (type != 1 && type != 3) { /* DW_UT_compile, DW_UT_type: what a C compiler writes */
+            if (type != 1 &&
+                type !=
+                    3) { /* DW_UT_compile, DW_UT_type: what a C compiler writes */
                 if (type != 2 && type != 4 && type != 5 && type != 6) {
-                    *detail = text_format("unit at %#llx: unit type %llu", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(type));
+                    *detail =
+                        text_format("unit at %#llx: unit type %llu",
+                                    static_cast<unsigned long long>(unit),
+                                    static_cast<unsigned long long>(type));
                     return false;
                 }
             }
@@ -360,11 +505,16 @@ bool info_verify(const DwarfSections &d, char **detail)
             abbrev_offset = u.u32();
             address_size = u.u8();
         } else {
-            *detail = text_format("unit at %#llx: version %llu", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(version));
+            *detail = text_format("unit at %#llx: version %llu",
+                                  static_cast<unsigned long long>(unit),
+                                  static_cast<unsigned long long>(version));
             return false;
         }
         if (u.bad || (address_size != 4 && address_size != 8)) {
-            *detail = text_format("unit at %#llx: address size %llu", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(address_size));
+            *detail =
+                text_format("unit at %#llx: address size %llu",
+                            static_cast<unsigned long long>(unit),
+                            static_cast<unsigned long long>(address_size));
             return false;
         }
         Array<Abbreviation> abbreviations;
@@ -378,12 +528,15 @@ bool info_verify(const DwarfSections &d, char **detail)
             uint64_t die = static_cast<uint64_t>(u.p - d.info);
             uint64_t code = u.uleb();
             if (u.bad) {
-                *detail = text_format("DIE at %#llx: truncated", static_cast<unsigned long long>(die));
+                *detail = text_format("DIE at %#llx: truncated",
+                                      static_cast<unsigned long long>(die));
                 return false;
             }
             if (!code) {
                 if (!depth) {
-                    *detail = text_format("DIE at %#llx: a null entry at the top level", static_cast<unsigned long long>(die));
+                    *detail = text_format(
+                        "DIE at %#llx: a null entry at the top level",
+                        static_cast<unsigned long long>(die));
                     return false;
                 }
                 depth--;
@@ -397,7 +550,10 @@ bool info_verify(const DwarfSections &d, char **detail)
                 if (abbreviations[i].code == code)
                     a = &abbreviations[i];
             if (!a) {
-                *detail = text_format("DIE at %#llx: abbreviation code %llu is not in the table", static_cast<unsigned long long>(die), static_cast<unsigned long long>(code));
+                *detail = text_format(
+                    "DIE at %#llx: abbreviation code %llu is not in the table",
+                    static_cast<unsigned long long>(die),
+                    static_cast<unsigned long long>(code));
                 return false;
             }
             for (int k = 0; k < a->attributes.n; k++) {
@@ -407,8 +563,13 @@ bool info_verify(const DwarfSections &d, char **detail)
                 bool reference = false;
                 if (form == FormIndirect)
                     form = static_cast<uint32_t>(u.uleb());
-                if (!form_read(&u, form, static_cast<int>(address_size), static_cast<int>(version), at.implicit, &value, &reference)) {
-                    *detail = text_format("DIE at %#llx: attribute %#x has a form (%#x) that does not decode", static_cast<unsigned long long>(die), at.name, form);
+                if (!form_read(&u, form, static_cast<int>(address_size),
+                               static_cast<int>(version), at.implicit, &value,
+                               &reference)) {
+                    *detail = text_format("DIE at %#llx: attribute %#x has a "
+                                          "form (%#x) that does not decode",
+                                          static_cast<unsigned long long>(die),
+                                          at.name, form);
                     return false;
                 }
                 if (reference) {
@@ -418,21 +579,37 @@ bool info_verify(const DwarfSections &d, char **detail)
                 }
                 if (form == FormRefAddr)
                     references.add() = value;
-                if ((form == FormStrp && value >= d.str_size) || (form == FormLineStrp && value >= d.line_str_size)) {
-                    *detail = text_format("DIE at %#llx: string offset %#llx is outside its section", static_cast<unsigned long long>(die), static_cast<unsigned long long>(value));
+                if ((form == FormStrp && value >= d.str_size) ||
+                    (form == FormLineStrp && value >= d.line_str_size)) {
+                    *detail =
+                        text_format("DIE at %#llx: string offset %#llx is "
+                                    "outside its section",
+                                    static_cast<unsigned long long>(die),
+                                    static_cast<unsigned long long>(value));
                     return false;
                 }
-                if (at.name == AtStmtList && form == FormSecOffset && value >= d.line_size) {
-                    *detail = text_format("DIE at %#llx: DW_AT_stmt_list %#llx is outside .debug_line", static_cast<unsigned long long>(die), static_cast<unsigned long long>(value));
+                if (at.name == AtStmtList && form == FormSecOffset &&
+                    value >= d.line_size) {
+                    *detail =
+                        text_format("DIE at %#llx: DW_AT_stmt_list %#llx is "
+                                    "outside .debug_line",
+                                    static_cast<unsigned long long>(die),
+                                    static_cast<unsigned long long>(value));
                     return false;
                 }
                 if (at.name == AtLowPc && form == FormAddr) {
                     low_pc = value;
                     have_low = true;
                 }
-                if (at.name == AtHighPc && form != FormAddr && have_low && d.text_size &&
-                    low_pc + value > d.text_size) {
-                    *detail = text_format("DIE at %#llx: the code range %#llx + %#llx leaves the text section (%#llx)", static_cast<unsigned long long>(die), static_cast<unsigned long long>(low_pc), static_cast<unsigned long long>(value), static_cast<unsigned long long>(d.text_size));
+                if (at.name == AtHighPc && form != FormAddr && have_low &&
+                    d.text_size && low_pc + value > d.text_size) {
+                    *detail = text_format(
+                        "DIE at %#llx: the code range %#llx + %#llx leaves the "
+                        "text section (%#llx)",
+                        static_cast<unsigned long long>(die),
+                        static_cast<unsigned long long>(low_pc),
+                        static_cast<unsigned long long>(value),
+                        static_cast<unsigned long long>(d.text_size));
                     return false;
                 }
             }
@@ -442,7 +619,8 @@ bool info_verify(const DwarfSections &d, char **detail)
                 break; /* (a unit of one childless DIE) */
         }
         if (depth || u.bad) {
-            *detail = text_format("unit at %#llx: the DIE tree is not closed", static_cast<unsigned long long>(unit));
+            *detail = text_format("unit at %#llx: the DIE tree is not closed",
+                                  static_cast<unsigned long long>(unit));
             return false;
         }
         for (int i = 0; i < references.n; i++) {
@@ -450,7 +628,10 @@ bool info_verify(const DwarfSections &d, char **detail)
             for (int k = 0; k < die_offsets.n && !found; k++)
                 found = die_offsets[k] == references[i];
             if (!found) {
-                *detail = text_format("unit at %#llx: a reference to %#llx is no DIE", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(references[i]));
+                *detail =
+                    text_format("unit at %#llx: a reference to %#llx is no DIE",
+                                static_cast<unsigned long long>(unit),
+                                static_cast<unsigned long long>(references[i]));
                 return false;
             }
         }
@@ -472,9 +653,11 @@ bool line_entries_skip(Reader *h, const DwarfSections &d, uint64_t *count_out)
         for (int i = 0; i < forms.n; i++) {
             uint64_t value;
             bool reference;
-            if (!form_read(h, static_cast<uint32_t>(forms[i]), 8, 5, 0, &value, &reference))
+            if (!form_read(h, static_cast<uint32_t>(forms[i]), 8, 5, 0, &value,
+                           &reference))
                 return false;
-            if ((forms[i] == FormLineStrp && value >= d.line_str_size) || (forms[i] == FormStrp && value >= d.str_size))
+            if ((forms[i] == FormLineStrp && value >= d.line_str_size) ||
+                (forms[i] == FormStrp && value >= d.str_size))
                 return false;
         }
     *count_out = count;
@@ -488,14 +671,18 @@ bool line_verify(const DwarfSections &d, char **detail)
         uint64_t unit = static_cast<uint64_t>(r.p - d.line);
         uint64_t length = r.u32();
         if (length == 0xffffffffu || r.bad || !r.has(length)) {
-            *detail = text_format(".debug_line unit at %#llx: length %#llx", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(length));
+            *detail = text_format(".debug_line unit at %#llx: length %#llx",
+                                  static_cast<unsigned long long>(unit),
+                                  static_cast<unsigned long long>(length));
             return false;
         }
         Reader u(r.p, r.p + length);
         r.p += length;
         uint64_t version = u.u16();
         if (version != 2 && version != 3 && version != 4 && version != 5) {
-            *detail = text_format(".debug_line unit at %#llx: version %llu", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(version));
+            *detail = text_format(".debug_line unit at %#llx: version %llu",
+                                  static_cast<unsigned long long>(unit),
+                                  static_cast<unsigned long long>(version));
             return false;
         }
         uint64_t address_size = 8;
@@ -505,7 +692,10 @@ bool line_verify(const DwarfSections &d, char **detail)
         }
         uint64_t header_length = u.u32();
         if (u.bad || !u.has(header_length)) {
-            *detail = text_format(".debug_line unit at %#llx: header length %#llx", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(header_length));
+            *detail =
+                text_format(".debug_line unit at %#llx: header length %#llx",
+                            static_cast<unsigned long long>(unit),
+                            static_cast<unsigned long long>(header_length));
             return false;
         }
         const uint8_t *program = u.p + header_length;
@@ -517,7 +707,8 @@ bool line_verify(const DwarfSections &d, char **detail)
         int64_t line_base = static_cast<int8_t>(h.u8());
         uint64_t line_range = h.u8(), opcode_base = h.u8();
         if (h.bad || !minimum || !line_range || !opcode_base) {
-            *detail = text_format(".debug_line unit at %#llx: header fields", static_cast<unsigned long long>(unit));
+            *detail = text_format(".debug_line unit at %#llx: header fields",
+                                  static_cast<unsigned long long>(unit));
             return false;
         }
         uint8_t lengths[256] = {};
@@ -526,8 +717,11 @@ bool line_verify(const DwarfSections &d, char **detail)
         uint64_t files = 0;
         if (version >= 5) {
             uint64_t directories = 0;
-            if (!line_entries_skip(&h, d, &directories) || !line_entries_skip(&h, d, &files)) {
-                *detail = text_format(".debug_line unit at %#llx: the directory or file table", static_cast<unsigned long long>(unit));
+            if (!line_entries_skip(&h, d, &directories) ||
+                !line_entries_skip(&h, d, &files)) {
+                *detail = text_format(
+                    ".debug_line unit at %#llx: the directory or file table",
+                    static_cast<unsigned long long>(unit));
                 return false;
             }
         } else {
@@ -545,7 +739,10 @@ bool line_verify(const DwarfSections &d, char **detail)
             files++; /* (files count from 1: index 0 is not one) */
         }
         if (h.bad || h.p != program) {
-            *detail = text_format(".debug_line unit at %#llx: the header is %lld bytes off its length", static_cast<unsigned long long>(unit), static_cast<long long>(h.p - program));
+            *detail = text_format(".debug_line unit at %#llx: the header is "
+                                  "%lld bytes off its length",
+                                  static_cast<unsigned long long>(unit),
+                                  static_cast<long long>(h.p - program));
             return false;
         }
         Reader p(program, u.end);
@@ -559,13 +756,19 @@ bool line_verify(const DwarfSections &d, char **detail)
             if (op >= opcode_base) {
                 uint64_t adjusted = op - opcode_base;
                 address += (adjusted / line_range) * minimum;
-                line = static_cast<uint64_t>(static_cast<int64_t>(line) + line_base + static_cast<int64_t>(adjusted % line_range));
+                line = static_cast<uint64_t>(
+                    static_cast<int64_t>(line) + line_base +
+                    static_cast<int64_t>(adjusted % line_range));
                 behind |= address < previous;
                 previous = address;
             } else if (!op) {
                 uint64_t size = p.uleb();
                 if (p.bad || !size || !p.has(size)) {
-                    *detail = text_format(".debug_line unit at %#llx: an extended opcode of size %llu", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(size));
+                    *detail =
+                        text_format(".debug_line unit at %#llx: an extended "
+                                    "opcode of size %llu",
+                                    static_cast<unsigned long long>(unit),
+                                    static_cast<unsigned long long>(size));
                     return false;
                 }
                 const uint8_t *next = p.p + size;
@@ -580,7 +783,11 @@ bool line_verify(const DwarfSections &d, char **detail)
                     line = 1;
                 } else if (sub == 2) {
                     if (size - 1 != address_size) {
-                        *detail = text_format(".debug_line unit at %#llx: DW_LNE_set_address of %llu bytes", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(size - 1));
+                        *detail = text_format(
+                            ".debug_line unit at %#llx: DW_LNE_set_address of "
+                            "%llu bytes",
+                            static_cast<unsigned long long>(unit),
+                            static_cast<unsigned long long>(size - 1));
                         return false;
                     }
                     address = p.unsigned_n(static_cast<int>(size - 1));
@@ -592,11 +799,16 @@ bool line_verify(const DwarfSections &d, char **detail)
             } else if (op == 2) {
                 address += p.uleb() * minimum;
             } else if (op == 3) {
-                line = static_cast<uint64_t>(static_cast<int64_t>(line) + p.sleb());
+                line = static_cast<uint64_t>(static_cast<int64_t>(line) +
+                                             p.sleb());
             } else if (op == 4) {
                 file = p.uleb();
                 if (file >= files + (version >= 5 ? 0 : 1) && files) {
-                    *detail = text_format(".debug_line unit at %#llx: file %llu of %llu", static_cast<unsigned long long>(unit), static_cast<unsigned long long>(file), static_cast<unsigned long long>(files));
+                    *detail = text_format(
+                        ".debug_line unit at %#llx: file %llu of %llu",
+                        static_cast<unsigned long long>(unit),
+                        static_cast<unsigned long long>(file),
+                        static_cast<unsigned long long>(files));
                     return false;
                 }
             } else if (op == 5) {
@@ -614,20 +826,28 @@ bool line_verify(const DwarfSections &d, char **detail)
                     p.uleb();
             }
             if (p.bad) {
-                *detail = text_format(".debug_line unit at %#llx: the program ends inside an opcode", static_cast<unsigned long long>(unit));
+                *detail = text_format(".debug_line unit at %#llx: the program "
+                                      "ends inside an opcode",
+                                      static_cast<unsigned long long>(unit));
                 return false;
             }
             if (behind) {
-                *detail = text_format(".debug_line unit at %#llx: an address goes backwards inside a sequence", static_cast<unsigned long long>(unit));
+                *detail = text_format(".debug_line unit at %#llx: an address "
+                                      "goes backwards inside a sequence",
+                                      static_cast<unsigned long long>(unit));
                 return false;
             }
             if (static_cast<int64_t>(line) < 0) {
-                *detail = text_format(".debug_line unit at %#llx: a negative line", static_cast<unsigned long long>(unit));
+                *detail =
+                    text_format(".debug_line unit at %#llx: a negative line",
+                                static_cast<unsigned long long>(unit));
                 return false;
             }
         }
         if (!ended) {
-            *detail = text_format(".debug_line unit at %#llx: the program does not end with DW_LNE_end_sequence", static_cast<unsigned long long>(unit));
+            *detail = text_format(".debug_line unit at %#llx: the program does "
+                                  "not end with DW_LNE_end_sequence",
+                                  static_cast<unsigned long long>(unit));
             return false;
         }
     }
@@ -664,10 +884,12 @@ bool dwarf_object_check(const char *path, char **detail)
         *wanted[i].size = o.sections[s].sh_size;
     }
     for (int i = 0; i < o.sections.n; i++)
-        if ((o.sections[i].sh_flags & ShfExecinstr) && o.sections[i].sh_size > d.text_size)
+        if ((o.sections[i].sh_flags & ShfExecinstr) &&
+            o.sections[i].sh_size > d.text_size)
             d.text_size = o.sections[i].sh_size;
     if (!d.info || !d.abbrev || !d.line) {
-        *detail = text_dup("a -g object without .debug_info, .debug_abbrev or .debug_line");
+        *detail = text_dup(
+            "a -g object without .debug_info, .debug_abbrev or .debug_line");
         return false;
     }
     bool ok = info_verify(d, detail) && line_verify(d, detail);
@@ -696,7 +918,8 @@ struct Cie {
 };
 
 /* runs a CFA program over frame; rows counts the advances that moved the location */
-bool cfa_run(const uint8_t *p, const uint8_t *end, const Cie &cie, const Frame &initial, Frame *frame, int *rows, char **detail)
+bool cfa_run(const uint8_t *p, const uint8_t *end, const Cie &cie,
+             const Frame &initial, Frame *frame, int *rows, char **detail)
 {
     Reader r(p, end);
     Array<Frame> stack;
@@ -726,37 +949,114 @@ bool cfa_run(const uint8_t *p, const uint8_t *end, const Cie &cie, const Frame &
             continue;
         }
         switch (op) {
-        case 0x00: break;
-        case 0x02: if (r.u8()) (*rows)++; break;
-        case 0x03: if (r.u16()) (*rows)++; break;
-        case 0x04: if (r.u32()) (*rows)++; break;
-        case 0x05: reg = r.uleb(); { int64_t off = static_cast<int64_t>(r.uleb()) * cie.data_alignment; if (reg < 64) { frame->saved[reg] = true; frame->offset[reg] = off; } } break;
-        case 0x06: reg = r.uleb(); if (reg < 64) { frame->saved[reg] = initial.saved[reg]; frame->offset[reg] = initial.offset[reg]; } break;
-        case 0x07: case 0x08: reg = r.uleb(); if (reg < 64) frame->saved[reg] = false; break;
-        case 0x09: r.uleb(); r.uleb(); break;
-        case 0x0a: stack.add() = *frame; break;
-        case 0x0b:
-            if (!stack.n) { *detail = text_dup("DW_CFA_restore_state with nothing remembered"); return false; }
-            { Frame back = stack.v[--stack.n]; *frame = back; }
+        case 0x00:
             break;
-        case 0x0c: frame->cfa_register = r.uleb(); frame->cfa_offset = static_cast<int64_t>(r.uleb()); break;
-        case 0x0d: frame->cfa_register = r.uleb(); break;
-        case 0x0e: frame->cfa_offset = static_cast<int64_t>(r.uleb()); break;
-        case 0x0f: r.skip(r.uleb()); break;
-        case 0x10: case 0x16: r.uleb(); r.skip(r.uleb()); break;
-        case 0x11: case 0x2f: {
+        case 0x02:
+            if (r.u8())
+                (*rows)++;
+            break;
+        case 0x03:
+            if (r.u16())
+                (*rows)++;
+            break;
+        case 0x04:
+            if (r.u32())
+                (*rows)++;
+            break;
+        case 0x05:
+            reg = r.uleb();
+            {
+                int64_t off =
+                    static_cast<int64_t>(r.uleb()) * cie.data_alignment;
+                if (reg < 64) {
+                    frame->saved[reg] = true;
+                    frame->offset[reg] = off;
+                }
+            }
+            break;
+        case 0x06:
+            reg = r.uleb();
+            if (reg < 64) {
+                frame->saved[reg] = initial.saved[reg];
+                frame->offset[reg] = initial.offset[reg];
+            }
+            break;
+        case 0x07:
+        case 0x08:
+            reg = r.uleb();
+            if (reg < 64)
+                frame->saved[reg] = false;
+            break;
+        case 0x09:
+            r.uleb();
+            r.uleb();
+            break;
+        case 0x0a:
+            stack.add() = *frame;
+            break;
+        case 0x0b:
+            if (!stack.n) {
+                *detail =
+                    text_dup("DW_CFA_restore_state with nothing remembered");
+                return false;
+            }
+            {
+                Frame back = stack.v[--stack.n];
+                *frame = back;
+            }
+            break;
+        case 0x0c:
+            frame->cfa_register = r.uleb();
+            frame->cfa_offset = static_cast<int64_t>(r.uleb());
+            break;
+        case 0x0d:
+            frame->cfa_register = r.uleb();
+            break;
+        case 0x0e:
+            frame->cfa_offset = static_cast<int64_t>(r.uleb());
+            break;
+        case 0x0f:
+            r.skip(r.uleb());
+            break;
+        case 0x10:
+        case 0x16:
+            r.uleb();
+            r.skip(r.uleb());
+            break;
+        case 0x11:
+        case 0x2f: {
             reg = r.uleb();
             int64_t off = r.sleb() * cie.data_alignment;
-            if (op == 0x2f) off = -static_cast<int64_t>(r.uleb()) * 0 - off; /* (the negative form is unsigned: not written by vcc) */
-            if (reg < 64) { frame->saved[reg] = true; frame->offset[reg] = off; }
+            if (op == 0x2f)
+                off =
+                    -static_cast<int64_t>(r.uleb()) * 0 -
+                    off; /* (the negative form is unsigned: not written by vcc) */
+            if (reg < 64) {
+                frame->saved[reg] = true;
+                frame->offset[reg] = off;
+            }
             break;
         }
-        case 0x12: frame->cfa_register = r.uleb(); frame->cfa_offset = r.sleb() * cie.data_alignment; break;
-        case 0x13: frame->cfa_offset = r.sleb() * cie.data_alignment; break;
-        case 0x14: r.uleb(); r.uleb(); break;
-        case 0x15: r.uleb(); r.sleb(); break;
-        case 0x2d: break; /* DW_CFA_AARCH64_negate_ra_state */
-        case 0x2e: r.uleb(); break; /* DW_CFA_GNU_args_size */
+        case 0x12:
+            frame->cfa_register = r.uleb();
+            frame->cfa_offset = r.sleb() * cie.data_alignment;
+            break;
+        case 0x13:
+            frame->cfa_offset = r.sleb() * cie.data_alignment;
+            break;
+        case 0x14:
+            r.uleb();
+            r.uleb();
+            break;
+        case 0x15:
+            r.uleb();
+            r.sleb();
+            break;
+        case 0x2d:
+            break; /* DW_CFA_AARCH64_negate_ra_state */
+        case 0x2e:
+            r.uleb();
+            break; /* DW_CFA_GNU_args_size */
         default:
             *detail = text_format("CFA opcode %#x is not one vcc writes", op);
             return false;
@@ -792,7 +1092,8 @@ bool cfi_object_check(const char *path, char **detail)
     for (int i = 0; i < o.symbols.n; i++) {
         const Elf64_Sym &s = o.symbols[i];
         uint8_t type = ELF64_ST_TYPE(s.st_info);
-        if (!s.st_size || type == STT_SECTION || type == STT_FILE || !s.st_shndx || s.st_shndx >= o.sections.n ||
+        if (!s.st_size || type == STT_SECTION || type == STT_FILE ||
+            !s.st_shndx || s.st_shndx >= o.sections.n ||
             !(o.sections[s.st_shndx].sh_flags & ShfExecinstr))
             continue;
         bool alias = false;
@@ -805,7 +1106,8 @@ bool cfi_object_check(const char *path, char **detail)
             functions.add() = Function{s.st_value, s.st_size, false};
     }
     const Elf64_Shdr &section = o.sections[eh];
-    const uint8_t *bytes = reinterpret_cast<const uint8_t *>(o.file) + section.sh_offset;
+    const uint8_t *bytes =
+        reinterpret_cast<const uint8_t *>(o.file) + section.sh_offset;
     Array<Cie> cies;
     int fdes = 0;
     for (uint64_t offset = 0; offset + 4 <= section.sh_size;) {
@@ -814,7 +1116,9 @@ bool cfi_object_check(const char *path, char **detail)
         if (!length)
             break;
         if (length == 0xffffffffu || !r.has(length) || length < 4) {
-            *detail = text_format(".eh_frame record at %#llx has length %#llx", static_cast<unsigned long long>(offset), static_cast<unsigned long long>(length));
+            *detail = text_format(".eh_frame record at %#llx has length %#llx",
+                                  static_cast<unsigned long long>(offset),
+                                  static_cast<unsigned long long>(length));
             return false;
         }
         const uint8_t *record_end = r.p + length;
@@ -825,7 +1129,9 @@ bool cfi_object_check(const char *path, char **detail)
             c.offset = offset;
             uint64_t version = r.u8();
             if (version != 1 && version != 3) {
-                *detail = text_format("CIE at %#llx: version %llu", static_cast<unsigned long long>(offset), static_cast<unsigned long long>(version));
+                *detail = text_format("CIE at %#llx: version %llu",
+                                      static_cast<unsigned long long>(offset),
+                                      static_cast<unsigned long long>(version));
                 return false;
             }
             const char *augmentation = reinterpret_cast<const char *>(r.p);
@@ -844,7 +1150,9 @@ bool cfi_object_check(const char *path, char **detail)
                         r.u8();
                     else if (*a == 'P') {
                         uint8_t enc = static_cast<uint8_t>(r.u8());
-                        r.skip((enc & 0x0f) == 0x04 || (enc & 0x0f) == 0x0b ? 4 : 8);
+                        r.skip((enc & 0x0f) == 0x04 || (enc & 0x0f) == 0x0b
+                                   ? 4
+                                   : 8);
                     }
                 }
                 r.p = after;
@@ -852,13 +1160,17 @@ bool cfi_object_check(const char *path, char **detail)
             c.initial = r.p;
             c.initial_end = record_end;
             if (r.bad || r.p > record_end) {
-                *detail = text_format("CIE at %#llx: the header leaves the record", static_cast<unsigned long long>(offset));
+                *detail =
+                    text_format("CIE at %#llx: the header leaves the record",
+                                static_cast<unsigned long long>(offset));
                 return false;
             }
             cies.add() = c;
         } else {
             if (id > id_at) {
-                *detail = text_format("FDE at %#llx: CIE pointer %#llx", static_cast<unsigned long long>(offset), static_cast<unsigned long long>(id));
+                *detail = text_format("FDE at %#llx: CIE pointer %#llx",
+                                      static_cast<unsigned long long>(offset),
+                                      static_cast<unsigned long long>(id));
                 return false;
             }
             uint64_t cie_offset = id_at - id;
@@ -867,7 +1179,10 @@ bool cfi_object_check(const char *path, char **detail)
                 if (cies[i].offset == cie_offset)
                     c = &cies[i];
             if (!c) {
-                *detail = text_format("FDE at %#llx: no CIE at %#llx", static_cast<unsigned long long>(offset), static_cast<unsigned long long>(cie_offset));
+                *detail =
+                    text_format("FDE at %#llx: no CIE at %#llx",
+                                static_cast<unsigned long long>(offset),
+                                static_cast<unsigned long long>(cie_offset));
                 return false;
             }
             /* pc_begin: PC-relative to a relocated symbol: its value + addend is the function's offset */
@@ -876,15 +1191,19 @@ bool cfi_object_check(const char *path, char **detail)
             uint64_t address = 0;
             for (int s = 0; s < o.sections.n && !found; s++) {
                 const Elf64_Shdr &rs = o.sections[s];
-                if (rs.sh_type != SHT_RELA || rs.sh_info != static_cast<uint32_t>(eh))
+                if (rs.sh_type != SHT_RELA ||
+                    rs.sh_info != static_cast<uint32_t>(eh))
                     continue;
                 for (uint64_t k = 0; k < rs.sh_size / sizeof(Elf64_Rela); k++) {
                     Elf64_Rela rel;
-                    memcpy(&rel, o.file + rs.sh_offset + k * sizeof rel, sizeof rel);
+                    memcpy(&rel, o.file + rs.sh_offset + k * sizeof rel,
+                           sizeof rel);
                     uint64_t sym = rel.r_info >> 32;
-                    if (rel.r_offset != field || sym >= static_cast<uint64_t>(o.symbols.n))
+                    if (rel.r_offset != field ||
+                        sym >= static_cast<uint64_t>(o.symbols.n))
                         continue;
-                    address = o.symbols[static_cast<int>(sym)].st_value + static_cast<uint64_t>(rel.r_addend);
+                    address = o.symbols[static_cast<int>(sym)].st_value +
+                              static_cast<uint64_t>(rel.r_addend);
                     found = true;
                     break;
                 }
@@ -892,7 +1211,9 @@ bool cfi_object_check(const char *path, char **detail)
             r.skip(4);
             uint64_t range = r.u32();
             if (!found || r.bad) {
-                *detail = text_format("FDE at %#llx: pc_begin is not relocated against a symbol", static_cast<unsigned long long>(offset));
+                *detail = text_format(
+                    "FDE at %#llx: pc_begin is not relocated against a symbol",
+                    static_cast<unsigned long long>(offset));
                 return false;
             }
             uint64_t augmentation_size = 0;
@@ -905,24 +1226,36 @@ bool cfi_object_check(const char *path, char **detail)
                 if (functions[i].address == address)
                     f = &functions.v[i];
             if (!f) {
-                *detail = text_format("an FDE at %#llx is no function", static_cast<unsigned long long>(address));
+                *detail = text_format("an FDE at %#llx is no function",
+                                      static_cast<unsigned long long>(address));
                 return false;
             }
             if (f->seen || f->size != range) {
-                *detail = text_format("FDE at %#llx covers %#llx, the function %#llx", static_cast<unsigned long long>(address), static_cast<unsigned long long>(range), static_cast<unsigned long long>(f->size));
+                *detail =
+                    text_format("FDE at %#llx covers %#llx, the function %#llx",
+                                static_cast<unsigned long long>(address),
+                                static_cast<unsigned long long>(range),
+                                static_cast<unsigned long long>(f->size));
                 return false;
             }
             f->seen = true;
             Frame initial, frame;
             int ignored = 0, rows = 1;
-            if (!cfa_run(c->initial, c->initial_end, *c, initial, &initial, &ignored, detail))
+            if (!cfa_run(c->initial, c->initial_end, *c, initial, &initial,
+                         &ignored, detail))
                 return false;
             frame = initial;
             if (!cfa_run(r.p, record_end, *c, initial, &frame, &rows, detail))
                 return false;
-            if (rows > 1 && !(frame.cfa_register == 29 && frame.cfa_offset == 16 && frame.saved[29] && frame.offset[29] == -16 &&
-                              frame.saved[30] && frame.offset[30] == -8)) {
-                *detail = text_format("FDE at %#llx ends at CFA=r%llu%+lld", static_cast<unsigned long long>(address), static_cast<unsigned long long>(frame.cfa_register), static_cast<long long>(frame.cfa_offset));
+            if (rows > 1 &&
+                !(frame.cfa_register == 29 && frame.cfa_offset == 16 &&
+                  frame.saved[29] && frame.offset[29] == -16 &&
+                  frame.saved[30] && frame.offset[30] == -8)) {
+                *detail = text_format(
+                    "FDE at %#llx ends at CFA=r%llu%+lld",
+                    static_cast<unsigned long long>(address),
+                    static_cast<unsigned long long>(frame.cfa_register),
+                    static_cast<long long>(frame.cfa_offset));
                 return false;
             }
         }

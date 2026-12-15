@@ -38,8 +38,9 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
         vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 48)))};
     for (size_t i = 0; i < 16; i++) {
         if (i >= 4)
-            m[i & 3] = vsha256su1q_u32(vsha256su0q_u32(m[i & 3], m[(i + 1) & 3]),
-                                       m[(i + 2) & 3], m[(i + 3) & 3]);
+            m[i & 3] =
+                vsha256su1q_u32(vsha256su0q_u32(m[i & 3], m[(i + 1) & 3]),
+                                m[(i + 2) & 3], m[(i + 3) & 3]);
         const uint32x4_t wk = vaddq_u32(m[i & 3], vld1q_u32(&sha_k[4 * i]));
         const uint32x4_t previous = s0;
         s0 = vsha256hq_u32(s0, s1, wk);

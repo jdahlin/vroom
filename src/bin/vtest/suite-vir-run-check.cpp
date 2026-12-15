@@ -225,8 +225,8 @@ bool read_macho(const char *image, size_t size, Array<char *> *globals,
             const uint32_t count = load_at<uint32_t>(image, at + 12);
             const uint32_t stroff = load_at<uint32_t>(image, at + 16);
             const uint32_t strsize = load_at<uint32_t>(image, at + 20);
-            if (stroff > size || strsize > size - stroff ||
-                symoff > size || count > (size - symoff) / 16)
+            if (stroff > size || strsize > size - stroff || symoff > size ||
+                count > (size - symoff) / 16)
                 return false;
             for (uint32_t k = 0; k < count; k++) {
                 const size_t entry = symoff + static_cast<size_t>(k) * 16;
@@ -297,9 +297,9 @@ int interpret(const char *text, size_t length, const char *args, char **type,
     /* (a run past 20000 instructions is a timeout, which is skipped: a loop on a large argument costs the same
        natively but the interpreter is far slower) */
     std::array<char *, 8> a = {
-        const_cast<char *>("virtest"), const_cast<char *>("--run"),
-        const_cast<char *>("--steps"), const_cast<char *>("20000"),
-        const_cast<char *>("--args"),  const_cast<char *>(args),
+        const_cast<char *>("virtest"),  const_cast<char *>("--run"),
+        const_cast<char *>("--steps"),  const_cast<char *>("20000"),
+        const_cast<char *>("--args"),   const_cast<char *>(args),
         const_cast<char *>("unit.vir"), nullptr};
     int count = 7;
     if (!args[0]) {
@@ -578,10 +578,13 @@ char *judge(void *ctx, int index)
         return nullptr;
     }
     Array<char> src;
-    put(&src, "extern int printf(const char *, ...);\nextern int fflush(void "
-              "*);\nextern int fork(void);\n"
-              "extern int waitpid(int, int *, int);\nextern void _exit(int);\n");
-    if (!strcmp(c->host.os, "darwin")) /* (arm64 does not trap on a division; a call that crashes is a failure of the run: no fork out of a loaded image) */
+    put(&src,
+        "extern int printf(const char *, ...);\nextern int fflush(void "
+        "*);\nextern int fork(void);\n"
+        "extern int waitpid(int, int *, int);\nextern void _exit(int);\n");
+    if (!strcmp(
+            c->host.os,
+            "darwin")) /* (arm64 does not trap on a division; a call that crashes is a failure of the run: no fork out of a loaded image) */
         put(&src, "#define CALL(i, body) do { body; } while (0)\n");
     else
         put(&src,
@@ -589,8 +592,7 @@ char *judge(void *ctx, int index)
             "(!vc_pid) { body; fflush(0); _exit(0); } "
             "int vc_st; waitpid(vc_pid, &vc_st, 0); if (vc_st) printf(\"%d "
             "status:%x\\n\", i, vc_st); } while (0)\n");
-    put(&src,
-              "static float bits_f32(unsigned b) { float f; "
+    put(&src, "static float bits_f32(unsigned b) { float f; "
               "__builtin_memcpy(&f, &b, 4); return f; }\n"
               "static double bits_f64(unsigned long b) { double d; "
               "__builtin_memcpy(&d, &b, 8); return d; }\n");
@@ -759,8 +761,10 @@ int run_suite(const Host &h, const Options &o)
                 fprintf(f, "    \"%s\",\n", coverage_state().chosen[k]);
             fclose(f);
         }
-        fprintf(stderr, "vir-run-check: %zu sources cover %zu (op, type, flags) triples\n",
-                coverage_state().chosen_count, coverage_state().seen_count);
+        fprintf(
+            stderr,
+            "vir-run-check: %zu sources cover %zu (op, type, flags) triples\n",
+            coverage_state().chosen_count, coverage_state().seen_count);
     }
     /* each judged case left the number of calls it checked (a case runs in a child process) */
     char **counted = nullptr;

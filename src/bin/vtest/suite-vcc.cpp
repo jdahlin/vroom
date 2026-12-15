@@ -163,7 +163,9 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
         compile_add(&c, flags.v, flags.n);
         runtime_source_add(h, &c);
         c.xfail = directive_text(source, "vcc-xfail");
-        if (!c.xfail && !strcmp(h.os, "darwin")) /* a gap of the arm64-apple-macos target only */
+        if (!c.xfail &&
+            !strcmp(h.os,
+                    "darwin")) /* a gap of the arm64-apple-macos target only */
             c.xfail = directive_text(source, "vcc-xfail-darwin");
         if (c.xfail) { /* vcc-xfail-levels: 123: the known failure is at those -O levels only */
             if (char *levels = directive_text(source, "vcc-xfail-levels")) {

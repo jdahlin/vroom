@@ -146,7 +146,8 @@ int run_no_simd(const Host &h, const Options &o)
     no_simd_context.root = text_dup(h.source_root);
     no_simd_context.directory = text_format("%s/src/test/vcc", h.source_root);
     c_native_flags(h, o, &no_simd_context.flags, false, true, false);
-    no_simd_context.flags.add() = text_dup("--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
+    no_simd_context.flags.add() = text_dup(
+        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
     const std::array<const char *, 1> suffixes = {".c"};
     files_below(no_simd_context.directory, suffixes.data(), 1,
                 &no_simd_cases.names);

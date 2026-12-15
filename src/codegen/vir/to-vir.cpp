@@ -136,8 +136,10 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
             if (V->forward[p] == p) {
                 if (!found) { /* (this block's place among the predecessors: only a block with parameters needs it) */
                     found = true;
-                    while (j < V->blocks[t].predecessor_count &&
-                           V->predecessors[V->blocks[t].predecessor_first + j] != b)
+                    while (
+                        j < V->blocks[t].predecessor_count &&
+                        V->predecessors[V->blocks[t].predecessor_first + j] !=
+                            b)
                         j++;
                 }
                 uint32_t a =

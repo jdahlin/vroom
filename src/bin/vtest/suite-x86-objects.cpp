@@ -30,7 +30,8 @@ ObjectsContext objects_context;
 void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
 {
     c_native_flags(c.host, c.options, flags, false, true, false);
-    flags->add() = text_dup("--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
+    flags->add() = text_dup(
+        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
     for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
         at += strlen("vcc-flags:");
         const char *end = strstr(at, "*/");

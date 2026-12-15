@@ -28,7 +28,8 @@ namespace
 struct DumpContext {
     const char *coverage = nullptr; /* --coverage FILE */
     bool full = false;              /* --full */
-    const char *const *corpus = nullptr; /* the sources that cover every triple (empty: all) */
+    const char *const *corpus =
+        nullptr; /* the sources that cover every triple (empty: all) */
     size_t corpus_count = 0;
     const char *name = nullptr;
     const char *triple = nullptr;
@@ -48,11 +49,13 @@ const char *const corpus_x64[] = {
 #include "vir-roundtrip-corpus-x64.inc"
     nullptr};
 DumpContext aarch64_dump = {.corpus = corpus_a64,
-                            .corpus_count = sizeof corpus_a64 / sizeof *corpus_a64 - 1,
+                            .corpus_count =
+                                sizeof corpus_a64 / sizeof *corpus_a64 - 1,
                             .name = "vir-roundtrip",
                             .triple = "aarch64-linux-gnu"};
 DumpContext x86_dump = {.corpus = corpus_x64,
-                        .corpus_count = sizeof corpus_x64 / sizeof *corpus_x64 - 1,
+                        .corpus_count =
+                            sizeof corpus_x64 / sizeof *corpus_x64 - 1,
                         .name = "vir-roundtrip-x86",
                         .triple = "x86_64-linux-gnu"};
 
@@ -79,7 +82,8 @@ int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
     size_t out_size = 0, err_size = 0;
     FILE *out_stream = open_memstream(&out_text, &out_size);
     FILE *err_stream = open_memstream(&err_text, &err_size);
-    int status = virtest::run_text(count, arguments.data(), text, length, out_stream, err_stream);
+    int status = virtest::run_text(count, arguments.data(), text, length,
+                                   out_stream, err_stream);
     fclose(out_stream);
     fclose(err_stream);
     free(*out);
@@ -240,8 +244,11 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
                 fprintf(f, "    \"%s\",\n", coverage_state().chosen[k]);
             fclose(f);
         }
-        fprintf(stderr, "vir-roundtrip: %zu of %d sources cover %zu (op, type, flags) triples\n",
-                coverage_state().chosen_count, d->cases.names.n, coverage_state().seen_count);
+        fprintf(stderr,
+                "vir-roundtrip: %zu of %d sources cover %zu (op, type, flags) "
+                "triples\n",
+                coverage_state().chosen_count, d->cases.names.n,
+                coverage_state().seen_count);
     }
     return status;
 }
@@ -261,8 +268,9 @@ Suite aarch64_suite = {.name = "vir-roundtrip",
                                 "read back and run before and after passes",
                        .run = run_aarch64};
 SuiteRegistration aarch64_registration(&aarch64_suite);
-Suite x86_suite = {
-    .name = "vir-roundtrip-x86", .about = "the same for x86-64", .run = run_x86};
+Suite x86_suite = {.name = "vir-roundtrip-x86",
+                   .about = "the same for x86-64",
+                   .run = run_x86};
 SuiteRegistration x86_registration(&x86_suite);
 
 } // namespace

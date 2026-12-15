@@ -1147,7 +1147,8 @@ static bool macho_member_needed(MachoContext *ctx, const MachoObject *m)
             const MachoObject *o = &ctx->objects[oi];
             for (uint32_t k = 0; k < o->symbol_count; k++) {
                 const MachoNlist *n = &o->symbols[k];
-                if (!(n->type & 0x01) || strcmp(macho_object_symbol_name(o, k), name))
+                if (!(n->type & 0x01) ||
+                    strcmp(macho_object_symbol_name(o, k), name))
                     continue;
                 if ((n->type & 0x0e) == 0x0e)
                     defined = true;
@@ -1174,8 +1175,7 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
     uint32_t count = 0;
     common::ArchiveCursor cursor;
     if (ctx->archive_count < 8)
-        ctx->archive_bytes[ctx->archive_count++] =
-            const_cast<uint8_t *>(bytes);
+        ctx->archive_bytes[ctx->archive_count++] = const_cast<uint8_t *>(bytes);
     common::ArchiveMember m;
 
     common::archive_cursor_init(&cursor, bytes, size);

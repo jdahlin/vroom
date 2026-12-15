@@ -44,13 +44,14 @@ void feature_note(uint64_t key)
     uint64_t *at = std::lower_bound(base, base + totals.seen_count, key);
     if ((at == base + totals.seen_count || *at != key) &&
         totals.seen_count < totals.seen.size()) {
-        memmove(at + 1, at, static_cast<size_t>(base + totals.seen_count - at) * sizeof *at);
+        memmove(at + 1, at,
+                static_cast<size_t>(base + totals.seen_count - at) *
+                    sizeof *at);
         *at = key;
         totals.seen_count++;
         features.added = true;
     }
 }
-
 
 bool files_equal(const char *a, const char *b)
 {
@@ -174,7 +175,8 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
             text_format("%s/src/test/gcc-torture/execute", h.source_root));
     }
     coverage_file = o.coverage;
-    if (const char *list = o.coverage) { /* (the list is appended to as objects are verified) */
+    if (const char *list =
+            o.coverage) { /* (the list is appended to as objects are verified) */
         if (FILE *f = fopen(list, "wb"))
             fclose(f);
     }

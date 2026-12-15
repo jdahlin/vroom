@@ -51,7 +51,8 @@ char *file_text(const char *path, size_t *length)
     char *r = static_cast<char *>(malloc(capacity + 1));
     size_t got = 0;
     for (;;) {
-        if (got == capacity) { /* (a file that grew, or a size that was not known) */
+        if (got ==
+            capacity) { /* (a file that grew, or a size that was not known) */
             capacity *= 2;
             r = static_cast<char *>(realloc(r, capacity + 1));
         }

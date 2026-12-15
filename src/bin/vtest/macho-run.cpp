@@ -146,11 +146,14 @@ bool image_map(const char *path, bool in_process, Loaded *out)
             return false;
         if (c->cmd == LC_SEGMENT_64) {
             const auto *s = reinterpret_cast<const segment_command_64 *>(lc);
-            const auto *sec = reinterpret_cast<const section_64 *>(lc + sizeof *s);
+            const auto *sec =
+                reinterpret_cast<const section_64 *>(lc + sizeof *s);
             for (uint32_t k = 0; k < s->nsects; k++) {
                 uint32_t type = sec[k].flags & SECTION_TYPE;
-                if (type == S_THREAD_LOCAL_REGULAR || type == S_THREAD_LOCAL_ZEROFILL ||
-                    type == S_THREAD_LOCAL_VARIABLES || type == S_THREAD_LOCAL_VARIABLE_POINTERS ||
+                if (type == S_THREAD_LOCAL_REGULAR ||
+                    type == S_THREAD_LOCAL_ZEROFILL ||
+                    type == S_THREAD_LOCAL_VARIABLES ||
+                    type == S_THREAD_LOCAL_VARIABLE_POINTERS ||
                     type == S_THREAD_LOCAL_INIT_FUNCTION_POINTERS)
                     return false; /* (thread-local storage is dyld's: exec it) */
             }
@@ -187,9 +190,9 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         return false;
     const auto *imports = reinterpret_cast<const dyld_chained_import *>(
         reinterpret_cast<const uint8_t *>(fh) + fh->imports_offset);
-    const char *names =
-        reinterpret_cast<const char *>(fh) + fh->symbols_offset;
-    void **resolved = static_cast<void **>(calloc(fh->imports_count + 1, sizeof(void *)));
+    const char *names = reinterpret_cast<const char *>(fh) + fh->symbols_offset;
+    void **resolved =
+        static_cast<void **>(calloc(fh->imports_count + 1, sizeof(void *)));
     for (uint32_t i = 0; i < fh->imports_count; i++) {
         const char *name = names + imports[i].name_offset;
         if (*name == '_')
@@ -202,9 +205,9 @@ bool image_map(const char *path, bool in_process, Loaded *out)
     }
 
     size_t total = static_cast<size_t>(high - low);
-    auto *base = static_cast<uint8_t *>(mmap(nullptr, total,
-                                              PROT_READ | PROT_WRITE | PROT_EXEC,
-                                              MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0));
+    auto *base = static_cast<uint8_t *>(
+        mmap(nullptr, total, PROT_READ | PROT_WRITE | PROT_EXEC,
+             MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0));
     if (base == MAP_FAILED) {
         free(resolved);
         return false;
@@ -223,14 +226,16 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         if (c->cmd == LC_SEGMENT_64) {
             const auto *s = reinterpret_cast<const segment_command_64 *>(lc);
             if (strcmp(s->segname, SEG_PAGEZERO) && s->vmsize) {
-                memcpy(base + (s->vmaddr - low), f.file + s->fileoff, s->filesize);
+                memcpy(base + (s->vmaddr - low), f.file + s->fileoff,
+                       s->filesize);
                 if (!strcmp(s->segname, SEG_TEXT))
                     text_address = s->vmaddr;
             }
         }
         lc += c->cmdsize;
     }
-    uint8_t *image = base + (text_address - low); /* the mach header, as dyld's slid base */
+    uint8_t *image =
+        base + (text_address - low); /* the mach header, as dyld's slid base */
 
     /* the chains: a rebase adds the image base, a bind is the import's address */
     const auto *starts = reinterpret_cast<const dyld_chained_starts_in_image *>(
@@ -239,8 +244,10 @@ bool image_map(const char *path, bool in_process, Loaded *out)
     for (uint32_t i = 0; ok && i < starts->seg_count; i++) {
         if (!starts->seg_info_offset[i])
             continue;
-        const auto *seg = reinterpret_cast<const dyld_chained_starts_in_segment *>(
-            reinterpret_cast<const uint8_t *>(starts) + starts->seg_info_offset[i]);
+        const auto *seg =
+            reinterpret_cast<const dyld_chained_starts_in_segment *>(
+                reinterpret_cast<const uint8_t *>(starts) +
+                starts->seg_info_offset[i]);
         if (seg->pointer_format != DYLD_CHAINED_PTR_64_OFFSET) {
             ok = false;
             break;
@@ -250,7 +257,8 @@ bool image_map(const char *path, bool in_process, Loaded *out)
             if (start == DYLD_CHAINED_PTR_START_NONE)
                 continue;
             auto *slot = reinterpret_cast<uint64_t *>(
-                image + seg->segment_offset + static_cast<uint64_t>(page) * seg->page_size + start);
+                image + seg->segment_offset +
+                static_cast<uint64_t>(page) * seg->page_size + start);
             for (;;) {
                 uint64_t v = *slot, next = (v >> 51) & 0xfff;
                 if (v >> 63) {
@@ -259,14 +267,16 @@ bool image_map(const char *path, bool in_process, Loaded *out)
                         ok = false;
                         break;
                     }
-                    *slot = reinterpret_cast<uint64_t>(resolved[ordinal]) + ((v >> 24) & 0xff);
+                    *slot = reinterpret_cast<uint64_t>(resolved[ordinal]) +
+                            ((v >> 24) & 0xff);
                 } else {
-                    *slot = reinterpret_cast<uint64_t>(image) + (v & 0xfffffffffull) +
-                            (((v >> 36) & 0xff) << 56);
+                    *slot = reinterpret_cast<uint64_t>(image) +
+                            (v & 0xfffffffffull) + (((v >> 36) & 0xff) << 56);
                 }
                 if (!next)
                     break;
-                slot = reinterpret_cast<uint64_t *>(reinterpret_cast<uint8_t *>(slot) + next * 4);
+                slot = reinterpret_cast<uint64_t *>(
+                    reinterpret_cast<uint8_t *>(slot) + next * 4);
             }
         }
     }
@@ -286,16 +296,22 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         const auto *c = reinterpret_cast<const load_command *>(lc);
         if (c->cmd == LC_SEGMENT_64) {
             const auto *s = reinterpret_cast<const segment_command_64 *>(lc);
-            const auto *sec = reinterpret_cast<const section_64 *>(lc + sizeof *s);
+            const auto *sec =
+                reinterpret_cast<const section_64 *>(lc + sizeof *s);
             for (uint32_t k = 0; k < s->nsects; k++) {
                 uint32_t type = sec[k].flags & SECTION_TYPE;
                 uint8_t *where = base + (sec[k].addr - low);
                 if (type == S_MOD_INIT_FUNC_POINTERS) {
-                    for (uint64_t n = 0; n < sec[k].size / 8 && out->initializer_count < 64; n++)
+                    for (uint64_t n = 0;
+                         n < sec[k].size / 8 && out->initializer_count < 64;
+                         n++)
                         out->initializers[out->initializer_count++] =
-                            reinterpret_cast<void *>(reinterpret_cast<uint64_t *>(where)[n]);
+                            reinterpret_cast<void *>(
+                                reinterpret_cast<uint64_t *>(where)[n]);
                 } else if (type == S_INIT_FUNC_OFFSETS) {
-                    for (uint64_t n = 0; n < sec[k].size / 4 && out->initializer_count < 64; n++)
+                    for (uint64_t n = 0;
+                         n < sec[k].size / 4 && out->initializer_count < 64;
+                         n++)
                         out->initializers[out->initializer_count++] =
                             image + reinterpret_cast<uint32_t *>(where)[n];
                 }
@@ -315,7 +331,9 @@ void stdio_repair(FILE *f, int fd, const char *mode)
         clearerr(f);
         return;
     }
-    if (freopen(fd == 0 ? "/dev/stdin" : (fd == 1 ? "/dev/stdout" : "/dev/stderr"), mode, f)) {
+    if (freopen(fd == 0 ? "/dev/stdin"
+                        : (fd == 1 ? "/dev/stdout" : "/dev/stderr"),
+                mode, f)) {
         int n = fileno(f);
         if (n != fd && n >= 0) {
             dup2(n, fd);
@@ -347,7 +365,8 @@ void signals_install()
     sa.sa_handler = signal_handler;
     sa.sa_flags = SA_ONSTACK | SA_NODEFER;
     sigemptyset(&sa.sa_mask);
-    for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGALRM, SIGTRAP, SIGPIPE})
+    for (int sig :
+         {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGALRM, SIGTRAP, SIGPIPE})
         sigaction(sig, &sa, nullptr);
 }
 
@@ -367,8 +386,10 @@ bool image_run(const char *path, char **argv, char **envp)
     exit(reinterpret_cast<Entry>(l.image + l.entry)(argc, argv, envp, apple));
 }
 
-Outcome run_in_process(const char *path, char **argv, char **envp, const char *out_path, const char *err_path,
-                       const char *stdin_path, int timeout_milliseconds, int *code)
+Outcome run_in_process(const char *path, char **argv, char **envp,
+                       const char *out_path, const char *err_path,
+                       const char *stdin_path, int timeout_milliseconds,
+                       int *code)
 {
     Loaded l;
     if (!image_map(path, true, &l))
@@ -403,11 +424,13 @@ Outcome run_in_process(const char *path, char **argv, char **envp, const char *o
         setitimer(ITIMER_REAL, &timer, nullptr);
         for (size_t k = 0; k < l.initializer_count; k++)
             reinterpret_cast<Entry>(l.initializers[k])(argc, argv, envp, apple);
-        int result = reinterpret_cast<Entry>(l.image + l.entry)(argc, argv, envp, apple);
+        int result =
+            reinterpret_cast<Entry>(l.image + l.entry)(argc, argv, envp, apple);
         vtest_exit(result);
     }
     itimerval stop = {};
-    setitimer(ITIMER_REAL, &stop, nullptr); /* (before the flag: a late alarm must still unwind) */
+    setitimer(ITIMER_REAL, &stop,
+              nullptr); /* (before the flag: a late alarm must still unwind) */
     test_running = 0;
     fflush(nullptr);
     dup2(saved0, 0);

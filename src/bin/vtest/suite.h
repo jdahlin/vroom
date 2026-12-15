@@ -238,9 +238,12 @@ struct Options {
     const char *failed_file = nullptr; /* build/vtest-failed/SUITE-LEVEL.txt */
     const char *build_directory =
         nullptr; /* where vtest and vxx are (the directory of argv[0]) */
-    bool full = false;    /* --full: every source of a suite that runs a coverage-minimal corpus */
-    bool isolate = false; /* --isolate: each case in a process of its own, where a suite can run them in this one */
-    const char *coverage = nullptr; /* --coverage FILE (with -j 1): write the corpus list again, as the suite's .inc text */
+    bool full =
+        false; /* --full: every source of a suite that runs a coverage-minimal corpus */
+    bool isolate =
+        false; /* --isolate: each case in a process of its own, where a suite can run them in this one */
+    const char *coverage =
+        nullptr; /* --coverage FILE (with -j 1): write the corpus list again, as the suite's .inc text */
 };
 
 struct Collected {

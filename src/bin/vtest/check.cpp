@@ -165,7 +165,8 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
     static thread_local int scratch_err = -1, scratch_out = -1;
     if (scratch_err < 0) {
         std::array<char, 4096> path = {};
-        scratch_err = port::file_temporary("diagnostics", path.data(), path.size());
+        scratch_err =
+            port::file_temporary("diagnostics", path.data(), path.size());
         scratch_out = port::file_temporary("output", path.data(), path.size());
     }
     int errfd = scratch_err, outfd = scratch_out;
@@ -178,7 +179,8 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
     av[static_cast<size_t>(n++)] = const_cast<char *>("v++");
     for (int i = 0; i < argc && n < 62; i++)
         av[static_cast<size_t>(n++)] = argv[i];
-    driver::Environment e = {.cwd = cwd, .outfd = outfd, .errfd = errfd, .direct_output = true};
+    driver::Environment e = {
+        .cwd = cwd, .outfd = outfd, .errfd = errfd, .direct_output = true};
     int status = driver::job_run(n, av.data(), &e);
     size_t length = 0;
     *err = bytes_of(errfd, &length);

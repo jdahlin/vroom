@@ -27,8 +27,10 @@ enum class Outcome { NotLoaded, Exited, Signalled, TimedOut };
    are the files meanwhile.  *code: the exit status or the signal.  NotLoaded: nothing ran, the caller may run it
    as a process.  A crash is contained, but what the test did to this process (memory it freed twice, a handler it
    installed) is not undone.  One test at a time. */
-Outcome run_in_process(const char *path, char **argv, char **envp, const char *out_path, const char *err_path,
-                       const char *stdin_path, int timeout_milliseconds, int *code);
+Outcome run_in_process(const char *path, char **argv, char **envp,
+                       const char *out_path, const char *err_path,
+                       const char *stdin_path, int timeout_milliseconds,
+                       int *code);
 
 } // namespace vtest_macho
 #endif

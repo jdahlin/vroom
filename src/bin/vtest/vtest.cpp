@@ -281,7 +281,8 @@ void test_build_one(Test *t)
     }
     t->argc = kept;
 #ifdef __APPLE__
-    reason = nullptr; /* (every Mach-O image is for the system's loader: no crt files, no interpreter) */
+    reason =
+        nullptr; /* (every Mach-O image is for the system's loader: no crt files, no interpreter) */
 #endif
     for (int first = 0; first < t->argc && !status;) {
         int last = first;
@@ -311,8 +312,10 @@ void test_build_one(Test *t)
         av[n++] = const_cast<char *>("-o");
         av[n++] = path;
         av[n] = nullptr;
-        driver::Environment e = {
-            .cwd = t->cwd, .outfd = devnull, .errfd = errfd, .direct_output = true};
+        driver::Environment e = {.cwd = t->cwd,
+                                 .outfd = devnull,
+                                 .errfd = errfd,
+                                 .direct_output = true};
         t0 = clock_nanoseconds();
         status = driver::job_run(n, av, &e);
         compile_nanoseconds += clock_nanoseconds() - t0;
@@ -969,7 +972,6 @@ void frame_registrations_make(const Image *img, FrameRegistrations *r)
                      .remove = system_frame_deregister};
 }
 
-
 void test_run(Test *t)
 {
     if (!strcmp(t->status, "native")) {
@@ -1263,11 +1265,12 @@ int run_main(char **only, int only_count, bool resume)
 }
 
 #endif
+/* --isolate: every test a process of its own (macOS: tests otherwise run in the shard's process) */
+[[maybe_unused]] bool isolate_tests;
+
 #ifdef __APPLE__
 /* a test run in this shard's process (vtest_macho::run_in_process), as an ELF test is on Linux; a process of its own
    (test_run_native) when its image needs dyld (thread-local storage) or --isolate was given */
-bool isolate_tests; /* --isolate: every test a process of its own */
-
 void test_run_mac(Test *t)
 {
     if (isolate_tests || !strcmp(t->status, "native")) {
@@ -1283,7 +1286,8 @@ void test_run_mac(Test *t)
     settings.argv[0] = path.data();
     int code = 0;
     switch (vtest_macho::run_in_process(
-        path.data(), settings.argv.data(), environ, outfile.data(), errfile.data(),
+        path.data(), settings.argv.data(), environ, outfile.data(),
+        errfile.data(),
         settings.has_stdin ? settings.stdin_path.data() : nullptr,
         static_cast<int>(settings.timeout), &code)) {
     case vtest_macho::Outcome::NotLoaded:
@@ -1308,7 +1312,8 @@ void test_run_mac(Test *t)
    by side. */
 int run_main(char **only, int only_count, bool)
 {
-    const char *results_name = only_count > 0 ? "results-named.tsv" : "results.tsv";
+    const char *results_name =
+        only_count > 0 ? "results-named.tsv" : "results.tsv";
     std::array<char, 64> shard_name{};
     if (shard_count > 1) {
         snprintf(shard_name.data(), shard_name.size(), "results-shard%d.tsv",
@@ -1585,14 +1590,19 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "check"))
         return vtest_check::check_main(argc, argv);
 #ifdef __APPLE__
-    if (argc > 2 && !strcmp(argv[1], "image-run")) { /* vtest image-run IMAGE [ARG...]: an image through the in-process loader, else exec'd */
+    if (argc > 2 &&
+        !strcmp(
+            argv[1],
+            "image-run")) { /* vtest image-run IMAGE [ARG...]: an image through the in-process loader, else exec'd */
         alarm(20); /* (the parent blocks in waitpid: the limit is ours) */
         vtest_macho::image_run(argv[2], argv + 2, environ);
         execv(argv[2], argv + 2);
         _exit(127);
     }
 #endif
-    if (argc > 3 && !strcmp(argv[1], "object-check")) { /* vtest object-check dwarf|cfi FILE */
+    if (argc > 3 &&
+        !strcmp(argv[1],
+                "object-check")) { /* vtest object-check dwarf|cfi FILE */
         char *detail = nullptr;
         bool ok = !strcmp(argv[2], "cfi")
                       ? vtest_suite::cfi_object_check(argv[3], &detail)

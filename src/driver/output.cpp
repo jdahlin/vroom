@@ -50,7 +50,8 @@ VPRIV int output_write_all(int fd, const char *p, size_t n)
 /* outputs go to a temporary next to the target, renamed over it when complete:
    an interrupted or failed job leaves the old file or none, never a torn one */
 
-thread_local bool direct_output; /* the running job's Environment::direct_output */
+thread_local bool
+    direct_output; /* the running job's Environment::direct_output */
 
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 {

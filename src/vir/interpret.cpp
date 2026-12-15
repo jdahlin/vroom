@@ -685,11 +685,9 @@ static void log_decimal(common::Buffer *b, unsigned v)
     common::buffer_append(b, o.data(), static_cast<size_t>(n));
 }
 
-
 void Machine::value_log(common::Buffer *out, vir::Type t, Value v)
 {
-    if (vir::type_is_vector(t))
-    {
+    if (vir::type_is_vector(t)) {
         common::buffer_string_append(out, vir::type_name(t));
         common::buffer_string_append(out, ":");
         log_hex(out, v.hi, 16); /* ("0x", then 32 digits in all) */

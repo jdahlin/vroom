@@ -267,7 +267,8 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         /* the variable's own slot, whatever owns its offset now */
         VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
                             V->active_slot_capacity, 1);
-        V->active_unsorted = true; /* (this slot may overlap one that is active) */
+        V->active_unsorted =
+            true; /* (this slot may overlap one that is active) */
         V->active_slots[V->active_slot_count++] = V->eh_node_slots[m] - 1;
         uint32_t depth = V->active_slot_count;
 

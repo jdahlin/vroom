@@ -44,18 +44,19 @@ inline bool coverage_add(const char *text, size_t length)
             vir::function_load(&f, &u, i);
             for (uint32_t k = 0; k < f.insn_count; k++) {
                 const vir::Insn &in = f.insns[k];
-                uint64_t key = static_cast<uint64_t>(std::to_underlying(in.op))
-                                   << 32 |
-                               static_cast<uint64_t>(std::to_underlying(in.type))
-                                   << 16 |
-                               in.flags;
+                uint64_t key =
+                    static_cast<uint64_t>(std::to_underlying(in.op)) << 32 |
+                    static_cast<uint64_t>(std::to_underlying(in.type)) << 16 |
+                    in.flags;
                 uint64_t *base = coverage_state().seen.data();
                 uint64_t *at = std::lower_bound(
                     base, base + coverage_state().seen_count, key);
                 if ((at == base + coverage_state().seen_count || *at != key) &&
-                    coverage_state().seen_count < coverage_state().seen.size()) {
+                    coverage_state().seen_count <
+                        coverage_state().seen.size()) {
                     memmove(at + 1, at,
-                            static_cast<size_t>(base + coverage_state().seen_count - at) *
+                            static_cast<size_t>(
+                                base + coverage_state().seen_count - at) *
                                 sizeof *at);
                     *at = key;
                     coverage_state().seen_count++;

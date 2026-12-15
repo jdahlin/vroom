@@ -271,17 +271,20 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
 
 void usage()
 {
-    fprintf(stderr,
-            "usage: vtest all [-j N] [-O L] [--vflags F]   every suite this host can run\n       vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
-            "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
-            "[--timeout MS] [-d OUTDIR]\n"
-            "                         [--junit FILE] [--bless] [--keep] [--full] [--isolate] [--coverage FILE] [-q] "
-            "[--pie|--pic]\n"
-            "                         [-x] [--failed]    -x: report the first "
-            "failure only;\n"
-            "                         --failed: only the cases that failed "
-            "last time\n"
-            "suites:");
+    fprintf(
+        stderr,
+        "usage: vtest all [-j N] [-O L] [--vflags F]   every suite this host "
+        "can run\n       vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
+        "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
+        "[--timeout MS] [-d OUTDIR]\n"
+        "                         [--junit FILE] [--bless] [--keep] [--full] "
+        "[--isolate] [--coverage FILE] [-q] "
+        "[--pie|--pic]\n"
+        "                         [-x] [--failed]    -x: report the first "
+        "failure only;\n"
+        "                         --failed: only the cases that failed "
+        "last time\n"
+        "suites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
     fprintf(stderr, "\n");
@@ -399,7 +402,8 @@ int all_main(int argc, char **argv)
             } else {
                 passed++;
             }
-            if (FILE *f = fopen(text_format("build/vtest-all/%s.time", a.name), "w")) {
+            if (FILE *f = fopen(text_format("build/vtest-all/%s.time", a.name),
+                                "w")) {
                 fprintf(f, "%.2f\n", t);
                 fclose(f);
             }
@@ -680,12 +684,14 @@ int suite_main(int argc, char **argv)
     char *timeout = text_format("%d", o.timeout_milliseconds);
     Array<port::ChildProcess> children;
     for (int k = 0; k < shards; k++)
-        children.add() = shard_spawn(out_dir, timeout, k, shards, false, o.isolate);
+        children.add() =
+            shard_spawn(out_dir, timeout, k, shards, false, o.isolate);
     for (int k = 0; k < shards; k++) {
         int code = wait_for(children[k]);
         /* 3: a test damaged stdout or stderr; the shard saved its results and goes on */
         while (code == 3)
-            code = wait_for(shard_spawn(out_dir, timeout, k, shards, true, o.isolate));
+            code = wait_for(
+                shard_spawn(out_dir, timeout, k, shards, true, o.isolate));
         if (code)
             fprintf(stderr, "vtest: shard %d/%d ended with %d\n", k, shards,
                     code);
