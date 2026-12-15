@@ -553,6 +553,14 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
+    /* a store that a later one to the same address overwrites, nothing reading between, goes */
+    {.name = "overwritten-stores",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("overwritten-stores", 18)},
     /* x86-64's rules on its vector operators (pmaxsw from a compare and select, a reassociated
        difference, pand with all ones, a shift by an immediate), once the blocks are joined (a sum
        and the difference it reads in one block) */
