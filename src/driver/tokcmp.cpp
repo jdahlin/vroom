@@ -179,8 +179,8 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
 {
     common::intern_init();
     port::File fd = port::file_open_read(refpath);
-    port::FileStat st;
-    lex::File A, B;
+    port::FileStat st{};
+    lex::File A{}, B{};
     static thread_local char *ba, *bb;
     uint64_t rh = 0;
     int r, cached;
@@ -268,9 +268,9 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         uint64_t h = 1469598103934665603ull;
         unsigned long n = 0;
         char tmp[1 << 16], line[64];
-        std::array<const char *, 4096> fn;
+        std::array<const char *, 4096> fn{};
         size_t nf;
-        pp::Ptok t;
+        pp::Ptok t{};
         const int count_only = getenv("VXX_TOKCOUNT") != nullptr;
 
 #define DRIVER_TOKENS_HASH_BYTES(ptr, len)                                     \
@@ -282,7 +282,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         for (;;) {
             const char *sp;
             size_t sl;
-            std::array<unsigned char, 2> kf;
+            std::array<unsigned char, 2> kf{};
 
             pp::token_next(p, &t);
             if (t.kind == lex::LexTokenEof)

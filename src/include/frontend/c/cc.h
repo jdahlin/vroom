@@ -648,11 +648,6 @@ struct
     int omit_frame_pointer; /* x86: permit frame-free leaf omission; explicit flags win */
     int sibling_calls; /* 0: optimization-level default, 1: explicit enable, -1: explicit disable */
     int outfd;
-#ifdef VCC_REFACTOR
-    int refactor; /* vref syntax query: emit physical tokens and resolved occurrences */
-#endif
-    const char *
-        field_uses; /* VCC_FIELD_USES: the selection file (test aid; after outfd: not in the cache key) */
     int lint; /* v++ --lint: the style checks (frontend/c/naming-lint.cpp); not in the decl cache key */
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),

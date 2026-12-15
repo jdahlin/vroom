@@ -616,7 +616,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             function_parameters =
                 static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
             expressions.resize(expressions_before);
-            drop_uses(uses_before);
+            name_uses.resize(uses_before);
             /* [temp.expl.spec]/5: the members of an explicitly specialized
                class are defined as a normal class's, without template<>;
                so are those of a member class explicitly specialized for an
@@ -2139,7 +2139,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
     expressions.resize(expressions_before);
-    drop_uses(uses_before);
+    name_uses.resize(uses_before);
     if (r != AnalysisResult::WellFormed)
         return r;
     /* [temp.expl.spec]/14 and [temp.explicit]/2's kinds of declaration;
@@ -2281,7 +2281,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         if (m.template_id) {
             size_t before = name_uses.size();
             r = template_callee_parts(callee, name, ft, values, qualified);
-            drop_uses(before);
+            name_uses.resize(before);
             if (r != AnalysisResult::WellFormed)
                 return r;
         }
@@ -2700,7 +2700,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     OwnedArray<TemplateArgument> arguments;
     size_t refusals_before = unsupported.size();
     AnalysisResult r = template_id_arguments(id, ct, arguments);
-    drop_uses(uses_before);
+    name_uses.resize(uses_before);
     /* (a default argument that fails for these arguments makes the
        instantiation ill-formed, [temp.deduct] having no part here) */
     SyntaxElement written = id.simple_template_id().arguments();
@@ -3025,7 +3025,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
     expressions.resize(expressions_before);
-    drop_uses(uses_before);
+    name_uses.resize(uses_before);
     if (r != AnalysisResult::WellFormed)
         return not_supported_since(
             n, "temp.explicit", "a member instantiation whose declarator fails",

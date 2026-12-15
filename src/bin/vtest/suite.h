@@ -167,8 +167,6 @@ struct Probe {
         nullptr; /* a heading: probes of a case sharing one expectation file add a `## section` each */
     char *output_file =
         nullptr; /* ProbeFormat::OutputFile: relative to the job's directory */
-    char *selection_text =
-        nullptr; /* written to a file the job names in VCC_FIELD_USES (field-uses) */
     ProbeFormat format = ProbeFormat::Stderr;
     unsigned checks = 0;
     char *error_contains = nullptr;

@@ -1234,19 +1234,6 @@ static VNOINLINE VCOLD void macro_text_position_note(pp::Context *p,
     }
 }
 
-#ifdef VCC_REFACTOR
-static void pp_refactor_macro(pp::Context *p, const pp::Ptok *first,
-                              const pp::Ptok *last)
-{
-    if (p->refactor_fd >= 0 && pp::location_is_in_main_file(p, first->loc) &&
-        pp::location_is_in_main_file(p, last->loc)) {
-        uint32_t base = p->files[0].location_base;
-        dprintf(p->refactor_fd, "M %u %u 0\n", first->loc - base,
-                last->loc - base + last->len);
-    }
-}
-#endif
-
 /* expand macro m named by t; 1 if t now holds the result token, 2 if the next raw one */
 VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 {
@@ -1266,10 +1253,6 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         p->line_start_location = t->loc, p->line_start_name_active = 1,
         p->line_start_context_depth = p->context_depth;
 
-#ifdef VCC_REFACTOR
-    if (m->kind != PpMacroFunctionLike)
-        pp_refactor_macro(p, t, t);
-#endif
     if (m->kind == pp::PpMacroBuiltin)
         return pp::builtin_macro_expand(p, m, t);
     if (m->kind == pp::PpMacroObjectLike) {
@@ -1308,9 +1291,6 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     }
     if (!pp::macro_arguments_collect(p, m, t, &a, &rp))
         return pp::macro_arguments_collect_fail(t, &rp);
-#ifdef VCC_REFACTOR
-    pp_refactor_macro(p, t, &rp);
-#endif
     if (p->output_text_mode > 1) [[unlikely]]
         pp::comments_skip_to(
             p, &rp); /* -C: comments in macro arguments are dropped */

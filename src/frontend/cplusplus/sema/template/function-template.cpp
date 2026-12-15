@@ -156,7 +156,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
             r = misplaced_function_qualifiers(definition, type, member_of != 0);
     }
     expressions.resize(expressions_before);
-    drop_uses(uses_before);
+    name_uses.resize(uses_before);
     return r;
 }
 

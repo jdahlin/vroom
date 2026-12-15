@@ -94,7 +94,6 @@ as/macro.cpp
 as/section.cpp
 as/symbol.cpp
 as/variable-items.cpp
-bin/v++/rename-symbol.cpp
 bin/v++/v++.cpp
 codegen/chunk-commit.cpp
 codegen/condition-fold.cpp
@@ -235,7 +234,6 @@ frontend/c/declarator.cpp
 frontend/c/expression-parse.cpp
 frontend/c/expression-warnings.cpp
 frontend/c/expression.cpp
-frontend/c/field-uses.cpp
 frontend/c/format-check.cpp
 frontend/c/function-body-fold.cpp
 frontend/c/function-definition.cpp

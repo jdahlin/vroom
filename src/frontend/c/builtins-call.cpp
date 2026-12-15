@@ -144,9 +144,6 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                 cc::next(c);
                 break;
             }
-            if (c->field_uses) [[unlikely]]
-                cc::field_uses_path_record(c, cc::FuOffsetof, ti, path.data(),
-                                           d);
             for (auto entry : common::vspan(path.data(), d)) {
                 const cc::Field *f = &c->types.tags[ti].f[entry];
 

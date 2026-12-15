@@ -288,7 +288,6 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             prior.enumeration->redeclare();
             type = prior.enumeration->type().unqualified();
             if (opaque) {
-                bind_used(name_at, prior.enumeration->index());
                 return AnalysisResult::WellFormed;
             }
             redeclaration = prior.enumeration;
@@ -355,12 +354,6 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     else
         enumeration = make_enumeration(name, scope, prior.hider);
     type = enumeration.type().unqualified();
-    if (name) {
-        if (redeclared)
-            bind_used(name_at, enumeration.index());
-        else
-            bind_declared(name_at, enumeration.index());
-    }
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
@@ -623,7 +616,6 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         EntityIndex enumerator;
         VTRY(added, enumeration.add_enumerator(n, at, value_type, value,
                                                value_unknown, enumerator));
-        bind_declared(at, enumerator);
         enumerators_declared.append(enumerator);
     }
     if (deferred != AnalysisResult::WellFormed) {

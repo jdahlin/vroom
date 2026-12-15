@@ -91,7 +91,6 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
     entity_table[record.entity].defined = true;
     record.definition = alias;
     record.is_alias = true;
-    bind_declared(alias.identifier().token(), record.entity);
     hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
 }

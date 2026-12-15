@@ -75,8 +75,6 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
     CC_REPLAY_TAG_WRITE_LOG(c, ti);
     c->types.tags[ti].flags |= cc::AstRecordFlagBeingDefined;
     c->in_struct++;
-    if (c->field_uses) [[unlikely]]
-        cc::field_uses_def(c, ti);
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
     cc::RecoveryPoint rv;
 
@@ -269,8 +267,6 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             }
             x->fp[base + nf] = d.at.packed;
             x->fs[base + nf] = f;
-            if (c->field_uses && f.name) [[unlikely]]
-                cc::field_uses_decl(c, ti, nf, f.name, d.loc);
             x->n = base + ++nf;
             if (!cc::token_accept(c, lex::LexTokenComma))
                 break;

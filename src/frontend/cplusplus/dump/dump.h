@@ -68,9 +68,6 @@ namespace cplusplus
       "per typed expression: its type, value category and constant value")     \
     X(LookupClaims, "lookup-claims", Analysis,                                 \
       "per name lookup resolved: the declaration it found")                    \
-    X(Bindings, "bindings", Analysis,                                          \
-      "per identifier token: FILE, OFFSET, spelling, role and its entity's "   \
-      "KIND and FILE:OFFSET key (vref)")                                       \
     X(CheckTree, "check-tree", Analysis,                                       \
       "the semantic tree of each well-formed definition is complete: a "       \
       "line per problem")                                                      \
@@ -112,11 +109,6 @@ struct DumpRequest {
        output, so that one run's outputs can be told apart
        (vtest suite cxx-sema asks for all of its outputs in one run) */
     bool sections = false;
-    /* -fcxx-dump-names=NAME[,NAME...]: bindings writes only the tokens
-       spelled as one of them (v++ --rename-symbol asks for two); "":
-       every token */
-    const char *names = "";
-
     bool has(DumpOutput d) const
     {
         return outputs & (1u << static_cast<uint32_t>(d));

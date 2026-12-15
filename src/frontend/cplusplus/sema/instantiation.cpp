@@ -298,7 +298,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
         expressions.resize(expressions_before);
-        drop_instantiation_uses(uses_before);
+        name_uses.resize(uses_before);
         if (r == AnalysisResult::IllFormed && substituting) {
             /* [temp.deduct]/8: "If a substitution results in an invalid
                type or expression, type deduction fails." (the caller
@@ -2181,9 +2181,9 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
         progress = emitted_functions_needed();
         progress = pass_deferred_needs() || progress;
         /* by index: a body's definition appends to postponed_bodies */
+        // NOLINTNEXTLINE(modernize-loop-convert): the loop appends to the array it walks
         for (size_t i = 0; i < postponed_bodies.size(); i++) {
             const PostponedBody b = postponed_bodies[i];
-            bool forced = analysing_everything && i < speculative_bodies;
             if (!at_end && b.c && !instantiable_early(b.declaration))
                 continue;
             if (b.c && b.implicit) {
@@ -2221,12 +2221,11 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             if (b.c && b.member_definition) {
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
-                        !forced &&
                         (b.after_explicit_instantiation ||
                          explicitly_instantiated(b.function) !=
                              EntityDetails::InstantiationKind::Definition))
                         continue;
-                } else if (!forced && !member_definition_wanted(b)) {
+                } else if (!member_definition_wanted(b)) {
                     continue;
                 }
                 postponed_bodies[i].c = 0;
@@ -2238,11 +2237,10 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             }
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
-            if (!b.c ||
-                (b.function && !entity_table[b.function].virtual_ && !forced &&
-                 !entity_table[b.function].member_definition_needed &&
-                 explicitly_instantiated(b.function) !=
-                     EntityDetails::InstantiationKind::Definition))
+            if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
+                         !entity_table[b.function].member_definition_needed &&
+                         explicitly_instantiated(b.function) !=
+                             EntityDetails::InstantiationKind::Definition))
                 continue;
             postponed_bodies[i].c = 0;
             if (b.function)
@@ -2817,7 +2815,7 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(c.parameters);
     expressions.resize(c.expressions_before);
-    drop_instantiation_uses(c.uses_before);
+    name_uses.resize(c.uses_before);
 }
 
 void SemanticAnalysis::instantiations_specializing(

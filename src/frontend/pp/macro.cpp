@@ -240,7 +240,7 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                              z); /* the same definition, built by another TU */
             m = n;
         } else {
-            m = p->keep_macro_text ? nullptr : pp::macro_canonical_get(n);
+            m = pp::macro_canonical_get(n);
             if (!m)
                 m = n;
         }

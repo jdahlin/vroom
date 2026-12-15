@@ -648,8 +648,6 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
          entity_table[prior].kind == Entity::Kind::Enumeration) &&
         type == entity_table[prior].type) {
         declared_entity = prior;
-        /* the declarator is the class's name again (vref's bindings) */
-        bind_used(id, prior);
         return AnalysisResult::WellFormed;
     }
     /* [impl.clang] [dcl.typedef]/3 for a typedef-name a using-declaration
@@ -661,7 +659,6 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         entity_table[prior].enclosing != scope &&
         type == entity_table[prior].type) {
         declared_entity = prior;
-        bind_used(id, prior);
         return AnalysisResult::WellFormed;
     }
     /* a name a using-declaration brought into the scope ([namespace.udecl]/12:

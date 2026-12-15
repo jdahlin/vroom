@@ -32,30 +32,8 @@ void SourceFile::take(OwnedArray<char> text, size_t length)
     index_lines();
 }
 
-/* cplusplus_source_overlay_set (compile.h) */
-static CplusplusSourceOverlay overlay_hook;
-static void *overlay_context;
-
-} // namespace cplusplus
-
-void cplusplus_source_overlay_set(CplusplusSourceOverlay hook, void *context)
-{
-    cplusplus::overlay_hook = hook;
-    cplusplus::overlay_context = context;
-}
-
-namespace cplusplus
-{
-
 bool SourceFile::open(const char *path)
 {
-    if (overlay_hook) {
-        size_t n = 0;
-        if (const char *text = overlay_hook(overlay_context, path, &n)) {
-            from_memory(path, text, n);
-            return true;
-        }
-    }
     /* a precompiled header's memory image keeps the files' names, not
        their text (doc/PLAN-pch.md P3) */
     size_t image_size = 0;

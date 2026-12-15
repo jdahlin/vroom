@@ -1029,8 +1029,6 @@ void SemanticAnalysis::check_late_undeclared_calls()
 void SemanticAnalysis::end_translation_unit()
 {
     instantiate_pending();
-    if (analyse_all_templates)
-        analyse_unused_templates();
     check_late_undeclared_calls();
     for (const UndefinedExplicitInstantiation &u :
          undefined_explicit_instantiations)
@@ -1077,124 +1075,6 @@ void SemanticAnalysis::own_arguments(const FunctionTemplate &ft,
             a.value = i;
         }
         arguments.append(a);
-    }
-}
-
-/* the class a refactoring reads the members of X<A> in, X a class template
-   and A dependent: X's specialization with its own parameters */
-EntityIndex SemanticAnalysis::pattern_class(SyntaxRef template_id,
-                                            EntityIndex scope, bool qualified)
-{
-    SyntaxElement template_name =
-        template_id.simple_template_id().template_name();
-    if (!template_name)
-        return {};
-    uint32_t name = tokens.identifier(template_name.token());
-    LookupResult x;
-    if (qualified && scope)
-        x = lookup_qualified(scope, name, LookupFilter::Any);
-    else
-        x = lookup_unqualified(name, LookupFilter::Any);
-    EntityIndex held = x.entity;
-    if (!held)
-        held = x.unknown_entity;
-    if (!held)
-        return {};
-    TemplateRef t = class_template_of(held);
-    if (!t)
-        return {};
-    const FunctionTemplate ft = function_templates[t];
-    if (!ft.is_class || ft.is_alias || !ft.parameter_count || !ft.definition)
-        return {};
-    OwnedArray<TemplateArgument> arguments;
-    own_arguments(ft, arguments);
-    ScopedValue<unsigned> quiet(diagnostics.suppressed,
-                                diagnostics.suppressed + 1);
-    ScopedValue<uint32_t> complete(require_complete_class, 1);
-    EntityIndex c{};
-    (void)instantiate_class(ft.declaration, t, arguments.data(),
-                            ft.parameter_count, c);
-    return c;
-}
-
-/* A template nobody used is analysed per specialization or not at all
-   ([temp.inst]); a refactoring has to look at its definition, so it is
-   instantiated with its own template parameters as the arguments (the form
-   a template's own declaration uses: a parameter's type, a position).
-   What the dependent arguments make the analysis refuse is left: the names
-   it looked up before refusing are bound. */
-void SemanticAnalysis::analyse_unused_templates()
-{
-    ScopedValue<bool> everything(analysing_everything, true);
-    for (size_t k = 0; k < function_templates.size(); k++) {
-        const FunctionTemplate ft =
-            function_templates[TemplateRef::at(static_cast<uint32_t>(k))];
-        if (ft.is_alias || ft.is_variable || ft.unusable || !ft.definition)
-            continue;
-        if (ft.primary) {
-            /* an explicit or partial specialization of a class: defined at
-               the first use of an instantiation it matches, so with its
-               own arguments */
-            if (!ft.is_class || !ft.pattern_count)
-                continue;
-            Optional<const SourceFiles::Entry &> home = tokens.pp.files.find(
-                tokens[ft.declaration.first_token()].location);
-            if (!home || home->system_header)
-                continue;
-            ScopedValue<unsigned> quiet(diagnostics.suppressed,
-                                        diagnostics.suppressed + 1);
-            EntityIndex sc{};
-            ScopedValue<uint32_t> complete(require_complete_class, 1);
-            /* (a copy: instantiating appends to template_arguments) */
-            OwnedArray<TemplateArgument> pattern;
-            for (const auto &argument :
-                 template_arguments.run(ft.first_pattern, ft.pattern_count))
-                pattern.append(argument);
-            (void)instantiate_class(ft.declaration, ft.primary, pattern.data(),
-                                    ft.pattern_count, sc);
-            continue;
-        }
-        if (!ft.parameter_count)
-            continue;
-        /* (a library's templates are not the refactoring's) */
-        Optional<const SourceFiles::Entry &> file =
-            tokens.pp.files.find(tokens[ft.declaration.first_token()].location);
-        if (!file || file->system_header)
-            continue;
-        OwnedArray<TemplateArgument> arguments;
-        own_arguments(ft, arguments);
-        EntityIndex c{};
-        /* (a template its own parameters make ill-formed is no error of
-           the program's) */
-        ScopedValue<unsigned> quiet(diagnostics.suppressed,
-                                    diagnostics.suppressed + 1);
-        if (ft.is_class)
-            (void)instantiate_class(ft.definition,
-                                    TemplateRef::at(static_cast<uint32_t>(k)),
-                                    arguments.data(), ft.parameter_count, c);
-        else
-            (void)instantiate(ft.definition, ft.entity, arguments.data(),
-                              ft.parameter_count, c);
-    }
-    ScopedValue<unsigned> quiet(diagnostics.suppressed,
-                                diagnostics.suppressed + 1);
-    speculative_bodies = 4 * postponed_bodies.size() + 1024;
-    instantiate_pending();
-    /* the member classes of the specializations: each is defined where a
-       use needs it complete ([temp.inst]/2), and a refactoring needs them
-       all (what defining one declares or instantiates is done in turn) */
-    ScopedValue<uint32_t> complete(require_complete_class, 1);
-    for (size_t k = 0; k < deferred_member_classes.size();) {
-        const DeferredMemberClass d = deferred_member_classes[k];
-        Optional<const SourceFiles::Entry &> file =
-            tokens.pp.files.find(tokens[d.specifier.first_token()].location);
-        if (!file || file->system_header) {
-            k++;
-            continue;
-        }
-        if (!define_deferred_member_class(d.member, true))
-            k++;
-        instantiate_pending();
     }
 }
 

@@ -3462,50 +3462,10 @@ class SemanticAnalysis
         TokenIndex at = 0;
         EntityIndex entity = 0;
         SyntaxRef declaration = 0;
-        /* the name is the one a declaration of the entity declares, not a
-           use (vref's bindings; not one of the lookup claims) */
-        bool declares = false;
     };
     OwnedArray<NameUse> name_uses;
-    /* the names of parameters of a declaration without a body: they declare
-       no entity, but vref's bindings tell them from a type's name */
-    OwnedArray<TokenIndex> plain_names;
-    /* the uses an instantiation's analysis made of the pattern's tokens,
-       which name_uses does not keep (its claims are the pattern's): kept
-       here when keep_instantiation_uses is set (-fcxx-dump=bindings) */
-    bool keep_instantiation_uses = false;
     /* whether to record expressions, for the analysis dumps */
     bool record_claims = false;
-    /* -fcxx-analyse-all (refactoring: every template is looked at): the
-       class templates nobody used, instantiated with their own parameters
-       as the arguments, at the end of the translation unit */
-    bool analyse_all_templates = false;
-    /* (while analyse_unused_templates runs, every member body is wanted) */
-    bool analysing_everything = false;
-    /* the postponed bodies forced though unused: a pattern that makes a new
-       specialization of itself (chain<T*> in chain<T>) has no end */
-    size_t speculative_bodies = 0;
-    void analyse_unused_templates();
-    OwnedArray<NameUse> instantiation_uses;
-    /* name_uses back to its first count elements, the dropped uses kept for
-       vref's bindings when asked (a template's declaration is analysed once
-       for its type, whose names an instantiation may never name again) */
-    void drop_uses(size_t count)
-    {
-        if (keep_instantiation_uses)
-            for (size_t i = count; i < name_uses.size(); i++)
-                instantiation_uses.append(name_uses[i]);
-        name_uses.resize(count);
-    }
-    /* name_uses back to its first count elements, the rest kept in
-       instantiation_uses if asked for */
-    void drop_instantiation_uses(size_t count)
-    {
-        if (keep_instantiation_uses)
-            for (size_t i = count; i < name_uses.size(); i++)
-                instantiation_uses.append(name_uses[i]);
-        name_uses.resize(count);
-    }
 
     /* the syntax tree analysed */
     const Parser &parsed() const
@@ -4414,30 +4374,6 @@ class SemanticAnalysis
                 return i;
         return name_uses.size();
     }
-    /* record the name a declaration of e declares at (name_uses, declares:
-       what -fcxx-dump=bindings writes for vref) */
-    void declared_at(TokenIndex at, EntityIndex e)
-    {
-        NameUse u;
-        u.at = at;
-        u.entity = e;
-        u.declaration = current_declaration;
-        u.declares = true;
-        note_use_of(at);
-        name_uses.append(u);
-    }
-    /* the bindings only -fcxx-dump=bindings reads (vref): recorded when it
-       is asked for, so that a compile pays nothing for them */
-    void bind_used(TokenIndex at, EntityIndex e)
-    {
-        if (keep_instantiation_uses)
-            used(at, e);
-    }
-    void bind_declared(TokenIndex at, EntityIndex e)
-    {
-        if (keep_instantiation_uses)
-            declared_at(at, e);
-    }
     OwnedArray<uint32_t> latest_use_of_token;
     /* latest_use_of_token: a use is about to be appended at token at */
     void note_use_of(TokenIndex at)
@@ -4840,18 +4776,12 @@ class SemanticAnalysis
         /* [temp.dep.type]/9: the nested-name-specifier names a dependent
            type (only when the caller allows one; entity is then 0) */
         TypeIndex dependent = 0;
-        /* a refactoring's reading of the dependent type X<A>: the class
-           template X's specialization with X's own parameters (its members
-           are X's declarations); only when keep_instantiation_uses */
-        EntityIndex pattern;
         /* [expr.prim.id.qual]/1, [basic.lookup.qual]/6: the type of a last
            template-id naming a non-class type (an alias template's), only
            with scalar_qualifier_allowed (a pseudo-destructor's) */
         TypeIndex scalar;
     };
     bool scalar_qualifier_allowed = false;
-    EntityIndex pattern_class(SyntaxRef template_id, EntityIndex scope,
-                              bool qualified);
     Analysed<NominatedScope>
     nested_name_specifier(NestedNameSpecifier n, bool dependent_allowed = false,
                           bool member_pointer = false,
@@ -7723,8 +7653,6 @@ class SemanticAnalysis
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              TypeIndex &type);
-    AnalysisResult elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
-                                                     TypeIndex &type);
     /* [class.mem]: one member-declaration of the class being defined */
     /* [temp.mem]/1: the member template n (a template-declaration) of
        class c */

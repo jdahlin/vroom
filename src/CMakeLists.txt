@@ -7,7 +7,7 @@
 #   bench/cmake [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
 #   cmake --preset vcc && cmake --build --preset vcc     # by hand, from src/ (tree: build/cmake/PRESET)
 #
-# Targets: vcc (every tool, the default), vref, vbuild, vccrt,
+# Targets: vcc (every tool, the default), vbuild, vccrt,
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
 # cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
@@ -48,7 +48,6 @@ endif()
 set(VCC_OUT "${vcc_default_out}${vcc_out_suffix}" CACHE PATH "Where the tools go (the Makefile's OUT)")
 option(VCC_WERROR "Warnings are errors" ON)
 option(VCC_EXTRA_WARNINGS "The warnings beyond -Wall -Wextra (the Makefile's VCC_WARN)" ON)
-option(VCC_REFACTOR "Occurrence recording for vref (-DVCC_REFACTOR; vref's own build)" OFF)
 set(VCC_LTO "" CACHE STRING "LTO flag, e.g. -flto=thin (off: the split modules are one TU each)")
 set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-instr-use=/abs/merged.profdata")
 set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
@@ -183,9 +182,6 @@ if(VCC_SANITIZE)
   if(VCC_LTO)
     message(FATAL_ERROR "the sanitizer variants build without LTO")
   endif()
-endif()
-if(VCC_REFACTOR)
-  list(APPEND vcc_opt -DVCC_REFACTOR)
 endif()
 list(APPEND vcc_cflags ${san_flags})
 separate_arguments(lto UNIX_COMMAND "${VCC_LTO}")
@@ -450,7 +446,7 @@ set(VLINK_LD ld_parts ld_main)
 set(LD_LIB ld_parts)
 
 # ---- the tools (make vcc) ----
-set(vxx_sources bin/v++/v++.cpp bin/v++/rename-symbol.cpp)
+set(vxx_sources bin/v++/v++.cpp)
 # malloc from the image zone while there is one (the C side's tables too)
 if(VCC_HOST_GLIBC AND NOT san_flags AND NOT VCC_HOST_FILC)
   list(APPEND vxx_sources port/image-malloc.cpp)
@@ -555,19 +551,6 @@ target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra -Werror -p
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})
 
-# ---- vref: v++ with occurrence recording, in its own build tree ----
-if(NOT VCC_REFACTOR)
-  add_custom_target(vref
-    COMMAND ${CMAKE_COMMAND} -E copy "${SRC}/bin/vref/vref.py" "${OUT}/vref"
-    COMMAND chmod +x "${OUT}/vref"
-    COMMAND ${CMAKE_COMMAND} -S "${SRC}" -B "${CMAKE_BINARY_DIR}/vref-lib" -G "${CMAKE_GENERATOR}"
-            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-            -DVCC_REFACTOR=ON -DVCC_OUT=${OUT}/vref-lib
-            -DVCC_HOST_CPU=${VCC_HOST_CPU}
-    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/vref-lib" --target v++
-    USES_TERMINAL VERBATIM)
-endif()
-
 # ---- vccrt: libvccrt.a for x86_64-w64-mingw32 (runtime/build.sh) ----
 # Windows is switched off (VCC_WIN64=OFF) since 2026-12-03: VIR, the only code
 # generator, has no Windows long double yet, so the library does not compile.
@@ -592,7 +575,7 @@ add_custom_target(vccrt
   VERBATIM)
 endif()
 
-# ---- compile_commands.json for vref and editors, at the Makefile's place ----
+# ---- compile_commands.json for editors, at the Makefile's place ----
 add_custom_target(compile-commands
   COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_BINARY_DIR}/compile_commands.json"
           "${OUT}/compile_commands.json"

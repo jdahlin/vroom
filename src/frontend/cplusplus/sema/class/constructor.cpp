@@ -1380,7 +1380,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     x.nonstatic_member = true;
     x.special = kind;
     /* [class.ctor]/1, [class.dtor]/1: the declarator-id is the class's
-       injected-class-name (vref's bindings rename it with the class) */
+       injected-class-name (the bindings dump gives it the class's key) */
     if (m.id)
         used(m.id, c);
     /* [ext:gnu_attributes] its symbol's */
