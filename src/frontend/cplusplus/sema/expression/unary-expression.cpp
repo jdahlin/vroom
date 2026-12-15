@@ -686,6 +686,10 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
     if (is_pointer(m.type) && is_object_pointer(m.type)) {
         const struct Type &pointee =
             type_table[type_table[m.type.unqualified()].operand.unqualified()];
+        /* ([temp.inst]/1: the class is completed, instantiated if it is a
+           specialization, where its completeness matters) */
+        if (pointee.kind == Type::Kind::ClassType)
+            require_complete(pointee.entity);
         if (pointee.kind == Type::Kind::ClassType &&
             (!entity_table[pointee.entity].defined ||
              !size_of_type(type_table[m.type.unqualified()].operand)))
