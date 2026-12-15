@@ -2165,6 +2165,30 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
             uint64_t m = a->registers->alloc[static_cast<size_t>(c)] &
                          ~ax.fr[static_cast<size_t>(c)];
 
+            bool crowded =
+                static_cast<uint32_t>(std::popcount(static_cast<uint64_t>(
+                    a->registers->alloc[static_cast<size_t>(c)] &
+                    ~ax.fr[static_cast<size_t>(c)]))) +
+                    2 >=
+                nr;
+            /* (a value already in its slot costs nothing to drop: all of them, under pressure,
+               before any that needs a store) */
+            for (uint64_t free_m = m; free_m; free_m &= free_m - 1) {
+                uint32_t r = VIR_REGISTER_MAKE(
+                             c, vir::alloc_mask_lowest_bit(free_m)),
+                         v = ax.regval[r];
+
+                if (v && !vir::alloc_value_is_constant(f, v) &&
+                    (vir::alloc_value_is_stored(a, v) || crowded) &&
+                    (ax.nu[v] == 0 || ax.nu[v] > le ||
+                     !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,
+                                           true))) {
+                    evict(a, r, VIR_ALLOC_NO_POSITION);
+                    m &= ~(1ull << VIR_REGISTER_NUMBER(r));
+                    if (excess)
+                        excess--;
+                }
+            }
             while (m && excess) {
                 uint32_t r = VIR_REGISTER_MAKE(c,
                                                vir::alloc_mask_lowest_bit(m)),
@@ -2211,6 +2235,27 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                 r = static_cast<int>(h);
             else
                 r = vir::alloc_register_choose(a, q, c, 0);
+            if (r < 0 && loop_header) {
+                /* a loop's header parameter the loop reads takes the register of a value live
+                   through the loop that it does not use (the pressure count above missed one) */
+                uint64_t m = a->registers->alloc[c] & ~ax.fr[c];
+
+                while (m && r < 0) {
+                    uint32_t x = VIR_REGISTER_MAKE(
+                                 c, vir::alloc_mask_lowest_bit(m)),
+                             v = ax.regval[x];
+
+                    m &= m - 1;
+                    if (v && !vir::alloc_value_is_constant(f, v) &&
+                        vir::alloc_register_may_hold(a, x, q) &&
+                        (ax.nu[v] == 0 || ax.nu[v] > ax.lendpos[l] ||
+                         !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,
+                                               true))) {
+                        evict(a, x, VIR_ALLOC_NO_POSITION);
+                        r = static_cast<int>(x);
+                    }
+                }
+            }
             if (r < 0) {
                 decision = "pressure-slot";
             } else if (r == static_cast<int>(h)) {
