@@ -14,7 +14,7 @@ template <class C> span(C &&) -> span<char>;
 template <class T> int count(span<T> s) { return s.n * int(sizeof(T)); }
 
 template <class T> int f(span<T> s) { return count(span(s)); }
-int g(span<long> a)
+int g(span<long long> a)
 {
     span b(a);
     span c(a);
@@ -23,8 +23,8 @@ int g(span<long> a)
 
 int main()
 {
-    static long v[3];
-    span<long> a(v, 3);
+    static long long v[3];
+    span<long long> a(v, 3);
     __builtin_printf("%d %d\n", g(a), f(a));
     return 0;
 }

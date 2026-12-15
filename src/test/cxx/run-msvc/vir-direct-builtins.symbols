@@ -1,0 +1,22 @@
+_Z10classifieddf global
+_Z4bitsy global
+_Z4stdcIhEvT_ weak comdat
+_Z4stdcIjEvT_ weak comdat
+_Z4stdcItEvT_ weak comdat
+_Z4stdcIyEvT_ weak comdat
+_Z5hintsPii global
+_Z7atomicsdiPU7_AtomicdPU7_Atomici global
+_Z7checkedIahsEvT_T0_T1_ weak comdat
+_Z7checkedIiiiEvT_T0_T1_ weak comdat
+_Z7checkedIiijEvT_T0_T1_ weak comdat
+_Z7checkedIijxEvT_T0_T1_ weak comdat
+_Z7checkedIjjiEvT_T0_T1_ weak comdat
+_Z7checkedIjjjEvT_T0_T1_ weak comdat
+_Z7checkedIjjxEvT_T0_T1_ weak comdat
+_Z7checkedIjjyEvT_T0_T1_ weak comdat
+_Z7checkedIxiiEvT_T0_T1_ weak comdat
+_Z7checkedIxxxEvT_T0_T1_ weak comdat
+_Z7checkedIyyyEvT_T0_T1_ weak comdat
+main global
+shared_double global
+shared_int global

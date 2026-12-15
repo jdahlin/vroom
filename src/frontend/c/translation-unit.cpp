@@ -179,6 +179,8 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->t_char32 = cc::type_basic(cc::AstTypeUnsignedInt);
     c->id_func =
         common::intern_copy("__func__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
+    c->id_ms_va_start =
+        common::intern_copy("__va_start\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10);
     c->id_FUNCTION =
         common::intern_copy("__FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 12);
     c->id_PRETTY = common::intern_copy(

@@ -1,6 +1,7 @@
 /* Reporting: the queue, de-duplication, counting, fatal errors and the end of a run. */
 #include <array>
 #include "common/attributes.h"
+#include "port/path.h"
 #include "port/fd.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
@@ -172,7 +173,7 @@ static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
     int fd = p->options->errfd ? p->options->errfd : 2, out;
     std::array<char, 4096> path;
 
-    if (f[0] != '/' && p->options->cwd)
+    if (!port::path_is_absolute(f) && p->options->cwd)
         snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, f),
             f = path.data();
     if ((out = port::file_create(f, 0644)) >= 0) {

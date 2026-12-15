@@ -38,7 +38,7 @@ int main()
     lp = &l;
     if (lp->k != 6) return 4;
     {
-        struct Outer { long x; long y; };
+        struct Outer { long long x; long long y; };
         if (sizeof(struct Outer) != 16) return 5;
     }
     A a; a.X = 1;

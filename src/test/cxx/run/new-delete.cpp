@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 void *operator new(size_t n)
 {
@@ -57,7 +57,7 @@ template <class T, class... Args> T *make_new(Args... args)
 static char arena[64];
 static int arena_used, arena_freed;
 struct Pooled {
-    long x;
+    long long x;
     void *operator new(size_t n)
     {
         arena_used += n;

@@ -15,7 +15,8 @@
 #include <algorithm>
 #include <array>
 #include <stdio.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/sync.h"
 #include "port/task.h"
 #include "source-check.h"
 
@@ -243,7 +244,7 @@ int run_lambda_escape(Context &c)
     settings.jobs = &jobs;
     int width = c.jobs;
     if (width <= 0)
-        width = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
+        width = static_cast<int>(port::online_cpus());
     port::task_budget_set(width);
     port::task_parallel_for(static_cast<size_t>(jobs.n), width, run_job,
                             nullptr, 0);

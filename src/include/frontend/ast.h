@@ -190,6 +190,9 @@ struct AstTypeTable {
     uint32_t nfpool;                                                                            \
     Cstr *strs;                                                                                 \
     uint32_t nstr;                                                                              \
+    uint32_t *                                                                                  \
+        str_table; /* the literals of ast_builder_string_data by content: index + 1 */          \
+    uint32_t str_table_size;                                                                    \
     Label *labels;                                                                              \
     uint32_t nlabel;                                                                            \
     Attrs *attr;                                                                                \

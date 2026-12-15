@@ -139,8 +139,9 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
        x64w_classify.  A vector and __int128 go by reference too, and come back in
        xmm0 (is_sse_up); long double, __float128 and a large _BitInt by reference both ways. */
     bool win64_wide =
-        k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128 ||
-        codegen_type_is_bitint_big(c, t) || k == cc::AstTypeInt128 ||
+        (k == cc::AstTypeLongDouble && size > 8) || /* (MSVC's is a double) */
+        k == cc::AstTypeFloat128 || codegen_type_is_bitint_big(c, t) ||
+        k == cc::AstTypeInt128 ||
         k ==
             cc::AstTypeUint128; /* (_BitInt(65..128): by reference both ways) */
     /* a vector of one lane: its element's register; one past 64 bytes: by reference both
@@ -526,7 +527,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
     a->is_unnamed = unnamed;
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
         codegen_type_is_vector(c, t) || codegen_type_is_wide(c, t) ||
-        k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128 || size > 8) {
+        (k == cc::AstTypeLongDouble && size > 8) || k == cc::AstTypeFloat128 ||
+        size > 8) {
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
                  static_cast<unsigned long long>(size));

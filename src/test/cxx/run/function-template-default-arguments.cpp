@@ -10,7 +10,7 @@ int main(void)
     int failures = 0;
     long v = 5;
     char c = 2;
-    if (scaled(v) != 40 || scaled(v, 2) != 10 || scaled(c) != 2)
+    if (scaled(v) != 5 * (int)sizeof(long) || scaled(v, 2) != 10 || scaled(c) != 2)
         failures |= 1;
     if (added(v) != 8 || added(v, 1L) != 6)
         failures |= 2;

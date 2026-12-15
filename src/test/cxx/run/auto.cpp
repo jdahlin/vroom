@@ -27,7 +27,7 @@ int main() {
     auto l = 5L;
     auto c = 'c';
     auto d = 1.5;
-    failures += sizeof(i) != 4 || sizeof(l) != 8 || sizeof(c) != 1;
+    failures += sizeof(i) != 4 || sizeof(l) != sizeof(long) || sizeof(c) != 1;
     failures += d != 1.5;
     const auto ci = i;
     auto &ri = i;

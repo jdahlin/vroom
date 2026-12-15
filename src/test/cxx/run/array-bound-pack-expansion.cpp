@@ -52,8 +52,8 @@ constexpr int plain()
 }
 static_assert(count<>() == 1);
 static_assert(count<int>() == 2);
-static_assert(count<int, char, long>() == 4);
-static_assert(sum<int, char, long>() == 13);
+static_assert(count<int, char, long long>() == 4);
+static_assert(sum<int, char, long long>() == 13);
 static_assert(kinds<>() == 0);
 static_assert(kinds<char, int, char>() == 1 + 2 + 1);
 static_assert(only<int, char>() == 2);

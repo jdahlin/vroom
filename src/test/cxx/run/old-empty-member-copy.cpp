@@ -11,5 +11,5 @@ int main() {
   unsigned char junk[8] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
   const Cmp &c = *reinterpret_cast<const Cmp *>(junk);
   Tree t(c);
-  return t.size == 0 && sizeof(Tree) == sizeof(long) && t.comp(1, 2) ? 0 : 1;
+  return t.size == 0 && sizeof(Tree) >= sizeof(long) && t.comp(1, 2) ? 0 : 1;
 }

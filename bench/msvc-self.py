@@ -8,7 +8,7 @@ headers exported to build/msvc-win/ (bench/msvc-export-headers.sh) and libc++'s 
 Everything is compiled here, on Linux, by v++ --target=x86_64-pc-windows-msvc; only linking and running
 happen in the VM.
 
-  --sources  all of src/msvc-vxx-sources.txt, linked into vxx-self.exe (bench/msvc-link-self.ps1)
+  --sources  all of v++'s sources (src/print-sources.cmake, from sources.cmake), linked into vxx-self.exe (bench/msvc-link-self.ps1)
   --vlink DIR  link on Linux with vlink (link.exe's command line) against the SDK and CRT libraries copied
              to DIR (build/msvc-sdk: ucrt, kernel32, msvcrt, ... .lib), and run the images in the VM
              (bench/msvc-run-exes.ps1) instead of linking there with link.exe
@@ -136,7 +136,8 @@ def main():
         if a.sources:
             objs = f'{tmp}/msvc'
             os.makedirs(objs)
-            names = [l.strip() for l in open(f'{SRC}/msvc-vxx-sources.txt') if l.strip().endswith('.cpp')]
+            listing = subprocess.run(['cmake', '-P', f'{SRC}/print-sources.cmake'], capture_output=True, text=True, check=True).stderr  # (message() writes to stderr)
+            names = [l.strip() for l in listing.splitlines() if l.strip().endswith('.cpp')]
             if compile_all(a.vxx, names, objs, a.j):
                 sys.exit(1)
             vccrt(a.vxx, objs)

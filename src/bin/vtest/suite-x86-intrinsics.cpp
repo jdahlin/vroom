@@ -15,8 +15,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/process.h"
 
 namespace vtest_suite
 {
@@ -706,8 +706,7 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     context.root = text_dup(h.source_root);
     {
         std::array<char, 4096> self = {};
-        ssize_t length =
-            readlink("/proc/self/exe", self.data(), self.size() - 1);
+        ssize_t length = port::process_executable(self.data(), self.size());
         if (length > 0) {
             char *slash = strrchr(self.data(), '/');
             *slash = 0;

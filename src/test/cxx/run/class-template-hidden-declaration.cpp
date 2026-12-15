@@ -23,7 +23,7 @@ int main()
 {
   if (traits_base<char>::width() != 32)
     return 1;
-  if (traits_base<long>::width() != 64)
+  if (traits_base<long long>::width() != 64)
     return 2;
   return 0;
 }

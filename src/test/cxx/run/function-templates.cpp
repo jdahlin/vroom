@@ -53,7 +53,7 @@ template <class T> static int field_sum(const T &v) { return v.a + v.b; }
 
 namespace math {
 template <class T> T square(T x) { return x * x; }
-long squares() { return square(3L) + square(4L); }
+long long squares() { return square(3L) + square(4L); }
 namespace inner {
 template <class T> T negate(T x) { return -x; }
 } // namespace inner
@@ -78,7 +78,7 @@ int main()
     double halves[3] = {0.5, 1.5, 2.5};
     if (sum(numbers, 4) != 10 || sum(halves, 3) != 4.5)
         failures |= 8;
-    long l = 0;
+    long long l = 0;
     if (size_of(l) != 8 || size_of(1) != 4 || size_of('c') != 1)
         failures |= 16;
     if (power(2, 10) != 1024 || power(1.5, 2) != 2.25)
@@ -92,7 +92,7 @@ int main()
     if (field_sum(p) != 7 || math::squares() != 25)
         failures |= 256;
     if (convert<int>(2.75) != 2 || convert<char, int>(65) != 'A' ||
-        larger<long>(3, 'a') != 97 || sizeof(larger<char>(1, 2)) != 1)
+        larger<long long>(3, 'a') != 97 || sizeof(larger<char>(1, 2)) != 1)
         failures |= 512;
     if (math::square(5) != 25 || math::square<double>(1) != 1.0 ||
         math::inner::negate<short>(7) != -7 || ::larger(1, 2) != 2)

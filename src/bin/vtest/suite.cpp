@@ -12,14 +12,14 @@
 #include <algorithm>
 #include <array>
 #include <errno.h>
-#include <fcntl.h>
-#include <spawn.h>
+#include <host/posix.h>
+#include "port/path.h"
+#include "port/process.h"
+#include "check.h"
+#include "port/tree.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -48,16 +48,18 @@ struct Outcome {
     double milliseconds;
 };
 
-pid_t spawn(char **argv)
+/* vtest itself again, with these arguments */
+port::ChildProcess spawn(char **argv)
 {
-    pid_t pid = 0;
-    int rc =
-        posix_spawn(&pid, "/proc/self/exe", nullptr, nullptr, argv, environ);
-    if (rc) {
-        fprintf(stderr, "vtest: spawn: %s\n", strerror(rc));
+    std::array<char, 4096> self = {};
+    port::ChildProcess child;
+
+    if (port::process_executable(self.data(), self.size()) <= 0 ||
+        !port::process_start(self.data(), argv, &child)) {
+        fprintf(stderr, "vtest: cannot start another vtest\n");
         exit(2);
     }
-    return pid;
+    return child;
 }
 
 /* mkdir -p: DIR and the parents that do not exist yet */
@@ -78,19 +80,19 @@ void make_directories(const char *dir)
     mkdir(path.data(), 0777);
 }
 
-int wait_for(pid_t pid)
+int wait_for(port::ChildProcess child)
 {
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-    }
-    if (WIFEXITED(status))
-        return WEXITSTATUS(status);
-    return 128 + WTERMSIG(status);
+    port::ChildExit how;
+
+    port::process_wait(&child, -1, &how);
+    if (how.signal)
+        return 128 + how.signal;
+    return how.code;
 }
 
 /* vtest run -d DIR --timeout MS --shard K/N [--resume] */
-pid_t shard_spawn(const char *out_dir, const char *timeout, int k, int shards,
-                  bool resume)
+port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
+                               int shards, bool resume)
 {
     Array<char *> args;
     args.add() = text_dup("vtest");
@@ -211,12 +213,7 @@ void rows_read(const char *path, Array<Row> *rows)
 
 bool matches_filter(const Options &o, const char *name)
 {
-    if (!o.filters.n)
-        return true;
-    for (int i = 0; i < o.filters.n; i++)
-        if (strstr(name, o.filters.v[i]))
-            return true;
-    return false;
+    return case_selected(o, name);
 }
 
 void junit_write(const Options &o, const char *suite, Array<Case> &cases,
@@ -278,6 +275,10 @@ void usage()
             "[--timeout MS] [-d OUTDIR]\n"
             "                         [--junit FILE] [--bless] [--keep] [-q] "
             "[--pie|--pic]\n"
+            "                         [-x] [--failed]    -x: report the first "
+            "failure only;\n"
+            "                         --failed: only the cases that failed "
+            "last time\n"
             "suites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
@@ -336,19 +337,32 @@ int suite_main(int argc, char **argv)
             o.keep = true;
         else if (!strcmp(argv[i], "-q"))
             o.quiet = true;
+        else if (!strcmp(argv[i], "-x"))
+            o.first = true;
+        else if (!strcmp(argv[i], "--failed"))
+            o.failed_only = true;
         else {
             usage();
             return 2;
         }
     }
     double t0 = port::clock_seconds();
+    o.failed_file =
+        text_format("build/vtest-failed/%s%s.txt", suite->name, o.level);
+    if (o.failed_only) {
+        size_t length = 0;
+        char *text = file_text(o.failed_file, &length);
+        for (char *rest = text; rest && (text = strsep(&rest, "\n"));)
+            if (*text)
+                o.failed_names.add() = text;
+    }
     Host host = {};
     host_probe(&host, argv[0]);
     /* a suite's scratch directory, also for the suites that run themselves: they write into it */
     if (!o.out_directory) {
         /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
         std::array<char, 4096> self = {};
-        ssize_t len = readlink("/proc/self/exe", self.data(), self.size() - 1);
+        ssize_t len = port::process_executable(self.data(), self.size());
         const char *base = ".";
         char *slash = nullptr;
         if (len > 0)
@@ -368,14 +382,13 @@ int suite_main(int argc, char **argv)
         return suite->run(host, o);
     }
     char *out_dir = text_format("%s", o.out_directory);
-    char *command =
-        text_format("rm -rf '%s' && mkdir -p '%s'", out_dir, out_dir);
-    if (!collect_only && system(command)) {
+    if (!collect_only &&
+        (!port::tree_remove(out_dir) || !port::tree_make(out_dir))) {
         fprintf(stderr, "vtest: cannot make %s\n", out_dir);
         return 2;
     }
     Collected all;
-    if (suite->native_c && !host_has_native_runtime(host))
+    if (suite->native_c && !host_runs_native_c(host))
         case_drop(
             &all, suite->name,
             "this host has no C runtime files for its Linux target (crt1.o, "
@@ -469,7 +482,16 @@ int suite_main(int argc, char **argv)
     build_args.add() = out_dir;
     build_args.add() = text_dup("-j");
     build_args.add() = jobs;
-    if (suite->native_c) {
+    if (suite->native_c && !strcmp(host.os, "windows")) {
+        /* COFF objects linked as link.exe would, against the MSVC libraries on LIB */
+        build_args.add() = text_dup("--msvc");
+        /* (the helpers a compiler for the target calls are vccrt.lib, a default library of vlink) */
+        for (const char *l : {"msvcrt.lib", "vcruntime.lib", "ucrt.lib",
+                              "kernel32.lib", "legacy_stdio_definitions.lib"}) {
+            build_args.add() = text_dup("--link");
+            build_args.add() = text_dup(l);
+        }
+    } else if (suite->native_c) {
         if (!strcmp(host.cpu, "aarch64")) {
             /* every case is a program of the system's loader (or qemu's), linked by vlink; VTEST_LINKER=PROG (ld.lld) links with another linker, as the arm64 results were first taken */
             if (const char *other = getenv("VTEST_LINKER")) {
@@ -516,7 +538,7 @@ int suite_main(int argc, char **argv)
     /* run: one process per shard */
     int shards = std::max(1, std::min(o.jobs, cases.n));
     char *timeout = text_format("%d", o.timeout_milliseconds);
-    Array<pid_t> children;
+    Array<port::ChildProcess> children;
     for (int k = 0; k < shards; k++)
         children.add() = shard_spawn(out_dir, timeout, k, shards, false);
     for (int k = 0; k < shards; k++) {
@@ -589,6 +611,17 @@ int suite_main(int argc, char **argv)
                 char *got = file_text(outfile, &got_length);
                 if (!got)
                     got = text_dup("");
+                if (!strcmp(
+                        host.os,
+                        "windows")) { /* the C runtime's text mode wrote "\r\n" for each "\n" */
+                    size_t kept = 0;
+                    for (size_t k = 0; k < got_length; k++)
+                        if (got[k] != '\r' || k + 1 >= got_length ||
+                            got[k + 1] != '\n')
+                            got[kept++] = got[k];
+                    got[kept] = 0;
+                    got_length = kept;
+                }
                 if (expect_arch && o.bless &&
                     !strstr(c.expect_path, expect_arch)) {
                     /* an arm64 run's expectation is NAME.aarch64.expect: the x86-64 run's stays */
@@ -597,9 +630,15 @@ int suite_main(int argc, char **argv)
                         "%.*s.%s.expect", static_cast<int>(dot - c.expect_path),
                         c.expect_path, expect_arch);
                 }
-                if (row->code != c.expect.exit_code) {
+                int code = row->code;
+                /* a status is eight bits where the tests were written (a program returning -3 or 256); Windows keeps
+                   all 32, except that 0xC.......-ish ones are exceptions, which stay whole */
+                if (!strcmp(host.os, "windows") &&
+                    (static_cast<unsigned>(code) >> 28) != 0xc)
+                    code &= 0xff;
+                if (code != c.expect.exit_code) {
                     r.stage = "exit";
-                    r.detail = text_format("exit %d, expected %d", row->code,
+                    r.detail = text_format("exit %d, expected %d", code,
                                            c.expect.exit_code);
                 } else if (!c.output_free &&
                            (got_length != c.expect.length ||
@@ -678,7 +717,8 @@ int suite_main(int argc, char **argv)
         fail += !strcmp(r.kind, "fail");
         xfail += !strcmp(r.kind, "xfail");
         xpass += !strcmp(r.kind, "xpass");
-        if (!o.quiet && (!strcmp(r.kind, "fail") || !strcmp(r.kind, "xpass"))) {
+        if (!o.quiet && (!o.first || fail + xpass <= 1) &&
+            (!strcmp(r.kind, "fail") || !strcmp(r.kind, "xpass"))) {
             const char *label = "XPASS";
             if (!strcmp(r.kind, "fail"))
                 label = "FAIL";
@@ -686,6 +726,14 @@ int suite_main(int argc, char **argv)
         }
     }
     double judged = port::clock_seconds();
+    Array<char *> selected, failed_now;
+    for (int i = 0; i < cases.n; i++) {
+        selected.add() = cases[i].name;
+        if (!strcmp(outcomes[i].kind, "fail") ||
+            !strcmp(outcomes[i].kind, "xpass"))
+            failed_now.add() = cases[i].name;
+    }
+    failures_record(o, selected, failed_now);
     if (o.junit)
         junit_write(o, suite->name, cases, outcomes, judged - t0);
     printf("%s%s: %d passed, %d failed, %d xfail, %d xpass, %d dropped  (%.1f "

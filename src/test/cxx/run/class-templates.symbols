@@ -1,12 +1,12 @@
 _Z5unboxIdET_3boxIS0_E weak comdat
 _Z5unboxIiET_3boxIS0_E weak comdat
 _ZN3boxIiE3setEi weak comdat
-_ZN4pairIclEC2Ecl weak comdat
+_ZN4pairIcxEC2Ecx weak comdat
 _ZNK3boxIS_IiEE3getEv weak comdat
 _ZNK3boxIdE3getEv weak comdat
 _ZNK3boxIiE3getEv weak comdat
 _ZNK3boxIiE4withEi weak comdat
 _ZNK4nodeIiE6lengthEv weak comdat
-_ZNK4pairIclE8key_sizeEv weak comdat
+_ZNK4pairIcxE8key_sizeEv weak comdat
 _ZNK8geometry5pointIiE3dotES1_ weak comdat
 main global

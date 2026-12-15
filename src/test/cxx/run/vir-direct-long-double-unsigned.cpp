@@ -20,7 +20,7 @@ int main()
         if (to_integer(x) != static_cast<unsigned long long>(
                                  static_cast<long double>(v)))
             return 1;
-        if (v < (1ULL << 63) && to_integer(x) != v)
+        if (sizeof(long double) > 8 && v < (1ULL << 63) && to_integer(x) != v) // (exact where long double has 64 bits)
             return 2;
     }
     if (to_integer(9223372036854775808.0L) != 0x8000000000000000ULL)

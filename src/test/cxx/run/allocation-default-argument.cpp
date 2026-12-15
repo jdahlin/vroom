@@ -8,7 +8,7 @@ struct Arena {
     char bytes[256];
     unsigned used = 0;
     unsigned last_align = 0;
-    void *get(unsigned long n, unsigned long align)
+    void *get(__SIZE_TYPE__ n, __SIZE_TYPE__ align)
     {
         last_align = static_cast<unsigned>(align);
         used = static_cast<unsigned>((used + align - 1) & ~(align - 1));
@@ -23,12 +23,12 @@ struct Node {
     mutable bool cached : 1;
     mutable bool flag : 1;
     explicit Node(int v) : value(v), cached(false), flag(false) {}
-    void *operator new(unsigned long size, Arena &a,
-                       unsigned long align = 16) noexcept
+    void *operator new(__SIZE_TYPE__ size, Arena &a,
+                       __SIZE_TYPE__ align = 16) noexcept
     {
         return a.get(size, align);
     }
-    void operator delete(void *, Arena &, unsigned long) noexcept {}
+    void operator delete(void *, Arena &, __SIZE_TYPE__) noexcept {}
     void operator delete(void *) noexcept {}
     int get() const
     {

@@ -1,7 +1,7 @@
 /* [class.dtor]/13 and [class.virtual]/16 (example [class.dtor]/1): D_object.B::~B()
    calls B's destructor on the base class subobject, and the qualified name
    suppresses the virtual call */
-inline void *operator new(unsigned long, void *p) { return p; }
+inline void *operator new(__SIZE_TYPE__, void *p) { return p; }
 int count_b, count_d;
 struct B {
     virtual ~B() { count_b++; }

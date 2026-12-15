@@ -30,10 +30,9 @@
  */
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/fd.h"
 #include "source-check.h"
 
 namespace vtest_check
@@ -148,39 +147,37 @@ void make_dirs(const char *path)
 
 void remove_tree(const char *path)
 {
-    DIR *d = opendir(path);
-    if (!d)
+    port::DirList entries(path);
+    if (!entries)
         return;
-    while (dirent *e = readdir(d)) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+    while (const char *name = entries.next()) {
+        if (!strcmp(name, ".") || !strcmp(name, ".."))
             continue;
-        char *child = vtest_suite::text_format("%s/%s", path, e->d_name);
+        char *child = vtest_suite::text_format("%s/%s", path, name);
         struct stat st = {};
         if (lstat(child, &st) == 0 && S_ISDIR(st.st_mode))
             remove_tree(child);
         else
             unlink(child);
     }
-    closedir(d);
     rmdir(path);
 }
 
 Array<char *> list_dir(const char *dir, bool directories)
 {
     Array<char *> names;
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return names;
-    while (dirent *e = readdir(d)) {
-        if (e->d_name[0] == '.')
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
             continue;
-        char *path = vtest_suite::text_format("%s/%s", dir, e->d_name);
+        char *path = vtest_suite::text_format("%s/%s", dir, name);
         struct stat st = {};
         bool is_dir = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
         if (is_dir == directories)
-            names.add() = vtest_suite::text_dup(e->d_name);
+            names.add() = vtest_suite::text_dup(name);
     }
-    closedir(d);
     std::sort(names.v, names.v + names.n, string_less);
     return names;
 }

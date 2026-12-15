@@ -5,6 +5,7 @@
  * vectorized when its VIR has a vector type (i32x4, f64x2, ...).  One case per file and target.
  */
 #include "check.h"
+#include "port/fd.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -74,7 +75,7 @@ char *judge_vector(void *context, int index)
     args.add() = text_dup("-S");
     args.add() = text_dup(path);
     args.add() = text_dup("-o");
-    args.add() = text_dup("/dev/null");
+    args.add() = text_dup(port::NULL_DEVICE);
     Capture capture;
     capture_begin(&capture);
     char *diagnostics = nullptr;

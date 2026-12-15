@@ -16,6 +16,9 @@
  *   path_access, path_remove, path_rename (replaces), path_make_directory,
  *   path_real, path_current_directory, path_change_directory, path_is_separator
  *   Dir, CURRENT_DIR, dir_open, dir_close   a directory that paths are taken from
+ *   DirScan, dir_scan_open, dir_scan_next, dir_scan_close   the entry names of a directory
+ *   file_temporary, file_temporary_close   a scratch file, with a path other opens can use
+ *   NULL_DEVICE                         the path that discards writes and reads nothing
  *   process_id, sleep_microseconds
  *   file_map_read, file_unmap_read      a file mapped read-only
  *   file_map_padded                     a file read-only with zero bytes after it (memory_unmap)
@@ -260,6 +263,40 @@ class Directory
 
   private:
     Dir dir_{-1};
+};
+
+/*
+ * DirList: the entry names of a directory, closed with the object:
+ * `for (port::DirList list(path); const char *name = list.next();)`; "." and ".." are among them, and a
+ * directory that cannot be opened is a false list.
+ */
+class DirList
+{
+  public:
+    explicit DirList(const char *path) : open_(dir_scan_open(&scan_, path))
+    {
+    }
+    DirList(const DirList &) = delete;
+    DirList &operator=(const DirList &) = delete;
+    ~DirList()
+    {
+        if (open_)
+            dir_scan_close(&scan_);
+    }
+    explicit operator bool() const
+    {
+        return open_;
+    }
+    const char *next()
+    {
+        if (!open_)
+            return nullptr;
+        return dir_scan_next(&scan_);
+    }
+
+  private:
+    DirScan scan_{};
+    bool open_;
 };
 
 } // namespace port

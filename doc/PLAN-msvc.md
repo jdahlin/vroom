@@ -94,7 +94,7 @@ works; establish and maintain test gates as support grows.
 
 ## Self-hosting on Windows (status 2026-12-12)
 
-`bench/msvc-self.py` compiles all of `src/msvc-vxx-sources.txt` on Linux with
+`bench/msvc-self.py` compiles all of `src/print-sources.cmake` on Linux with
 `v++ --target=x86_64-pc-windows-msvc`, links them with MSVC's `link.exe` in the VM
 (`bench/msvc-link-self.ps1`, plus `libvccrt.a` built by vcc for the target) and runs the unit
 tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1`).
@@ -163,7 +163,7 @@ objects (`bench/vcc-msvc-throw.py`, `bench/vcc-msvc-interop.py`: cl.exe is on th
 and mangling harnesses against cl.exe, and `msvc-same-wine.py`.
 
 Found while writing it (fixed in #1316, 158ed6b6a): at `8ae6c93c8` nothing that includes `<type_traits>` compiled for the target (591 of 658
-sources of `msvc-vxx-sources.txt`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, which the
+sources of `src/print-sources.cmake`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, which the
 layout refused.
 
 ## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)

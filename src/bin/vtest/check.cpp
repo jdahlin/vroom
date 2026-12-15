@@ -1,45 +1,30 @@
 #include "check.h"
+#include "check-internal.h"
 #include <atomic>
 #include "driver/driver.h"
 #include "port/clock.h"
 #include "port/task.h"
 #include <algorithm>
 #include <array>
-#include <dirent.h>
-#include <fcntl.h>
+#include <host/posix.h>
+#include "port/fd.h"
 #include <stdio.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 namespace vtest_suite
 {
 
-namespace
-{
-
-struct Verdict {
-    char *why = nullptr;
-};
-
-struct Pool {
-    CheckCases *cases = nullptr;
-    Array<int> picked;
-    Array<Verdict> verdicts;
-};
-
 char *bytes_of(int fd, size_t *length)
 {
-    auto end = lseek(fd, 0, SEEK_END);
+    auto end = port::file_seek(fd, 0, SEEK_END);
     size_t n = 0;
     if (end > 0)
         n = static_cast<size_t>(end);
     char *text = static_cast<char *>(malloc(n + 1));
     size_t got = 0;
     while (got < n) {
-        auto r = pread(fd, text + got, n - got, static_cast<off_t>(got));
+        auto r = port::file_pread_bytes(fd, text + got, n - got,
+                                        static_cast<int64_t>(got));
         if (r <= 0)
             break;
         got += static_cast<size_t>(r);
@@ -49,115 +34,53 @@ char *bytes_of(int fd, size_t *length)
     return text;
 }
 
-struct Child {
-    pid_t pid = 0;
-    int fd = -1;
-    int slot = -1;
-};
-
-/* the judge in a child: its verdict comes back through a memfd */
-bool child_start(CheckCases *c, Pool *pool, int slot, Child *child)
+namespace
 {
-    int fd = memfd_create("verdict", 0);
-    int index = pool->picked[slot];
-    fflush(nullptr);
-    pid_t pid = fork();
-    if (pid < 0) {
-        close(fd);
-        return false;
-    }
-    if (pid == 0) {
-        char *why = c->judge(c->context, index);
-        if (why) {
-            size_t length = strlen(why);
-            auto written = write(fd, why, length);
-            if (written < 0)
-                _exit(3);
-        }
-        _exit(0);
-    }
-    child->pid = pid;
-    child->fd = fd;
-    child->slot = slot;
-    return true;
-}
-
-void child_finish(Pool *pool, const Child &child, int status)
-{
-    char *result = nullptr;
-    if (WIFSIGNALED(status))
-        result = text_format("crashed: signal %d", WTERMSIG(status));
-    else if (WEXITSTATUS(status))
-        result = text_format("the judge exited with %d", WEXITSTATUS(status));
-    else {
-        size_t length = 0;
-        char *text = bytes_of(child.fd, &length);
-        if (length)
-            result = text;
-        else
-            free(text);
-    }
-    close(child.fd);
-    pool->verdicts[child.slot].why = result;
-}
-
-void run_forked(Pool *pool, int width)
-{
-    Array<Child> running;
-    int next = 0, live = 0;
-    while (next < pool->picked.n || live) {
-        while (next < pool->picked.n && live < width) {
-            Child child = {};
-            if (!child_start(pool->cases, pool, next, &child)) {
-                pool->verdicts[next].why = text_dup("fork failed");
-                next++;
-                continue;
-            }
-            running.add() = child;
-            live++;
-            next++;
-        }
-        int status = 0;
-        pid_t done = waitpid(-1, &status, 0);
-        if (done < 0)
-            break;
-        for (int i = 0; i < running.n; i++)
-            if (running[i].pid == done) {
-                child_finish(pool, running[i], status);
-                running[i] = running[running.n - 1];
-                running.n--;
-                live--;
-                break;
-            }
-    }
-}
 
 void judge_item(void *arg, size_t i)
 {
     auto *pool = static_cast<Pool *>(arg);
     int slot = static_cast<int>(i);
+    if (pool->stop.load(
+            std::memory_order_relaxed)) /* -x: a case failed already */
+        return;
     pool->verdicts[slot].why =
         pool->cases->judge(pool->cases->context, pool->picked[slot]);
+    if (pool->verdicts[slot].why && pool->first)
+        pool->stop.store(true, std::memory_order_relaxed);
 }
 
 bool matches(const Options &o, const char *name)
 {
-    if (!o.filters.n)
-        return true;
-    auto &f = const_cast<Array<char *> &>(o.filters);
-    for (int i = 0; i < f.n; i++)
-        if (strstr(name, f[i]))
-            return true;
-    return false;
+    return case_selected(o, name);
 }
 
 } // namespace
+
+void cases_drop_needing(CheckCases *cases, const char *dir, const char *needle)
+{
+    int kept = 0;
+
+    for (int i = 0; i < cases->names.n; i++) {
+        char *path = text_format("%s/%s", dir, cases->names[i]);
+        size_t length = 0;
+        char *text = file_text(path, &length);
+
+        if (text && strstr(text, needle))
+            cases->skipped.add() = text_format("%s: needs %s, not on this host",
+                                               cases->names[i], needle);
+        else
+            cases->names[kept++] = cases->names[i];
+    }
+    cases->names.n = kept;
+}
 
 int check_run(CheckCases *cases, const Options &o)
 {
     double t0 = port::clock_seconds();
     Pool pool = {};
     pool.cases = cases;
+    pool.first = o.first;
     for (int i = 0; i < cases->names.n; i++) {
         if (!matches(o, cases->names[i]))
             continue;
@@ -188,14 +111,18 @@ int check_run(CheckCases *cases, const Options &o)
         port::task_parallel_for(static_cast<size_t>(pool.picked.n), width,
                                 judge_item, &pool, 0);
     int failed = 0;
+    Array<char *> selected, failed_now;
     for (int i = 0; i < pool.picked.n; i++) {
         const char *why = pool.verdicts[i].why;
+        selected.add() = cases->names[pool.picked[i]];
         if (!why)
             continue;
         failed++;
+        failed_now.add() = cases->names[pool.picked[i]];
         if (!o.quiet)
             printf("FAIL %s\n    %s\n", cases->names[pool.picked[i]], why);
     }
+    failures_record(o, selected, failed_now);
     printf("%s: %d passed, %d failed, %d dropped  (%.2f s)\n", cases->suite,
            pool.picked.n - failed, failed, cases->skipped.n,
            port::clock_seconds() - t0);
@@ -205,8 +132,10 @@ int check_run(CheckCases *cases, const Options &o)
 void capture_begin(Capture *c)
 {
     fflush(nullptr);
-    c->out_fd = memfd_create("stdout", 0);
-    c->err_fd = memfd_create("stderr", 0);
+    c->out_fd =
+        port::file_temporary("stdout", c->out_path.data(), c->out_path.size());
+    c->err_fd =
+        port::file_temporary("stderr", c->err_path.data(), c->err_path.size());
     c->saved_out = dup(1);
     c->saved_err = dup(2);
     dup2(c->out_fd, 1);
@@ -223,15 +152,18 @@ void capture_end(Capture *c, char **out, size_t *out_length, char **err,
     close(c->saved_err);
     *out = bytes_of(c->out_fd, out_length);
     *err = bytes_of(c->err_fd, err_length);
-    close(c->out_fd);
-    close(c->err_fd);
+    port::file_temporary_close(c->out_fd, c->out_path.data());
+    port::file_temporary_close(c->err_fd, c->err_path.data());
 }
 
 int compile_capture(const char *cwd, char **argv, int argc, char **err,
                     char **out)
 {
-    int errfd = memfd_create("diagnostics", 0);
-    int outfd = memfd_create("output", 0);
+    std::array<char, 4096> err_path = {}, out_path = {};
+    int errfd =
+        port::file_temporary("diagnostics", err_path.data(), err_path.size());
+    int outfd =
+        port::file_temporary("output", out_path.data(), out_path.size());
     std::array<char *, 64> av{};
     int n = 0;
     av[static_cast<size_t>(n++)] = const_cast<char *>("v++");
@@ -246,8 +178,8 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
         *out = text;
     else
         free(text);
-    close(errfd);
-    close(outfd);
+    port::file_temporary_close(errfd, err_path.data());
+    port::file_temporary_close(outfd, out_path.data());
     return status;
 }
 
@@ -263,15 +195,15 @@ void files_walk(const char *root, const char *relative,
         free(dir);
         dir = text_format("%s/%s", root, relative);
     }
-    DIR *d = opendir(dir);
-    if (d) {
-        while (dirent *e = readdir(d)) {
-            if (e->d_name[0] == '.')
+    port::DirList entries(dir);
+    if (entries) {
+        while (const char *name = entries.next()) {
+            if (name[0] == '.')
                 continue;
-            char *rel = text_dup(e->d_name);
+            char *rel = text_dup(name);
             if (relative[0]) {
                 free(rel);
-                rel = text_format("%s/%s", relative, e->d_name);
+                rel = text_format("%s/%s", relative, name);
             }
             char *full = text_format("%s/%s", root, rel);
             struct stat st = {};
@@ -291,7 +223,6 @@ void files_walk(const char *root, const char *relative,
             free(full);
             free(rel);
         }
-        closedir(d);
     }
     free(dir);
 }

@@ -10,7 +10,7 @@ template <class R, class E> struct second {
 } // namespace pick
 template <class R, class E> using first_t = typename pick::template first<R, E>;
 template <class R, class E> using second_t = typename pick::second<R, E>;
-typedef typename pick::second<char, long>::type plain;
+typedef typename pick::second<char, long long>::type plain;
 
 static_assert(sizeof(first_t<char, int>) == 1, "");
 typedef second_t<char, int>::type picked;

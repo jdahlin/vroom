@@ -3,13 +3,14 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include "port/tree.h"
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+#include <host/posix.h>
+#include "port/fd.h"
 
 namespace vtest_suite
 {
@@ -112,17 +113,16 @@ void words_add(char **list_flags, int *count, const char *text)
 /* the sorted names in DIR ending in SUFFIX */
 int directory_names(const char *dir, const char *suffix, char ***names)
 {
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return 0;
     Array<char *> list;
     size_t sl = strlen(suffix);
-    while (dirent *e = readdir(d)) {
-        size_t n = strlen(e->d_name);
-        if (n > sl && !strcmp(e->d_name + n - sl, suffix))
-            list.add() = text_dup(e->d_name);
+    while (const char *name = entries.next()) {
+        size_t n = strlen(name);
+        if (n > sl && !strcmp(name + n - sl, suffix))
+            list.add() = text_dup(name);
     }
-    closedir(d);
     qsort(list.v, static_cast<size_t>(list.n), sizeof(char *),
           [](const void *a, const void *b) {
               return strcmp(*static_cast<char *const *>(a),
@@ -135,9 +135,14 @@ int directory_names(const char *dir, const char *suffix, char ***names)
 /* the flags the C suites share for one native x86-64 Linux test: freestanding headers, the test
    runtime's libc declarations, no clang resource directory */
 void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
-                    bool hosted, bool lenient)
+                    bool hosted, bool lenient, bool run)
 {
+    const bool windows = run && !strcmp(h.os, "windows");
     flags->add() = text_format("--target=%s", h.triple);
+    if (run)
+        flags->v[flags->n - 1] = text_format("--target=%s", h.native_triple);
+    if (windows) /* the SDK's and the CRT's headers, found through the registry */
+        hosted = true;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
         flags->add() = text_dup("-I");
@@ -194,11 +199,21 @@ void runtime_source_add(const Host &h, Case *c)
     char *headers = text_format("%s/freestanding", h.headers);
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
-    char *target = text_format("--target=%s", h.triple);
-    const std::array<const char *, 8> argv = {
-        target,     "-nostdinc", "-I",  runtime_headers,
-        "-isystem", headers,     "-O2", assert_c};
-    compile_add(c, argv.data(), static_cast<int>(argv.size()));
+    char *target = text_format("--target=%s", h.native_triple);
+    Array<const char *> argv;
+    argv.add() = target;
+    if (strcmp(
+            h.os,
+            "windows")) { /* (Windows: the SDK's headers, found through the registry) */
+        argv.add() = "-nostdinc";
+        argv.add() = "-I";
+        argv.add() = runtime_headers;
+    }
+    argv.add() = "-isystem";
+    argv.add() = headers;
+    argv.add() = "-O2";
+    argv.add() = assert_c;
+    compile_add(c, argv.v, argv.n);
     free(runtime_headers);
     free(headers);
     free(assert_c);
@@ -478,6 +493,54 @@ char *work_directory(const Host &h)
                            static_cast<int>(marker - h.source_root),
                            h.source_root);
     return own;
+}
+
+} // namespace vtest_suite
+
+namespace vtest_suite
+{
+
+bool case_selected(const Options &o, const char *name)
+{
+    if (o.failed_only) {
+        bool known = false;
+        for (int i = 0; i < o.failed_names.n; i++)
+            known |= !strcmp(o.failed_names.v[i], name);
+        if (!known)
+            return false;
+    }
+    if (!o.filters.n)
+        return true;
+    for (int i = 0; i < o.filters.n; i++)
+        if (strstr(name, o.filters.v[i]))
+            return true;
+    return false;
+}
+
+void failures_record(const Options &o, const Array<char *> &selected,
+                     const Array<char *> &failed)
+{
+    if (!o.failed_file)
+        return;
+    Array<char *> keep;
+    for (
+        int i = 0; i < o.failed_names.n;
+        i++) { /* (read only with --failed: earlier failures of cases not run now) */
+        bool covered = false;
+        for (int k = 0; k < selected.n; k++)
+            covered |= !strcmp(selected.v[k], o.failed_names.v[i]);
+        if (!covered)
+            keep.add() = o.failed_names.v[i];
+    }
+    port::tree_make("build/vtest-failed");
+    FILE *f = fopen(o.failed_file, "wb");
+    if (!f)
+        return;
+    for (int i = 0; i < keep.n; i++)
+        fprintf(f, "%s\n", keep.v[i]);
+    for (int i = 0; i < failed.n; i++)
+        fprintf(f, "%s\n", failed.v[i]);
+    fclose(f);
 }
 
 } // namespace vtest_suite

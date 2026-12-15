@@ -52,7 +52,7 @@ int main()
     traits<const int> c;
     traits<bool> b;
     if (i.kind() != 0 || p.kind() != 1 || c.kind() != 2 || b.kind() != 3 ||
-        i.size() != 4 || p.size() != 8 || sizeof(traits<bool>) != 8)
+        i.size() != 4 || p.size() != 8 || sizeof(traits<bool>) != sizeof(long))
         failures |= 1;
     vec<int, 3> v;
     vec<int, 0> empty;

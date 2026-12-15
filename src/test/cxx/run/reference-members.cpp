@@ -3,7 +3,7 @@
 struct Counter {
     int &total;
     const int step;
-    long tag;
+    long long tag;
     Counter(int &t, int s) : total(t), step(s), tag(7) {}
     void bump() { total += step; }
     int read() const { return total; }

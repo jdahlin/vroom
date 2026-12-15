@@ -123,10 +123,20 @@ static void pe_msvc_push(const char ***list, uint32_t *count, const char *x)
     *list = grown;
 }
 
-/* the LIB environment variable's directories */
+/* the LIB environment variable's directories; without one, the installed toolchain's (the registry, as cl's
+   vcvars would set them: port/msvc-toolchain.h) */
 static void pe_msvc_env_read()
 {
     const char *lib = getenv("LIB");
+    if (!lib || !*lib) {
+        static port::MsvcPaths found;
+        size_t n = port::msvc_library_directories(found);
+
+        for (size_t k = 0; k < n; k++)
+            pe_msvc_push(&pe_msvc_lib_env, &pe_msvc_lib_env_count,
+                         pe_strdup(found[k].data()));
+        return;
+    }
     while (lib && *lib) {
         const char *end = strchr(lib, ';');
         size_t n = strlen(lib);
@@ -139,6 +149,27 @@ static void pe_msvc_env_read()
             break;
         lib = end + 1;
     }
+}
+
+/* vcc's run-time library for the target (vccrt.lib: __int128 and long double helpers, __cxa_atexit, ...), built
+   beside the linker: a default library of every link, as the CRT's own, so a program built outside vtest needs
+   nothing more */
+static void pe_msvc_runtime_add()
+{
+    static std::array<char, 4096> self = {};
+
+    port::process_executable(self.data(), self.size());
+    char *last = port::path_last_separator(self.data());
+    if (!last || static_cast<size_t>(last - self.data()) + sizeof "/vccrt.lib" >
+                     self.size())
+        return;
+    memcpy(last + 1, "vccrt.lib", sizeof "vccrt.lib");
+    if (pe_file_exists(self.data()))
+        pe_input_add(pe_strdup(self.data()), false, false, true);
+    /* the POSIX spellings the CRT's headers declare (strdup, read, ...) are oldnames.lib's, which cl names in
+       every object it writes (/DEFAULTLIB:oldnames); ours carry none */
+    if (pe_msvc_lookup("oldnames.lib"))
+        pe_input_add("oldnames.lib", false, true, true);
 }
 
 /* "R,C" and "V,W" as the GNU forms take them */

@@ -3,6 +3,7 @@
    lvalue-to-rvalue, array-to-pointer or function-to-pointer conversion;
    [expr.prim.id]/3: a non-static data member named in an unevaluated
    operand (sizeof(S::m), and sizeof(m) in the class) */
+
 struct S {
     int m;
     char buf[10];

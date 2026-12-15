@@ -7,8 +7,8 @@ template <class D, class S> inline constexpr auto rel<D, S, E::s, E::u> = sizeof
 template <class D, class S> inline constexpr auto rel<D, S, E::u, E::s> = N::no;
 template <> inline constexpr auto rel<int, int, E::s, E::s> = 'c';
 int main() {
-    static_assert(rel<long, int, E::s, E::u> == N::yes);
-    static_assert(rel<long, int, E::u, E::s> == N::no);
+    static_assert(rel<long long, int, E::s, E::u> == N::yes);
+    static_assert(rel<long long, int, E::u, E::s> == N::no);
     static_assert(sizeof(rel<int, int, E::s, E::s>) == 1);
     return rel<int, int, E::u, E::u> - 7 + rel<int, int, E::s, E::s> - 99;
 }

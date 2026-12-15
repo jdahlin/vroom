@@ -1,9 +1,9 @@
-_Z4sum2ITk3BiglEiT_S0_ weak comdat
+_Z4sum2ITk3BigxEiT_S0_ weak comdat
 _Z4sum2ITk5SmalliTk5SmallsEiT_T0_ weak comdat
 _ZNK4PickclIiQ5SmallIT_EEEiS1_ weak comdat
-_ZNK4PickclIlQ3BigIT_EEEiS1_ weak comdat
 _ZNK4PickclIsQ5SmallIT_EEEiS1_ weak comdat
-_ZNK5Typed3addITk3BiglEEiT_ weak comdat
+_ZNK4PickclIxQ3BigIT_EEEiS1_ weak comdat
+_ZNK5Typed3addITk3BigxEEiT_ weak comdat
 _ZNK5Typed3addITk5SmalliEEiT_ weak comdat
 _ZNK5Typed4bothIiiQaa4SameIT_T0_E5SmallIS1_EEEiS1_S2_ weak comdat
 main global

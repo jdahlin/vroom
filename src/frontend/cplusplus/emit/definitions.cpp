@@ -352,6 +352,11 @@ codegen::SymbolIndex CEmitter::symbol_of(EntityIndex e)
     return {.index = l->symbol(e, TokenIndex())};
 }
 
+codegen::SymbolIndex CEmitter::vcall_thunk_of(EntityIndex f)
+{
+    return {.index = vcall_thunk(f, TokenIndex())};
+}
+
 codegen::SymbolIndex CEmitter::special_symbol_of(EntityIndex e)
 {
     CEmitter *l = this;
@@ -1026,6 +1031,8 @@ bool CEmitter::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                   d.per_thread))
             built = false;
     }
+    if (!vcall_thunk_definitions())
+        built = false;
     return built;
 }
 
@@ -1235,7 +1242,8 @@ bool CEmitter::raw_object(uint32_t s, QualifiedType object,
     RawObject raw, from_tree;
     RawObjectBuilder builder(analysis, constants, vtable_layout,
                              member_function_adj_shift(), evaluator,
-                             PP_IS_X86_64(target_id));
+                             PP_IS_X86_64(target_id),
+                             tokens.files.behavior.microsoft_abi);
     if (!builder.build(object, definition, true, raw)) {
         /* what the evaluator makes of it: constants, address trees */
         SemanticIndex tree;
@@ -1285,6 +1293,10 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
                 return false;
             sym = made.symbol;
             extra_addend = made.addend;
+        } else if (r.target.kind == RawObjectTarget::Kind::VcallThunk) {
+            sym = vcall_thunk(r.target.entity, r.target.at);
+            if (!sym)
+                return false;
         } else if (r.target.kind == RawObjectTarget::Kind::Function) {
             sym = symbol(r.target.entity, r.target.at);
             if (!sym)

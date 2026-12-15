@@ -11,27 +11,38 @@
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
 # cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
-if(CMAKE_HOST_WIN32) # cl: project() has not run, so MSVC is not set yet
+if(CMAKE_HOST_WIN32)
+  include(msvc-environment.cmake) # cl's developer environment, so no developer prompt is needed
   project(vcc LANGUAGES C CXX)
-  include(msvc.cmake)
-  return()
+else()
+  # the compilers the presets used to name: clang unless CC, CXX or -DCMAKE_*_COMPILER say otherwise
+  foreach(lang C ASM)
+    if(NOT DEFINED CMAKE_${lang}_COMPILER AND NOT DEFINED ENV{${lang}})
+      set(CMAKE_${lang}_COMPILER clang)
+    endif()
+  endforeach()
+  if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+    set(CMAKE_CXX_COMPILER clang++)
+  endif()
+  project(vcc LANGUAGES C CXX ASM)
+  # vcc links with the C driver and no C++ library, as the Makefile does
+  set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
+  set(CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES "")
 endif()
-project(vcc LANGUAGES C CXX ASM)
-# vcc links with the C driver and no C++ library, as the Makefile does
-set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
-set(CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES "")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   set(vcc_clang ON)
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR MSVC)
   set(vcc_clang OFF)
 else()
-  message(FATAL_ERROR "vcc builds with clang or g++; got ${CMAKE_CXX_COMPILER_ID}")
+  message(FATAL_ERROR "vcc builds with clang, g++ or cl; got ${CMAKE_CXX_COMPILER_ID}")
 endif()
 
 # ---- options ----
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
   set(vcc_default_out "${CMAKE_CURRENT_SOURCE_DIR}/../build/src")
+elseif(CMAKE_HOST_WIN32)
+  set(vcc_default_out "${CMAKE_CURRENT_SOURCE_DIR}/../build/windows/src")
 else()
   set(vcc_default_out "${CMAKE_CURRENT_SOURCE_DIR}/../build/linux/src")
 endif()
@@ -76,8 +87,14 @@ set(CMAKE_BUILD_TYPE "" CACHE STRING "" FORCE)
 set(host_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
 if(host_arch STREQUAL "arm64")
   set(host_arch aarch64)
+elseif(host_arch STREQUAL "AMD64")
+  set(host_arch x86_64)
 endif()
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+if(CMAKE_HOST_WIN32)
+  set(host_defs "")
+  set(host_libs kernel32 user32 psapi ws2_32)
+  set(host_cpu_default "")
+elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
   set(host_defs -D_DARWIN_C_SOURCE)
   set(host_libs "")
   set(host_cpu_default -mcpu=apple-m1)
@@ -134,6 +151,31 @@ else()
 endif()
 
 # ---- flags (the Makefile's VCC_CFLAGS, VCC_FAST, VCC_LDFLAGS) ----
+if(MSVC)
+  # cl: the flags are all ours (no build type adds /RTC1, /Od or /EHsc); no sanitizers, LTO or PGO yet
+  foreach(lang C CXX)
+    set(CMAKE_${lang}_FLAGS "" CACHE STRING "" FORCE)
+    foreach(cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+      set(CMAKE_${lang}_FLAGS_${cfg} "" CACHE STRING "" FORCE)
+    endforeach()
+  endforeach()
+  if(VCC_SANITIZE OR VCC_LTO OR VCC_PGO)
+    message(FATAL_ERROR "VCC_SANITIZE, VCC_LTO and VCC_PGO are not supported with cl")
+  endif()
+  set(MSVC_OPT "/O1" CACHE STRING "cl optimization flags")
+  set(cxx_dialect /std:c++latest /permissive- /Zc:__cplusplus /Zc:preprocessor /utf-8 /EHs-c- /GR-)
+  set(vcc_cflags /nologo /Z7 /W1 /w14700 /w14701 /w14703 /FIhost/posix.h -D_CRT_SECURE_NO_WARNINGS -DNOMINMAX
+    -D_CRT_NONSTDC_NO_DEPRECATE -DWIN32_LEAN_AND_MEAN "-DVCC_INCDIR=\"${SRC}/headers\"")
+  set(san_flags "")
+  set(san_ld "")
+  set(lto "")
+  set(pgo "")
+  set(pthread_flag "")
+  set(vcc_fast ${vcc_cflags} ${MSVC_OPT})
+  set(vcc_ldflags /STACK:67108864 /INCREMENTAL:NO /DEBUG /OPT:REF /OPT:ICF) # (a .pdb beside every program: stacks, profilers, debuggers) # (64 MB: the parser's recursion)
+  set(CPLUSPLUS_FLAGS "")
+else()
+set(pthread_flag -pthread)
 set(cxx_dialect -std=gnu++23 -fno-exceptions)
 # The sources are C that also compiles as C++; keep C++ from warning on its idioms
 set(dialect_warn -Wno-missing-field-initializers -Wno-missing-braces)
@@ -201,6 +243,7 @@ set(CPLUSPLUS_FLAGS -fno-rtti -Wold-style-cast -Werror)
 if(vcc_clang)
   list(APPEND CPLUSPLUS_FLAGS -Wglobal-constructors -Wexit-time-destructors)
 endif()
+endif() # (MSVC's flags above, the others' here)
 # the host layer: <host/*.h> is include/host-posix/host or include/host-windows/host
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
   set(host_layer windows)
@@ -213,17 +256,20 @@ set(vcc_includes "${SRC}/include" "${SRC}/include/host-${host_layer}" "${GEN}")
 # (VBUG's messages) is that path; a header found through -Iinclude keeps its
 # absolute path, and so do the files a unity TU includes.  Map each source
 # directory but include/ back to the relative path.
-if(vcc_clang)
-  set(file_maps "-fdebug-compilation-dir=${SRC}")
-else()
-  set(file_maps "-fdebug-prefix-map=${SRC}=.")
-endif()
-file(GLOB src_dirs LIST_DIRECTORIES true RELATIVE "${SRC}" "${SRC}/*")
-foreach(d IN LISTS src_dirs)
-  if(IS_DIRECTORY "${SRC}/${d}" AND NOT d STREQUAL "include")
-    list(APPEND file_maps "-ffile-prefix-map=${SRC}/${d}/=${d}/")
+set(file_maps "")
+if(NOT MSVC)
+  if(vcc_clang)
+    set(file_maps "-fdebug-compilation-dir=${SRC}")
+  else()
+    set(file_maps "-fdebug-prefix-map=${SRC}=.")
   endif()
-endforeach()
+  file(GLOB src_dirs LIST_DIRECTORIES true RELATIVE "${SRC}" "${SRC}/*")
+  foreach(d IN LISTS src_dirs)
+    if(IS_DIRECTORY "${SRC}/${d}" AND NOT d STREQUAL "include")
+      list(APPEND file_maps "-ffile-prefix-map=${SRC}/${d}/=${d}/")
+    endif()
+  endforeach()
+endif()
 
 # One group of objects with vcc's flags; FLAGS is the Makefile's XFLAGS
 function(vcc_objects name)
@@ -250,37 +296,25 @@ function(vcc_tool name)
   foreach(lib IN LISTS A_OBJECTS)
     target_sources(${name} PRIVATE $<TARGET_OBJECTS:${lib}>)
   endforeach()
-  set_target_properties(${name} PROPERTIES LINKER_LANGUAGE C)
+  if(NOT MSVC)
+    set_target_properties(${name} PROPERTIES LINKER_LANGUAGE C)
+  endif()
   if(A_OUTPUT_NAME)
     set_target_properties(${name} PROPERTIES OUTPUT_NAME ${A_OUTPUT_NAME})
   endif()
   if(A_LINK_FLAGS)
     target_link_options(${name} PRIVATE ${A_LINK_FLAGS})
   else()
-    target_link_options(${name} PRIVATE ${vcc_ldflags} -pthread)
+    target_link_options(${name} PRIVATE ${vcc_ldflags} ${pthread_flag})
   endif()
   if(A_HOST_LIBS)
     target_link_libraries(${name} PRIVATE ${host_libs})
   endif()
 endfunction()
 
-macro(vcc_glob var)
-  file(GLOB ${var} RELATIVE "${SRC}" CONFIGURE_DEPENDS ${ARGN})
-  list(SORT ${var})
-endmacro()
 
-# ---- source lists (the Makefile's *_SRC) ----
-set(AS_FILES arch/a64/as/enc.cpp platform/darwin/macho.cpp)
-set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp
-  as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/variable-items.cpp
-  as/dwarf-line-table.cpp as/coff-directives.cpp platform/darwin/apple-dialect-translate.cpp
-  arch/a64/as/parse.cpp arch/x64/as/asm.cpp arch/x64/as/sys.cpp arch/x64/as/gpr.cpp
-  arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp)
-set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
-  common/fail.cpp common/response-files.cpp
-  common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp)
-set(port_SRC port/reserve.cpp port/image-zone.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp port/pure-virtual.cpp)
-set(LIB_SRC ${common_SRC} ${port_SRC})
+# ---- source lists: sources.cmake (shared by every host) ----
+include(sources.cmake)
 set(LEX_ASM "")
 # Fil-C (memory-safe clang, https://fil-c.org) takes no hand-written assembly:
 # the scalar lexer instead of x86-simd.S
@@ -289,69 +323,11 @@ check_cxx_source_compiles("#ifndef __FILC__\n#error\n#endif\nint main() {}" VCC_
 # glibc (not musl): the image zone and its malloc (__data_start, __libc_malloc)
 check_cxx_source_compiles("#include <stdio.h>\n#ifndef __GLIBC__\n#error\n#endif\nint main() {}" VCC_HOST_GLIBC)
 option(VCC_LEX_SCALAR "The scalar lexer (what a host without the assembly uses: Fil-C, MSVC)" OFF)
-if(VCC_HOST_FILC OR VCC_LEX_SCALAR)
+if(VCC_HOST_FILC OR VCC_LEX_SCALAR OR MSVC)
   add_compile_definitions(VLEX_SCALAR=1)
 elseif(host_arch STREQUAL "x86_64")
   set(LEX_ASM frontend/lex/x86-simd.S)
 endif()
-set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
-set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
-vcc_glob(vir_pass vir/pass/*.cpp)
-set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
-set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
-  vir/register-allocation-print.cpp)
-set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
-  platform/win/coff.cpp platform/win/unwind.cpp)
-vcc_glob(cc_SRC frontend/c/*.cpp)
-list(REMOVE_ITEM cc_SRC frontend/c/keywords.cpp frontend/c/replay.cpp)
-list(APPEND cc_SRC frontend/c/replay.cpp)
-vcc_glob(driver_SRC driver/*.cpp)
-list(REMOVE_ITEM driver_SRC driver/declaration-cache.cpp)
-vcc_glob(pp_files frontend/pp/*.cpp)
-list(REMOVE_ITEM pp_files frontend/pp/dircache.cpp)
-vcc_glob(diag_files diag/*.cpp)
-set(pp_SRC ${pp_files} ${diag_files})
-set(codegen_globs codegen/*.cpp codegen/opt/*.cpp codegen/rec/*.cpp codegen/flow/*.cpp
-  arch/a64/codegen/*.cpp arch/a64/vir/*.cpp)
-list(APPEND codegen_globs codegen/walk/*.cpp arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
-# (the Makefile's $(wildcard) sorts within each pattern, in pattern order)
-set(codegen_SRC "")
-foreach(g IN LISTS codegen_globs)
-  vcc_glob(part ${g})
-  list(APPEND codegen_SRC ${part})
-endforeach()
-vcc_glob(gen_SRC codegen/gen/*.cpp)
-# the C emitter (CEmitter: symbols, definitions, vtables, static storage), built apart
-set(cxxlower_SRC "")
-foreach(f definitions.cpp exceptions.cpp initialization.cpp member-pointers.cpp operators-and-calls.cpp psabi.cpp scopes.cpp statements.cpp static-storage.cpp symbols.cpp typeinfo.cpp values.cpp virtual-bases.cpp vtables.cpp)
-  list(APPEND cxxlower_SRC frontend/cplusplus/emit/${f})
-endforeach()
-set(cplusplus_SRC "")
-foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
-          frontend/cplusplus/sema/*/*.cpp
-          frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
-          frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp)
-  vcc_glob(part ${g})
-  list(APPEND cplusplus_SRC ${part})
-endforeach()
-list(REMOVE_ITEM cplusplus_SRC ${cxxlower_SRC})
-# the ELF linker's parts, in the order ld/ld.cpp includes them
-file(STRINGS ld/ld.cpp ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")
-set(ld_SRC "")
-foreach(line IN LISTS ld_includes)
-  string(REGEX REPLACE "^#include \"([^\"]*)\"$" "\\1" f "${line}")
-  if(f MATCHES "^\\.\\./(.*)$")
-    list(APPEND ld_SRC "${CMAKE_MATCH_1}")
-  elseif(f MATCHES "^[a-z][^/]*$")
-    list(APPEND ld_SRC "ld/${f}")
-  endif()
-endforeach()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ld/ld.cpp)
-set(LD_PARTS ${ld_SRC})
-list(REMOVE_ITEM LD_PARTS ld/vlink-main.cpp)
-set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/win/pe-linker.cpp)
-
 # ---- generated builtin tables (tools/gen-builtin-registrations.py) ----
 # A build-time generator only (never part of vcc itself): self-hosting
 # (CMAKE_CXX_COMPILER=vcc) still builds it with a real host compiler, since
@@ -375,7 +351,12 @@ if(VCC_BUILTIN_READER_CXX)
 else()
   add_executable(clang-builtin-reader ${reader_SRC})
   set(reader_target clang-builtin-reader)
-  target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra -Werror)
+  if(MSVC)
+    target_compile_options(clang-builtin-reader PRIVATE /nologo /std:c++latest /permissive- /Zc:__cplusplus /utf-8 /EHsc /O2)
+    target_compile_definitions(clang-builtin-reader PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+  else()
+    target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra -Werror)
+  endif()
 endif()
 file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/../contrib/clang-builtins/clang/include/clang/Basic/*.td")
 set(BUILTIN_GENERATED
@@ -454,7 +435,7 @@ endif()
 vcc_objects(vxx_main SOURCES ${vxx_sources})
 # v++ at a fixed address: an image of the front end's memory (doc/PLAN-pch.md
 # P3) holds pointers to the binary's own data, valid in the next process
-set(vxx_ld ${vcc_ldflags} -pthread)
+set(vxx_ld ${vcc_ldflags} ${pthread_flag})
 if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
   list(APPEND vxx_ld -no-pie)
 endif()
@@ -465,14 +446,27 @@ vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.
 set(vtest_dep "")
 include(CheckCXXSymbolExists)
 check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
-if((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
+if(MSVC OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
-vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
+list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
+set(vtest_files bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
   bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
   ${vtest_suite_files} ${vtest_check_files})
+if(MSVC)
+  # (vtest reads ELF objects and images through include/host-windows/elf.h; the suites of Linux's process model are left out)
+  set(vtest_windows_files ${vtest_files})
+  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check)
+  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(host-dispatch|stress|vlink-dyn)\\.cpp$")
+  set(vtest_files ${vtest_windows_files} bin/vtest/check-forked-windows.cpp bin/vtest/image-windows.cpp)
+  set(vtest_link "")
+else()
+  list(APPEND vtest_files bin/vtest/check-forked-posix.cpp)
+  set(vtest_link -pthread -ldl -lm -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
+endif()
+vcc_objects(vtest_main SOURCES ${vtest_files})
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
-  LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
+  LINK_FLAGS ${vcc_ldflags} ${vtest_link})
   set(vtest_dep vtest)
 endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
@@ -486,9 +480,12 @@ vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
 vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir
   LINK_FLAGS ${vcc_ldflags})
 vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
-add_custom_command(TARGET vlink POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vobjcopy"
-  COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vnm")
+if(NOT MSVC)
+  add_custom_command(TARGET vlink POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vobjcopy"
+    COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vnm")
+endif()
+if(NOT MSVC) # (the PMC counters are Apple's and Linux's)
 # lextest: -mno-outline on arm64 (stable code layout for PMC runs), no LTO;
 # x86 has no machine outliner, so a build without LTO reuses the objects
 set(lextest_SRC bin/lextest/lextest.cpp port/darwin/pmc.cpp)
@@ -509,6 +506,7 @@ else()
   list(APPEND lextest_objects ${LEX_OBJECT})
   vcc_tool(lextest OBJECTS ${lextest_objects}
     LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
+endif()
 endif()
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
@@ -537,8 +535,39 @@ if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()
 
-add_custom_target(vcc ALL DEPENDS ${libvcc_dep} compile-commands ${vtest_dep} lextest v++ vlink vasm virtest viralloc task-test process-test)
+# vccrt.lib for x86_64-pc-windows-msvc: the helpers generated code calls, compiled by v++, archived by lib.exe,
+# found by vlink beside itself
+set(vccrt_msvc_dep "")
+if(MSVC)
+  set(vccrt_objects "")
+  foreach(helper integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
+      complex-arithmetic.c float-rounding.c float-encoding.c quad-arithmetic.c quad-compare.c quad-convert.c
+      real-math.c libc-missing.c bzero.c cxa-support.c cpu-model.c cpuid.S stack-probe.S)
+    set(object "${CMAKE_BINARY_DIR}/vccrt/${helper}.obj")
+    add_custom_command(OUTPUT "${object}"
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/vccrt"
+      COMMAND "${OUT}/v++.exe" --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -c
+              "${SRC}/runtime/${helper}" -o "${object}"
+      DEPENDS v++ "${SRC}/runtime/${helper}" "${SRC}/runtime/runtime-internal.h" VERBATIM)
+    list(APPEND vccrt_objects "${object}")
+  endforeach()
+  add_custom_command(OUTPUT "${OUT}/vccrt.lib"
+    COMMAND "${CMAKE_AR}" /nologo "/OUT:${OUT}/vccrt.lib" ${vccrt_objects}
+    DEPENDS ${vccrt_objects} VERBATIM)
+  add_custom_target(vccrt-msvc DEPENDS "${OUT}/vccrt.lib")
+  set(vccrt_msvc_dep vccrt-msvc)
+  if(TARGET vtest)
+    add_dependencies(vtest vccrt-msvc) # (the images vtest links take vccrt.lib)
+  endif()
+endif()
 
+set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test)
+if(NOT MSVC)
+  list(APPEND vcc_all lextest)
+endif()
+add_custom_target(vcc ALL DEPENDS ${vcc_all})
+
+if(NOT MSVC) # vbuild, vccrt: not on Windows yet
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
   bin/vbuild/build.cpp bin/vbuild/prefix.cpp bin/vbuild/server.cpp bin/vbuild/scan.cpp
@@ -575,12 +604,15 @@ add_custom_target(vccrt
   VERBATIM)
 endif()
 
+endif()
+
 # ---- compile_commands.json for editors, at the Makefile's place ----
 add_custom_target(compile-commands
   COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_BINARY_DIR}/compile_commands.json"
           "${OUT}/compile_commands.json"
   DEPENDS builtin-registrations VERBATIM)
 
+if(NOT MSVC) # the syntax checks and the fuzzers use clang's flags
 # ---- each file alone: cplusplus-check, vcc-cxx-check ----
 function(vcc_syntax_check target)
   cmake_parse_arguments(PARSE_ARGV 1 A "" "" "SOURCES;FLAGS")
@@ -670,5 +702,8 @@ add_custom_target(fuzz-regress
 add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
   DEPENDS v++ WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
+endif()
 include(tests.cmake)
-include(ci-tests.cmake)
+if(NOT MSVC) # (the CI jobs of Linux and macOS: sh wrappers)
+  include(ci-tests.cmake)
+endif()

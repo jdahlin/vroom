@@ -1,5 +1,6 @@
 /* A class whose data members are all flexible array members has size 0
    with clang and GCC ([ext:gnu_flexible_array]). */
+
 struct Flexible {
     int values[];
 };

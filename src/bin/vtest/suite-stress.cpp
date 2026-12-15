@@ -9,21 +9,19 @@
  * A signal, a timeout, vcc's internal-error status or a sanitizer report is a failure.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "regex.h"
 #include <array>
 #include <stdarg.h>
-#include <fcntl.h>
+#include <host/posix.h>
+#include "port/process.h"
 #include <limits.h>
 #include <poll.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
 #include <time.h>
-#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -988,8 +986,7 @@ char *judge_stress(void *context, int index)
     if (!problem && c.budget_seconds && timeout_seconds == 60 &&
         seconds > c.budget_seconds)
         problem = text_format("%.1f s, budget %d s", seconds, c.budget_seconds);
-    char *clean = text_format("rm -rf '%s'", dir);
-    if (system(clean))
+    if (!port::tree_remove(dir))
         fprintf(stderr, "cannot remove %s\n", dir);
     return problem;
 }
@@ -999,7 +996,7 @@ int run_stress(const Host &h, const Options &o)
     stress_context.cases.suite = "stress";
     stress_context.root = text_dup(h.source_root);
     std::array<char, PATH_MAX> self = {};
-    ssize_t length = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    ssize_t length = port::process_executable(self.data(), self.size());
     if (length > 0) {
         char *slash = strrchr(self.data(), '/');
         if (slash)

@@ -2,7 +2,7 @@
 // does not name uninitialized; the union's deleted default constructor is not called (libc++'s
 // __tree_node: union { __node_value_type __value_; }, constructed in place); [class.dtor]/13: the
 // destructor destroys no variant member (no destructor of the unnamed union is called)
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 void *operator new(size_t, void *p) noexcept { return p; }
 struct str { int n; str() : n(1) {} str(int k) : n(k) {} ~str() { n = 0; } };
 template <class V> struct node {

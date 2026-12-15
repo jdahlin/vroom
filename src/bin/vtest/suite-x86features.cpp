@@ -6,6 +6,7 @@
  * regression test of the shared canonical macros keeping their -dM parameter tokens (they pointed into a job's buffer).
  */
 #include "check.h"
+#include "port/fd.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -112,7 +113,7 @@ char *judge(void *ctx, int index)
     a.add() = text_dup("-E");
     a.add() = text_dup("-x");
     a.add() = text_dup("c");
-    a.add() = text_dup("/dev/null");
+    a.add() = text_dup(port::NULL_DEVICE);
     char *err = nullptr, *out = nullptr;
     if (compile_capture(c->root, a.v, a.n, &err, &out))
         return text_format("%s: %.300s", k.flags, text_or_empty(err));

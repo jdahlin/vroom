@@ -14,6 +14,13 @@ static void diag_sarif_uri_path_append(common::Buffer *b, const char *s,
 {
     static constexpr char hex[] = "0123456789ABCDEF";
 
+    if (n >= 2 && s[1] == ':' &&
+        port::path_is_absolute(s)) { /* C:/dir: file:///C:/dir (RFC 8089) */
+        common::buffer_append(b, "/", 1);
+        common::buffer_append(b, s, 2);
+        s += 2;
+        n -= 2;
+    }
     for (size_t i = 0; i < n; i++) {
         auto c = static_cast<unsigned char>(s[i]);
 

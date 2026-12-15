@@ -68,7 +68,9 @@ struct Host {
         intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
     const char *source_root; /* the checkout: src/test is below it */
     const char *
-        triple; /* the target of native programs: "x86_64-linux-gnu", "aarch64-linux-gnu" */
+        triple; /* the Linux target of the code generation tests: "x86_64-linux-gnu", "aarch64-linux-gnu" */
+    const char *
+        native_triple; /* the target of programs that run here: triple, or "x86_64-pc-windows-msvc" on Windows */
     const char *dynamic_linker; /* the program interpreter the images name */
     char *
         qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
@@ -87,6 +89,8 @@ extern const char *
     expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
 /* the C runtime files of this host's target (x86-64 or arm64) */
 bool host_has_native_runtime(const Host &h);
+/* a C program built for this host runs here: Linux with its C runtime files, or Windows with LIB set */
+bool host_runs_native_c(const Host &h);
 /* ... of an x86-64 host (the x86 suites) */
 bool host_has_runtime(const Host &h);
 
@@ -220,6 +224,12 @@ struct Options {
     int timeout_milliseconds = 20000;
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     const char *junit = nullptr;
+    bool first =
+        false; /* -x: report the first failure only (and stop judging after it where cases are judged one by one) */
+    bool failed_only =
+        false; /* --failed: only the cases that failed in the last run of this suite and level */
+    Array<char *> failed_names;        /* those cases, read from failed_file */
+    const char *failed_file = nullptr; /* build/vtest-failed/SUITE-LEVEL.txt */
     const char *build_directory =
         nullptr; /* where vtest and vxx are (the directory of argv[0]) */
 };
@@ -272,6 +282,12 @@ char *file_text(
     const char *path,
     size_t *length); /* malloc'ed, NUL after the end; null if unreadable */
 void case_drop(Collected *c, const char *name, const char *why);
+/* whether -k and --failed select a case */
+bool case_selected(const Options &o, const char *name);
+/* remember the failures of this run for --failed: SELECTED are the cases this run covered, FAILED those that failed;
+   the failures of cases it did not cover stay */
+void failures_record(const Options &o, const Array<char *> &selected,
+                     const Array<char *> &failed);
 Case &case_add(Collected *c, const char *suite, const char *name,
                const char *path, const Options &o, bool plain_ok = false);
 void compile_add(Case *c, const char *const *argv, int argc);

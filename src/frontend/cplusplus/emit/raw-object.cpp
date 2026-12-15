@@ -414,17 +414,22 @@ bool RawObjectBuilder::member_pointer_bytes(
         return true;
     uint64_t pointer = analysis.pointer_size();
     const Entity &f = analysis.entity_table[member];
-    /* [msvc.layout.memptr] a class of single inheritance: the function's
-       address alone (a virtual one goes through a thunk: not built) */
-    if (size == pointer) {
-        if (f.virtual_ || adjustment)
+    /* [msvc.layout.memptr] one base at most: the function's address alone;
+       more: and the this adjustment.  A virtual function's is its vcall
+       thunk */
+    if (microsoft && (size == pointer || size == 2 * pointer)) {
+        if (size == pointer && adjustment)
             return false;
-        relocations.append({.offset = static_cast<uint32_t>(base),
-                            .target = {.kind = RawObjectTarget::Kind::Function,
-                                       .entity = member,
-                                       .at = node(index).at},
-                            .addend = 0,
-                            .size = static_cast<uint8_t>(pointer)});
+        auto kind = RawObjectTarget::Kind::Function;
+        if (f.virtual_)
+            kind = RawObjectTarget::Kind::VcallThunk;
+        relocations.append(
+            {.offset = static_cast<uint32_t>(base),
+             .target = {.kind = kind, .entity = member, .at = node(index).at},
+             .addend = 0,
+             .size = static_cast<uint8_t>(pointer)});
+        if (size == 2 * pointer)
+            store(pointer, pointer, static_cast<uint64_t>(adjustment));
         return true;
     }
     if (size != 2 * pointer)

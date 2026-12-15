@@ -71,6 +71,8 @@ template <class T> struct FriendHolds {
 };
 template <class T>
 constexpr bool trivial = __is_trivially_equality_comparable(T);
+/* Filled's j sits in PaddedBase's tail padding on Itanium's layout, which the
+   Microsoft one does not reuse */
 static_assert(!trivial<PaddedBase> && trivial<Filled>);
 static_assert(trivial<Holds<int>> && !trivial<Holds<float>> &&
               !trivial<Holds<int &>> && trivial<Holds<int[4]>>);

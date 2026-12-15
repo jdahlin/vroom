@@ -3,6 +3,14 @@
 // once (x86-64 has no instruction for it, [conv.fpint]/2)
 #include <stdio.h>
 
+// the bit patterns: the C libraries print %a differently
+static unsigned long long bits(double d)
+{
+    unsigned long long b;
+    __builtin_memcpy(&b, &d, sizeof b);
+    return b;
+}
+
 __attribute__((noinline)) float narrow(unsigned long long v)
 {
     return static_cast<float>(v);
@@ -24,6 +32,6 @@ int main()
                                          0xfffffe7fffffffffull,
                                          0xffffffffffffffffull};
     for (unsigned long long v : values)
-        printf("%a %a\n", static_cast<double>(narrow(v)), wide(v));
+        printf("%llx %llx\n", bits(static_cast<double>(narrow(v))), bits(wide(v)));
     return 0;
 }

@@ -12,11 +12,11 @@
  * bench/cxx-spec-conformance.py, which it replaced.  The compiles run in a child per example.
  */
 #include "check.h"
+#include "port/tree.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -541,8 +541,7 @@ int run_spec(const Host &h, const Options &o)
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
     spec.work = text_format("%s/cxx-spec-work", scratch);
-    char *make = text_format("mkdir -p '%s'", spec.work);
-    if (system(make))
+    if (!port::tree_make(spec.work))
         return 1;
     for (int i = 0; i < spec.entries.n; i++)
         spec.cases.names.add() = text_dup(spec.entries.v[i].file);

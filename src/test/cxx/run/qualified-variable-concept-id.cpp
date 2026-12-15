@@ -11,7 +11,7 @@ concept Sized = (sizeof(T) >= 4) && ((sizeof(Rest) >= 1) && ...);
 static_assert(meta::Sized<int>);
 static_assert(meta::Sized<int, char, short>);
 static_assert(!meta::Sized<char>);
-static_assert(meta::width_v<long> == 8);
+static_assert(meta::width_v<long long> == 8);
 static_assert(meta::count_v<int, char> == 2);
 
 template <class T> constexpr int total(T x) {

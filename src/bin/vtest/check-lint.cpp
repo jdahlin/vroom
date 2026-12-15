@@ -15,8 +15,8 @@
 #include <algorithm>
 #include <limits.h>
 #include <stdio.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/sync.h"
 #include "source-check.h"
 
 namespace vtest_check
@@ -378,7 +378,7 @@ int run_lint(Context &c)
         chmod(wrapper, 0755);
         int jobs = c.jobs;
         if (jobs <= 0)
-            jobs = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
+            jobs = static_cast<int>(port::online_cpus());
         char *q_build = quoted(build);
         char *q_wrapper = quoted(wrapper);
         char *config = vtest_suite::text_format("%s/.clang-tidy", root);

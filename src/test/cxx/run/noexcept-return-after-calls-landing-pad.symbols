@@ -1,0 +1,16 @@
+_ZN4BaseC2Ev weak comdat
+_ZN4Impl18destroy_deallocateEv weak comdat
+_ZN4Impl5cloneEP4Base weak comdat
+_ZN4Impl7destroyEv weak comdat
+_ZN4ImplC2Ev weak comdat
+_ZN5ValueaSEDn weak comdat
+_ZN5ValueaSEOS_ weak comdat
+_ZN8FunctionaSEOS_ global
+_ZTI4Base weak comdat
+_ZTI4Impl weak comdat
+_ZTS4Base weak comdat
+_ZTS4Impl weak comdat
+_ZTV4Base weak comdat
+_ZTV4Impl weak comdat
+destroyed global
+main global

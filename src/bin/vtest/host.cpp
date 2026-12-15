@@ -5,14 +5,13 @@
  */
 #include "suite.h"
 #include <array>
-#include <glob.h>
+#include "port/glob.h"
+#include "port/process.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/utsname.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -87,17 +86,14 @@ static char *find_file(const char *name,
 {
     for (const char *directory : patterns) {
         char *pattern = text_format("%s/%s", directory, name);
-        glob_t g;
-        char *found = nullptr;
-        if (glob(pattern, 0, nullptr, &g) == 0) {
-            found = text_dup(
-                g.gl_pathv[g.gl_pathc -
-                           1]); /* (the newest gcc directory sorts last) */
-        }
-        globfree(&g);
+        std::array<char, 4096> found{};
+        bool matched = port::glob_last(
+            pattern, found.data(),
+            found.size()); /* (the newest gcc directory sorts last) */
+
         free(pattern);
-        if (found)
-            return found;
+        if (matched)
+            return text_dup(found.data());
     }
     return nullptr;
 }
@@ -137,14 +133,10 @@ const char *expect_arch = nullptr;
 
 void host_probe(Host *h, const char *argv0)
 {
-    struct utsname u = {};
-    uname(&u);
-    h->cpu = text_dup(u.machine);
-    h->os = "other";
-    if (!strcmp(u.sysname, "Linux"))
-        h->os = "linux";
-    if (!strcmp(u.sysname, "Darwin"))
-        h->os = "darwin";
+    port::HostMachine machine;
+    port::host_machine(&machine);
+    h->cpu = text_dup(machine.cpu.data());
+    h->os = text_dup(machine.os.data());
 #ifdef VCC_INCDIR
     h->headers = VCC_INCDIR;
 #else
@@ -185,6 +177,13 @@ void host_probe(Host *h, const char *argv0)
     if (arm64) {
         h->triple = "aarch64-linux-gnu";
         h->dynamic_linker = "/lib/ld-linux-aarch64.so.1";
+    }
+    h->native_triple = h->triple;
+    if (!strcmp(
+            h->os,
+            "windows")) { /* COFF objects, linked by vlink's PE mode against the MSVC libraries (LIB) */
+        h->native_triple = "x86_64-pc-windows-msvc";
+        h->dynamic_linker = nullptr;
     }
     static constexpr std::array<const char *, 5> x86_lib_dirs = {
         "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",
@@ -251,6 +250,15 @@ bool host_has_native_runtime(const Host &h)
            !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin &&
            h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm &&
            h.libc;
+}
+
+bool host_runs_native_c(const Host &h)
+{
+    if (!strcmp(
+            h.os,
+            "windows")) /* (the C runtime is the system's: UCRT through LIB) */
+        return !strcmp(h.cpu, "x86_64");
+    return host_has_native_runtime(h);
 }
 
 bool host_has_runtime(const Host &h)

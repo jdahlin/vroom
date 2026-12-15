@@ -1568,10 +1568,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\t# compiler barrier");
             break;
         case X64OpProbe:
-            if (e->unit->options->microsoft_abi)
-                common::vtext_string_append(b, "\tcallq\t__chkstk");
-            else
-                common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
+            /* (a call in the middle of a function: MSVC's __chkstk clobbers r10 and r11, which hold values
+               here; the run-time library's ___chkstk_ms keeps every register on both targets) */
+            common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
             break;
         case X64OpFrameaddr:
             common::vtext_format_append(b, "\tleaq\t%lld(%%rbp), ",
@@ -1605,6 +1604,17 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 break;
             }
             if (CODEGEN_IS_WIN64(c)) {
+                /* the destination is r11, the register of _tls_index: the index scaled and added to
+				   the block pointer in the destination alone */
+                if (i->registers[0] == R11) {
+                    common::vtext_string_append(
+                        b, "\tmovl\t_tls_index(%rip), %r11d\n\tshlq\t$3, "
+                           "%r11\n\taddq\t%gs:88, %r11\n\tmovq\t(%r11), "
+                           "%r11\n\tleaq\t");
+                    codegen_reference_offset_append(c, b, i->reference, 0);
+                    common::vtext_string_append(b, "@SECREL32(%r11), %r11");
+                    break;
+                }
                 /* the module's block from the TEB's ThreadLocalStoragePointer, then the
 				   variable's offset in the .tls section (clang's sequence) */
                 common::vtext_string_append(

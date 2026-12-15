@@ -20,7 +20,7 @@ int main()
     S(m, static_cast<H>(2048) + static_cast<H>(1)) S(n, static_cast<H>(65504) * static_cast<H>(2))
     S(o, -static_cast<H>(0.1)) S(p, C<H>(1.0)) S(q, C<H>(0.1)) S(r, 1.1f16) S(s, 0.1F16)
     S(t, static_cast<H>(-0.0)) S(u, static_cast<H>(100) - static_cast<H>(0.007))
-    constexpr float back = static_cast<float>(static_cast<H>(0.1)); printf("back %a\n", back);
+    constexpr float back = static_cast<float>(static_cast<H>(0.1)); printf("back %08x\n", __builtin_bit_cast(unsigned, back));
     constexpr int ib = static_cast<int>(static_cast<H>(2049)); printf("ib %d\n", ib);
     constexpr bool eq = static_cast<H>(1.1) == 1.1f; printf("eq %d\n", eq);
 }

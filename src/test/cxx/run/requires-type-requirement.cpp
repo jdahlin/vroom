@@ -14,7 +14,7 @@ template <has_d T> struct I<T> {
     static constexpr int v = sizeof(difference_type);
 };
 struct A {
-    using difference_type = long;
+    using difference_type = long long;
 };
 struct B {
     using difference_type = char;

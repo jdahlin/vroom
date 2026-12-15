@@ -12,7 +12,7 @@ int size_of()
 int main()
 {
     int r = 0;
-    if (using I = long; sizeof(I) == 8)
+    if (using I = long long; sizeof(I) == 8)
         r += 1;
     switch (using C = char; sizeof(C)) {
     case 1:
@@ -21,5 +21,5 @@ int main()
     }
     for (using N = int; N i = 0; i++)
         r += 0;
-    return size_of<int>() + size_of<long>() - 12 + r - 2;
+    return size_of<int>() + size_of<long long>() - 12 + r - 2;
 }

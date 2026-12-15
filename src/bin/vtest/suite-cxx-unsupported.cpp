@@ -6,6 +6,7 @@
 // -c fails: the analysis accepts it) or `cxx-unsupported: dump` (every refusal, the lines of
 // -fcxx-dump=unsupported, is compared).
 #include "collect.h"
+#include "port/fd.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,7 +60,7 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
                 argv.add() = text_dup("-fcxx-dump=unsupported");
             if (m == 1) {
                 argv.add() = text_dup("-o");
-                argv.add() = text_dup("/dev/null");
+                argv.add() = text_dup(port::NULL_DEVICE);
             }
             argv.add() = text_dup(names[i]);
             Probe &p = probe_add(&c, argv.v, argv.n, expect);

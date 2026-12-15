@@ -10,13 +10,14 @@
  * shows as the sanitizer's report.  The unchanged inputs must link.
  */
 #include "collect.h"
+#include "port/tree.h"
 #include <algorithm>
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -260,10 +261,9 @@ void collect_vlink_pe_bad(const Host &h, const Options &o, Collected *out)
 {
     char *source = text_format("%s/src/test/vlink-pe-bad", h.source_root);
     char *directory = text_format("%s/vlink-pe-bad-inputs", o.out_directory);
-    char *command =
-        text_format("rm -rf '%s' && mkdir -p '%s' && cp '%s'/x.o '%s'",
-                    directory, directory, source, directory);
-    if (system(command))
+    if (!port::tree_remove(directory) || !port::tree_make(directory) ||
+        !port::file_copy(text_format("%s/x.o", source),
+                         text_format("%s/x.o", directory)))
         return;
     Generator g = {.directory = directory, .out = out, .options = &o};
     const Bytes object = bytes_read(text_format("%s/x.o", source));

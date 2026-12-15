@@ -6,9 +6,9 @@
 extern "C" {
 extern const void *const _ZTVN10__cxxabiv117__class_type_infoE[4] = {};
 extern const void *const _ZTVN10__cxxabiv121__vmi_class_type_infoE[4] = {};
-void *__dynamic_cast(const void *sub, const void *src, const void *dst, long)
+void *__dynamic_cast(const void *sub, const void *src, const void *dst, __PTRDIFF_TYPE__)
 {
-    long top = (*static_cast<const long *const *>(sub))[-2];
+    __PTRDIFF_TYPE__ top = (*static_cast<const __PTRDIFF_TYPE__ *const *>(sub))[-2];
     if (!src || !dst || !top)
         return nullptr;
     return const_cast<char *>(static_cast<const char *>(sub)) + top;

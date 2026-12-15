@@ -32,4 +32,3 @@ basic.stc.thread.destructor	gap	exit 0 want 2	the test calls the callback that _
 vir-direct-popcount-bit-int	gap		the direct builder refuses a call of a builtin on the Microsoft target (C++ code generation does not handle a call of a builtin or attributed function yet)
 vir-direct-x86-builtins	gap		the direct builder refuses a call of an instruction's header function on the Microsoft target
 temp.friend.namespace-qualified-template	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long is undefined: the test's second check gives clang for the MSVC target another value (as old-class-templates)
-old-builtins-table	gap		the direct builder refuses a long double constant on the Microsoft target (C++ code generation does not handle a constant whose value analysis does not know yet); fails on main too (PRs 1391, 1393, 1394), msvc is worked on separately

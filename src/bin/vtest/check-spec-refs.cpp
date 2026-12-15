@@ -30,10 +30,8 @@
  */
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
 #include "source-check.h"
 #include "spec-grammar.h"
 

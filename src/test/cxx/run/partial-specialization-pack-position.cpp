@@ -1,7 +1,7 @@
 /* [temp.param]/14: a partial specialization's template parameter pack
    need not be its last template-parameter (libc++'s __find_first:
    template <class _Head, class... _Tail, size_t _Size>) */
-typedef unsigned long size_t;
+typedef decltype(sizeof 0) size_t;
 template <class... T> struct tl {};
 template <class> struct head;
 template <class H, class... T> struct head<tl<H, T...> > { using type = H; };
@@ -24,10 +24,10 @@ struct split<pair_of<tl<H, M...>, Last> > {
 
 int main()
 {
-    if (sz<tl<char, long>, 2> != 8)
+    if (sz<tl<char, long>, 2> != sizeof(long))
         return 1;
     if (split<pair_of<tl<int, char, char>, short> >::middle != 2 ||
-        split<pair_of<tl<int>, long> >::last != 8)
+        split<pair_of<tl<int>, long> >::last != sizeof(long))
         return 2;
     return 0;
 }

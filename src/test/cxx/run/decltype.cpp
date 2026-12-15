@@ -9,7 +9,7 @@ int &&moved(int &x) { return static_cast<int &&>(x); }
 
 struct Point {
     int x;
-    long y;
+    long long y;
 };
 
 const int limit = 9;
@@ -37,8 +37,8 @@ int main() {
     decltype(bump()) n = 0;
     failures += counter != 4;
     Point p = {1, 2};
-    decltype(p.y) y = 1L << 40;
-    failures += sizeof(y) != 8 || y != (1L << 40);
+    decltype(p.y) y = 1LL << 40;
+    failures += sizeof(y) != 8 || y != (1LL << 40);
     decltype((p.x)) px = p.x;
     px = 11;
     failures += p.x != 11;
@@ -53,6 +53,6 @@ int main() {
     failures += twice(a) != 4 || shifted(a) != 3;
     failures += from_call + plain + n != 8;
     decltype(1 + 2L) wide = 1;
-    failures += sizeof(wide) != 8;
+    failures += sizeof(wide) != sizeof(long);
     return failures;
 }

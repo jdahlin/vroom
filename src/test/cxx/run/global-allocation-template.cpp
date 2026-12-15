@@ -8,7 +8,7 @@
 template <int N> struct Pool {
     char bytes[N * 16];
     int used = 0;
-    void *get(unsigned long n)
+    void *get(__SIZE_TYPE__ n)
     {
         void *p = bytes + used;
         used += static_cast<int>((n + 15) & ~15ul);
@@ -16,7 +16,7 @@ template <int N> struct Pool {
     }
 };
 
-template <int N> void *operator new(unsigned long size, Pool<N> &pool)
+template <int N> void *operator new(__SIZE_TYPE__ size, Pool<N> &pool)
 {
     return pool.get(size);
 }

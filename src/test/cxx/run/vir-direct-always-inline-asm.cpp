@@ -1,9 +1,9 @@
 // [ext:gnu_asm_statements] an asm statement in an always_inline function,
 // two copies of it in one caller
 /* cxx-run-vflags: -fvir-cxx=only */
-__attribute__((always_inline)) inline long copy(long v)
+__attribute__((always_inline)) inline long long copy(long long v)
 {
-    long out;
+    long long out;
 #ifdef __x86_64__
     asm("mov %1, %0" : "=r"(out) : "r"(v));
 #else
@@ -13,13 +13,13 @@ __attribute__((always_inline)) inline long copy(long v)
     return out;
 }
 
-__attribute__((always_inline)) inline long twice(long v)
+__attribute__((always_inline)) inline long long twice(long long v)
 {
     return copy(v) + copy(v + 1);
 }
 
 int main()
 {
-    volatile long v = 0x100000014L;
+    volatile long long v = 0x100000014L;
     return copy(v) != 0x100000014L || twice(v) != 0x100000014L + 0x100000015L;
 }

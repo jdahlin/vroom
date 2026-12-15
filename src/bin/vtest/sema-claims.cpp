@@ -16,9 +16,9 @@
 // The value category is the claim's outermost reference (decltype((E)): T& lvalue, T&& xvalue, T prvalue), and
 // the constant a claim says is compared as a number (a decimal; a float by its value).
 #include "sema-claims.h"
+#include "port/fd.h"
 #include "check.h"
 #include <array>
-#include <dirent.h>
 #include <elf.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -520,14 +520,13 @@ Value value_of_claim(const char *v)
 
 bool claims_load(const char *dir)
 {
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return false;
     Array<char *> names;
-    while (dirent *e = readdir(d))
-        if (!strncmp(e->d_name, "clang-types-", 12))
-            names.add() = text_dup(e->d_name);
-    closedir(d);
+    while (const char *name = entries.next())
+        if (!strncmp(name, "clang-types-", 12))
+            names.add() = text_dup(name);
     qsort(names.v, static_cast<size_t>(names.n), sizeof(char *), compare_names);
     for (int i = 0; i < names.n; i++)
         if (!file_read(text_format("%s/%s", dir, names.v[i])))

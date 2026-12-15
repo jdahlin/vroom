@@ -4,12 +4,12 @@
 // a reason, exit 1) or success passes; a signal, an abort or any other status fails.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
 #include "check.h"
+#include "port/tree.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -83,8 +83,7 @@ int run_apps(const Host &h, const Options &o)
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
     apps.scratch = text_format("%s/cxx-libcxx-apps", scratch);
-    char *make = text_format("mkdir -p '%s'", apps.scratch);
-    if (system(make))
+    if (!port::tree_make(apps.scratch))
         return 1;
     const std::array<const char *, 1> suffixes = {".cpp"};
     files_below(apps.directory, suffixes.data(), 1, &apps.cases.names);

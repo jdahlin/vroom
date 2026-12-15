@@ -13,10 +13,9 @@
  */
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/fd.h"
 #include "common/digest.h"
 #include "source-check.h"
 
@@ -406,16 +405,15 @@ struct Example {
 void collect_dirs(const char *dir, Array<char *> *out)
 {
     out->add() = vtest_suite::text_dup(dir);
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return;
     Array<char *> names;
-    while (dirent *e = readdir(d)) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+    while (const char *name = entries.next()) {
+        if (!strcmp(name, ".") || !strcmp(name, ".."))
             continue;
-        names.add() = vtest_suite::text_dup(e->d_name);
+        names.add() = vtest_suite::text_dup(name);
     }
-    closedir(d);
     for (int i = 0; i < names.n; i++) {
         char *path = vtest_suite::text_format("%s/%s", dir, names[i]);
         struct stat st = {};
@@ -427,16 +425,15 @@ void collect_dirs(const char *dir, Array<char *> *out)
 Array<char *> files_of(const char *dir)
 {
     Array<char *> names;
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return names;
-    while (dirent *e = readdir(d)) {
-        char *path = vtest_suite::text_format("%s/%s", dir, e->d_name);
+    while (const char *name = entries.next()) {
+        char *path = vtest_suite::text_format("%s/%s", dir, name);
         struct stat st = {};
         if (stat(path, &st) == 0 && !S_ISDIR(st.st_mode))
-            names.add() = vtest_suite::text_dup(e->d_name);
+            names.add() = vtest_suite::text_dup(name);
     }
-    closedir(d);
     std::sort(names.v, names.v + names.n, string_less);
     return names;
 }

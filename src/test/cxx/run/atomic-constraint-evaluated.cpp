@@ -49,7 +49,7 @@ struct bounded<T> {
 };
 
 static_assert(always<int>);
-static_assert(native_wait<long>);
+static_assert(native_wait<long long>);
 static_assert(!native_wait<int>);
 static_assert(ordered<int>);
 static_assert(ordered<double>);
@@ -57,7 +57,7 @@ static_assert(!ordered<unsigned>);
 
 int main()
 {
-    if (pick<int>::which() != 1 || pick<long>::which() != 2)
+    if (pick<int>::which() != 1 || pick<long long>::which() != 2)
         return 1;
     if (bounded<int>::which() != 4 || bounded<unsigned>::which() != 3)
         return 2;

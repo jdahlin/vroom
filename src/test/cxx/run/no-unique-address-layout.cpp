@@ -10,6 +10,7 @@
    C's", xfail.txt): this file checks the analysis' layout by its
    static_asserts alone, and the attribute after the declarator is not
    analysed yet. */
+
 struct E {};
 struct F {};
 struct A1 {

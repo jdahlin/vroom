@@ -226,9 +226,15 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
             round_to_format(rounded_literals, significand_and_exponent.data(),
                             n, format_of(behavior, FundamentalType::Double)));
         auto d = std::bit_cast<double>(narrow);
-        if (common::softfloat_of_double(d) ==
-            common::softfloat_parse_with_precision(
-                significand_and_exponent.data(), n, exact_bits)) {
+        /* (a long double that is a double, as on Windows, rounds, underflows and overflows as a double) */
+        bool is_double =
+            out.type == FundamentalType::LongDouble &&
+            exact_bits ==
+                format_of(behavior, FundamentalType::Double).fraction_bits;
+        if (is_double ||
+            common::softfloat_of_double(d) ==
+                common::softfloat_parse_with_precision(
+                    significand_and_exponent.data(), n, exact_bits)) {
             v.long_double_bits = narrow;
             v.long_double_in_double = true;
         } else {

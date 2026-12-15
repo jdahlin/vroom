@@ -349,6 +349,13 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
         common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
+        if (fini)
+            /* the UCRT does not walk a program's terminator table: runtime/cxa-support.c
+               registers the walk, and this reference makes the linker take it from vccrt.lib */
+            common::vtext_string_append(
+                b,
+                "\t.section\t.rdata$vccrt_terminators,\"dr\"\n\t.p2align\t3\n"
+                "\t.quad\t__vccrt_terminators\n");
         return;
     }
     if (CODEGEN_IS_WIN64(c)) {

@@ -12,10 +12,10 @@ _Z5powerIiET_S0_i weak comdat
 _Z6largerIcET_S0_S0_ weak comdat
 _Z6largerIdET_S0_S0_ weak comdat
 _Z6largerIiET_S0_S0_ weak comdat
-_Z6largerIlET_S0_S0_ weak comdat
+_Z6largerIxET_S0_S0_ weak comdat
 _Z7convertIciET_T0_ weak comdat
 _Z7convertIidET_T0_ weak comdat
-_Z7size_ofIRlEiOT_ weak comdat
+_Z7size_ofIRxEiOT_ weak comdat
 _Z7size_ofIcEiOT_ weak comdat
 _Z7size_ofIiEiOT_ weak comdat
 _ZL9field_sumI4pairEiRKT_ local

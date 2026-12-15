@@ -4,10 +4,10 @@
    __builtin_rotateleft*, __builtin_expect, __builtin_abs (GCC manual
    6.56). */
 static_assert(__builtin_clz(1u) == 31);
-static_assert(__builtin_clzl(1ul) == 63);
+static_assert(__builtin_clzl(1ul) == 8 * sizeof(long) - 1);
 static_assert(__builtin_clzll(0x10ull) == 59);
 static_assert(__builtin_ctz(8u) == 3);
-static_assert(__builtin_ctzl(1ul << 40) == 40);
+static_assert(__builtin_ctzl(1ul << (5 * sizeof(long))) == 5 * sizeof(long));
 static_assert(__builtin_ctzll(6ull) == 1);
 static_assert(__builtin_popcount(0xffu) == 8);
 static_assert(__builtin_popcountl(7ul) == 3);

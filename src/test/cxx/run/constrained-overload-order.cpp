@@ -11,5 +11,5 @@ struct S {
 int main()
 {
     S s;
-    return g(1) + g(1L) * 10 + s.f(1) * 100 + s.f(1L) * 1000 - 4321;
+    return g(1) + g(1LL) * 10 + s.f(1) * 100 + s.f(1LL) * 1000 - 4321;
 }
