@@ -1,7 +1,7 @@
 // user-defined literals: [over.literal], [lex.ext]
 #include <stdio.h>
 
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 unsigned long long operator""_k(unsigned long long n) { return n * 1000; }
 int operator""_c(char c) { return c - 'a'; }

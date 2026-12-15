@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 void *operator new(size_t n)
 {
