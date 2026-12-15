@@ -843,9 +843,14 @@ bool ItaniumMangler::template_args_of_constraint(EntityIndex t, SyntaxElement c)
     /* (more than one argument: a template-argument-list) */
     OwnedArray<SyntaxElement> written;
     template_arguments_written(c, written);
-    for (SyntaxElement a : written)
+    for (SyntaxElement a : written) {
+        /* (the ... of a pattern Ts &... stands apart: constraint_type took
+           it with the pattern) */
+        if (a.is(PreprocessingOpOrPunc::Ellipsis))
+            continue;
         if (!type_argument_of_constraint(t, a))
             return false;
+    }
     enc.write(Terminal::EEnd);
     return true;
 }

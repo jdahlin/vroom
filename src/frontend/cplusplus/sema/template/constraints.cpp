@@ -977,6 +977,12 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     {
         /* (A...: the expansion of the pattern's type) */
         bool expansion = ends_in_ellipsis(written);
+        /* (a pointer or reference's pattern, Ts &..., has the ... as the
+           next element of the template-argument-list) */
+        if (written.is_node() && !expansion &&
+            is_operator(tokens[written.end_token()],
+                        PreprocessingOpOrPunc::Ellipsis))
+            expansion = true;
         ExpansionScope expanding_pattern(*this, expansion, 0, true);
         if (written.is(SyntaxKind::SimpleTemplateId)) {
             /* (the qualifier of TT<args>::name) */
