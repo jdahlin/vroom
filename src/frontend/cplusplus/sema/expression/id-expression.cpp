@@ -878,6 +878,17 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                 VTRY(r, this_object(n.first_token(), m));
                 return property_use(n, found.unknown_entity, m);
             }
+    /* [temp.names]/1, [temp.variable]: a variable template's name is no
+       expression without its template arguments (in a requirement or a
+       constraint a substitution failure: libstdc++'s
+       _S_has_simple_extra_args || _S_has_simple_extra_args<_Args...>) */
+    if (found.unknown && found.unknown_entity && !found.ambiguous &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
+        names_variable_template(found.unknown_entity))
+        return ill_formed(n,
+                          "a variable template is named with its template "
+                          "arguments",
+                          "temp.names");
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");
