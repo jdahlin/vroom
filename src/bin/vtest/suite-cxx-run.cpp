@@ -157,7 +157,7 @@ void cxx_runtime_add(const Host &h, Case *c)
     argv.add() = headers;
     argv.add() = "-O2";
     argv.add() = source;
-    compile_add(c, argv.v, static_cast<int>(argv.n));
+    compile_add(c, argv.v, argv.n);
     free(headers);
     free(runtime_headers);
     free(source);
@@ -255,6 +255,19 @@ void add_program(const Host &h, const Options &o, Collected *out,
                 c.xfail = nullptr;
             free(levels);
         }
+    }
+    /* Windows (MSVC): the gaps of that target, xfail-windows-msvc.tsv, NAME TAB xfail TAB why */
+    if (strstr(h.native_triple, "windows-msvc")) {
+        static Array<SkipEntry> gaps;
+        static bool gaps_read = false;
+        if (!gaps_read) {
+            gaps_read = true;
+            char *file = text_format(
+                "%s/src/test/cxx/run/xfail-windows-msvc.tsv", h.source_root);
+            skip_table_read(file, &gaps);
+        }
+        if (const SkipEntry *gap = skip_find(gaps, name))
+            c.xfail = text_dup(gap->why);
     }
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     if (!strcmp(o.level, "-O0")) {

@@ -34,7 +34,8 @@ bool CEmitter::null_object_data(QualifiedType t, uint32_t s, TokenIndex at)
     RawObject raw;
     RawObjectBuilder builder(analysis, constants, vtable_layout,
                              member_function_adj_shift(), evaluator,
-                             PP_IS_X86_64(target_id));
+                             PP_IS_X86_64(target_id),
+                             tokens.files.behavior.microsoft_abi);
     if (!builder.null_object(t, raw))
         return fail("a pointer to data member zero-initialized as part of an "
                     "object",
