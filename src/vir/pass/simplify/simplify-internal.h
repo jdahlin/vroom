@@ -109,6 +109,10 @@ struct State {
        one's (far_load_find); the walk's queue */
     uint32_t *path_marks, *path_queue, path_stamp;
     uint8_t *escaped; /* per slot: its address escapes (vir/alias.h) */
+    uint8_t *
+        slot_text_state; /* per slot: 0 not asked, 1 only a copy of one literal writes it, 2 not */
+    const char **slot_text;   /* ... that literal's bytes */
+    uint64_t *slot_text_size; /* ... and their count, the terminator included */
 
     uint32_t resolve(uint32_t v) const
     {
@@ -186,6 +190,8 @@ inline vir::Type load_key_type(vir::Type t)
         return vir::Type::I64;
     return t;
 }
+
+bool literal_load_value(State *S, uint32_t q, uint32_t *value);
 
 ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok);
 void far_store_note(State *S, uint32_t q, uint32_t b);

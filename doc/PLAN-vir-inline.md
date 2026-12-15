@@ -10,7 +10,7 @@ inlines everything else.  Steps I0-I5 below.
   as the front end made it (not optimized first, so no snapshot step and no
   order between threads); calls inside a copy are inlined in later rounds
   (at most 8, the caller at most 12000 instructions).
-- Policy (`virbuild_inline_callee`, `codegen/vir/build-attempt.cpp`): cost
+- Policy (`virbuild_inline_callee`, `codegen/vir/build-attempt.cpp`; from -O1 as clang, was -O2 alone): cost
   (`vir::inline_cost`: instructions less parameters, jumps and own-slot
   accesses) up to 30, 80 for `inline` and templates, 2000 for a static
   function called once.  Doubling or halving moves Stockfish under 2%.

@@ -676,6 +676,59 @@ bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
     return true;
 }
 
+/* whether v is never negative (as a signed value): a constant of no sign bit, a zero extension,
+   a sum or product of such values that promises not to wrap, and a block parameter whose every
+   incoming value is such a value, assuming itself (a counter that starts at zero and adds a
+   non-negative constant without wrapping stays non-negative) */
+static bool value_nonnegative(State *S, uint32_t v, uint32_t depth,
+                              uint32_t assumed)
+{
+    vir::Function *f = S->f;
+    int64_t k = 0;
+
+    v = S->resolve(v);
+    if (v == assumed)
+        return true;
+    if (value_integer_constant(S, v, &k))
+        return k >= 0;
+    if (!depth)
+        return false;
+    vir::Insn in = f->insns[v];
+
+    switch (in.op) {
+    case vir::Op::Ext:
+        if (!(in.flags & vir::VirInsnFlagMs))
+            return true;
+        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
+        return (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) >=
+                   vir::type_size(f->insns[in.a].type) &&
+               value_nonnegative(S, in.a, depth - 1, assumed);
+    case vir::Op::Add:
+    case vir::Op::Mul:
+        return (in.flags & vir::VirInsnFlagNsw) &&
+               value_nonnegative(S, in.a, depth - 1, assumed) &&
+               value_nonnegative(S, in.b, depth - 1, assumed);
+    case vir::Op::Bparam: {
+        uint32_t b = S->block_of[v], index = v - f->blocks[b].first;
+
+        if (assumed != NONE || !f->blocks[b].predecessor_count)
+            return false;
+        for (uint32_t j = 0; j < f->blocks[b].predecessor_count; j++) {
+            uint32_t p = f->extra[f->blocks[b].predecessor_first + j],
+                     t = vir::block_terminator(f, p);
+
+            if (!t || f->insns[t].op != vir::Op::Br ||
+                !value_nonnegative(S, f->extra[f->insns[t].c + index],
+                                   depth - 1, v))
+                return false;
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
 /* `icmp cc x, k` decided (0 or 1) by what the branches into q's block say of
    x: each dominator entered from a single predecessor's brif on `icmp x, K`
    (gcc's 20041114-1: var - 1 after `var <= 0` was false); -1 unknown */
@@ -855,11 +908,35 @@ bool shift_simplify(State *S, uint32_t q, uint32_t *r)
         *r = in.a;
         return false;
     }
+    /* the sign bit of a value that is never negative is zero (the bias of a signed division by
+       two of a product of counters) */
+    int64_t sign_shift = 63;
+
+    if (in.type == vir::Type::I32)
+        sign_shift = 31;
+    if (in.op == vir::Op::Lshr && k == sign_shift &&
+        value_nonnegative(S, in.a, 6, NONE)) {
+        *r = constant_integer(S, in.type, 0);
+        return false;
+    }
     /* two shifts the same way by constants are one */
     vir::Insn inner = f->insns[S->resolve(in.a)];
 
     if (in.type == vir::Type::I32)
         width = 32;
+    /* the sign bit of the sign bits: lshr (ashr x, w-1), w-1 is lshr x, w-1 (the bias of a
+       signed division by two) */
+    if (in.op == vir::Op::Lshr && inner.op == vir::Op::Ashr &&
+        inner.type == in.type && k == width - 1 &&
+        value_integer_constant(S, S->resolve(inner.b), &j) && j == width - 1) {
+        uint32_t value = S->resolve(inner.a);
+
+        use_count_decrement(S, in.a);
+        use_count_increment(S, value);
+        f->insns[q].a = value;
+        f->insns[q].flags = 0;
+        return true;
+    }
     if (inner.op != in.op || inner.type != in.type ||
         !value_integer_constant(S, S->resolve(inner.b), &j) || j < 0 || k < 0 ||
         j >= width || k >= width || j + k >= width)
@@ -957,9 +1034,17 @@ bool add_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
         return false;
     vir::Insn inner = f->insns[in.a];
 
-    if (inner.op != vir::Op::Add || inner.type != in.type ||
-        S->use_counts[in.a] != 1 || !value_integer_constant(S, inner.b, &j))
+    if ((inner.op != vir::Op::Add && inner.op != vir::Op::Sub) ||
+        inner.type != in.type || S->use_counts[in.a] != 1 ||
+        !value_integer_constant(S, inner.b, &j))
         return false;
+    /* (a subtraction of a constant is the addition of its negation: the promises go) */
+    bool negated = in.op == vir::Op::Sub || inner.op == vir::Op::Sub;
+
+    if (in.op == vir::Op::Sub)
+        k = static_cast<int64_t>(0 - static_cast<uint64_t>(k));
+    if (inner.op == vir::Op::Sub)
+        j = static_cast<int64_t>(0 - static_cast<uint64_t>(j));
     uint32_t sum =
         constant_integer(S, in.type,
                          static_cast<int64_t>(static_cast<uint64_t>(j) +
@@ -967,15 +1052,222 @@ bool add_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
     if (!sum)
         return false;
     auto keep = static_cast<uint16_t>(in.flags & inner.flags);
-    if (constant_sum_overflows(in.type, j, k, true))
+    if (negated || constant_sum_overflows(in.type, j, k, true))
         keep &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
-    if (constant_sum_overflows(in.type, j, k, false))
+    if (negated || constant_sum_overflows(in.type, j, k, false))
         keep &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
     use_count_decrement(S, in.a), use_count_decrement(S, in.b);
     use_count_increment(S, inner.a), use_count_increment(S, sum);
+    f->insns[q].op = vir::Op::Add;
     f->insns[q].a = inner.a;
     f->insns[q].b = sum;
     f->insns[q].flags = keep;
+    return true;
+}
+
+/* (x op j) op k is x op (j op k) for the bitwise and, or and xor */
+bool bitwise_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
+{
+    vir::Function *f = S->f;
+    int64_t k = 0, j = 0;
+
+    if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+        !value_integer_constant(S, in.b, &k) || S->is_constant(in.a))
+        return false;
+    vir::Insn inner = f->insns[in.a];
+
+    if (inner.op != in.op || inner.type != in.type ||
+        !value_integer_constant(S, inner.b, &j))
+        return false;
+    uint64_t joined = static_cast<uint64_t>(j) & static_cast<uint64_t>(k);
+
+    if (in.op == vir::Op::Or)
+        joined = static_cast<uint64_t>(j) | static_cast<uint64_t>(k);
+    if (in.op == vir::Op::Xor)
+        joined = static_cast<uint64_t>(j) ^ static_cast<uint64_t>(k);
+    uint32_t constant =
+        constant_integer(S, in.type, static_cast<int64_t>(joined));
+
+    if (!constant)
+        return false;
+    use_count_decrement(S, in.a), use_count_decrement(S, in.b);
+    use_count_increment(S, inner.a), use_count_increment(S, constant);
+    f->insns[q].a = inner.a;
+    f->insns[q].b = constant;
+    return true;
+}
+
+/* `xor (icmp c a, b), 1` is the compare of the opposite condition: the negated integer
+   comparison, which a branch on it reads directly (the compare only this xor reads) */
+bool compare_negate(State *S, uint32_t q, const vir::Insn &in)
+{
+    vir::Function *f = S->f;
+    int64_t k = 0;
+
+    if (in.type != vir::Type::I32 || !value_integer_constant(S, in.b, &k) ||
+        k != 1 || S->is_constant(in.a) || S->use_counts[in.a] != 1)
+        return false;
+    vir::Insn cmp = f->insns[in.a];
+
+    if (cmp.op != vir::Op::Icmp)
+        return false;
+    vir::IntCondition negated = vir::IntCondition::Eq;
+
+    switch (vir::int_condition(&cmp)) {
+    case vir::IntCondition::Eq:
+        negated = vir::IntCondition::Ne;
+        break;
+    case vir::IntCondition::Ne:
+        negated = vir::IntCondition::Eq;
+        break;
+    case vir::IntCondition::Slt:
+        negated = vir::IntCondition::Sge;
+        break;
+    case vir::IntCondition::Sle:
+        negated = vir::IntCondition::Sgt;
+        break;
+    case vir::IntCondition::Sgt:
+        negated = vir::IntCondition::Sle;
+        break;
+    case vir::IntCondition::Sge:
+        negated = vir::IntCondition::Slt;
+        break;
+    case vir::IntCondition::Ult:
+        negated = vir::IntCondition::Uge;
+        break;
+    case vir::IntCondition::Ule:
+        negated = vir::IntCondition::Ugt;
+        break;
+    case vir::IntCondition::Ugt:
+        negated = vir::IntCondition::Ule;
+        break;
+    case vir::IntCondition::Uge:
+        negated = vir::IntCondition::Ult;
+        break;
+    }
+    use_count_decrement(S, in.a), use_count_decrement(S, in.b);
+    use_count_increment(S, cmp.a), use_count_increment(S, cmp.b);
+    f->insns[q] =
+        vir::Insn{.op = vir::Op::Icmp,
+                  .type = vir::Type::I32,
+                  .flags = static_cast<uint16_t>(
+                      (cmp.flags & ~15u) | static_cast<uint16_t>(negated)),
+                  .a = cmp.a,
+                  .b = cmp.b,
+                  .c = 0};
+    return true;
+}
+
+/* x - (x + j) is -j and x - (x - j) is j: the constant, with no register read */
+bool sub_of_self_simplify(State *S, const vir::Insn &in, uint32_t *r)
+{
+    int64_t j = 0;
+
+    if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+        S->is_constant(in.b))
+        return false;
+    vir::Insn inner = S->f->insns[in.b];
+
+    if ((inner.op != vir::Op::Add && inner.op != vir::Op::Sub) ||
+        inner.type != in.type || inner.a != in.a ||
+        !value_integer_constant(S, inner.b, &j))
+        return false;
+    uint64_t negated = 0 - static_cast<uint64_t>(j);
+
+    if (inner.op == vir::Op::Sub)
+        negated = static_cast<uint64_t>(j);
+    uint32_t constant =
+        constant_integer(S, in.type, static_cast<int64_t>(negated));
+
+    if (!constant)
+        return false;
+    *r = constant;
+    return true;
+}
+
+/* (x + j) * k is x * k + j * k (the wrapping products agree): the inner addition, which only this
+   product reads, becomes the product, and the product the addition of the constant */
+bool mul_add_distribute(State *S, uint32_t q, const vir::Insn &in)
+{
+    bool shift = in.op == vir::Op::Shl;
+    vir::Function *f = S->f;
+    int64_t k = 0, j = 0;
+
+    if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+        !value_integer_constant(S, in.b, &k) || S->is_constant(in.a))
+        return false;
+    if (shift) {
+        unsigned bits = 64;
+
+        if (in.type == vir::Type::I32)
+            bits = 32;
+
+        if (k < 0 || k >= static_cast<int64_t>(bits))
+            return false;
+    }
+    vir::Insn inner = f->insns[in.a];
+
+    if ((shift && inner.op != vir::Op::Add) ||
+        (inner.op != vir::Op::Add && inner.op != vir::Op::Sub &&
+         inner.op != vir::Op::Mul) ||
+        inner.type != in.type || S->use_counts[in.a] != 1 ||
+        !value_integer_constant(S, inner.b, &j))
+        return false;
+    if (inner.op == vir::Op::Mul) { /* (x * j) * k is x * (j * k) */
+        uint32_t both =
+            constant_integer(S, in.type,
+                             static_cast<int64_t>(static_cast<uint64_t>(j) *
+                                                  static_cast<uint64_t>(k)));
+
+        if (!both)
+            return false;
+        use_count_decrement(S, in.a), use_count_decrement(S, in.b);
+        use_count_increment(S, inner.a), use_count_increment(S, both);
+        f->insns[q].a = inner.a;
+        f->insns[q].b = both;
+        f->insns[q].flags = 0;
+        return true;
+    }
+    if (inner.op == vir::Op::Sub) /* (x - j) is x + -j */
+        j = static_cast<int64_t>(0 - static_cast<uint64_t>(j));
+    uint64_t scaled = static_cast<uint64_t>(j) * static_cast<uint64_t>(k);
+
+    if (shift)
+        scaled = static_cast<uint64_t>(j) << k;
+    auto product = static_cast<int64_t>(scaled);
+    uint32_t constant = constant_integer(S, in.type, product);
+
+    if (!constant)
+        return false;
+    use_count_decrement(S, inner.b), use_count_decrement(S, in.b);
+    use_count_increment(S, in.b), use_count_increment(S, constant);
+    uint32_t multiplier = in.b, inner_value = in.a;
+
+    f->insns[inner_value].op = in.op;
+    f->insns[inner_value].b = multiplier;
+    f->insns[inner_value].flags = 0;
+    int64_t earlier = 0;
+    vir::Insn below = f->insns[inner.a];
+
+    if (!shift && below.op == vir::Op::Mul && below.type == in.type &&
+        value_integer_constant(S, below.b,
+                               &earlier)) { /* (the product of products) */
+        uint32_t both = constant_integer(
+            S, in.type,
+            static_cast<int64_t>(static_cast<uint64_t>(earlier) *
+                                 static_cast<uint64_t>(k)));
+
+        if (both) {
+            use_count_decrement(S, inner.a), use_count_decrement(S, multiplier);
+            use_count_increment(S, below.a), use_count_increment(S, both);
+            f->insns[inner_value].a = below.a;
+            f->insns[inner_value].b = both;
+        }
+    }
+    f->insns[q].op = vir::Op::Add;
+    f->insns[q].a = inner_value;
+    f->insns[q].b = constant;
+    f->insns[q].flags = 0;
     return true;
 }
 
@@ -1096,6 +1388,49 @@ void constant_second(State *S, uint32_t q)
     }
 }
 
+/* a bound below which the integer value v is, and at least zero (depth levels of its making
+   looked through): a masked value, the extension or truncation of one, a remainder */
+static bool value_below(const State *S, uint32_t v, uint32_t depth,
+                        uint64_t *below)
+{
+    const vir::Function *f = S->f;
+    const vir::Insn &in = f->insns[S->resolve(v)];
+    int64_t k = 0;
+
+    if (value_integer_constant(S, v, &k) && k >= 0) {
+        *below = static_cast<uint64_t>(k) + 1;
+        return true;
+    }
+    if (!depth)
+        return false;
+    switch (in.op) {
+    case vir::Op::And:
+        if (value_integer_constant(S, in.b, &k) && k >= 0) {
+            *below = static_cast<uint64_t>(k) + 1;
+            return true;
+        }
+        return false;
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
+        if (in.op == vir::Op::Ext && (in.flags & vir::VirInsnFlagMs) &&
+            (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <
+                vir::type_size(f->insns[in.a].type))
+            return false;
+        if (!value_below(S, in.a, depth - 1, below))
+            return false;
+        return *below <= uint64_t{1} << 31;
+    case vir::Op::Urem:
+        if (value_integer_constant(S, in.b, &k) && k > 0) {
+            *below = static_cast<uint64_t>(k);
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *S, uint32_t q, uint32_t *r)
 {
@@ -1128,6 +1463,41 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         f->insns[q].flags = 0;
         return true;
     }
+    /* a dividend below a constant divisor: the quotient is 0 and the remainder the dividend
+       (a mask, then `x / 100000`: clang knows it from the known bits) */
+    if ((in.op == vir::Op::Sdiv || in.op == vir::Op::Udiv ||
+         in.op == vir::Op::Srem || in.op == vir::Op::Urem) &&
+        value_integer_constant(S, in.b, &k) && k > 0) {
+        uint64_t below = 0;
+
+        if (value_below(S, in.a, 4, &below) &&
+            below <= static_cast<uint64_t>(k)) {
+            if (in.op == vir::Op::Sdiv || in.op == vir::Op::Udiv) {
+                *r = constant_integer(S, in.type, 0);
+                return false;
+            }
+            *r = in.a;
+            return false;
+        }
+    }
+    /* the quotient of a small dividend by a constant, as the multiplication walker made it:
+       (x * M) >> (64 + s) is 0 when the dividend stays below the divisor (Treesort's
+       `temp / 100000` of a 16-bit random number) */
+    if (in.op == vir::Op::Ashr && in.type == vir::Type::I64 &&
+        value_integer_constant(S, in.b, &k) && k >= 0 && k < 64) {
+        const vir::Insn &m = f->insns[S->resolve(in.a)];
+        int64_t magic = 0;
+        uint64_t below = 0;
+
+        if (m.op == vir::Op::Smulhi && value_integer_constant(S, m.b, &magic) &&
+            magic > 0 && value_below(S, m.a, 4, &below) && below > 0 &&
+            common::UInt128{below - 1} *
+                    common::UInt128{static_cast<uint64_t>(magic)} <
+                common::UInt128{1} << (64 + k)) {
+            *r = constant_integer(S, in.type, 0);
+            return false;
+        }
+    }
     switch (in.op) {
     case vir::Op::I2p:
     case vir::Op::
@@ -1144,6 +1514,12 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
             *r = f->insns[in.a].a;
         break;
     }
+    case vir::Op::Bitcast:
+        /* the bits of the bits: back to the first value's type is that value */
+        if (f->insns[in.a].op == vir::Op::Bitcast &&
+            f->insns[f->insns[in.a].a].type == in.type)
+            *r = f->insns[in.a].a;
+        break;
     case vir::Op::
         Store: { /* only the low bytes go to memory: not their extension, nor a
                               truncation to more */
@@ -1239,8 +1615,14 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         if ((value_integer_constant(S, in.b, &k) && !k) ||
             (in.op == vir::Op::Ashr && shifted_unchanged(S, in, true)))
             *r = in.a;
-        else if (in.op == vir::Op::Add)
+        else if (in.op == vir::Op::Add || in.op == vir::Op::Sub)
             rewritten = add_chain_simplify(S, q, in);
+        else if (in.op == vir::Op::Or || in.op == vir::Op::Xor)
+            rewritten = bitwise_chain_simplify(S, q, in);
+        if (!rewritten && in.op == vir::Op::Xor)
+            rewritten = compare_negate(S, q, in);
+        if (in.op == vir::Op::Sub && !rewritten && *r == q)
+            sub_of_self_simplify(S, in, r);
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:
@@ -1248,6 +1630,8 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
             *r = in.a;
         else
             rewritten = shift_simplify(S, q, r);
+        if (!rewritten && *r == q && in.op == vir::Op::Shl)
+            rewritten = mul_add_distribute(S, q, in);
         break;
     case vir::Op::F2s:
     case vir::Op::F2u:
@@ -1259,6 +1643,8 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
             *r = in.a;
         else if (value_integer_constant(S, in.b, &k) && !k)
             *r = in.b; /* (a 128-bit product's zero high halves) */
+        else
+            rewritten = mul_add_distribute(S, q, in);
         break;
     case vir::Op::And: {
         if (!value_integer_constant(S, in.b, &k))
@@ -1266,6 +1652,10 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         if (k == -1 || (in.type == vir::Type::I32 &&
                         static_cast<uint32_t>(k) == 0xffffffffu)) {
             *r = in.a;
+            break;
+        }
+        if (bitwise_chain_simplify(S, q, in)) {
+            rewritten = true;
             break;
         }
         uint32_t z = value_zero_extended_bytes(S, in.a);
@@ -1291,7 +1681,7 @@ bool opcode_is_commutative(vir::Op op)
 {
     return op == vir::Op::Add || op == vir::Op::Mul || op == vir::Op::And ||
            op == vir::Op::Or || op == vir::Op::Xor || op == vir::Op::Umulhi ||
-           op == vir::Op::Smulhi;
+           op == vir::Op::Smulhi || op == vir::Op::Fadd || op == vir::Op::Fmul;
 }
 
 } // namespace vir::simplify

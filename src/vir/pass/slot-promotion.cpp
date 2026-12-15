@@ -365,6 +365,10 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 if ((g.type == vir::Type::Ptr || g.type == vir::Type::I64) &&
                     (ty == vir::Type::Ptr || ty == vir::Type::I64))
                     ty = vir::Type::I64; /* a pointer and its integer */
+                else if (!g.mixed && ty != vir::Type::Void &&
+                         ((g.type == vir::Type::F64 && ty == vir::Type::I64) ||
+                          (g.type == vir::Type::I64 && ty == vir::Type::F64)))
+                    ty = g.type; /* (the other store is bitcast to it) */
                 else if (g.mixed &&
                          (g.type == vir::Type::I32 ||
                           g.type == vir::Type::I64) &&
@@ -644,8 +648,11 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
         op = vir::Op::P2i;
     else if (g.type == vir::Type::I32 && from == vir::Type::I64)
         op = vir::Op::Trunc;
-    else if (vir::type_is_vector(g.type) && g.type != from)
-        op = vir::Op::Bitcast;
+    else if ((vir::type_is_vector(g.type) && g.type != from) ||
+             (g.type == vir::Type::F64 && from == vir::Type::I64) ||
+             (g.type == vir::Type::I64 && from == vir::Type::F64))
+        op = vir::Op::
+            Bitcast; /* (a double kept as its bits, as a copy of a complex does) */
     if (op != vir::Op::Nop) {
         v = ed.insert(vir::Insn{.op = op, .type = g.type, .a = v}, i);
         from = g.type;

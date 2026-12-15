@@ -55,6 +55,9 @@ struct Loop {
     uint32_t parameter_count; /* the header's parameters */
     uint32_t counter;         /* the counter's parameter index */
     int64_t first, step;
+    unsigned
+        narrow; /* the counter's sum is extended again from this many bits (0: none) */
+    bool narrow_signed;
     uint32_t trips, size;
     bool vectorizing; /* -fvectorize */
     bool has_vector;  /* the loop computes with vectors already */
@@ -72,6 +75,24 @@ struct Loop {
     std::array<std::array<uint32_t, UNROLL_BLOCKS>, UNROLL_BLOCKS> exit_region;
     std::array<uint32_t, UNROLL_BLOCKS> exit_region_count;
 };
+
+/* the counter after one more trip: the step added, kept in its type, then in its narrow width */
+int64_t counter_advance(const Loop *L, vir::Type type, int64_t v)
+{
+    v = static_cast<int64_t>(static_cast<uint64_t>(v) +
+                             static_cast<uint64_t>(L->step));
+    if (type == vir::Type::I32)
+        v = static_cast<int32_t>(v);
+    if (L->narrow && L->narrow_signed)
+        return static_cast<int64_t>(
+            static_cast<int32_t>(static_cast<uint32_t>(v)
+                                 << (32 - L->narrow)) >>
+            (32 - L->narrow));
+    if (L->narrow)
+        return static_cast<int64_t>(static_cast<uint32_t>(v) &
+                                    ((1u << L->narrow) - 1));
+    return v;
+}
 
 uint32_t predecessor(const vir::Function *f, uint32_t b, uint32_t i)
 {
@@ -456,7 +477,17 @@ bool unroll_trips(const vir::Function *f, Loop *L, bool continues_when_true)
         uint32_t first = br_argument(f, entry, i),
                  next = br_argument(f, latch, i);
         vir::Insn add = f->insns[next];
+        /* a counter of a narrow type: the sum is extended again from its width (a char) */
+        L->narrow = 0;
+        L->narrow_signed = false;
 
+        if (add.op == vir::Op::Ext && add.type == vir::Type::I32 &&
+            VIR_INSN_FLAG_WIDTH_LOG2(add.flags) < 2 &&
+            f->insns[add.a].op == vir::Op::Add) {
+            L->narrow = 8u << VIR_INSN_FLAG_WIDTH_LOG2(add.flags);
+            L->narrow_signed = (add.flags & vir::VirInsnFlagMs) != 0;
+            add = f->insns[add.a];
+        }
         if (add.op != vir::Op::Add || same_value(f, add.a) != p ||
             !integer_constant(f, add.b, &L->step) ||
             !integer_constant(f, first, &L->first))
@@ -471,10 +502,7 @@ bool unroll_trips(const vir::Function *f, Loop *L, bool continues_when_true)
             if (compare_constants(compare.flags & 15, type, v, bound) !=
                 continues_when_true)
                 return true;
-            v = static_cast<int64_t>(static_cast<uint64_t>(v) +
-                                     static_cast<uint64_t>(L->step));
-            if (type == vir::Type::I32)
-                v = static_cast<int32_t>(v);
+            v = counter_advance(L, type, v);
         }
         return false;
     }
@@ -808,8 +836,7 @@ bool unroll_apply(vir::Function *f, Loop *L)
         for (uint32_t i = 0; i < L->parameter_count; i++)
             next[i] = unroll_value(L, br_argument(f, latch_br, i));
         value = next;
-        counter = static_cast<int64_t>(static_cast<uint64_t>(counter) +
-                                       static_cast<uint64_t>(L->step));
+        counter = counter_advance(L, type, counter);
     }
     /* the exit now follows the last copy */
     std::array<uint32_t, UNROLL_PARAMETERS> args;

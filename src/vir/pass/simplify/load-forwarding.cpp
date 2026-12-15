@@ -62,6 +62,62 @@ void address_decompose(const State *S, uint32_t a, Address *A)
 namespace
 {
 
+/* whether address a is a call of malloc's result plus constants: memory no earlier value
+   points to */
+bool is_fresh_allocation(const State *S, uint32_t *base_in)
+{
+    uint32_t base = *base_in;
+
+    const vir::Function *f = S->f;
+
+    for (int hop = 0; hop < 4 && f->insns[base].op == vir::Op::I2p; hop++)
+        base = S->resolve(f->insns[base].a);
+    const vir::Insn &in = f->insns[base];
+
+    *base_in = base;
+    return in.op == vir::Op::Call && S->host && S->host->library_function &&
+           S->host->library_function(S->host->host, &f->insns[in.a]) ==
+               vir::LibraryFunction::Malloc;
+}
+
+/* a value that cannot be a fresh allocation: one that exists before any call does (a parameter,
+   an address, a block parameter of a block that dominates the call), or made before the call in
+   its block */
+bool is_older_than_allocations(const State *S, uint32_t base, uint32_t call)
+{
+    const vir::Function *f = S->f;
+    vir::Op op = f->insns[base].op;
+
+    if (op == vir::Op::Bparam) {
+        /* (a join after the call may hand on its result: one that dominates the call holds what
+           reached it before, or a trip's pointer that is still reachable, not malloc's) */
+        const vir::Block &bb = f->blocks[S->block_of[base]];
+        const vir::Block &cb = f->blocks[S->block_of[call]];
+
+        return S->block_of[base] != S->block_of[call] &&
+               bb.preorder <= cb.preorder && cb.preorder <= bb.preorder_last;
+    }
+    return op == vir::Op::Param || op == vir::Op::Symaddr ||
+           (S->block_of[base] == S->block_of[call] && base < call);
+}
+
+/* the Symaddr (a symbol plus a constant) of the global object that address a is an index into (a plus any offsets, the
+   variable ones too: in bounds, as the language says), else NONE */
+static uint32_t global_root(const State *S, uint32_t a)
+{
+    const vir::Function *f = S->f;
+
+    for (int hop = 0; hop < 16; hop++) {
+        a = S->resolve(a);
+        if (f->insns[a].op == vir::Op::Symaddr)
+            return a;
+        if (f->insns[a].op != vir::Op::Ptradd)
+            return NONE;
+        a = f->insns[a].a;
+    }
+    return NONE;
+}
+
 /* nothing at positions (lo, hi] may write the w bytes at A, read with alias tag tag (0: any) */
 bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
                          const Address *A, int64_t w, bool on_paths,
@@ -88,6 +144,17 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
             continue; /* (a block no path between the two passes through) */
         if (n == FAR_LOAD_WRITERS_MAX)
             return false;
+        if (in->op ==
+            vir::Op::Store) { /* (a store into memory malloc just gave) */
+            Address W;
+
+            address_decompose(S, in->a, &W);
+            uint32_t call = W.base;
+
+            if (!W.slot && is_fresh_allocation(S, &call) &&
+                (A->slot || is_older_than_allocations(S, A->base, call)))
+                continue;
+        }
         if (A->slot) {
             /* a slot's bytes: vir/alias.h decides (a call or a store elsewhere does not reach
                a slot whose address does not escape) */
@@ -99,6 +166,18 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
                 return false;
             continue;
         }
+        /* (a global is never in the frame: a copy or a fill of a slot, or a store to one, leaves
+           it alone) */
+        if (!A->slot && f->insns[A->base].op == vir::Op::Symaddr &&
+            (in->op == vir::Op::Store || in->op == vir::Op::Memcpy ||
+             in->op == vir::Op::Memset)) {
+            uint32_t destination = 0;
+            int64_t offset = 0;
+
+            if (vir::alias::slot_address(f, S->resolve(in->a), &destination,
+                                         &offset))
+                continue;
+        }
         if (in->op != vir::Op::Store)
             return false;
         /* (a plain store of another alias tag than the bytes' own does not write them) */
@@ -106,7 +185,29 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
             !vir::may_alias(tag, vir::access_tag(in)))
             continue;
         address_decompose(S, in->a, &B);
+        /* (two different global objects, whatever the offset into either) */
+        if (!A->slot && !B.slot && f->insns[A->base].op == vir::Op::Symaddr) {
+            uint32_t root = global_root(S, in->a);
+
+            /* (symbols that name storage of their own: an asm label may make two names one) */
+            if (root != NONE && f->insns[root].a != f->insns[A->base].a &&
+                S->host && S->host->symbol_owns_storage &&
+                S->host->symbol_owns_storage(S->host->host, f->insns[root].a) &&
+                S->host->symbol_owns_storage(S->host->host,
+                                             f->insns[A->base].a))
+                continue;
+        }
         auto sw = static_cast<int64_t>(access_bytes(f, in));
+        /* (a wider access than the scalar global is not inside it: an int store through a
+           pointer leaves a char global alone) */
+        if (!A->slot && f->insns[A->base].op == vir::Op::Symaddr && S->host &&
+            S->host->symbol_size && B.base != A->base) {
+            uint64_t size =
+                S->host->symbol_size(S->host->host, f->insns[A->base].a);
+
+            if (size && static_cast<uint64_t>(sw) > size)
+                continue;
+        }
         if (B.base != A->base || B.slot != A->slot ||
             B.off <= -FAR_LOAD_OFFSET_MAX || B.off >= FAR_LOAD_OFFSET_MAX ||
             !(B.off + sw <= A->off || A->off + w <= B.off))
@@ -264,34 +365,20 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
     return t;
 }
 
-/* store q (in block b) of a whole value: the far table's entry for its bytes is the value it
-   wrote, for the loads it dominates (far_load_find checks what lies between).  An entry of a
-   dominating block is shadowed for b's subtree, and b's own is replaced. */
-void far_store_note(State *S, uint32_t q, uint32_t b)
+/* the far table's entry for `flags`' bytes at A: value, written by store q in block b.  An
+   entry of a dominating block is shadowed for b's subtree, and b's own is replaced. */
+static void far_entry_set(State *S, uint32_t q, uint32_t b, const Address *A,
+                          uint32_t flags, uint32_t value)
 {
-    const vir::Insn *in = &S->f->insns[q];
-    uint32_t value = S->resolve(in->b);
-    vir::Type vt = S->f->insns[value].type;
-    Address A;
-
-    if (!S->positions[q] || (in->flags & vir::VirInsnFlagVol) ||
-        vir::type_is_vector(vt) || !vir::type_size(vt) ||
-        1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) != vir::type_size(vt))
-        return;
-    address_decompose(S, in->a, &A);
-    if (A.off <= -FAR_LOAD_OFFSET_MAX || A.off >= FAR_LOAD_OFFSET_MAX)
-        return;
-    uint32_t flags = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
-
-    if (A.slot)
+    if (A->slot)
         flags |= 0x100;
     ValueEntry key = {
         .opcode = vir::Op::Load,
-        .type = load_key_type(vt),
+        .type = load_key_type(S->f->insns[value].type),
         .flags = flags,
-        .a = A.base,
-        .b = static_cast<uint32_t>(static_cast<uint64_t>(A.off)),
-        .c = static_cast<uint32_t>(static_cast<uint64_t>(A.off) >> 32),
+        .a = A->base,
+        .b = static_cast<uint32_t>(static_cast<uint64_t>(A->off)),
+        .c = static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
         .generation = 0,
         .value = value,
         .far_load = true,
@@ -307,6 +394,47 @@ void far_store_note(State *S, uint32_t q, uint32_t b)
         *S->value_shadow() =
             key; /* (an outer block's: back when b's is left) */
     }
+}
+
+/* store q (in block b) of a whole value: the far table's entry for its bytes is the value it
+   wrote, for the loads it dominates (far_load_find checks what lies between).  A store of the
+   low bytes of a constant is two entries, the constant as a zero- and as a sign-extending load
+   reads it (char c = 65; later loads of c). */
+void far_store_note(State *S, uint32_t q, uint32_t b)
+{
+    const vir::Insn *in = &S->f->insns[q];
+    uint32_t value = S->resolve(in->b);
+    vir::Type vt = S->f->insns[value].type;
+    uint32_t width = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+    int64_t k = 0;
+    Address A = {};
+
+    if (!S->positions[q] || (in->flags & vir::VirInsnFlagVol) ||
+        vir::type_is_vector(vt) || !vir::type_size(vt))
+        return;
+    bool narrow = (vt == vir::Type::I32 || vt == vir::Type::I64) && width < 3 &&
+                  1u << width < vir::type_size(vt) &&
+                  value_integer_constant(S, value, &k);
+
+    if (1u << width != vir::type_size(vt) && !narrow)
+        return;
+    address_decompose(S, in->a, &A);
+    if (A.off <= -FAR_LOAD_OFFSET_MAX || A.off >= FAR_LOAD_OFFSET_MAX)
+        return;
+    if (!narrow) {
+        far_entry_set(S, q, b, &A, width, value);
+        return;
+    }
+    unsigned bits = 8u << width;
+    uint64_t low = static_cast<uint64_t>(k) & ((1ull << bits) - 1);
+    auto signed_low = static_cast<int64_t>(low);
+
+    if (low >> (bits - 1))
+        signed_low -= static_cast<int64_t>(1ull << bits);
+    far_entry_set(S, q, b, &A, width,
+                  constant_integer(S, vt, static_cast<int64_t>(low)));
+    far_entry_set(S, q, b, &A, width | vir::VirInsnFlagMs,
+                  constant_integer(S, vt, signed_low));
 }
 
 } // namespace vir::simplify

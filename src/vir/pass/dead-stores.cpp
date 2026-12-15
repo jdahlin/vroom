@@ -9,6 +9,7 @@
  * (a slot that no load read).
  */
 #include "common/int128.h"
+#include "common/scoped-cleanup.h"
 #include <algorithm>
 #include "../vir-internal.h"
 #include "port/reserve.h"
@@ -49,6 +50,52 @@ void state_reserve()
     if (!S.read_high)
         S.read_high = static_cast<int64_t *>(
             port::vreserve(VIR_MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
+}
+
+/* a memcpy into a slot that nothing else names (no load, no call, not the source of a copy, no
+   address computed from it) writes bytes nobody reads: a string a loop has read by constants
+   (Dhrystone's String1Loc) leaves its copy behind.  Returns how many went. */
+uint32_t unread_copies_remove(vir::Function *f)
+{
+    common::AutoFree named = static_cast<uint8_t *>(calloc(f->slot_count, 1));
+    uint32_t removed = 0;
+
+    if (!named)
+        return 0;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        vir::Insn &in = f->insns[v];
+        vir::OperandIterator it = {};
+
+        if (in.op == vir::Op::Nop)
+            continue;
+        vir::operand_iterator_init(&it, f, &in, false);
+        for (const uint32_t *p = nullptr;
+             (p = vir::operand_iterator_next(&it));) {
+            uint32_t slot = 0;
+            int64_t offset = 0;
+
+            if (*p < f->insn_count &&
+                vir::alias::slot_address(f, *p, &slot, &offset) &&
+                slot < f->slot_count &&
+                !(in.op == vir::Op::Memcpy && it.pos == 0 &&
+                  !(in.flags & vir::VirInsnFlagVol)))
+                named[slot] = 1;
+        }
+    }
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        vir::Insn &in = f->insns[v];
+        uint32_t slot = 0;
+        int64_t offset = 0;
+
+        if (in.op != vir::Op::Memcpy || (in.flags & vir::VirInsnFlagVol) ||
+            !vir::alias::slot_address(f, in.a, &slot, &offset) ||
+            slot >= f->slot_count || named[slot] ||
+            (f->slot[slot].flags & vir::VirSlotFlagPinned))
+            continue;
+        in = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+        removed++;
+    }
+    return removed;
 }
 
 } // namespace
@@ -98,6 +145,7 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx)
         f->insns[v] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
         removed++;
     }
+    removed += vir::dead_stores::unread_copies_remove(f);
     if (!removed)
         return false;
     ctx->changes += removed;

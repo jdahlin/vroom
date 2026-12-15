@@ -29,6 +29,8 @@ static unsigned x64_copy_fields(const Record *i)
         return (1u << 1) | (1u << 3);
     case X64OpStx:
         return (1u << 1) | (1u << 2) | (1u << 3);
+    case X64OpStxi:
+        return (1u << 1) | (1u << 3);
     case X64OpLd:
     case X64OpLea:
     case X64OpAddi:
@@ -198,6 +200,8 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
 
     for (uint32_t q = j + 1;
          q < x->record_count && q <= j + load_operand_window; q++) {
+        if (x64_indexed_load_is_folded(&x->records[q]))
+            continue;
         RecordEffects f = x64_record_effects(e, &x->records[q]);
 
         if ((f.used & dead) || (flags && (f.flags & RecordEffectReadsFlags)))
@@ -233,34 +237,59 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     /* (an xmm load: its reader an addsd, subsd, mulsd or divsd of the slot's width, as
        clang's mulsd -96(%rbp), %xmm0: mandel-text) */
     bool xmm = r >= Xmm0 && r <= Xmm15;
-    if (load->shift != X64LoadDiesAtReader || (r >= Xmm0 && !xmm) || r == R11 ||
-        load->reference ||
-        (load->registers[1] != Rbp && load->registers[1] != X64RegisterFrame) ||
-        (load->size != 4 && load->size != 8))
+    bool indexed = load->opcode == X64OpLdx;
+    if (x64_indexed_load_is_folded(load))
         return false;
+    if (indexed) {
+        /* an integer load through base + index * scale + displacement: any base register, which
+           no record before the reader may write */
+        if (load->registers[2] != X64IndexedLoadDiesAtReader || xmm ||
+            r == R11 || load->condition || load->reference ||
+            load->registers[1] >= 32 || load->registers[3] >= 32 ||
+            (load->size != 4 && load->size != 8))
+            return false;
+    } else if (load->shift != X64LoadDiesAtReader || (r >= Xmm0 && !xmm) ||
+               r == R11 || load->reference ||
+               (load->registers[1] != Rbp &&
+                load->registers[1] != X64RegisterFrame) ||
+               (load->size != 4 && load->size != 8)) {
+        return false;
+    }
     uint64_t bit = X_COPY_BIT(r);
     uint64_t frame = X_COPY_BIT(Rbp) | X_COPY_BIT(Rsp);
+    uint64_t address = 0;
+
+    if (indexed)
+        address =
+            X_COPY_BIT(load->registers[1]) | X_COPY_BIT(load->registers[3]);
 
     for (uint32_t j = k + 1;
          j < x->record_count && j <= k + load_operand_window; j++) {
         Record *reader = &x->records[j];
+
+        if (x64_indexed_load_is_folded(reader))
+            continue;
         RecordEffects f = x64_record_effects(e, reader);
 
         if (f.branch != RecordBranchNone ||
             (f.flags & (RecordEffectLabel | RecordEffectBarrier |
                         RecordEffectCall | RecordEffectStore)) ||
-            (f.defines & frame))
+            (!indexed &&
+             (f.defines &
+              frame))) /* (the frame registers are an indexed load's own business: its address registers, tested below) */
             return false;
         /* (another read of memory before the reader: the slot would be read after it) */
-        if ((f.flags & RecordEffectLoad) && !(f.used & bit))
-            return false;
+        if ((f.flags & RecordEffectLoad) && !(f.used & bit) && !indexed)
+            return false; /* (an indexed load moves past other loads: nothing writes memory between) */
         if (!(f.used & bit)) {
-            if (f.defines & bit)
+            if (f.defines & (bit | address))
                 return false;
             continue;
         }
         uint8_t other = 0;
         if (xmm) {
+            if (indexed)
+                return false;
             if (reader->opcode < X64OpFadd || reader->opcode > X64OpFdiv ||
                 reader->size != load->size ||
                 reader->registers[1] == reader->registers[2])
@@ -306,9 +335,11 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             reader->size = size;
             reader->registers[0] = X64RegisterNone;
             reader->registers[2] = other;
-            reader->registers[3] = X64RegisterNone;
-            reader->shift = 0;
             reader->condition = static_cast<uint8_t>(right);
+            if (!indexed) {
+                reader->registers[3] = X64RegisterNone;
+                reader->shift = 0;
+            }
             return true;
         }
         if (!load_operand_reader(reader, r, load->size, &other))
@@ -327,13 +358,20 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
         if (lea)
             op = X64OpAdd;
         uint8_t result = reader->registers[0];
+        /* (the two-address form copies the other operand into the result first: the address
+           registers must not be that result) */
+        if (indexed && result != other &&
+            (result == load->registers[1] || result == load->registers[3]))
+            return false;
         *reader = *load;
         reader->opcode = X64OpAlum;
         reader->condition = op;
         reader->registers[0] = result;
         reader->registers[2] = other;
-        reader->registers[3] = X64RegisterNone;
-        reader->shift = 0;
+        if (!indexed) {
+            reader->registers[3] = X64RegisterNone;
+            reader->shift = 0;
+        }
         return true;
     }
     return false;

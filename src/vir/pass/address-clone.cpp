@@ -494,7 +494,9 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t first = f->blocks[b].first, n = f->blocks[b].insn_count,
-                 t = vir::block_terminator(f, b), indexed_of = 0, indexed = 0;
+                 t = vir::block_terminator(f, b), indexed_of = 0, indexed = 0,
+                 indexed_x = 0, indexed_flags = 0;
+        int64_t indexed_scale = 0;
 
         if (!t || !(s[t] & CLONE_REBUILD))
             continue;
@@ -521,9 +523,16 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
             if (s[i] & CLONE_SPLIT) {
                 if (!split_match(f, s, i, false, &m))
                     VBUG("address-clone: a split access does not match again");
-                if (indexed_of != m.p)
+                /* (the indexed part is shared by every access of the block whose base, index
+                   value and scale are the same, whichever sum of x it came from) */
+                if (indexed_of != m.base || indexed_x != m.x ||
+                    indexed_scale != m.scale ||
+                    indexed_flags != f->insns[m.extension].flags)
                     indexed = 0;
-                indexed_of = m.p;
+                indexed_of = m.base;
+                indexed_x = m.x;
+                indexed_scale = m.scale;
+                indexed_flags = f->insns[m.extension].flags;
                 uint32_t offset = split_emit(&ed, m, i, &indexed),
                          q = ed.copy(i);
 

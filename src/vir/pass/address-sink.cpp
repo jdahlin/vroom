@@ -68,6 +68,8 @@ bool sink_kind(const vir::Function *f, uint32_t b, uint32_t v)
     switch (in.op) {
     case vir::Op::I2p:
         return true;
+    case vir::Op::Ptradd:
+        return in.type == vir::Type::Ptr;
     case vir::Op::Add:
         return in.type == vir::Type::I64;
     case vir::Op::Mul:
@@ -88,7 +90,7 @@ uint32_t *sink_operand(vir::Insn *in, uint32_t n)
 {
     if (n == 0)
         return &in->a;
-    if (n == 1 && in->op == vir::Op::Add)
+    if (n == 1 && (in->op == vir::Op::Add || in->op == vir::Op::Ptradd))
         return &in->b;
     return nullptr;
 }

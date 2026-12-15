@@ -48,6 +48,10 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "strlen";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcpy"))
         return "strcpy";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcmp"))
+        return "strcmp";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "malloc"))
+        return "malloc";
     return nullptr;
 }
 
@@ -105,6 +109,10 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
         return vir::LibraryFunction::Strlen;
     if (name && !strcmp(name, "strcpy"))
         return vir::LibraryFunction::Strcpy;
+    if (name && !strcmp(name, "strcmp"))
+        return vir::LibraryFunction::Strcmp;
+    if (name && !strcmp(name, "malloc"))
+        return vir::LibraryFunction::Malloc;
     return vir::LibraryFunction::None;
 }
 
@@ -144,12 +152,68 @@ static bool virbuild_host_returns_twice(const void *host,
         static_cast<CodegenContext *>(const_cast<void *>(host)), callee);
 }
 
+/* the bytes of the scalar global a symaddr names (0: not a scalar variable: an array or record
+   may be declared with a size its definition does not have) */
+static uint64_t virbuild_host_symbol_size(const void *host, uint32_t reference)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return 0;
+    SymbolInfo y = SymbolInfo::of(e->compile_context,
+                                  CODEGEN_REFERENCE_INDEX(reference), false);
+
+    if (y.kind != cc::AstSymbolVariable ||
+        codegen_type_is_aggregate(e->compile_context, y.type))
+        return 0;
+    return codegen_type_size(e->compile_context, y.type);
+}
+
+static bool virbuild_host_symbol_owns_storage(const void *host,
+                                              uint32_t reference)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return false;
+    SymbolInfo y = SymbolInfo::of(e->compile_context,
+                                  CODEGEN_REFERENCE_INDEX(reference), false);
+
+    if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
+        !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
+        return false;
+    return !y.attributes->alias;
+}
+
+/* a weak definition may be replaced at link time, unless it is one of the one definition's
+   copies (the inliner's rule) */
+static bool virbuild_host_function_replaceable(const void *host,
+                                               uint32_t reference)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return true;
+    SymbolInfo y = SymbolInfo::of(e->compile_context,
+                                  CODEGEN_REFERENCE_INDEX(reference), false);
+    bool copies =
+        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+
+    if (y.attributes->alias)
+        return true;
+    return (y.flags & cc::AstSymbolFlagWeak) && !copies;
+}
+
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
-    return vir::SimplifyHost{.host = e,
-                             .library_function = virbuild_host_library_function,
-                             .named_memcmp = virbuild_host_named_memcmp,
-                             .string_bytes = virbuild_host_string_bytes,
-                             .returns_twice = virbuild_host_returns_twice};
+    return vir::SimplifyHost{
+        .host = e,
+        .library_function = virbuild_host_library_function,
+        .named_memcmp = virbuild_host_named_memcmp,
+        .string_bytes = virbuild_host_string_bytes,
+        .returns_twice = virbuild_host_returns_twice,
+        .symbol_size = virbuild_host_symbol_size,
+        .symbol_owns_storage = virbuild_host_symbol_owns_storage,
+        .function_replaceable = virbuild_host_function_replaceable};
 }
 } // namespace codegen
