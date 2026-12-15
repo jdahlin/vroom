@@ -1036,7 +1036,9 @@ int run_stress(const Host &h, const Options &o)
             (!strcmp(c.name, "vir-66k-loop-variables") ||
              !strcmp(c.name, "pp-macro-nest-100k") ||
              !strcmp(c.name, "case-labels-100k-forward") ||
-             !strcmp(c.name, "case-labels-100k-reverse")))
+             !strcmp(c.name, "case-labels-100k-reverse") ||
+             !strcmp(c.name, "pp-expansion-33M") || /* (1.2 GB) */
+             !strcmp(c.name, "idents-7M")))         /* (0.8 GB) */
             continue;
         stress_context.cases.names.add() = text_format("v++/%s", c.name);
     }
