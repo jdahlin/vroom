@@ -80,6 +80,11 @@ NOINLINE static int read_saved(int k)
     int a = churn(k), b = churn(k);
     return *saved + a + b;
 }
+NOINLINE static int read_through(const int *r, int k)
+{
+    int a = churn(k), b = churn(k);
+    return *r + a + b;
+}
 NOINLINE static int read_number(int k)
 {
     int a = churn(k), b = churn(k);
@@ -203,6 +208,24 @@ NOINLINE static int neg_constructor(int v)
     return read_saved(1);
 }
 
+// a pointer slot read before it is retargeted (the first round's load sees the safe address, the
+// second's the address of the local): the call that gets the result must not be a jump
+NOINLINE static int neg_retarget(int v)
+{
+    static const int global = 0;
+    int local = v;
+    const int *safe_pointer = &global, *bad = &local;
+    const int *const *volatile p = &safe_pointer;
+    const int *r = nullptr;
+
+    for (int i = 0; i < 2; i++) {
+        const int *const *q = p;
+        r = *q;
+        p = &bad;
+    }
+    return read_through(r, 1);
+}
+
 int main()
 {
     static const stage program = {pos_stage};
@@ -218,4 +241,5 @@ int main()
            neg_weak(140), neg_recursive(150));
     printf("%d %d %d %d %d\n", neg_conditional(160), neg_laundered(170),
            neg_number(180), neg_member(190), neg_constructor(200));
+    printf("%d\n", neg_retarget(210));
 }
