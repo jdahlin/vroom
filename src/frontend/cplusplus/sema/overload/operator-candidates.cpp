@@ -1125,6 +1125,26 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 for (EntityIndex space : associated_spaces) {
                     if (space != found.found_in)
                         continue;
+                    /* [over.ics.rank]/3.2: where the operator takes each
+                       operand's own enumeration type by value, its exact
+                       match beats the built-in candidate's promotion
+                       (libstdc++'s operator& of _Ios_Fmtflags, declared
+                       after __ostream_insert) */
+                    bool exact = !any_class;
+                    {
+                        CheckedSpan<const QualifiedType> params =
+                            type_table.parameters(
+                                entity_table[e].type.unqualified());
+                        for (size_t k = 0; k < count && exact; k++)
+                            if (k >= params.size() ||
+                                params[k].unqualified() !=
+                                    operand(k).type.unqualified())
+                                exact = false;
+                    }
+                    if (exact) {
+                        others[kept++] = e;
+                        continue;
+                    }
                     /* a built-in candidate of an unscoped enumeration
                        would be the other viable one: not told apart */
                     for (size_t k = 0; k < count && !any_class; k++) {
