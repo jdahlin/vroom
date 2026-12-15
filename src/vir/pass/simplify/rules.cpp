@@ -676,6 +676,55 @@ bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
     return true;
 }
 
+/* whether v is never negative (as a signed value): a constant of no sign bit, a zero extension,
+   a sum or product of such values that promises not to wrap, and a block parameter whose every
+   incoming value is such a value, assuming itself (a counter that starts at zero and adds a
+   non-negative constant without wrapping stays non-negative) */
+static bool value_nonnegative(State *S, uint32_t v, uint32_t depth,
+                              uint32_t assumed)
+{
+    vir::Function *f = S->f;
+    int64_t k = 0;
+
+    v = S->resolve(v);
+    if (v == assumed)
+        return true;
+    if (value_integer_constant(S, v, &k))
+        return k >= 0;
+    if (!depth)
+        return false;
+    vir::Insn in = f->insns[v];
+
+    switch (in.op) {
+    case vir::Op::Ext:
+        return !(in.flags & vir::VirInsnFlagMs) ||
+               value_nonnegative(S, in.a, depth - 1, assumed);
+    case vir::Op::Add:
+    case vir::Op::Mul:
+        return (in.flags & vir::VirInsnFlagNsw) &&
+               value_nonnegative(S, in.a, depth - 1, assumed) &&
+               value_nonnegative(S, in.b, depth - 1, assumed);
+    case vir::Op::Bparam: {
+        uint32_t b = S->block_of[v], index = v - f->blocks[b].first;
+
+        if (assumed != NONE || !f->blocks[b].predecessor_count)
+            return false;
+        for (uint32_t j = 0; j < f->blocks[b].predecessor_count; j++) {
+            uint32_t p = f->extra[f->blocks[b].predecessor_first + j],
+                     t = vir::block_terminator(f, p);
+
+            if (!t || f->insns[t].op != vir::Op::Br ||
+                !value_nonnegative(S, f->extra[f->insns[t].c + index],
+                                   depth - 1, v))
+                return false;
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
 /* `icmp cc x, k` decided (0 or 1) by what the branches into q's block say of
    x: each dominator entered from a single predecessor's brif on `icmp x, K`
    (gcc's 20041114-1: var - 1 after `var <= 0` was false); -1 unknown */
@@ -853,6 +902,13 @@ bool shift_simplify(State *S, uint32_t q, uint32_t *r)
         return false;
     if (!k) {
         *r = in.a;
+        return false;
+    }
+    /* the sign bit of a value that is never negative is zero (the bias of a signed division by
+       two of a product of counters) */
+    if (in.op == vir::Op::Lshr && k == (in.type == vir::Type::I32 ? 31 : 63) &&
+        value_nonnegative(S, in.a, 6, NONE)) {
+        *r = constant_integer(S, in.type, 0);
         return false;
     }
     /* two shifts the same way by constants are one */
