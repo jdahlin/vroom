@@ -1,6 +1,6 @@
 # Windows (x86_64-pc-windows-msvc) only: tests vcc does not pass there yet.  NAME TAB xfail TAB why (the first diagnostic); "xfail:01" holds at those -O levels only.  Remove a line when its test passes (an unexpected pass is an error).
 atomic-type-layout	xfail	Windows compile: src/test/cxx/run/atomic-type-layout.cpp:20:15: error: the sizeof operator shall not be applied to an expression that has function or incomplete type, 
-bit.cast-constant-class-array-wide	xfail	Windows compile: src/test/cxx/run/bit.cast-constant-class-array-wide.cpp:50:47: error: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
+bit.cast-constant-class-array-wide	xfail	Microsoft: long double is 8 bytes (no x87 80-bit type), so the test bit-casts a 16-byte value to it; needs a run-msvc variant
 block-storage-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
 class-assign-traits	xfail	Windows compile: src/test/cxx/run/class-assign-traits.cpp:8:16: error: the rules of [class.copy.assign] are not implemented yet: a deleted copy assignment under Micros
 class.friend-class-named-through-using-directive	xfail	Windows compile: src/test/cxx/run/class.friend-class-named-through-using-directive.cpp:44:3: error: the rules of [class.friend] are not implemented yet: a friend class
@@ -47,7 +47,7 @@ vir-direct-popcount-bit-int	xfail	Windows compile: src/test/cxx/run/vir-direct-p
 vir-direct-static-local-in-expression	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-throwing-subobject-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
 vir-direct-throwing-virtual-base-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
-vir-direct-wide-arithmetic	xfail	Windows compile: src/test/cxx/run/vir-direct-wide-arithmetic.cpp:20:16: error: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
+vir-direct-wide-arithmetic	xfail	Microsoft: long double is 8 bytes (no x87 80-bit type), so the test bit-casts a 16-byte value to it; needs a run-msvc variant
 vir-direct-x86-builtins	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-builtins.cpp:51:1: error: C++ code generation does not handle a call of an instruction's header function yet
 vir-direct-x86-header-calls	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-header-calls.cpp:9:1: error: C++ code generation does not handle a call of an instruction's header function yet
 x86-header-calls	xfail	Windows compile: src/test/cxx/run/x86-header-calls.cpp:31:1: error: C++ code generation does not handle a call of an instruction's header function yet
