@@ -298,6 +298,11 @@ inline uint32_t vir_asm_sve_number(uint32_t d)
 {
     return d >> 27;
 }
+/* a register operand whose real register (bits 27-31) the allocator may not
+   hold, the lowering's scratch or the frame's: its descriptor's register is
+   a stand-in, moved to the real one before the template when it is read and
+   from it after when it is written; the asm clobbers the real one */
+inline constexpr uint32_t VIR_ASM_STAND_IN = 1u << 25;
 inline uint32_t vir_asm_descriptor(uint32_t index, uint32_t reg, uint32_t kind)
 {
     return index | reg << 8 | kind << 16;
@@ -313,6 +318,19 @@ inline uint8_t vir_asm_descriptor_register(uint32_t d)
 inline uint32_t vir_asm_descriptor_kind(uint32_t d)
 {
     return d >> 16 & 0xff;
+}
+/* the general register the template names for descriptor d's operand */
+inline uint8_t vir_asm_template_register(uint32_t d)
+{
+    if (vir_asm_descriptor_kind(d) == A64AsmOperandRegister &&
+        (d & VIR_ASM_STAND_IN))
+        return static_cast<uint8_t>(d >> 27);
+    return VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+}
+inline bool vir_asm_has_stand_in(uint32_t d)
+{
+    return vir_asm_template_register(d) !=
+           VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
 }
 /* lower-asm.cpp */
 VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index);
