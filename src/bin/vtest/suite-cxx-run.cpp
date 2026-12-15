@@ -255,8 +255,12 @@ void add_program(const Host &h, const Options &o, Collected *out,
                 "%s/src/test/cxx/run/xfail-windows-msvc.tsv", h.source_root);
             skip_table_read(file, &gaps);
         }
-        if (const SkipEntry *gap = skip_find(gaps, name))
-            c.xfail = text_dup(gap->why);
+        /* (the verb "xfail:01" holds at -O0 and -O1 only) */
+        if (const SkipEntry *gap = skip_find(gaps, name)) {
+            const char *levels = strchr(gap->verb, ':');
+            if (!levels || strchr(levels + 1, o.level[strlen(o.level) - 1]))
+                c.xfail = text_dup(gap->why);
+        }
     }
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */

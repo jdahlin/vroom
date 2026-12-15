@@ -183,6 +183,19 @@ void host_probe(Host *h, const char *argv0)
             setenv("VTEST_QEMU_SYSROOT", h->sysroot, 1);
         }
     }
+    /* VTEST_WINE=1 on x86-64 Linux: the Windows target (COFF objects, vlink's link.exe mode against the MSVC libraries on
+     * LIB and INCLUDE), every program built here, natively, with the I/O; Wine only runs the images */
+    const char *want_wine = getenv("VTEST_WINE");
+    if (want_wine && *want_wine && strcmp(want_wine, "0") &&
+        !strcmp(h->cpu, "x86_64") && !strcmp(h->os, "linux")) {
+        const char *wine = tool_path("wine64");
+        if (!wine)
+            wine = tool_path("wine");
+        if (wine) {
+            h->os = "windows";
+            setenv("VTEST_WINE_BIN", wine, 1); /* (the run process reads it) */
+        }
+    }
     if (!strcmp(h->os, "darwin")) {
         /* macOS: arm64 images of the Mach-O linker, libSystem through -lc, the SDK's headers; no crt files */
         h->cpu = "aarch64";

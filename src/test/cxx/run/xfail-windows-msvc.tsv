@@ -1,4 +1,4 @@
-# Windows (x86_64-pc-windows-msvc) only: tests vcc does not pass there yet.  NAME TAB xfail TAB why (the first diagnostic).  Remove a line when its test passes (an unexpected pass is an error).
+# Windows (x86_64-pc-windows-msvc) only: tests vcc does not pass there yet.  NAME TAB xfail TAB why (the first diagnostic); "xfail:01" holds at those -O levels only.  Remove a line when its test passes (an unexpected pass is an error).
 ext.gnu.typedef-lower-alignment	xfail	Windows exit: exit 244, expected 0
 gnu-complex-types	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
 no-unique-address-layout	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
@@ -57,8 +57,34 @@ x86-sse2-ops	xfail	Windows compile: fatal error: 'emmintrin.h' file not found
 zz-nd	xfail	Windows exit: exit 1, expected 0
 sibling-calls-references	xfail	Windows exit: stack overflow at -O1 (no tail call)
 float128-literal-and-cast	xfail	Windows compile: __float128 is not supported on this target
-complex-initialized-from-call	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
-constexpr-float128-literal	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
-constexpr-long-double-wide-literal	xfail	Windows exit: exit 3, expected 0
-injected-name-two-private-bases	xfail	Windows exit: exit 1, expected 0
-x86-builtin-pause-rdtsc	xfail	Windows compile: C++ code generation does not handle a call of a builtin or attributed function yet
+vir-direct-bit-counts	xfail	Windows output: the output differs from src/test/cxx/run-msvc/vir-direct-bit-counts.expect (2279 bytes, expected 2272)
+block-storage-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
+builtin-source-location-values	xfail	Windows exit: exit 1, expected 0
+constant-goto-after-lambda	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+elementwise-scalar-saturation	xfail	Windows exit: exit 1, expected 0
+except.dtor-throw-and-function-try	xfail	Windows link: undefined symbol: __cxa_begin_catch
+except.pre-function-try-block	xfail:01	Windows link: undefined symbol: __cxa_begin_catch
+except.throw-catchable-rules	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+except.throw-pointer-and-dynamic	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+except.throw-unwind	xfail	Windows link: undefined symbol: __cxa_begin_catch
+except.throw-virtual-bases	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+gnu-vector-operators	xfail	Windows exit: exit 1, expected 0
+invoke-two-register-result	xfail	Windows link: undefined symbol: _Unwind_Resume
+landing-pad-callee-saved	xfail	Windows link: undefined symbol: __cxa_begin_catch
+noexcept-return-after-calls-landing-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
+noreturn-call-last-with-landing-pad	xfail:01	Windows link: undefined symbol: _Unwind_Resume
+setjmp-in-try	xfail	Windows link: undefined symbol: __cxa_begin_catch
+setjmp-invoke-dtor	xfail	Windows link: undefined symbol: __cxa_begin_catch
+static-local-init-throws	xfail	Windows link: undefined symbol: __cxa_begin_catch
+unwind-past-microsoft-call	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-by-callee-argument-throws	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-destructor-try	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-exception-specification	xfail	Windows link: undefined symbol: ?set_unexpected@std@@YAP6AXXZP6AXXZ@Z
+vir-direct-handlers	xfail	Windows link: undefined symbol: __cxa_begin_catch
+vir-direct-many-handlers	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-named-return-throwing-scope	xfail	Windows link: undefined symbol: _Unwind_Resume
+vir-direct-pad-parameter	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-placement-delete	xfail	Windows compile: src/test/cxx/run/vir-direct-placement-delete.cpp:40:5: error: the first parameter of an allocation function shall have type std::size_t ([basic.stc.dy
+vir-direct-static-local-in-expression	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-throwing-subobject-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
+vir-direct-throwing-virtual-base-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch

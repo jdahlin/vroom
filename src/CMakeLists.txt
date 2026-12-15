@@ -555,9 +555,10 @@ if(TARGET vtest AND TARGET libvcc)
 endif()
 
 # vccrt.lib for x86_64-pc-windows-msvc: the helpers generated code calls, compiled by v++, archived by lib.exe,
-# found by vlink beside itself
+# found by vlink beside itself.  Also on Linux (a host that builds the Windows target's programs for Wine, VTEST_WINE=1),
+# where the archive is ar's
 set(vccrt_msvc_dep "")
-if(MSVC)
+if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(vccrt_objects "")
   foreach(helper integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
       complex-arithmetic.c float-rounding.c float-encoding.c quad-arithmetic.c quad-compare.c quad-convert.c
@@ -565,13 +566,19 @@ if(MSVC)
     set(object "${CMAKE_BINARY_DIR}/vccrt/${helper}.obj")
     add_custom_command(OUTPUT "${object}"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/vccrt"
-      COMMAND "${OUT}/v++.exe" --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -c
+      COMMAND "${OUT}/v++${CMAKE_EXECUTABLE_SUFFIX}" --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -c
               "${SRC}/runtime/${helper}" -o "${object}"
       DEPENDS v++ "${SRC}/runtime/${helper}" "${SRC}/runtime/runtime-internal.h" VERBATIM)
     list(APPEND vccrt_objects "${object}")
   endforeach()
+  if(MSVC)
+    set(vccrt_archive "${CMAKE_AR}" /nologo "/OUT:${OUT}/vccrt.lib")
+  else()
+    set(vccrt_archive "${CMAKE_AR}" rcs "${OUT}/vccrt.lib")
+  endif()
   add_custom_command(OUTPUT "${OUT}/vccrt.lib"
-    COMMAND "${CMAKE_AR}" /nologo "/OUT:${OUT}/vccrt.lib" ${vccrt_objects}
+    COMMAND ${CMAKE_COMMAND} -E remove -f "${OUT}/vccrt.lib"
+    COMMAND ${vccrt_archive} ${vccrt_objects}
     DEPENDS ${vccrt_objects} VERBATIM)
   add_custom_target(vccrt-msvc DEPENDS "${OUT}/vccrt.lib")
   set(vccrt_msvc_dep vccrt-msvc)
