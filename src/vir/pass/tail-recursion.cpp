@@ -151,6 +151,12 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
 
     if (!f->block_count || !signature_plain(sig))
         return false;
+    const vir::SimplifyHost *host = ctx->simplify_host;
+
+    /* (a definition the linker may replace: the call reaches whichever body wins) */
+    if (host && host->function_replaceable &&
+        host->function_replaceable(host->host, f->symbol))
+        return false;
     std::array<Site, TAIL_SITES> sites = {};
     uint32_t site_count = 0;
 
@@ -178,7 +184,9 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn *in = &f->insns[i];
 
-        if (in->op == vir::Op::Alloca)
+        /* (the frame's own address and the return address differ per activation) */
+        if (in->op == vir::Op::Alloca || in->op == vir::Op::Frameaddr ||
+            in->op == vir::Op::Retaddr)
             return false;
     }
     for (uint32_t b = 0; b < f->block_count; b++) {

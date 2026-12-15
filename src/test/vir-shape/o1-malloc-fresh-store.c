@@ -6,6 +6,7 @@
 // STAGE: simplify
 // COUNT: link: load.*: 0
 // COUNT: append: load.*: 2
+// COUNT: join: load.*: 1
 void *malloc(unsigned long);
 struct n {
     struct n *l, *r;
@@ -26,4 +27,16 @@ void append(struct n *p, int x)
     p->l = malloc(24);
     p->l->l = 0;
     p->l->v = x;
+}
+/* a join may hand on malloc's own result: the read of x after the store through p stays */
+int join(int *q, int c)
+{
+    int *p = malloc(4);
+    int *x = q;
+
+    if (c)
+        x = p;
+    *x = 3;
+    *p = 5;
+    return *x;
 }

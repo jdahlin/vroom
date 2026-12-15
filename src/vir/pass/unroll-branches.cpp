@@ -272,7 +272,7 @@ bool loop_trips(const vir::Function *f, BranchLoop *L)
                 !vir::alias::integer_constant(f, f->extra[f->insns[et].c + pi],
                                               &first))
                 continue;
-            bool counts = true;
+            bool counts = true, latched = false;
             L->narrow = 0;
             L->narrow_signed = false;
             for (uint32_t j = 0; j < k->predecessor_count && counts; j++) {
@@ -284,12 +284,22 @@ bool loop_trips(const vir::Function *f, BranchLoop *L)
                 const vir::Insn *addp = &f->insns[next];
                 int64_t s = 0;
 
+                unsigned latch_narrow = 0;
+                bool latch_signed = false;
+
                 if (addp->op == vir::Op::Ext && addp->type == vir::Type::I32 &&
                     VIR_INSN_FLAG_WIDTH_LOG2(addp->flags) < 2) {
-                    L->narrow = 8u << VIR_INSN_FLAG_WIDTH_LOG2(addp->flags);
-                    L->narrow_signed = (addp->flags & vir::VirInsnFlagMs) != 0;
+                    latch_narrow = 8u << VIR_INSN_FLAG_WIDTH_LOG2(addp->flags);
+                    latch_signed = (addp->flags & vir::VirInsnFlagMs) != 0;
                     addp = &f->insns[addp->a];
                 }
+                /* (every latch steps the counter the same way: a plain sum is not a narrow one) */
+                if (latched && (latch_narrow != L->narrow ||
+                                latch_signed != L->narrow_signed))
+                    counts = false;
+                L->narrow = latch_narrow;
+                L->narrow_signed = latch_signed;
+                latched = true;
                 const vir::Insn &add = *addp;
                 counts = f->insns[lt].op == vir::Op::Br &&
                          add.op == vir::Op::Add && add.a == p &&

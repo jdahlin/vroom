@@ -18,6 +18,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/pass.h"
 
 namespace vir
@@ -47,9 +48,17 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
             const vir::Insn &in = f->insns[i];
 
             if (in.op == vir::Op::Store) {
-                uint32_t width = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+                /* (bytes, a vector store's whole size: its width flag is one lane's) */
+                uint32_t width = vir::alias::access_bytes(f, &in);
 
                 if (in.flags & vir::VirInsnFlagVol) {
+                    count = 0;
+                    continue;
+                }
+                /* (a stored pointer may be its slot's only exposure, which the function's
+                   exposure flags (SPEC 6.4, M1) still claim: it stays) */
+                if ((f->flags & vir::VirFunctionFlagExposure) &&
+                    f->insns[in.b].type == vir::Type::Ptr) {
                     count = 0;
                     continue;
                 }

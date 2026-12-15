@@ -244,4 +244,6 @@ endif()
 # instructions of llvm-test-suite's benchmarks under src/test/llvm-test-suite/limits-OL.tsv, a ratchet
 if(vtest_dep)
   vtest_suite(llvm-test-suite-O1 "vtest;speed" llvm-test-suite -O 1 -d ${OUT}/vtest-out/llvm-test-suite-O1)
+  # opt-in: the suite needs work/testsuites, perf and clang, so ordinary presets leave it out
+  set_tests_properties(llvm-test-suite-O1 PROPERTIES DISABLED TRUE)
 endif()

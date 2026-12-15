@@ -169,13 +169,51 @@ static uint64_t virbuild_host_symbol_size(const void *host, uint32_t reference)
     return codegen_type_size(e->compile_context, y.type);
 }
 
+static bool virbuild_host_symbol_owns_storage(const void *host,
+                                              uint32_t reference)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return false;
+    SymbolInfo y = SymbolInfo::of(e->compile_context,
+                                  CODEGEN_REFERENCE_INDEX(reference), false);
+
+    if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
+        !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
+        return false;
+    return !y.attributes->alias;
+}
+
+/* a weak definition may be replaced at link time, unless it is one of the one definition's
+   copies (the inliner's rule) */
+static bool virbuild_host_function_replaceable(const void *host,
+                                               uint32_t reference)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return true;
+    SymbolInfo y = SymbolInfo::of(e->compile_context,
+                                  CODEGEN_REFERENCE_INDEX(reference), false);
+    bool copies =
+        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+
+    if (y.attributes->alias)
+        return true;
+    return (y.flags & cc::AstSymbolFlagWeak) && !copies;
+}
+
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
-    return vir::SimplifyHost{.host = e,
-                             .library_function = virbuild_host_library_function,
-                             .named_memcmp = virbuild_host_named_memcmp,
-                             .string_bytes = virbuild_host_string_bytes,
-                             .returns_twice = virbuild_host_returns_twice,
-                             .symbol_size = virbuild_host_symbol_size};
+    return vir::SimplifyHost{
+        .host = e,
+        .library_function = virbuild_host_library_function,
+        .named_memcmp = virbuild_host_named_memcmp,
+        .string_bytes = virbuild_host_string_bytes,
+        .returns_twice = virbuild_host_returns_twice,
+        .symbol_size = virbuild_host_symbol_size,
+        .symbol_owns_storage = virbuild_host_symbol_owns_storage,
+        .function_replaceable = virbuild_host_function_replaceable};
 }
 } // namespace codegen

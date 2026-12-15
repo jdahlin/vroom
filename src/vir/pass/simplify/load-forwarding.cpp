@@ -75,20 +75,29 @@ bool is_fresh_allocation(const State *S, uint32_t *base_in)
     const vir::Insn &in = f->insns[base];
 
     *base_in = base;
-    return in.op == vir::Op::Call &&
+    return in.op == vir::Op::Call && S->host && S->host->library_function &&
            S->host->library_function(S->host->host, &f->insns[in.a]) ==
                vir::LibraryFunction::Malloc;
 }
 
 /* a value that cannot be a fresh allocation: one that exists before any call does (a parameter,
-   an address, a block parameter, which a value from an earlier trip round a loop is too: malloc
-   does not return memory that is still reachable), or made before the call in its block */
+   an address, a block parameter of a block that dominates the call), or made before the call in
+   its block */
 bool is_older_than_allocations(const State *S, uint32_t base, uint32_t call)
 {
-    vir::Op op = S->f->insns[base].op;
+    const vir::Function *f = S->f;
+    vir::Op op = f->insns[base].op;
 
+    if (op == vir::Op::Bparam) {
+        /* (a join after the call may hand on its result: one that dominates the call holds what
+           reached it before, or a trip's pointer that is still reachable, not malloc's) */
+        const vir::Block &bb = f->blocks[S->block_of[base]];
+        const vir::Block &cb = f->blocks[S->block_of[call]];
+
+        return S->block_of[base] != S->block_of[call] &&
+               bb.preorder <= cb.preorder && cb.preorder <= bb.preorder_last;
+    }
     return op == vir::Op::Param || op == vir::Op::Symaddr ||
-           op == vir::Op::Bparam ||
            (S->block_of[base] == S->block_of[call] && base < call);
 }
 
@@ -180,7 +189,12 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
         if (!A->slot && !B.slot && f->insns[A->base].op == vir::Op::Symaddr) {
             uint32_t root = global_root(S, in->a);
 
-            if (root != NONE && f->insns[root].a != f->insns[A->base].a)
+            /* (symbols that name storage of their own: an asm label may make two names one) */
+            if (root != NONE && f->insns[root].a != f->insns[A->base].a &&
+                S->host && S->host->symbol_owns_storage &&
+                S->host->symbol_owns_storage(S->host->host, f->insns[root].a) &&
+                S->host->symbol_owns_storage(S->host->host,
+                                             f->insns[A->base].a))
                 continue;
         }
         auto sw = static_cast<int64_t>(access_bytes(f, in));

@@ -108,8 +108,15 @@ bool invariant_chain(const LoopFinder &L, const Work *W, uint32_t v,
 /* (p + x) + y with p and y invariant and x not, the inner sum read only here, is (p + y) + x:
    the invariant part is then an addition of its own, which moves out of the loop (a 2-D
    access whose row is the outer counter) */
+constexpr uint32_t REASSOCIATE_MAX = 16;
+
+struct Swaps {
+    std::array<uint32_t, REASSOCIATE_MAX> insn = {};
+    uint32_t count = 0;
+};
+
 void reassociate(const LoopFinder &L, const Work *W, const uint8_t *uses,
-                 uint32_t count)
+                 uint32_t count, Swaps *swaps)
 {
     vir::Function *f = L.f;
 
@@ -131,8 +138,26 @@ void reassociate(const LoopFinder &L, const Work *W, const uint8_t *uses,
                 !invariant_chain(L, W, inner.a, 3) ||
                 invariant_chain(L, W, inner.b, 3))
                 continue;
+            if (swaps->count == REASSOCIATE_MAX)
+                return;
             std::swap(inner.b, in.b);
+            swaps->insn[swaps->count++] = q;
         }
+    }
+}
+
+/* a swap whose inner sum the plan does not move would read a later definition: undone */
+void reassociate_undo(vir::Function *f, const Work *W, uint32_t first,
+                      const Swaps &swaps)
+{
+    for (uint32_t s = 0; s < swaps.count; s++) {
+        vir::Insn &in = f->insns[swaps.insn[s]];
+        bool moved = false;
+
+        for (uint32_t m = first; m < W->count; m++)
+            moved |= W->moves[m].insn == in.a;
+        if (!moved)
+            std::swap(f->insns[in.a].b, in.b);
     }
 }
 
@@ -140,10 +165,11 @@ void reassociate(const LoopFinder &L, const Work *W, const uint8_t *uses,
 void collect(const LoopFinder &L, uint32_t pre, uint32_t count, Work *W,
              const uint8_t *uses)
 {
-    const vir::Function *f = L.f;
+    vir::Function *f = L.f;
     uint32_t first = W->count, indexed = 0;
+    Swaps swaps;
 
-    reassociate(L, W, uses, count);
+    reassociate(L, W, uses, count, &swaps);
 
     /* (twice: a value that needs another moved first is found after it) */
     for (uint32_t round = 0; round < 3; round++)
@@ -175,6 +201,7 @@ void collect(const LoopFinder &L, uint32_t pre, uint32_t count, Work *W,
             indexed++;
     if (!indexed || indexed > HOIST_ADDRESS_MAX) {
         W->count = first;
+        reassociate_undo(f, W, first, swaps);
         return;
     }
     for (uint32_t m = W->count; m-- > first;) {
@@ -192,6 +219,7 @@ void collect(const LoopFinder &L, uint32_t pre, uint32_t count, Work *W,
             W->count--;
         }
     }
+    reassociate_undo(f, W, first, swaps);
 }
 
 bool apply(vir::Function *f, vir::PassContext *ctx, const Work *W,
@@ -205,6 +233,11 @@ bool apply(vir::Function *f, vir::PassContext *ctx, const Work *W,
         rebuild[W->moves[i].pre] = 1;
         rebuild[block_of(f, W->moves[i].insn)] = 1;
     }
+    /* (the arithmetic now runs where the loop's zero-trip path did not: no promise of no
+       overflow, SPEC R2) */
+    for (uint32_t i = 0; i < W->count; i++)
+        f->insns[W->moves[i].insn].flags &=
+            static_cast<uint16_t>(~(vir::VirInsnFlagNsw | vir::VirInsnFlagNuw));
     vir::Editor ed(f);
 
     for (uint32_t b = 0; b < nb; b++) {

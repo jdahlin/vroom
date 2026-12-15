@@ -48,6 +48,12 @@ struct SimplifyHost {
     bool (*returns_twice)(const void *host, const vir::Insn *callee);
     /* the bytes of the scalar global symbol reference names; 0 if unknown (nullptr: no host) */
     uint64_t (*symbol_size)(const void *host, uint32_t reference);
+    /* the symbol is a variable defined here, not weak, not an alias: no other symbol names its
+       bytes (nullptr: no host) */
+    bool (*symbol_owns_storage)(const void *host, uint32_t reference);
+    /* the linker may replace the function's definition (weak, outside the one definition's
+       copies): a call of itself may reach another body (nullptr: no host) */
+    bool (*function_replaceable)(const void *host, uint32_t reference);
 };
 
 struct PassContext {

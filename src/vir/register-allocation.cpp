@@ -2267,7 +2267,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                              v = ax.regval[x];
 
                     m &= m - 1;
-                    if (v && !vir::alloc_value_is_constant(f, v) &&
+                    /* (not a parameter of this header assigned already) */
+                    if (v && v < f->blocks[b].first &&
+                        !vir::alloc_value_is_constant(f, v) &&
                         vir::alloc_register_may_hold(a, x, q) &&
                         (ax.nu[v] == 0 || ax.nu[v] > ax.lendpos[l] ||
                          !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,

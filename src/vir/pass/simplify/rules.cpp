@@ -697,7 +697,11 @@ static bool value_nonnegative(State *S, uint32_t v, uint32_t depth,
 
     switch (in.op) {
     case vir::Op::Ext:
-        return !(in.flags & vir::VirInsnFlagMs) ||
+        if (!(in.flags & vir::VirInsnFlagMs))
+            return true;
+        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
+        return (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) >=
+                   vir::type_size(f->insns[in.a].type) &&
                value_nonnegative(S, in.a, depth - 1, assumed);
     case vir::Op::Add:
     case vir::Op::Mul:
@@ -906,7 +910,11 @@ bool shift_simplify(State *S, uint32_t q, uint32_t *r)
     }
     /* the sign bit of a value that is never negative is zero (the bias of a signed division by
        two of a product of counters) */
-    if (in.op == vir::Op::Lshr && k == (in.type == vir::Type::I32 ? 31 : 63) &&
+    int64_t sign_shift = 63;
+
+    if (in.type == vir::Type::I32)
+        sign_shift = 31;
+    if (in.op == vir::Op::Lshr && k == sign_shift &&
         value_nonnegative(S, in.a, 6, NONE)) {
         *r = constant_integer(S, in.type, 0);
         return false;
@@ -1189,7 +1197,10 @@ bool mul_add_distribute(State *S, uint32_t q, const vir::Insn &in)
         !value_integer_constant(S, in.b, &k) || S->is_constant(in.a))
         return false;
     if (shift) {
-        unsigned bits = in.type == vir::Type::I32 ? 32 : 64;
+        unsigned bits = 64;
+
+        if (in.type == vir::Type::I32)
+            bits = 32;
 
         if (k < 0 || k >= static_cast<int64_t>(bits))
             return false;
@@ -1401,6 +1412,11 @@ static bool value_below(const State *S, uint32_t v, uint32_t depth,
         return false;
     case vir::Op::Ext:
     case vir::Op::Trunc:
+        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
+        if (in.op == vir::Op::Ext && (in.flags & vir::VirInsnFlagMs) &&
+            (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <
+                vir::type_size(f->insns[in.a].type))
+            return false;
         if (!value_below(S, in.a, depth - 1, below))
             return false;
         return *below <= uint64_t{1} << 31;
@@ -1475,9 +1491,8 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
 
         if (m.op == vir::Op::Smulhi && value_integer_constant(S, m.b, &magic) &&
             magic > 0 && value_below(S, m.a, 4, &below) && below > 0 &&
-            static_cast<unsigned __int128>(below - 1) *
-                    static_cast<uint64_t>(magic) <
-                static_cast<unsigned __int128>(1) << (64 + k)) {
+            common::UInt128(below - 1) * common::UInt128(magic) <
+                common::UInt128(1) << (64 + k)) {
             *r = constant_integer(S, in.type, 0);
             return false;
         }
