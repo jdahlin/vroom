@@ -1491,8 +1491,9 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
 
         if (m.op == vir::Op::Smulhi && value_integer_constant(S, m.b, &magic) &&
             magic > 0 && value_below(S, m.a, 4, &below) && below > 0 &&
-            common::UInt128(below - 1) * common::UInt128(magic) <
-                common::UInt128(1) << (64 + k)) {
+            common::UInt128{below - 1} *
+                    common::UInt128{static_cast<uint64_t>(magic)} <
+                common::UInt128{1} << (64 + k)) {
             *r = constant_integer(S, in.type, 0);
             return false;
         }
