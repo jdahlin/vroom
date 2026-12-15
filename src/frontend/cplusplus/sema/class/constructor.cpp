@@ -5724,11 +5724,12 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
            noexcept-specifier is not instantiated yet (C++17 puts it in the
            type) is the one whose definition has the other */
         for (EntityIndex k : constructors_of(c)) {
-            bool unevaluated = entity_table[k].exceptions.allows ==
-                                   ExceptionSpecification::Allowance::Unknown &&
-                               without_noexcept(entity_table[k].type) ==
-                                   without_noexcept(type);
-            if (entity_table[k].type == type || unevaluated)
+            bool pending_spec =
+                entity_table[k].exceptions.allows ==
+                    ExceptionSpecification::Allowance::Unknown &&
+                without_noexcept(entity_table[k].type) ==
+                    without_noexcept(type);
+            if (entity_table[k].type == type || pending_spec)
                 e = k;
         }
     }
