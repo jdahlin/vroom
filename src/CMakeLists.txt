@@ -7,7 +7,7 @@
 #   bench/cmake [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
 #   cmake --preset vcc && cmake --build --preset vcc     # by hand, from src/ (tree: build/cmake/PRESET)
 #
-# Targets: vcc (every tool, the default), vref, vbuild, vccrt,
+# Targets: vcc (every tool, the default), vbuild, vccrt,
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
 # cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
@@ -555,19 +555,6 @@ target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra -Werror -p
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})
 
-# ---- vref: v++ with occurrence recording, in its own build tree ----
-if(NOT VCC_REFACTOR)
-  add_custom_target(vref
-    COMMAND ${CMAKE_COMMAND} -E copy "${SRC}/bin/vref/vref.py" "${OUT}/vref"
-    COMMAND chmod +x "${OUT}/vref"
-    COMMAND ${CMAKE_COMMAND} -S "${SRC}" -B "${CMAKE_BINARY_DIR}/vref-lib" -G "${CMAKE_GENERATOR}"
-            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-            -DVCC_REFACTOR=ON -DVCC_OUT=${OUT}/vref-lib
-            -DVCC_HOST_CPU=${VCC_HOST_CPU}
-    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/vref-lib" --target v++
-    USES_TERMINAL VERBATIM)
-endif()
-
 # ---- vccrt: libvccrt.a for x86_64-w64-mingw32 (runtime/build.sh) ----
 # Windows is switched off (VCC_WIN64=OFF) since 2026-12-03: VIR, the only code
 # generator, has no Windows long double yet, so the library does not compile.
@@ -592,7 +579,7 @@ add_custom_target(vccrt
   VERBATIM)
 endif()
 
-# ---- compile_commands.json for vref and editors, at the Makefile's place ----
+# ---- compile_commands.json for editors, at the Makefile's place ----
 add_custom_target(compile-commands
   COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_BINARY_DIR}/compile_commands.json"
           "${OUT}/compile_commands.json"

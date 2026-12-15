@@ -38,7 +38,6 @@ For the kernel benchmark, set up the kernel tree under `work/linux` using the [b
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60
 ```
 
-Build the C and C++ source refactoring tool separately with `cmake --build --preset vref`. It previews local renames, signature changes and statement extraction as unified diffs. [vref commands and supported forms](doc/vref.md)
 
 ## Compiler status
 
