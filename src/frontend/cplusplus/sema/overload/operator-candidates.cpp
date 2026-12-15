@@ -1463,7 +1463,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                satisfies converts to none of the built-in
                                candidates' operands (OpenTTD's WindowNumber:
                                operator T() requires an enum or a class) */
-                            if (!modifying && !subscript &&
+                            if (!modifying &&
                                 type_table[bare.unqualified()].kind ==
                                     Type::Kind::TemplateParameter &&
                                 (head_constraint(ct.declaration) ||
