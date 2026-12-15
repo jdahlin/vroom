@@ -373,7 +373,6 @@ bench/vcc-sema.py batch -j 6        # the same in one v++ --batch process: ~3 s 
 bench/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
 build/linux/src/vtest suite vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects: clang assembles, lld-link is the reference when present, the PE headers are read in process (<1 s)
 build/linux/src/vtest suite msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest msvc-run emit|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
-bench/vobjcopy-cmp.sh               # vnm/vobjcopy against llvm-nm/llvm-objcopy on the build's uses
 build/linux/src/vtest suite cfi     # -fasynchronous-unwind-tables over src/test/vcc and gcc-torture: .eh_frame per function (llvm-dwarfdump, llvm-nm), .text unchanged (~5 s; Python ~16 s)
 build/linux/src/vtest suite dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
 build/linux/src/vtest suite onboarding   # 25 beginner C repair stories, x86-64 and arm64 targets: exact messages, JSON contracts, known gaps (src/test/onboarding; <0.1 s)
@@ -451,7 +450,6 @@ bench/vcc-f80.sh [N]                # x87 long double folding (include/common/so
 cmake --build --preset vbuild           # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
 build/linux/src/vtest check type-names [--bless] [FILE...]   # types and enumerators are CamelCase: none beyond bench/type-names.baseline (pre-commit and CI; <5 s)
-bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 build/linux/src/vtest suite gcc|tcc|inline|alias [-O L] [--vflags F] [-j N] [-k PAT]   # the C suites natively (x86-64 Linux): no clang; expectations are NAME.expect files (tcc: NAME.vcc.expect), drops and xfails in each suite's skip.tsv; every level ~2 s
 build/linux/src/vtest suite gcc-dg|gcc-execute -O 0   # GCC's gcc.dg run + torture and torture execute ieee/builtins (work/testsuites/gcc: bench/fetch-testsuites.sh gcc; dropped with a reason when absent); expectations and clang-derived drops in src/test/gcc-dg and src/test/gcc-execute (skip.tsv)
 bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
@@ -461,9 +459,6 @@ build/linux/src/vtest suite vir-dump|vir-dump-x86 [-O L]   # the suites' functio
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 vtest suite vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 build/linux/src/vtest suite vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
-bench/pg/build.sh clang && bench/pg/build.sh vcc   # PostgreSQL (macOS, meson+ninja): build + meson test (~2 min each)
-                                   # build: "warnings: N, not from clang: M" (M must be 0; logs in work/build-pg-*.build.log)
-bench/stockfish/run.py [--arch sse2|avx2] [-O 0123] [--depth N] [--mix] [-g] [-v]   # Stockfish 17.1 (work/stockfish, 23 TUs, libc++) by v++ -x c++ -c, first error per TU; once all compile, linked by clang++ and `bench` node count = clang++'s, with both nodes/second (--mix: one vcc object among clang's; --arch sse2: the SIMD build; -g: both with line tables, in build/stockfish/ARCH-g; ~20 s)
 build/linux/src/vtest suite cxx-prefix   # -fcxx-prefix=P = -include P over src/test/cxx/run (x86-64): status, diagnostics, object (local labels renumbered ignored), src/test/cxx/prefix (~3 s)
 ```
 Fast loop while iterating (cold numbers on a loaded machine, in brackets):
@@ -478,10 +473,6 @@ does, so before a commit also run the per-process `cmp` and `run`.  The C
 suites run at `-O2`; a change to code generation also runs them at `-O0`,
 `-O1` and `-O3`, as CI does.  Every function goes through VIR: what VIR
 cannot compile is an error (there is no fallback).
-PostgreSQL (`work/postgres`, `bench/pg/`) is the second test project: a
-native macOS build where vcc compiles every C file (`bench/pg/cc`) and clang
-links; the reference is Homebrew clang, and both builds must pass the same
-`meson test` set.  A bug found there gets a test in `src/test/vcc/`.
 `TODO.md` lists what is left before vcc is a production compiler, each item
 with how it is validated.  The vcc suite and stress tests mark known bugs
 `xfail` with their TODO.md item; a fix that makes one pass turns it into an
