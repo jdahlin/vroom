@@ -5683,16 +5683,16 @@ bool Emitter::asm_statement(const SemanticNode &n)
                 continue;
             /* an input in the same register, tied to the output or put there by a
                letter or a register variable: what the register holds on entry */
-            const AsmOperand *input = nullptr;
+            bool from_input = false;
             for (const AsmOperand &other : operands)
                 if (!other.output && other.reg == o.reg &&
                     (other.kind == AsmKind::Register ||
-                     other.kind == AsmKind::VectorRegister))
-                    input = &other;
-            if (input) {
-                o.value = input->value;
+                     other.kind == AsmKind::VectorRegister)) {
+                    o.value = other.value;
+                    from_input = true;
+                }
+            if (from_input)
                 continue;
-            }
             if (o.whole)
                 o.value = b->load_vector(o.slot, o.type, 16);
             else
