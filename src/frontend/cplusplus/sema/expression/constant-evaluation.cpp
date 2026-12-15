@@ -3500,15 +3500,16 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 QualifiedType::make(type_table.pointer_to(x.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::Unknown;
-            /* (a reference parameter bound to the static object names it
+            /* (a reference parameter bound to the static object, or a call returning
+               a reference to it (std::forward), names it
                in the tree, which the lowering does not have: the object's
                own name stands in its place) */
             SemanticIndex part_node = node;
             SemanticIndex named_object = member_node.object();
             if (w.entity && !w.frame && !entity_table[w.entity].automatic &&
                 !entity_table[w.entity].nonstatic_member &&
-                semantics[named_object].kind == SemanticNode::Kind::Entity &&
-                semantics[named_object].entity_a() != w.entity) {
+                !(semantics[named_object].kind == SemanticNode::Kind::Entity &&
+                  semantics[named_object].entity_a() == w.entity)) {
                 ExpressionMeaning named;
                 named.type = entity_table[w.entity].type;
                 named.category = ValueCategory::Lvalue;
