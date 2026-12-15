@@ -1425,6 +1425,12 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         bool qualified = false;
         DeclarationTail written(SyntaxRef(q), 0);
         SyntaxElement concept_name = written.first;
+        /* [temp.res]/10: the type-constraint's names are looked up from the
+           template's declaration, not from the use that asked (ranges'
+           __detail::__different_from, asked by <concepts>' is_constructible_v
+           before that namespace's later reopenings) */
+        ScopedValue<TokenIndex> declared_horizon(lookup_horizon,
+                                                 horizon_of(ft.declaration));
         if (parts >= 2 && written.first.is(SyntaxKind::NestedNameSpecifier)) {
             NominatedScope ns;
             AnalysisResult nr = with_value(current_scope, lookup_scope, [&] {
