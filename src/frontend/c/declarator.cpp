@@ -526,8 +526,6 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
                !cc::token_keyword(cc::tok(c))) {
         d->name = cc::tok(c)->id;
         d->loc = cc::tok(c)->loc;
-        if (c->field_uses) [[unlikely]]
-            cc::field_uses_name_keep(c);
         if (!abstract_ok) /* an error before the declaration ends declares it, invalid (cc_recovery_restore) */
             c->decl_name = d->name, c->decl_loc = d->loc,
             c->decl_depth = c->depth;

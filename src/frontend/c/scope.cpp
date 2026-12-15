@@ -110,22 +110,6 @@ CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
 
     if (!y->name)
         return;
-#ifdef VCC_REFACTOR
-    if (c->o->refactor && y->kind == AstSymbolVariable && c->depth &&
-        !(y->flags & AstSymbolFlagGlobal) && y->sc != AstStorageExtern)
-        [[unlikely]]
-        pp::pp_refactor_binding(c->p, c->o->outfd,
-                                y->flags & AstSymbolFlagParameter ? 'P' : 'V',
-                                y->loc, y->loc, y->name, false);
-    if (c->o->refactor && !c->depth && y->kind == AstSymbolVariable)
-        [[unlikely]]
-        pp::pp_refactor_binding(c->p, c->o->outfd, 'D', y->loc, y->loc, y->name,
-                                false);
-    if (c->o->refactor && !c->depth && y->kind == AstSymbolFunction &&
-        y->sc == AstStorageStatic) [[unlikely]]
-        pp::pp_refactor_binding(c->p, c->o->outfd, 'F', y->loc, y->loc, y->name,
-                                false);
-#endif
     uint32_t **selected = nullptr;
     if (y->kind == cc::CcSymbolNamespaceTag) {
         selected = c->tdir;

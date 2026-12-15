@@ -124,12 +124,8 @@ pp::Context *pp_open(const pp::Opts *o)
 
     common::intern_init();
     p->options = o;
-#ifdef VCC_REFACTOR
-    p->refactor_fd = -1;
-#endif
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
-    p->keep_macro_text = false;
     {
         const char *t = getenv("VCC_TRACK_DIAG");
 

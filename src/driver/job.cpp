@@ -465,25 +465,6 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
 static void job_compile(driver::Job *job, pp::Context *p,
                         const driver::Environment *env)
 {
-    const char *field_uses = driver::environment_get(
-        env, "VCC_FIELD_USES"); /* test aid: frontend/c/field-uses.cpp */
-
-    if (field_uses != nullptr) [[unlikely]] {
-        if (!job->syntax_only || job->emit_assembly || job->layout_checks) {
-            dprintf(job->errfd,
-                    "vcc: error: VCC_FIELD_USES needs -fsyntax-only\n");
-            job->status = 1;
-            return;
-        }
-        if (!driver::environment_get(env, "VCC_EAGER") ||
-            !driver::environment_get(env, "VCC_NODC") ||
-            !driver::environment_get(env, "VXX_NOHC")) {
-            dprintf(job->errfd, "vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 "
-                                "VCC_NODC=1 VXX_NOHC=1\n");
-            job->status = 1;
-            return;
-        }
-    }
 #ifndef __cplusplus
     if (job->cxx) { /* the C++ front end is C++: a C-hosted vcc has none */
         dprintf(job->errfd, "vcc: error: C++ needs a C++-hosted vcc\n");
@@ -576,14 +557,6 @@ static void job_compile(driver::Job *job, pp::Context *p,
     memcpy(co.disabled_builtins, job->disabled_builtins,
            sizeof job->disabled_builtins);
     co.emit = job->emit_assembly;
-    co.field_uses = field_uses;
-#ifdef VCC_REFACTOR
-    co.refactor = job->syntax_only && environment_get(env, "VCC_REF_QUERY");
-    if (co.refactor) {
-        pp::pp_refactor_tokens(p, co.outfd);
-        dprintf(co.outfd, "L 0 0 %s\n", job->cxx ? "c++" : "c");
-    }
-#endif
     std::array<char, 4096> dbgdir;
     if (job->debug) {
         if (env->cwd) {

@@ -22,10 +22,9 @@ constexpr std::array<const char *, 13> allowed_headers = {
 
 /* directories whose files are not part of vcc: test inputs, the compiled program's headers and
    run-time library, the host-only tools that link clang, and vbuild */
-constexpr std::array<const char *, 6> exempt = {
-    "src/test/",           "src/headers/",
-    "src/runtime/",        "src/tools/clang-builtins/",
-    "src/tools/refactor/", "src/bin/vbuild/"};
+constexpr std::array<const char *, 5> exempt = {
+    "src/test/", "src/headers/", "src/runtime/", "src/tools/clang-builtins/",
+    "src/bin/vbuild/"};
 
 constexpr std::array<const char *, 5> suffixes = {".c", ".cpp", ".h", ".hpp",
                                                   ".inc"};

@@ -129,7 +129,7 @@ relative to it); `TODO.md` stays at the top.
   CamelCase types in a namespace per module), the clang-tidy and Transformer
   rewrites that migrate the tree, the baseline check that keeps it there.
 - `PLAN-modernize.md`: clang-tidy's modernize checks on vcc, migrated module by
-  module (`src/tools/refactor/modernize.sh`), what is left and why some stay off.
+  module, what is left and why some stay off.
 - `RESEARCH-refactoring-tools.md`: the tools for those rewrites, tried here
   (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
   every rewrite runs in.

@@ -391,21 +391,6 @@ CC_PRIVATE VFORMAT(10,
                                            uint32_t loc, const pp::DiagSpan *r,
                                            int nr, const pp::DiagFixit *fx,
                                            int nfx, const char *fmt, ...);
-/* field-uses.c: the VCC_FIELD_USES test aid */
-enum { FuDecl, FuMember, FuDesignator, FuOffsetof };
-CC_PRIVATE void field_uses_begin(cc::Context *c, const char *selection_path);
-CC_PRIVATE VNOINLINE VCOLD void field_uses_def(cc::Context *c, uint32_t ti);
-CC_PRIVATE VNOINLINE VCOLD void field_uses_name_keep(cc::Context *c);
-CC_PRIVATE VNOINLINE VCOLD void field_uses_decl(cc::Context *c, uint32_t tag,
-                                                uint32_t idx, uint32_t name,
-                                                uint32_t loc);
-CC_PRIVATE VNOINLINE VCOLD void field_uses_member(cc::Context *c, uint32_t n,
-                                                  uint32_t id);
-CC_PRIVATE VNOINLINE VCOLD void field_uses_path_record(cc::Context *c, int role,
-                                                       uint32_t tag,
-                                                       const uint32_t *path,
-                                                       int depth);
-CC_PRIVATE void field_uses_finish(cc::Context *c);
 CC_PRIVATE const char *identifier_name(uint32_t id, int *len);
 CC_PRIVATE int identifier_length(uint32_t id);
 CC_PRIVATE const char *identifier_string(uint32_t id);

@@ -650,9 +650,6 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
             cc::token_skip_balanced(c);
             return l->n;
         }
-        if (c->field_uses) [[unlikely]]
-            cc::field_uses_path_record(c, cc::FuDesignator,
-                                       AST_TYPE(c, l->ty)->aux, path.data(), d);
         cc::next(c);
         depth = d;
         lo = hi = path[0];
