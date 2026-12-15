@@ -822,6 +822,13 @@ class Emitter
     {
         return a.semantics[n];
     }
+    /* [except.spec]/2: before C++17 the specification is no part of the
+       function's type: the entity's own says whether it cannot throw */
+    bool function_cannot_throw(const Entity &f) const
+    {
+        return record(f.type).non_throwing ||
+               f.exceptions.allows == ExceptionSpecification::Allowance::None;
+    }
     const Type &record(QualifiedType t) const
     {
         return a.type_table[t.unqualified()];
@@ -3805,7 +3812,7 @@ bool Emitter::complete_destructor(const SemanticNode &body)
     /* [class.dtor]/13: the virtual bases are destroyed though the base
        object destructor throws: each on the pad of the call, after the ones
        constructed after it */
-    bool throwing = r.exceptions && !record(x.type).non_throwing;
+    bool throwing = r.exceptions && !function_cannot_throw(x);
     bool cleaned =
         throwing &&
         subobject_cleanups(
@@ -4894,8 +4901,8 @@ bool Emitter::delete_object(const SemanticNode &n)
         const Entity &d =
             a.entity_table[node(deleted.destruction()).entity_b()];
         auto slot = static_cast<int64_t>(d.details().vtable_slot) + 1;
-        call_symbol(virtual_callee(p, slot), d.type,
-                    record(d.type).non_throwing, p, {});
+        call_symbol(virtual_callee(p, slot), d.type, function_cannot_throw(d),
+                    p, {});
         ok = !*why;
     } else if (deleted.virtual_destructor() == 2) {
         /* ::delete: the complete object destructor through the table, then
@@ -4913,13 +4920,13 @@ bool Emitter::delete_object(const SemanticNode &n)
             auto slot = static_cast<int64_t>(d.details().vtable_slot);
             /* [expr.delete]/7: freed when the destructor throws too */
             auto mark = cleanups.size();
-            if (deleted.deallocation() && !record(d.type).non_throwing)
+            if (deleted.deallocation() && !function_cannot_throw(d))
                 cleanups.append({.object = whole,
                                  .destructor = {},
                                  .deallocation = deleted.deallocation(),
                                  .eh_only = true});
             call_symbol(virtual_callee(p, slot), d.type,
-                        record(d.type).non_throwing, p, {});
+                        function_cannot_throw(d), p, {});
             cleanups.resize(mark);
             allocated = whole;
             ok = !*why &&
@@ -4956,7 +4963,7 @@ bool Emitter::delete_array(const SemanticNode &n)
     QualifiedType destroyed;
     EntityIndex destructor = a.element_destructor(element, destroyed);
     bool throwing = r.exceptions && destructor &&
-                    !record(a.entity_table[destructor].type).non_throwing;
+                    !function_cannot_throw(a.entity_table[destructor]);
     Value p = value(deleted.operand());
     if (!p)
         return false;
@@ -6919,7 +6926,7 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
         (!inlined.empty() && inlined.back().named == variable))
         return refuse("a cleanup attribute on a named return object");
     const Entity &f = a.entity_table[function];
-    if (!tries.empty() && !record(f.type).non_throwing)
+    if (!tries.empty() && !function_cannot_throw(f))
         return refuse("a cleanup function that may throw");
     SymbolIndex symbol = r.unit.symbol_of(function);
     if (!symbol)
@@ -6932,7 +6939,7 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
         return refuse("a variable with a cleanup attribute");
     cleanups.append({.object = object,
                      .destructor = {},
-                     .function_throws = !record(f.type).non_throwing,
+                     .function_throws = !function_cannot_throw(f),
                      .function = symbol.index});
     return true;
 }
@@ -9713,7 +9720,7 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         return refuse("a constructor without a symbol");
     pending_structor = true;
     call_symbol(b->symbol_address(symbol.index), f.type,
-                record(f.type).non_throwing, object, items, {}, vtt);
+                function_cannot_throw(f), object, items, {}, vtt);
     return !*why;
 }
 
@@ -9730,7 +9737,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
     /* (a destructor is noexcept unless declared otherwise,
        [except.spec]/8; a subobject's that is not would need the others'
        destruction on a pad: not built yet) */
-    bool non_throwing = record(f.type).non_throwing;
+    bool non_throwing = function_cannot_throw(f);
     if (r.exceptions && !non_throwing && destroying_subobjects)
         return refuse("a destructor that may throw");
     pending_structor = true;
@@ -9875,7 +9882,7 @@ bool Emitter::may_throw(const Cleanup &c) const
         return c.function_throws;
     if (c.deallocation || !c.destructor)
         return false;
-    return !record(a.entity_table[c.destructor].type).non_throwing;
+    return !function_cannot_throw(a.entity_table[c.destructor]);
 }
 
 bool Emitter::exit_cleanup(size_t i)
@@ -9916,7 +9923,7 @@ bool Emitter::exit_cleanup(size_t i)
    catch (...) there or around it, or the function is non-throwing */
 bool Emitter::stays_inside(size_t i) const
 {
-    if (!filtered() && record(a.entity_table[r.function].type).non_throwing)
+    if (!filtered() && function_cannot_throw(a.entity_table[r.function]))
         return true;
     for (size_t j = 0; j <= i; j++) {
         const SemanticNode &n = *tries[j].handlers;
@@ -9997,7 +10004,7 @@ bool Emitter::unwind_pad(Label &pad)
             !stays_inside(i))
             return false;
         for (const Inlined &x : inlined)
-            if (record(a.entity_table[x.function].type).non_throwing)
+            if (function_cannot_throw(a.entity_table[x.function]))
                 return false;
         uint32_t personality = 0;
         if (!r.unit.eh_symbols(&personality, &begin_catch_symbol,
@@ -10022,13 +10029,13 @@ bool Emitter::unwind_pad(Label &pad)
         return true;
     }
     bool cannot_throw =
-        !filtered() && record(a.entity_table[r.function].type).non_throwing;
+        !filtered() && function_cannot_throw(a.entity_table[r.function]);
     if (!cannot_throw) {
         /* [except.terminate] the exception may not leave an inlined
            noexcept function: no terminate scope inside a function that can
            throw yet */
         for (const Inlined &x : inlined)
-            if (record(a.entity_table[x.function].type).non_throwing)
+            if (function_cannot_throw(a.entity_table[x.function]))
                 return false;
         /* a constructor's, placement new-expression's and some arrays'
            partial destruction: not built yet */
@@ -10194,7 +10201,7 @@ bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
         return refuse("typed handlers under a dynamic exception "
                       "specification");
     /* [except.spec]/5: nothing leaves a non-throwing function */
-    if (record(a.entity_table[r.function].type).non_throwing)
+    if (function_cannot_throw(a.entity_table[r.function]))
         clauses.append(0);
     return true;
 }
@@ -10370,7 +10377,7 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
             b->store(outer.exception, exception);
             b->store(outer.selector, b->load(t.selector));
             b->branch(outer.dispatch);
-        } else if (record(a.entity_table[r.function].type).non_throwing) {
+        } else if (function_cannot_throw(a.entity_table[r.function])) {
             Signature one, none;
             one.parameter(Scalar::Ptr);
             b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
@@ -10665,7 +10672,7 @@ bool Emitter::tail_possible(QualifiedType function_type, const Argument &result,
                             bool vtt)
 {
     const Entity &own = a.entity_table[r.function];
-    if (r.exceptions && !non_throwing && record(own.type).non_throwing)
+    if (r.exceptions && !non_throwing && function_cannot_throw(own))
         return refuse("a musttail call that needs a terminate pad");
     /* (Windows x64: the stack arguments go to the caller's own words, and a
        parameter by the address of a copy to the caller's own copy) */
@@ -12168,8 +12175,8 @@ Value Emitter::virtual_call(const SemanticNode &n,
     NodeList items = a.semantics.nodes(call_node.arguments_first());
     pending_tail = tail_node == n;
     psabi_calls({}, n.at, f.type, items);
-    return call_symbol(callee, f.type, record(f.type).non_throwing, object,
-                       items, into);
+    return call_symbol(callee, f.type, function_cannot_throw(f), object, items,
+                       into);
 }
 
 Value Emitter::virtual_callee(Value object, int64_t slot)
@@ -16013,7 +16020,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     right_first = call_node.right_first() && !call_node.object();
     psabi_calls(symbol, node(named).at, f.type, items);
     return call_symbol(b->symbol_address(symbol.index), f.type,
-                       record(f.type).non_throwing, object, items, into);
+                       function_cannot_throw(f), object, items, into);
 }
 
 Value Emitter::atomic_bits(Value v, Scalar s)
@@ -16640,7 +16647,7 @@ bool Emitter::build_deleting(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     /* [expr.delete]/7: the storage of one that throws is released on the way
        out, by a pad */
-    bool throwing = r.exceptions && !record(x.type).non_throwing;
+    bool throwing = r.exceptions && !function_cannot_throw(x);
     Signature signature, one, released;
     signature.parameter(Scalar::Ptr);
     one.parameter(Scalar::Ptr);
