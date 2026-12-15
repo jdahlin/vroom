@@ -53,13 +53,31 @@ int main(void)
         bad += sum(x, n) != expect;
         index_fill(z, n);
         for (int i = 0; i < 64; i++)
-            bad += z[i] != (i < n ? i * 3 + 1 : -1);
+        {
+            int want = -1;
+
+            if (i < n)
+                want = i * 3 + 1;
+            bad += z[i] != want;
+        }
         in_place(x, y, n);
         for (int i = 0; i < 64; i++)
-            bad += x[i] != i * 7 % 11 + (i < n ? i % 5 : 0);
+        {
+            int want = i * 7 % 11;
+
+            if (i < n)
+                want += i % 5;
+            bad += x[i] != want;
+        }
         scale(g, f, n);
         for (int i = 0; i < 64; i++)
-            bad += g[i] != (i < n ? (float)(i % 9) * 2.0f + 1.5f : 1.5f);
+        {
+            float want = 1.5f;
+
+            if (i < n)
+                want = (float)(i % 9) * 2.0f + 1.5f;
+            bad += g[i] != want;
+        }
     }
     printf("%d\n", bad);
     return bad != 0;

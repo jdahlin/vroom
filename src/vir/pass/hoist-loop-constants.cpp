@@ -187,18 +187,13 @@ bool hoist_apply(vir::Function *f, vir::PassContext *ctx, Work *W,
         for (uint32_t v = first; v < first + np; v++)
             ed.copy(v);
         for (uint32_t v = first + np; v < t; v++) {
-            vir::Insn y = f->insns[v];
-            bool changed = false;
+            /* (a copy keeps the instruction's debug anchor; its operands are read afterwards) */
+            uint32_t c = ed.copy(v);
 
             for (uint32_t i = 0; i < W->read_count; i++)
-                if (W->reads[i].insn == v) {
-                    (&y.a)[W->reads[i].slot] = W->pins[W->reads[i].pin].made;
-                    changed = true;
-                }
-            if (changed)
-                ed.replace(v, ed.insert(y, v));
-            else
-                ed.copy(v);
+                if (W->reads[i].insn == v)
+                    (&f->insns[c].a)[W->reads[i].slot] =
+                        W->pins[W->reads[i].pin].made;
         }
         for (uint32_t i = 0; i < W->pin_count; i++)
             if (W->pins[i].pre == b && !W->pins[i].made)

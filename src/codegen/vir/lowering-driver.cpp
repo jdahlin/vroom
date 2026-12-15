@@ -377,16 +377,17 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                 if (vir::op_is_call(x.op) &&
                     virbuild_call_returns_twice(e, &f->insns[x.a]))
                     return "a call that returns twice";
-                if (x.op == vir::Op::Load && in_frame(x.a) && !d[i] &&
+                if (x.op == vir::Op::Load && in_frame(x.a) &&
                     (x.type == vir::Type::I64 || x.type == vir::Type::Ptr ||
                      x.type == vir::Type::I64x2 || x.type == vir::Type::I64x4 ||
                      x.type == vir::Type::I64x8)) {
                     uint64_t held = read_contents(slots_of(x.a));
 
+                    /* (the load's points only grow: a later store may add an address) */
                     if (held) {
+                        ch |= !d[i];
                         d[i] = 1;
-                        points[i] = held;
-                        ch = true;
+                        point_add(i, held);
                     }
                 }
                 if (x.op == vir::Op::Memcpy && in_frame(x.b)) {

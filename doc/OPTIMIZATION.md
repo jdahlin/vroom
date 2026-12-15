@@ -33,7 +33,7 @@ clang, `-ffast-math` is its own option.  The last `-O` on the command line wins.
 
 VIR runs the passes required to construct and lower SSA. The optional
 SSA clean-up passes (`VirbuildPassFlagFromO1` in `codegen/vir/pass-table.cpp`) start at `-O1`, as
-clang's and GCC's do; unrolling, the vectorizer, `unroll-two` and the vector-element rows start at `-O2`. The walker retains its existing
+clang's and GCC's do; unrolling, the vectorizer, `unroll-two` and the vector-element rows start at `-O2` (but `x86-vector-elements-below-o2` runs at `-O0` and `-O1`). The walker retains its existing
 `-O0` folding and inlining rules.  At `-O0` and `-O1` one more row,
 `fold-constants` (`vir/pass/simplify.cpp`, the simplifier's rules alone),
 makes each pure instruction whose operands are all constants the constant it

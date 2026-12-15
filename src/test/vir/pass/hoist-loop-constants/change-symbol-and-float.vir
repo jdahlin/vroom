@@ -50,4 +50,4 @@ b2:
 b3:
   ret v4
 }
-; pass hoist-loop-constants @f: changed, 15 instructions
+; pass hoist-loop-constants @f: changed, 13 instructions
