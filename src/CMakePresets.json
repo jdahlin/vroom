@@ -75,6 +75,9 @@
     {
       "name": "windows",
       "configurePreset": "vcc",
+      "execution": {
+        "jobs": 3
+      },
       "output": {
         "outputOnFailure": true
       },
