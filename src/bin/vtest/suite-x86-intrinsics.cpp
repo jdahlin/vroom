@@ -4,9 +4,9 @@
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
  * needs a line in the hashes file (VTEST_DUMP=DIR writes the programs and their flags for clang) or is only compiled.
- * A program whose feature this CPU lacks (cpuid and xgetbv, host-cpu.h; VTEST_CPU_MASK=a,b pretends it does) is
+ * A program whose feature this CPU lacks (cpuid and xgetbv, host-cpu.h; --cpu-mask a,b pretends it does) is
  * compiled and never run, and the summary counts those per missing feature; a program that dies by a signal or
- * runs over the time limit fails by its name (VTEST_CPU_CLAIM=f pretends the host has f, to see that path).  `--cxx` compiles the
+ * runs over the time limit fails by its name (--cpu-claim f pretends the host has f, to see that path).  `--cxx` compiles the
  * programs as C++ (vtest -k cxx: the same cases with language c++), and VTEST_STRIDE=N takes every Nth builtin.
  */
 #include "check.h"
@@ -152,6 +152,7 @@ struct Context {
     const char *level = "-O2";
     const char *language = "c";
     int stride = 1;
+    const char *break_how = nullptr;
     Array<Builtin> builtins;
     Array<Reference> references;
     CheckCases cases = {};
@@ -653,9 +654,9 @@ char *judge(void *ctx, int index)
     if (!ref)
         return text_dup("no clang reference in clang-hashes.txt (VTEST_DUMP, "
                         "then the one-off generator)");
-    /* VTEST_X86_BREAK=trap|hang: every program that runs does that first, as a wrong feature claim would (the
+    /* --break trap|hang: every program that runs does that first, as a wrong feature claim would (the
        watchdog's own test: `-k NAME` keeps it to one case) */
-    if (const char *how = getenv("VTEST_X86_BREAK")) {
+    if (const char *how = context.break_how) {
         const char *body = "__builtin_trap();";
         if (!strcmp(how, "hang"))
             body = "for (volatile int i = 0;; i++) {}";
@@ -765,6 +766,8 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     struct rlimit no_core = {.rlim_cur = 0, .rlim_max = 0};
     setrlimit(RLIMIT_CORE, &no_core);
     context = Context();
+    context.break_how = o.break_how;
+    host_cpu_override(o.cpu_mask, o.cpu_claim);
     context.host = h;
     context.root = text_dup(h.source_root);
     {

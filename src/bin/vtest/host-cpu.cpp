@@ -519,11 +519,14 @@ bool in_list(const char *list, const char *name)
     return false;
 }
 
+const char *override_mask = nullptr;
+const char *override_claim = nullptr;
+
 bool usable(const char *name)
 {
-    if (in_list(getenv("VTEST_CPU_MASK"), name))
+    if (in_list(override_mask, name))
         return false;
-    if (in_list(getenv("VTEST_CPU_CLAIM"), name))
+    if (in_list(override_claim, name))
         return true;
     for (const Bit &b : bits)
         if (!strcmp(b.name, name))
@@ -532,6 +535,12 @@ bool usable(const char *name)
 }
 
 } // namespace
+
+void host_cpu_override(const char *mask, const char *claim)
+{
+    override_mask = mask;
+    override_claim = claim;
+}
 
 const char *host_cpu_first_missing(const char *list)
 {

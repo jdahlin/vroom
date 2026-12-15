@@ -5,15 +5,18 @@
  * know, or one whose instructions fault in user mode (invpcid, wbnoinvd, xsaves, shstk, uintr, kl, usermsr),
  * is absent: such a program is compiled and checked, never run.
  *
- * Two environment variables make a missing or a wrongly claimed feature reproducible on any machine:
- *   VTEST_CPU_MASK=avx512f,gfni   pretend these (and what lists them) are absent: the suites skip them
- *   VTEST_CPU_CLAIM=gfni          pretend a feature is present: the program runs and its fault or hang is reported
+ * Two options make a missing or a wrongly claimed feature reproducible on any machine (no environment variable):
+ *   --cpu-mask avx512f,gfni   pretend these (and what lists them) are absent: the suites skip them
+ *   --cpu-claim gfni          pretend a feature is present: the program runs and its fault or hang is reported
  */
 #ifndef VCC_BIN_VTEST_HOST_CPU_H
 #define VCC_BIN_VTEST_HOST_CPU_H
 
 namespace vtest_suite
 {
+
+/* the options' lists (null: none), set once before the suite runs */
+void host_cpu_override(const char *mask, const char *claim);
 
 /* every feature of a comma-separated list is usable here (the empty list is) */
 bool host_cpu_has_features(const char *list);

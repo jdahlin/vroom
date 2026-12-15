@@ -535,6 +535,12 @@ int suite_main(int argc, char **argv)
             o.out_directory = argv[++i];
         else if (!strcmp(argv[i], "--junit") && i + 1 < argc)
             o.junit = argv[++i];
+        else if (!strcmp(argv[i], "--cpu-mask") && i + 1 < argc)
+            o.cpu_mask = argv[++i];
+        else if (!strcmp(argv[i], "--cpu-claim") && i + 1 < argc)
+            o.cpu_claim = argv[++i];
+        else if (!strcmp(argv[i], "--break") && i + 1 < argc)
+            o.break_how = argv[++i];
         else if (!strcmp(argv[i], "--pie"))
             o.pic = "-fPIE";
         else if (!strcmp(argv[i], "--pic"))

@@ -242,6 +242,12 @@ struct Options {
         false; /* --full: every source of a suite that runs a coverage-minimal corpus */
     bool isolate =
         false; /* --isolate: each case in a process of its own, where a suite can run them in this one */
+    const char *cpu_mask =
+        nullptr; /* --cpu-mask F,G: pretend these CPU features are absent (host-cpu.h) */
+    const char *cpu_claim =
+        nullptr; /* --cpu-claim F,G: pretend they are present */
+    const char *break_how =
+        nullptr; /* --break trap|hang: x86-intrinsics' programs fault or spin first (the watchdog's test) */
     const char *coverage =
         nullptr; /* --coverage FILE (with -j 1): write the corpus list again, as the suite's .inc text */
 };
