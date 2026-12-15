@@ -285,6 +285,8 @@ struct Context {
     /* builtin types */
     uint32_t valist_tag;
     uint32_t id_func, id_FUNCTION, id_PRETTY, id_main;
+    uint32_t
+        id_ms_va_start; /* MSVC's __va_start intrinsic, which vadefs.h also declares */
     uint32_t id_int128_t, id_uint128_t, id_valist;
     uint32_t
         id_null[4]; /* _Nonnull _Nullable _Null_unspecified _Nullable_result */

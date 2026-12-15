@@ -8,6 +8,7 @@
 #include <stdio.h>
 
 #include "port/memory.h"
+#include "port/path.h"
 #include "port/fd.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/compile.h"
@@ -298,7 +299,7 @@ void SourceFiles::place(Entry &e)
 
 const char *SourceFiles::on_disk(const char *path, OwnedBuffer &storage) const
 {
-    if (!*directory || path[0] == '/')
+    if (!*directory || port::path_is_absolute(path))
         return path;
     storage.clear();
     print(storage.get(), directory, "/", path);
