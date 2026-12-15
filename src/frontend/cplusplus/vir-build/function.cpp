@@ -4320,7 +4320,7 @@ struct X86Instruction {
     bool by_address;
 };
 
-static constexpr std::array<X86Instruction, 12> x86_instructions = {{
+static constexpr std::array<X86Instruction, 13> x86_instructions = {{
     {.name = "_mm_pause",
      .text = "pause",
      .arguments = 0,
@@ -4370,6 +4370,11 @@ static constexpr std::array<X86Instruction, 12> x86_instructions = {{
      .text = "rdtsc",
      .arguments = 0,
      .outputs = 2,
+     .by_address = false},
+    {.name = "__builtin_ia32_pause",
+     .text = "pause",
+     .arguments = 0,
+     .outputs = 0,
      .by_address = false},
     {.name = "__builtin_ia32_rdtsc",
      .text = "rdtsc",
