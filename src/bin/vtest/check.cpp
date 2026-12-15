@@ -114,11 +114,11 @@ int check_run(CheckCases *cases, const Options &o)
     Array<char *> selected, failed_now;
     for (int i = 0; i < pool.picked.n; i++) {
         const char *why = pool.verdicts[i].why;
-        selected.add() = const_cast<char *>(cases->names[pool.picked[i]]);
+        selected.add() = cases->names[pool.picked[i]];
         if (!why)
             continue;
         failed++;
-        failed_now.add() = const_cast<char *>(cases->names[pool.picked[i]]);
+        failed_now.add() = cases->names[pool.picked[i]];
         if (!o.quiet)
             printf("FAIL %s\n    %s\n", cases->names[pool.picked[i]], why);
     }
@@ -132,8 +132,10 @@ int check_run(CheckCases *cases, const Options &o)
 void capture_begin(Capture *c)
 {
     fflush(nullptr);
-    c->out_fd = port::file_temporary("stdout", c->out_path, sizeof c->out_path);
-    c->err_fd = port::file_temporary("stderr", c->err_path, sizeof c->err_path);
+    c->out_fd =
+        port::file_temporary("stdout", c->out_path.data(), c->out_path.size());
+    c->err_fd =
+        port::file_temporary("stderr", c->err_path.data(), c->err_path.size());
     c->saved_out = dup(1);
     c->saved_err = dup(2);
     dup2(c->out_fd, 1);
@@ -150,16 +152,18 @@ void capture_end(Capture *c, char **out, size_t *out_length, char **err,
     close(c->saved_err);
     *out = bytes_of(c->out_fd, out_length);
     *err = bytes_of(c->err_fd, err_length);
-    port::file_temporary_close(c->out_fd, c->out_path);
-    port::file_temporary_close(c->err_fd, c->err_path);
+    port::file_temporary_close(c->out_fd, c->out_path.data());
+    port::file_temporary_close(c->err_fd, c->err_path.data());
 }
 
 int compile_capture(const char *cwd, char **argv, int argc, char **err,
                     char **out)
 {
-    char err_path[4096], out_path[4096];
-    int errfd = port::file_temporary("diagnostics", err_path, sizeof err_path);
-    int outfd = port::file_temporary("output", out_path, sizeof out_path);
+    std::array<char, 4096> err_path = {}, out_path = {};
+    int errfd =
+        port::file_temporary("diagnostics", err_path.data(), err_path.size());
+    int outfd =
+        port::file_temporary("output", out_path.data(), out_path.size());
     std::array<char *, 64> av{};
     int n = 0;
     av[static_cast<size_t>(n++)] = const_cast<char *>("v++");
@@ -174,8 +178,8 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
         *out = text;
     else
         free(text);
-    port::file_temporary_close(errfd, err_path);
-    port::file_temporary_close(outfd, out_path);
+    port::file_temporary_close(errfd, err_path.data());
+    port::file_temporary_close(outfd, out_path.data());
     return status;
 }
 

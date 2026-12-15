@@ -57,3 +57,4 @@ x86-sse2-intrinsics	xfail	Windows compile: fatal error: 'emmintrin.h' file not f
 x86-sse2-ops	xfail	Windows compile: fatal error: 'emmintrin.h' file not found
 zz-nd	xfail	Windows exit: exit 1, expected 0
 sibling-calls-references	xfail	Windows exit: stack overflow at -O1 (no tail call)
+float128-literal-and-cast	xfail	Windows compile: __float128 is not supported on this target

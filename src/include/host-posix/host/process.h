@@ -16,6 +16,7 @@
 #endif
 
 #include <ctype.h>
+#include <array>
 #include <stdio.h>
 #include <sys/utsname.h>
 
@@ -155,17 +156,17 @@ inline int process_run_in(const char *path, char *const *argv,
  * ("x86_64", "aarch64"; "linux", "darwin", "windows").
  */
 struct HostMachine {
-    char cpu[65];
-    char os[65];
+    std::array<char, 65> cpu = {};
+    std::array<char, 65> os = {};
 };
 inline void host_machine(HostMachine *machine)
 {
     utsname name = {};
 
     uname(&name);
-    snprintf(machine->cpu, sizeof machine->cpu, "%s", name.machine);
-    snprintf(machine->os, sizeof machine->os, "%s", name.sysname);
-    for (char *c = machine->os; *c; c++)
+    snprintf(machine->cpu.data(), machine->cpu.size(), "%s", name.machine);
+    snprintf(machine->os.data(), machine->os.size(), "%s", name.sysname);
+    for (char *c = machine->os.data(); *c; c++)
         *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
 }
 

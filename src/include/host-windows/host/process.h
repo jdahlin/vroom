@@ -3,6 +3,7 @@
 /* port::process_run for Windows: CreateProcess with arguments quoted for the
    Microsoft C runtime's command-line parser:
    https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments */
+#include <array>
 #include <stddef.h>
 #include <stdlib.h>
 #include <windows.h>
@@ -209,18 +210,18 @@ inline int process_run(const char *path, char *const *argv)
  * ("x86_64", "aarch64"; "linux", "darwin", "windows").
  */
 struct HostMachine {
-    char cpu[65];
-    char os[65];
+    std::array<char, 65> cpu = {};
+    std::array<char, 65> os = {};
 };
 inline void host_machine(HostMachine *machine)
 {
     SYSTEM_INFO info;
 
     GetNativeSystemInfo(&info);
-    snprintf(machine->cpu, sizeof machine->cpu, "x86_64");
+    snprintf(machine->cpu.data(), machine->cpu.size(), "x86_64");
     if (info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64)
-        snprintf(machine->cpu, sizeof machine->cpu, "aarch64");
-    snprintf(machine->os, sizeof machine->os, "windows");
+        snprintf(machine->cpu.data(), machine->cpu.size(), "aarch64");
+    snprintf(machine->os.data(), machine->os.size(), "windows");
 }
 
 } // namespace port

@@ -164,7 +164,7 @@ char *judge_constexpr(ContractsContext *c, const char *target)
     free(command);
     command =
         text_format("%s --target=%s -std=c23 -S %s/switch-large-reject.c -o %s",
-                    c->v++, target, dir, port::NULL_DEVICE);
+                    c->vxx, target, dir, port::NULL_DEVICE);
     status = command_run(command, true, &output);
     if (!status ||
         count_of(output, "wide integer constant is not representable in this "
@@ -172,7 +172,7 @@ char *judge_constexpr(ContractsContext *c, const char *target)
         return text_format("unsupported contract mismatch: %s", output);
     free(command);
     for (const char *name : {"runtime-to-float.c", "runtime-from-float.c"}) {
-        command = text_format("%s --target=%s -std=c23 -S %s/%s -o %s", c->v++,
+        command = text_format("%s --target=%s -std=c23 -S %s/%s -o %s", c->vxx,
                               target, dir, name, port::NULL_DEVICE);
         if (command_run(command, true, &output))
             return text_format("%s: %s", name, output);
@@ -249,7 +249,7 @@ char *judge_replay(ContractsContext *c, const char *target)
             else
                 setenv(variable, "1", 1);
         }
-        char *command = text_format("%s --batch %s -j 1 -C %s", c->v++,
+        char *command = text_format("%s --batch %s -j 1 -C %s", c->vxx,
                                     jobs_path, directory);
         char *output = nullptr;
         if (command_run(command, true, &output))
@@ -348,7 +348,7 @@ char *judge_c90(ContractsContext *c, const char *target)
         if (!problem) {
             command = text_format(
                 "%s %s -E -P -x c - -I %s \"-DCMD(x,y)=x %%:%%: y\" < %s",
-                c->v++, flags, fixture, stdin_path);
+                c->vxx, flags, fixture, stdin_path);
             status = command_run(command, true, &output);
             const char *want = "\"1 %:%: 2\"";
             if (m.digraphs)

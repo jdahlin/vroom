@@ -7,6 +7,7 @@
 #ifndef VCC_BIN_VTEST_CHECK_H
 #define VCC_BIN_VTEST_CHECK_H
 
+#include <array>
 #include "suite.h"
 
 namespace vtest_suite
@@ -31,8 +32,8 @@ int check_run(CheckCases *cases, const Options &o);
 /* the standard streams of a (forked) judge, captured: end gives their bytes (malloc'ed, NUL after) */
 struct Capture {
     int saved_out = -1, saved_err = -1, out_fd = -1, err_fd = -1;
-    char out_path[4096] = {},
-         err_path[4096] = {}; /* (the scratch files' names) */
+    std::array<char, 4096> out_path = {},
+                           err_path = {}; /* (the scratch files' names) */
 };
 void capture_begin(Capture *c);
 void capture_end(Capture *c, char **out, size_t *out_length, char **err,

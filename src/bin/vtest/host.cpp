@@ -135,8 +135,8 @@ void host_probe(Host *h, const char *argv0)
 {
     port::HostMachine machine;
     port::host_machine(&machine);
-    h->cpu = text_dup(machine.cpu);
-    h->os = text_dup(machine.os);
+    h->cpu = text_dup(machine.cpu.data());
+    h->os = text_dup(machine.os.data());
 #ifdef VCC_INCDIR
     h->headers = VCC_INCDIR;
 #else
