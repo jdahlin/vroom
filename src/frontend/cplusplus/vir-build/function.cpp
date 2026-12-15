@@ -1105,7 +1105,7 @@ class Emitter
     OwnedArray<SemanticIndex> static_bindings;
     void static_extensions(SemanticIndex index);
     SemanticIndex static_backing_literal(SemanticIndex init) const;
-    bool nested_backing_array(SemanticIndex index) const;
+    void collect_static_literals(SemanticIndex init);
     Value next_static_temporary(uint32_t &destroyer, SemanticIndex n,
                                 bool backing);
     EntityIndex static_variable;
@@ -1138,9 +1138,10 @@ class Emitter
     }
     void register_destructor(const StaticGuard &g, uint32_t destroyer,
                              Value object);
-    /* the compound literal that is a static's initializer_list array, and
-       the guard that says where it is */
-    SemanticIndex static_literal;
+    /* the compound literals that are the initializer_list arrays of a
+       static's initializer (a list of lists has several), each made once
+       where it is met */
+    OwnedArray<SemanticIndex> static_literals;
     bool static_object(EntityIndex variable, SemanticIndex init,
                        const StaticGuard &g, Value object, Value aborted,
                        bool constant, EntityIndex destructor, Scalar s);
@@ -6731,25 +6732,22 @@ bool Emitter::static_reference(SemanticIndex init, Value object)
     return true;
 }
 
-/* whether a list inside init has a std::initializer_list's backing array:
-   it lives as the static does, which neither lowering does yet below the
-   initializer itself */
-bool Emitter::nested_backing_array(SemanticIndex index) const
+/* the backing arrays of the std::initializer_lists init initializes, the
+   lists of a list too: they live as the static does ([class.temporary]/6) */
+void Emitter::collect_static_literals(SemanticIndex init)
 {
-    while (index && (node(index).kind == SemanticNode::Kind::Conversion ||
-                     node(index).kind == SemanticNode::Kind::BindReference))
-        index = node(index).children()[0];
-    if (!index || node(index).kind != SemanticNode::Kind::InitializerList)
-        return false;
-    const SemanticNode &list = node(index);
-    NodeList items = a.semantics.nodes(
-        list.as<SemanticNode::Kind::InitializerList>().elements_first());
-    for (uint32_t i = 0;
-         i < list.as<SemanticNode::Kind::InitializerList>().elements_count();
-         i++)
-        if (static_backing_literal(items[i]) || nested_backing_array(items[i]))
-            return true;
-    return false;
+    if (SemanticIndex own = static_backing_literal(init))
+        static_literals.append(own);
+    while (init && (node(init).kind == SemanticNode::Kind::Conversion ||
+                    node(init).kind == SemanticNode::Kind::BindReference))
+        init = node(init).children()[0];
+    if (!init || node(init).kind != SemanticNode::Kind::InitializerList)
+        return;
+    auto list = node(init).as<SemanticNode::Kind::InitializerList>();
+    uint32_t count = list.elements_count();
+    NodeList items = a.semantics.nodes(list.elements_first());
+    for (uint32_t i = 0; i < count; i++)
+        collect_static_literals(items[i]);
 }
 
 /* the initialization of static variable n at object, its guard aborted by an
@@ -6769,18 +6767,17 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         uint32_t align = align_of(x.type);
         common::keep_max(align, x.details().alignment);
         QualifiedType referee;
-        if (nested_backing_array(init))
-            return refuse("a static class initialized by a list");
         /* (a static in this one's initializer has its own) */
         Optional<const StaticGuard &> outer_context = static_context;
         uint32_t outer_taken = static_taken;
-        SemanticIndex outer_literal = static_literal;
+        OwnedArray<SemanticIndex> outer_literals(std::move(static_literals));
         OwnedArray<SemanticIndex> outer_bindings(std::move(static_bindings));
         EntityIndex outer_variable = static_variable;
         static_variable = variable;
         static_context = g;
         static_taken = 0;
-        static_literal = static_backing_literal(init);
+        static_literals.clear();
+        collect_static_literals(init);
         static_bindings.clear();
         static_extensions(static_root);
         if (referee_of(x.type, referee)) {
@@ -6804,7 +6801,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         static_variable = outer_variable;
         static_context = outer_context;
         static_taken = outer_taken;
-        static_literal = outer_literal;
+        static_literals = std::move(outer_literals);
         static_bindings = std::move(outer_bindings);
         if (!r.static_temporaries && taken != g.temporaries.size())
             return refuse("a static class initialized by a list");
@@ -7799,10 +7796,16 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         auto compound_literal_node =
             n.as<SemanticNode::Kind::CompoundLiteral>();
         /* [expr.type.conv]: the object of a braced list */
-        if (static_context && index == static_literal) {
+        size_t listed = static_literals.size();
+        for (size_t i = 0; i < static_literals.size() && static_context; i++)
+            if (static_literals[i] == index) {
+                listed = i;
+                break;
+            }
+        if (listed != static_literals.size()) {
             /* [class.temporary]/6: it lives as the static does */
             const StaticGuard &g = *static_context;
-            static_literal = {};
+            static_literals[listed] = {};
             uint32_t destroyer = 0;
             Value at = next_static_temporary(destroyer, index, true);
             if (!at)
