@@ -240,6 +240,12 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
         return false;
     if (head_constraint) {
         ScopedValue<bool> in_head(in_head_constraint, true);
+        /* (a member template of a class specialization names the class's
+           members, __can_construct of std::allocator_traits<A>) */
+        EntityIndex members = 0;
+        if (is_class_entity(scope) && table[scope].instantiation)
+            members = scope;
+        ScopedValue<EntityIndex> in_members(constraint_members, members);
         enc.write(Terminal::QRequiresClause);
         if (!expression_of_constraint(pattern_of, constraint))
             return false;
