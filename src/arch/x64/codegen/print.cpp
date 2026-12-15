@@ -63,6 +63,12 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
     uint32_t j = 0;
 
     X->frame_free = x64_framefree_candidate(e);
+    /* the indexed loads read once by an addition, from the last: the address registers of a load
+       are not written before its reader, and a later load into one of them is folded already */
+    for (uint32_t k = X->record_count; folds && k-- > 0;)
+        if (X->records[k].opcode == X64OpLdx &&
+            codegen::x64_load_operand_fold_at(e, k))
+            X->records[k].registers[2] = X64IndexedLoadFolded;
     for (uint32_t k = 0; k < X->record_count; k++) {
         const Record *i = &X->records[k];
 
@@ -73,7 +79,9 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
             continue;
         if (X->frame_free && !x64_framefree_record(e, i))
             X->frame_free = false;
-        if (folds && (i->opcode == X64OpLd || i->opcode == X64OpLdx) &&
+        if (x64_indexed_load_is_folded(i))
+            continue; /* (its reader reads the memory) */
+        if (folds && i->opcode == X64OpLd &&
             codegen::x64_load_operand_fold_at(e, k))
             continue; /* (its reader, later in records, reads the slot itself) */
         if (i->opcode == X64OpAlum) { /* r0 = r2 op [...]: r0 = r0 op [...] */

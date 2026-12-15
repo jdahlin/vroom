@@ -200,6 +200,8 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
 
     for (uint32_t q = j + 1;
          q < x->record_count && q <= j + load_operand_window; q++) {
+        if (x64_indexed_load_is_folded(&x->records[q]))
+            continue;
         RecordEffects f = x64_record_effects(e, &x->records[q]);
 
         if ((f.used & dead) || (flags && (f.flags & RecordEffectReadsFlags)))
@@ -236,6 +238,8 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
        clang's mulsd -96(%rbp), %xmm0: mandel-text) */
     bool xmm = r >= Xmm0 && r <= Xmm15;
     bool indexed = load->opcode == X64OpLdx;
+    if (x64_indexed_load_is_folded(load))
+        return false;
     if (indexed) {
         /* an integer load through base + index * scale + displacement: any base register, which
            no record before the reader may write */
@@ -262,12 +266,17 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     for (uint32_t j = k + 1;
          j < x->record_count && j <= k + load_operand_window; j++) {
         Record *reader = &x->records[j];
+
+        if (x64_indexed_load_is_folded(reader))
+            continue;
         RecordEffects f = x64_record_effects(e, reader);
 
         if (f.branch != RecordBranchNone ||
             (f.flags & (RecordEffectLabel | RecordEffectBarrier |
                         RecordEffectCall | RecordEffectStore)) ||
-            (f.defines & frame))
+            (!indexed &&
+             (f.defines &
+              frame))) /* (the frame registers are an indexed load's own business: its address registers, tested below) */
             return false;
         /* (another read of memory before the reader: the slot would be read after it) */
         if ((f.flags & RecordEffectLoad) && !(f.used & bit) && !indexed)

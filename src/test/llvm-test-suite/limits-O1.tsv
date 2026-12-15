@@ -7,4 +7,4 @@ Misc/mandel 1.25
 BenchmarkGame/n-body 1.05
 BenchmarkGame/spectral-norm 1.08
 Polybench/linear-algebra/kernels/mvt/mvt 1.22 ccab35356cdee87b7c30bff4c0e9179f
-Adobe-C++/loop_unroll 1.38
+Adobe-C++/loop_unroll 1.35

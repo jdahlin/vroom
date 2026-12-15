@@ -361,6 +361,15 @@ VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 inline constexpr uint8_t X64LoadDiesAtReader = 1;
 /* the same mark on an indexed load (X64OpLdx), in its unused second register field */
 inline constexpr uint8_t X64IndexedLoadDiesAtReader = 0xfe;
+/* ... and once its reader reads the memory itself: the record stays, printed as nothing */
+inline constexpr uint8_t X64IndexedLoadFolded = 0xfd;
+/* an indexed load whose reader reads the memory itself (it stays in the records, emitting
+   nothing: the passes that scan them take it for gone) */
+inline bool x64_indexed_load_is_folded(const Record *r)
+{
+    return r->opcode == X64OpLdx && r->registers[2] == X64IndexedLoadFolded;
+}
+
 /* the frame slot load k folded into its only reader as X64OpAlum (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 /* bits' index in the function's constant pool, added if new; the pool's size when full */
