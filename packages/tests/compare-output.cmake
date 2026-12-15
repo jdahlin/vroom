@@ -1,0 +1,16 @@
+# cmake -DA=prog -DB=prog -DARGS="x;y" -DPATTERN=regex -P compare-output.cmake
+# Runs both programs; each must exit 0, and the text PATTERN captures (one group) must be equal.
+foreach(side A B)
+  execute_process(COMMAND ${${side}} ${ARGS} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "${${side}} exited ${rc}: ${out}${err}")
+  endif()
+  if(NOT "${out}${err}" MATCHES "${PATTERN}")
+    message(FATAL_ERROR "${${side}}: no match for ${PATTERN} in ${out}${err}")
+  endif()
+  set(got_${side} "${CMAKE_MATCH_1}")
+  message(STATUS "${${side}}: ${got_${side}}")
+endforeach()
+if(NOT got_A STREQUAL got_B)
+  message(FATAL_ERROR "differ: ${got_A} vs ${got_B}")
+endif()

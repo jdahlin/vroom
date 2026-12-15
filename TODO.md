@@ -17,6 +17,12 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-packages-stockfish Stockfish built by vcc aborts at start.**  `packages.stockfish.bench` (`ctest -L packages`,
+  packages/): the x64-linux-vcc build (v++ with `-stdlib=libc++`) throws `std::bad_cast` from
+  `locale::use_facet` under `Position::set` (`ss >> int` on an istringstream, called from `Engine::Engine`);
+  the clang build's `bench` runs.  A plain `istringstream >> int` works, so the reduction is still to be found.
+  *Validate:* the ctest passes (it is marked WILL_FAIL until then: an XPASS fails it, remove the marker).
+
 - [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work is a
   `vtest suite` (AGENTS.md).  The C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
   the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
