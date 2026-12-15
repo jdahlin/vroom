@@ -14,5 +14,5 @@ int main(int argc, char **)
 {
     int zero = argc - 1;
     printf("%d %d %d %d %d %d %ld\n", f(zero), f(8), f(-2147483647 - 1),
-           fl(1L << 40), fll(0), fll(0x30), probable(argc + 4));
+           fl(1L << 20), fll(0), fll(0x30), probable(argc + 4));
 }

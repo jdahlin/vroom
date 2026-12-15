@@ -462,6 +462,10 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
     if (x.details().dynamic && !dynamic_base) {
         size = 8;
         alignment = 8;
+        /* [msvc.layout.pack] #pragma pack(N) caps the vfptr's alignment too */
+        if (x.details().max_field_alignment)
+            alignment =
+                std::min<uint32_t>(alignment, x.details().max_field_alignment);
     }
     /* [msvc.layout.bitfield] bit-fields share a storage unit of their
        type's size while the width fits and the type's size is the same as
