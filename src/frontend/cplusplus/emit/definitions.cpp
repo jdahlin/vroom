@@ -839,6 +839,11 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
                                 codegen::StaticTemporary *out)
 {
     CEmitter *l = this;
+    for (const MadeStaticTemporary &seen : made_static_temporaries)
+        if (seen.owner == owner && seen.taken == taken) {
+            *out = seen.made;
+            return true;
+        }
     const SemanticNode &x = l->node(n);
     EntityIndex outer_owner = l->static_owner;
     uint32_t outer_count = l->static_temporaries;
@@ -872,6 +877,8 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
              .per_thread = l->analysis.entity_table[owner].c11_thread_local});
     }
     *out = {.symbol = s, .destroyer = destroyer};
+    made_static_temporaries.append(
+        {.owner = owner, .taken = taken, .made = *out});
     return true;
 }
 
