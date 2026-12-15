@@ -469,6 +469,31 @@ bool known_slot_string(const State *S, uint32_t slot, const char **bytes,
                 S->host->library_function(S->host->host, &f->insns[in->a]);
             library = name == vir::LibraryFunction::Strcmp ||
                       name == vir::LibraryFunction::Strlen;
+            /* strcpy(array, literal), its result unused: the copy memcpy of it will be (the
+               fold of it comes later in the pass than the loads this serves) */
+            if (name == vir::LibraryFunction::Strcpy && f->extra[in->c] == 2 &&
+                !S->use_counts[i]) {
+                uint32_t other = 0, source = S->resolve(f->extra[in->c + 2]);
+                int64_t o = 0;
+                uint64_t length_here = 0;
+
+                if (vir::alias::slot_address(f, S->resolve(f->extra[in->c + 1]),
+                                             &other, &o) &&
+                    other == slot && !o &&
+                    literal_string(S, source, &length_here) &&
+                    !f->insns[source].b && !f->insns[source].c) {
+                    uint64_t literal_size = 0;
+                    const char *here = S->host->string_bytes(
+                        S->host->host, f->insns[source].a, &literal_size);
+
+                    if (known && (known_size != length_here + 1 ||
+                                  memcmp(known, here, known_size)))
+                        return false;
+                    known = here;
+                    known_size = length_here + 1;
+                    continue;
+                }
+            }
         }
         vir::operand_iterator_init(&it, f, in, false);
         for (const uint32_t *p = nullptr;
