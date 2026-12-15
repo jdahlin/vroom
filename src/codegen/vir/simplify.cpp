@@ -152,12 +152,30 @@ static bool virbuild_host_returns_twice(const void *host,
         static_cast<CodegenContext *>(const_cast<void *>(host)), callee);
 }
 
+/* the bytes of the scalar global a symaddr names (0: not a scalar variable: an array or record
+   may be declared with a size its definition does not have) */
+static uint64_t virbuild_host_symbol_size(const void *host, uint32_t reference)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return 0;
+    SymbolInfo y = SymbolInfo::of(e->compile_context,
+                                  CODEGEN_REFERENCE_INDEX(reference), false);
+
+    if (y.kind != cc::AstSymbolVariable ||
+        codegen_type_is_aggregate(e->compile_context, y.type))
+        return 0;
+    return codegen_type_size(e->compile_context, y.type);
+}
+
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
     return vir::SimplifyHost{.host = e,
                              .library_function = virbuild_host_library_function,
                              .named_memcmp = virbuild_host_named_memcmp,
                              .string_bytes = virbuild_host_string_bytes,
-                             .returns_twice = virbuild_host_returns_twice};
+                             .returns_twice = virbuild_host_returns_twice,
+                             .symbol_size = virbuild_host_symbol_size};
 }
 } // namespace codegen

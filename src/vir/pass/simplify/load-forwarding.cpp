@@ -157,6 +157,18 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
                 return false;
             continue;
         }
+        /* (a global is never in the frame: a copy or a fill of a slot, or a store to one, leaves
+           it alone) */
+        if (!A->slot && f->insns[A->base].op == vir::Op::Symaddr &&
+            (in->op == vir::Op::Store || in->op == vir::Op::Memcpy ||
+             in->op == vir::Op::Memset)) {
+            uint32_t destination = 0;
+            int64_t offset = 0;
+
+            if (vir::alias::slot_address(f, S->resolve(in->a), &destination,
+                                         &offset))
+                continue;
+        }
         if (in->op != vir::Op::Store)
             return false;
         /* (a plain store of another alias tag than the bytes' own does not write them) */
@@ -172,6 +184,16 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
                 continue;
         }
         auto sw = static_cast<int64_t>(access_bytes(f, in));
+        /* (a wider access than the scalar global is not inside it: an int store through a
+           pointer leaves a char global alone) */
+        if (!A->slot && f->insns[A->base].op == vir::Op::Symaddr && S->host &&
+            S->host->symbol_size && B.base != A->base) {
+            uint64_t size =
+                S->host->symbol_size(S->host->host, f->insns[A->base].a);
+
+            if (size && static_cast<uint64_t>(sw) > size)
+                continue;
+        }
         if (B.base != A->base || B.slot != A->slot ||
             B.off <= -FAR_LOAD_OFFSET_MAX || B.off >= FAR_LOAD_OFFSET_MAX ||
             !(B.off + sw <= A->off || A->off + w <= B.off))

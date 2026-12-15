@@ -46,6 +46,8 @@ struct SimplifyHost {
                                 uint64_t *size);
     /* the callee may return twice (setjmp and its kind): a local may be seen half assigned */
     bool (*returns_twice)(const void *host, const vir::Insn *callee);
+    /* the bytes of the scalar global symbol reference names; 0 if unknown (nullptr: no host) */
+    uint64_t (*symbol_size)(const void *host, uint32_t reference);
 };
 
 struct PassContext {
