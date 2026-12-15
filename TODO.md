@@ -31,13 +31,12 @@ and need rechecking against VIR.
   clang, the install is no fixture of the smoke tests; docs: AGENTS.md and HOWTO-project-bringup.md vcpkg setup
   directories and `PORT[tests]`.  *Validate:* a case in src/test/cxx/run per constructor point, ctest on a fresh
   build tree for the packages.
-- [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  The landing-pad refusal is
-  gone (a call in an inlined noexcept body inside a try now unwinds to the terminate pad; try/catch/throw already
-  lowered, PLAN-vir-eh.md).  json's `unit.cpp` compiles at C++20; its C++11 variants stop at (1) an out-of-class
-  constructor definition whose `noexcept(nm())` calls a static constexpr member function, in a specialization
-  ("when the declarator-id is qualified ..." from `define_member_template_of`, `template/member-definition.cpp`,
-  reduced in a few lines at `-std=c++11`: `HT(HT&&, int, yes) noexcept(nm());` defined outside), and (2) json.hpp:5297
-  `using nlohmann::literals::json_literals::operator ""_json;` (a using-declaration of a literal operator).
+- [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  try/catch/throw lower to VIR
+  (PLAN-vir-eh.md); the C++11 variants of json now get through libstdc++'s `<memory>`, `<deque>` and `<locale>`, and
+  json.hpp parses at C++20.  Left in json: `json.hpp:724`, `2160` and `iter_impl.hpp:289` ("the id-expression shall
+  name a member of the class"), `stl_pair.h:902` (a mem-initializer naming a base of a specialization), a
+  `numbers:230` constant the evaluator does not know (L8837), and doctest.h:446 (mangler: `_TCC<_Cond>::template
+  __is_implicitly_constructible` as a non-type parameter's type in `std::tuple<...>::tuple<...>`).
   openttd stops at `std::ranges::__copy_or_move` (mangler: not handled expression), sizeof/alignof of an
   incomplete type in `new_allocator.h` (6) and `complex:2075` ("an extension type initialized from another type").
   *Validate:* `ctest -L packages -R 'nlohmann|openttd'` passes with the vcc triplet.
