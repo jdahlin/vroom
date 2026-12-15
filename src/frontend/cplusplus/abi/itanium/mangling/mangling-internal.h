@@ -600,6 +600,8 @@ class ItaniumMangler
     Form sizeof_of_written(SyntaxElement expression);
     Form template_id_of_written(SyntaxElement expression);
     Form cast_of_written(SyntaxElement expression);
+    Form new_of_written(SyntaxElement expression);
+    bool new_arguments_of_written(SyntaxElement parenthesized);
     Form prefix_operator_of_written(SyntaxElement expression);
     Form operator_of_written(SyntaxElement expression);
     Form unresolved_name_of_written(SyntaxElement expression);

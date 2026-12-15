@@ -556,6 +556,7 @@ bool ItaniumMangler::expression_of_written_forms(SyntaxElement expression)
         &ItaniumMangler::sizeof_of_written,
         &ItaniumMangler::template_id_of_written,
         &ItaniumMangler::cast_of_written,
+        &ItaniumMangler::new_of_written,
         &ItaniumMangler::prefix_operator_of_written,
         &ItaniumMangler::operator_of_written,
         &ItaniumMangler::unresolved_name_of_written,
@@ -797,6 +798,18 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
             return written_form(type_of_cast(b.type) &&
                                 expression_of_written(cast.operand()));
         }
+        /* a cast in a template's own requires-clause or noexcept-specifier:
+           its type-id, analysed in the template's scope */
+        QualifiedType written_type;
+        if (encoding_template && cast.type().is(SyntaxKind::TypeId) &&
+            analysis.constraint_type(encoding_template, cast.type(),
+                                     written_type)) {
+            enc.write(Terminal::CvCast);
+            if (analysis.type_depends_on_template_parameter(written_type))
+                operand_dependent = true;
+            return written_form(type_of_cast(written_type) &&
+                                expression_of_written(cast.operand()));
+        }
         return written_form(false);
     }
     /* [abi:expressions] the named casts,
@@ -934,6 +947,75 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
         }
     }
     return Form::None;
+}
+
+/* the expressions between the parentheses of a new-placement or a
+   new-initializer: one expression, or a list of them */
+bool ItaniumMangler::new_arguments_of_written(SyntaxElement parenthesized)
+{
+    bool mangled = true;
+
+    for (SyntaxElement child : parenthesized.elements()) {
+        if (!mangled || child.is(PreprocessingOpOrPunc::LeftParenthesis) ||
+            child.is(PreprocessingOpOrPunc::RightParenthesis))
+            continue;
+        if (child.is(SyntaxKind::InitializerList))
+            mangled = expression_list_of_written(child);
+        else
+            mangled = expression_of_written(child);
+    }
+    return mangled;
+}
+
+/* [abi:expressions] a new-expression of a single object,
+
+       <expression> ::= [gs] nw <expression>* _ <type> E
+                    ::= [gs] nw <expression>* _ <type> pi <expression>* E
+
+   the placement and the type as written ( ::new((void*)0) T(args...) ) */
+ItaniumMangler::Form ItaniumMangler::new_of_written(SyntaxElement expression)
+{
+    if (!expression.is(SyntaxKind::NewExpression))
+        return Form::None;
+    OwnedArray<SyntaxElement> part;
+    listed_elements(expression, part);
+    size_t i = 0;
+    bool global = false;
+    if (i < part.size() && part[i].is(PreprocessingOpOrPunc::ColonColon)) {
+        global = true;
+        i++;
+    }
+    i++; /* new */
+    SyntaxElement placement{};
+    if (i < part.size() && part[i].is(SyntaxKind::NewPlacement))
+        placement = part[i++];
+    if (i >= part.size() || !part[i].is(SyntaxKind::NewTypeId))
+        return written_form(false);
+    SyntaxElement type_id = only_child(part[i++]);
+    if (!type_id)
+        return written_form(false);
+    SyntaxElement initializer{};
+    if (i < part.size())
+        initializer = part[i++];
+    if (i < part.size())
+        return written_form(false);
+    if (global)
+        enc.write(Terminal::GsGlobalScope);
+    enc.write(ItaniumOperator::NwNew);
+    if (placement && !new_arguments_of_written(placement))
+        return written_form(false);
+    enc.write(Terminal::Underscore);
+    if (!type_operand_of_written(type_id))
+        return written_form(false);
+    if (initializer) {
+        if (!initializer.is(SyntaxKind::NewInitializer))
+            return written_form(false);
+        enc.write(Terminal::PiParenthesizedInitializer);
+        if (!new_arguments_of_written(initializer))
+            return written_form(false);
+    }
+    enc.write(Terminal::EEnd);
+    return written_form(true);
 }
 
 /* [impl.clang] T{} of a class whose default constructor has parameters
