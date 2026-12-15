@@ -648,9 +648,7 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
         !is_namespace(current_scope) ||
         (x.gnu_flags &
          (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
-        in_main_file(n.first_token()) ||
-        /* (every body that is the project's is read) */
-        (analyse_all_templates && !in_system_header(n.first_token())))
+        in_main_file(n.first_token()))
         return false;
     x.defined = false;
     x.member_body_deferred = true;

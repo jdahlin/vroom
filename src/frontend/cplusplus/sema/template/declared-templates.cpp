@@ -1573,7 +1573,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_in(
     AnalysisResult r = template_id_arguments(id, ct, arguments);
     current_scope = saved_scope;
     expressions.resize(expressions_before);
-    drop_uses(uses_before);
+    name_uses.resize(uses_before);
     return r;
 }
 

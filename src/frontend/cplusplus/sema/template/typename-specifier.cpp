@@ -94,12 +94,6 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
     VTRY_VALUE(scope,
                nested_name_specifier(first_element(n.elements(1)), true));
     if (scope.dependent) {
-        if (scope.pattern) {
-            LookupResult declared =
-                lookup_qualified(scope.pattern, name, LookupFilter::Any);
-            if (declared.entity)
-                bind_used(t, declared.entity);
-        }
         type = dependent_member_type(scope.dependent, name);
         return AnalysisResult::WellFormed;
     }

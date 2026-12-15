@@ -187,13 +187,6 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
                                                ExpressionMeaning &m,
                                                EntityIndex written_class)
 {
-    /* the data member's name is a use of it, for the bindings dump */
-    if (keep_instantiation_uses && at &&
-        entity_table[e].kind == Entity::Kind::Variable &&
-        /* (not a synthesized access, placed at another name's token) */
-        token_identifier(at) == entity_table[e].name &&
-        latest_use(at) == name_uses.size())
-        used(at, e);
     /* E1.E2 names no structured binding, whatever E1 does */
     m.binding = 0;
     EntityIndex object_class = type_table[m.type.unqualified()].entity;

@@ -300,7 +300,6 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         record.first_parameter = first;
         entity_table[d.entity].defined = true;
         entity_table.add_declaration(d.entity, n);
-        declared_at(head_name.token(), d.entity);
         return AnalysisResult::WellFormed;
     }
     /* [temp.param]/14: "If a template-parameter of a class template ...
@@ -346,7 +345,6 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     }
     record.name = held;
     function_templates.append(record);
-    declared_at(head_name.token(), t);
     return AnalysisResult::WellFormed;
 }
 
@@ -577,7 +575,6 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         if (alignment_declared)
             function_templates[ct].alignas_declared = true;
         entity_table.add_declaration(d.entity, n);
-        bind_used(first_element(elaborated.elements(at)).token(), d.entity);
         return AnalysisResult::WellFormed;
     }
     /* [temp.param]/14 (a later declaration may not supply the defaults
@@ -592,8 +589,6 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         new_template(name, outer, n, index, first, parameters.size());
     record.is_class = true;
     record.alignas_declared = alignment_declared;
-    bind_declared(first_element(elaborated.elements(at)).token(),
-                  record.entity);
     hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
 }
