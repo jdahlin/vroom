@@ -1235,6 +1235,7 @@ E	29:15-29:32	prvalue	bool	1
 E	29:31-29:32	prvalue	int	5
 E	42:19-42:44	lvalue	int
 E	43:27-43:64	lvalue	int
+E	63:27-63:30	-
 @	SemaTemplate/cxx1z-decomposition.cpp	-std=c++1z
 D	4:13	int[2]
 D	10:9	unsigned long
@@ -4272,7 +4273,6 @@ E	7:26-7:41	prvalue	bool
 E	7:39-7:40	prvalue	int	1
 E	9:27-9:33	prvalue	bool
 E	9:32-9:33	prvalue	int	1
-E	16:40-16:41	prvalue	int	1
 E	25:12-25:25	prvalue	bool
 E	25:24-25:25	prvalue	int	0
 @	SemaTemplate/overload-candidates.cpp	-std=gnu++17
