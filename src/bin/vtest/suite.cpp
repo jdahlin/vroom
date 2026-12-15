@@ -304,6 +304,7 @@ struct AllSuite {
     double last_time;
     char *log;
     port::ChildProcess child;
+    bool running; /* (the suite process started) */
     double started;
 };
 
@@ -417,9 +418,8 @@ int all_main(int argc, char **argv)
             args.add() = nullptr;
             int fd = port::file_create(a.log);
             a.started = port::clock_seconds();
-            if (!port::process_start(self.data(), args.v, &a.child, ".", -1, fd,
-                                     fd))
-                a.child.pid = 0;
+            a.running = port::process_start(self.data(), args.v, &a.child, ".",
+                                            -1, fd, fd);
             if (fd >= 0)
                 port::file_close(fd);
             active.add() = next++;
@@ -428,11 +428,11 @@ int all_main(int argc, char **argv)
         for (int k = 0; k < active.n; k++) {
             AllSuite &a = suites[active[k]];
             port::ChildExit how;
-            if (a.child.pid && !port::process_wait(&a.child, 2, &how))
+            if (a.running && !port::process_wait(&a.child, 2, &how))
                 continue;
             double t = port::clock_seconds() - a.started;
             int status = 1;
-            if (a.child.pid)
+            if (a.running)
                 status = how.code | how.signal;
             size_t length = 0;
             char *text = file_text(a.log, &length);

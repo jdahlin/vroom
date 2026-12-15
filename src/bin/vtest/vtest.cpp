@@ -439,6 +439,7 @@ void test_build(void *arg, size_t k)
         static_cast<double>(clock_nanoseconds() - started) * 1e-6;
 }
 
+#ifndef _WIN32
 /* a program linked for the system's loader (thread-local storage needs its
    block): a process of its own, same files and verdicts */
 void test_run_native(Test *t)
@@ -510,6 +511,7 @@ void test_run_native(Test *t)
     t->status = "ok";
     t->code = WEXITSTATUS(wstatus);
 }
+#endif
 
 #if !defined(_WIN32) && !defined(__APPLE__)
 /* ---- the loader ---- */
