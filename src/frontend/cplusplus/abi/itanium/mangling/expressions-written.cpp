@@ -1295,6 +1295,26 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                     EntityIndex s =
                         analysis.entity_table[encoding_template].enclosing;
                     next = analysis.constraint_qualifier(s, id);
+                    /* (a name written where the template is not: in an alias
+                       template's default argument the signature names,
+                       v::as of std::__detail's __get_t; the one namespace
+                       of that name is meant, its names being all that is
+                       mangled) */
+                    if (!next) {
+                        for (size_t i = 0; i < analysis.entity_table.size();
+                             i++) {
+                            auto k = EntityIndex(static_cast<uint32_t>(i));
+                            if (analysis.entity_table[k].kind !=
+                                    Entity::Kind::NamespaceEntity ||
+                                analysis.entity_table[k].name != id)
+                                continue;
+                            if (next) {
+                                next = 0;
+                                break;
+                            }
+                            next = k;
+                        }
+                    }
                     first_lookup = false;
                 } else {
                     next = analysis.entity_table.find(scope, id);
