@@ -33,8 +33,13 @@ and need rechecking against VIR.
   build tree for the packages.
 - [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  try/catch/throw lower to VIR
   (PLAN-vir-eh.md); the C++11 variants of json now get through libstdc++'s `<memory>`, `<deque>` and `<locale>`, and
-  json.hpp parses at C++20.  Left in json: a
-  `numbers:230` constant the evaluator does not know (L8837), and doctest.h:446 (mangler: `_TCC<_Cond>::template
+  json.hpp parses at C++20.  Left in json: the C++11 variants fail in `unordered_map`'s move (`std::move(m)`, libstdc++'s `__and_`):
+  `type_traits:205` "undeduced placeholder type" for the `__and_fn<...>(0)` specialization (`auto f(int) ->
+  __first_t<...>`; its type is a Placeholder with `placeholder_return` false while its definition is pending), reduced
+  to `template <class T> struct L {}; template <class H> struct HT { template <bool N = true> static constexpr bool
+  nothrow_move() { return std::__and_<std::__bool_constant<N>, std::is_nothrow_copy_constructible<H>>::value; }
+  HT() {} HT(HT &&) noexcept(nothrow_move()) {} };` with `HT<L<int>>` moved at -std=c++11 (an `int` argument is
+  fine), and doctest.h:446 (mangler: `_TCC<_Cond>::template
   __is_implicitly_constructible` as a non-type parameter's type in `std::tuple<...>::tuple<...>`).
   openttd stops at `std::ranges::__copy_or_move` (mangler: not handled expression), sizeof/alignof of an
   incomplete type in `new_allocator.h` (6) and `complex:2075` ("an extension type initialized from another type").
