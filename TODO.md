@@ -23,15 +23,15 @@ and need rechecking against VIR.
   takes integer GCC versions only (not `11.2.1`) and the first triple that has one (clang takes the highest).
   *Validate:* a serialized `--batch` test with limit 1; a symbol longer than 129 bytes; a driver test with a
   dotted GCC directory.
-- [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  json's `unit.cpp` now gets through
-  analysis against libstdc++ (the explicit destructor call in `noexcept(declval<T&>().~T())` was refused) and
-  stops in code generation at `bits/stl_tree.h:1233` ("a call that may throw where an exception needs a landing
-  pad yet", `vir-build/function.cpp`): try/catch and throw are not lowered for C++ (PLAN-vir-eh.md, PLAN-cxx-vir.md
-  CV-steps).  openttd's analysis errors are mostly fixed (constexpr literal pointers, constrained defaulted copies,
-  mangling of `std::construct_at`, vector at C++20, braced member variable templates, aggregates with an implicit
-  move constructor); what is left: the same landing-pad refusal (`bits/stl_list.h:840`), `locale_classes.tcc:128`
-  ("ctype names a variable" in `_GLIBCXX_STD_FACET(ctype<char>)`) and `complex:2075` ("an extension type initialized
-  from another type").
+- [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  The landing-pad refusal is
+  gone (a call in an inlined noexcept body inside a try now unwinds to the terminate pad; try/catch/throw already
+  lowered, PLAN-vir-eh.md).  json's `unit.cpp` compiles at C++20; its C++11 variants stop at (1) an out-of-class
+  constructor definition whose `noexcept(nm())` calls a static constexpr member function, in a specialization
+  ("when the declarator-id is qualified ..." from `define_member_template_of`, `template/member-definition.cpp`,
+  reduced in a few lines at `-std=c++11`: `HT(HT&&, int, yes) noexcept(nm());` defined outside), and (2) json.hpp:5297
+  `using nlohmann::literals::json_literals::operator ""_json;` (a using-declaration of a literal operator).
+  openttd stops at `std::ranges::__copy_or_move` (mangler: not handled expression), sizeof/alignof of an
+  incomplete type in `new_allocator.h` (6) and `complex:2075` ("an extension type initialized from another type").
   *Validate:* `ctest -L packages -R 'nlohmann|openttd'` passes with the vcc triplet.
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
   clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
