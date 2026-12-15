@@ -1377,6 +1377,44 @@ void constant_second(State *S, uint32_t q)
     }
 }
 
+/* a bound below which the integer value v is, and at least zero (depth levels of its making
+   looked through): a masked value, the extension or truncation of one, a remainder */
+static bool value_below(const State *S, uint32_t v, uint32_t depth,
+                        uint64_t *below)
+{
+    const vir::Function *f = S->f;
+    const vir::Insn &in = f->insns[S->resolve(v)];
+    int64_t k = 0;
+
+    if (value_integer_constant(S, v, &k) && k >= 0) {
+        *below = static_cast<uint64_t>(k) + 1;
+        return true;
+    }
+    if (!depth)
+        return false;
+    switch (in.op) {
+    case vir::Op::And:
+        if (value_integer_constant(S, in.b, &k) && k >= 0) {
+            *below = static_cast<uint64_t>(k) + 1;
+            return true;
+        }
+        return false;
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+        if (!value_below(S, in.a, depth - 1, below))
+            return false;
+        return *below <= uint64_t{1} << 31;
+    case vir::Op::Urem:
+        if (value_integer_constant(S, in.b, &k) && k > 0) {
+            *below = static_cast<uint64_t>(k);
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *S, uint32_t q, uint32_t *r)
 {
@@ -1408,6 +1446,41 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         }
         f->insns[q].flags = 0;
         return true;
+    }
+    /* a dividend below a constant divisor: the quotient is 0 and the remainder the dividend
+       (a mask, then `x / 100000`: clang knows it from the known bits) */
+    if ((in.op == vir::Op::Sdiv || in.op == vir::Op::Udiv ||
+         in.op == vir::Op::Srem || in.op == vir::Op::Urem) &&
+        value_integer_constant(S, in.b, &k) && k > 0) {
+        uint64_t below = 0;
+
+        if (value_below(S, in.a, 4, &below) &&
+            below <= static_cast<uint64_t>(k)) {
+            if (in.op == vir::Op::Sdiv || in.op == vir::Op::Udiv) {
+                *r = constant_integer(S, in.type, 0);
+                return false;
+            }
+            *r = in.a;
+            return false;
+        }
+    }
+    /* the quotient of a small dividend by a constant, as the multiplication walker made it:
+       (x * M) >> (64 + s) is 0 when the dividend stays below the divisor (Treesort's
+       `temp / 100000` of a 16-bit random number) */
+    if (in.op == vir::Op::Ashr && in.type == vir::Type::I64 &&
+        value_integer_constant(S, in.b, &k) && k >= 0 && k < 64) {
+        const vir::Insn &m = f->insns[S->resolve(in.a)];
+        int64_t magic = 0;
+        uint64_t below = 0;
+
+        if (m.op == vir::Op::Smulhi && value_integer_constant(S, m.b, &magic) &&
+            magic > 0 && value_below(S, m.a, 4, &below) && below > 0 &&
+            static_cast<unsigned __int128>(below - 1) *
+                    static_cast<uint64_t>(magic) <
+                static_cast<unsigned __int128>(1) << (64 + k)) {
+            *r = constant_integer(S, in.type, 0);
+            return false;
+        }
     }
     switch (in.op) {
     case vir::Op::I2p:
