@@ -88,11 +88,12 @@ char *judge_equiv(void *context, int index)
         args.add() = text_dup(f);
     if (cxx) {
         args.add() = text_dup("-std=c++20");
-        char *more = directive_text(source, "cxx-run-flags:");
-        for (char *rest = more, *w = nullptr; (w = strsep(&rest, " \t\n"));)
-            if (*w)
-                args.add() = text_dup(w);
-        free(more);
+        size_t size = 0;
+        if (char *text = file_text(source, &size)) {
+            directive_words(text, "cxx-run-flags", &args);
+            directive_words(text, "cxx-run-vflags", &args);
+            free(text);
+        }
     } else {
         for (const char *f :
              {"-Wno-error=implicit-function-declaration",
@@ -158,9 +159,14 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
     d->cases.judge = judge_equiv;
     d->cases.context = d;
     int status = check_run(&d->cases, o);
-    if (o.list || !d->results.count)
+    if (o.list)
         return status;
     bool whole = !o.filters.n && !o.failed_only;
+    if (whole && !d->results.count) {
+        printf("FAIL %s: v++ rejected every source, nothing was compared\n",
+               d->name);
+        status = 1;
+    }
     for (uint32_t i = 0; i < d->results.count; i++) {
         const virtest::PassResult &r = d->results.pass[i];
         bool untested = !r.equal && strcmp(r.name.data(), "canon") != 0;

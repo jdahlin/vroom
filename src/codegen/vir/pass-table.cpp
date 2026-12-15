@@ -1155,9 +1155,13 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
     if (fd < 0)
         fd = 2; /* (no dump descriptor: standard error) */
     common::buffer_append(&slots, "", 1);
+    /* (one unit at a time: the threads of a compile share the descriptor) */
+    static port::Mutex dump_mutex = PORT_MUTEX_INIT;
+    port::mutex_lock(&dump_mutex);
     dprintf(fd, "; function %s after %s\n%s%s%.*s", nm.data(),
             virbuild_passes[i].name, slots.p, verify, static_cast<int>(b.n),
             static_cast<const char *>(b.p));
+    port::mutex_unlock(&dump_mutex);
     free(slots.p);
     free(b.p);
 }

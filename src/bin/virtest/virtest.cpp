@@ -1334,6 +1334,13 @@ uint32_t replaceable_calls(const common::Buffer &log, const char *function)
     return count;
 }
 
+/* a dump cut off at `at`: a failure, not the end of what there is to compare */
+void dump_malformed(virtest::PassResults *results, const char *at)
+{
+    pass_result(results, "(dump)")->failed++;
+    fprintf(virtest_out, "incomplete dump: %.60s\n", at);
+}
+
 /* c's function after a row: text, of length bytes, is its unit */
 void chain_step(Chain *c, const char *pass, const char *text, size_t length,
                 bool verify, uint32_t seeds, virtest::PassResults *results)
@@ -1558,8 +1565,10 @@ void equiv_dump(const char *text, size_t size, uint32_t seeds,
         const char *name = at + strlen(head);
         const char *line_end = strchr(name, '\n');
         const char *after = strstr(name, " after ");
-        if (!line_end || !after || after > line_end)
+        if (!line_end || !after || after > line_end) {
+            dump_malformed(results, at);
             break;
+        }
         const char *body = line_end + 1;
         const char *next = strstr(body, "\n; function ");
         const char *close = strstr(body, "\n}\n");
@@ -1577,7 +1586,13 @@ void equiv_dump(const char *text, size_t size, uint32_t seeds,
                  static_cast<int>(line_end - after - 7), after + 7);
         const char *unit = body;
         if (!strncmp(body, SLOTS_LINE, strlen(SLOTS_LINE)))
-            unit = strchr(body, '\n') + 1;
+            unit = strchr(body, '\n');
+        if (!unit) {
+            dump_malformed(results, at);
+            break;
+        }
+        if (unit != body)
+            unit++;
         Chain *c = chains;
         while (c && strcmp(c->name.data(), function.data()) != 0)
             c = c->next;

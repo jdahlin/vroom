@@ -38,6 +38,10 @@ set_tests_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
 add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
 set_tests_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 1 failed")
+# a dump that ends in the middle of a header is a failure
+add_test(NAME equiv-dump-cut COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/cut.txt)
+set_tests_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "incomplete dump: ; function g after canon")
 # a pass that made an `ext.4u` of an index an `ext.1u` as it moved it out of a loop: it shows only in a run whose index
 # is above 255 and whose loop bound, read from memory, lets the loop end (interpret.h: small_word)
 add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
