@@ -1,0 +1,48 @@
+; An asm's results stay in their fixed registers until their `proj`s: v3, which lives across
+; the call, leaves r0 for a callee-saved register while v4 and v5 still wait in r4 and r2
+; (liblzma's range decoder, src/test/vcc/asm-outputs-across-call.c).  r4 is the first free
+; callee-saved register, so it has to be r5.
+; REGS: 6,2,2,0
+; MUTANTS: yes
+vir 1
+target x86_64-linux
+extern @g
+sig %s = (int, int) -> int
+sig %g = (int) -> int
+asm !0 "mov %3, %0; mov %4, %1; lea (%3,%4), %2" outs("=&r", "=&r", "=&r") ins("r", "r") clobber()
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  ; descriptor: operand number | register << 8
+  v2:multi = asm !0 outs(0, 1025, 514) ins(259 v0, 772 v1)
+  v3:i64 = proj v2, 0
+  v4:i64 = proj v2, 1
+  v5:i64 = proj v2, 2
+  v6:i64 = call @g %g (v5)
+  v7:i64 = add v3, v4
+  v8:i64 = add v6, v7
+  ret v8
+}
+; ---
+; alloc @f regs 6,2,2,0
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0                    ; -> r0
+  v1:i64 = param 1.0                    ; -> r1
+  ; move r3 <- r1 (v1)
+  ; move r1 <- r0 (v0)
+  v2:multi = asm !0 outs(0, 1025, 514) ins(259 v0, 772 v1) ; r1, r3
+  v3:i64 = proj v2, 0                   ; -> r0
+  ; move r5 <- r0 (v3)
+  v4:i64 = proj v2, 1                   ; -> r4
+  v5:i64 = proj v2, 2                   ; -> r2
+  ; move r0 <- r2 (v5)
+  v6:i64 = call @g %s1 (v5)             ; -, r0 -> r0
+  v7:i64 = add v3, v4                   ; r5, r4 -> r2
+  v8:i64 = add v6, v7                   ; r0, r2 -> r0
+  ret v8                                ; r0
+}
+; callee-saved: r4 (b0) r5 (b0)
+; spills 0 reloads 0 remats 0 moves 4 swaps 0 stores 0; edges 0: moves 0 reloads 0 remats 0 stores 0 xchg 0; slots 0 callee 2
+; mutants @f: result 3/3 parameter 2/2 moved 4/4 caught

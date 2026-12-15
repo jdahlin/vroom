@@ -998,6 +998,10 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t s = 0; s < f->slot_count; s++)
         if (f->slot[s].flags & vir::VirSlotFlagPinned)
             S.bad[s] = 1;
+    /* -fvir-bisect-limit: only the first N slots that could be promoted are */
+    for (uint32_t s = 0; s < f->slot_count; s++)
+        if (!S.bad[s] && !vir::bisect_item(ctx, "slot-promotion", "slot", s))
+            S.bad[s] = 1;
     bool any = false;
     for (uint32_t s = 0; s < f->slot_count; s++)
         any = any || !S.bad[s];

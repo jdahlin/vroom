@@ -3,6 +3,7 @@
 ; around the cycle into b2 only through b1
 ; REGS: 3,2,0,0
 ; SWEEP: yes
+; MUTANTS: yes
 vir 1
 target x86_64-linux
 sig %s = (int, int) -> int
@@ -53,3 +54,4 @@ b3:
 ; spill slots: ss0(8): v1 ss1(8): v0
 ; spills 2 reloads 1 remats 0 moves 0 swaps 0 stores 2; edges 2: moves 0 reloads 2 remats 0 stores 1 xchg 0; slots 2 callee 0
 ; sweep @f: 12 configurations, 0 failed
+; mutants @f: parameter 2/2 moved 2/2 slot 2/2 caught

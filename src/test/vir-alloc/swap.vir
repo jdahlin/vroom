@@ -1,6 +1,7 @@
 ; block arguments that swap and rotate: the edge's parallel move has cycles
 ; REGS: 6,2,0,0
 ; SWEEP: yes
+; MUTANTS: yes
 vir 1
 target x86_64-linux
 sig %s = (int, int, int) -> int
@@ -44,3 +45,4 @@ b3:
 ; edge b2.0 -> b1: r4 <- r0 (v3); r0 <- r1 (v4); r1 <- r2 (v5); r2 <- r4 (v3)
 ; spills 0 reloads 0 remats 0 moves 0 swaps 0 stores 0; edges 2: moves 4 reloads 0 remats 1 stores 0 xchg 0; slots 0 callee 0
 ; sweep @f: 48 configurations, 0 failed
+; mutants @f: parameter 3/3 moved 4/4 caught

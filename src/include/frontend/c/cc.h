@@ -586,6 +586,13 @@ struct VirAids {
         map_function; /* -fvir-map-function=NAME: x86-64, the map and probes in NAME alone */
     const char *
         passes; /* -fvir-passes=ITEMS: time, leave out or check the builder's passes (codegen/vir/pass-table.cpp) */
+    bool bisect; /* -fvir-bisect-limit=N given */
+    uint32_t
+        bisect_limit; /* -fvir-bisect-limit=N: a pass that offers items (slot-promotion: each slot) transforms the first N of a function, as clang's -opt-bisect-limit stops */
+    bool
+        bisect_print; /* -fvir-bisect-print: each item and whether it ran, on stderr */
+    const char *
+        bisect_function; /* -fvir-bisect-function=NAME: the limit applies to NAME alone */
     const char *
         dump_after; /* -fvir-dump-after=PASS[@FUNCTION]: each function (or FUNCTION) as a unit of its own after PASS, on stderr */
 };

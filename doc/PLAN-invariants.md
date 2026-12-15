@@ -76,8 +76,8 @@ Revert the fix on a branch, compile the liblzma reproducer
 why the check passes: which data the checker takes from the allocator
 rather than from the VIR, and which parts of the final code (edge moves,
 moves to callee-saved registers, asm projections) it does not follow.
-Then make it independent (rule 3) and extend `vir-alloc.py mutate` with
-mutants of those parts.
+Then make it independent (rule 3) and extend `viralloc`'s mutants
+(`; MUTANTS: yes`, `ctest -R vir-alloc`) with those parts.
 
 Done when: with the fix reverted, the reproducer fails `-fvir-check`; each
 blind spot found has a mutant that the checker catches.
@@ -159,6 +159,40 @@ Class A.  Rule 1: a result is live from its defining instruction.  Fix
 ae7b7f245 locks pending projections' registers on two paths; the
 structural fix is IV3.  Siblings: IV2.  Checker blind: IV1.
 
+### The allocation checker's blind spots (IV1, 2026-12-15)
+
+Class C.  Rule 3.  `vir/register-allocation-check.cpp` walked the final edits,
+edge moves and registers, but defined a value where the allocator does: a
+`proj` wrote its register at its own instruction.  The move that destroyed a
+waiting output was followed, and then the `proj` put the right value back.
+The test for a hole is a mutant the checker passes
+(`src/test/vir-alloc/`, `; MUTANTS: yes`); the old checker caught 0 of the 32
+in `asm-results-across-call.vir` (allocated without the fix) and `pending-results.vir`.
+
+| Blind spot | What the checker does now | Mutant |
+|---|---|---|
+| A multi-result instruction (asm, call, invoke) was skipped, each `proj` defined at itself | each `proj`'s register holds it from the producer on; the `proj` changes nothing | `result` |
+| The same over an invoke's normal edge: moves on it in front of the `proj`s | the same state goes through the edge's moves | `edge` |
+| Parameters defined at their `param` | in their registers from the function's entry | `parameter` |
+| A landing pad's exception, selector and clobbers applied at the `landingpad` | at the block's entry, in front of its edits, where the unwinder enters | `pad` |
+| The value an edit or edge move names was ignored; the x86-64 lowering copies at that value's width and class | a move whose source holds another value moves nothing known | `moved` |
+| Spill slot sizes | each value stored fits its slot | `slot` |
+| A moved or reloaded value's register class; a `proj` the target gives no register | both are errors | none: the allocator cannot be mutated into them without another error |
+
+Followed before already: moves to callee-saved registers, edge moves in
+order with their scratch registers, early clobbers of the target's
+constraints, the callee-saved set.  An asm's `&` is not among the constraints:
+the builder (`lower-asm.cpp`) gives every operand a register of its own.
+
+Still trusted: the target's `fixed` hook, with the registers the builder
+wrote into an asm's descriptors (nothing compares them with the constraint
+strings); what the lowering does after allocation (the address folds,
+temporaries for slot-to-slot copies, the prologue's place).  The second is
+IV8's machine-code check.
+
 ## Status
 
-IV0 done (this file).  IV1, IV2, IV4 started 2026-12-15.
+IV0 done (this file).  IV1 done 2026-12-15: with ae7b7f245's allocator change
+reverted, `-fvir-check` refuses the reproducer at `-O1` to `-O3` ("r3 holds
+v14, not v17"), and `viralloc`'s mutants cover each blind spot (Audits).
+IV2, IV4 started 2026-12-15.
