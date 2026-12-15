@@ -35,6 +35,10 @@ struct RunOptions {
     uint64_t unwritten_seed = 0;
     /* ... or zeros, what a pass that drops the slot usually reads instead */
     bool unwritten_zero = false;
+    /* 4 or 8: small numbers in place of random ones.  Unwritten memory outside the frame holds 0 to 255
+       in words of that many bytes, so that a loop whose bound is read from memory ends and its bound
+       shows; a generated integer argument is 0, below 16, or an index above 255 */
+    uint32_t small_word = 0;
     uint64_t steps = 1000000; /* instructions executed at most */
     /* the argument pieces in order (group, piece), in place of generated ones */
     const uint64_t *args = nullptr;
@@ -64,6 +68,9 @@ struct RunReport {
     bool addresses;
     /* the run read bytes of a slot or alloca area nothing had written (unspecified, 6.1) */
     bool unwritten;
+    /* the run read bytes of a string literal (a symbol `.L.str...`), which the unit does not hold: the
+       compiler knows them and may fold the load */
+    bool literal;
     uint64_t steps;
     std::array<char, 200>
         message; /* why, for Ub and Unsupported: `@f bN.I: ...` (as the verifier's) */

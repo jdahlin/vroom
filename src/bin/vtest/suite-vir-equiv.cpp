@@ -42,8 +42,8 @@ EquivContext x86_equiv = {.name = "vir-equiv", .triple = "x86_64-linux-gnu"};
 EquivContext a64_equiv = {.name = "vir-equiv-a64",
                           .triple = "aarch64-linux-gnu"};
 
-/* the rows whose every change is to an x86 instruction (Op::X86), which the interpreter does not model: their
-   functions are verified, not run.  A row the interpreter did compare does not belong here */
+/* the rows whose changes are to x86 instructions (Op::X86), which the interpreter does not model: a run that
+   reaches one is not compared, so they need a function they change, not one shown equal */
 bool opaque_row(const char *name)
 {
     return !strcmp(name, "x86-operators") ||
@@ -116,7 +116,7 @@ char *judge_equiv(void *context, int index)
         virtest::PassResults results = {};
         size_t why_length = 0;
         FILE *out = open_memstream(&why, &why_length);
-        virtest::equiv_dump(dump, strlen(dump), 2, &results, out);
+        virtest::equiv_dump(dump, strlen(dump), 8, &results, out);
         fclose(out);
         port::mutex_lock(&d->lock);
         results_add(&d->results, results);
@@ -165,7 +165,7 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
         const virtest::PassResult &r = d->results.pass[i];
         bool untested = !r.equal && strcmp(r.name.data(), "canon") != 0;
         if (opaque_row(r.name.data()))
-            untested = !r.changed || r.equal;
+            untested = !r.changed;
         if (whole)
             printf("%s: %-30s %7u functions, %6u changed, %6u equal, %u "
                    "failed\n",

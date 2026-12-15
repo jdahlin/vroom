@@ -196,8 +196,19 @@ change a function (now `vir-shape/unroll-two.c`), and what it cannot see:
   the interpreter does not run `Op::X86`; they are verified only;
 - functions with `asm`, `va_arg`, `setjmp`, or undefined behaviour on the drawn
   arguments, and runs past 50,000 instructions (about one change in eight);
-- folds of `strlen`, `strcpy` and `memcmp`, as the dumps hold no string literals;
+- folds of `strlen`, `strcpy`, `strcmp` and `memcmp` and of loads from string literals,
+  as the dumps do not hold the literals; calls that tail recursion made a loop;
 - what comes after VIR: lowering, allocation, encoding (`checks`, `asm-random`).
+
+The runs' inputs matter as much as their number.  With random bytes in memory,
+a loop whose bound is loaded runs into the step limit, and a wrong bound seldom
+changes the result: `hoist-loop-addresses` of PR 1397 made an index's `ext.4u` an
+`ext.1u`, which the suite called equal.  Of a function's 8 runs, 6 now have
+small numbers in memory and 0, small or above 255 as arguments
+(`RunOptions::small_word`).  That finds the bug in functions the suites
+already had; `src/test/vir-equiv/lost-width.txt` keeps it found.  It is still a test on
+drawn inputs, not a proof: in `x64_vir_stack_object_size`, the function the bug was
+reported in, 64 runs do not show it.
 
 ## Order
 

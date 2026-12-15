@@ -863,14 +863,16 @@ void run_item_print(common::Buffer *out, const RunItem &item,
     }
 }
 
+constexpr uint32_t RUNS_MAX = 64;
+
 /* the runs of f on seeds 1..n: logs[s] and statuses[s] */
 struct Runs {
-    std::array<common::Buffer, 16> logs;
-    std::array<vir::RunReport, 16> reports;
+    std::array<common::Buffer, RUNS_MAX> logs;
+    std::array<vir::RunReport, RUNS_MAX> reports;
     /* per seed: a run that read unwritten bytes logged otherwise with other ones */
-    std::array<bool, 16> fill_dependent;
+    std::array<bool, RUNS_MAX> fill_dependent;
     /* ... and had undefined behaviour with them */
-    std::array<bool, 16> fill_ub;
+    std::array<bool, RUNS_MAX> fill_ub;
     uint32_t n;
 };
 
@@ -888,6 +890,11 @@ void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n,
         o.slot_numbers = slot_numbers;
         o.check_based = !slot_numbers;
         o.any_result_slot = slot_numbers;
+        /* (a dump's: three runs of four in small numbers, in words of 8, 4 and 8 bytes) */
+        if (slot_numbers && s % 4)
+            o.small_word = 8;
+        if (slot_numbers && s % 4 == 2)
+            o.small_word = 4;
         r->logs[s] = {.p = nullptr};
         r->reports[s] = vir::run(f, u, o, &r->logs[s]);
         r->fill_dependent[s] = r->fill_ub[s] = false;
@@ -913,6 +920,12 @@ void runs_free(Runs *r)
 {
     for (uint32_t s = 0; s < r->n; s++)
         free(r->logs[s].p);
+}
+
+/* a is how b begins */
+bool log_prefix(const common::Buffer &a, const common::Buffer &b)
+{
+    return !a.n || (a.n <= b.n && !memcmp(a.p, b.p, a.n));
 }
 
 /* the verdict on a function's runs before and after, and the seed it is of.  Every seed: a difference on
@@ -949,12 +962,22 @@ const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
             memcmp(before.logs[s].p, after.logs[s].p, before.logs[s].n)) {
             /* (a run whose log depends on bytes nothing wrote saw values a pass may
                choose otherwise, SPEC 6.1: not a difference of the pass's; an unwritten
-               read the log does not depend on excuses nothing) */
+               read the log does not depend on excuses nothing; nor undefined
+               behaviour that comes before any other value was seen) */
             if (before.fill_dependent[s] &&
                 (a.status == b.status ||
-                 (a.status == vir::RunStatus::Ub && before.fill_ub[s]))) {
+                 (a.status == vir::RunStatus::Ub &&
+                  (before.fill_ub[s] ||
+                   !log_prefix(after.logs[s], before.logs[s]))))) {
                 if (!inconclusive) {
                     inconclusive = "unwritten";
+                    first = s;
+                }
+                continue;
+            }
+            if (b.literal) {
+                if (!inconclusive) {
+                    inconclusive = "unsupported";
                     first = s;
                 }
                 continue;
@@ -1289,20 +1312,24 @@ virtest::PassResult *pass_result(virtest::PassResults *results,
     return r;
 }
 
-/* the calls in a log of the library functions the simplifier evaluates (codegen/vir/simplify.cpp).  It may
-   replace one by its result or by stores; the interpreter's stub returns something else, and a dump does not
-   hold the string literals they read: such a change cannot be compared */
-uint32_t library_calls(const common::Buffer &log)
+/* the calls in a log that a pass may do away with and the interpreter cannot follow: of the library functions
+   the simplifier evaluates (codegen/vir/simplify.cpp), which it replaces by the result or by stores where the
+   interpreter's stub returns something else, and a dump does not hold the string literals they read; and of the
+   function itself, where tail recursion becomes a loop.  A change in their number cannot be compared */
+uint32_t replaceable_calls(const common::Buffer &log, const char *function)
 {
     uint32_t count = 0;
     for (size_t i = 0; i < log.n; i++) {
         if (i && log.p[i - 1] != '\n')
             continue;
-        for (const char *call :
-             {"call @strlen(", "call @strcpy(", "call @memcmp("})
-            if (log.n - i > strlen(call) &&
-                !memcmp(log.p + i, call, strlen(call)))
+        for (const char *callee :
+             {"strlen", "strcpy", "strcmp", "memcmp", function}) {
+            std::array<char, 176> call{};
+            auto length = static_cast<size_t>(
+                snprintf(call.data(), call.size(), "call @%s(", callee));
+            if (log.n - i > length && !memcmp(log.p + i, call.data(), length))
                 count++;
+        }
     }
     return count;
 }
@@ -1339,7 +1366,8 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
         if (!strcmp(verdict, "equal"))
             k->equal++;
         if (!strcmp(verdict, "differ") &&
-            library_calls(c->runs.logs[at]) == library_calls(now.logs[at])) {
+            replaceable_calls(c->runs.logs[at], c->name.data()) ==
+                replaceable_calls(now.logs[at], c->name.data())) {
             k->failed++;
             fprintf(virtest_out, "@%s: after %s: differs (seed %u)",
                     c->name.data(), pass, at + 1);
@@ -1375,7 +1403,7 @@ int virtest_interpret(int argc, char **argv, int i)
         } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
             seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
             seeds = std::max<uint32_t>(seeds, 1);
-            seeds = std::min<uint32_t>(seeds, 16);
+            seeds = std::min(seeds, RUNS_MAX);
         } else if (!strcmp(argv[i], "--steps") && i + 1 < argc) {
             virtest_steps = strtoull(argv[++i], nullptr, 0);
         } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {

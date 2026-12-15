@@ -38,6 +38,11 @@ set_tests_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
 add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
 set_tests_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 1 failed")
+# a pass that made an `ext.4u` of an index an `ext.1u` as it moved it out of a loop: it shows only in a run whose index
+# is above 255 and whose loop bound, read from memory, lets the loop end (interpret.h: small_word)
+add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
+set_tests_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "@pick: after hoist-loop-addresses: differs")
 set(BENCH "${SRC}/../bench")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
 set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
