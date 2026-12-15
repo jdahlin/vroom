@@ -48,31 +48,31 @@ int range_across_sign(int v)
     }
     return 0;
 }
-long wide(long v)
+long long wide(long long v)
 {
     switch (v) {
     case 0:
         return 10;
-    case 0x100000000L:
+    case 0x100000000LL:
         return 11;
-    case -0x100000000L ... -0xfffffffeL:
+    case -0x100000000LL ... -0xfffffffeLL:
         return 12;
-    case 0x7fffffffffffffffL:
+    case 0x7fffffffffffffffLL:
         return 13;
-    case -0x7fffffffffffffffL - 1:
+    case -0x7fffffffffffffffLL - 1:
         return 14;
     default:
         return 15;
     }
 }
-unsigned long wide_unsigned(unsigned long v)
+unsigned long long wide_unsigned(unsigned long long v)
 {
     switch (v) {
     case 1:
         return 1;
-    case 0xffffffffffffffffUL:
+    case 0xffffffffffffffffull:
         return 2;
-    case 0x8000000000000000UL ... 0x8000000000000010UL:
+    case 0x8000000000000000ull ... 0x8000000000000010ull:
         return 3;
     case 77:
         return 4;
@@ -112,11 +112,11 @@ int main()
            range_across_sign(2147483647) != 3 ||
            range_across_sign(-2147483647 - 1) != 4 ||
            range_across_sign(4) != 0 || range_across_sign(-4) != 0;
-    bad += wide(0) != 10 || wide(0x100000000L) != 11 ||
-           wide(-0xffffffffL) != 12 || wide(0x7fffffffffffffffL) != 13 ||
-           wide(-0x7fffffffffffffffL - 1) != 14 || wide(5) != 15;
-    bad += wide_unsigned(1) != 1 || wide_unsigned(~0UL) != 2 ||
-           wide_unsigned(0x8000000000000008UL) != 3 ||
+    bad += wide(0) != 10 || wide(0x100000000LL) != 11 ||
+           wide(-0xffffffffLL) != 12 || wide(0x7fffffffffffffffLL) != 13 ||
+           wide(-0x7fffffffffffffffLL - 1) != 14 || wide(5) != 15;
+    bad += wide_unsigned(1) != 1 || wide_unsigned(~0ULL) != 2 ||
+           wide_unsigned(0x8000000000000008ull) != 3 ||
            wide_unsigned(77) != 4 || wide_unsigned(78) != 0;
     bad += fallthrough(1) != 111 || fallthrough(2) != 110 ||
            fallthrough(3) != 100 || fallthrough(4) != 100 ||

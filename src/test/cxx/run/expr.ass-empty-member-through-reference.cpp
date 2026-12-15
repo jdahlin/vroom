@@ -7,10 +7,10 @@
 static int calls;
 template <class T> T &&move_it(T &t) { return static_cast<T &&>(t); }
 struct hasher {
-    unsigned long operator()(int x) const { return static_cast<unsigned long>(x); }
+    unsigned long long operator()(int x) const { return static_cast<unsigned long long>(x); }
 };
 struct table {
-    unsigned long size;
+    unsigned long long size;
     [[no_unique_address]] hasher h;
     hasher &hash_function()
     {
@@ -25,13 +25,13 @@ hasher &other_hasher(table &t)
 }
 int main()
 {
-    table a{0x1122334455667788ul, {}}, b{0x99, {}};
+    table a{0x1122334455667788ull, {}}, b{0x99, {}};
     a.hash_function() = move_it(b.h);
-    if (a.size != 0x1122334455667788ul || calls != 1)
+    if (a.size != 0x1122334455667788ull || calls != 1)
         return 1;
     a.hash_function() = other_hasher(b);
-    if (a.size != 0x1122334455667788ul || calls != 12)
+    if (a.size != 0x1122334455667788ull || calls != 12)
         return 2;
     hasher &r = (a.hash_function() = b.h);
-    return &r != &a.h || calls != 13 || a.size != 0x1122334455667788ul;
+    return &r != &a.h || calls != 13 || a.size != 0x1122334455667788ull;
 }

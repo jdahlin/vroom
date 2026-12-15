@@ -1,74 +1,57 @@
 # Windows (x86_64-pc-windows-msvc) only: tests vcc does not pass there yet.  NAME TAB xfail TAB why (the first diagnostic); "xfail:01" holds at those -O levels only.  Remove a line when its test passes (an unexpected pass is an error).
-gnu-complex-types	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
-no-unique-address-layout	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
-packed-bit-fields	xfail	Windows compile: C++ code generation does not handle a bit-field of an odd shape yet
-alias-template-type-constraint	xfail	Windows compile: an alias template-id whose constraints are not satisfied ([temp.names])
-atomic-type-layout	xfail	Windows compile: the sizeof operator shall not be applied to an expression that has function or incomplete type, or to the pare
-bit.cast-constant-class-array-wide	xfail	Windows compile: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
-builtin-bit-cast	xfail	Windows compile: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
-class-assign-traits	xfail	Windows compile: the rules of [class.copy.assign] are not implemented yet: a deleted copy assignment under Microsoft compatibil
-class.friend-class-named-through-using-directive	xfail	Windows compile: the rules of [class.friend] are not implemented yet: a friend class name bound to something other than a cla
-class.prop-empty-no-unique-address	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
-constexpr-empty-bases-of-members	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
-constexpr-postponed-member-body	xfail	Windows compile: static assertion failed ([dcl.pre])
-constexpr-reference-call	xfail	Windows compile: no viable function: template argument deduction fails for the only candidate ([temp.over])
-constexpr-static-members	xfail	Windows compile: the template argument of a non-type template parameter of integral type shall be a converted constant expressi
-dcl.align-class-head-attributes-and-alignas	xfail	Windows compile: no viable function: template argument deduction fails for the only candidate ([temp.over])
-dependent-sizeof-bound	xfail	Windows compile: an lvalue reference to a type that is not const-qualified or is volatile-qualified binds only to a reference-c
-explicit-casts	xfail	Windows compile: a pointer can be explicitly converted to any integral type large enough to hold all values of its type ([expr.
-expr.ass-empty-member-through-reference	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
-ext-clang-builtin-thread-pointer	xfail	Windows compile: C++ code generation does not handle the thread pointer of this target yet
-ext.gnu-float128-arithmetic	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
-ext.gnu-float128-type-traits	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
-ext.gnu-vector-lax-integer-conversion-overload	xfail	Windows compile: C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-gnu-null	xfail	Windows compile: overload resolution fails when no viable function is better than all other viable functions, and the invocatio
-literal-operator-standard-suffixes	xfail	Windows compile: the declaration of a literal operator shall have one of the parameter-declaration-clauses of [over.literal]/3 
-mangle-decltype-sizeof-alignof	xfail	Windows compile: the rules of [temp.deduct.decl] are not implemented yet: the specialization has another type
-mangle-dependent-argument-operators	xfail	Windows compile: no viable function: a default template argument of the only candidate is ill-formed for its arguments ([temp.d
-member-function-section	xfail	Windows link: vlink: error: undefined symbol: __start_member_sec
-member-pointers	xfail	Windows compile: C++ code generation does not handle a pointer to member function moved to another class on Windows x64 yet
-old-template-arg-u64	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
-old-using-operator	xfail	Windows compile: the declaration of a literal operator shall have one of the parameter-declaration-clauses of [over.literal]/3 
-over.best.ics-float128-to-double-overload	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
-over.built-arithmetic-and-pointer-conversion	xfail	Windows compile: the built-in candidates through an arithmetic and a pointer conversion function are ambiguous ([over.match.bes
-temp-names-concept-id	xfail	Windows compile: the call is ambiguous: partial ordering does not separate the specializations ([temp.func.order])
-temp.class.spec-integral-parameter-of-another-type	xfail	Windows compile: the template argument of a non-type template parameter of integral type shall be a converted constant exp
-vir-direct-builtin-leftovers	xfail	Windows compile: C++ code generation does not handle the thread pointer of this target yet
-vir-direct-fallbacks-assign	xfail	Windows compile: vcc: error: section '.data': alignment 65536 is more than COFF's 8192
-vir-direct-member-function-adjust	xfail	Windows compile: C++ code generation does not handle a pointer to member function moved to another class on Windows x64 yet
-vir-direct-popcount-bit-int	xfail	Windows compile: C++ code generation does not handle a call of a builtin or attributed function yet
-vir-direct-switch-table	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
-vir-direct-switch	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
-vir-direct-wide-arithmetic	xfail	Windows compile: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
-vir-direct-x86-header-calls	xfail	Windows compile: C++ code generation does not handle a call of an instruction's header function yet
-x86-header-calls	xfail	Windows compile: fatal error: 'x86intrin.h' file not found
-sibling-calls-references	xfail	Windows exit: stack overflow at -O1 (no tail call)
-float128-literal-and-cast	xfail	Windows compile: __float128 is not supported on this target
+atomic-type-layout	xfail	Windows compile: src/test/cxx/run/atomic-type-layout.cpp:20:15: error: the sizeof operator shall not be applied to an expression that has function or incomplete type, 
+bit.cast-constant-class-array-wide	xfail	Windows compile: src/test/cxx/run/bit.cast-constant-class-array-wide.cpp:50:47: error: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
 block-storage-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
+class-assign-traits	xfail	Windows compile: src/test/cxx/run/class-assign-traits.cpp:8:16: error: the rules of [class.copy.assign] are not implemented yet: a deleted copy assignment under Micros
+class.friend-class-named-through-using-directive	xfail	Windows compile: src/test/cxx/run/class.friend-class-named-through-using-directive.cpp:44:3: error: the rules of [class.friend] are not implemented yet: a friend class
+class.prop-empty-no-unique-address	xfail	Windows compile: src/test/cxx/run/class.prop-empty-no-unique-address.cpp:19:1: error: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is 
 constant-goto-after-lambda	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+constexpr-empty-bases-of-members	xfail	Windows compile: src/test/cxx/run/constexpr-empty-bases-of-members.cpp:16:1: error: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is no
 except.dtor-throw-and-function-try	xfail	Windows link: undefined symbol: __cxa_begin_catch
 except.pre-function-try-block	xfail:01	Windows link: undefined symbol: __cxa_begin_catch
 except.throw-catchable-rules	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 except.throw-pointer-and-dynamic	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 except.throw-unwind	xfail	Windows link: undefined symbol: __cxa_begin_catch
 except.throw-virtual-bases	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+ext-clang-builtin-thread-pointer	xfail	Windows compile: src/test/cxx/run/ext-clang-builtin-thread-pointer.cpp:19:1: error: C++ code generation does not handle the thread pointer of this target yet
+ext.gnu-float128-arithmetic	xfail	Windows compile: src/test/cxx/run/ext.gnu-float128-arithmetic.cpp:9:1: error: __float128 is not supported on this target ([ext.gnu])
+ext.gnu-float128-type-traits	xfail	Windows compile: src/test/cxx/run/ext.gnu-float128-type-traits.cpp:5:40: error: __float128 is not supported on this target ([ext.gnu])
+ext.gnu-vector-lax-integer-conversion-overload	xfail	Windows compile: src/test/cxx/run/ext.gnu-vector-lax-integer-conversion-overload.cpp:9:15: error: C++ code generation does not handle a parameter or result of a type o
+float128-literal-and-cast	xfail	Windows compile: src/test/cxx/run/float128-literal-and-cast.cpp:11:24: error: __float128 is not supported on this target ([ext.gnu])
+gnu-complex-types	xfail	Windows compile: src/test/cxx/run-msvc/gnu-complex-types.cpp:40:1: error: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
 invoke-two-register-result	xfail	Windows link: undefined symbol: _Unwind_Resume
 landing-pad-callee-saved	xfail	Windows link: undefined symbol: __cxa_begin_catch
+mangle-decltype-sizeof-alignof	xfail	Windows compile: src/test/cxx/run/mangle-decltype-sizeof-alignof.cpp:16:1: error: the rules of [temp.deduct.decl] are not implemented yet: the specialization has anoth
+mangle-dependent-argument-operators	xfail	Windows compile: src/test/cxx/run/mangle-dependent-argument-operators.cpp:73:39: error: no viable function: a default template argument of the only candidate is ill-fo
+member-function-section	xfail	Windows link: undefined symbol: __start_member_sec
+member-pointers	xfail	Windows compile: src/test/cxx/run/member-pointers.cpp:61:1: error: C++ code generation does not handle a pointer to member function moved to another class on Windows x
+no-unique-address-layout	xfail	Windows compile: src/test/cxx/run-msvc/no-unique-address-layout.cpp:41:1: error: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not c
 noexcept-return-after-calls-landing-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
 noreturn-call-last-with-landing-pad	xfail:01	Windows link: undefined symbol: _Unwind_Resume
+over.best.ics-float128-to-double-overload	xfail	Windows compile: src/test/cxx/run/over.best.ics-float128-to-double-overload.cpp:12:19: error: __float128 is not supported on this target ([ext.gnu])
+packed-bit-fields	xfail	Windows compile: src/test/cxx/run-msvc/packed-bit-fields.cpp:28:1: error: C++ code generation does not handle a bit-field of an odd shape yet
 setjmp-in-try	xfail	Windows link: undefined symbol: __cxa_begin_catch
 setjmp-invoke-dtor	xfail	Windows link: undefined symbol: __cxa_begin_catch
+sibling-calls-references	xfail	Windows exit: exit 5, expected 0
 static-local-init-throws	xfail	Windows link: undefined symbol: __cxa_begin_catch
 unwind-past-microsoft-call	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-builtin-leftovers	xfail	Windows compile: src/test/cxx/run/vir-direct-builtin-leftovers.cpp:105:1: error: C++ code generation does not handle the thread pointer of this target yet
 vir-direct-by-callee-argument-throws	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-destructor-try	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-exception-specification	xfail	Windows link: undefined symbol: ?set_unexpected@std@@YAP6AXXZP6AXXZ@Z
+vir-direct-fallbacks-assign	xfail	Windows compile: vcc: error: section '.data': alignment 65536 is more than COFF's 8192
 vir-direct-handlers	xfail	Windows link: undefined symbol: __cxa_begin_catch
 vir-direct-many-handlers	xfail	Windows link: undefined symbol: __cxa_allocate_exception
+vir-direct-member-function-adjust	xfail	Windows compile: src/test/cxx/run/vir-direct-member-function-adjust.cpp:21:1: error: C++ code generation does not handle a pointer to member function moved to another 
 vir-direct-named-return-throwing-scope	xfail	Windows link: undefined symbol: _Unwind_Resume
 vir-direct-pad-parameter	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-placement-delete	xfail	Windows compile: src/test/cxx/run/vir-direct-placement-delete.cpp:40:5: error: the first parameter of an allocation function shall have type std::size_t ([basic.stc.dy
+vir-direct-popcount-bit-int	xfail	Windows compile: src/test/cxx/run/vir-direct-popcount-bit-int.cpp:5:1: error: C++ code generation does not handle a call of a builtin or attributed function yet
 vir-direct-static-local-in-expression	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-throwing-subobject-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
 vir-direct-throwing-virtual-base-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
-vir-direct-x86-builtins	xfail	Windows compile: C++ code generation does not handle a call of an instruction's header function yet
+vir-direct-wide-arithmetic	xfail	Windows compile: src/test/cxx/run/vir-direct-wide-arithmetic.cpp:20:16: error: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
+vir-direct-x86-builtins	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-builtins.cpp:51:1: error: C++ code generation does not handle a call of an instruction's header function yet
+vir-direct-x86-header-calls	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-header-calls.cpp:9:1: error: C++ code generation does not handle a call of an instruction's header function yet
+vir-direct-x86-operators	xfail:123	Windows output: the output differs from src/test/cxx/run/vir-direct-x86-operators.expect (3000 bytes, expected 3002)
+x86-header-calls	xfail	Windows compile: src/test/cxx/run/x86-header-calls.cpp:31:1: error: C++ code generation does not handle a call of an instruction's header function yet

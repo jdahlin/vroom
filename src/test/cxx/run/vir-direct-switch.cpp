@@ -76,12 +76,12 @@ int color(Color c)
     return 0;
 }
 
-long wide(long x)
+long long wide(long long x)
 {
     switch (x) {
-    case 0x100000000L:
+    case 0x100000000LL:
         return 1;
-    case -0x100000000L:
+    case -0x100000000LL:
         return 2;
     }
     return 3;
@@ -110,7 +110,7 @@ int main()
         return 3;
     if (color(Color::green) != 2 || color(Color::blue) != 3)
         return 4;
-    if (wide(0x100000000L) != 1 || wide(-0x100000000L) != 2 || wide(0) != 3)
+    if (wide(0x100000000LL) != 1 || wide(-0x100000000LL) != 2 || wide(0) != 3)
         return 5;
     if (constant() != 20)
         return 6;
