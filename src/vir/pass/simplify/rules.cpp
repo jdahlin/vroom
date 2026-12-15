@@ -1089,6 +1089,67 @@ bool bitwise_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
     return true;
 }
 
+/* `xor (icmp c a, b), 1` is the compare of the opposite condition: the negated integer
+   comparison, which a branch on it reads directly (the compare only this xor reads) */
+bool compare_negate(State *S, uint32_t q, const vir::Insn &in)
+{
+    vir::Function *f = S->f;
+    int64_t k = 0;
+
+    if (in.type != vir::Type::I32 || !value_integer_constant(S, in.b, &k) ||
+        k != 1 || S->is_constant(in.a) || S->use_counts[in.a] != 1)
+        return false;
+    vir::Insn cmp = f->insns[in.a];
+
+    if (cmp.op != vir::Op::Icmp)
+        return false;
+    vir::IntCondition negated = vir::IntCondition::Eq;
+
+    switch (vir::int_condition(&cmp)) {
+    case vir::IntCondition::Eq:
+        negated = vir::IntCondition::Ne;
+        break;
+    case vir::IntCondition::Ne:
+        negated = vir::IntCondition::Eq;
+        break;
+    case vir::IntCondition::Slt:
+        negated = vir::IntCondition::Sge;
+        break;
+    case vir::IntCondition::Sle:
+        negated = vir::IntCondition::Sgt;
+        break;
+    case vir::IntCondition::Sgt:
+        negated = vir::IntCondition::Sle;
+        break;
+    case vir::IntCondition::Sge:
+        negated = vir::IntCondition::Slt;
+        break;
+    case vir::IntCondition::Ult:
+        negated = vir::IntCondition::Uge;
+        break;
+    case vir::IntCondition::Ule:
+        negated = vir::IntCondition::Ugt;
+        break;
+    case vir::IntCondition::Ugt:
+        negated = vir::IntCondition::Ule;
+        break;
+    case vir::IntCondition::Uge:
+        negated = vir::IntCondition::Ult;
+        break;
+    }
+    use_count_decrement(S, in.a), use_count_decrement(S, in.b);
+    use_count_increment(S, cmp.a), use_count_increment(S, cmp.b);
+    f->insns[q] =
+        vir::Insn{.op = vir::Op::Icmp,
+                  .type = vir::Type::I32,
+                  .flags = static_cast<uint16_t>(
+                      (cmp.flags & ~15u) | static_cast<uint16_t>(negated)),
+                  .a = cmp.a,
+                  .b = cmp.b,
+                  .c = 0};
+    return true;
+}
+
 /* x - (x + j) is -j and x - (x - j) is j: the constant, with no register read */
 bool sub_of_self_simplify(State *S, const vir::Insn &in, uint32_t *r)
 {
@@ -1469,6 +1530,8 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
             rewritten = add_chain_simplify(S, q, in);
         else if (in.op == vir::Op::Or || in.op == vir::Op::Xor)
             rewritten = bitwise_chain_simplify(S, q, in);
+        if (!rewritten && in.op == vir::Op::Xor)
+            rewritten = compare_negate(S, q, in);
         if (in.op == vir::Op::Sub && !rewritten && *r == q)
             sub_of_self_simplify(S, in, r);
         break;
