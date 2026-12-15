@@ -1285,11 +1285,9 @@ void test_run_mac(Test *t)
     const char *stdin_path = nullptr;
     if (settings.has_stdin)
         stdin_path = settings.stdin_path.data();
-    switch (vtest_macho::run_in_process(
-        path.data(), settings.argv.data(), environ, outfile.data(),
-        errfile.data(),
-        stdin_path,
-        settings.timeout, &code)) {
+    switch (vtest_macho::run_in_process(path.data(), settings.argv.data(),
+                                        environ, outfile.data(), errfile.data(),
+                                        stdin_path, settings.timeout, &code)) {
     case vtest_macho::Outcome::NotLoaded:
         test_run_native(t);
         return;

@@ -116,8 +116,7 @@ uint8_t *section_relocated(const Object &o, int index, char **detail)
             uint64_t value = o.symbols[static_cast<int>(sym)].st_value +
                              static_cast<uint64_t>(rel.r_addend);
             size_t width = 0;
-            if (o.header.e_machine == MachineAarch64)
-            {
+            if (o.header.e_machine == MachineAarch64) {
                 if (type == RelAarch64Abs64)
                     width = 8;
                 else if (type == RelAarch64Abs32)
@@ -819,7 +818,8 @@ bool line_verify(const DwarfSections &d, char **detail)
                         static_cast<unsigned long long>(files));
                     return false;
                 }
-            } else if (op == 5 || op == 12) { /* set_column, set_discriminator */
+            } else if (op == 5 ||
+                       op == 12) { /* set_column, set_discriminator */
                 p.uleb();
             } else if (op == 6 || op == 7 || op == 10 || op == 11) {
                 /* is_stmt, basic_block, prologue_end, epilogue_begin */
@@ -875,11 +875,15 @@ bool dwarf_object_check(const char *path, char **detail)
         size_t *size;
     };
     std::array<Want, 5> wanted = {
-        Want{.name = ".debug_abbrev", .bytes = &d.abbrev, .size = &d.abbrev_size},
+        Want{.name = ".debug_abbrev",
+             .bytes = &d.abbrev,
+             .size = &d.abbrev_size},
         Want{.name = ".debug_info", .bytes = &d.info, .size = &d.info_size},
         Want{.name = ".debug_line", .bytes = &d.line, .size = &d.line_size},
         Want{.name = ".debug_str", .bytes = &d.str, .size = &d.str_size},
-        Want{.name = ".debug_line_str", .bytes = &d.line_str, .size = &d.line_str_size}};
+        Want{.name = ".debug_line_str",
+             .bytes = &d.line_str,
+             .size = &d.line_str_size}};
     for (size_t i = 0; i < wanted.size(); i++) {
         int s = o.find(wanted[i].name);
         if (s < 0)
@@ -1110,11 +1114,13 @@ bool cfi_object_check(const char *path, char **detail)
                 functions.v[k].size = s.st_size;
             }
         if (!alias)
-            functions.add() = Function{.address = s.st_value, .size = s.st_size, .seen = false};
+            functions.add() = Function{
+                .address = s.st_value, .size = s.st_size, .seen = false};
     }
     const Elf64_Shdr &section = o.sections[eh];
     const uint8_t *bytes =
-        static_cast<const uint8_t *>(static_cast<const void *>(o.file)) + section.sh_offset;
+        static_cast<const uint8_t *>(static_cast<const void *>(o.file)) +
+        section.sh_offset;
     Array<Cie> cies;
     int fdes = 0;
     for (uint64_t offset = 0; offset + 4 <= section.sh_size;) {
@@ -1141,7 +1147,8 @@ bool cfi_object_check(const char *path, char **detail)
                                       static_cast<unsigned long long>(version));
                 return false;
             }
-            const char *augmentation = static_cast<const char *>(static_cast<const void *>(r.p));
+            const char *augmentation =
+                static_cast<const char *>(static_cast<const void *>(r.p));
             r.skip_string();
             c.code_alignment = r.uleb();
             c.data_alignment = r.sleb();

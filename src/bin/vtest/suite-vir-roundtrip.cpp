@@ -49,13 +49,11 @@ constexpr auto corpus_x64 = std::to_array<const char *>({
 #include "vir-roundtrip-corpus-x64.inc"
     nullptr});
 DumpContext aarch64_dump = {.corpus = corpus_a64.data(),
-                            .corpus_count =
-                                corpus_a64.size() - 1,
+                            .corpus_count = corpus_a64.size() - 1,
                             .name = "vir-roundtrip",
                             .triple = "aarch64-linux-gnu"};
 DumpContext x86_dump = {.corpus = corpus_x64.data(),
-                        .corpus_count =
-                            corpus_x64.size() - 1,
+                        .corpus_count = corpus_x64.size() - 1,
                         .name = "vir-roundtrip-x86",
                         .triple = "x86_64-linux-gnu"};
 

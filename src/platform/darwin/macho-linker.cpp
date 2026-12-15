@@ -175,7 +175,8 @@ struct MachoContext {
         diagnostics; /* at most 20 errors, without lld's announcement */
     MachoObject *objects;
     uint32_t object_count;
-    std::array<uint8_t *, 8> archive_bytes; /* the loaded archives (their members borrow) */
+    std::array<uint8_t *, 8>
+        archive_bytes; /* the loaded archives (their members borrow) */
     uint32_t archive_count;
     MachoOutputSection *output_sections;
     uint32_t output_section_count, output_section_capacity;
@@ -1071,7 +1072,8 @@ static void macho_context_destroy(MachoContext *ctx)
         free(object.section_offsets);
         free(object.global_ids);
     }
-    for (uint8_t *bytes : common::vspan(ctx->archive_bytes.data(), ctx->archive_count))
+    for (uint8_t *bytes :
+         common::vspan(ctx->archive_bytes.data(), ctx->archive_count))
         free(bytes);
     free(ctx->objects);
     free(ctx->output_sections);
