@@ -2424,10 +2424,28 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                expansion's elements as arguments (expression_list_meanings);
                other targets of one are not analysed */
             if (target.kind != Type::Kind::ClassType &&
-                has_pack_expansion(parts.list))
+                has_pack_expansion(parts.list)) {
+                /* (in a specialization the expansion has its elements:
+                   one is the scalar's or reference's initializer, as
+                   T x(std::forward<Args>(args)...) with T = int) */
+                OwnedArray<ExpressionMeaning> arguments;
+                VTRY(r, expression_list_meanings(parts.list, arguments));
+                if (arguments.size() == 1)
+                    return initialize_with(init, arguments[0], type,
+                                           InitForm::Direct)
+                        .into(result);
+                if (arguments.size() > 1)
+                    return ill_formed(init,
+                                      "if the entity being initialized does "
+                                      "not have class type, the "
+                                      "expression-list in a parenthesized "
+                                      "initializer shall be a single "
+                                      "expression",
+                                      "dcl.init");
                 return not_supported_because(
                     init, "temp.variadic",
-                    "a pack expansion in a parenthesized initializer");
+                    "an empty pack expansion in a parenthesized initializer");
+            }
             if (target.kind == Type::Kind::Array)
                 return not_supported_because(
                     init, "dcl.init",
