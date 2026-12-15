@@ -288,7 +288,8 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         bool initialized_var = item.is(SyntaxKind::MemberDeclarator) &&
                                item.size() == 2 &&
                                last_element(item.elements())
-                                   .is(SyntaxKind::BraceOrEqualInitializer);
+                                   .is(SyntaxKind::BraceOrEqualInitializer,
+                                       SyntaxKind::BracedInitList);
         bool declared_var = false;
         /* (or a partial specialization's template-id, declared only, after
            its ptr-operators) */
@@ -318,7 +319,8 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                                 item.is(SyntaxKind::SimpleTemplateId);
         if (item.is(SyntaxKind::MemberDeclarator) && item.size() == 2 &&
             first_element(item.elements(1))
-                .is(SyntaxKind::BraceOrEqualInitializer))
+                .is(SyntaxKind::BraceOrEqualInitializer,
+                    SyntaxKind::BracedInitList))
             plain_declarator =
                 (first_element(item.elements()).is_token() &&
                  first_element(item.elements()).is_identifier()) ||
@@ -4487,9 +4489,10 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         !move_declared && !move_deleted &&
         tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
         if (!not_by_bytes && !entity_table[c].details().dynamic &&
-            !entity_table[c].union_)
+            !entity_table[c].union_) {
             entity_table[c].defaulted_move_constructor = true;
-        else if (!entity_table[c].union_)
+            entity_table[c].implicit_move_constructor = true;
+        } else if (!entity_table[c].union_)
             declare_implicit(c, ImplicitMember::MoveConstructor);
     }
     VTRY(accessible, defaulted_assignment_access(c, n));

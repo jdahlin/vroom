@@ -1336,6 +1336,10 @@ struct Entity {
        ([class.copy.ctor]/11, [class.copy.assign]/9): no entity; the move
        constructor copies the bytes (construct) */
     bool defaulted_move_constructor : 1 = false;
+    /* [class.copy.ctor]/11: defaulted_move_constructor is the implicit
+       one (trivial as a subobject's), declared by no one: no
+       user-declared constructor of an aggregate */
+    bool implicit_move_constructor : 1 = false;
     /* X(const X&) = default: no entity when trivial */
     bool defaulted_copy_constructor : 1 = false;
     /* X(X&) = default ([dcl.fct.def.default]/2): no entity when trivial; a

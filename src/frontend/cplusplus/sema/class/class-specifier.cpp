@@ -2288,7 +2288,8 @@ bool SemanticAnalysis::is_aggregate(EntityIndex c) const
        X(const X&) = default and X(X&&) = default are user-declared too) */
     if (b.has(LanguageFeature::AggregatesWithoutUserDeclaredConstructors) &&
         (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
-         x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor))
+         x.defaulted_nonconst_copy_constructor ||
+         (x.defaulted_move_constructor && !x.implicit_move_constructor)))
         return false;
     /* [dcl.init.aggr]/1.1 before C++20: "no ... explicit ...
        constructors" */
