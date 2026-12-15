@@ -962,6 +962,54 @@ VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size)
            last->registers[0] == reg && last->size == size;
 }
 
+/* A strict float compare read once, by a select in its block of the compare's own two operands:
+ * `a > b ? a : b` is maxss and `a < b ? a : b` minss, whose second source is the result when
+ * the operands are unordered or equal, as the select's.  The select's index, 0: none; *name the
+ * mnemonic, *dst the operand maxss/minss overwrites and *src the other. */
+VPRIV uint32_t x64_vir_float_extremum(X64VirContext *L, uint32_t b,
+                                      uint32_t cmp, const char **name,
+                                      uint32_t *dst, uint32_t *src)
+{
+    const vir::Function *f = L->function;
+    const vir::Insn *c = &f->insns[cmp];
+    uint32_t cc = c->flags & 15,
+             end = f->blocks[b].first + f->blocks[b].insn_count;
+    vir::Type ty = f->insns[c->a].type;
+
+    if (c->op != vir::Op::Fcmp || (cc != 2 && cc != 4) || c->a == c->b ||
+        (ty != vir::Type::F32 && ty != vir::Type::F64) || L->uses[cmp] != 1 ||
+        L->allocation->slot[cmp] != VIR_BLOCK_NONE)
+        return 0;
+    for (uint32_t k = cmp + 1; k < end; k++) {
+        const vir::Insn *s = &f->insns[k];
+        bool max = cc == 4;
+
+        if (s->op != vir::Op::Select || s->a != cmp)
+            continue;
+        if (s->type != ty)
+            return 0;
+        if (s->b == c->a && s->c == c->b) {
+            *dst = c->a, *src = c->b;
+        } else if (s->b == c->b && s->c == c->a) {
+            *dst = c->b, *src = c->a;
+            max = !max;
+        } else {
+            return 0;
+        }
+        if (ty == vir::Type::F32) {
+            *name = "minss";
+            if (max)
+                *name = "maxss";
+        } else {
+            *name = "minsd";
+            if (max)
+                *name = "maxsd";
+        }
+        return k;
+    }
+    return 0;
+}
+
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
                                       uint32_t value, int reg)
 {
