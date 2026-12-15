@@ -9975,7 +9975,7 @@ bool Emitter::unwind_pad(Label &pad)
        ends the program: from a call of its body that no try block of the
        body is around, the pad is the terminate pad */
     for (size_t k = inlined.size(); k-- > 0;) {
-        if (!record(a.entity_table[inlined[k].function].type).non_throwing)
+        if (!function_cannot_throw(a.entity_table[inlined[k].function]))
             continue;
         if (tries.size() > inlined[k].tries)
             break;
