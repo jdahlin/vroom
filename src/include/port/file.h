@@ -77,7 +77,7 @@ file_map(const char *abs, port::FileMapping *m, port::FileStat *st)
 static inline VUSE VNONNULL_ALL bool
 file_map_at(port::Dir dir, const char *path, port::FileMapping *m)
 {
-    port::FileStat st;
+    port::FileStat st{};
     int fd = port::file_open_read_at(dir, path);
     bool ok = false;
     int saved = 0;
@@ -116,7 +116,7 @@ static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
                                                 size_t *n)
 {
     int fd = port::file_open_read_at(dir, path);
-    port::FileStat st;
+    port::FileStat st{};
     char *data = nullptr;
     size_t got = 0;
 

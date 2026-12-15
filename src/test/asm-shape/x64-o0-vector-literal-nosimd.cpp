@@ -3,7 +3,6 @@
  * register made the function uncompilable, "VIR x86-64: no SIMD"), inline block fills and
  * copies are 8-byte moves, a record passed by value is copied to the stack by 8 bytes, and
  * the variadic prologue saves no xmm register (va_start's fp_offset is past them).
- * bench/vcc-x86.py --fpcheck finds the same over the C suites.
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0

@@ -365,8 +365,6 @@ struct Context {
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;
     bool
-        keep_macro_text; /* VCC_FIELD_USES: a main-file macro keeps its body in the file text (no canonical copy) */
-    bool
         temporary_held; /* the consumer holds earlier tokens: tmp is not reset (pp_temporary_hold) */
     pp::Ptok *scratch_tokens; /* scratch token stack */
     size_t scratch_token_count;
@@ -447,9 +445,6 @@ struct Context {
     uint32_t line_mark_count;
     int warning_count;
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
-#ifdef VCC_REFACTOR
-    int refactor_fd;
-#endif
     int collecting_arguments; /* in pp_macro_arguments_collect(): directives are inside macro arguments */
     uint32_t collecting_location,
         collecting_name; /* the outermost macro collecting: its name token, id */

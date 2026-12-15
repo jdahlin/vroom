@@ -104,18 +104,9 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     Array<char *> env;
     for (int i = 0; i < p.environment.n; i++)
         env.add() = p.environment.v[i];
-    if (p.selection_text) {
-        char *selection = text_format("%s/%s.sel", run_state.directory, c.id);
-        FILE *f = fopen(selection, "wb");
-        if (f) {
-            fputs(p.selection_text, f);
-            fclose(f);
-        }
-        env.add() = text_format("VCC_FIELD_USES=%s", selection);
-    }
     env.add() = nullptr;
     driver::Environment e = {.cwd = cwd, .outfd = out_fd, .errfd = err_fd};
-    if (p.environment.n || p.selection_text)
+    if (p.environment.n)
         e.envp = env.v;
     Captured r;
     if (p.link) {

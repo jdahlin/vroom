@@ -70,15 +70,6 @@ struct CplusplusCompileOptions {
 int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co);
 
-/* the text of a file that the front end reads in place of the file's on
-   disk, or NULL to read it: v++ --rename-symbol's edited files, read by
-   every translation unit of its second pass.  Set while no translation unit
-   runs; the hook is called from any thread, and the text must stay as it is
-   until the hook is unset */
-using CplusplusSourceOverlay = const char *(*)(void *context, const char *path,
-                                               size_t *length);
-void cplusplus_source_overlay_set(CplusplusSourceOverlay hook, void *context);
-
 #ifdef __cplusplus
 }
 #endif

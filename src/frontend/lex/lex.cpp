@@ -1983,13 +1983,6 @@ static bool source_read(const char *path, const char **src, size_t *size,
     port::FileStat st;
     int fd = 0;
 
-#ifdef VCC_REFACTOR
-    /* Validate the proposed bytes under the original main file's include path. */
-    const char *original = getenv("VREF_MAIN"),
-               *overlay = getenv("VREF_OVERLAY");
-    if (original && overlay && !strcmp(path, original))
-        path = overlay;
-#endif
     do
         fd = port::file_open_read(path);
     while (fd < 0 && errno == EINTR);

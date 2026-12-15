@@ -129,7 +129,7 @@ relative to it); `TODO.md` stays at the top.
   CamelCase types in a namespace per module), the clang-tidy and Transformer
   rewrites that migrate the tree, the baseline check that keeps it there.
 - `PLAN-modernize.md`: clang-tidy's modernize checks on vcc, migrated module by
-  module (`src/tools/refactor/modernize.sh`), what is left and why some stay off.
+  module, what is left and why some stay off.
 - `RESEARCH-refactoring-tools.md`: the tools for those rewrites, tried here
   (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
   every rewrite runs in.
@@ -329,8 +329,7 @@ relative to it); `TODO.md` stays at the top.
   - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
     `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
     `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (see Fuzzing).
-  - `tools/`: every script that regenerates checked-in source (`gen-*`) and
-    `rename-table.py`; the Python that is left is listed, with the reason for each, in
+  - `tools/`: every script that regenerates checked-in source (`gen-*`); the Python that is left is listed, with the reason for each, in
     doc/PLAN-tests.md "Python left".
 - `contrib/phase1/`: `vroom-ld`, the ld.lld wrapper the -O0 kernel build links
   with (phase 1's clang server vroomd and its client vroom-cc were removed on
@@ -412,10 +411,7 @@ build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src
 build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
-build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = v++ --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
-vtest suite vref                    # vref's commands (after `cmake --build --preset vcc --target vref`): C refactorings, recipes and rename-symbol over C++ TUs; each patch applied in process and the result compiled by vcc and run natively (<2 s)
 vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
-build/linux/src/vtest suite vref-bindings [--bless] # v++ -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
 build/linux/src/vtest suite cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
 build/linux/src/vtest suite debug-info   # -g's function signatures, C types and inlined calls (src/test/debug-info, expectations = clang's, checked in; llvm-dwarfdump; <0.2 s)
 build/linux/src/vtest suite debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
@@ -432,7 +428,6 @@ build/linux/src/vtest check cxx-layering   # no C++ parser file (parser/, lexer/
 build/linux/src/vtest check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest gen syntax-views --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
-build/linux/src/vtest suite field-uses   # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <0.1 s); src/tools/rename-table.py --selftest stays apart
 build/linux/src/vtest suite diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vxx-flags: --lint */ for `lint_naming`)
 vtest gen diagids [--check]         # diag/diagnostic-ids.inc regenerated from the sources (the diagnostic calls' format literals, `->id = "..."`, src/diag/clang-diagnostic-names.tsv, the table as it stands), no clang; --check: sorted, unique, every DFMT id a DID, every format has a row, regenerating gives the file (<1 s)
 vtest snapshot diagids              # developer-only: bench/clangdiag.py names records clang's Diagnostic*.td (bench/clangdiag.py fetch) in src/diag/clang-diagnostic-names.tsv; then vtest gen diagids

@@ -1299,11 +1299,6 @@ static uint32_t primary_parse(cc::Context *c)
             }
         }
         s = cc::symbol_lookup(c, id);
-#ifdef VCC_REFACTOR
-        if (c->o->refactor && s) [[unlikely]]
-            pp::pp_refactor_binding(c->p, c->o->outfd, 'R', loc, c->syms[s].loc,
-                                    id, t->flags & pp::PpTokenFlagFromMacro);
-#endif
         cc::next(c);
         /* MSVC's __va_start(&ap, last): the builtin, though vadefs.h declares a function of that name */
         if (s && id == c->id_ms_va_start && c->o->microsoft_abi &&
@@ -1581,8 +1576,6 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
             {
                 uint32_t id = cc::tok(c)->id, nloc = cc::tok(c)->loc;
 
-                if (c->field_uses) [[unlikely]]
-                    cc::field_uses_name_keep(c);
                 cc::next(c);
                 if (cc::type_is_vector(c, AST_NODE(n)->ty) &&
                     AST_TYPE(c, AST_NODE(n)->ty)->ext) {
@@ -1619,8 +1612,6 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                         c->span[n] = b;
                 }
                 n = cc::member(c, n, id, loc);
-                if (c->field_uses) [[unlikely]]
-                    cc::field_uses_member(c, n, id);
             }
             continue;
         case lex::LexTokenArrow:
@@ -1630,8 +1621,6 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
             {
                 uint32_t id = cc::tok(c)->id;
 
-                if (c->field_uses) [[unlikely]]
-                    cc::field_uses_name_keep(c);
                 cc::next(c);
                 if (cc::type_is_record(c, AST_NODE(n)->ty)) {
                     /* clang: fix-it '.', then go on as if it were there */
@@ -1657,8 +1646,6 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                         c->span[n] = b;
                     n = cc::member(c, n, id, loc);
                 }
-                if (c->field_uses) [[unlikely]]
-                    cc::field_uses_member(c, n, id);
             }
             continue;
         case lex::LexTokenPlusPlus:

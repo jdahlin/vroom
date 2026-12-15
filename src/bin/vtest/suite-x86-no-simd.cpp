@@ -6,8 +6,6 @@
  * mm or x87 register and has no SSE or x87 mnemonic.  A test that turns SIMD on itself, a function's
  * target("avx2") attribute or -msse/-mavx in its vcc-flags, may use it, as it may under clang, and is not
  * scanned.  ldmxcsr and stmxcsr are allowed: _mm_getcsr and _mm_setcsr make them in clang's output too.
- * (Replaces vcc-x86.py --fpcheck: 250 tests failed it unnoticed, among them every inline block fill and
- * copy, a record passed by value and the variadic prologue.)
  */
 #include "check.h"
 #include "collect.h"

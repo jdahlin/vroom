@@ -489,8 +489,6 @@ static int analyse_translation_unit(
     OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
                                                   diagnostics);
     SemanticAnalysis &analysis = *analysis_object;
-    analysis.keep_instantiation_uses = request.has(DumpOutput::Bindings);
-    analysis.analyse_all_templates = analysis.keep_instantiation_uses;
     analysis.record_claims = request.phase() == DumpPhase::Analysis;
     const char *path = o->path;
     uint32_t answered = UINT32_MAX;
@@ -580,8 +578,6 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             r.phase4_diagnostics_only = true;
         else if (!strcmp(a, "-fcxx-dump-sections"))
             r.sections = true;
-        else if (!strncmp(a, "-fcxx-dump-names=", 17))
-            r.names = a + 17;
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))

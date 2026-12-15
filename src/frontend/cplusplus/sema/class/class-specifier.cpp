@@ -1092,8 +1092,6 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         entity_table[c].access = declaration_access;
     }
     entity_table.add_declaration(c, current_declaration);
-    if (name && id && tokens[id].kind == TokenKind::Identifier)
-        declared_at(id, c);
     entity_table[c].gnu_flags |= gnu.flags;
     if (gnu.abi_tag)
         entity_table[c].abi_tag = gnu.abi_tag;
@@ -1486,9 +1484,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         bool ordinary = false;
         if (!templated) {
             if (body.function_definition().function_body().defaulted() ||
-                in_main_file(body.first_token()) ||
-                (analyse_all_templates &&
-                 !in_system_header(body.first_token())))
+                in_main_file(body.first_token()))
                 return false;
             for (EntityIndex e = c; e; e = entity_table[e].enclosing)
                 if (entity_table[e].kind == Entity::Kind::Function)
@@ -1742,31 +1738,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
  * found, the declaration `class-key identifier ;` declares the class in
  * the scope (an incomplete class), as does any other at namespace scope.
  */
-/* the class an unqualified elaborated-type-specifier names or declares, bound
-   at its identifier for vref's bindings (struct tag; and struct tag *p) */
 AnalysisResult
 SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                             TypeIndex &type)
-{
-    AnalysisResult r = elaborated_type_specifier_resolve(n, type);
-    if (r != AnalysisResult::WellFormed)
-        return r;
-    if (!keep_instantiation_uses)
-        return r;
-    for (SyntaxElement x : n.elements()) {
-        if (!x.is_identifier())
-            continue;
-        TokenIndex id = x.token();
-        if (latest_use(id) == name_uses.size() &&
-            type_table[type].kind == Type::Kind::ClassType)
-            used(id, type_table[type].entity);
-    }
-    return r;
-}
-
-AnalysisResult
-SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
-                                                    TypeIndex &type)
 {
     /* the attribute-specifier-seq (or GNU attributes, libc++'s
        _LIBCPP_EXPORTED_FROM_ABI) after the class-key: left out when none
@@ -2085,7 +2059,6 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                in the definition of class X or be later defined in a
                namespace scope enclosing the definition of class X." */
             c = declare_class(defining_class, name, is_union, n.first_token());
-            bind_declared(id, c);
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
                 entity_table[defining_class].linkage_of_name;
@@ -2149,7 +2122,6 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 "non-variable, non-function entity");
         } else {
             c = declare_class(target, name, is_union, n.first_token());
-            bind_declared(id, c);
             type = entity_table[c].type.unqualified();
             return declared(c);
         }
@@ -2214,7 +2186,6 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                     "an undeclared elaborated class name bound by using or by "
                     "a declaration that was not analysed");
             c = declare_class(target, name, is_union, n.first_token());
-            bind_declared(id, c);
             type = entity_table[c].type.unqualified();
             return declared(c);
         }
@@ -4595,8 +4566,6 @@ AnalysisResult SemanticAnalysis::member_declarator(
     if (introduced_templates)
         introduce_member_templates(c, e, introduced_templates);
     last_declared = e;
-    if (keep_instantiation_uses && m.id && latest_use(m.id) == name_uses.size())
-        declared_at(m.id, e);
     return AnalysisResult::WellFormed;
 }
 
@@ -4664,7 +4633,6 @@ AnalysisResult SemanticAnalysis::member_typedef(EntityIndex c,
     entity_table[e].access = access;
     set_typedef_alignment(e, t.alignment);
     entity_table.add_declaration(e, declaration);
-    bind_declared(id, e);
     last_declared = e;
     /* [dcl.typedef]/9: the first typedef-name of an unnamed class (or
        enumeration) the declaration defines is its name for linkage

@@ -442,8 +442,6 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (cc::replay_coverage_is_active())
         cc::replay_coverage_boundary(c), c->ndrb = 0; /* (allocates) */
     cc::replay_region_begin(c);
-    if (o->field_uses) [[unlikely]]
-        cc::field_uses_begin(c, o->field_uses);
     if (!setjmp(c->bail)) {
         driver::declaration_cache_begin(c);
         cc::token_fetch(c, &c->tk[0]);
@@ -483,8 +481,6 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         cc::layout_check(c);
     if (o->emit && !c->errors && !pp::error_count(p))
         c->errors += codegen_unit_emit(c, o);
-    if (c->field_uses) [[unlikely]]
-        cc::field_uses_finish(c);
     errors = c->errors;
     if (c->drb)
         cc::replay_coverage_finish(c);

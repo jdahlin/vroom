@@ -352,11 +352,6 @@ enum { DiagStyleVcc, DiagStyleClang, DiagStyleNarrated };
 /* the end of the TU's diagnostics: the last JSON record, the SARIF log (diag_summary_print calls it) */
 void diag_finish(pp::Context *p);
 /* clang's location of the end of the main file: its last newline, or its end without one */
-#ifdef VCC_REFACTOR
-void pp_refactor_tokens(Context *p, int fd);
-void pp_refactor_binding(const Context *p, int fd, char role, uint32_t loc,
-                         uint32_t declaration, uint32_t id, bool macro);
-#endif
 uint32_t main_file_end(const pp::Context *p);
 uint32_t include_point_find(const pp::Context *p, uint32_t loc);
 /* -fspell-checking-limit= as given (0: default, -1: none, -2: off) */
@@ -379,23 +374,6 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
 /* the source text from loc b to loc e (one file), NULL if unknown */
 const char *source_text(const pp::Context *p, uint32_t b, uint32_t e,
                         size_t *len);
-/* from now on a #define in the main file keeps its body in the file's text, so that
-   pp_token_spelling_find finds it (VCC_FIELD_USES; the shared copy would not be in a file) */
-void macro_text_keep(pp::Context *p);
-/* where token t is spelled, for VCC_FIELD_USES (tools renaming names): PP_SPELLING_FILE if its
-   bytes are where loc is, PP_SPELLING_MACRO if they are in another file's text (a #define body),
-   PP_SPELLING_NONE if in no file (pasted, header cache), PP_SPELLING_DIRTY if it contains a
-   line splice.  For FILE and MACRO *file and *offset name the bytes. */
-enum { PpSpellingFile, PpSpellingMacro, PpSpellingNone, PpSpellingDirty };
-} // namespace pp
-namespace lex
-{
-struct File;
-} // namespace lex
-namespace pp
-{
-int token_spelling_find(const pp::Context *p, const pp::Ptok *t,
-                        const struct lex::File **file, uint32_t *offset);
 /* the source text from loc b to the end of its file, NULL if unknown */
 const char *source_rest(const pp::Context *p, uint32_t b, size_t *len);
 /* loc is on a macro name: where an object-like macro's body tokens are (vcc gives them the

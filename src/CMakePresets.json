@@ -36,13 +36,6 @@
       "configurePreset": "vcc"
     },
     {
-      "name": "vref",
-      "configurePreset": "vcc",
-      "targets": [
-        "vref"
-      ]
-    },
-    {
       "name": "vbuild",
       "configurePreset": "vcc",
       "targets": [

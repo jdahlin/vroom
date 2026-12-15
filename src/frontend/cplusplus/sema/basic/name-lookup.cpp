@@ -1333,7 +1333,6 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                analyses it again in the substituted class) */
             if (part.name.is(SyntaxKind::SimpleTemplateId)) {
                 scope.dependent = dependent_written_type(n);
-                scope.pattern = {};
                 break;
             }
             if (!part.name.is_identifier() || !part.scoped)
@@ -1343,7 +1342,6 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                     "name");
             scope.dependent = dependent_member_type(
                 scope.dependent, tokens.identifier(part.name.token()));
-            scope.pattern = {};
             continue;
         }
         bool template_id =
@@ -1391,10 +1389,6 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                   depends_on_template_parameter(
                       QualifiedType::make(named, cv_none))))) {
                 /* (::X<A> is not looked up here: it stays unbound) */
-                if (template_id && keep_instantiation_uses &&
-                    !(scope.global && !scope.entity))
-                    scope.pattern =
-                        pattern_class(part.name, scope.entity, qualified);
                 scope.entity = 0;
                 scope.global = false;
                 scope.dependent = named;
