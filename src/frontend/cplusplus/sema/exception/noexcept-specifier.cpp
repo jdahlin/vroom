@@ -178,7 +178,14 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
        instantiate a class, whose own run would edit it under the loop */
     OwnedArray<PendingNoexcept> others;
     for (const PendingNoexcept &p : pending_noexcepts) {
-        if (entity_table[p.function].enclosing == c)
+        /* [temp.inst]/15, [temp.constr.decl]/3: a member whose trailing
+           requires-clause is not evaluated yet has its specification
+           instantiated with it (constraint_unsatisfied_now), after the
+           class that named this one as a base is complete */
+        if (entity_table[p.function].enclosing == c &&
+            entity_table[p.function].constraint_pending)
+            lazy_noexcepts.append(p);
+        else if (entity_table[p.function].enclosing == c)
             mine.append(p);
         else
             others.append(p);

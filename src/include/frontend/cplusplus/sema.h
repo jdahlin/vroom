@@ -1235,6 +1235,11 @@ struct Entity {
     bool delegating : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
+    /* a member function of a class template specialization named while
+       another class is defined (a CRTP base): its trailing requires-clause is
+       not evaluated until the function is used ([temp.constr.decl]/3, as
+       clang: the derived class is complete by then) */
+    bool constraint_pending : 1 = false;
     /* a constructor a satisfied, more constrained defaulted one of its signature
        replaces ([special]/6): left out of overload resolution, still declared */
     bool superseded : 1 = false;
@@ -8184,6 +8189,15 @@ class SemanticAnalysis
     /* [class.dtor]/4: a prospective destructor whose constraints are not
        satisfied is no destructor of the class */
     void unsatisfied_destructor_is_none(EntityIndex c, EntityIndex declared);
+    /* whether the constraint of f, a member function whose trailing
+       requires-clause was left for its use (constraint_pending), is not
+       satisfied; evaluated now, once */
+    bool constraint_unsatisfied_now(EntityIndex f);
+    /* the class whose body is being defined was named while another class
+       is defined (class_definition_body's postpone) */
+    bool defining_class_postponed = false;
+    /* the exception specifications of members with a constraint_pending */
+    OwnedArray<PendingNoexcept> lazy_noexcepts;
     AnalysisResult special_member_declarator(
         EntityIndex c, SyntaxRef declaration, SyntaxElement d, Access access,
         bool definition, bool constexpr_specified = false,

@@ -1141,6 +1141,10 @@ bool CEmitter::function_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
+    /* a definition whose analysis failed (a specialization asked for by an
+       exception specification that was never needed) has no body to lower */
+    if (body.kind != SemanticNode::Kind::FunctionBody)
+        return fail("a function whose definition was not analysed", body.at);
     /* [ext.clang] a function in several target_version versions: its
        resolver (an ifunc) and the versions' symbols are not made */
     for (EntityIndex f : analysis.multiversioned_functions)

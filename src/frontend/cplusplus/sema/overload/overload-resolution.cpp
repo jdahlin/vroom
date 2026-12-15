@@ -572,7 +572,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            parameters following the mth have default arguments." */
         if (n < first || n - first + defaults < count ||
             (n - first > count && !f.variadic) ||
-            (c.function && entity_table[c.function].constraint_unsatisfied))
+            (c.function && constraint_unsatisfied_now(c.function)))
             v = Viability::NotViable;
         if (at && at == address_of_set_call && c.function &&
             entity_table[c.function].nonstatic_member)
