@@ -2044,7 +2044,6 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     V->insn_count = 1; /* (0 is no instruction) */
     VIRBUILD_ARRAY_GROW(V->insns, 0, V->insn_capacity, 1);
     V->insns[0] = VCC_LITERAL(VirbuildPreirInsn, {});
-    V->active_unsorted = false;
     V->block_count = V->extra_count = V->slot_count = V->active_slot_count =
         V->location_count = V->debug_value_count = 0;
     V->debug_memory_record_count = 0;
@@ -2147,7 +2146,7 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     free(V->indirect_targets);
     free(V->insns), free(V->blocks), free(V->extra), free(V->variable_entries),
         free(V->local_hash), free(V->forward), free(V->labels), free(V->slots),
-        free(V->active_slots), free(V->active_sorted);
+        free(V->active_slots);
     free(V->debug_values);
     free(V->debug_memory_records);
     vir::debug_locations_free(&V->debug_locations);
