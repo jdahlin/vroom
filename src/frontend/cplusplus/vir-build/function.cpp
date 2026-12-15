@@ -7648,6 +7648,24 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         return true;
     }
     const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Conversion &&
+        n.conversion() == ConversionKind::TypeIdentification) {
+        /* [expr.typeid]/3, [abi:vtable-components]: the std::type_info of
+           the most derived object is the virtual table's typeinfo pointer,
+           the word before its first virtual function; (a null glvalue's
+           std::bad_typeid is not thrown yet) */
+        Address object;
+        if (!address_of(n.as<SemanticNode::Kind::Conversion>().operand(),
+                        object))
+            return false;
+        Value table =
+            b->load({.address = object.at, .scalar = Scalar::Ptr, .align = 8});
+        Value info = b->load({.address = b->offset(table, int64_t{-8}),
+                              .scalar = Scalar::Ptr,
+                              .align = 8});
+        x = {.at = info, .align = 8};
+        return true;
+    }
     switch (n.kind) {
     case SemanticNode::Kind::Entity: {
         EntityIndex e = n.entity_a();
