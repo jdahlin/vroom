@@ -77,7 +77,10 @@ inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
 
     for (;;) {
         /* (no limit: block, no polling sleeps) */
-        pid_t done = waitpid(child->pid, &st, milliseconds < 0 ? 0 : WNOHANG);
+        int wait_flags = WNOHANG;
+        if (milliseconds < 0)
+            wait_flags = 0;
+        pid_t done = waitpid(child->pid, &st, wait_flags);
 
         if (done == child->pid)
             break;

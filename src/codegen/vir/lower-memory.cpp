@@ -262,8 +262,14 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
     VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
                         V->active_slot_capacity, 1);
     if (!V->active_unsorted) {
-        VIRBUILD_ARRAY_GROW(V->active_sorted, V->active_slot_count,
-                            V->active_sorted_capacity, 1);
+        if (V->active_sorted_capacity <= V->active_slot_count) { /* (as big as active_slots, which has room for one more) */
+            void *grown = realloc(V->active_sorted,
+                                  V->active_slot_capacity * sizeof(uint32_t));
+            if (!grown)
+                virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+            V->active_sorted = static_cast<uint32_t *>(grown);
+            V->active_sorted_capacity = V->active_slot_capacity;
+        }
         memmove(V->active_sorted + at + 1, V->active_sorted + at,
                 (V->active_slot_count - at) * sizeof(uint32_t));
         V->active_sorted[at] = V->slot_count;

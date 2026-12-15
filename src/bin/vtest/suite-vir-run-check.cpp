@@ -32,9 +32,9 @@ namespace
 
 /* the sources whose checked functions have every (op, type, flags) triple between them (arm64-apple-macos; other hosts
    run every source): --coverage FILE with -j 1 writes the list again, --full runs all */
-const char *const corpus_darwin[] = {
+constexpr auto corpus_darwin = std::to_array<const char *>({
 #include "vir-run-check-corpus-darwin.inc"
-    nullptr};
+    nullptr});
 
 struct Context {
     Host host = {};
@@ -201,17 +201,17 @@ bool read_macho(const char *image, size_t size, Array<char *> *globals,
     constexpr uint32_t LC_SEGMENT_64 = 0x19, LC_SYMTAB = 2;
     if (size < 32)
         return false;
-    const uint32_t commands = load_at<uint32_t>(image, 16);
+    const auto commands = load_at<uint32_t>(image, 16);
     size_t at = 32;
     for (uint32_t i = 0; i < commands; i++) {
         if (at + 8 > size)
             return false;
-        const uint32_t kind = load_at<uint32_t>(image, at);
-        const uint32_t length = load_at<uint32_t>(image, at + 4);
+        const auto kind = load_at<uint32_t>(image, at);
+        const auto length = load_at<uint32_t>(image, at + 4);
         if (length < 8 || at + length > size)
             return false;
         if (kind == LC_SEGMENT_64 && length >= 72) {
-            const uint32_t sections = load_at<uint32_t>(image, at + 64);
+            const auto sections = load_at<uint32_t>(image, at + 64);
             for (uint32_t k = 0; k < sections && 72 + (k + 1) * 80 <= length;
                  k++) {
                 const char *name = image + at + 72 + k * 80;
@@ -221,17 +221,17 @@ bool read_macho(const char *image, size_t size, Array<char *> *globals,
                     *constructors = true;
             }
         } else if (kind == LC_SYMTAB && length >= 24) {
-            const uint32_t symoff = load_at<uint32_t>(image, at + 8);
-            const uint32_t count = load_at<uint32_t>(image, at + 12);
-            const uint32_t stroff = load_at<uint32_t>(image, at + 16);
-            const uint32_t strsize = load_at<uint32_t>(image, at + 20);
+            const auto symoff = load_at<uint32_t>(image, at + 8);
+            const auto count = load_at<uint32_t>(image, at + 12);
+            const auto stroff = load_at<uint32_t>(image, at + 16);
+            const auto strsize = load_at<uint32_t>(image, at + 20);
             if (stroff > size || strsize > size - stroff || symoff > size ||
                 count > (size - symoff) / 16)
                 return false;
             for (uint32_t k = 0; k < count; k++) {
                 const size_t entry = symoff + static_cast<size_t>(k) * 16;
-                const uint32_t name = load_at<uint32_t>(image, entry);
-                const uint8_t type = load_at<uint8_t>(image, entry + 4);
+                const auto name = load_at<uint32_t>(image, entry);
+                const auto type = load_at<uint8_t>(image, entry + 4);
                 if ((type & 1) && (type & 0xe) == 0xe && name < strsize) {
                     const char *text = image + stroff + name;
                     if (*text == '_') /* (Mach-O's leading underscore) */

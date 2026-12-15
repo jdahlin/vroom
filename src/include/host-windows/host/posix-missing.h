@@ -6,6 +6,7 @@
  * alone for MinGW).
  */
 #include <malloc.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -94,6 +95,32 @@ inline tm *gmtime_r(const time_t *t, tm *out)
 inline tm *localtime_r(const time_t *t, tm *out)
 {
     return localtime_s(out, t) ? nullptr : out;
+}
+
+inline int vasprintf(char **out, const char *format, va_list args)
+{
+    va_list again;
+    va_copy(again, args);
+    int n = vsnprintf(nullptr, 0, format, again);
+    va_end(again);
+    if (n < 0)
+        return -1;
+    *out = static_cast<char *>(malloc(static_cast<size_t>(n) + 1));
+    if (!*out)
+        return -1;
+    return vsnprintf(*out, static_cast<size_t>(n) + 1, format, args);
+}
+
+inline char *strcasestr(const char *hay, const char *needle)
+{
+    size_t n = strlen(needle);
+
+    for (; *hay; hay++)
+        if (!_strnicmp(hay, needle, n))
+            return const_cast<char *>(hay);
+    if (n == 0)
+        return const_cast<char *>(hay);
+    return nullptr;
 }
 
 inline size_t malloc_usable_size(void *p)

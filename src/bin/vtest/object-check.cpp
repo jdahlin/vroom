@@ -117,15 +117,18 @@ uint8_t *section_relocated(const Object &o, int index, char **detail)
                              static_cast<uint64_t>(rel.r_addend);
             size_t width = 0;
             if (o.header.e_machine == MachineAarch64)
-                width = type == RelAarch64Abs64   ? 8
-                        : type == RelAarch64Abs32 ? 4
-                                                  : 0;
-            else if (o.header.e_machine == MachineX86_64)
-                width = (type == RelX86_64_64 || type == RelX86_64_Dtpoff64) ? 8
-                        : (type == RelX86_64_32 || type == RelX86_64_32S ||
-                           type == RelX86_64_Dtpoff32)
-                            ? 4
-                            : 0;
+            {
+                if (type == RelAarch64Abs64)
+                    width = 8;
+                else if (type == RelAarch64Abs32)
+                    width = 4;
+            } else if (o.header.e_machine == MachineX86_64) {
+                if (type == RelX86_64_64 || type == RelX86_64_Dtpoff64)
+                    width = 8;
+                else if (type == RelX86_64_32 || type == RelX86_64_32S ||
+                         type == RelX86_64_Dtpoff32)
+                    width = 4;
+            }
             if (!width || rel.r_offset > s.sh_size ||
                 width > s.sh_size - rel.r_offset) {
                 *detail =
@@ -237,63 +240,61 @@ struct Reader {
     }
 };
 
-enum {
-    FormAddr = 0x01,
-    FormBlock2 = 0x03,
-    FormBlock4 = 0x04,
-    FormData2 = 0x05,
-    FormData4 = 0x06,
-    FormData8 = 0x07,
-    FormString = 0x08,
-    FormBlock = 0x09,
-    FormBlock1 = 0x0a,
-    FormData1 = 0x0b,
-    FormFlag = 0x0c,
-    FormSdata = 0x0d,
-    FormStrp = 0x0e,
-    FormUdata = 0x0f,
-    FormRefAddr = 0x10,
-    FormRef1 = 0x11,
-    FormRef2 = 0x12,
-    FormRef4 = 0x13,
-    FormRef8 = 0x14,
-    FormRefUdata = 0x15,
-    FormIndirect = 0x16,
-    FormSecOffset = 0x17,
-    FormExprloc = 0x18,
-    FormFlagPresent = 0x19,
-    FormStrx = 0x1a,
-    FormAddrx = 0x1b,
-    FormRefSup4 = 0x1c,
-    FormStrpSup = 0x1d,
-    FormData16 = 0x1e,
-    FormLineStrp = 0x1f,
-    FormRefSig8 = 0x20,
-    FormImplicitConst = 0x21,
-    FormLoclistx = 0x22,
-    FormRnglistx = 0x23,
-    FormRefSup8 = 0x24,
-    FormStrx1 = 0x25,
-    FormStrx2 = 0x26,
-    FormStrx3 = 0x27,
-    FormStrx4 = 0x28,
-    FormAddrx1 = 0x29,
-    FormAddrx2 = 0x2a,
-    FormAddrx3 = 0x2b,
-    FormAddrx4 = 0x2c,
-    AtLowPc = 0x11,
-    AtHighPc = 0x12,
-    AtStmtList = 0x10
-};
+constexpr uint32_t FormAddr = 0x01;
+constexpr uint32_t FormBlock2 = 0x03;
+constexpr uint32_t FormBlock4 = 0x04;
+constexpr uint32_t FormData2 = 0x05;
+constexpr uint32_t FormData4 = 0x06;
+constexpr uint32_t FormData8 = 0x07;
+constexpr uint32_t FormString = 0x08;
+constexpr uint32_t FormBlock = 0x09;
+constexpr uint32_t FormBlock1 = 0x0a;
+constexpr uint32_t FormData1 = 0x0b;
+constexpr uint32_t FormFlag = 0x0c;
+constexpr uint32_t FormSdata = 0x0d;
+constexpr uint32_t FormStrp = 0x0e;
+constexpr uint32_t FormUdata = 0x0f;
+constexpr uint32_t FormRefAddr = 0x10;
+constexpr uint32_t FormRef1 = 0x11;
+constexpr uint32_t FormRef2 = 0x12;
+constexpr uint32_t FormRef4 = 0x13;
+constexpr uint32_t FormRef8 = 0x14;
+constexpr uint32_t FormRefUdata = 0x15;
+constexpr uint32_t FormIndirect = 0x16;
+constexpr uint32_t FormSecOffset = 0x17;
+constexpr uint32_t FormExprloc = 0x18;
+constexpr uint32_t FormFlagPresent = 0x19;
+constexpr uint32_t FormStrx = 0x1a;
+constexpr uint32_t FormAddrx = 0x1b;
+constexpr uint32_t FormRefSup4 = 0x1c;
+constexpr uint32_t FormStrpSup = 0x1d;
+constexpr uint32_t FormData16 = 0x1e;
+constexpr uint32_t FormLineStrp = 0x1f;
+constexpr uint32_t FormRefSig8 = 0x20;
+constexpr uint32_t FormImplicitConst = 0x21;
+constexpr uint32_t FormLoclistx = 0x22;
+constexpr uint32_t FormRnglistx = 0x23;
+constexpr uint32_t FormRefSup8 = 0x24;
+constexpr uint32_t FormStrx1 = 0x25;
+constexpr uint32_t FormStrx2 = 0x26;
+constexpr uint32_t FormStrx3 = 0x27;
+constexpr uint32_t FormStrx4 = 0x28;
+constexpr uint32_t FormAddrx1 = 0x29;
+constexpr uint32_t FormAddrx2 = 0x2a;
+constexpr uint32_t FormAddrx3 = 0x2b;
+constexpr uint32_t FormAddrx4 = 0x2c;
+constexpr uint32_t AtLowPc = 0x11;
+constexpr uint32_t AtHighPc = 0x12;
+constexpr uint32_t AtStmtList = 0x10;
 
 struct Attribute {
     uint32_t name, form;
     int64_t implicit;
 };
 struct Abbreviation {
-    uint64_t code;
-    uint32_t tag;
-    bool children;
+    uint64_t code{};
+    uint32_t tag{};
+    bool children{};
     Array<Attribute> attributes;
 };
 
@@ -474,7 +475,7 @@ bool info_verify(const DwarfSections &d, char **detail)
 {
     Reader r(d.info, d.info + d.info_size);
     while (r.p < r.end) {
-        uint64_t unit = static_cast<uint64_t>(r.p - d.info);
+        auto unit = static_cast<uint64_t>(r.p - d.info);
         uint64_t length = r.u32();
         if (length == 0xffffffffu || r.bad || !r.has(length)) {
             *detail = text_format(".debug_info unit at %#llx: length %#llx is "
@@ -525,7 +526,7 @@ bool info_verify(const DwarfSections &d, char **detail)
         uint64_t low_pc = 0;
         bool have_low = false;
         while (u.p < u.end) {
-            uint64_t die = static_cast<uint64_t>(u.p - d.info);
+            auto die = static_cast<uint64_t>(u.p - d.info);
             uint64_t code = u.uleb();
             if (u.bad) {
                 *detail = text_format("DIE at %#llx: truncated",
@@ -651,8 +652,8 @@ bool line_entries_skip(Reader *h, const DwarfSections &d, uint64_t *count_out)
     uint64_t count = h->uleb();
     for (uint64_t e = 0; e < count && !h->bad; e++)
         for (int i = 0; i < forms.n; i++) {
-            uint64_t value;
-            bool reference;
+            uint64_t value = 0;
+            bool reference = false;
             if (!form_read(h, static_cast<uint32_t>(forms[i]), 8, 5, 0, &value,
                            &reference))
                 return false;
@@ -668,7 +669,7 @@ bool line_verify(const DwarfSections &d, char **detail)
 {
     Reader r(d.line, d.line + d.line_size);
     while (r.p < r.end) {
-        uint64_t unit = static_cast<uint64_t>(r.p - d.line);
+        auto unit = static_cast<uint64_t>(r.p - d.line);
         uint64_t length = r.u32();
         if (length == 0xffffffffu || r.bad || !r.has(length)) {
             *detail = text_format(".debug_line unit at %#llx: length %#llx",
@@ -711,7 +712,7 @@ bool line_verify(const DwarfSections &d, char **detail)
                                   static_cast<unsigned long long>(unit));
             return false;
         }
-        uint8_t lengths[256] = {};
+        std::array<uint8_t, 256> lengths = {};
         for (uint64_t i = 1; i < opcode_base; i++)
             lengths[i] = static_cast<uint8_t>(h.u8());
         uint64_t files = 0;
@@ -751,8 +752,12 @@ bool line_verify(const DwarfSections &d, char **detail)
         while (p.p < p.end) {
             ended = false;
             uint64_t op = p.u8();
-            if (dwarf_feature_hook)
-                dwarf_feature_hook(3ULL << 56 | (op >= opcode_base ? 255 : op));
+            if (dwarf_feature_hook) {
+                uint64_t shown = op; /* (every special opcode is one feature) */
+                if (op >= opcode_base)
+                    shown = 255;
+                dwarf_feature_hook(3ULL << 56 | shown);
+            }
             if (op >= opcode_base) {
                 uint64_t adjusted = op - opcode_base;
                 address += (adjusted / line_range) * minimum;
@@ -803,7 +808,10 @@ bool line_verify(const DwarfSections &d, char **detail)
                                              p.sleb());
             } else if (op == 4) {
                 file = p.uleb();
-                if (file >= files + (version >= 5 ? 0 : 1) && files) {
+                uint64_t first_file = 1; /* (DWARF 5 numbers files from 0) */
+                if (version >= 5)
+                    first_file = 0;
+                if (file >= files + first_file && files) {
                     *detail = text_format(
                         ".debug_line unit at %#llx: file %llu of %llu",
                         static_cast<unsigned long long>(unit),
@@ -811,7 +819,7 @@ bool line_verify(const DwarfSections &d, char **detail)
                         static_cast<unsigned long long>(files));
                     return false;
                 }
-            } else if (op == 5) {
+            } else if (op == 5 || op == 12) { /* set_column, set_discriminator */
                 p.uleb();
             } else if (op == 6 || op == 7 || op == 10 || op == 11) {
                 /* is_stmt, basic_block, prologue_end, epilogue_begin */
@@ -819,8 +827,6 @@ bool line_verify(const DwarfSections &d, char **detail)
                 address += ((255 - opcode_base) / line_range) * minimum;
             } else if (op == 9) {
                 address += p.u16();
-            } else if (op == 12) {
-                p.uleb();
             } else {
                 for (int i = 0; i < lengths[op]; i++)
                     p.uleb();
@@ -862,18 +868,19 @@ bool dwarf_object_check(const char *path, char **detail)
     if (!object_open(path, &o, detail))
         return false;
     DwarfSections d;
-    uint8_t *copies[5] = {};
+    std::array<uint8_t *, 5> copies = {};
     struct Want {
         const char *name;
         const uint8_t **bytes;
         size_t *size;
     };
-    Want wanted[5] = {{".debug_abbrev", &d.abbrev, &d.abbrev_size},
-                      {".debug_info", &d.info, &d.info_size},
-                      {".debug_line", &d.line, &d.line_size},
-                      {".debug_str", &d.str, &d.str_size},
-                      {".debug_line_str", &d.line_str, &d.line_str_size}};
-    for (int i = 0; i < 5; i++) {
+    std::array<Want, 5> wanted = {
+        Want{.name = ".debug_abbrev", .bytes = &d.abbrev, .size = &d.abbrev_size},
+        Want{.name = ".debug_info", .bytes = &d.info, .size = &d.info_size},
+        Want{.name = ".debug_line", .bytes = &d.line, .size = &d.line_size},
+        Want{.name = ".debug_str", .bytes = &d.str, .size = &d.str_size},
+        Want{.name = ".debug_line_str", .bytes = &d.line_str, .size = &d.line_str_size}};
+    for (size_t i = 0; i < wanted.size(); i++) {
         int s = o.find(wanted[i].name);
         if (s < 0)
             continue;
@@ -904,8 +911,8 @@ namespace
 struct Frame {
     uint64_t cfa_register = 0;
     int64_t cfa_offset = 0;
-    bool saved[64] = {};
-    int64_t offset[64] = {};
+    std::array<bool, 64> saved = {};
+    std::array<int64_t, 64> offset = {};
 };
 
 struct Cie {
@@ -924,7 +931,7 @@ bool cfa_run(const uint8_t *p, const uint8_t *end, const Cie &cie,
     Reader r(p, end);
     Array<Frame> stack;
     while (r.p < r.end) {
-        uint8_t op = static_cast<uint8_t>(r.u8());
+        auto op = static_cast<uint8_t>(r.u8());
         uint64_t reg = 0;
         if ((op & 0xc0) == 0x40) {
             if (op & 0x3f)
@@ -1103,11 +1110,11 @@ bool cfi_object_check(const char *path, char **detail)
                 functions.v[k].size = s.st_size;
             }
         if (!alias)
-            functions.add() = Function{s.st_value, s.st_size, false};
+            functions.add() = Function{.address = s.st_value, .size = s.st_size, .seen = false};
     }
     const Elf64_Shdr &section = o.sections[eh];
     const uint8_t *bytes =
-        reinterpret_cast<const uint8_t *>(o.file) + section.sh_offset;
+        static_cast<const uint8_t *>(static_cast<const void *>(o.file)) + section.sh_offset;
     Array<Cie> cies;
     int fdes = 0;
     for (uint64_t offset = 0; offset + 4 <= section.sh_size;) {
@@ -1122,7 +1129,7 @@ bool cfi_object_check(const char *path, char **detail)
             return false;
         }
         const uint8_t *record_end = r.p + length;
-        uint64_t id_at = static_cast<uint64_t>(r.p - bytes);
+        auto id_at = static_cast<uint64_t>(r.p - bytes);
         uint64_t id = r.u32();
         if (!id) {
             Cie c = {};
@@ -1134,11 +1141,14 @@ bool cfi_object_check(const char *path, char **detail)
                                       static_cast<unsigned long long>(version));
                 return false;
             }
-            const char *augmentation = reinterpret_cast<const char *>(r.p);
+            const char *augmentation = static_cast<const char *>(static_cast<const void *>(r.p));
             r.skip_string();
             c.code_alignment = r.uleb();
             c.data_alignment = r.sleb();
-            c.return_register = version == 1 ? r.u8() : r.uleb();
+            if (version == 1)
+                c.return_register = r.u8();
+            else
+                c.return_register = r.uleb();
             c.pointer_encoding = 0;
             if (augmentation[0] == 'z') {
                 uint64_t size = r.uleb();
@@ -1149,10 +1159,11 @@ bool cfi_object_check(const char *path, char **detail)
                     else if (*a == 'L')
                         r.u8();
                     else if (*a == 'P') {
-                        uint8_t enc = static_cast<uint8_t>(r.u8());
-                        r.skip((enc & 0x0f) == 0x04 || (enc & 0x0f) == 0x0b
-                                   ? 4
-                                   : 8);
+                        auto enc = static_cast<uint8_t>(r.u8());
+                        if ((enc & 0x0f) == 0x04 || (enc & 0x0f) == 0x0b)
+                            r.skip(4);
+                        else
+                            r.skip(8);
                     }
                 }
                 r.p = after;
@@ -1186,7 +1197,7 @@ bool cfi_object_check(const char *path, char **detail)
                 return false;
             }
             /* pc_begin: PC-relative to a relocated symbol: its value + addend is the function's offset */
-            uint64_t field = static_cast<uint64_t>(r.p - bytes);
+            auto field = static_cast<uint64_t>(r.p - bytes);
             bool found = false;
             uint64_t address = 0;
             for (int s = 0; s < o.sections.n && !found; s++) {

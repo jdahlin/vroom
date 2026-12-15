@@ -23,9 +23,9 @@ namespace
 
 /* the sources that between them have every DWARF feature of every target (dwarf-corpus.inc: one "TARGET/LABEL/FILE" per line);
    --coverage FILE with -j 1 writes the list again, --full runs every source */
-const char *corpus[] = {
+std::array corpus = std::to_array<const char *>({
 #include "dwarf-corpus.inc"
-    nullptr};
+    nullptr});
 
 struct Features {
     std::array<uint64_t, 1 << 14> seen = {}; /* sorted */
@@ -74,7 +74,9 @@ bool dwarf_verify(const char *base, const char *name, char **detail)
     const bool covering = coverage_file != nullptr;
     if (covering) {
         features.added = false;
-        features.target_bit = strstr(name, "x86_64") ? 1ULL << 62 : 0;
+        features.target_bit = 0;
+        if (strstr(name, "x86_64"))
+            features.target_bit = 1ULL << 62;
         dwarf_feature_hook = feature_note;
     }
     bool well_formed = dwarf_object_check(debug, &problem);

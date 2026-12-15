@@ -1063,7 +1063,9 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
     if (has_asm)
         verify = "; VERIFY: no\n";
     int fd = e->compile_context->o->vir_aid.dump_fd - 1;
-    dprintf(fd >= 0 ? fd : 2, "; function %s after %s\n%s%.*s", nm.data(),
+    if (fd < 0)
+        fd = 2; /* (no dump descriptor: standard error) */
+    dprintf(fd, "; function %s after %s\n%s%.*s", nm.data(),
             virbuild_passes[i].name, verify, static_cast<int>(b.n),
             static_cast<const char *>(b.p));
     free(b.p);

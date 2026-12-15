@@ -34,13 +34,13 @@ inline Coverage &coverage_state()
 inline bool coverage_add(const char *text, size_t length)
 {
     vir::Unit u = {.version = 0};
-    vir::ParseError err;
+    vir::ParseError err{};
     bool added = false;
 
     vir::unit_init(&u);
     if (vir::parse(&u, text, length, &err)) {
         for (uint32_t i = 0; i < u.function_count; i++) {
-            vir::Function f;
+            vir::Function f{};
             vir::function_load(&f, &u, i);
             for (uint32_t k = 0; k < f.insn_count; k++) {
                 const vir::Insn &in = f.insns[k];

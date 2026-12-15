@@ -32,6 +32,7 @@
  * difference), or cannot be run (an instruction the interpreter lacks, too many steps).
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
+#include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
 #include <stdio.h>
@@ -124,8 +125,8 @@ static int virtest_selftest()
         "b2:\n  ret v0\n"
         "}\n";
     int vir_alloc_check_failure_add = 0;
-    vir::Unit u;
-    vir::Function f;
+    vir::Unit u{};
+    vir::Function f{};
     common::Buffer out = {.p = nullptr}, ver = {.p = nullptr};
     std::array<uint32_t, 5> sg = {
         VIR_SIGNATURE_HEADER(1, 0),
@@ -139,8 +140,8 @@ static int virtest_selftest()
     uint32_t a{};
     uint32_t b{};
     uint32_t cond{};
-    std::array<uint32_t, 2> l;
-    std::array<uint8_t, 64> cnt;
+    std::array<uint32_t, 2> l{};
+    std::array<uint8_t, 64> cnt{};
 
 #define VIRTEST_CHECK(c)                                                       \
     do {                                                                       \
@@ -391,7 +392,7 @@ static int virtest_selftest()
             "}\n";
         uint32_t k5{}, k9{}, pp{}, a1{}, b1{}, c1{}, dropped{};
         vir::PassContext pc = {.budget = vir::VirPassBudget, .checked = true};
-        std::array<char, 200> perr;
+        std::array<char, 200> perr{};
         const vir::PassInfo *cp = vir::pass_find("compact", 7);
 
         vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
@@ -790,7 +791,7 @@ bool run_item(const vir::Unit *u, const RunItem &item, common::Buffer *log,
               vir::RunReport *report)
 {
     for (uint32_t i = 0; i < u->function_count; i++) {
-        vir::Function f;
+        vir::Function f{};
 
         vir::function_load(&f, u, i);
         if (strcmp(vir::function_name(u, &f), item.name.data()))
@@ -893,8 +894,8 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
     size_t n{};
     char *src = virtest_file_read(path, &n);
     vir::Unit u = {.version = 0};
-    vir::ParseError err;
-    std::array<Step, MAX_STEPS> steps;
+    vir::ParseError err{};
+    std::array<Step, MAX_STEPS> steps{};
     uint32_t nsteps = 0;
     common::Buffer msg = {.p = nullptr};
 
@@ -925,9 +926,9 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
        for the functions that did change. */
     bool *unchanged = static_cast<bool *>(calloc(u.function_count + 1, 1));
     for (uint32_t i = 0; i < u.function_count; i++) {
-        vir::Function g;
+        vir::Function g{};
         vir::function_load(&g, &u, i);
-        vir::RunReport invalid;
+        vir::RunReport invalid{};
         if (!interpretable(&g, &u, &invalid))
             continue;
         common::Buffer was = {.p = nullptr}, now = {.p = nullptr};
@@ -966,13 +967,13 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         return;
     }
     for (uint32_t i = 0; i < u.function_count; i++) {
-        vir::Function f;
-        Runs before, after;
+        vir::Function f{};
+        Runs before{}, after{};
         bool ok = true;
 
         k->functions++;
         vir::function_load(&f, &u, i);
-        vir::RunReport invalid;
+        vir::RunReport invalid{};
         if (!interpretable(&f, &u, &invalid)) {
             fprintf(virtest_out, "%s: @%s: %s\n", path,
                     vir::function_name(&u, &f), invalid.message.data());
@@ -1117,7 +1118,7 @@ int virtest_interpret(int argc, char **argv, int i)
     const char *passes = "compact";
     uint32_t seeds = 4;
     uint64_t seed = 1;
-    std::array<uint64_t, 64> args, args_hi;
+    std::array<uint64_t, 64> args{}, args_hi{};
     uint32_t arg_count = 0;
     bool have_args = false;
     EquivCounts k = {};
@@ -1128,10 +1129,8 @@ int virtest_interpret(int argc, char **argv, int i)
             passes = argv[++i];
         } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
             seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
-            if (seeds < 1)
-                seeds = 1;
-            if (seeds > 16)
-                seeds = 16;
+            seeds = std::max<uint32_t>(seeds, 1);
+            seeds = std::min<uint32_t>(seeds, 16);
         } else if (!strcmp(argv[i], "--steps") && i + 1 < argc) {
             virtest_steps = strtoull(argv[++i], nullptr, 0);
         } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {
@@ -1168,7 +1167,7 @@ int virtest_interpret(int argc, char **argv, int i)
             size_t n{};
             char *src = virtest_file_read(argv[i], &n);
             vir::Unit u = {.version = 0};
-            vir::ParseError err;
+            vir::ParseError err{};
 
             files++;
             if (!src) {
@@ -1184,7 +1183,7 @@ int virtest_interpret(int argc, char **argv, int i)
                 return 1;
             }
             for (uint32_t fi = 0; fi < u.function_count; fi++) {
-                vir::Function f;
+                vir::Function f{};
                 vir::RunOptions o;
                 if (virtest_steps)
                     o.steps = virtest_steps;
@@ -1199,7 +1198,7 @@ int virtest_interpret(int argc, char **argv, int i)
                     o.arg_count = arg_count;
                 }
                 vir::function_load(&f, &u, fi);
-                vir::RunReport r;
+                vir::RunReport r{};
                 if (interpretable(&f, &u, &r))
                     r = vir::run(&f, &u, o, &log);
                 fprintf(virtest_out, "; @%s: %s", vir::function_name(&u, &f),
@@ -1269,14 +1268,14 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
 
     bool verify = true, bless = false, dom = false, changes = false;
     const char *path = nullptr, *cli_passes = nullptr;
-    std::array<Step, MAX_STEPS> steps;
+    std::array<Step, MAX_STEPS> steps{};
     uint32_t nsteps = 0;
     common::Buffer chg = {
         .p = nullptr}; /* the `; pass ...` lines of CHANGES: yes */
     char *src{};
     size_t n{}, sep{};
-    vir::Unit u = {.version = 0}, u2;
-    vir::ParseError err;
+    vir::Unit u = {.version = 0}, u2{};
+    vir::ParseError err{};
     common::Buffer
         out = {.p = nullptr},
         out2 = {.p = nullptr},
@@ -1286,11 +1285,11 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     uint32_t nbad = 0;
     int rc = 1;
     /* `; RUN:` and `; EQUIV:` (the interpreter, vir/interpret.h) */
-    std::array<RunItem, MAX_RUNS> runs, equivs;
+    std::array<RunItem, MAX_RUNS> runs{}, equivs{};
     uint32_t nruns = 0, nequivs = 0;
     bool bad_args = false;
     std::array<common::Buffer, MAX_RUNS> equiv_logs = {};
-    std::array<vir::RunReport, MAX_RUNS> equiv_reports;
+    std::array<vir::RunReport, MAX_RUNS> equiv_reports{};
 
     for (int i = 1; i < argc; i++) {
         int option =
@@ -1396,7 +1395,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
             goto done;
         }
     for (uint32_t i = 0; i < u.function_count; i++) {
-        vir::Function f;
+        vir::Function f{};
         bool known = false; /* f has been verified as it is now */
         uint32_t before = nbad;
 
@@ -1421,7 +1420,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
                                         .simplifies_after = true};
-                std::array<char, 200> msg;
+                std::array<char, 200> msg{};
                 bool changed{};
                 common::Buffer rep = {.p = nullptr};
                 uint32_t nv = 0;
@@ -1500,7 +1499,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     }
     for (uint32_t k = 0; k < nequivs; k++) {
         common::Buffer log = {.p = nullptr};
-        vir::RunReport r;
+        vir::RunReport r{};
         const vir::RunReport &before = equiv_reports[k];
 
         run_item(&u, equivs[k], &log, &r);
@@ -1534,7 +1533,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     }
     for (uint32_t k = 0; k < nruns; k++) {
         common::Buffer log = {.p = nullptr};
-        vir::RunReport r;
+        vir::RunReport r{};
 
         if (!run_item(&u, runs[k], &log, &r)) {
             common::buffer_format_append(&ver, "%s: RUN: no function @%s\n",
@@ -1550,7 +1549,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
         common::buffer_append(&out, chg.p, chg.n);
     if (dom)
         for (uint32_t i = 0; i < u.function_count; i++) {
-            vir::Function f;
+            vir::Function f{};
 
             vir::function_load(&f, &u, i);
             if (!vir::dominators_build(&f)) {

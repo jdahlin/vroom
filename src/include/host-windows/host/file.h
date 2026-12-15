@@ -29,6 +29,8 @@
 namespace port
 {
 
+inline constexpr const char *NULL_DEVICE = "NUL";
+
 inline constexpr int OPEN_READ = _O_RDONLY;
 inline constexpr int OPEN_WRITE = _O_WRONLY;
 inline constexpr int OPEN_RDWR = _O_RDWR;
@@ -209,6 +211,12 @@ inline int path_stat(const char *path, FileStat *out)
             errno = EACCES;
         return -1;
     }
+    if (GetFileType(h) ==
+        FILE_TYPE_CHAR) { /* NUL, CON: a device, as /dev/null is */
+        CloseHandle(h);
+        *out = {0, _S_IFCHR | _S_IREAD | _S_IWRITE, 0, 0, 0, 0, {0, 0}};
+        return 0;
+    }
     BY_HANDLE_FILE_INFORMATION info;
     bool ok = GetFileInformationByHandle(h, &info) != 0;
     CloseHandle(h);
@@ -237,9 +245,17 @@ inline int path_stat(const char *path, FileStat *out)
          static_cast<long>(t % 10000000ull * 100)}};
     return 0;
 }
+/* as path_stat, but a junction or symbolic link (a reparse point) is not a directory: a walk must not go through it */
 inline int path_stat_link(const char *path, FileStat *out)
 {
-    return path_stat(path, out); // no symbolic links to tell apart
+    if (path_stat(path, out))
+        return -1;
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes != INVALID_FILE_ATTRIBUTES &&
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        out->st_mode = (out->st_mode & ~static_cast<unsigned>(_S_IFMT)) |
+                       static_cast<unsigned>(_S_IFREG);
+    return 0;
 }
 inline uint32_t user_id()
 {
@@ -303,6 +319,10 @@ inline int path_rename(const char *from, const char *to)
 {
     /* rename() fails when `to` exists; POSIX replaces it */
     return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+}
+inline int path_remove_directory(const char *path)
+{
+    return _rmdir(path);
 }
 inline int path_make_directory(const char *path, int = 0777)
 {
@@ -405,22 +425,73 @@ inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
     return true;
 }
 
+/* The entry names of a directory, as the POSIX host's (dir_scan_open, dir_scan_next, dir_scan_close). */
+struct DirScan {
+    HANDLE find;
+    WIN32_FIND_DATAA data;
+    bool pending; /* the first name is in data */
+};
+inline bool dir_scan_open(DirScan *scan, const char *path)
+{
+    char pattern[PATH_MAX];
+
+    snprintf(pattern, sizeof pattern, "%s\\*", path);
+    scan->find = FindFirstFileA(pattern, &scan->data);
+    scan->pending = scan->find != INVALID_HANDLE_VALUE;
+    return scan->pending;
+}
+inline const char *dir_scan_next(DirScan *scan)
+{
+    if (scan->pending) {
+        scan->pending = false;
+        return scan->data.cFileName;
+    }
+    if (scan->find == INVALID_HANDLE_VALUE ||
+        !FindNextFileA(scan->find, &scan->data))
+        return nullptr;
+    return scan->data.cFileName;
+}
+inline void dir_scan_close(DirScan *scan)
+{
+    if (scan->find != INVALID_HANDLE_VALUE)
+        FindClose(scan->find);
+}
+
+/* A scratch file nothing else sees, as the POSIX host's: a file of the temporary directory, removed at the close. */
+inline int file_temporary(const char *name, char *path, size_t cap)
+{
+    static long counter;
+    char directory[MAX_PATH];
+
+    if (!GetTempPathA(sizeof directory, directory))
+        return -1;
+    long n = InterlockedIncrement(&counter);
+    snprintf(path, cap, "%svtest-%lu-%ld-%s", directory, GetCurrentProcessId(),
+             n, name);
+    return _open(path, _O_RDWR | _O_CREAT | _O_TRUNC | _O_BINARY | _O_NOINHERIT,
+                 0666);
+}
+inline void file_temporary_close(int fd, const char *path)
+{
+    _close(fd);
+    _unlink(path);
+}
+
 } // namespace port
 
-/* dprintf: POSIX's name, which the Windows C runtime lacks (a shim) */
-VFORMAT(2, 3) inline int dprintf(int fd, const char *format, ...)
+/* POSIX's dprintf: formatted text to a descriptor */
+inline int dprintf(int fd, const char *format, ...)
 {
     char text[4096];
     va_list args;
+
     va_start(args, format);
     int n = vsnprintf(text, sizeof text, format, args);
     va_end(args);
     if (n < 0)
         return n;
-    if (static_cast<size_t>(n) >= sizeof text)
-        n = static_cast<int>(sizeof text) - 1;
-    if (_write(fd, text, static_cast<unsigned>(n)) < 0)
-        return -1;
-    return n;
+    if (n >= static_cast<int>(sizeof text))
+        n = sizeof text - 1;
+    return _write(fd, text, static_cast<unsigned>(n));
 }
 #endif

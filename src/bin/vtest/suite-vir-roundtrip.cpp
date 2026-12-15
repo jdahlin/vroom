@@ -42,20 +42,20 @@ struct DumpContext {
     CheckCases cases = {};
 };
 
-const char *const corpus_a64[] = {
+constexpr auto corpus_a64 = std::to_array<const char *>({
 #include "vir-roundtrip-corpus-a64.inc"
-    nullptr};
-const char *const corpus_x64[] = {
+    nullptr});
+constexpr auto corpus_x64 = std::to_array<const char *>({
 #include "vir-roundtrip-corpus-x64.inc"
-    nullptr};
-DumpContext aarch64_dump = {.corpus = corpus_a64,
+    nullptr});
+DumpContext aarch64_dump = {.corpus = corpus_a64.data(),
                             .corpus_count =
-                                sizeof corpus_a64 / sizeof *corpus_a64 - 1,
+                                corpus_a64.size() - 1,
                             .name = "vir-roundtrip",
                             .triple = "aarch64-linux-gnu"};
-DumpContext x86_dump = {.corpus = corpus_x64,
+DumpContext x86_dump = {.corpus = corpus_x64.data(),
                         .corpus_count =
-                            sizeof corpus_x64 / sizeof *corpus_x64 - 1,
+                            corpus_x64.size() - 1,
                         .name = "vir-roundtrip-x86",
                         .triple = "x86_64-linux-gnu"};
 

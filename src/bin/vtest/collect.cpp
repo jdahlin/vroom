@@ -123,11 +123,12 @@ int directory_names(const char *dir, const char *suffix, char ***names)
         if (n > sl && !strcmp(name + n - sl, suffix))
             list.add() = text_dup(name);
     }
-    qsort(list.v, static_cast<size_t>(list.n), sizeof(char *),
-          [](const void *a, const void *b) {
-              return strcmp(*static_cast<char *const *>(a),
-                            *static_cast<char *const *>(b));
-          });
+    if (list.n > 1) /* (qsort of a null array is undefined, even of no elements) */
+        qsort(list.v, static_cast<size_t>(list.n), sizeof(char *),
+              [](const void *a, const void *b) {
+                  return strcmp(*static_cast<char *const *>(a),
+                                *static_cast<char *const *>(b));
+              });
     *names = list.v;
     return list.n;
 }

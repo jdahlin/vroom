@@ -324,8 +324,7 @@ int all_main(int argc, char **argv)
         else
             passed_on.add() = argv[i];
     }
-    if (slots < 1)
-        slots = 1;
+    slots = std::max(slots, 1);
     make_directories("build/vtest-all");
     Array<AllSuite> suites;
     for (const Suite *s = suite_first(); s; s = s->next) {
@@ -375,7 +374,9 @@ int all_main(int argc, char **argv)
             if (a.child.pid && !port::process_wait(&a.child, 2, &how))
                 continue;
             double t = port::clock_seconds() - a.started;
-            int status = a.child.pid ? how.code | how.signal : 1;
+            int status = 1;
+            if (a.child.pid)
+                status = how.code | how.signal;
             size_t length = 0;
             char *text = file_text(a.log, &length);
             const char *last = "";

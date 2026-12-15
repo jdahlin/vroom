@@ -884,9 +884,11 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
 
     if (a->is_in_memory) {
         /* (a variadic one keeps its flag: Apple's arm64 puts every unnamed argument, a copy's address too, on the stack) */
-        w[0] =
-            VIR_GROUP_WORD0(result ? vir::VirGroupSret : vir::VirGroupMem, 0, 0,
-                            0, 0, 0, result ? 0 : virbuild_group_unnamed(a));
+        uint32_t unnamed = 0;
+        if (!result)
+            unnamed = virbuild_group_unnamed(a);
+        w[0] = VIR_GROUP_WORD0(result ? vir::VirGroupSret : vir::VirGroupMem, 0,
+                               0, 0, 0, 0, unnamed);
         w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
         return 0;
     }

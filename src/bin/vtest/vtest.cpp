@@ -55,17 +55,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-/* ELF images are loaded and run in this process; Windows and macOS images run as a process each */
-#if !defined(_WIN32) && !defined(__APPLE__)
-#define VTEST_IN_PROCESS 1
-#endif
+/* (ELF images are loaded and run in this process; Windows and macOS images are handled apart) */
 #ifndef _WIN32
 #include <signal.h>
 #include <sys/wait.h>
 #include <sys/time.h>
 #include <unistd.h>
 #endif
-#ifdef VTEST_IN_PROCESS
+#if !defined(_WIN32) && !defined(__APPLE__)
 #include <dlfcn.h>
 #include <elf.h>
 #include <setjmp.h>
@@ -107,11 +104,11 @@ long long clock_nanoseconds()
 }
 
 int timeout_milliseconds = 20000;
-char **saved_argv; /* for run_main's exec of itself */
+[[maybe_unused]] char **saved_argv; /* for run_main's exec of itself */
 #ifdef _WIN32
 bool worker_mode = false; /* a run under supervise(): it journals each test */
 #endif
-bool link_pie;
+[[maybe_unused]] bool link_pie;
 int shard_index,
     shard_count =
         1; /* run: only the tests whose position in build.tsv is index (mod count) */
@@ -184,7 +181,7 @@ const char *status_text(const Test *t)
 
 /* what an object needs that running it in this process cannot give: thread-local
    storage (the image gets no TLS block); the harness builds it the usual way */
-#ifndef VTEST_IN_PROCESS
+#if defined(_WIN32) || defined(__APPLE__)
 const char *object_unsupported(const char *)
 {
     return nullptr; /* (no ELF objects on this host) */
@@ -514,7 +511,7 @@ void test_run_native(Test *t)
     t->code = WEXITSTATUS(wstatus);
 }
 
-#ifdef VTEST_IN_PROCESS
+#if !defined(_WIN32) && !defined(__APPLE__)
 /* ---- the loader ---- */
 
 using MainFunction = int (*)(int, char **, char **);
@@ -1169,7 +1166,7 @@ int build_main(const char *manifest, int nthr)
     return 0;
 }
 
-#ifdef VTEST_IN_PROCESS
+#if !defined(_WIN32) && !defined(__APPLE__)
 /* a test that closed or reopened stdout or stderr leaves libc's streams unusable for the next */
 bool stdio_damaged()
 {
@@ -1285,11 +1282,14 @@ void test_run_mac(Test *t)
     run_settings_read(t, &settings);
     settings.argv[0] = path.data();
     int code = 0;
+    const char *stdin_path = nullptr;
+    if (settings.has_stdin)
+        stdin_path = settings.stdin_path.data();
     switch (vtest_macho::run_in_process(
         path.data(), settings.argv.data(), environ, outfile.data(),
         errfile.data(),
-        settings.has_stdin ? settings.stdin_path.data() : nullptr,
-        static_cast<int>(settings.timeout), &code)) {
+        stdin_path,
+        settings.timeout, &code)) {
     case vtest_macho::Outcome::NotLoaded:
         test_run_native(t);
         return;
@@ -1312,8 +1312,9 @@ void test_run_mac(Test *t)
    by side. */
 int run_main(char **only, int only_count, bool)
 {
-    const char *results_name =
-        only_count > 0 ? "results-named.tsv" : "results.tsv";
+    const char *results_name = "results.tsv";
+    if (only_count > 0)
+        results_name = "results-named.tsv";
     std::array<char, 64> shard_name{};
     if (shard_count > 1) {
         snprintf(shard_name.data(), shard_name.size(), "results-shard%d.tsv",
@@ -1450,7 +1451,9 @@ int run_main(char **only, int only_count, bool)
         Test *t = &tests[test_count++];
         t->id = strsep(&line, "\t");
         t->status = strsep(&line, "\t");
-        t->code = line ? atoi(strsep(&line, "\t")) : 0;
+        t->code = 0;
+        if (line)
+            t->code = atoi(strsep(&line, "\t"));
         line = end + 1;
     }
     double started = port::clock_seconds();
@@ -1604,10 +1607,15 @@ int main(int argc, char **argv)
         !strcmp(argv[1],
                 "object-check")) { /* vtest object-check dwarf|cfi FILE */
         char *detail = nullptr;
-        bool ok = !strcmp(argv[2], "cfi")
-                      ? vtest_suite::cfi_object_check(argv[3], &detail)
-                      : vtest_suite::dwarf_object_check(argv[3], &detail);
-        printf("%s%s%s\n", ok ? "ok" : "bad: ", ok ? "" : detail, "");
+        bool ok = false;
+        if (!strcmp(argv[2], "cfi"))
+            ok = vtest_suite::cfi_object_check(argv[3], &detail);
+        else
+            ok = vtest_suite::dwarf_object_check(argv[3], &detail);
+        if (ok)
+            printf("ok\n");
+        else
+            printf("bad: %s\n", detail);
         return !ok;
     }
     if (argc > 1 && !strcmp(argv[1], "all"))
