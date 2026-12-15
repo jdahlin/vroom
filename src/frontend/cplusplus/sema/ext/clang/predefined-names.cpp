@@ -406,8 +406,87 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
 
 /* "[T = int, N = 3]" for the template template_ whose specialization spec
    is (a pack as "Ts = <int, double>") */
+static bool word_character(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+static bool spelled_token(SemanticAnalysis &a, TokenIndex t, const char *w)
+{
+    OwnedBuffer spelled;
+    a.token_spelling(t, spelled.get());
+    size_t n = strlen(w);
+    return spelled.size() == n && !memcmp(spelled.data(), w, n);
+}
+
+/* the name clang prints for the invented template parameter of an auto
+   parameter (named by its parameter declaration's invented_parameter_name
+   id): "x:auto" for the parameter x, "auto:N" for an unnamed one, N its
+   place in the template parameters counted from 1 */
+static bool spell_invented(SemanticAnalysis &a, SyntaxElement list,
+                           uint32_t &place, OwnedBuffer &out)
+{
+    for (SyntaxElement c : list.elements()) {
+        if (c.is(SyntaxKind::ParameterDeclarationClause) ||
+            c.is(SyntaxKind::ParameterDeclarationList)) {
+            if (spell_invented(a, c, place, out))
+                return true;
+            continue;
+        }
+        if (!c.is(SyntaxKind::ParameterDeclaration))
+            continue;
+        SyntaxElement seq, declarator;
+        for (SyntaxElement d : c.elements()) {
+            if (d.is(SyntaxKind::DeclSpecifierSeq))
+                seq = d;
+            else if (!d.is_token() || d.is_identifier())
+                declarator = d;
+        }
+        if (!seq)
+            continue;
+        bool placeholder = false;
+        SyntaxRef declared_seq = seq;
+        for (TokenIndex t = declared_seq.first_token();
+             t < declared_seq.end_token(); t++)
+            if (spelled_token(a, t, "auto"))
+                placeholder = true;
+        if (!placeholder)
+            continue;
+        if (place) {
+            place--;
+            continue;
+        }
+        if (!declarator)
+            return false;
+        TokenIndex first = 0, end = 0;
+        if (declarator.is_token()) {
+            first = declarator.token();
+            end = first + 1;
+        } else {
+            SyntaxRef declared = declarator;
+            first = declared.first_token();
+            end = declared.end_token();
+        }
+        for (TokenIndex t = end; t-- > first;) {
+            OwnedBuffer word;
+            a.token_spelling(t, word.get());
+            if (!word.size() ||
+                !word_character(static_cast<char>(word.data()[0])) ||
+                (word.size() == 5 && !memcmp(word.data(), "const", 5)))
+                continue;
+            common::buffer_append(out.get(), word.data(), word.size());
+            append(out, ":auto");
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
+
 static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
-                           EntityIndex spec, bool &any, OwnedBuffer &out)
+                           EntityIndex spec, bool &any, OwnedBuffer &out,
+                           SyntaxElement lambda_parameters = SyntaxElement())
 {
     uint32_t count = a.specialization_argument_count(spec);
     for (uint32_t i = 0; i < count; i++) {
@@ -419,7 +498,22 @@ static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
         else
             append(out, " [");
         any = true;
-        append_identifier(a, a.template_parameter_name(tmpl, i), out);
+        size_t length = 0;
+        const char *named =
+            a.identifier_text(a.template_parameter_name(tmpl, i), &length);
+        if (length > 5 && !memcmp(named, "auto:", 5)) {
+            uint32_t place = i;
+            if (!lambda_parameters ||
+                !spell_invented(a, lambda_parameters, place, out)) {
+                append(out, "auto:");
+                std::array<char, 12> digits{};
+                int n = snprintf(digits.data(), digits.size(), "%u", i + 1);
+                common::buffer_append(out.get(), digits.data(),
+                                      static_cast<size_t>(n));
+            }
+        } else {
+            append_identifier(a, a.template_parameter_name(tmpl, i), out);
+        }
         append(out, " = ");
         uint32_t pack = a.specialization_pack(spec, i);
         if (!pack) {
@@ -439,12 +533,6 @@ static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
 /* clang's spacing of a printed type: a piece joins the text so far with
    a space between words, before a * or & that follows a word or a closing
    >, and after a comma */
-static bool word_character(char c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-           (c >= '0' && c <= '9') || c == '_';
-}
-
 static void join(OwnedBuffer &out, const char *s, size_t n)
 {
     if (!n)
@@ -467,14 +555,6 @@ static void join_token(SemanticAnalysis &a, TokenIndex t, OwnedBuffer &out)
     OwnedBuffer spelled;
     a.token_spelling(t, spelled.get());
     join(out, spelled.data(), spelled.size());
-}
-
-static bool spelled_token(SemanticAnalysis &a, TokenIndex t, const char *w)
-{
-    OwnedBuffer spelled;
-    a.token_spelling(t, spelled.get());
-    size_t n = strlen(w);
-    return spelled.size() == n && !memcmp(spelled.data(), w, n);
 }
 
 /* the tokens of element e, joined */
@@ -797,7 +877,10 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
     EntityIndex closure = x.enclosing;
     if (closure && a.entity_table[closure].kind == Entity::Kind::ClassType &&
         a.entity_table[closure].details().lambda &&
-        a.entity_table[closure].details().call_operator == f) {
+        (a.entity_table[closure].details().call_operator == f ||
+         (a.entity_table[f].instantiation &&
+          a.specialized_template(f) ==
+              a.entity_table[closure].details().call_operator))) {
         SyntaxRef l = a.entity_table[closure].details().lambda;
         for (SyntaxElement d : l.elements())
             if (d.is(SyntaxKind::LambdaDeclarator)) {
@@ -986,7 +1069,10 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     bool lambda_call =
         closure && a.entity_table[closure].kind == Entity::Kind::ClassType &&
         a.entity_table[closure].details().lambda &&
-        a.entity_table[closure].details().call_operator == f;
+        (a.entity_table[closure].details().call_operator == f ||
+         (x.instantiation &&
+          a.specialized_template(f) ==
+              a.entity_table[closure].details().call_operator));
     if (trailing && lambda_call && !function_templated)
         trailing = false;
     if (trailing && templated)
@@ -1045,7 +1131,8 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     }
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;)
-        spell_bindings(a, a.specialized_template(chain[i]), chain[i], any, out);
+        spell_bindings(a, a.specialized_template(chain[i]), chain[i], any, out,
+                       parameters);
     if (any)
         append(out, "]");
     return true;
