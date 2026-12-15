@@ -95,6 +95,9 @@ relative to it); `TODO.md` stays at the top.
   instead of C's AST and the walker; the C walker follows, then the pre-IR goes.
 - `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
   and CV8: typed symbols and data objects from sema in place of `lower/`.
+- `PLAN-cxx-special-members.md` (steps SM0-SM6, a proposal): implicit and
+  defaulted special members as ordinary functions in lookup and overload
+  resolution, in place of flags on the class and code that simulates them.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
   (`invoke`, landing pads, LSDA), and the AST nodes the C++
   front end will produce; RTTI and modules need nothing from VIR.
