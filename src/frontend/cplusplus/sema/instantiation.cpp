@@ -53,6 +53,10 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
        signature instantiates is not */
     bool candidate = collecting_candidates;
     ScopedValue<bool> nested(collecting_candidates, false);
+    /* (a member declarator analysed again, whose noexcept-specifier or
+       default argument names this specialization, is not this
+       declaration: its trailing return type is applied) */
+    ScopedValue<bool> own_declaration(reanalysing_member_declarator, false);
     specialization = 0;
     const Entity t = entity_table[template_entity];
     if (t.kind != Entity::Kind::TemplateEntity || !t.template_record)
