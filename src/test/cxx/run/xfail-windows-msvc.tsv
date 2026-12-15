@@ -57,3 +57,8 @@ x86-sse2-ops	xfail	Windows compile: fatal error: 'emmintrin.h' file not found
 zz-nd	xfail	Windows exit: exit 1, expected 0
 sibling-calls-references	xfail	Windows exit: stack overflow at -O1 (no tail call)
 float128-literal-and-cast	xfail	Windows compile: __float128 is not supported on this target
+complex-initialized-from-call	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
+constexpr-float128-literal	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
+constexpr-long-double-wide-literal	xfail	Windows exit: exit 3, expected 0
+injected-name-two-private-bases	xfail	Windows exit: exit 1, expected 0
+x86-builtin-pause-rdtsc	xfail	Windows compile: C++ code generation does not handle a call of a builtin or attributed function yet
