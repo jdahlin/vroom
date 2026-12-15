@@ -195,6 +195,23 @@ bool ItaniumMangler::type_of_written_operand(
             t = analysis.entity_table[pe].type;
             return true;
         }
+        /* a member typedef or alias of the class the template is a member
+           of, used by its name (`iterator{x}` in std::set::find's return
+           type): the type it names, as clang mangles it */
+        for (EntityIndex sc =
+                 analysis.entity_table[encoding_template].enclosing;
+             sc; sc = analysis.entity_table[sc].enclosing) {
+            if (analysis.entity_table[sc].kind != Entity::Kind::ClassType)
+                continue;
+            EntityIndex held = analysis.entity_table.find(
+                sc, analysis.token_identifier(inner.token()));
+            if (held &&
+                analysis.entity_table[held].kind == Entity::Kind::TypedefName) {
+                t = analysis.entity_table[held].type;
+                return true;
+            }
+            break;
+        }
         /* another name: the type recorded with the type-id's node */
     }
     if (!a.is_node())
@@ -890,15 +907,20 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
      */
     SyntaxElement braced_type;
     BracedInitListBraced braced = braced_conversion_of(expression, braced_type);
-    if (braced && braced_type.is_identifier() && !braced.elements()) {
+    if (braced && braced_type.is_identifier()) {
         QualifiedType operand;
         FundamentalType keyword_type = FundamentalType::None;
         if (type_of_written_operand(braced_type, operand, keyword_type)) {
             enc.write(Terminal::TlBracedCast);
             if (!type_operand_of_written(braced_type))
                 return written_form(false);
-            if (!default_constructor_arguments(operand))
+            /* (T{e, ...}: tl <type> <expression>* E) */
+            if (braced.elements()) {
+                if (!expression_list_of_written(braced.elements()))
+                    return written_form(false);
+            } else if (!default_constructor_arguments(operand)) {
                 return written_form(false);
+            }
             enc.write(Terminal::EEnd);
             return written_form(true);
         }
