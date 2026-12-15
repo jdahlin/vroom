@@ -1,0 +1,90 @@
+/*
+ * The natural loop of a header, with the block in front of it: what hoist-loop-loads and
+ * hoist-loop-constants both start from.  A header, the blocks that reach a back edge to it without
+ * passing through it, and one block in front of it (the preheader) that ends in a `br` to the
+ * header alone.  Needs the dominators (vir::dominators_build).
+ */
+#pragma once
+#include "vir/vir.h"
+
+namespace vir
+{
+
+struct LoopFinder {
+    vir::Function *f;
+    uint32_t *in_loop,
+        *queue; /* per block: the stamp of the loop it is in; the loop's blocks */
+    uint32_t stamp;
+
+    bool dominates(uint32_t a, uint32_t b) const
+    {
+        const vir::Block *x = &f->blocks[a], *y = &f->blocks[b];
+
+        return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
+    }
+
+    /* the loop of header h: its blocks into queue, in_loop marked with a new stamp, the block in
+       front of it in *pre; the count, 0: no loop to work on */
+    uint32_t find(uint32_t h, uint32_t *pre)
+    {
+        const vir::Block *hb = &f->blocks[h];
+        uint32_t n = 1, latches = 0, outside = VIR_BLOCK_NONE,
+                 outside_count = 0;
+
+        stamp++;
+        in_loop[h] = stamp;
+        queue[0] = h;
+        if (hb->flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr))
+            return 0;
+        for (uint32_t j = 0; j < hb->predecessor_count; j++) {
+            uint32_t p = f->extra[hb->predecessor_first + j];
+
+            if (!dominates(h, p)) {
+                if (p >= h)
+                    return 0; /* (an edge into a loop with two entries) */
+                continue;
+            }
+            latches++;
+            if (in_loop[p] != stamp) {
+                in_loop[p] = stamp;
+                queue[n++] = p;
+            }
+        }
+        if (!latches)
+            return 0;
+        for (uint32_t i = 1; i < n; i++) {
+            const vir::Block *k = &f->blocks[queue[i]];
+
+            for (uint32_t j = 0; j < k->predecessor_count; j++) {
+                uint32_t p = f->extra[k->predecessor_first + j];
+
+                if (in_loop[p] == stamp)
+                    continue;
+                in_loop[p] = stamp;
+                queue[n++] = p;
+            }
+        }
+        for (uint32_t i = 1; i < n; i++)
+            if (!dominates(h, queue[i]))
+                return 0; /* (entered in the middle) */
+        for (uint32_t j = 0; j < hb->predecessor_count; j++) {
+            uint32_t p = f->extra[hb->predecessor_first + j];
+
+            if (in_loop[p] != stamp) {
+                outside = p;
+                outside_count++;
+            }
+        }
+        if (outside_count != 1 ||
+            (f->blocks[outside].flags & vir::VirBlockFlagLpad))
+            return 0;
+        uint32_t t = vir::block_terminator(f, outside);
+
+        if (!t || f->insns[t].op != vir::Op::Br)
+            return 0;
+        *pre = outside;
+        return n;
+    }
+};
+
+} // namespace vir

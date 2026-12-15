@@ -916,6 +916,35 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         }
         return;
     }
+    if (L->vector_load && (i->a == L->vector_load || i->b == L->vector_load) &&
+        (i->type == vir::Type::F32 || i->type == vir::Type::F64) &&
+        (i->op == vir::Op::Fadd || i->op == vir::Op::Fsub ||
+         i->op == vir::Op::Fmul || i->op == vir::Op::Fdiv)) {
+        /* the scalar float's operand is the load the lowering left in memory */
+        int first = a;
+        std::array<char, 96> text = {};
+        const char *name = "add";
+
+        if (i->b != L->vector_load)
+            first = c; /* (they trade places) */
+        if (d != first)
+            x64_record_emit_three_registers(e, X64OpMov, 16, d, first,
+                                            X64RegisterNone);
+        if (i->op == vir::Op::Fsub)
+            name = "sub";
+        else if (i->op == vir::Op::Fmul)
+            name = "mul";
+        else if (i->op == vir::Op::Fdiv)
+            name = "div";
+        const char *suffix = "ss";
+        if (i->type == vir::Type::F64)
+            suffix = "sd";
+        snprintf(text.data(), sizeof text, "\t%s%s\t%s, %%xmm%d\n", name,
+                 suffix, L->vector_address, d - Xmm0);
+        x64_vir_text_append(L, text.data());
+        L->vector_load = 0;
+        return;
+    }
     if (alu[std::to_underlying(i->op)]) {
         if (n > 1 && p[1] == vir::VirRegisterNone &&
             !vir::register_class(i->type)) {

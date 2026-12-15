@@ -326,6 +326,27 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
     const vir::Function *f = L->function;
     const vir::Insn *load = &f->insns[v];
 
+    if (load->type == vir::Type::F32 || load->type == vir::Type::F64) {
+        /* a scalar float read once by the next instruction's arithmetic: addss (mem), %xmm
+           (SSE's scalar forms need no alignment) */
+        /* (-O0 keeps clang's -O0 shape: a load of its own) */
+        if (!L->context->unit->options->opt ||
+            (load->flags & vir::VirInsnFlagVol) ||
+            v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
+            L->uses[v] != 1 || L->allocation->slot[v] != VIR_BLOCK_NONE ||
+            !x64_vir_edits_spare(L, b, v + 1, base, index))
+            return false;
+        const vir::Insn *use = &f->insns[v + 1];
+
+        if ((use->op != vir::Op::Fadd && use->op != vir::Op::Fsub &&
+             use->op != vir::Op::Fmul && use->op != vir::Op::Fdiv) ||
+            use->type != load->type || use->a == use->b)
+            return false;
+        if (use->b == v)
+            return true;
+        return use->a == v &&
+               (use->op == vir::Op::Fadd || use->op == vir::Op::Fmul);
+    }
     if (!vir::type_is_vector(load->type))
         return x64::vir_broadcast_load_fold(L, b, v, base, index);
     if (vir::type_size(load->type) <= 16 ||

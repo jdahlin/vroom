@@ -50,6 +50,7 @@
 #include <bit>
 #include <algorithm>
 #include "../vir-internal.h"
+#include "loop-constants.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include <array>
@@ -3390,68 +3391,6 @@ bool byte_or_reduce(State *S)
  * constants.  This is the one place VIR hoists anything (PLAN-vir.md: no LICM in 1.0);
  * -fhoist-loop-constants, on at -O2 */
 
-/* the operands of in that may be pinned: bit 0 a, 1 b, 2 c */
-uint32_t pinnable_operands(const vir::Insn &in)
-{
-    switch (in.op) {
-    case vir::Op::Load:
-        if (in.flags & vir::VirInsnFlagVol)
-            return 0;
-        return 1;
-    case vir::Op::Ptradd:
-        return 1;
-    case vir::Op::Store:
-        if (in.flags & vir::VirInsnFlagVol)
-            return 0;
-        return 3;
-    case vir::Op::Fadd:
-    case vir::Op::Fsub:
-    case vir::Op::Fmul:
-    case vir::Op::Fdiv:
-    case vir::Op::Fcmp:
-        return 3;
-    case vir::Op::Fma:
-        return 7;
-    case vir::Op::Select:
-        if (in.type == vir::Type::F32 || in.type == vir::Type::F64)
-            return 6;
-        return 0;
-    case vir::Op::Icmp:
-        return 2;
-    default:
-        return 0;
-    }
-}
-
-/* constant c is worth a register: a symbol's address, a float but +0, a compare's bound that
-   is no immediate */
-bool constant_is_pinned(const State *S, const vir::Insn &user,
-                        const vir::Insn &c)
-{
-    if (c.op ==
-        vir::Op::
-            Iconst) { /* (a compare's bound: add and sub take 12 bits, or 12 shifted by 12) */
-        uint64_t u = 0;
-        if (c.type == vir::Type::I32) {
-            u = static_cast<uint64_t>(
-                static_cast<int64_t>(static_cast<int32_t>(c.b)));
-        } else {
-            u = static_cast<uint64_t>(c.b) | static_cast<uint64_t>(c.c) << 32;
-        }
-        uint64_t a = u;
-        if (static_cast<int64_t>(u) < 0)
-            a = 0 - u;
-        if (S->x64) /* (a compare takes a 32-bit immediate: the bound stays a constant) */
-            return user.op == vir::Op::Icmp && c.type != vir::Type::Ptr &&
-                   u != static_cast<uint64_t>(static_cast<int32_t>(u));
-        return user.op == vir::Op::Icmp && c.type != vir::Type::Ptr &&
-               (a & ~0xfffull) && (a & ~0xfff000ull);
-    }
-    if (c.op == vir::Op::Fconst)
-        return c.b || c.c;
-    return c.op == vir::Op::Symaddr;
-}
-
 /* the value in block pre that stands for constant v */
 uint32_t constant_pin_make(State *S, uint32_t pre, uint32_t v)
 {
@@ -3529,14 +3468,14 @@ void loop_constants_pin(State *S, uint32_t pre)
                     vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
                 continue;
             }
-            uint32_t m = pinnable_operands(in);
+            uint32_t m = vir::pinnable_operands(in);
             for (size_t k = 0; k < 3; k++) {
                 if (!(m >> k & 1))
                     continue;
                 uint32_t *w = &(&f->insns[q].a)[k], v = *w, j = 0;
 
                 if (S->block_of[v] != VIR_BLOCK_NONE ||
-                    !constant_is_pinned(S, in, f->insns[v]))
+                    !vir::constant_is_pinned(S->x64, in, f->insns[v]))
                     continue;
                 for (j = 0; j < n && from[j] != v; j++)
                     ;
@@ -3900,14 +3839,9 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
                 f->location_count = mark_locations;
                 S.terminator_override[S.predecessor] = 0;
             }
-            if (!ctx->no_hoist_loop_constants && (done || !S.bottom_tested)) {
-                uint32_t pt = vir::block_terminator(f, S.predecessor);
-
-                if (done)
-                    loop_constants_pin(&S, S.join_block);
-                else if (f->insns[pt].op == vir::Op::Br && f->insns[pt].a == H)
-                    loop_constants_pin(&S, S.predecessor);
-            }
+            /* (a loop it left is the constants pass's) */
+            if (!ctx->no_hoist_loop_constants && done)
+                loop_constants_pin(&S, S.join_block);
             if (done)
                 debug_values_cleared(&S, mark_insns, mark_blocks);
             if (!ctx->no_vectorize) {
