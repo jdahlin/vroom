@@ -82,6 +82,11 @@ bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
 {
     if (!defining_class || entity_table[defining_class].details().size)
         return false;
+    /* (a parameter of the class's type: noexcept(Base(std::move(m), a)) of
+       libstdc++'s match_results(match_results&&, const _Alloc&), whose
+       conversion to its base needs the class's bases) */
+    if (names_parameter_of_class(n, defining_class))
+        return true;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
