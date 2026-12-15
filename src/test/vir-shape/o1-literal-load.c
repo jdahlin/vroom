@@ -1,7 +1,7 @@
 // -O1: a load from a local array that only a copy of a string literal writes is the byte of the
-// literal; the loop over it (a constant trip count with a branch) is unrolled from -O1, so its
+// literal; the loop over it (a branch, a counter that moves on one path) is peeled once and the
 // indices are constants.  Why: Dhrystone's Func2 reads String1Loc[1] and String2Loc[2].
-// ROW: simplify
+// ROW: unroll-branches
 // TARGETS: x64
 // LEVEL: -O1
 // STAGE: simplify
