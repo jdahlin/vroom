@@ -408,6 +408,16 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
               VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a copy into a slot that the folds above left unread goes, and the slot with it
+       (a string a loop read by constants) */
+    {.name = "dead-stores-again",
+     .run = virbuild_pass_slots_drop_unused,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
     /* two branches to a common destination become one (and before that, brifs on constants and
