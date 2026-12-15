@@ -5742,7 +5742,9 @@ Constness SemanticAnalysis::first_element_pointer(ConstantEvaluation &state,
        that holds the pointer, whose value is the same each time it is
        read (clang: string == also_string): the literal's version */
     if (v.literal) {
-        v.stamp = ++state.serials;
+        /* (the object of the evaluation: a reference to it decays to the
+           same pointer each time, as fmt's consteval format string reads) */
+        v.stamp = state.objects[array].serial;
         if (!state.frame) {
             const TokenIndex made_at = state.literal_token(array);
             if (made_at)
