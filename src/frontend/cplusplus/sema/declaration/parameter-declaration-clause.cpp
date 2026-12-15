@@ -949,6 +949,12 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            the candidate viable (llvm's cl::apply(O, Ms...) finding
            std::apply by ADL, whose noexcept names tuple_size_v<M>) */
         bool tentative = substituting && substituting_function_declarator;
+        /* (a member of a specialization being instantiated: one nothing
+           needs is never analysed, libstdc++'s unique_ptr<void>::operator*
+           with noexcept(noexcept(*declval<void *>())) */
+        if (may_qualify && defining_class &&
+            entity_table[defining_class].instantiation)
+            tentative = true;
         SubstitutionMark noexcept_mark = mark_substitution();
         size_t unsupported_before = unsupported.size();
         /* (the expression may name a function type, whose declarator
