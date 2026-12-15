@@ -47,6 +47,8 @@ if(vtest_dep)
   foreach(level 0 1 2 3)
     if(NOT MSVC) # (the C suites are not ported to the Windows target yet: doc/PLAN-msvc.md)
       vtest_suite(vcc-O${level} "x86;vtest;fast" vcc -O ${level} -d ${OUT}/vtest-out/vcc-O${level})
+      # random inline asm constraint shapes, the same 48 programs each run (doc/PLAN-invariants.md IV4)
+      vtest_suite(asm-random-O${level} "x86;vtest;fast" asm-random -O ${level} -d ${OUT}/vtest-out/asm-random-O${level})
     endif()
     # the C++ front end's programs (src/test/cxx/run), expectations next to them; VCC_VMREG_CHECK: regions
     # handed back to the pool are filled with 0xa5 (the compiles share one process)

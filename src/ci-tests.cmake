@@ -35,6 +35,7 @@ ci_test(arm64 vtest-c-O0 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vte
 ci_test(arm64 vtest-c-O1 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vtest" suite "$S" -j "$J" -O 1 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 ci_test(arm64 vtest-c-O2 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vtest" suite "$S" -j "$J" -O 2 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 ci_test(arm64 vtest-c-O3 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vtest" suite "$S" -j "$J" -O 3 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
+ci_test(arm64 asm-random "" [=[for L in 0 1 2 3; do "$BUILD/vtest" suite asm-random -j "$J" -O "$L" --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 ci_test(arm64 gcc-dg-O0 [=[-d work/testsuites/gcc]=] [=["$BUILD/vtest" suite gcc-dg -j "$J" -O 0 && "$BUILD/vtest" suite gcc-execute -j "$J" -O 0]=])
 ci_test(arm64 cxx-run "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do VCC_VMREG_CHECK=1 "$BUILD/vtest" suite cxx-run -j "$J" -O "$L" || exit 1; done]=])
 ci_test(arm64 abi "" [=["$BUILD/vtest" suite abi -j "$J"]=])

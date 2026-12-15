@@ -1,7 +1,7 @@
 /*
  * The asm-random suite: programs of random inline asm constraint shapes (asm-shapes.cpp), built at the
  * run's level, and run; each checks itself against answers the generator computed.
- *   VTEST_PROGRAMS=N   how many (8 functions each, default 48)
+ *   VTEST_PROGRAMS=N   how many (8 functions each, default 48), each built as C and as C++
  *   VTEST_SEED=N       the first one's seed (default 1): program k of a run is seed N + k
  * Nothing is stored: the same seed is the same program, and a failure
  * `asm-random/x86-64-SEED [exit] exit K` is asm_case_(K-1) of `vtest gen asm-shapes x86-64 SEED`.
@@ -41,20 +41,23 @@ void collect_asm_random(const Host &h, const Options &o, Collected *out)
         char *name =
             text_format("%s-%llu", cpu, static_cast<unsigned long long>(seed));
         char *path = text_format("%s/%s.c", directory, name);
-        if (case_selected(o, text_format("asm-random/%s", name))) {
-            FILE *f = fopen(path, "w");
-            if (!f) {
-                perror(path);
-                exit(2);
-            }
-            char *program = asm_shapes_program(target, seed);
-            fputs(program, f);
-            fclose(f);
-            free(program);
+        FILE *f = fopen(path, "w");
+        if (!f) {
+            perror(path);
+            exit(2);
         }
+        char *program = asm_shapes_program(target, seed);
+        fputs(program, f);
+        fclose(f);
+        free(program);
         Array<char *> flags;
         flags.add() = text_dup("-w");
         native_case_add(h, o, out, "asm-random", name, path, flags, false);
+        /* the same program through the C++ front end, whose asm lowering is its own */
+        for (const char *flag : {"-x", "c++", "-std=c++14"})
+            flags.add() = text_dup(flag);
+        native_case_add(h, o, out, "asm-random", text_format("%s-cxx", name),
+                        path, flags, false);
     }
 }
 

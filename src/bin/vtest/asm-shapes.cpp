@@ -92,6 +92,8 @@ enum class VariableKind {
 struct Variable {
     VariableKind kind = VariableKind::Integer;
     int bits = 64;
+    bool aligned =
+        false; /* a Cell on a 64-byte boundary: the frame is realigned */
     bool vector = false; /* a Temporary may be one too */
 };
 
@@ -138,7 +140,17 @@ struct Step {
     uint64_t value = 0;
 };
 
-enum class StatementKind { Asm, Arithmetic, Call, CellCall, Mix, If, Loop };
+enum class StatementKind {
+    Asm,
+    Arithmetic,
+    Divide,
+    Atomic,
+    Call,
+    CellCall,
+    Mix,
+    If,
+    Loop
+};
 
 struct Statement {
     StatementKind kind = StatementKind::Asm;
@@ -187,7 +199,8 @@ constexpr std::array<FixedRegister, 11> x64_registers = {{
     {.name = "r11", .letter = nullptr},
     {.name = "r12", .letter = nullptr},
 }};
-constexpr std::array<FixedRegister, 11> arm64_registers = {{
+/* (the last three are never clobbered: the platform's, the frame's and the link register) */
+constexpr std::array<FixedRegister, 15> arm64_registers = {{
     {.name = "x0", .letter = nullptr},
     {.name = "x1", .letter = nullptr},
     {.name = "x2", .letter = nullptr},
@@ -196,9 +209,13 @@ constexpr std::array<FixedRegister, 11> arm64_registers = {{
     {.name = "x8", .letter = nullptr},
     {.name = "x9", .letter = nullptr},
     {.name = "x12", .letter = nullptr},
+    {.name = "x16", .letter = nullptr},
     {.name = "x17", .letter = nullptr},
     {.name = "x19", .letter = nullptr},
     {.name = "x20", .letter = nullptr},
+    {.name = "x18", .letter = nullptr},
+    {.name = "x29", .letter = nullptr},
+    {.name = "x30", .letter = nullptr},
 }};
 
 uint64_t truncated(uint64_t value, int bits)
@@ -224,6 +241,12 @@ struct Generator {
         if (x64())
             return x64_registers[static_cast<size_t>(index)];
         return arm64_registers[static_cast<size_t>(index)];
+    }
+    int fixed_register_count() const
+    {
+        if (x64())
+            return static_cast<int>(x64_registers.size());
+        return static_cast<int>(arm64_registers.size());
     }
     const Variable &variable(int index) const
     {
@@ -304,6 +327,18 @@ Statement Generator::call()
     s.d = random.below(function->live);
     s.a = readable();
     s.offset = random.below(memory_words);
+    /* (a division, an atomic: what takes the scratch and fixed registers without a call) */
+    if (random.chance(25)) {
+        s.kind = StatementKind::Divide;
+        s.b = readable();
+        s.k1 = random.next();
+        return s;
+    }
+    if (random.chance(20)) {
+        s.kind = StatementKind::Atomic;
+        s.k1 = static_cast<uint64_t>(random.below(4));
+        return s;
+    }
     if (random.chance(40)) {
         s.kind = StatementKind::Mix;
         s.b = readable();
@@ -321,7 +356,7 @@ Statement Generator::call()
 /* give O a fixed register, unless the statement's other operands rule them all out */
 bool Generator::fix(const Statement &s, Operand *o)
 {
-    const int candidate = random.below(static_cast<int>(x64_registers.size()));
+    const int candidate = random.below(fixed_register_count());
     for (int k = 0; k < s.operands.n; k++) {
         const Operand &other = s.operands[k];
         if (other.fixed != candidate)
@@ -471,8 +506,10 @@ void Generator::asm_operands(Statement *s)
     for (int &clobber : s->clobbers) {
         if (room < 1 || !random.chance(20))
             continue;
-        const int candidate =
-            random.below(static_cast<int>(x64_registers.size()));
+        int clobberable = fixed_register_count();
+        if (!x64())
+            clobberable -= 3;
+        const int candidate = random.below(clobberable);
         bool used = s->clobbers[0] == candidate;
         for (int k = 0; k < s->operands.n; k++)
             used = used || s->operands[k].fixed == candidate;
@@ -802,6 +839,7 @@ void Generator::generate(Function *f)
         } else if (k > 0 && random.chance(12)) {
             v.kind = VariableKind::Cell;
             v.bits = 64;
+            v.aligned = random.chance(40);
         }
     }
     f->live = live;
@@ -938,6 +976,29 @@ void Machine::run(const Array<Statement> &list)
         case StatementKind::Arithmetic:
             assign(s.d, of(s.a) * s.k1 + (of(s.b) ^ s.k2));
             break;
+        case StatementKind::Divide:
+            assign(s.d, of(s.a) / (of(s.b) | 1) + of(s.a) % 1000003 + s.k1);
+            break;
+        case StatementKind::Atomic: {
+            uint64_t &word = memory[static_cast<size_t>(s.offset)];
+            const uint64_t before = word, x = of(s.a);
+            switch (s.k1) {
+            case 0:
+                word += x;
+                break;
+            case 1:
+                word ^= x;
+                break;
+            case 2:
+                word &= x;
+                break;
+            default:
+                word = x;
+                break;
+            }
+            assign(s.d, before);
+            break;
+        }
         case StatementKind::Call: {
             const uint64_t r =
                 change(&memory[static_cast<size_t>(s.offset)], of(s.a));
@@ -1426,6 +1487,21 @@ void Writer::statements(int depth, const Array<Statement> &list) const
                                value(s.b),
                                static_cast<unsigned long long>(s.k2)));
             break;
+        case StatementKind::Divide:
+            assign(depth, s.d,
+                   text_format("%s / (%s | 1) + %s %% 1000003 + 0x%llxull",
+                               value(s.a), value(s.b), value(s.a),
+                               static_cast<unsigned long long>(s.k1)));
+            break;
+        case StatementKind::Atomic: {
+            constexpr std::array<const char *, 4> operations = {
+                "fetch_add", "fetch_xor", "fetch_and", "exchange_n"};
+            assign(depth, s.d,
+                   text_format("__atomic_%s(&memory[%d], %s, __ATOMIC_SEQ_CST)",
+                               operations[static_cast<size_t>(s.k1)], s.offset,
+                               value(s.a)));
+            break;
+        }
         case StatementKind::Call:
             assign(depth, s.d,
                    text_format("%s + change(&memory[%d], %s)", value(s.d),
@@ -1470,7 +1546,10 @@ void Writer::definition(int number) const
                number);
     for (int k = 0; k < function->live; k++) {
         indent(1);
-        out->print("%s %s;\n", type(k), name(k));
+        const char *alignment = "";
+        if (function->variables[k].aligned)
+            alignment = " __attribute__((aligned(64)))";
+        out->print("%s %s%s;\n", type(k), name(k), alignment);
     }
     out->print("    u64 hash = 0, before, returned;\n    int skipped = 1;\n"
                "    (void)before, (void)returned;\n");
