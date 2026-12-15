@@ -453,7 +453,7 @@ if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" 
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
-set(vtest_files bin/vtest/vtest.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
+set(vtest_files bin/vtest/vtest.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/host-cpu.cpp
   bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
   ${vtest_suite_files} ${vtest_check_files})
 if(MSVC)

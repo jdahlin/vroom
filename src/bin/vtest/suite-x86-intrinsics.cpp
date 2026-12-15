@@ -4,16 +4,23 @@
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
  * needs a line in the hashes file (VTEST_DUMP=DIR writes the programs and their flags for clang) or is only compiled.
- * A program whose instruction this CPU lacks dies by SIGILL and counts as compiled only.  `--cxx` compiles the
+ * A program whose feature this CPU lacks (cpuid and xgetbv, host-cpu.h; --cpu-mask a,b pretends it does) is
+ * compiled and never run, and the summary counts those per missing feature; a program that dies by a signal or
+ * runs over the time limit fails by its name (--cpu-claim f pretends the host has f, to see that path).  `--cxx` compiles the
  * programs as C++ (vtest -k cxx: the same cases with language c++), and VTEST_STRIDE=N takes every Nth builtin.
  */
 #include "check.h"
+#include "host-cpu.h"
 #include "native.h"
 #include "regex.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 #include <string.h>
 #include <host/posix.h>
 #include "port/process.h"
@@ -131,6 +138,8 @@ struct Builtin {
     char *signature = nullptr;
     char *form = nullptr; /* an instruction's form: Binary, Shift, ...Control */
     char *feature = nullptr;
+    char *missing =
+        nullptr; /* the first feature of `feature` the host lacks, set at collection: null = runs here */
     bool stencil = false;
     unsigned mask = 0;
     Array<int> keys;
@@ -148,6 +157,7 @@ struct Context {
     const char *level = "-O2";
     const char *language = "c";
     int stride = 1;
+    const char *break_how = nullptr;
     Array<Builtin> builtins;
     Array<Reference> references;
     CheckCases cases = {};
@@ -618,6 +628,25 @@ char *short_name(const Builtin &b)
 
 /* ---- the cases ---- */
 
+const char *signal_name(int signal)
+{
+    if (signal == SIGSEGV)
+        return "SIGSEGV";
+    if (signal == SIGFPE)
+        return "SIGFPE";
+    if (signal == SIGABRT)
+        return "SIGABRT";
+#ifdef SIGBUS
+    if (signal == SIGBUS)
+        return "SIGBUS";
+#endif
+#ifdef SIGKILL
+    if (signal == SIGKILL)
+        return "SIGKILL";
+#endif
+    return "a signal";
+}
+
 char *judge(void *ctx, int index)
 {
     auto *c = static_cast<Context *>(ctx);
@@ -649,6 +678,19 @@ char *judge(void *ctx, int index)
     if (!ref)
         return text_dup("no clang reference in clang-hashes.txt (VTEST_DUMP, "
                         "then the one-off generator)");
+    /* --break trap|hang: every program that runs does that first, as a wrong feature claim would (the
+       watchdog's own test: `-k NAME` keeps it to one case) */
+    if (const char *how = context.break_how) {
+        const char *body = "__builtin_trap();";
+        if (!strcmp(how, "hang"))
+            body = "for (volatile int i = 0;; i++) {}";
+        const char *main_text = "int main(void)\n{\n";
+        const char *at = strstr(program, main_text);
+        if (at)
+            program =
+                text_format("%.*s%s%s %s\n", static_cast<int>(at - program),
+                            program, main_text, body, at + strlen(main_text));
+    }
     char *source = text_format("%s/%s.c", c->work, tag);
     if (FILE *f = fopen(source, "wb")) {
         fputs(program, f);
@@ -672,12 +714,22 @@ char *judge(void *ctx, int index)
         return text_format("%.300s", text_or_empty(err));
     if (!strcmp(ref->hash, "-"))
         return nullptr; /* compiled only */
+    if (b.missing)
+        return nullptr; /* compiled only: the host lacks its feature, counted in the summary */
     NativeResult r = native_link_and_run(c->host, c->work, tag, &object, 1,
                                          nullptr, 0, false);
     if (r.why)
         return r.why;
-    if (r.exit_code == 128 + 4)
-        return nullptr; /* SIGILL: this CPU lacks the instruction */
+    if (r.timed_out)
+        return text_format("hung: no exit in the time limit (feature %s)",
+                           text_or_empty(b.feature));
+    if (r.signal == SIGILL)
+        return text_format("SIGILL: the host claims %s but the program's "
+                           "instruction faults",
+                           text_or_empty(b.feature));
+    if (r.signal)
+        return text_format("killed by %s (feature %s)", signal_name(r.signal),
+                           text_or_empty(b.feature));
     if (r.exit_code)
         return text_format("exit %d", r.exit_code);
     char *got = text_dup(r.output);
@@ -694,6 +746,39 @@ char *judge(void *ctx, int index)
                        ref->hash);
 }
 
+/* the programs only compiled, per first missing feature (the judges run forked: counted here, before them) */
+void summarize_skips(Context &c)
+{
+    Array<const char *> names;
+    Array<int> counts;
+    int total = 0, n = 0;
+    for (int i = 0; i * c.stride < c.builtins.n; i++) {
+        const Builtin &b = c.builtins[i * c.stride];
+        n++;
+        const char *missing = b.missing;
+        if (!missing)
+            continue;
+        total++;
+        int at = -1;
+        for (int k = 0; k < names.n; k++)
+            if (!strcmp(names[k], missing))
+                at = k;
+        if (at < 0) {
+            names.add() = text_dup(missing);
+            counts.add() = 0;
+            at = names.n - 1;
+        }
+        counts[at]++;
+    }
+    fprintf(stderr,
+            "x86-intrinsics: %d of %d builtins run here, %d compiled "
+            "only (host lacks):",
+            n - total, n, total);
+    for (int k = 0; k < names.n; k++)
+        fprintf(stderr, " %s=%d", names[k], counts[k]);
+    fprintf(stderr, "\n");
+}
+
 int run_with(const char *suite, const char *language, int stride, const Host &h,
              const Options &o)
 {
@@ -701,7 +786,14 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
         fprintf(stderr, "%s: needs x86-64 Linux with glibc\n", suite);
         return 0;
     }
+    /* a program that dies by a signal must not dump core: the runner's core handler can take seconds each */
+#ifndef _WIN32
+    struct rlimit no_core = {.rlim_cur = 0, .rlim_max = 0};
+    setrlimit(RLIMIT_CORE, &no_core);
+#endif
     context = Context();
+    context.break_how = o.break_how;
+    host_cpu_override(o.cpu_mask, o.cpu_claim);
     context.host = h;
     context.root = text_dup(h.source_root);
     {
@@ -747,6 +839,14 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     k.suite = suite;
     for (int i = 0; i * context.stride < context.builtins.n; i++)
         k.names.add() = text_dup(context.builtins[i * context.stride].name);
+    /* each case carries the features it needs; the verdict is made here, once, for the judge and the summary */
+    for (int i = 0; i < context.builtins.n; i++) {
+        Builtin &b = context.builtins[i];
+        const char *missing = host_cpu_first_missing(text_or_empty(b.feature));
+        if (missing)
+            b.missing = text_dup(missing);
+    }
+    summarize_skips(context);
     k.judge = judge;
     k.context = &context;
     k.forked = true;

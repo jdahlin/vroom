@@ -7,6 +7,7 @@
  * caller.c; a test named avx512* needs AVX-512, avx* AVX, in /proc/cpuinfo.
  */
 #include "collect.h"
+#include "host-cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,26 +20,7 @@ namespace
 
 bool cpu_has(const char *feature)
 {
-    FILE *f = fopen("/proc/cpuinfo", "r");
-    if (!f)
-        return false;
-    size_t capacity = 1 << 16, length = 0;
-    char *text = static_cast<char *>(malloc(capacity));
-    for (size_t got = 0;
-         (got = fread(text + length, 1, capacity - length - 1, f)) > 0;) {
-        length += got;
-        if (capacity - length < 2) {
-            capacity *= 2;
-            text = static_cast<char *>(realloc(text, capacity));
-        }
-    }
-    text[length] = 0;
-    fclose(f);
-    char *needle = text_format(" %s", feature);
-    bool found = strstr(text, needle) != nullptr;
-    free(needle);
-    free(text);
-    return found;
+    return host_cpu_has_features(feature);
 }
 
 void flags_of(const char *source, Array<char *> *flags)

@@ -178,8 +178,10 @@ void native_run(const char *image, const char *out, NativeResult *r)
             port::process_kill(&child);
             how.code = 0;
             how.signal = 14;
+            r->timed_out = true;
         }
         r->exit_code = how.code;
+        r->signal = how.signal;
         if (how.signal)
             r->exit_code = 128 + how.signal;
     }
