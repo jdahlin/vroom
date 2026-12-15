@@ -392,6 +392,12 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
         return type_of_written(t, member_class);
     if (!type_alternative(t, member_class))
         return refuse(type_kind_description(r.kind));
+    /* [abi:mangling-compression]: a standard abbreviation of a whole
+       specialization (So, Si, Sd, Ss) is no candidate (_Z1fRSoS_: S_ is
+       the reference) */
+    if (r.kind == Type::Kind::ClassType &&
+        std_substitution(r.entity) != Terminal::EEnd)
+        return true;
     add_candidate(t, member_class);
     return true;
 }
