@@ -982,8 +982,18 @@ AnalysisResult SemanticAnalysis::indirection_of(SyntaxRef n, TokenIndex at,
     VTRY(r, operand_value(n, m));
     if (!is_pointer(m.type)) {
         const struct Type &object = type_table[m.type.unqualified()];
+        /* [over.built]/6: a conversion function template gives the
+           built-in operator*(T*) no pointer type (clang), so a class with
+           templates alone has none either */
+        bool templates_alone = false;
+        if (object.kind == Type::Kind::ClassType) {
+            OwnedArray<EntityIndex> plain, templates;
+            templates_alone =
+                visible_conversion_functions(object.entity, plain, templates) &&
+                plain.empty();
+        }
         if (fundamental_of(m.type) == FundamentalType::None &&
-            object.kind != Type::Kind::Enumeration &&
+            object.kind != Type::Kind::Enumeration && !templates_alone &&
             !(object.kind == Type::Kind::ClassType &&
               !converts_to_non_class(object.entity, false)))
             return not_supported_because(

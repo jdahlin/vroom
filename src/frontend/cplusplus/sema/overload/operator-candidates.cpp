@@ -1472,7 +1472,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                 }
                     }
                 }
-                if (open_templates)
+                /* [over.built]/6: the candidates of the unary * are
+                   operator*(T*) for the pointer types the operand's
+                   conversion functions give; clang's candidate set takes
+                   none from a template (nlohmann's basic_json under
+                   libstdc++'s __cpp17_iterator concept: { *it }) */
+                bool pointer_types_only =
+                    op == PreprocessingOpOrPunc::Star && !other && !subscript;
+                if (open_templates && !pointer_types_only)
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class with conversion "
@@ -1751,6 +1758,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                             "a built-in operator on a class converting to "
                             "several types");
                 }
+                /* [over.built]/6: no conversion function gives a pointer
+                   (a template gives none, above): operator*(T*) has no
+                   candidate; the caller's built-in * finds the class
+                   operand no pointer */
+                if (!target.unqualified() &&
+                    op == PreprocessingOpOrPunc::Star && !other && !subscript &&
+                    fns.empty())
+                    return AnalysisResult::WellFormed;
                 if (!target.unqualified())
                     return not_supported_because(
                         n, "over.built",
