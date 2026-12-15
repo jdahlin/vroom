@@ -289,7 +289,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("unroll", 6)}, /* vir/pass/unroll.cpp */
     /* a loop that branches or calls inside, bounded by a counter's test to a few rounds,
        unrolled in full (vir/pass/unroll-branches.cpp); its values read after it go through
@@ -299,7 +299,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("unroll-branches",
                            15)}, /* vir/pass/unroll-branches.cpp */
     /* the simplifier (vir/pass/simplify.cpp): algebraic rules, value numbering, loads forwarded,
@@ -431,7 +431,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("unroll", 6)}, /* vir/pass/unroll.cpp */
     /* the simplifier again, when unroll-converted unrolled */
     {.name = "simplify-unrolled",
@@ -439,7 +439,8 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */

@@ -371,7 +371,7 @@ void far_store_note(State *S, uint32_t q, uint32_t b)
     vir::Type vt = S->f->insns[value].type;
     uint32_t width = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
     int64_t k = 0;
-    Address A;
+    Address A = {};
 
     if (!S->positions[q] || (in->flags & vir::VirInsnFlagVol) ||
         vir::type_is_vector(vt) || !vir::type_size(vt))
@@ -391,7 +391,7 @@ void far_store_note(State *S, uint32_t q, uint32_t b)
     }
     unsigned bits = 8u << width;
     uint64_t low = static_cast<uint64_t>(k) & ((1ull << bits) - 1);
-    int64_t signed_low = static_cast<int64_t>(low);
+    auto signed_low = static_cast<int64_t>(low);
 
     if (low >> (bits - 1))
         signed_low -= static_cast<int64_t>(1ull << bits);

@@ -44,6 +44,9 @@ struct Arrays {
         *loop_innermost, *loop_start, *loop_end, *loop_parent; /* per block */
     uint8_t *loop_is_merged, *reordered;                       /* per block */
     uint8_t *escaped;                                          /* per slot */
+    uint8_t *slot_text_state;                                  /* per slot */
+    const char **slot_text;                                    /* per slot */
+    uint64_t *slot_text_size;                                  /* per slot */
     bool
         ready; /* every array reserved (a failed reservation ends the job half way) */
 };
@@ -92,6 +95,9 @@ void arrays_init()
     a->loop_is_merged = reserve<uint8_t>(blocks);
     a->reordered = reserve<uint8_t>(blocks);
     a->escaped = reserve<uint8_t>(VIR_MAX_SLOT);
+    a->slot_text_state = reserve<uint8_t>(VIR_MAX_SLOT);
+    a->slot_text = reserve<const char *>(VIR_MAX_SLOT);
+    a->slot_text_size = reserve<uint64_t>(VIR_MAX_SLOT);
     a->ready = true;
 }
 
@@ -131,6 +137,9 @@ void state_init(State *S, vir::Function *f, const vir::PassContext *ctx)
     S->loop_end = a->loop_end, S->loop_parent = a->loop_parent;
     S->loop_is_merged = a->loop_is_merged, S->reordered = a->reordered;
     S->escaped = a->escaped;
+    S->slot_text_state = a->slot_text_state, S->slot_text = a->slot_text;
+    S->slot_text_size = a->slot_text_size;
+    memset(S->slot_text_state, 0, f->slot_count);
     for (uint32_t v = 0; v < n; v++) {
         S->block_of[v] = NONE, S->forward[v] = v, S->next[v] = 0;
         S->inserted_before[v] = 0, S->use_counts[v] = 0, S->positions[v] = 0;
@@ -408,6 +417,9 @@ bool literal_string(const State *S, uint32_t v, uint64_t *length)
    string literal, or a local array that nothing but copies of one literal (strcpy, memcpy) writes
    and strcmp, strlen and loads read (so whenever a read happens, one copy has: the read of an
    array never assigned is undefined).  *length is the string's length; false if v is neither */
+bool known_slot_string(const State *S, uint32_t slot, const char **bytes,
+                       uint64_t *length);
+
 bool known_string(const State *S, uint32_t v, const char **bytes,
                   uint64_t *length)
 {
@@ -427,7 +439,18 @@ bool known_string(const State *S, uint32_t v, const char **bytes,
     if (!vir::alias::slot_address(f, v, &slot, &offset) || offset ||
         slot >= f->slot_count)
         return false;
+    return known_slot_string(S, slot, bytes, length);
+}
+
+/* known_string of the local array `slot` (its address, at offset 0, and what is computed from it) */
+bool known_slot_string(const State *S, uint32_t slot, const char **bytes,
+                       uint64_t *length)
+{
+    vir::Function *f = S->f;
     const char *known = nullptr;
+
+    if (!S->host || !S->host->library_function || !S->host->string_bytes)
+        return false; /* (virtest: no compiler behind it) */
     uint64_t known_size = 0;
     /* the pointers computed from the array's address (an indexed element), which may only be read */
     common::AutoFree derived = static_cast<uint8_t *>(calloc(f->insn_count, 1));
@@ -461,9 +484,11 @@ bool known_string(const State *S, uint32_t v, const char **bytes,
                 derived[i] = 1;
                 continue;
             }
+            if (in->op == vir::Op::Load && it.pos == 0)
+                continue; /* (a read of an element, at a constant offset or not) */
             if (o)
                 return false;
-            if (library || (in->op == vir::Op::Load && it.pos == 0))
+            if (library)
                 continue;
             if (in->op != vir::Op::Memcpy || it.pos != 0)
                 return false;
@@ -507,6 +532,57 @@ bool known_string(const State *S, uint32_t v, const char **bytes,
     *length = known_size - 1;
     return true;
 }
+
+} // namespace
+
+/* load q reads bytes of a local array that only copies of one string literal write: the
+   constant they are (the cached known_slot_string of its slot), sign- or zero-extended as the
+   load says */
+bool literal_load_value(State *S, uint32_t q, uint32_t *value)
+{
+    const vir::Insn in = S->f->insns[q];
+    Address A = {};
+
+    if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+        (in.flags & vir::VirInsnFlagVol))
+        return false;
+    uint32_t width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+
+    address_decompose(S, in.a, &A);
+    if (!A.slot || A.off < 0 || A.base >= S->f->slot_count)
+        return false;
+    uint32_t slot = A.base;
+
+    if (!S->slot_text_state[slot]) {
+        const char *text = nullptr;
+        uint64_t length = 0;
+
+        S->slot_text_state[slot] = 2;
+        if (known_slot_string(S, slot, &text, &length)) {
+            S->slot_text_state[slot] = 1;
+            S->slot_text[slot] = text;
+            S->slot_text_size[slot] = length + 1;
+        }
+    }
+    if (S->slot_text_state[slot] != 1 ||
+        static_cast<uint64_t>(A.off) + width > S->slot_text_size[slot])
+        return false;
+    uint64_t u = 0;
+
+    for (uint32_t i = 0; i < width; i++)
+        u |= static_cast<uint64_t>(static_cast<uint8_t>(
+                 S->slot_text[slot][static_cast<uint64_t>(A.off) + i]))
+             << (8 * i);
+    auto k = static_cast<int64_t>(u);
+
+    if ((in.flags & vir::VirInsnFlagMs) && width < 8 && (u >> (8 * width - 1)))
+        k -= static_cast<int64_t>(1ull << (8 * width));
+    *value = constant_integer(S, in.type, k);
+    return true;
+}
+
+namespace
+{
 
 /* strlen of a string literal is its length, and strcpy of a short one whose result nothing
    reads is a copy of its bytes: what an inlined argument makes known only here

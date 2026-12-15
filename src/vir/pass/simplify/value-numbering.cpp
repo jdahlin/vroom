@@ -608,6 +608,12 @@ Step insn_number(State *S, uint32_t q)
 
         if (in.flags & vir::VirInsnFlagVol)
             return Step::Next;
+        uint32_t literal = 0;
+
+        if (literal_load_value(S, q, &literal)) {
+            value_forward(S, q, literal);
+            return Step::Next;
+        }
         key = {.opcode = vir::Op::Load,
                .type = load_key_type(in.type),
                .flags =
