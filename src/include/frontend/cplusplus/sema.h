@@ -3499,6 +3499,10 @@ class SemanticAnalysis
     {
         return tokens.files.value_of(tokens[t]);
     }
+    bool floating_literal_at(TokenIndex t) const
+    {
+        return tokens[t].literal == LiteralKind::FloatingPointLiteral;
+    }
 
     /* the closure numbers of the translation unit [impl.clang] gives a
        lambda whose closure has no mangling number ($_N, in the order the

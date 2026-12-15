@@ -1229,11 +1229,12 @@ Constness SemanticAnalysis::evaluate_value(SemanticIndex node, ConstantValue &v,
     /* (an immediate invocation of a function returning void has none;
        a prvalue of type std::nullptr_t has only the null pointer value) */
     if (c == Constness::Constant && !is_value(v) &&
+        v.kind != ConstantValue::Kind::LongDouble &&
         fundamental_of(semantics[node].type) != FundamentalType::Void &&
         fundamental_of(semantics[node].type) != FundamentalType::StdNullptrT)
         c = Constness::Unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
-    if (c == Constness::Constant &&
+    if (c == Constness::Constant && v.kind != ConstantValue::Kind::LongDouble &&
         !value_kept_exactly(semantics[node].type, v))
         c = Constness::Unknown;
     return c;
@@ -8832,6 +8833,18 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             constant_node.constant() == 0) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::MemberPointer;
+            return Constness::Constant;
+        }
+        /* [lex.fcon]: a long double or __float128 literal that a double
+           does not hold (3.14159265358979323846L): the analysis keeps no
+           value, the evaluator no arithmetic on one; the value is only
+           copied (a constexpr variable's initialization), and anything
+           that reads it answers unknown */
+        FundamentalType wide = fundamental_of(x.type);
+        if (wide == FundamentalType::LongDouble ||
+            wide == FundamentalType::Float128) {
+            v = ConstantValue();
+            v.kind = ConstantValue::Kind::LongDouble;
             return Constness::Constant;
         }
         return CONST_UNKNOWN;

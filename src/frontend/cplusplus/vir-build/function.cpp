@@ -8814,6 +8814,13 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
                 d.category == ValueCategory::Prvalue &&
                 d.evaluation == Constness::Constant && wide_kind(d.type) == w)
                 return wide_constant(x, w, d);
+            /* a long double or __float128 initialized by a literal a double
+               does not hold: its data is the literal's bits, read as any
+               object */
+            if ((w == Wide::X87 || w == Wide::Quad) &&
+                d.kind == SemanticNode::Kind::Constant &&
+                d.evaluation != Constness::Constant)
+                break;
             return refuse("a read of a constant object of static storage "
                           "duration");
         }

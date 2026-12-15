@@ -1204,7 +1204,12 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
             ConstantValue v;
             bool constant = false;
             VTRY(r, evaluate_constant(declaration, value.node, v, constant));
-            if (constant) {
+            if (constant && v.kind == ConstantValue::Kind::LongDouble) {
+                /* a long double literal no double holds: constant
+                   initialization, its value not modelled (the initializer
+                   stays what the variable's data is made from) */
+                value.evaluation = Constness::Constant;
+            } else if (constant) {
                 ExpressionMeaning folded;
                 folded.type = semantics[value.node].type;
                 folded.category = ValueCategory::Prvalue;
@@ -2723,7 +2728,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             bool constant = false;
             VTRY_SET(r,
                      evaluate_constant(declaration, value.node, v, constant));
-            if (constant) {
+            if (constant && v.kind == ConstantValue::Kind::LongDouble) {
+                /* (a use of the variable is not folded: no value kept) */
+            } else if (constant) {
                 ExpressionMeaning folded;
                 folded.type = semantics[value.node].type;
                 folded.category = ValueCategory::Prvalue;
