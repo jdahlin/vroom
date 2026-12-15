@@ -1,6 +1,7 @@
 /* [ext:gnu_attributes] aligned below its own alignment on the typedef-name
    of the unnamed class the declaration defines, as <bits/link.h>'s
    La_x86_64_vector: members of that type are placed by the smaller one. */
+
 typedef union {
     __attribute__((aligned(32))) float wide[8];
     int narrow[4];

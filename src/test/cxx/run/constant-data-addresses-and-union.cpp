@@ -4,7 +4,7 @@ const int &r = S{1, 2}.b;
 const int *p = &r;
 
 int g;
-unsigned long address = (unsigned long)&g;
+unsigned long long address = (unsigned long long)&g;
 
 struct C { int m; };
 union U { int i; int C::*member; };
@@ -45,7 +45,7 @@ int main()
         return 12;
     if (*p != 2 || p != &r)
         return 1;
-    if (address != (unsigned long)&g)
+    if (address != (unsigned long long)&g)
         return 2;
     if (u.i != 42)
         return 3;

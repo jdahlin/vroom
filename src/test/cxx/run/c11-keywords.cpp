@@ -19,7 +19,7 @@ template <class T> struct sized {
     static const int value = sizeof(T);
 };
 namespace ns {
-_Static_assert(_Alignof(long) == 8, "namespace scope");
+_Static_assert(_Alignof(long) == sizeof(long), "namespace scope");
 }
 int main()
 {

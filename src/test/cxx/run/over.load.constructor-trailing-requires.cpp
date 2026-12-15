@@ -8,21 +8,21 @@ template <class T> concept big = sizeof(T) > 4;
 template <class T> class tagged
 {
   public:
-    constexpr explicit tagged(long p)
+    constexpr explicit tagged(long long p)
         requires big<T>
         : v(p)
     {
     }
 
   private:
-    constexpr explicit tagged(long p) : v(p + 1) {}
+    constexpr explicit tagged(long long p) : v(p + 1) {}
 
   public:
-    static tagged make(long p) { return tagged(p); }
-    long v;
+    static tagged make(long long p) { return tagged(p); }
+    long long v;
 };
 
 int main()
 {
-    printf("%ld %ld\n", tagged<long>::make(1).v, tagged<char>::make(1).v);
+    printf("%lld %lld\n", tagged<long long>::make(1).v, tagged<char>::make(1).v);
 }

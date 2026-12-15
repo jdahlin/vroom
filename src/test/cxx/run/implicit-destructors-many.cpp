@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 /* the deleting destructors' */
 void operator delete(void *p) { free(p); }
 void operator delete(void *p, size_t) { free(p); }

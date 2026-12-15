@@ -14,9 +14,9 @@ _Z6nestedi global
 _Z6sum_doi global
 _Z7strlen_PKc global
 _Z7sum_fori global
-_Z9sum_arrayPKli global
-_ZN4math4quadEl global
-_ZN4math6detail5twiceEl global
+_Z9sum_arrayPKxi global
+_ZN4math4quadEx global
+_ZN4math6detail5twiceEx global
 _ZN4math6squareEi global
 counter global
 main global

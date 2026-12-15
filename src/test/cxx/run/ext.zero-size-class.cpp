@@ -2,14 +2,14 @@
 /* [ext:gnu_zero_length_array] a class of only zero-length arrays, or of such
    classes, is complete and takes no bytes (cppgc's AgeTable and
    CagedHeapLocalData) */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 inline void *operator new(size_t, void *p) noexcept { return p; }
 enum class Age : unsigned char { a, b };
 class AgeTable final {
-  static constexpr unsigned long k = 4;
+  static constexpr __SIZE_TYPE__ k = 4;
  public:
-  Age get(unsigned long i) const { return table_[i]; }
-  void set(unsigned long i, Age v) { table_[i] = v; }
+  Age get(__SIZE_TYPE__ i) const { return table_[i]; }
+  void set(__SIZE_TYPE__ i, Age v) { table_[i] = v; }
   static AgeTable &at(void *p) { return *static_cast<AgeTable *>(p); }
  private:
   Age table_[0];

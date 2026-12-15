@@ -23,7 +23,7 @@ struct B {
     }
 };
 struct C : A, B {
-    long c[3] = {};
+    long long c[3] = {};
     ~C() override
     {
         printf("~C\n");

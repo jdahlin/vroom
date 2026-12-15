@@ -1,6 +1,6 @@
 /* [dcl.init]: new (p) A({...}) of an aggregate constructs the object from
    the list (no move) */
-void *operator new(unsigned long, void *p) noexcept { return p; }
+void *operator new(__SIZE_TYPE__, void *p) noexcept { return p; }
 extern "C" int printf(const char *, ...);
 struct M { int v; M(int x) : v(x) { printf("make %d\n", v); } M(M &&o) : v(o.v) { o.v = 0; printf("move %d\n", v); } ~M() { printf("drop %d\n", v); } };
 struct VP { M m; int q; };

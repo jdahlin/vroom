@@ -2,6 +2,7 @@
    template template-parameter (libc++'s __detected_or_t<_Default,
    __iterator_category, ...>), and P0522R0's matching: defaults of the
    argument's parameters, packs on either side */
+
 template <class T> using Ptr = T *;
 template <class T, class U = int> struct Pair {
     T a;

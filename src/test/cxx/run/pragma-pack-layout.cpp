@@ -1,4 +1,5 @@
 /* #pragma pack caps the members' alignment ([ext.clang], GCC's) */
+
 #pragma pack(push, 1)
 struct P1 {
     char c;

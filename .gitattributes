@@ -1,0 +1,4 @@
+# No line-ending conversion on any host.  The test expectations, fixtures and sources are compared byte for byte with
+# what programs print, and some inputs hold CRLF on purpose; Windows' default core.autocrlf=true made every line of
+# every file a byte longer there.
+* -text

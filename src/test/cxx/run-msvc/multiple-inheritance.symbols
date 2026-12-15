@@ -1,0 +1,30 @@
+_Z8as_namedPK4Both global
+_ZN1L1fEi weak comdat
+_ZN1LC2Ev weak comdat
+_ZN1R1gEi weak comdat
+_ZN1RC2Ev weak comdat
+_ZN2LR1fEi weak comdat
+_ZN2LR1gEi weak comdat
+_ZN2LRC2Ev weak comdat
+_ZN4BothC2Ei weak comdat
+_ZN4MoreC2Ev weak comdat
+_ZN5NamedC2Ev weak comdat
+_ZN5ShapeC2Ei weak comdat
+_ZNK4Both4areaEv weak comdat
+_ZNK4Both4nameEv weak comdat
+_ZNK4More6weightEv weak comdat
+_ZNK5Named4nameEv weak comdat
+_ZNK5Named6weightEv weak comdat
+_ZNK5Shape4areaEv weak comdat
+_ZNK5Shape6scaledEi weak comdat
+_ZTV1L weak comdat
+_ZTV1R weak comdat
+_ZTV2LR weak comdat
+_ZTV4Both weak comdat
+_ZTV4More weak comdat
+_ZTV5Named weak comdat
+_ZTV5Shape weak comdat
+_ZThn16_N2LR1gEi weak comdat
+_ZThn16_NK4Both4nameEv weak comdat
+_ZThn16_NK4More6weightEv weak comdat
+main global

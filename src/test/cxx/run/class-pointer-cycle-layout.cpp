@@ -4,7 +4,7 @@
    class is the whole struct and not one still being made (whose offsets
    would be zero). */
 struct state {
-    long a[5];
+    long long a[5];
     struct cache *cache;
 };
 
@@ -15,7 +15,7 @@ struct cache {
 struct snapshot {
     state s;
     struct {
-        unsigned long bytes;
+        unsigned long long bytes;
         const char **pages;
     } arrays[3];
     char tail;

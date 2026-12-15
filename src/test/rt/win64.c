@@ -1,4 +1,4 @@
-/* What the test runtime headers (rt/include, rt/include-win64) need beyond
+/* What the test runtime headers (rt/include, rt/include) need beyond
    the MinGW-w64 CRT (UCRT), for bench/vcc-win64.py: built by clang for
    x86_64-w64-mingw32 and linked into both clang's and vcc's programs.
 

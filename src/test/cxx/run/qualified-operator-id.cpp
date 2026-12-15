@@ -1,6 +1,6 @@
 // [expr.prim.id.qual]/3, [basic.stc.dynamic]: qualified operator-function-id
 // (::operator new, ::operator delete, ns::operator+).
-void *operator new(unsigned long);
+void *operator new(__SIZE_TYPE__);
 void operator delete(void *) noexcept;
 
 namespace ops {

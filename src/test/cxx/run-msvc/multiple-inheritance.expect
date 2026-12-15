@@ -1,0 +1,11 @@
+vtest-expect exit=0
+Named() named
+Both() both 16
+16 41 both 7
+Named() named
+Both() both 4
+both 102 21
+null 1
+same 1
+30 65 25
+sizes 40 40 32

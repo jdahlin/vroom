@@ -1604,6 +1604,17 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 break;
             }
             if (CODEGEN_IS_WIN64(c)) {
+                /* the destination is r11, the register of _tls_index: the index scaled and added to
+				   the block pointer in the destination alone */
+                if (i->registers[0] == R11) {
+                    common::vtext_string_append(
+                        b, "\tmovl\t_tls_index(%rip), %r11d\n\tshlq\t$3, "
+                           "%r11\n\taddq\t%gs:88, %r11\n\tmovq\t(%r11), "
+                           "%r11\n\tleaq\t");
+                    codegen_reference_offset_append(c, b, i->reference, 0);
+                    common::vtext_string_append(b, "@SECREL32(%r11), %r11");
+                    break;
+                }
                 /* the module's block from the TEB's ThreadLocalStoragePointer, then the
 				   variable's offset in the .tls section (clang's sequence) */
                 common::vtext_string_append(

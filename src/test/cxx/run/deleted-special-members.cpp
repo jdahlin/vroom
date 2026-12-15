@@ -1,5 +1,6 @@
 /* [dcl.fct.def.delete]: a class whose special members are all deleted,
    its destructor too (libc++'s __nat), named as a type but never made */
+
 struct nat {
     nat() = delete;
     nat(const nat &) = delete;

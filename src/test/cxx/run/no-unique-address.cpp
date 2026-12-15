@@ -2,6 +2,7 @@
    member of a type that is not a class, or of an array, changes nothing: the
    members are laid out as C's and the objects run as clang's.  (A member of
    class type, laid out otherwise, is no-unique-address-layout.cpp.) */
+
 struct S {
     [[no_unique_address]] int x;
     [[no_unique_address]] char c[3];

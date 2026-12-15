@@ -6,12 +6,12 @@ namespace lib {
 enum class byte : unsigned char;
 }
 enum class E : short;
-enum U : long;
+enum U : long long;
 static_assert(sizeof(lib::byte) == 1 && sizeof(E) == 2 && sizeof(U) == 8);
 static int as_int(lib::byte b) { return (int)b; }
 enum class E : short { a = 3, b };
 enum class E : short;
-enum U : long { u = 1L << 40 };
+enum U : long long { u = 1LL << 40 };
 int main()
 {
     lib::byte b = (lib::byte)200;

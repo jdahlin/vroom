@@ -2,7 +2,7 @@
 int log_[32]; int nlog = 0;
 struct Base { int id; Base(int i) : id(i) { log_[nlog++] = 1; } ~Base() { log_[nlog++] = -1; } int get() const { return id; } void set(int v) { id = v; } };
 struct Mid : Base { int m; Mid(int i, int mm) : Base(i), m(mm) { log_[nlog++] = 2; } ~Mid() { log_[nlog++] = -2; } int both() const { return id + m; } };
-struct Derived : Mid { long d; Derived() : Mid(1, 2), d(3) { log_[nlog++] = 3; } ~Derived() { log_[nlog++] = -3; } long sum() const { return get() + m + d; } };
+struct Derived : Mid { long long d; Derived() : Mid(1, 2), d(3) { log_[nlog++] = 3; } ~Derived() { log_[nlog++] = -3; } long long sum() const { return get() + m + d; } };
 struct A { int a; int ga() const { return a; } };
 struct B { int b; int gb() const { return b; } };
 struct C : A, B { int c; int total() const { return a + b + c; } };

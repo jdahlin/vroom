@@ -11,11 +11,7 @@
       "displayName": "vcc tools (make vcc)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/../build/cmake/${presetName}",
-      "cacheVariables": {
-        "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++",
-        "CMAKE_ASM_COMPILER": "clang"
-      }
+      "cacheVariables": {}
     },
     {
       "name": "vcc-asan",
@@ -53,6 +49,14 @@
     {
       "name": "vcc-tsan",
       "configurePreset": "vcc-tsan"
+    },
+    {
+      "name": "windows",
+      "configurePreset": "vcc",
+      "targets": [
+        "vcc",
+        "unit-tests"
+      ]
     }
   ],
   "testPresets": [
@@ -65,6 +69,21 @@
       "filter": {
         "exclude": {
           "label": "^(arm64|generic|asan|tsan|musl|macos|msvc)$"
+        }
+      }
+    },
+    {
+      "name": "windows",
+      "configurePreset": "vcc",
+      "execution": {
+        "jobs": 3
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(asan|tsan|musl|macos|msvc)$"
         }
       }
     },
@@ -346,6 +365,23 @@
         {
           "type": "test",
           "name": "tsan"
+        }
+      ]
+    },
+    {
+      "name": "windows",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "windows"
+        },
+        {
+          "type": "test",
+          "name": "windows"
         }
       ]
     }

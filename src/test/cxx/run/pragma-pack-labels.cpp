@@ -1,4 +1,5 @@
 // #pragma pack(push, label, N) and pack(pop, label): pop to the labelled entry.
+
 #pragma pack(push, outer, 1)
 struct A { char c; int i; };
 #pragma pack(push, 2)

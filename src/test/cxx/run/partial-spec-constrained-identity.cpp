@@ -27,9 +27,9 @@ int main()
         return 1;
     if (U<char>::f() != 2 || U<int>::f() != 1)
         return 2;
-    if (V<char>::f() != 0 || V<long>::f() != 3)
+    if (V<char>::f() != 0 || V<long long>::f() != 3)
         return 3;
-    if (W<int>::f() != 1 || W<long>::f() != 2)
+    if (W<int>::f() != 1 || W<long long>::f() != 2)
         return 4;
     return 0;
 }

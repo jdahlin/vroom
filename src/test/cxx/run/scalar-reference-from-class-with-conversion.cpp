@@ -14,7 +14,7 @@ struct target {
 };
 template <class T, class U, class = decltype(*(T *)0 = *(U *)0)>
 char assignable(int);
-template <class T, class U> long assignable(...);
+template <class T, class U> long long assignable(...);
 int main()
 {
     printf("%d %d\n", (int)sizeof(assignable<target, const str>(0)),

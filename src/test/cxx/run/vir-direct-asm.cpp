@@ -53,13 +53,13 @@ int classes()
     asm volatile("" : "+r"(s));
     return h.bits * 100 + m.bits + s;
 }
-unsigned long product(unsigned long a, unsigned long b)
+unsigned long long product(unsigned long long a, unsigned long long b)
 {
 #ifdef __x86_64__
-    unsigned long low, high;
+    unsigned long long low, high;
     asm("mulq %3" : "=a"(low), "=d"(high) : "a"(a), "r"(b));
 #else
-    unsigned long low, high;
+    unsigned long long low, high;
     asm("mul %0, %2, %3\n\tumulh %1, %2, %3"
         : "=&r"(low), "=&r"(high)
         : "r"(a), "r"(b));
@@ -71,6 +71,6 @@ int main()
 {
     int v = 11, x = 0, y = 0;
     two(3, 4, x, y);
-    printf("%d %d %d %d %d %d %lu\n", add(2, 3), bump(2), load(&v), x, y,
-           classes(), product(1UL << 63, 6));
+    printf("%d %d %d %d %d %d %llu\n", add(2, 3), bump(2), load(&v), x, y,
+           classes(), product(1ULL << 63, 6));
 }

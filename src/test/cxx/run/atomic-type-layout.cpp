@@ -16,7 +16,7 @@ template <class T> struct atomic_base {
 static_assert(sizeof(_Atomic(char)) == 1, "");
 static_assert(sizeof(_Atomic(three)) == 4 && alignof(_Atomic(three)) == 4, "");
 static_assert(sizeof(_Atomic(big)) == 24 && alignof(_Atomic(big)) == 1, "");
-static_assert(sizeof(atomic_base<long>) == 16, "");
+static_assert(sizeof(atomic_base<long long>) == 16, "");
 static_assert(sizeof(atomic_base<three>) == 8, "");
 
 struct holder {

@@ -5,13 +5,13 @@ struct Plain { struct { R0 rep_; int x; }; long get() const { return rep_.b; } i
 long h(const Plain &s) { return s.rep_.b + s.x; }
 struct Num { union { int i; float f; }; int kind; int as_int() const { return i; } };
 template <class C> struct Str {
-	struct L { unsigned long cap; unsigned long size; C *data; };
+	struct L { unsigned long long cap; unsigned long long size; C *data; };
 	struct S { unsigned char size; C data[23]; };
 	union R { S s; L l; };
 	struct { [[no_unique_address]] R rep_; [[no_unique_address]] E alloc_; };
 	C *long_ptr() { return rep_.l.data; }
-	unsigned long long_size() const { return rep_.l.size; }
-	void set(C *p, unsigned long n) { rep_.l.data = p; rep_.l.size = n; }
+	unsigned long long long_size() const { return rep_.l.size; }
+	void set(C *p, unsigned long long n) { rep_.l.data = p; rep_.l.size = n; }
 };
 int main() {
 	Plain s; s.rep_.b = 4; s.x = 1; if (s.get() != 4 || s.gx() != 1 || h(s) != 5) return 1;

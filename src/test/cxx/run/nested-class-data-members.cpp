@@ -19,7 +19,7 @@ struct Outer {
     struct Fourth { char c; };
     Fourth fourth;
     int c0, c1;
-    struct Fifth { long wide; };
+    struct Fifth { long long wide; };
     Fifth fifth;
     struct Sixth { int x, y, z, w; };
     Sixth sixth;

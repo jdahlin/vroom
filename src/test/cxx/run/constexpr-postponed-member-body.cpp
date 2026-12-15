@@ -17,7 +17,7 @@ template <class T> struct limits : private limits_base<T> {
     typedef typename base::type type;
     static constexpr type max() noexcept { return base::max(); }
 };
-constexpr unsigned long extent = limits<unsigned long>::max();
+constexpr unsigned long long extent = limits<unsigned long long>::max();
 static_assert(extent == ~0ul);
 static_assert(limits<int>::max() == 2147483647);
 
@@ -41,6 +41,6 @@ static_assert(k.sum() == 4);
 
 int main()
 {
-    printf("%lu %d %d\n", extent, all(2), k.sum());
+    printf("%llu %d %d\n", extent, all(2), k.sum());
     return 0;
 }

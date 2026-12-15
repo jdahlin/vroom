@@ -17,7 +17,7 @@ union W {
     char c;
     union {
         int a;
-        long b;
+        long long b;
     };
 };
 

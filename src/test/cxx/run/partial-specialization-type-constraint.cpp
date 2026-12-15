@@ -10,6 +10,6 @@ template <big T> struct P<T *> { static constexpr int v = 2; };
 template <small T> struct P<T *> { static constexpr int v = 3; };
 int main()
 {
-    return S<char>::v + S<long>::v * 10 + P<long *>::v * 100 +
+    return S<char>::v + S<long long>::v * 10 + P<long long *>::v * 100 +
            P<char *>::v * 1000 + P<short *>::v * 10000 - 3211;
 }

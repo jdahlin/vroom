@@ -59,7 +59,7 @@ int main()
     if (pb.size() != 8 || ps.size() != 2 || sizeof ps != 4)
         fail |= 64;
     {
-        using local = long;
+        using local = long long;
         local l = 5;
         ns::small sm = 2;
         if (sizeof l != 8 || l + sm != 7)

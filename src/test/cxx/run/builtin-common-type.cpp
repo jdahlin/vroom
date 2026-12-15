@@ -21,10 +21,10 @@ struct X {};
 struct Y {};
 namespace s {
 /* a user's specialization, found for the decayed pair */
-template <> struct common_type<X, Y> { typedef long type; };
+template <> struct common_type<X, Y> { typedef long long type; };
 } // namespace s
 
-static_assert(sizeof(s::ctt<int, long>) == 8, "");
+static_assert(sizeof(s::ctt<int, long long>) == 8, "");
 static_assert(sizeof(s::ctt<char, short, int>) == 4, "");
 static_assert(sizeof(s::ctt<char>) == 1, "");
 static_assert(sizeof(s::ctt<const X &, Y>) == 8, "");

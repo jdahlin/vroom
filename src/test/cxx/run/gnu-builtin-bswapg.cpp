@@ -14,7 +14,7 @@ template <class T> constexpr T swap(T v)
 }
 
 static_assert(swap<unsigned>(1u) == 0x01000000u);
-static_assert(swap<unsigned long>(1ul) == 0x0100000000000000ul);
+static_assert(swap<unsigned long long>(1ull) == 0x0100000000000000ull);
 
 int main()
 {

@@ -9,5 +9,5 @@ struct O {
 int main()
 {
     O::In<int> a = {4};
-    return a.get() - 4 + O::In<long>::size - 8;
+    return a.get() - 4 + O::In<long long>::size - 8;
 }

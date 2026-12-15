@@ -1,7 +1,7 @@
 // [class.mem]/6: inline member bodies see the completed class, including
 // deallocation functions declared after the body and in base classes.
 #include <stdlib.h>
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 static int freed;
 void *operator new(size_t n) { return malloc(n); }
 void operator delete(void *p) { free(p); }

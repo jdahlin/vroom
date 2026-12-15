@@ -3,6 +3,7 @@
    /3 (reference), /4 (array: the element's).  The sizes are the Itanium
    ABI's ([abi:layout]): empty class 1, data member pointer 8, member
    function pointer 16, enumeration the underlying type's. */
+
 struct Empty {};
 struct Two { char a; short b; };
 struct Base { int x; };
@@ -40,7 +41,7 @@ static_assert(sizeof(int S::*) == 8 && sizeof(void (S::*)()) == 16);
 static_assert(sizeof(void (S::*)(int) const) == 16);
 static_assert(sizeof(void (*)()) == 8);
 static_assert(sizeof(const volatile int) == 4);
-static_assert(sizeof(sizeof(int)) == sizeof(unsigned long));
+static_assert(sizeof(sizeof(int)) == sizeof(void *));
 static_assert(alignof(char) == 1 && alignof(short) == 2 && alignof(int) == 4);
 static_assert(alignof(double) == 8 && alignof(long double) == 16);
 static_assert(alignof(int &) == 4 && alignof(double &&) == 8);
@@ -49,10 +50,10 @@ static_assert(alignof(int[]) == 4);
 static_assert(alignof(Empty) == 1 && alignof(Two) == 2 && alignof(Virt) == 8);
 static_assert(alignof(int S::*) == 8 && alignof(void (S::*)()) == 8);
 static_assert(alignof(E2) == 1 && alignof(E3) == 8);
-static_assert(__alignof__(int) == 4 && _Alignof(long) == 8);
+static_assert(__alignof__(int) == 4 && _Alignof(long) == sizeof(long));
 static_assert(__alignof(Two) == 2);
-static_assert(__is_same(decltype(sizeof(int)), unsigned long));
-static_assert(__is_same(decltype(alignof(int)), unsigned long));
+static_assert(__is_same(decltype(sizeof(int)), decltype(sizeof 0)));
+static_assert(__is_same(decltype(alignof(int)), decltype(sizeof 0)));
 
 int main()
 {

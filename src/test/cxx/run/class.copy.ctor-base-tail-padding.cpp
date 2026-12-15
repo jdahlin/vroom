@@ -2,6 +2,7 @@
 // mem-initializer ([class.copy.ctor]/14): only data_size bytes may be copied
 // so derived members placed in the base's tail padding are not clobbered.
 
+
 using size_t = decltype(sizeof(0));
 inline void *operator new(size_t, void *p) noexcept { return p; }
 

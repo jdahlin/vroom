@@ -2,7 +2,7 @@
 // passed and returned in a 4-byte register piece ([expr.call]): neither the
 // result's store nor an argument's load goes past the object.
 /* cxx-run-vflags: -fvir-cxx=only */
-inline void *operator new(unsigned long, void *p) noexcept
+inline void *operator new(__SIZE_TYPE__, void *p) noexcept
 {
     return p;
 }

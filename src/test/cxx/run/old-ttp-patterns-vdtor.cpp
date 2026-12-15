@@ -2,7 +2,7 @@
 // A partial specialization whose pattern uses a template template parameter as a type (A<T, X...>: libc++'s
 // __allocator_traits_rebind), a missing T::template rb<U>::other as a substitution failure, a defaulted
 // destructor that is trivial, and p->~T() of a virtual destructor through the vtable.
-void *operator new(unsigned long, void *p) noexcept { return p; }
+void *operator new(__SIZE_TYPE__, void *p) noexcept { return p; }
 template <class T> struct Al {};
 template <class T, class U, bool = false> struct R;
 template <template <class, class...> class A, class T, class... X, class U> struct R<A<T, X...>, U, false> { using type = A<U, X...>; };

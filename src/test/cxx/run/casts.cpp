@@ -5,7 +5,7 @@ int g = 5;
 int f(int);
 int main() {
     const char *msg = "hi";
-    unsigned long a = (unsigned long)&g;
+    __UINTPTR_TYPE__ a = (__UINTPTR_TYPE__)&g;
     int *p = (int *)a;
     char *q = (char *)msg;          // const_cast
     void *v = &g;

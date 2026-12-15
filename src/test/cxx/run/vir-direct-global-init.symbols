@@ -1,0 +1,23 @@
+_GLOBAL__I_000200 local
+_GLOBAL__sub_I_vir_direct_global_init.cpp local
+_ZGR5bound_ local
+_ZGV6shared weak
+_ZL4nextv local
+_ZN1NC2Ei weak comdat
+_ZN1ND2Ev weak comdat
+_ZN1ZD2Ev weak comdat
+_ZZL4nextvE1k local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+__cxx_global_var_init.5 local
+bound global
+constant global
+early global
+main global
+object global
+reference global
+scalar global
+shared weak comdat

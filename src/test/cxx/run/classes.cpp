@@ -22,7 +22,7 @@ Point Point::scaled(int k) const {
 
 struct Mixed {
     char c;
-    long l;
+    long long l;
     short s;
     double d;
     char tail;

@@ -1,0 +1,10 @@
+_ZN5NamesI3BoxE4sizeEv weak comdat
+_ZN5NamesI3PtrE4sizeEv weak comdat
+a1 global
+a2 global
+a3 global
+a4 global
+a5 global
+a6 global
+a7 global
+main global

@@ -46,6 +46,11 @@ jobs:
           - { job: tsan, os: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@v4
+      # the runner's hardware (a pool of different CPU models: the native intrinsics programs behave per CPU)
+      - run: |
+          echo "cores $(nproc), $(awk '/MemAvailable/ {printf "%d MB", $2/1024}' /proc/meminfo) available"
+          grep -m1 'model name' /proc/cpuinfo
+          grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx512[a-z_0-9]*|avx2|waitpkg|mwaitx|rdrand|rdseed|rtm|hle|sha_ni|vaes|gfni|amx[a-z_0-9]*)$' | sort | tr '\n' ' '; echo
       - run: ci/setup-debian.sh
         id: setup
       # ccache and the harnesses' caches of work that does not depend on the

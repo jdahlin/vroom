@@ -1,5 +1,6 @@
 // [ext:gnu_zero_length_array] an anonymous union of only a flexible array
 // member: size 0, placed at the next int boundary (clang's layout)
+
 #include <stdlib.h>
 struct faum { int l; union { int c1[]; }; };
 static_assert(sizeof(faum) == 4, "");

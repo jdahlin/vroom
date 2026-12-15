@@ -5,7 +5,7 @@
    and __builtin_isfpclass of a constant fold. */
 static_assert(__builtin_object_size("abc", 1) == 4, "");
 static_assert(__builtin_object_size("abc" + 1, 1) == 3, "");
-static_assert(__builtin_object_size(L"ab", 3) == 12, "");
+static_assert(__builtin_object_size(L"ab", 3) == 3 * sizeof(wchar_t), "");
 static_assert(__builtin_dynamic_object_size("abcd", 1) == 5, "");
 static_assert(__builtin_iszero(0.0) && !__builtin_iszero(1.5), "");
 static_assert(__builtin_issubnormal(1e-310) && !__builtin_issubnormal(1.0), "");

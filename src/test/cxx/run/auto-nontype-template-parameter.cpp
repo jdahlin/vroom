@@ -14,8 +14,8 @@ template <auto V> struct Constant {
 };
 
 static_assert(Constant<42>::value == 42);
-static_assert(Constant<7L>::value == 7L);
-static_assert(sizeof(Constant<7L>::type) == 8);
+static_assert(Constant<7LL>::value == 7LL);
+static_assert(sizeof(Constant<7LL>::type) == 8);
 static_assert(Auto<5>::value == 5);
 
 int main() {

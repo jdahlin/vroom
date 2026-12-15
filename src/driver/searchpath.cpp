@@ -17,6 +17,8 @@
 #include "driver-internal.h"
 #include "common/span.h"
 
+#include "port/msvc-toolchain.h"
+
 namespace driver
 {
 
@@ -80,6 +82,12 @@ VPRIV void searchpath_alloc(driver::Job *job, int argc,
     size_t nenvd =
         driver::searchpath_environment_count(job->cpath_value) +
         driver::searchpath_environment_count(job->c_include_path_value);
+    /* cl's INCLUDE: semicolon separated */
+    if (const char *include = driver::environment_get(env, "INCLUDE")) {
+        for (; *include; include++)
+            nenvd += *include == ';';
+        nenvd++;
+    }
     size_t per = static_cast<size_t>(argc) + 64 + nenvd;
 
     if (5 * per > dircap) {
@@ -208,7 +216,28 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             ADD(VCC_INCDIR "/freestanding");
             ADD(VCC_INCDIR "/x86");
         }
-        if (!job->target_msvc && job->sysroot && *job->sysroot) {
+        if (job->target_msvc) {
+            /* cl's: INCLUDE (set by vcvars), else the installed Visual Studio and Windows SDK (the registry) */
+            static thread_local port::MsvcPaths found;
+            static thread_local char *list;
+            const char *include = driver::environment_get(env, "INCLUDE");
+
+            if (include && *include) {
+                free(list);
+                list = strdup(include);
+                for (char *at = list, *end = nullptr; at; at = end) {
+                    if ((end = strchr(at, ';')))
+                        *end++ = 0;
+                    if (*at)
+                        ADD(at);
+                }
+            } else {
+                size_t n = port::msvc_include_directories(found);
+
+                for (size_t k = 0; k < n; k++)
+                    ADD(found[k].data());
+            }
+        } else if (job->sysroot && *job->sysroot) {
             snprintf(win[0], sizeof(win[0]), "%s/x86_64-w64-mingw32/include",
                      job->sysroot);
             snprintf(win[1], sizeof(win[1]),

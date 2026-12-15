@@ -27,7 +27,7 @@ struct outer {
 
 static_assert(plain::size_of<short>::value == 12);
 static_assert(outer<int>::pair<char, short>::value == 6);
-static_assert(outer<long>::pair<int, char>::value == 33);
+static_assert(outer<long long>::pair<int, char>::value == 33);
 
 int main()
 {
@@ -36,5 +36,5 @@ int main()
         return 1;
     plain::size_of<char> s;
     (void)s;
-    return outer<short>::pair<long, long>::value == 24 ? 0 : 2;
+    return outer<short>::pair<long long, long long>::value == 24 ? 0 : 2;
 }

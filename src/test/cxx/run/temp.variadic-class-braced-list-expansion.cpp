@@ -13,7 +13,7 @@ int main()
 {
     if (second<int, char, long>() != 1)
         return 1;
-    if (second<char, long, int>() != 8)
+    if (second<char, long, int>() != sizeof(long))
         return 2;
     return 0;
 }

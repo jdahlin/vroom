@@ -42,7 +42,7 @@ int main()
 {
     // (operands that are no constants: clang folds a constant call)
     int two = 2;
-    long three = 3;
+    long long three = 3;
     short four = 4;
     Pick p;
     if (p(two) != 3 || p(three) != 103 || p(four) != 5)
