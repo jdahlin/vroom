@@ -435,6 +435,23 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
               VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
+    /* a 64-bit parameter of which only the low half is read is a 32-bit one (a counter made
+       wide and narrow again each round), then the simplifier on what that leaves */
+    {.name = "narrow-parameters",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("narrow-parameters", 17)},
+    {.name = "simplify-narrowed",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
     /* two branches to a common destination become one (and before that, brifs on constants and

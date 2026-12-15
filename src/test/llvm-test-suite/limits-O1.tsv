@@ -1,8 +1,8 @@
 Dhrystone/dry 1.18
 Stanford/Puzzle 1.27
-Stanford/Treesort 1.22
+Stanford/Treesort 1.17
 McGill/chomp 1.50
-Misc/richards_benchmark 1.35
+Misc/richards_benchmark 1.33
 Misc/mandel 1.37
 BenchmarkGame/n-body 1.05
 BenchmarkGame/spectral-norm 1.08

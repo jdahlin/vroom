@@ -147,6 +147,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
+bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
