@@ -720,7 +720,10 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     if (const char *s = getenv("VTEST_STRIDE"))
         context.stride = atoi(s);
     mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-%s", h.source_root, suite);
+    /* (a directory per level: the -O0 and -O1 suites run side by side, and each builtin'"'"'s program,
+       object and executable has the same name in both) */
+    context.work =
+        text_format("%s/build/vtest-%s%s", h.source_root, suite, o.level);
     mkdir(context.work, 0777);
     load_tables(&context);
     size_t n = 0;

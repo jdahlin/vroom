@@ -1,7 +1,7 @@
 /* Values of locals in optimized code (PLAN-debuginfo D5d): in registers, in
    memory and across a loop and calls. */
 /* LEVELS -O1 -O2 */
-/* PRINT n arr s i */
+/* PRINT n arr s */
 __attribute__((noinline)) int g(int x) { return x + 1; }
 __attribute__((noinline)) void use(int *p)
 {

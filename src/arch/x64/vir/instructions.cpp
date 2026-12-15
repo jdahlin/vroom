@@ -916,6 +916,35 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         }
         return;
     }
+    if (L->vector_load && (i->a == L->vector_load || i->b == L->vector_load) &&
+        (i->type == vir::Type::F32 || i->type == vir::Type::F64) &&
+        (i->op == vir::Op::Fadd || i->op == vir::Op::Fsub ||
+         i->op == vir::Op::Fmul || i->op == vir::Op::Fdiv)) {
+        /* the scalar float's operand is the load the lowering left in memory */
+        int first = a;
+        std::array<char, 96> text = {};
+        const char *name = "add";
+
+        if (i->b != L->vector_load)
+            first = c; /* (they trade places) */
+        if (d != first)
+            x64_record_emit_three_registers(e, X64OpMov, 16, d, first,
+                                            X64RegisterNone);
+        if (i->op == vir::Op::Fsub)
+            name = "sub";
+        else if (i->op == vir::Op::Fmul)
+            name = "mul";
+        else if (i->op == vir::Op::Fdiv)
+            name = "div";
+        const char *suffix = "ss";
+        if (i->type == vir::Type::F64)
+            suffix = "sd";
+        snprintf(text.data(), sizeof text, "\t%s%s\t%s, %%xmm%d\n", name,
+                 suffix, L->vector_address, d - Xmm0);
+        x64_vir_text_append(L, text.data());
+        L->vector_load = 0;
+        return;
+    }
     if (alu[std::to_underlying(i->op)]) {
         if (n > 1 && p[1] == vir::VirRegisterNone &&
             !vir::register_class(i->type)) {
@@ -1976,6 +2005,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
     }
     case vir::Op::Fcmp: {
         int cc = i->flags & 15;
+        const char *extremum = nullptr;
+        uint32_t extremum_dst = 0, extremum_src = 0;
+
+        /* (a select of its operands is maxss or minss: no compare of its own) */
+        if (x64_vir_float_extremum(L, b, v, &extremum, &extremum_dst,
+                                   &extremum_src))
+            return;
         /* (une x, x is uno x, x: only a NaN is unequal to itself, so jp, not jne and jp) */
         if (cc == 1 && i->a == i->b)
             cc = 6;
@@ -2029,6 +2065,19 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                 ->condition = cc;
             return;
         }
+        const char *extremum = nullptr;
+        uint32_t extremum_dst = 0, extremum_src = 0;
+
+        if (x64_vir_float_extremum(L, b, i->a, &extremum, &extremum_dst,
+                                   &extremum_src) == v) {
+            int no_register = x64_vir_register_number(p[2]);
+            int dst = no_register, src = c;
+
+            if (extremum_dst == i->b)
+                dst = c, src = no_register;
+            x64_vir_simd_emit(L, extremum, d, dst, src);
+            return;
+        }
         int tmp = 0;
         if (vir::register_class(i->type)) {
             tmp = Xmm0 + 14;
@@ -2036,14 +2085,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             tmp = L->general_temporary;
         }
         uint32_t done = virbuild_walk_label_new(e);
-        x64_record_emit_three_registers(
-            e, X64OpTest, x64_vir_type_size(L->function->insns[i->a].type),
-            X64RegisterNone, a, a);
+        /* (the compare's flags when they are still there, else the boolean tested) */
+        uint8_t condition = x64_vir_condition_lower(L, b, v, i->a, a);
         x64_record_emit_three_registers(e, X64OpMov, sz, tmp,
                                         x64_vir_register_number(p[2]),
                                         X64RegisterNone);
         Record *r = x64_record_emit(e, X64OpJcc);
-        r->condition = X64ConditionE;
+        r->condition = condition ^ 1;
         r->label = done;
         x64_record_emit_three_registers(e, X64OpMov, sz, tmp, c,
                                         X64RegisterNone);

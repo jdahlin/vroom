@@ -1110,10 +1110,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `ext_vector_type` is 16 (x86-64: 64).  `bit-int-type` and `ext-vector-type-alias` in
   `src/test/cxx/run` assert AArch64's layout (`cxx-run-requires: cpu=aarch64`: not collected on x86-64).
   Validated by: the same asserts with x86-64's values (clang's), compiled on x86-64 without the requirement.
-- [ ] **x86-64 -O2/-O3: a sibling call becomes a self call.**  In `sibling-calls-references`
-  (`src/test/cxx/run`) `pos_stage` ends in a call through `program->fn` of a function with four
-  vector arguments; vcc's -O2 code calls `pos_stage` itself (endless recursion, SIGSEGV); -O0 and
-  -O1 are right.  `cxx-run-xfail` at -O2 and -O3.  Validated by: `vtest suite cxx-run -O 2` XPASS.
+- [ ] **-O1 debug info: a loop counter that `induction-offsets` strength-reduces has no value.**  The pass
+  (`vir/pass/induction-offsets.cpp`) replaces `i` by the byte offset `i * 4`; debug info has no expression
+  that says `offset / 4`, so gdb prints `<optimized out>` for `i` at -O1 (and -O2 when the pass fires).
+  `src/test/debug-info/optimized-counter.c` runs at -O2 only for this.  Validated by: it at -O1 too.
 
 - [ ] **C++ x86-64 -O0 symbol attributes.**  Programs of `src/test/cxx/run` marked `cxx-run-xfail` with
   `cxx-run-xfail-levels: 0` have a `NAME.symbols` that is clang's -O0 list on x86-64 and vcc's object differs:
