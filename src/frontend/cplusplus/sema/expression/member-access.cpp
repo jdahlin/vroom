@@ -667,6 +667,20 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].nonstatic_member)
             return ill_formed_at_token(
                 at, "invalid use of a non-static data member", "expr.prim.id");
+        /* [over.call.func]/3: a qualified call of a function set that
+           holds no static member function has the contrived object as
+           its implied one, and overload resolution decides (a set whose
+           only candidates are non-static ones, deleted or not viable,
+           is a substitution failure in an unevaluated operand) */
+        if (unevaluated && entity_table[e].kind == Entity::Kind::Function) {
+            m.type = entity_table[e].type;
+            m.category = ValueCategory::Lvalue;
+            m.evaluation = Constness::Constant;
+            m.entity = e;
+            m.node =
+                expression_node(SemanticNode::Kind::Entity, m, at, e.index());
+            return AnalysisResult::WellFormed;
+        }
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
