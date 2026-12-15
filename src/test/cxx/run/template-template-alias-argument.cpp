@@ -2,6 +2,13 @@
    template template-parameter (libc++'s __detected_or_t<_Default,
    __iterator_category, ...>), and P0522R0's matching: defaults of the
    argument's parameters, packs on either side */
+/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
+#ifdef _WIN32
+#define ABI(itanium, microsoft) microsoft
+#else
+#define ABI(itanium, microsoft) itanium
+#endif
+
 template <class T> using Ptr = T *;
 template <class T, class U = int> struct Pair {
     T a;
@@ -36,7 +43,7 @@ One<Box, long> a6;
 Apply<Ptr, char> a7;
 
 static_assert(sizeof(a1.v) == sizeof(void *), "");
-static_assert(sizeof(a3.v) == 16, "");
+static_assert(sizeof(a3.v) == ABI(16, 8), "");
 static_assert(sizeof(a4.v) == 8, "");
 static_assert(sizeof(a5.v) == 8, "");
 static_assert(sizeof(a7) == sizeof(void *), "");

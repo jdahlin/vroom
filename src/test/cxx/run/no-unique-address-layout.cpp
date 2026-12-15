@@ -10,6 +10,13 @@
    C's", xfail.txt): this file checks the analysis' layout by its
    static_asserts alone, and the attribute after the declarator is not
    analysed yet. */
+/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
+#ifdef _WIN32
+#define ABI(itanium, microsoft) microsoft
+#else
+#define ABI(itanium, microsoft) itanium
+#endif
+
 struct E {};
 struct F {};
 struct A1 {
@@ -88,24 +95,24 @@ struct D {
     [[no_unique_address]] char c;
 };
 
-static_assert(sizeof(A1) == 4 && __builtin_offsetof(A1, i) == 0);
-static_assert(sizeof(A2) == 1 && __builtin_offsetof(A2, e) == 0);
+static_assert(sizeof(A1) == ABI(4, 8) && __builtin_offsetof(A1, i) == 0);
+static_assert(sizeof(A2) == ABI(1, 2) && __builtin_offsetof(A2, e) == ABI(0, 1));
 static_assert(sizeof(A3) == 2 && __builtin_offsetof(A3, f) == 1);
-static_assert(sizeof(A4) == 4 && __builtin_offsetof(A4, f) == 0 &&
-              __builtin_offsetof(A4, i) == 0);
-static_assert(sizeof(A5) == 8 && __builtin_offsetof(A5, f) == 4);
+static_assert(sizeof(A4) == ABI(4, 8) && __builtin_offsetof(A4, f) == ABI(0, 1) &&
+              __builtin_offsetof(A4, i) == ABI(0, 4));
+static_assert(sizeof(A5) == ABI(8, 12) && __builtin_offsetof(A5, f) == ABI(4, 8));
 static_assert(sizeof(A6) == 1);
-static_assert(sizeof(B6) == 4 && alignof(B6) == 4);
-static_assert(sizeof(A7) == 8 && __builtin_offsetof(A7, d) == 5);
+static_assert(sizeof(B6) == ABI(4, 8) && alignof(B6) == 4);
+static_assert(sizeof(A7) == ABI(8, 12) && __builtin_offsetof(A7, d) == ABI(5, 8));
 static_assert(sizeof(A8) == 12 && __builtin_offsetof(A8, d) == 8);
 static_assert(sizeof(A9) == 8);
-static_assert(sizeof(A10) == 8 && __builtin_offsetof(A10, e) == 0 &&
+static_assert(sizeof(A10) == 8 && __builtin_offsetof(A10, e) == ABI(0, 1) &&
               __builtin_offsetof(A10, i) == 4);
-static_assert(sizeof(B4) == 12 && __builtin_offsetof(B4, f) == 8 &&
-              __builtin_offsetof(B4, g) == 9);
-static_assert(sizeof(B5) == 4 && __builtin_offsetof(B5, f) == 1 &&
+static_assert(sizeof(B4) == 12 && __builtin_offsetof(B4, f) == ABI(8, 9) &&
+              __builtin_offsetof(B4, g) == ABI(9, 10));
+static_assert(sizeof(B5) == ABI(4, 8) && __builtin_offsetof(B5, f) == 1 &&
               __builtin_offsetof(B5, g) == 2);
-static_assert(sizeof(S<E>) == 1 && sizeof(S<int>) == 8);
+static_assert(sizeof(S<E>) == ABI(1, 2) && sizeof(S<int>) == 8);
 static_assert(sizeof(D) == 8);
 
 int main()

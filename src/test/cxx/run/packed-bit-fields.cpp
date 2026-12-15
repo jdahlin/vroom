@@ -1,6 +1,13 @@
 /* [ext:gnu_attributes] packed bit-fields: at the next bit whatever the
    type's alignment, the class aligned to one byte (libc++'s basic_string
    __long: struct _LIBCPP_PACKED { size_type __is_long_ : 1; ... }) */
+/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
+#ifdef _WIN32
+#define ABI(itanium, microsoft) microsoft
+#else
+#define ABI(itanium, microsoft) itanium
+#endif
+
 struct __attribute__((packed)) P {
   unsigned a : 1;
   unsigned b : 31;
@@ -20,7 +27,7 @@ struct Q {
 };
 
 static_assert(sizeof(P) == 4 && alignof(P) == 1, "");
-static_assert(sizeof(P2) == 8 && alignof(P2) == 1, "");
+static_assert(sizeof(P2) == ABI(8, 11) && alignof(P2) == 1, "");
 static_assert(sizeof(Q) == 9 && alignof(Q) == 1, "");
 
 int main()

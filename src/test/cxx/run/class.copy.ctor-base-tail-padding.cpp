@@ -49,7 +49,7 @@ struct DerivedKeepTail : Base {
     explicit DerivedKeepTail(const Base &src) : Base(src) {}
 };
 
-static_assert(sizeof(DerivedKeepTail) == 16);
+static_assert(sizeof(DerivedKeepTail) == ABI(16, 24));
 
 Base make_base(long long x, unsigned char y) { return Base(x, y); }
 

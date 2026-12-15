@@ -1,3 +1,9 @@
+/* long double is 16 bytes on x86-64 and arm64 Linux, 8 on Windows x64 */
+#ifdef _WIN32
+#define ABI(itanium, microsoft) microsoft
+#else
+#define ABI(itanium, microsoft) itanium
+#endif
 /* [ext:gnu_complex]: _Complex T and the mode attribute as glibc's
    <bits/floatn.h> and <sys/types.h> use them (typedef _Complex float
    __cfloat128 __attribute__ ((__mode__ (__TC__)));); TF and TC are long
@@ -25,7 +31,7 @@ static_assert(sizeof(cd) == 16 && alignof(cd) == 8, "");
 static_assert(sizeof(cd2) == sizeof(cd), "");
 static_assert(sizeof(cld) == 2 * sizeof(long double), "");
 static_assert(alignof(cld) == alignof(long double), "");
-static_assert(sizeof(f128) == 16 && alignof(f128) == 16, "");
+static_assert(sizeof(f128) == ABI(16, 8) && alignof(f128) == ABI(16, 8), "");
 static_assert(sizeof(tc) == 32 && alignof(tc) == 16, "");
 static_assert(sizeof(dc) == 16, "");
 static_assert(sizeof(sf) == 4 && sizeof(tf) == 16, "");
@@ -42,7 +48,7 @@ struct S {
     cd z;
     f128 f;
 };
-static_assert(sizeof(S) == 48 && alignof(S) == 16, "");
+static_assert(sizeof(S) == ABI(48, 32) && alignof(S) == ABI(16, 8), "");
 
 _Complex double global;
 extern cf declared;

@@ -3936,10 +3936,12 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                            !entity_table[x.details().destructor].implicit;
     /* [impl.clang] -fms-compatibility before MSVC 2015 (and no version
        given: not told apart here) does not let a written move assignment
-       operator delete the copy constructor or stop the move constructor */
+       operator delete the copy constructor or stop the move constructor;
+       the Windows target is MSVC 2015 or later, as cl is */
     bool written_move_assignment =
-        !tokens.files.behavior.microsoft_compatibility && !cxx03 &&
-        declares_move_assignment(c, false);
+        (!tokens.files.behavior.microsoft_compatibility ||
+         tokens.files.behavior.microsoft_abi) &&
+        !cxx03 && declares_move_assignment(c, false);
     bool move_implicitly_declared =
         !declares_copy && !user_destructor &&
         !x.details().user_copy_assignments && !x.defaulted_copy_assignment &&

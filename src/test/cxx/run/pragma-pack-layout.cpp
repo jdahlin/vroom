@@ -1,4 +1,11 @@
 /* #pragma pack caps the members' alignment ([ext.clang], GCC's) */
+/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
+#ifdef _WIN32
+#define ABI(itanium, microsoft) microsoft
+#else
+#define ABI(itanium, microsoft) itanium
+#endif
+
 #pragma pack(push, 1)
 struct P1 {
     char c;
@@ -28,12 +35,12 @@ struct Natural {
     long l;
 };
 
-static_assert(sizeof(P1) == 11 && alignof(P1) == 1);
+static_assert(sizeof(P1) == ABI(11, 7) && alignof(P1) == 1);
 static_assert(sizeof(Wide) == 16 && alignof(Wide) == 16);
 static_assert(sizeof(U1) == 4 && alignof(U1) == 1);
 static_assert(sizeof(P2) == 6 && alignof(P2) == 2);
 static_assert(sizeof(Box<int>) == 5);
-static_assert(sizeof(Natural) == 16);
+static_assert(sizeof(Natural) == ABI(16, 8));
 
 static long read(const P1 *p) { return p->l + p->s; }
 
