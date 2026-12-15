@@ -1,0 +1,31 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; (x + 3) is read twice: distributing the product over it would compute the addition as well
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v7:i32 = add v1, 3
+  v8:i32 = mul v7, 4
+  v9:i32 = add v8, v7
+  v10:i64 = ext.4s v9
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = add v1, 3
+  v3:i32 = mul v2, 4
+  v4:i32 = add v3, v2
+  v5:i64 = ext.4s v4
+  ret v5
+}
