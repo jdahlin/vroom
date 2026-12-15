@@ -43,6 +43,7 @@
 #include "port/task.h"
 #include "port/clock.h"
 #include "port/process.h"
+#include "macho-run.h"
 #include "msvc-run.h"
 #ifdef _WIN32
 #include "image-windows.h"
@@ -53,15 +54,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+/* (ELF images are loaded and run in this process; Windows and macOS images are handled apart) */
 #ifndef _WIN32
+#include <signal.h>
+#include <sys/wait.h>
+#include <sys/time.h>
+#include <unistd.h>
+#endif
+#if !defined(_WIN32) && !defined(__APPLE__)
 #include <dlfcn.h>
 #include <elf.h>
 #include <setjmp.h>
-#include <signal.h>
-#include <sys/wait.h>
 #include <sys/mman.h>
-#include <sys/time.h>
-#include <unistd.h>
+#endif
+#ifdef __APPLE__
+#include "macho-run.h"
+#include <spawn.h>
+extern char **environ;
 #endif
 
 namespace
@@ -94,11 +104,11 @@ long long clock_nanoseconds()
 }
 
 int timeout_milliseconds = 20000;
-char **saved_argv; /* for run_main's exec of itself */
+[[maybe_unused]] char **saved_argv; /* for run_main's exec of itself */
 #ifdef _WIN32
 bool worker_mode = false; /* a run under supervise(): it journals each test */
 #endif
-bool link_pie;
+[[maybe_unused]] bool link_pie;
 int shard_index,
     shard_count =
         1; /* run: only the tests whose position in build.tsv is index (mod count) */
@@ -154,7 +164,7 @@ void run_settings_read(const Test *t, RunSettings *s)
         s->timeout = atoi(file_read(path.data()));
 }
 
-int run_settings_argc(const RunSettings &s)
+[[maybe_unused]] int run_settings_argc(const RunSettings &s)
 {
     int n = 0;
     while (s.argv[static_cast<size_t>(n)])
@@ -171,7 +181,7 @@ const char *status_text(const Test *t)
 
 /* what an object needs that running it in this process cannot give: thread-local
    storage (the image gets no TLS block); the harness builds it the usual way */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 const char *object_unsupported(const char *)
 {
     return nullptr; /* (no ELF objects on this host) */
@@ -267,6 +277,10 @@ void test_build_one(Test *t)
             t->argv[kept++] = t->argv[i];
     }
     t->argc = kept;
+#ifdef __APPLE__
+    reason =
+        nullptr; /* (every Mach-O image is for the system's loader: no crt files, no interpreter) */
+#endif
     for (int first = 0; first < t->argc && !status;) {
         int last = first;
         while (last < t->argc && strcmp(t->argv[last], "--and"))
@@ -295,8 +309,10 @@ void test_build_one(Test *t)
         av[n++] = const_cast<char *>("-o");
         av[n++] = path;
         av[n] = nullptr;
-        driver::Environment e = {
-            .cwd = t->cwd, .outfd = devnull, .errfd = errfd};
+        driver::Environment e = {.cwd = t->cwd,
+                                 .outfd = devnull,
+                                 .errfd = errfd,
+                                 .direct_output = true};
         t0 = clock_nanoseconds();
         status = driver::job_run(n, av, &e);
         compile_nanoseconds += clock_nanoseconds() - t0;
@@ -351,10 +367,13 @@ void test_build_one(Test *t)
         lv[n++] = out_option.data();
         lv[n++] = const_cast<char *>("/SUBSYSTEM:CONSOLE");
         lv[n++] = const_cast<char *>("/OPT:REF");
-    } else if (link_pie && !reason)
+    }
+#ifndef __APPLE__ /* (Mach-O: vlink picks the format from the first input) */
+    else if (link_pie && !reason)
         lv[n++] = const_cast<char *>("-pie");
     else
         lv[n++] = const_cast<char *>("-no-pie");
+#endif
     if (!link_msvc) {
         lv[n++] = const_cast<char *>("-o");
         lv[n++] = image.data();
@@ -421,6 +440,80 @@ void test_build(void *arg, size_t k)
 }
 
 #ifndef _WIN32
+/* a program linked for the system's loader (thread-local storage needs its
+   block): a process of its own, same files and verdicts */
+void test_run_native(Test *t)
+{
+    std::array<char, 4096> path{}, outfile{}, errfile{};
+    test_path(path.data(), path.size(), t, ".exe");
+    test_path(outfile.data(), outfile.size(), t, ".out");
+    test_path(errfile.data(), errfile.size(), t, ".runerr");
+    RunSettings settings;
+    run_settings_read(t, &settings);
+    fflush(nullptr);
+    pid_t child = fork();
+    if (child < 0) {
+        t->status = "load";
+        t->code = 1;
+        return;
+    }
+    if (child == 0) {
+        int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int in = open("/dev/null", O_RDONLY);
+        if (settings.has_stdin)
+            in = open(settings.stdin_path.data(), O_RDONLY);
+        dup2(in, 0);
+        dup2(out, 1);
+        dup2(rerr, 2);
+        settings.argv[0] = path.data();
+        alarm(static_cast<unsigned>((settings.timeout + 999) / 1000));
+        if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
+            /* an arm64 image on another CPU: qemu-user against the cross sysroot */
+            std::array<char *, 70> av{};
+            size_t k = 0;
+            av[k++] = const_cast<char *>(qemu);
+            av[k++] = const_cast<char *>("-cpu");
+            av[k++] = const_cast<char *>(
+                "max"); /* (SVE, SME, atomics: what the tests probe for) */
+            av[k++] = const_cast<char *>("-L");
+            const char *sysroot = getenv("VTEST_QEMU_SYSROOT");
+            if (!sysroot)
+                sysroot = "/usr/aarch64-linux-gnu";
+            av[k++] = const_cast<char *>(sysroot);
+            for (size_t i = 0; settings.argv[i] && k < av.size() - 1; i++)
+                av[k++] = settings.argv[i];
+            execvp(qemu, av.data());
+            _exit(127);
+        }
+#ifdef __APPLE__
+        /* no exec: macOS checks every new file's signature at its first launch (30 ms and more) */
+        if (!getenv("VTEST_EXEC"))
+            vtest_macho::image_run(path.data(), settings.argv.data(), environ);
+#endif
+        execv(path.data(), settings.argv.data());
+        _exit(127);
+    }
+    int wstatus = 0;
+    while (waitpid(child, &wstatus, 0) != child)
+        if (errno != EINTR)
+            break;
+    if (WIFSIGNALED(wstatus) && WTERMSIG(wstatus) == SIGALRM) {
+        t->status = "timeout"; /* (the child's alarm: no polling here) */
+        t->code = 0;
+        return;
+    }
+    if (WIFSIGNALED(wstatus)) {
+        t->status = "signal";
+        t->code = WTERMSIG(wstatus);
+        return;
+    }
+    t->status = "ok";
+    t->code = WEXITSTATUS(wstatus);
+}
+#endif
+
+#if !defined(_WIN32) && !defined(__APPLE__)
 /* ---- the loader ---- */
 
 using MainFunction = int (*)(int, char **, char **);
@@ -878,79 +971,6 @@ void frame_registrations_make(const Image *img, FrameRegistrations *r)
                      .remove = system_frame_deregister};
 }
 
-/* a program linked for the system's loader (thread-local storage needs its
-   block): a process of its own, same files and verdicts */
-void test_run_native(Test *t)
-{
-    std::array<char, 4096> path{}, outfile{}, errfile{};
-    test_path(path.data(), path.size(), t, ".exe");
-    test_path(outfile.data(), outfile.size(), t, ".out");
-    test_path(errfile.data(), errfile.size(), t, ".runerr");
-    RunSettings settings;
-    run_settings_read(t, &settings);
-    fflush(nullptr);
-    pid_t child = fork();
-    if (child < 0) {
-        t->status = "load";
-        t->code = 1;
-        return;
-    }
-    if (child == 0) {
-        int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
-        int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
-        int in = open("/dev/null", O_RDONLY);
-        if (settings.has_stdin)
-            in = open(settings.stdin_path.data(), O_RDONLY);
-        dup2(in, 0);
-        dup2(out, 1);
-        dup2(rerr, 2);
-        settings.argv[0] = path.data();
-        if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
-            /* an arm64 image on another CPU: qemu-user against the cross sysroot */
-            std::array<char *, 70> av{};
-            size_t k = 0;
-            av[k++] = const_cast<char *>(qemu);
-            av[k++] = const_cast<char *>("-cpu");
-            av[k++] = const_cast<char *>(
-                "max"); /* (SVE, SME, atomics: what the tests probe for) */
-            av[k++] = const_cast<char *>("-L");
-            const char *sysroot = getenv("VTEST_QEMU_SYSROOT");
-            if (!sysroot)
-                sysroot = "/usr/aarch64-linux-gnu";
-            av[k++] = const_cast<char *>(sysroot);
-            for (size_t i = 0; settings.argv[i] && k < av.size() - 1; i++)
-                av[k++] = settings.argv[i];
-            execvp(qemu, av.data());
-            _exit(127);
-        }
-        execv(path.data(), settings.argv.data());
-        _exit(127);
-    }
-    long long deadline = clock_nanoseconds() + settings.timeout * 1000000LL;
-    int wstatus = 0;
-    bool done = false;
-    while (!done) {
-        done = waitpid(child, &wstatus, WNOHANG) == child;
-        if (done)
-            break;
-        if (clock_nanoseconds() > deadline) {
-            kill(child, SIGKILL);
-            waitpid(child, &wstatus, 0);
-            t->status = "timeout";
-            t->code = 0;
-            return;
-        }
-        usleep(500);
-    }
-    if (WIFSIGNALED(wstatus)) {
-        t->status = "signal";
-        t->code = WTERMSIG(wstatus);
-        return;
-    }
-    t->status = "ok";
-    t->code = WEXITSTATUS(wstatus);
-}
-
 void test_run(Test *t)
 {
     if (!strcmp(t->status, "native")) {
@@ -1148,7 +1168,7 @@ int build_main(const char *manifest, int nthr)
     return 0;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 /* a test that closed or reopened stdout or stderr leaves libc's streams unusable for the next */
 bool stdio_damaged()
 {
@@ -1244,6 +1264,101 @@ int run_main(char **only, int only_count, bool resume)
 }
 
 #endif
+/* --isolate: every test a process of its own (macOS: tests otherwise run in the shard's process) */
+[[maybe_unused]] bool isolate_tests;
+
+#ifdef __APPLE__
+/* a test run in this shard's process (vtest_macho::run_in_process), as an ELF test is on Linux; a process of its own
+   (test_run_native) when its image needs dyld (thread-local storage) or --isolate was given */
+void test_run_mac(Test *t)
+{
+    if (isolate_tests || !strcmp(t->status, "native")) {
+        test_run_native(t);
+        return;
+    }
+    std::array<char, 4096> path{}, outfile{}, errfile{};
+    test_path(path.data(), path.size(), t, ".exe");
+    test_path(outfile.data(), outfile.size(), t, ".out");
+    test_path(errfile.data(), errfile.size(), t, ".runerr");
+    RunSettings settings;
+    run_settings_read(t, &settings);
+    settings.argv[0] = path.data();
+    int code = 0;
+    const char *stdin_path = nullptr;
+    if (settings.has_stdin)
+        stdin_path = settings.stdin_path.data();
+    switch (vtest_macho::run_in_process(path.data(), settings.argv.data(),
+                                        environ, outfile.data(), errfile.data(),
+                                        stdin_path, settings.timeout, &code)) {
+    case vtest_macho::Outcome::NotLoaded:
+        test_run_native(t);
+        return;
+    case vtest_macho::Outcome::Exited:
+        t->status = "ok";
+        t->code = code;
+        return;
+    case vtest_macho::Outcome::TimedOut:
+        t->status = "timeout";
+        t->code = 0;
+        return;
+    case vtest_macho::Outcome::Signalled:
+        t->status = "signal";
+        t->code = code;
+        return;
+    }
+}
+
+/* The images are Mach-O executables; a shard runs its share one after the other, the suite starts the shards side
+   by side. */
+int run_main(char **only, int only_count, bool)
+{
+    const char *results_name = "results.tsv";
+    if (only_count > 0)
+        results_name = "results-named.tsv";
+    std::array<char, 64> shard_name{};
+    if (shard_count > 1) {
+        snprintf(shard_name.data(), shard_name.size(), "results-shard%d.tsv",
+                 shard_index);
+        results_name = shard_name.data();
+    }
+    std::array<char, 4096> list{};
+    snprintf(list.data(), list.size(), "%s/build.tsv", out_directory);
+    char *text = file_read(list.data());
+    for (char *c = text; *c; c++)
+        test_count += *c == '\n';
+    tests = static_cast<Test *>(
+        calloc(static_cast<size_t>(test_count), sizeof(Test)));
+    test_count = 0;
+    for (char *line = text; *line;) {
+        char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        *end = 0;
+        Test *t = &tests[test_count++];
+        t->id = strsep(&line, "\t");
+        t->status = strsep(&line, "\t");
+        t->code = atoi(strsep(&line, "\t"));
+        if (line)
+            t->milliseconds = atof(line);
+        line = end + 1;
+    }
+    for (int i = 0; i < test_count; i++) {
+        bool wanted = only_count == 0;
+        for (int k = 0; k < only_count; k++)
+            wanted |= !strcmp(only[k], tests[i].id);
+        if (i % shard_count != shard_index)
+            wanted = false;
+        if (wanted && (!strcmp(tests[i].status, "built") ||
+                       !strcmp(tests[i].status, "native"))) {
+            double t0 = port::clock_seconds();
+            test_run_mac(&tests[i]);
+            tests[i].milliseconds = (port::clock_seconds() - t0) * 1e3;
+        }
+    }
+    results_write(results_name);
+    return 0;
+}
+#endif
 #ifdef _WIN32
 /* Images run in a worker process of their own run (--worker), which journals each result.  When a program takes the worker
    down (an overflow past the guard page, a fast fail), the worker's exit status is that test's result and another worker
@@ -1336,7 +1451,9 @@ int run_main(char **only, int only_count, bool)
         Test *t = &tests[test_count++];
         t->id = strsep(&line, "\t");
         t->status = strsep(&line, "\t");
-        t->code = line ? atoi(strsep(&line, "\t")) : 0;
+        t->code = 0;
+        if (line)
+            t->code = atoi(strsep(&line, "\t"));
         line = end + 1;
     }
     double started = port::clock_seconds();
@@ -1458,6 +1575,11 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+#ifdef SIGCHLD
+    signal(
+        SIGCHLD,
+        SIG_DFL); /* (an inherited SIG_IGN reaps children before wait can read their status) */
+#endif
     /* vtest snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
        run from the checkout, LLVM=DIR picks clang */
     if (argc > 2 && !strcmp(argv[1], "snapshot") &&
@@ -1475,6 +1597,34 @@ int main(int argc, char **argv)
         return vtest_check::check_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "check"))
         return vtest_check::check_main(argc, argv);
+#ifdef __APPLE__
+    if (argc > 2 &&
+        !strcmp(
+            argv[1],
+            "image-run")) { /* vtest image-run IMAGE [ARG...]: an image through the in-process loader, else exec'd */
+        alarm(20); /* (the parent blocks in waitpid: the limit is ours) */
+        vtest_macho::image_run(argv[2], argv + 2, environ);
+        execv(argv[2], argv + 2);
+        _exit(127);
+    }
+#endif
+    if (argc > 3 &&
+        !strcmp(argv[1],
+                "object-check")) { /* vtest object-check dwarf|cfi FILE */
+        char *detail = nullptr;
+        bool ok = false;
+        if (!strcmp(argv[2], "cfi"))
+            ok = vtest_suite::cfi_object_check(argv[3], &detail);
+        else
+            ok = vtest_suite::dwarf_object_check(argv[3], &detail);
+        if (ok)
+            printf("ok\n");
+        else
+            printf("bad: %s\n", detail);
+        return !ok;
+    }
+    if (argc > 1 && !strcmp(argv[1], "all"))
+        return vtest_suite::all_main(argc, argv);
     if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
         return vtest_suite::suite_main(argc, argv);
     const char *manifest = nullptr;
@@ -1521,6 +1671,8 @@ int main(int argc, char **argv)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
             timeout_milliseconds = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--isolate"))
+            isolate_tests = true;
         else if (!strcmp(argv[i], "--shard") && i + 1 < argc) {
             if (sscanf(argv[++i], "%d/%d", &shard_index, &shard_count) != 2 ||
                 shard_count < 1 || shard_index < 0 ||

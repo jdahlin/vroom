@@ -5,6 +5,7 @@
  */
 #include "suite.h"
 #include <array>
+#include "port/fd.h"
 #include "port/glob.h"
 #include "port/process.h"
 #include <stdarg.h>
@@ -39,15 +40,28 @@ char *text_format(const char *format, ...)
 
 char *file_text(const char *path, size_t *length)
 {
-    FILE *f = fopen(path, "rb");
-    if (!f)
+    /* (open, size, one read: fseek on a stream reads a block and discards it) */
+    int fd = port::file_open_read(path);
+    if (fd < 0)
         return nullptr;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char *r = static_cast<char *>(malloc(static_cast<size_t>(n) + 1));
-    size_t got = fread(r, 1, static_cast<size_t>(n), f);
-    fclose(f);
+    port::FileStat st = {};
+    size_t capacity = 4096;
+    if (!port::file_stat(fd, &st) && st.st_size > 0)
+        capacity = static_cast<size_t>(st.st_size) + 1;
+    char *r = static_cast<char *>(malloc(capacity + 1));
+    size_t got = 0;
+    for (;;) {
+        if (got ==
+            capacity) { /* (a file that grew, or a size that was not known) */
+            capacity *= 2;
+            r = static_cast<char *>(realloc(r, capacity + 1));
+        }
+        intptr_t n = port::file_read_bytes(fd, r + got, capacity - got);
+        if (n <= 0)
+            break;
+        got += static_cast<size_t>(n);
+    }
+    port::file_close(fd);
     r[got] = 0;
     if (length)
         *length = got;
@@ -169,6 +183,16 @@ void host_probe(Host *h, const char *argv0)
             setenv("VTEST_QEMU_SYSROOT", h->sysroot, 1);
         }
     }
+    if (!strcmp(h->os, "darwin")) {
+        /* macOS: arm64 images of the Mach-O linker, libSystem through -lc, the SDK's headers; no crt files */
+        h->cpu = "aarch64";
+        expect_arch = "aarch64";
+        h->triple = "arm64-apple-macos";
+        h->native_triple = h->triple;
+        h->dynamic_linker = nullptr;
+        h->intrinsics_include = nullptr;
+        return;
+    }
     const bool arm64 = !strcmp(h->cpu, "aarch64");
     if (arm64)
         expect_arch = "aarch64";
@@ -246,6 +270,8 @@ void host_probe(Host *h, const char *argv0)
 
 bool host_has_native_runtime(const Host &h)
 {
+    if (!strcmp(h.os, "darwin"))
+        return true; /* libSystem is the linker's own business */
     return (!strcmp(h.cpu, "x86_64") || !strcmp(h.cpu, "aarch64")) &&
            !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin &&
            h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm &&

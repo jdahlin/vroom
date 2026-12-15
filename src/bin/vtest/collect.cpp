@@ -123,11 +123,13 @@ int directory_names(const char *dir, const char *suffix, char ***names)
         if (n > sl && !strcmp(name + n - sl, suffix))
             list.add() = text_dup(name);
     }
-    qsort(list.v, static_cast<size_t>(list.n), sizeof(char *),
-          [](const void *a, const void *b) {
-              return strcmp(*static_cast<char *const *>(a),
-                            *static_cast<char *const *>(b));
-          });
+    if (list.n >
+        1) /* (qsort of a null array is undefined, even of no elements) */
+        qsort(list.v, static_cast<size_t>(list.n), sizeof(char *),
+              [](const void *a, const void *b) {
+                  return strcmp(*static_cast<char *const *>(a),
+                                *static_cast<char *const *>(b));
+              });
     *names = list.v;
     return list.n;
 }
@@ -141,7 +143,11 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
     flags->add() = text_format("--target=%s", h.triple);
     if (run)
         flags->v[flags->n - 1] = text_format("--target=%s", h.native_triple);
-    if (windows) /* the SDK's and the CRT's headers, found through the registry */
+    if (windows ||
+        (run &&
+         !strcmp(
+             h.os,
+             "darwin"))) /* the SDK's and the CRT's headers (the registry; the SDK on macOS: the test runtime's are glibc's) */
         hosted = true;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
@@ -195,6 +201,8 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
 /* every case also compiles the test runtime's assert.c (__rt_assert) into its image */
 void runtime_source_add(const Host &h, Case *c)
 {
+    if (!strcmp(h.os, "darwin"))
+        return; /* (the SDK's assert.h) */
     char *assert_c = text_format("%s/src/test/rt/assert.c", h.source_root);
     char *headers = text_format("%s/freestanding", h.headers);
     char *runtime_headers =

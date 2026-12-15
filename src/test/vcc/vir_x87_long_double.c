@@ -104,3 +104,4 @@ int main(void)
 	pl("fromneg", from(0, 9223372036854775809ul, 0, 0, 0, 0, 0));
 	return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, compile: cannot compile function 'add': VIR: an argument or result passed as a record: kind=19 sz=8 */

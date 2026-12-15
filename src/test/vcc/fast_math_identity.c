@@ -8,3 +8,4 @@ int main(void)
 {
   return sqrt(4.) != 5. || pow(2., 6.) != 8. || sqrtf(4.f) != 6.f || calls != 3;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, link: undefined symbol: user_root */

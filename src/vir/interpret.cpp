@@ -239,7 +239,7 @@ class Machine
     uint32_t pointer_store_count_ = 0;
     bool pointer_stores_full_ = false;
     std::array<uint64_t, 256>
-        alloca_sizes_; /* the size of each alloca's area */
+        alloca_sizes_{}; /* the size of each alloca's area */
     uint32_t allocas_ =
         0; /* the live ones: stackrestore releases the later ones */
     uint32_t allocas_high_ =
@@ -651,17 +651,56 @@ Value Machine::argument(const vir::Insn *in)
     return r;
 }
 
+/* the log's numbers as bytes appended directly: a printf per value was the interpreter's largest cost */
+static void log_hex(common::Buffer *b, unsigned long long v, int min_digits)
+{
+    std::array<char, 18> t{};
+    int n = 0;
+    do {
+        t[static_cast<size_t>(n++)] = "0123456789abcdef"[v & 15];
+        v >>= 4;
+    } while (v);
+    while (n < min_digits)
+        t[static_cast<size_t>(n++)] = '0';
+    std::array<char, 18> o{};
+    int k = 0;
+    o[static_cast<size_t>(k++)] = '0';
+    o[static_cast<size_t>(k++)] = 'x';
+    while (n)
+        o[static_cast<size_t>(k++)] = t[static_cast<size_t>(--n)];
+    common::buffer_append(b, o.data(), static_cast<size_t>(k));
+}
+
+static void log_decimal(common::Buffer *b, unsigned v)
+{
+    std::array<char, 12> t{};
+    int n = 0;
+    do {
+        t[static_cast<size_t>(n++)] = static_cast<char>('0' + v % 10);
+        v /= 10;
+    } while (v);
+    std::array<char, 12> o{};
+    for (int k = 0; k < n; k++)
+        o[static_cast<size_t>(k)] = t[static_cast<size_t>(n - 1 - k)];
+    common::buffer_append(b, o.data(), static_cast<size_t>(n));
+}
+
 void Machine::value_log(common::Buffer *out, vir::Type t, Value v)
 {
-    if (vir::type_is_vector(t))
-        common::buffer_format_append(out, "%s:0x%016llx%016llx",
-                                     vir::type_name(t),
-                                     static_cast<unsigned long long>(v.hi),
-                                     static_cast<unsigned long long>(v.lo));
-    else
-        common::buffer_format_append(
-            out, "%s:0x%llx", vir::type_name_or_unknown(t),
-            static_cast<unsigned long long>(truncate(v.lo, t)));
+    if (vir::type_is_vector(t)) {
+        common::buffer_string_append(out, vir::type_name(t));
+        common::buffer_string_append(out, ":");
+        log_hex(out, v.hi, 16); /* ("0x", then 32 digits in all) */
+        std::array<char, 18> lo{};
+        int k = 0;
+        for (int sh = 60; sh >= 0; sh -= 4)
+            lo[static_cast<size_t>(k++)] = "0123456789abcdef"[v.lo >> sh & 15];
+        common::buffer_append(out, lo.data(), 16);
+    } else {
+        common::buffer_string_append(out, vir::type_name_or_unknown(t));
+        common::buffer_string_append(out, ":");
+        log_hex(out, truncate(v.lo, t), 1);
+    }
 }
 
 bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
@@ -1441,8 +1480,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             r.lo = truncate(r.lo, in->type);
         }
         if (in->flags & vir::VirInsnFlagVol) {
-            common::buffer_format_append(log_, "volatile load.%u 0x%llx -> ", w,
-                                         static_cast<unsigned long long>(a.lo));
+            common::buffer_string_append(log_, "volatile load.");
+            log_decimal(log_, w);
+            common::buffer_string_append(log_, " ");
+            log_hex(log_, a.lo, 1);
+            common::buffer_string_append(log_, " -> ");
             value_log(in->type, r);
             common::buffer_string_append(log_, "\n");
         }
@@ -1451,7 +1493,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Store:
     case vir::Op::Astore: {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
-        std::array<uint8_t, 16> bytes;
+        std::array<uint8_t, 16> bytes{};
         vir::Type vt = f_->insns[in->b].type;
         if (vir::type_is_vector(vt))
             w = 16;
@@ -1484,8 +1526,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             vir::Type logged = vt;
             if (vt == vir::Type::I64 && w < 8)
                 logged = vir::Type::I32;
-            common::buffer_format_append(log_, "volatile store.%u 0x%llx ", w,
-                                         static_cast<unsigned long long>(a.lo));
+            common::buffer_string_append(log_, "volatile store.");
+            log_decimal(log_, w);
+            common::buffer_string_append(log_, " ");
+            log_hex(log_, a.lo, 1);
+            common::buffer_string_append(log_, " ");
             value_log(logged, stored);
             common::buffer_string_append(log_, "\n");
         }
@@ -1699,11 +1744,15 @@ void Machine::memory_log()
                 o++;
                 continue;
             }
-            common::buffer_format_append(
-                log_,
-                "mem 0x%llx:", static_cast<unsigned long long>(p->base + o));
-            for (; o < PAGE && (p->written[o / 64] >> (o % 64) & 1); o++)
-                common::buffer_format_append(log_, " %02x", p->bytes[o]);
+            common::buffer_string_append(log_, "mem ");
+            log_hex(log_, p->base + o, 1);
+            common::buffer_string_append(log_, ":");
+            for (; o < PAGE && (p->written[o / 64] >> (o % 64) & 1); o++) {
+                std::array<char, 3> byte = {
+                    ' ', "0123456789abcdef"[p->bytes[o] >> 4],
+                    "0123456789abcdef"[p->bytes[o] & 15]};
+                common::buffer_append(log_, byte.data(), 3);
+            }
             common::buffer_string_append(log_, "\n");
         }
     }

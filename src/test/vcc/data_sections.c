@@ -35,3 +35,4 @@ int main(void)
 	printf("%d\n", v);
 	return v != 432;	/* (1+10+3) + (3+10+3) + 2 * (1+20+2+4+30+'h'+40) */
 }
+/* vcc-xfail-darwin: T-darwin-vtest, compile: argument to 'section' attribute is not valid for this target: mach-o section specifier req */

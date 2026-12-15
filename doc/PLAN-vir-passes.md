@@ -216,7 +216,7 @@ to 63.  `-fvir-dump-after=PASS[@F]` prints each function after PASS
 signatures `sig`s, asm statements `asm` declarations
 (`vir::print_function_unit`).  Units with inline asm carry `; VERIFY: no`:
 the compiler's asm descriptors are SPEC 8.6's second paragraph, which rule
-A4 does not read.  `vtest suite vir-dump` (CI: arm64 and x86-64) dumps every
+A4 does not read.  `vtest suite vir-roundtrip` (CI: arm64 and x86-64) dumps every
 function of the C suites (with `vcc-ctests.py`'s flags) and reads it back
 with `virtest`: 20,715 functions on arm64 and 21,153 on x86-64, at -O1,
 -O2 and -O3, all read back.  Symbols carry the assembler's names
@@ -258,7 +258,7 @@ Status (2026-12-07): done.
   seeds (default 4) before and after P (default `compact`): equal, differs
   (an error), UB before (not a difference, 13.9), unsupported, timeout.
   `virtest --run [--args ...]` prints a log; `; RUN:` and `; EQUIV:` in a
-  `.vir` test do the same per file (SPEC 17.1).  vtest suite vir-dump --equiv
+  `.vir` test do the same per file (SPEC 17.1).  vtest suite vir-roundtrip --equiv
   compact` runs it over the suites' dumps, in CI for both targets.
 - Tests: `src/test/vir/interpret/` (integer arithmetic and every UB flag,
   floats with NaN and the conversions' ranges, memory, control flow and
@@ -337,7 +337,7 @@ Status (2026-12-07): done.
   the pass, 327 of 4,700 `c2,x2` objects change.
 - `--equiv redundant-extensions` over the suites' dumps: 0 differ (arm64
   20,715 functions, 19,424 run equal; x86-64 21,153, 18,854).  CI's
-  `vir-dump` steps run `--equiv compact,redundant-extensions`.
+  `vir-roundtrip` steps run `--equiv compact,redundant-extensions`.
 - `exts` (arm64 record clean-up after VIR, `record-passes.py --off
   -fno-redundant-extensions`): suites 12,975 -> 8,808 (-32 %); SQLite 3.50.4
   amalgamation 1,222 -> 839 (-31 %).  Above the 15 % kill criterion.

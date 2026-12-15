@@ -30,3 +30,4 @@ int main(void) {
  if(__builtin_copysign(arg(2.),arg(-0.))!=-2.||calls!=5)return 8;
  return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, exit: exit 3, expected 0 */

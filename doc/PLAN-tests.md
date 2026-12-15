@@ -157,7 +157,7 @@ come from `vtest`'s own counters (T1 adds them).
   (`VTEST_MUTANTS`, 3000 mutants in 0.14 s).  `vir-test.py`, `vir-exposure.py`, `vir-shape.py` and
   `vir-vectorize.py` are deleted (Python: 1.3 s, 0.1 s, 0.04 s); the 14 `vir/compile-fail` cases are CTest entries
   running the host C++ compiler.  `asm-shape` (78 files = the 201 checks, 0.03 s; Python 0.9 s; regex.cpp grew
-  lazy quantifiers, lookahead, back references, `\b`, `{m,n}`) and `vir-dump`, `vir-dump-x86` (2385 TUs each, units read
+  lazy quantifiers, lookahead, back references, `\b`, `{m,n}`) and `vir-roundtrip`, `vir-roundtrip-x86` (2385 TUs each, units read
   back and `--equiv compact,redundant-extensions` run in process, 13.5 s; Python 15.8 s, arm64 only: 20946 functions, 0
   failed on both).  The 13 host-program harnesses (`vcc-switch-plan`, `udivconst`, `sdivconst`, `rec-*`, `flow*`,
   `unused-init`, `emit-names`: Python that wrote a C++ program, compiled it with clang against an implementation file of
@@ -344,7 +344,7 @@ come from `vtest`'s own counters (T1 adds them).
 | source checks | std-headers, type-names, cxx-nullptr, cxx-layering, cxx-spec-anchors, cxx-spec-refs, host-portability, process-test | `vtest check NAME`: files read once, scanned with the lexer; baselines stay data files |
 | lint tools | cxx-lint, cxx-syntax-audit, cxx-lambda-escape | clang-tidy/clang-query drivers: a CMake target running the tool, the baseline compared in C++ (the tools are lints, not tests of vcc) |
 | generated-file checks | gen-*.py `--check`, cxx-spec-render, cxx-syntax-views | the generators are Python today; `--check` becomes a C++ regeneration compare or the generators are ported (later plan) |
-| VIR and records | vir-test, vir-exposure, vir-dump, vir-shape, vir-vectorize, asm-shape, vcc-switch-plan, udivconst, sdivconst, rec-*, flow*, slot-observable, opt-rules, tail-controls, constant-control, switch-bitsets, virgen | suites over `.vir` / C inputs with `.expect` / CHECK lines, in process (`virtest` library) |
+| VIR and records | vir-test, vir-exposure, vir-roundtrip, vir-shape, vir-vectorize, asm-shape, vcc-switch-plan, udivconst, sdivconst, rec-*, flow*, slot-observable, opt-rules, tail-controls, constant-control, switch-bitsets, virgen | suites over `.vir` / C inputs with `.expect` / CHECK lines, in process (`virtest` library) |
 | diagnostics and objects | vcc-diag, field-uses, onboarding, vas-obj, vlink-opts, vlink-bad, vlink-pe-bad, pic, cfi, dwarf, debug-*, cxx-depfile, cxx-prefix, cxx-include-guard, bflayout, ldconst | snapshot suites: `.stderr` / `.s` / `.o` expectations next to the input |
 | C++ front end vs clang's tests | cxx-sema (74 K), cxx-spec-conformance, cxx-mangle-*, cxx-unsupported, cxx-libcxx-apps, vcc-builtins | the recorded known-failure lists are the expectation; the clang-derived claims are converted once |
 | run-time behaviour | abi, eh, atomic, bitint*, extint, c90, stress, vccd-test, vsh-test, vir-run-check, interrupt | native suites (two compilers per ABI test: the second is a checked-in object or source) |
@@ -547,8 +547,8 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
 - musl: dropped, with the reason: vtest's loader is glibc's (`VCC_HOST_GLIBC`, src/CMakeLists.txt), so the C suites cannot run on a musl
   host.  The job keeps what needs no loader: `task-test`, `virtest --selftest`, and `v++ -c` at -O0..3 plus a vlink link of a program
   (not run).  Coverage lost: vcc's arm64 code generation as built by clang on musl, run over the C suites.
-- macos: unchanged, still `bench/vcc-ctests.py` (asan and tsan trees too).  vtest does not build on macOS (glibc loader, no Mach-O
-  loader/host probe) and there is no Mac here to test a Darwin path on, so none was written.  `vcc-ctests.py` is reduced to the runner
+- macos: `vtest suite vcc` at -O0..3 (2026-12-15, TODO.md T-darwin-vtest); the asan and tsan trees are still `bench/vcc-ctests.py`.
+  vtest builds on macOS: Mach-O images linked by vlink and run as a process each, no in-process loader.  `vcc-ctests.py` is reduced to the runner
   proper (`suite_flags`, `reference`, `one`, `init`, main); what is shared is `bench/ctests_lib.py`.
 - Importers (`vcc-abi.py`, `cxx-c-suites.py`, `cxx-run-flags.py`, `x86host.py`, `debug-coverage.py`, `vir-failures.py`, `vcc-win64.py`)
   load `ctests_lib.py`; `refactor.py` and `vir-passes.py --bisect` run `vtest suite` instead.  `vcc-ctests.py`,

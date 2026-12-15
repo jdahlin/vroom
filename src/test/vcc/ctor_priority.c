@@ -14,3 +14,4 @@ int main(void)
 	printf("%d: %d %d %d\n", n, order[0], order[1], order[2]);
 	return !(n == 3 && order[0] == 1 && order[1] == 2 && order[2] == 3);
 }
+/* vcc-xfail-darwin: T-darwin-vtest, exit: exit 1, expected 0 */

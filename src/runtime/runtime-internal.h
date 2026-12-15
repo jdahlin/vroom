@@ -39,6 +39,12 @@
 #ifndef VCCRT_RUNTIME_INTERNAL_H
 #define VCCRT_RUNTIME_INTERNAL_H
 
+/* Apple's arm64: long double is double and there is no __float128, so no
+   x87 or quad entry points (libvcc.a there carries the small-float helpers) */
+#if defined(__APPLE__)
+#define VCCRT_NO_WIDE_FLOAT 1
+#endif
+
 typedef unsigned char vccrt_u8;
 typedef unsigned short vccrt_u16;
 typedef unsigned int vccrt_u32;
@@ -66,6 +72,7 @@ typedef union {
     double value;
     vccrt_u64 bits;
 } vccrt_double_bits;
+#ifndef VCCRT_NO_WIDE_FLOAT
 typedef union {
     long double
         value; /* x87 extended: 64-bit significand with an explicit integer bit */
@@ -78,6 +85,7 @@ typedef union {
     __float128 value;
     vccrt_words words;
 } vccrt_quad_bits;
+#endif
 typedef union {
     _Float16 value;
     vccrt_u16 bits;
@@ -154,16 +162,24 @@ vccrt_rounded __vccrt_round(vccrt_unpacked u, vccrt_format f) VCCRT_HIDDEN;
    quiet-NaN bit and payload are left to the caller. */
 int __vccrt_float_unpack(float a, vccrt_unpacked *u) VCCRT_HIDDEN;
 int __vccrt_double_unpack(double a, vccrt_unpacked *u) VCCRT_HIDDEN;
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_x87_unpack(const long double *a, vccrt_unpacked *u) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_quad_unpack(__float128 a, vccrt_unpacked *u) VCCRT_HIDDEN;
+#endif
 int __vccrt_small_unpack(vccrt_u16 bits, vccrt_format f,
                          vccrt_unpacked *u) VCCRT_HIDDEN; /* half, bfloat16 */
 
 /* Packing a rounded value (finite, or overflowed to infinity) with a sign */
 float __vccrt_float_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
 double __vccrt_double_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
+#ifndef VCCRT_NO_WIDE_FLOAT
 long double __vccrt_x87_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
+#endif
 vccrt_u16 __vccrt_small_pack(int negative, vccrt_rounded r,
                              vccrt_format f) VCCRT_HIDDEN; /* half, bfloat16 */
 
@@ -178,20 +194,32 @@ typedef struct {
 
 vccrt_nan __vccrt_float_nan(float a) VCCRT_HIDDEN;
 vccrt_nan __vccrt_double_nan(double a) VCCRT_HIDDEN;
+#ifndef VCCRT_NO_WIDE_FLOAT
 vccrt_nan __vccrt_x87_nan(const long double *a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 vccrt_nan __vccrt_quad_nan(__float128 a) VCCRT_HIDDEN;
+#endif
 vccrt_nan __vccrt_small_nan(vccrt_u16 bits, vccrt_format f) VCCRT_HIDDEN;
 float __vccrt_float_from_nan(vccrt_nan n) VCCRT_HIDDEN;
 double __vccrt_double_from_nan(vccrt_nan n) VCCRT_HIDDEN;
+#ifndef VCCRT_NO_WIDE_FLOAT
 long double __vccrt_x87_from_nan(vccrt_nan n) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_from_nan(vccrt_nan n) VCCRT_HIDDEN;
+#endif
 vccrt_u16 __vccrt_small_from_nan(vccrt_nan n, vccrt_format f) VCCRT_HIDDEN;
 
 /* infinity and zero of each format with a sign */
 float __vccrt_float_special(int negative, int infinity) VCCRT_HIDDEN;
 double __vccrt_double_special(int negative, int infinity) VCCRT_HIDDEN;
+#ifndef VCCRT_NO_WIDE_FLOAT
 long double __vccrt_x87_special(int negative, int infinity) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_special(int negative, int infinity) VCCRT_HIDDEN;
+#endif
 
 /* 128-bit integer <-> unpacked: the magnitude of a nonzero integer */
 vccrt_unpacked __vccrt_integer_unpack(int negative,
@@ -202,12 +230,24 @@ vccrt_u128 __vccrt_integer_from(int kind, const vccrt_unpacked *u, int bits,
                                 int is_signed) VCCRT_HIDDEN;
 
 /* the <math.h> functions the complex helpers use, on the bits (real-math.c) */
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_quad_is_nan(__float128 a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_quad_is_infinite(__float128 a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_copysign(__float128 a, __float128 b) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_fabs(__float128 a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_logb(__float128 a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_scalbn(__float128 a, int n) VCCRT_HIDDEN;
+#endif
 
 /* the same for float, double and long double */
 int __vccrt_float_is_nan(float a) VCCRT_HIDDEN;
@@ -220,10 +260,20 @@ int __vccrt_double_is_infinite(double a) VCCRT_HIDDEN;
 double __vccrt_double_copysign(double a, double b) VCCRT_HIDDEN;
 double __vccrt_double_logb(double a) VCCRT_HIDDEN;
 double __vccrt_double_scalbn(double a, int n) VCCRT_HIDDEN;
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_x87_is_nan(long double a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_x87_is_infinite(long double a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 long double __vccrt_x87_copysign(long double a, long double b) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 long double __vccrt_x87_logb(long double a) VCCRT_HIDDEN;
+#endif
+#ifndef VCCRT_NO_WIDE_FLOAT
 long double __vccrt_x87_scalbn(long double a, int n) VCCRT_HIDDEN;
+#endif
 
 #endif

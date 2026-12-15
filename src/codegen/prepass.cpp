@@ -92,11 +92,12 @@ VPRIV bool codegen_target_supports_sve(cc::Context *c)
     return false;
 }
 
-/* Linux x86 and arm64 lower bit-precise values. Keep the other targets
+/* Linux x86 and arm64 and macOS arm64 lower bit-precise values. Keep the other targets
    explicit until their runtime precision and calling conventions are checked. */
 VPRIV bool codegen_target_supports_bitint(cc::Context *c)
 {
-    if (PP_IS_X86_64(c->o->target) || c->o->target == pp::PpLinuxAarch64)
+    if (PP_IS_X86_64(c->o->target) || c->o->target == pp::PpLinuxAarch64 ||
+        c->o->target == pp::PpDarwin)
         return true;
     for (uint32_t i = 1; i < codegen_symbol_count(c); i++) {
         const cc::Sym *s = &c->syms[i];

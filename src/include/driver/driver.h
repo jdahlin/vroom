@@ -48,6 +48,9 @@ struct Environment {
        not (as the process is to see it); or NULL */
     void (*cxx_probe)(void *context, const char *path);
     void *cxx_probe_context;
+    /* write an output file where it is, not to a temporary renamed over it (a test harness that owns the
+       directory: the create, stat and rename were a tenth of a small compile on macOS) */
+    bool direct_output;
 };
 
 /* a C++ unit with -include-pch RECIPE as the prefix path runs it (pch.cpp,

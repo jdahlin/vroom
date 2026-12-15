@@ -6,6 +6,7 @@
 #include "port/task.h"
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <host/posix.h>
 #include "port/fd.h"
 #include <stdio.h>
@@ -159,17 +160,27 @@ void capture_end(Capture *c, char **out, size_t *out_length, char **err,
 int compile_capture(const char *cwd, char **argv, int argc, char **err,
                     char **out)
 {
-    std::array<char, 4096> err_path = {}, out_path = {};
-    int errfd =
-        port::file_temporary("diagnostics", err_path.data(), err_path.size());
-    int outfd =
-        port::file_temporary("output", out_path.data(), out_path.size());
+    /* the diagnostics and the output go to two scratch files a thread keeps from one compile to the next (a create,
+       an unlink and a close each, twice, were a tenth of a small compile), emptied here */
+    static thread_local int scratch_err = -1, scratch_out = -1;
+    if (scratch_err < 0) {
+        std::array<char, 4096> path = {};
+        scratch_err =
+            port::file_temporary("diagnostics", path.data(), path.size());
+        scratch_out = port::file_temporary("output", path.data(), path.size());
+    }
+    int errfd = scratch_err, outfd = scratch_out;
+    for (int fd : {errfd, outfd}) {
+        if (ftruncate(fd, 0) == 0)
+            port::file_seek(fd, 0, SEEK_SET);
+    }
     std::array<char *, 64> av{};
     int n = 0;
     av[static_cast<size_t>(n++)] = const_cast<char *>("v++");
     for (int i = 0; i < argc && n < 62; i++)
         av[static_cast<size_t>(n++)] = argv[i];
-    driver::Environment e = {.cwd = cwd, .outfd = outfd, .errfd = errfd};
+    driver::Environment e = {
+        .cwd = cwd, .outfd = outfd, .errfd = errfd, .direct_output = true};
     int status = driver::job_run(n, av.data(), &e);
     size_t length = 0;
     *err = bytes_of(errfd, &length);
@@ -178,8 +189,6 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
         *out = text;
     else
         free(text);
-    port::file_temporary_close(errfd, err_path.data());
-    port::file_temporary_close(outfd, out_path.data());
     return status;
 }
 

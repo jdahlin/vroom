@@ -126,6 +126,8 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->map_function = name + 17;
     else if (!no && !strncmp(name, "vir-passes=", 11))
         v->passes = name + 11;
+    else if (!strcmp(name, "vir-dump-only"))
+        v->dump_only = !no;
     else if (!no && !strncmp(name, "vir-dump-after=", 15))
         v->dump_after = name + 15;
     else if ((row = driver::optimization_find(name)) >= 0) {

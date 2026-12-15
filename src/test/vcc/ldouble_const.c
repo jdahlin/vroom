@@ -59,3 +59,4 @@ int main(void)
 	printf("%d %d %d %d\n", eq, gt, tiny, sub);
 	return bad;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, exit: exit 1, expected 0 */

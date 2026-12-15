@@ -90,9 +90,9 @@ int wait_for(port::ChildProcess child)
     return how.code;
 }
 
-/* vtest run -d DIR --timeout MS --shard K/N [--resume] */
+/* vtest run -d DIR --timeout MS --shard K/N [--resume] [--isolate] */
 port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
-                               int shards, bool resume)
+                               int shards, bool resume, bool isolate)
 {
     Array<char *> args;
     args.add() = text_dup("vtest");
@@ -105,6 +105,8 @@ port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
     args.add() = text_format("%d/%d", k, shards);
     if (resume)
         args.add() = text_dup("--resume");
+    if (isolate)
+        args.add() = text_dup("--isolate");
     args.add() = nullptr;
     return spawn(args.v);
 }
@@ -269,23 +271,231 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
 
 void usage()
 {
-    fprintf(stderr,
-            "usage: vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
-            "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
-            "[--timeout MS] [-d OUTDIR]\n"
-            "                         [--junit FILE] [--bless] [--keep] [-q] "
-            "[--pie|--pic]\n"
-            "                         [-x] [--failed]    -x: report the first "
-            "failure only;\n"
-            "                         --failed: only the cases that failed "
-            "last time\n"
-            "suites:");
+    fprintf(
+        stderr,
+        "usage: vtest all [-j N] [-O L] [--vflags F]   every suite this host "
+        "can run\n       vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
+        "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
+        "[--timeout MS] [-d OUTDIR]\n"
+        "                         [--junit FILE] [--bless] [--keep] [--full] "
+        "[--isolate] [--coverage FILE] [-q] "
+        "[--pie|--pic]\n"
+        "                         [-x] [--failed]    -x: report the first "
+        "failure only;\n"
+        "                         --failed: only the cases that failed "
+        "last time\n"
+        "suites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
     fprintf(stderr, "\n");
 }
 
 } // namespace
+
+/* `vtest all [-j N] [OPTIONS]`: every suite this host can run, as `vtest suite NAME -j 1 OPTIONS` children, N of
+   them at a time (the slowest of the last run first, so that they overlap with the rest), each suite's log in
+   build/vtest-all/NAME.txt and its time in NAME.time.  What a suite says it needs (another host, a corpus
+   fetch-testsuites.sh brings) is skipped, not failed.  The exit status is 1 when a suite failed. */
+namespace
+{
+
+struct AllSuite {
+    const char *name;
+    double last_time;
+    char *log;
+    port::ChildProcess child;
+    bool running; /* (the suite process started) */
+    double started;
+};
+
+} // namespace
+
+/* the known gaps of the arm64-apple-macos target (TODO.md T-darwin-vtest): a failure there counts as xfail, a pass is an
+   error, so the fix removes the row; whole suites that compare against Linux or clang output are in darwin_suite_gaps */
+struct DarwinGap {
+    const char *name;
+    const char *why;
+};
+constexpr std::array darwin_gaps = std::to_array<DarwinGap>({
+    {.name = "cxx-run/array-cookies-sized", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/asm-labels", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/bit.cast-constant-class-array-wide",
+     .why = "T-darwin-vtest"},
+    {.name = "cxx-run/expr.new-array-value-initialized",
+     .why = "T-darwin-vtest"},
+    {.name = "cxx-run/ext-clang-builtin-thread-pointer",
+     .why = "T-darwin-vtest"},
+    {.name = "cxx-run/ext.gnu-inline-overloadable-address",
+     .why = "T-darwin-vtest"},
+    {.name = "cxx-run/file-scope-asm", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/gnu-complex-types", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/gnu-constructor-destructor", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/member-function-section", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/new-delete-arrays", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/old-literals-auto-arrays", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/packed-bases", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/packed-non-pod-layout", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/sizeof-contexts", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/sizeof-types", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/vector-comparison-char-lanes", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/vir-direct-builtin-leftovers", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/vir-direct-fallbacks-types", .why = "T-darwin-vtest"},
+    {.name = "cxx-run/vir-direct-wide-arithmetic", .why = "T-darwin-vtest"},
+    {.name = "gcc/pr92904", .why = "T-darwin-vtest: signal 11"},
+    {.name = "tcc/108_constructor",
+     .why = "T-darwin-vtest: constructor order output"},
+    {.name = "tcc/73_arm64", .why = "T-darwin-vtest: signal 11"},
+    {.name = "tcc/85_asm-outside-function",
+     .why = "T-darwin-vtest: asm labels do not link"},
+    {.name = "inline/gcc/gcc.dg-ipa-ipa-pta-19",
+     .why = "T-darwin-vtest: signal 6"},
+    {.name = "abi/bitfield_layout",
+     .why =
+         "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
+});
+constexpr std::array darwin_suite_gaps = std::to_array<DarwinGap>({
+    {.name = "eh-lsda",
+     .why = "T-darwin-vtest: compares ELF .gcc_except_table"},
+    {.name = "cxx-debug-lines",
+     .why = "T-darwin-vtest: line rows of the Mach-O object"},
+    {.name = "cxx-depfile",
+     .why =
+         "T-darwin-vtest: the depfile text differs from clang's on this host"},
+});
+
+int all_main(int argc, char **argv)
+{
+    std::array<char, 4096> self = {};
+    if (port::process_executable(self.data(), self.size()) <= 0) {
+        fprintf(stderr, "vtest all: cannot find my own path\n");
+        return 2;
+    }
+    int slots = port::task_jobs_from_environment(6);
+    Array<char *> passed_on;
+    for (int i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "-j") && i + 1 < argc)
+            slots = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-d")) {
+            /* (every suite would reset the same directory) */
+            fprintf(stderr, "vtest all: -d is for one suite\n");
+            return 2;
+        } else
+            passed_on.add() = argv[i];
+    }
+    slots = std::max(slots, 1);
+    make_directories("build/vtest-all");
+    Array<AllSuite> suites;
+    for (const Suite *s = suite_first(); s; s = s->next) {
+        AllSuite &a = suites.add();
+        a.name = s->name;
+        a.log = text_format("build/vtest-all/%s.txt", s->name);
+        char *times = text_format("build/vtest-all/%s.time", s->name);
+        size_t length = 0;
+        if (char *text = file_text(times, &length))
+            a.last_time = atof(text);
+    }
+    std::sort(suites.v, suites.v + suites.n,
+              [](const AllSuite &a, const AllSuite &b) {
+                  if (a.last_time != b.last_time)
+                      return a.last_time > b.last_time;
+                  return strcmp(a.name, b.name) < 0;
+              });
+    int passed = 0, skipped = 0, failed = 0, next = 0, running = 0;
+    Array<int> active;
+    Array<const char *> failures;
+    double t0 = port::clock_seconds();
+    while (next < suites.n || running) {
+        while (next < suites.n && running < slots) {
+            AllSuite &a = suites[next];
+            Array<char *> args;
+            args.add() = self.data();
+            args.add() = text_dup("suite");
+            args.add() = const_cast<char *>(a.name);
+            args.add() = text_dup("-j");
+            args.add() = text_dup("1");
+            for (int i = 0; i < passed_on.n; i++)
+                args.add() = passed_on[i];
+            args.add() = nullptr;
+            int fd = port::file_create(a.log);
+            a.started = port::clock_seconds();
+            a.running = port::process_start(self.data(), args.v, &a.child, ".",
+                                            -1, fd, fd);
+            if (fd >= 0)
+                port::file_close(fd);
+            active.add() = next++;
+            running++;
+        }
+        for (int k = 0; k < active.n; k++) {
+            AllSuite &a = suites[active[k]];
+            port::ChildExit how;
+            if (a.running && !port::process_wait(&a.child, 2, &how))
+                continue;
+            double t = port::clock_seconds() - a.started;
+            int status = 1;
+            if (a.running)
+                status = how.code | how.signal;
+            size_t length = 0;
+            char *text = file_text(a.log, &length);
+            const char *last = "";
+            bool needs = false;
+            if (text && length) {
+                char *end = text + length;
+                while (end > text && (end[-1] == '\n' || end[-1] == ' '))
+                    *--end = 0;
+                last = end;
+                while (last > text && last[-1] != '\n')
+                    last--;
+                needs = strstr(text, "fetch-testsuites") ||
+                        strstr(last, "needs ") ||
+                        strstr(last, "no case collected");
+            }
+            const char *verdict = "pass";
+            if (status != 0 && !needs) {
+                verdict = "FAIL";
+                failed++;
+                failures.add() = a.name;
+            } else if (needs) {
+                verdict = "skip";
+                skipped++;
+            } else {
+                passed++;
+            }
+            if (FILE *f = fopen(text_format("build/vtest-all/%s.time", a.name),
+                                "w")) {
+                fprintf(f, "%.2f\n", t);
+                fclose(f);
+            }
+            printf("%-4s %-24s %5.1fs  %.100s\n", verdict, a.name, t, last);
+            fflush(stdout);
+            active[k--] = active[--active.n];
+            running--;
+        }
+    }
+    printf("\n%d passed, %d skipped, %d failed (%.0f s, %d at a time)\n",
+           passed, skipped, failed, port::clock_seconds() - t0, slots);
+    for (int i = 0; i < failures.n; i++) {
+        printf("  failed: %s  (build/vtest-all/%s.txt)\n", failures[i],
+               failures[i]);
+        /* the end of its log, so a CI run shows why without the artifact */
+        size_t length = 0;
+        char *text = file_text(
+            text_format("build/vtest-all/%s.txt", failures[i]), &length);
+        if (text && length) {
+            char *end = text + length;
+            int lines = 0;
+            char *from = end;
+            while (from > text && lines < 12) {
+                from--;
+                if (*from == '\n' && from + 1 < end)
+                    lines++;
+            }
+            printf("%s\n", from);
+        } else {
+            printf("    (the log is empty: the suite was killed or hung)\n");
+        }
+    }
+    return failed != 0;
+}
 
 int suite_main(int argc, char **argv)
 {
@@ -335,6 +545,12 @@ int suite_main(int argc, char **argv)
             o.bless = true;
         else if (!strcmp(argv[i], "--keep"))
             o.keep = true;
+        else if (!strcmp(argv[i], "--full"))
+            o.full = true;
+        else if (!strcmp(argv[i], "--isolate"))
+            o.isolate = true;
+        else if (!strcmp(argv[i], "--coverage") && i + 1 < argc)
+            o.coverage = argv[++i];
         else if (!strcmp(argv[i], "-q"))
             o.quiet = true;
         else if (!strcmp(argv[i], "-x"))
@@ -346,6 +562,8 @@ int suite_main(int argc, char **argv)
             return 2;
         }
     }
+    if (o.coverage) /* (the lists are built in order, from state the workers would share) */
+        o.jobs = 1;
     double t0 = port::clock_seconds();
     o.failed_file =
         text_format("build/vtest-failed/%s%s.txt", suite->name, o.level);
@@ -395,6 +613,19 @@ int suite_main(int argc, char **argv)
             "libc, libgcc ...)");
     else
         suite->collect(host, o, &all);
+    if (!strcmp(host.os, "darwin")) {
+        for (int i = 0; i < all.cases.n; i++) {
+            Case &c = all.cases[i];
+            if (c.xfail)
+                continue;
+            for (const DarwinGap &g : darwin_gaps)
+                if (!strcmp(g.name, c.name))
+                    c.xfail = text_dup(g.why);
+            for (const DarwinGap &g : darwin_suite_gaps)
+                if (!strcmp(g.name, suite->name))
+                    c.xfail = text_dup(g.why);
+        }
+    }
     Array<Case> cases;
     for (int i = 0; i < all.cases.n; i++) {
         if (matches_filter(o, all.cases[i].name))
@@ -491,6 +722,10 @@ int suite_main(int argc, char **argv)
             build_args.add() = text_dup("--link");
             build_args.add() = text_dup(l);
         }
+    } else if (suite->native_c && !strcmp(host.os, "darwin")) {
+        /* a Mach-O program: vlink picks the format from the objects, libSystem is -lc */
+        build_args.add() = text_dup("--link");
+        build_args.add() = text_dup("-lc");
     } else if (suite->native_c) {
         if (!strcmp(host.cpu, "aarch64")) {
             /* every case is a program of the system's loader (or qemu's), linked by vlink; VTEST_LINKER=PROG (ld.lld) links with another linker, as the arm64 results were first taken */
@@ -540,12 +775,14 @@ int suite_main(int argc, char **argv)
     char *timeout = text_format("%d", o.timeout_milliseconds);
     Array<port::ChildProcess> children;
     for (int k = 0; k < shards; k++)
-        children.add() = shard_spawn(out_dir, timeout, k, shards, false);
+        children.add() =
+            shard_spawn(out_dir, timeout, k, shards, false, o.isolate);
     for (int k = 0; k < shards; k++) {
         int code = wait_for(children[k]);
         /* 3: a test damaged stdout or stderr; the shard saved its results and goes on */
         while (code == 3)
-            code = wait_for(shard_spawn(out_dir, timeout, k, shards, true));
+            code = wait_for(
+                shard_spawn(out_dir, timeout, k, shards, true, o.isolate));
         if (code)
             fprintf(stderr, "vtest: shard %d/%d ended with %d\n", k, shards,
                     code);
