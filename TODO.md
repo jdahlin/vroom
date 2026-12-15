@@ -23,6 +23,17 @@ and need rechecking against VIR.
   takes integer GCC versions only (not `11.2.1`) and the first triple that has one (clang takes the highest).
   *Validate:* a serialized `--batch` test with limit 1; a symbol longer than 129 bytes; a driver test with a
   dotted GCC directory.
+- [ ] **T-review-1396 Open CodeRabbit points of PR 1396 (each checked as valid or likely).**  Overload sets with
+  constrained defaulted special members (`sema/class/constructor.cpp` ~1607, 1645, 4255): the suppression of the
+  earlier copy/move constructors also drops `X(X&)`, constructors with more parameters, the fallback of a deleted
+  defaulted move, and keeps unsatisfied ones from enabling an implicit copy; `T() noexcept` of a union-like
+  destructor specification from subobjects (`unary-expression.cpp` ~1459); `new T` without initializer in a
+  requires clause lacks clang's `pi` (`expressions-written.cpp` ~1010); a pointer/array member variable template
+  without `static` is not rejected (`constructor.cpp` ~323); packages: installs ignore the manifest baseline
+  (`--classic`), a rebuilt v++ does not invalidate installed vcc packages, the reference triplet does not select
+  clang, the install is no fixture of the smoke tests; docs: AGENTS.md and HOWTO-project-bringup.md vcpkg setup
+  directories and `PORT[tests]`.  *Validate:* a case in src/test/cxx/run per constructor point, ctest on a fresh
+  build tree for the packages.
 - [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  The landing-pad refusal is
   gone (a call in an inlined noexcept body inside a try now unwinds to the terminate pad; try/catch/throw already
   lowered, PLAN-vir-eh.md).  json's `unit.cpp` compiles at C++20; its C++11 variants stop at (1) an out-of-class
