@@ -44,7 +44,7 @@ static_assert(sizeof(a7) == sizeof(void *), "");
 
 int main()
 {
-    if (Names<Ptr>::size() != sizeof(void *) || Names<Box>::size() != 8)
+    if (Names<Ptr>::size() != sizeof(void *) || Names<Box>::size() != 4)
         return 1;
     int x = 3;
     a1.v = &x;

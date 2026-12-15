@@ -22,7 +22,7 @@ static_assert(alignof(1.0f) == 4 && alignof('a') == 1 && alignof(nullptr) == 8);
 static_assert(alignof(sizeof(int)) == 8);
 static_assert(__is_same(decltype(alignof(object)), decltype(sizeof 0)));
 static_assert(__datasizeof(int) == 4 && __datasizeof(Pod) == 8);
-static_assert(__datasizeof(NonPod) == 8 && sizeof(NonPod) == 8);
+static_assert(__datasizeof(NonPod) == 8 && sizeof(NonPod) == 8); // (the Microsoft ABI reuses no tail padding)
 static_assert(__datasizeof(Derived) == 12 && sizeof(Derived) == 12);
 static_assert(__datasizeof(Pod[2]) == 16);
 static_assert(__datasizeof(pod) == 8 && __datasizeof pod == 8);
@@ -31,5 +31,5 @@ NonPod::NonPod() : a(0), b(0) {}
 
 int main()
 {
-    return __datasizeof(NonPod) != 5 || alignof(object) != 4;
+    return __datasizeof(NonPod) != 8 || alignof(object) != 4;
 }

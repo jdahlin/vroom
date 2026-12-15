@@ -17,8 +17,8 @@ int main()
     if (sub<int>(-2147483647 - 1, 1) != -2147483647 - 1) bad |= 64;
     if (sub<int>(2147483647, -5) != 2147483647) bad |= 128;
     if (sub<int>(7, 9) != -2) bad |= 256;
-    if (add<long>(9223372036854775807L, 1) != 9223372036854775807L) bad |= 512;
-    if (add<unsigned long>(~0UL, 1) != ~0UL) bad |= 1024;
+    if (add<long long>(9223372036854775807LL, 1) != 9223372036854775807LL) bad |= 512;
+    if (add<unsigned long long>(~0ULL, 1) != ~0ULL) bad |= 1024;
     if (__builtin_elementwise_min(3, -4) != -4) bad |= 2048;
     if (__builtin_elementwise_max(3u, 4u) != 4u) bad |= 4096;
     return bad;

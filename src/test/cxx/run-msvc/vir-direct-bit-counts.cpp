@@ -8,9 +8,16 @@ void counts(unsigned u, unsigned long long w)
 {
     if (u)
         printf("%d %d ", __builtin_clz(u), __builtin_ctz(u));
-    if (w)
+    if (w) {
+        /* (long is 32 bits here: clzl and ctzl of a w whose low half is zero are undefined) */
+        int long_zeros = 0, long_trailing = 0;
+        if (static_cast<unsigned long>(w)) {
+            long_zeros = __builtin_clzl(w);
+            long_trailing = __builtin_ctzl(w);
+        }
         printf("%d %d %d %d ", __builtin_clzll(w), __builtin_ctzll(w),
-               __builtin_clzl(w), __builtin_ctzl(w));
+               long_zeros, long_trailing);
+    }
     printf("%d %d %d %d\n", __builtin_popcount(u), __builtin_popcountll(w),
            __builtin_parity(u), __builtin_parityll(w));
 }

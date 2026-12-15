@@ -1,11 +1,7 @@
 # Windows (x86_64-pc-windows-msvc) only: tests vcc does not pass there yet.  NAME TAB xfail TAB why (the first diagnostic); "xfail:01" holds at those -O levels only.  Remove a line when its test passes (an unexpected pass is an error).
-ext.gnu.typedef-lower-alignment	xfail	Windows exit: exit 244, expected 0
 gnu-complex-types	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
 no-unique-address-layout	xfail	Windows compile: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
 packed-bit-fields	xfail	Windows compile: C++ code generation does not handle a bit-field of an odd shape yet
-pragma-pack-layout	xfail	Windows exit: exit 2, expected 0
-sizeof-extensions	xfail	Windows exit: exit 1, expected 0
-template-template-alias-argument	xfail	Windows exit: exit 1, expected 0
 alias-template-type-constraint	xfail	Windows compile: an alias template-id whose constraints are not satisfied ([temp.names])
 atomic-type-layout	xfail	Windows compile: the sizeof operator shall not be applied to an expression that has function or incomplete type, or to the pare
 bit.cast-constant-class-array-wide	xfail	Windows compile: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
@@ -22,7 +18,6 @@ dependent-sizeof-bound	xfail	Windows compile: an lvalue reference to a type that
 explicit-casts	xfail	Windows compile: a pointer can be explicitly converted to any integral type large enough to hold all values of its type ([expr.
 expr.ass-empty-member-through-reference	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
 ext-clang-builtin-thread-pointer	xfail	Windows compile: C++ code generation does not handle the thread pointer of this target yet
-ext.clang.intrinsic-headers	xfail	Windows compile: fatal error: 'immintrin.h' file not found
 ext.gnu-float128-arithmetic	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
 ext.gnu-float128-type-traits	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
 ext.gnu-vector-lax-integer-conversion-overload	xfail	Windows compile: C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
@@ -32,14 +27,12 @@ mangle-decltype-sizeof-alignof	xfail	Windows compile: the rules of [temp.deduct.
 mangle-dependent-argument-operators	xfail	Windows compile: no viable function: a default template argument of the only candidate is ill-formed for its arguments ([temp.d
 member-function-section	xfail	Windows link: vlink: error: undefined symbol: __start_member_sec
 member-pointers	xfail	Windows compile: C++ code generation does not handle a pointer to member function moved to another class on Windows x64 yet
-old-null-macro	xfail	Windows exit: exit 1, expected 0
 old-template-arg-u64	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
 old-using-operator	xfail	Windows compile: the declaration of a literal operator shall have one of the parameter-declaration-clauses of [over.literal]/3 
 over.best.ics-float128-to-double-overload	xfail	Windows compile: __float128 is not supported on this target ([ext.gnu])
 over.built-arithmetic-and-pointer-conversion	xfail	Windows compile: the built-in candidates through an arithmetic and a pointer conversion function are ambiguous ([over.match.bes
 temp-names-concept-id	xfail	Windows compile: the call is ambiguous: partial ordering does not separate the specializations ([temp.func.order])
 temp.class.spec-integral-parameter-of-another-type	xfail	Windows compile: the template argument of a non-type template parameter of integral type shall be a converted constant exp
-vir-direct-blendvb	xfail	Windows compile: fatal error: 'smmintrin.h' file not found
 vir-direct-builtin-leftovers	xfail	Windows compile: C++ code generation does not handle the thread pointer of this target yet
 vir-direct-fallbacks-assign	xfail	Windows compile: vcc: error: section '.data': alignment 65536 is more than COFF's 8192
 vir-direct-member-function-adjust	xfail	Windows compile: C++ code generation does not handle a pointer to member function moved to another class on Windows x64 yet
@@ -47,28 +40,18 @@ vir-direct-popcount-bit-int	xfail	Windows compile: C++ code generation does not 
 vir-direct-switch-table	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
 vir-direct-switch	xfail	Windows compile: a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3) [-Wc++11-nar
 vir-direct-wide-arithmetic	xfail	Windows compile: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
-vir-direct-x86-builtins	xfail	Windows compile: fatal error: 'emmintrin.h' file not found
 vir-direct-x86-header-calls	xfail	Windows compile: C++ code generation does not handle a call of an instruction's header function yet
-vir-direct-x86-operators	xfail	Windows compile: fatal error: 'immintrin.h' file not found
-x86-builtin-constexpr-immediate	xfail	Windows compile: fatal error: 'xmmintrin.h' file not found
 x86-header-calls	xfail	Windows compile: fatal error: 'x86intrin.h' file not found
-x86-sse2-intrinsics	xfail	Windows compile: fatal error: 'emmintrin.h' file not found
-x86-sse2-ops	xfail	Windows compile: fatal error: 'emmintrin.h' file not found
-zz-nd	xfail	Windows exit: exit 1, expected 0
 sibling-calls-references	xfail	Windows exit: stack overflow at -O1 (no tail call)
 float128-literal-and-cast	xfail	Windows compile: __float128 is not supported on this target
-vir-direct-bit-counts	xfail	Windows output: the output differs from src/test/cxx/run-msvc/vir-direct-bit-counts.expect (2279 bytes, expected 2272)
 block-storage-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
-builtin-source-location-values	xfail	Windows exit: exit 1, expected 0
 constant-goto-after-lambda	xfail	Windows link: undefined symbol: __cxa_allocate_exception
-elementwise-scalar-saturation	xfail	Windows exit: exit 1, expected 0
 except.dtor-throw-and-function-try	xfail	Windows link: undefined symbol: __cxa_begin_catch
 except.pre-function-try-block	xfail:01	Windows link: undefined symbol: __cxa_begin_catch
 except.throw-catchable-rules	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 except.throw-pointer-and-dynamic	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 except.throw-unwind	xfail	Windows link: undefined symbol: __cxa_begin_catch
 except.throw-virtual-bases	xfail	Windows link: undefined symbol: __cxa_allocate_exception
-gnu-vector-operators	xfail	Windows exit: exit 1, expected 0
 invoke-two-register-result	xfail	Windows link: undefined symbol: _Unwind_Resume
 landing-pad-callee-saved	xfail	Windows link: undefined symbol: __cxa_begin_catch
 noexcept-return-after-calls-landing-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
@@ -88,3 +71,4 @@ vir-direct-placement-delete	xfail	Windows compile: src/test/cxx/run/vir-direct-p
 vir-direct-static-local-in-expression	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-throwing-subobject-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
 vir-direct-throwing-virtual-base-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
+vir-direct-x86-builtins	xfail	Windows compile: C++ code generation does not handle a call of an instruction's header function yet
