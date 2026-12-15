@@ -8566,6 +8566,9 @@ class SemanticAnalysis
            an ordinary lookup until a declaration at namespace scope
            redeclares it ([namespace.memdef]/3) */
         bool friend_declaration = false;
+        /* defined by the friend declaration itself: one defined later in
+           its namespace is lexically there, not in the class */
+        bool friend_defined_in_class = false;
         SyntaxRef declaration = 0, definition = 0;
         /* a function template's function-definition or (declared, not
            yet defined: definition 0) simple-declaration, whose first two

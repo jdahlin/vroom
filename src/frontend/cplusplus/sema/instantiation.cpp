@@ -201,7 +201,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             if (r == AnalysisResult::WellFormed && constructor)
                 entity_table[e].explicit_ = s.explicit_;
             if (r == AnalysisResult::WellFormed && ft.friend_class &&
-                ft.definition) {
+                ft.friend_defined_in_class && ft.definition) {
                 entity_table[e].inline_ = true;
                 friend_definitions.append({.definition = ft.definition,
                                            .function = e,
