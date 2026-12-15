@@ -4,6 +4,7 @@
    template is printed as the direct emitter's (x64_asm_template_append). */
 
 #include <array>
+#include <utility>
 #include "lowering-internal.h"
 #include "port/cpu.h"
 namespace codegen
@@ -31,6 +32,8 @@ void x64_vir_asm_operand_set(X64VirContext *L, X64AsmOperand *o, uint32_t d,
     case A64AsmOperandVectorRegister:
         o->kind = X64AsmOperandRegister;
         o->register_number = x64_vir_asm_register(r);
+        if (vir_asm_has_stand_in(d))
+            o->register_number = vir_asm_template_register(d);
         return;
     case A64AsmOperandPair: /* (its text: rax, as clang's) */
         o->kind = X64AsmOperandRegister;
@@ -65,15 +68,21 @@ void x64_vir_asm_operand_set(X64VirContext *L, X64AsmOperand *o, uint32_t d,
     }
 }
 
+/* the name of general register r, for the moves around a template */
+const char *x64_vir_asm_register_name(uint32_t r)
+{
+    static const std::array<const char *const, 16> names = {
+        "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+        "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
+    return names[r & 15];
+}
+
 /* a 16-byte "A" operand: rdx:rax loaded from (load) or stored to the
    address in descriptor d's register */
 void x64_vir_pair_access(common::Tbuf *rb, bool load, uint32_t d)
 {
-    static std::array<const char *const, 16> names = {
-        "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
-        "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
-    const char *base =
-        names[VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)) & 15];
+    const char *base = x64_vir_asm_register_name(
+        VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)));
     std::array<char, 64> line;
 
     for (int half = 0; half < 2; half++) {
@@ -93,9 +102,6 @@ void x64_vir_pair_access(common::Tbuf *rb, bool load, uint32_t d)
 /* an x87 load (fld) or store and pop (fstp) of descriptor d's operand */
 void x64_vir_x87_access(common::Tbuf *rb, bool load, uint32_t d)
 {
-    static std::array<const char *const, 16> names = {
-        "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
-        "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
     uint32_t size = vir_asm_x87_size(d);
 
     common::vtext_string_append(rb, "\tfld");
@@ -111,8 +117,23 @@ void x64_vir_x87_access(common::Tbuf *rb, bool load, uint32_t d)
         common::vtext_char_append(rb, 't');
     common::vtext_string_append(rb, "\t(%");
     common::vtext_string_append(
-        rb, names[VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)) & 15]);
+        rb, x64_vir_asm_register_name(
+                VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d))));
     common::vtext_string_append(rb, ")\n");
+}
+
+/* between descriptor d's stand-in and the register the template names */
+void x64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
+{
+    uint32_t from = vir_asm_template_register(d),
+             to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+    std::array<char, 32> line = {};
+
+    if (load)
+        std::swap(from, to);
+    snprintf(line.data(), sizeof line, "\tmovq\t%%%s, %%%s\n",
+             x64_vir_asm_register_name(from), x64_vir_asm_register_name(to));
+    common::vtext_string_append(rb, line.data());
 }
 
 } // namespace
@@ -154,6 +175,12 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
     uint32_t nx87 = 0;
     std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> pairs;
     uint32_t npairs = 0;
+    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> stand_ins = {};
+    uint32_t nstand = 0;
+    /* r12, the base a realigned frame's locals are addressed from: kept on
+       the stack around a template that writes it */
+    bool keeps_base = e->walk_state->frame_alignment > 16 &&
+                      (f->extra[in->b + 2 + no + 2 * ni] >> R12 & 1);
 
     if (go && f->extra[in->c] != a->nlabel)
         x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
@@ -195,6 +222,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
             x87[nx87++] = d;
         if (vir_asm_descriptor_kind(d) == A64AsmOperandPair)
             pairs[npairs++] = d;
+        if (vir_asm_has_stand_in(d))
+            stand_ins[nstand++] = d;
         x64_vir_asm_operand_set(L, o, d, v);
     }
     common::Tbuf *rb = &e->raw;
@@ -214,10 +243,15 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
             x64_vir_pair_access(rb, true, pairs[k]);
             break;
         }
+    if (keeps_base)
+        common::vtext_string_append(rb, "\tpushq\t%r12\n");
+    for (uint32_t k = 0; k < nstand; k++)
+        x64_vir_stand_in_move(rb, true, stand_ins[k]);
     /* asm goto with outputs: the template's labels are trampolines in the
        text that store the outputs (lower-asm.cpp), as the fallthrough does */
+    bool leaves = nslot || (go && keeps_base);
     uint32_t *trampolines = labels;
-    if (nslot) {
+    if (leaves) {
         trampolines = VALLOCA(uint32_t, a->nlabel + 2);
         for (uint32_t k = 0; k <= a->nlabel; k++)
             trampolines[k] = virbuild_walk_label_new(e);
@@ -276,7 +310,18 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
         if (flag)
             x64_asm_flag_output_append(rb, flag + 3, op[k].register_number);
     }
-    for (uint32_t k = 0; nslot && k <= a->nlabel; k++) {
+    for (uint32_t k = 0; k < no; k++) {
+        uint32_t d = f->extra[in->b + 2 + k];
+
+        if (!vir_asm_has_stand_in(d))
+            continue;
+        common::vtext_char_append(rb, '\n');
+        x64_vir_stand_in_move(rb, false, d);
+        rb->n--; /* (the last newline) */
+    }
+    if (keeps_base && !go)
+        common::vtext_string_append(rb, "\n\tpopq\t%r12");
+    for (uint32_t k = 0; leaves && k <= a->nlabel; k++) {
         if (k) {
             common::vtext_string_append(rb, "\n.LBB");
             common::vtext_unsigned_append(rb, e->walk_state->function_symbol);
@@ -286,16 +331,16 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
         }
         for (uint32_t s = 0; s < nslot; s++) {
             /* (the output's whole register: the slot is 8 bytes) */
-            static std::array<const char *const, 16> names = {
-                "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
-                "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
-
             common::vtext_string_append(rb, "\n\tmovq\t%");
-            common::vtext_string_append(rb, names[slot_outputs[s] & 15]);
+            common::vtext_string_append(
+                rb, x64_vir_asm_register_name(slot_outputs[s]));
             common::vtext_string_append(rb, ", (%");
-            common::vtext_string_append(rb, names[slot_registers[s] & 15]);
+            common::vtext_string_append(
+                rb, x64_vir_asm_register_name(slot_registers[s]));
             common::vtext_char_append(rb, ')');
         }
+        if (keeps_base)
+            common::vtext_string_append(rb, "\n\tpopq\t%r12");
         uint32_t to = trampolines[a->nlabel];
         if (k)
             to = labels[k - 1];
@@ -304,7 +349,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
         common::vtext_char_append(rb, '_');
         common::vtext_unsigned_append(rb, to);
     }
-    if (nslot) {
+    if (leaves) {
         common::vtext_string_append(rb, "\n.LBB");
         common::vtext_unsigned_append(rb, e->walk_state->function_symbol);
         common::vtext_char_append(rb, '_');
