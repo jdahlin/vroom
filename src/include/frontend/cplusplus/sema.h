@@ -7944,7 +7944,7 @@ class SemanticAnalysis
     AnalysisResult defaulted_or_deleted_special_member(
         EntityIndex c, SyntaxRef n, SyntaxElement d, SyntaxElement body,
         Access access, bool constexpr_specified, bool virtual_specified,
-        bool explicit_specified);
+        bool explicit_specified, bool constrained = false);
     AnalysisResult defaulted_copy_assignment(EntityIndex c, SyntaxRef n,
                                              SyntaxElement d,
                                              const Specified &s, Access access);

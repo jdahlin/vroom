@@ -3134,7 +3134,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             return defaulted_or_deleted_special_member(
                 c, node, special(member.declarator), member.last, access,
                 constexpr_specified, virtual_specified || override_ || final_,
-                explicit_specified);
+                explicit_specified, constrained);
         }
         AnalysisResult r = special_member_declarator(
             c, node, special(member.declarator), access, true,

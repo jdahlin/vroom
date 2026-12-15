@@ -898,6 +898,17 @@ bool SemanticAnalysis::copy_or_move_constructor(EntityIndex c,
     const struct Type &p =
         type_table[type_table.parameters(entity_table[k].type.unqualified())[0]
                        .unqualified()];
+    /* [special]/6: a constructor that a constrained defaulted one of its
+       form superseded is no copy or move constructor of the class
+       (libstdc++'s _Optional_base) */
+    if (entity_table[k].constraint_unsatisfied) {
+        if (p.kind == Type::Kind::RvalueReference &&
+            entity_table[c].defaulted_move_constructor)
+            return false;
+        if (p.kind != Type::Kind::RvalueReference &&
+            entity_table[c].defaulted_copy_constructor)
+            return false;
+    }
     return (p.kind == Type::Kind::LvalueReference ||
             p.kind == Type::Kind::RvalueReference) &&
            p.operand.unqualified() == entity_table[c].type.unqualified();
@@ -999,6 +1010,11 @@ bool SemanticAnalysis::declares_copy_constructor(EntityIndex c) const
 {
     for (EntityIndex k : constructors_of(c)) {
         if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
+            continue;
+        /* (one a constrained defaulted copy constructor superseded: that
+           one is the declaration, with no entity) */
+        if (entity_table[k].constraint_unsatisfied &&
+            entity_table[c].defaulted_copy_constructor)
             continue;
         QualifiedType p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
@@ -1449,7 +1465,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
 AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     EntityIndex c, SyntaxRef n, SyntaxElement d, SyntaxElement body,
     Access access, bool constexpr_specified, bool virtual_specified,
-    bool explicit_specified)
+    bool explicit_specified, bool constrained)
 {
     auto form = body.function_body();
     if (form.deleted()) {
@@ -1579,11 +1595,21 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                                .parameters(
                                    entity_table[k].type.unqualified())[0]
                                .unqualified()]
-                        .kind == Type::Kind::LvalueReference)
+                        .kind == Type::Kind::LvalueReference) {
+                /* [special]/6, [temp.constr.order]: this one is satisfied
+                   and more constrained than an unconstrained copy
+                   constructor, which is then no eligible one (libstdc++'s
+                   _Optional_base) */
+                if (constrained && !entity_table[k].trailing_requires &&
+                    !entity_table[k].constraint_unsatisfied) {
+                    entity_table[k].constraint_unsatisfied = true;
+                    continue;
+                }
                 return not_supported_because(
                     n, "class.mem",
                     "a defaulted copy constructor in a class with an earlier "
                     "copy constructor");
+            }
         x.defaulted_copy_constructor = true;
         if (access > x.details().defaulted_constructor_access)
             entity_table.set(entity_table[c],
@@ -1596,7 +1622,32 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
        subobjects (implicit_special_members) */
     if (f.parameter_count == 1 && first.kind == Type::Kind::RvalueReference &&
         first.operand == QualifiedType::make(x.type.unqualified(), cv_none)) {
-        if (x.defaulted_move_constructor || declares_move_constructor(c))
+        if (constrained && !x.defaulted_move_constructor &&
+            declares_move_constructor(c)) {
+            /* (as the copy constructor above: an unconstrained move
+               constructor is no eligible one) */
+            bool superseded = true;
+
+            for (EntityIndex k : constructors_of(x))
+                if (copy_or_move_constructor(c, k) &&
+                    type_table[type_table
+                                   .parameters(
+                                       entity_table[k].type.unqualified())[0]
+                                   .unqualified()]
+                            .kind == Type::Kind::RvalueReference) {
+                    if (entity_table[k].trailing_requires ||
+                        entity_table[k].constraint_unsatisfied) {
+                        superseded = false;
+                        continue;
+                    }
+                    entity_table[k].constraint_unsatisfied = true;
+                }
+            if (!superseded)
+                return not_supported_because(n, "class.mem",
+                                             "a defaulted move constructor in "
+                                             "a class that already declares "
+                                             "one");
+        } else if (x.defaulted_move_constructor || declares_move_constructor(c))
             return not_supported_because(n, "class.mem",
                                          "a defaulted move constructor in a "
                                          "class that already declares one");
@@ -2233,6 +2284,9 @@ AnalysisResult SemanticAnalysis::construct(
     for (EntityIndex k = x.details().first_constructor; k && implicit_copy;
          k = entity_table[k].details().next_constructor)
         if (copy_or_move_constructor(c, k) &&
+            /* (one a constrained defaulted constructor superseded) */
+            !(entity_table[k].constraint_unsatisfied &&
+              (x.defaulted_copy_constructor || x.defaulted_move_constructor)) &&
             !(trivial_copy_beside_move &&
               type_table[type_table
                              .parameters(entity_table[k].type.unqualified())[0]
@@ -3922,7 +3976,12 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool cxx03 = !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     for (EntityIndex q : constructors_of(x))
         if (copy_or_move_constructor(c, q) &&
-            !(cxx03 && first_parameter_rvalue_reference(q)))
+            !(cxx03 && first_parameter_rvalue_reference(q)) &&
+            /* (one a constrained defaulted constructor superseded) */
+            !(entity_table[q].constraint_unsatisfied &&
+              (x.defaulted_copy_constructor ||
+               (first_parameter_rvalue_reference(q) &&
+                x.defaulted_move_constructor))))
             declares_copy = true;
     /* [class.copy.ctor]/8: "If the definition of a class X does not
        explicitly declare a move constructor, a non-explicit one will be
@@ -4195,7 +4254,8 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool user_copy = false;
     /* entity_table[c], not x: declare_implicit may have moved it */
     for (EntityIndex k : constructors_of(c))
-        if (copy_or_move_constructor(c, k)) {
+        if (copy_or_move_constructor(c, k) &&
+            !entity_table[k].constraint_unsatisfied) {
             /* X(const X&) = default beside a user-declared X(X&): the
                defaulted one is an overload candidate too
                ([over.match.ctor]), declared as the implicit one */
