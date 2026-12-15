@@ -31,12 +31,12 @@ and need rechecking against VIR.
   clang, the install is no fixture of the smoke tests; docs: AGENTS.md and HOWTO-project-bringup.md vcpkg setup
   directories and `PORT[tests]`.  *Validate:* a case in src/test/cxx/run per constructor point, ctest on a fresh
   build tree for the packages.
-- [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  try/catch/throw lower to VIR
-  (PLAN-vir-eh.md); the C++11 variants of json now get through libstdc++'s `<memory>`, `<deque>` and `<locale>`, and
-  json.hpp parses at C++20.  Left in json: `<regex>` (`regex.h:1868` overload resolution, `regex.h:2191` ill-formed specialization), `iterator_concepts.h:335` (a built-in operator on a class with conversion function templates) and `tests/abi/config/config.hpp:28` ("a constrained parameter whose concept is unknown or unsuitable").  Known wrong symbol: a member template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) mangles the bound types (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).
-  openttd stops at `std::ranges::__copy_or_move` (mangler: not handled expression), sizeof/alignof of an
-  incomplete type in `new_allocator.h` (6) and `complex:2075` ("an extension type initialized from another type").
-  *Validate:* `ctest -L packages -R 'nlohmann|openttd'` passes with the vcc triplet.
+- [ ] **T-packages-openttd openttd does not build with v++.**  nlohmann-json-tests builds and passes all 88 tests with
+  the vcc triplet (`packages.nlohmann-json-tests.x64-linux-vcc`).  openttd: see the first errors of
+  `ctest -R packages.openttd`.  Known wrong symbol: a member template's requires-clause naming the class's own pack
+  (`cons<const Es &...>()` in `tuple`) mangles the bound types (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind
+  packs).  A null glvalue's `typeid` does not throw `std::bad_typeid` yet.
+  *Validate:* `ctest -L packages -R openttd` passes with the vcc triplet.
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
   clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
   implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`

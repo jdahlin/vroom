@@ -1599,8 +1599,12 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                         .kind == Type::Kind::LvalueReference) {
                 /* (only a constructor of this very signature is replaced:
                    X(X&) and X(const X&, int = 0) stay candidates) */
+                /* ([over.match.best.general]/2.6: the parameter-type-lists
+                   are the same, whatever the exception specifications) */
                 if (constrained &&
-                    entity_table[k].type.unqualified() != type.unqualified())
+                    type_table.parameters(
+                        entity_table[k].type.unqualified())[0] !=
+                        type_table.parameters(type.unqualified())[0])
                     continue;
                 /* [special]/6, [temp.constr.order]: this one is satisfied
                    and more constrained than an unconstrained copy
@@ -1643,8 +1647,9 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                                    .unqualified()]
                             .kind == Type::Kind::RvalueReference) {
                     /* (another signature stays a candidate) */
-                    if (entity_table[k].type.unqualified() !=
-                        type.unqualified())
+                    if (type_table.parameters(
+                            entity_table[k].type.unqualified())[0] !=
+                        type_table.parameters(type.unqualified())[0])
                         continue;
                     if (entity_table[k].trailing_requires ||
                         entity_table[k].constraint_unsatisfied) {
