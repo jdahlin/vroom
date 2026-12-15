@@ -463,8 +463,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         if (v < L->test_value)
             return;
         if (v == L->test_value) {
+            /* (a branch on the loaded value itself, test_immediate -1: a compare with zero,
+               whose immediate is a byte) */
+            bool against_zero =
+                L->test_immediate == -1 && i->op == vir::Op::Brif;
+            auto test_op = X64OpTestm;
+
+            if (against_zero)
+                test_op = X64OpCmpm;
             Record *r = x64_record_emit_three_registers(
-                e, X64OpTestm, L->test_size, X64RegisterNone, L->memory_base,
+                e, test_op, L->test_size, X64RegisterNone, L->memory_base,
                 X64RegisterNone);
             uint8_t selected = 0;
             if (L->memory_is_indexed) {
@@ -476,6 +484,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             r->shift = L->memory_shift;
             r->offset = static_cast<int32_t>(L->memory_offset);
             r->reference = static_cast<uint32_t>(L->test_immediate);
+            if (against_zero) {
+                r->condition = 0;
+                r->reference = 0;
+            }
             if (i->op != vir::Op::Brif) {
                 L->test_value = 0;
                 L->compare_condition = v;
@@ -564,6 +576,25 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             x64_vir_load_address(L, i->a, a);
             return;
         }
+    }
+    /* A single-use load branched on directly (`if (p[i])`): testl $-1 on memory, no register. */
+    if (i->op == vir::Op::Load && !global && L->context->unit->options->opt &&
+        (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
+        !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
+        (1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) ==
+            x64_vir_type_size(i->type) &&
+        v + 1 <
+            L->function->blocks[b].first + L->function->blocks[b].insn_count &&
+        L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+        L->function->insns[v + 1].op == vir::Op::Brif &&
+        L->function->insns[v + 1].a == v &&
+        x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone)) {
+        L->test_value = v + 1;
+        L->test_size =
+            static_cast<uint8_t>(1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags));
+        L->test_immediate = -1;
+        x64_vir_load_address(L, i->a, a);
+        return;
     }
     /* `x = *p; x op= y; *p = x` with the load and the result used once: one add, sub, and, or or
      * xor on memory (zlib's `s->strstart++`, `s->dyn_ltree[lc].Freq++`).  The op does it; the
