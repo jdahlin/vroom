@@ -990,6 +990,29 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
             r = template_type(written, 0, false, named);
             if (r == AnalysisResult::WellFormed)
                 type = QualifiedType::make(named, cv_none);
+        } else if (written.is(SyntaxKind::TypeRequirement)) {
+            /* (typename N::A<args>; a requirement's qualified template-id) */
+            SyntaxElement qualifier, id;
+            uint32_t at = 0;
+            for (SyntaxElement part : written.elements()) {
+                if (at == 1)
+                    qualifier = part;
+                if (at == 2)
+                    id = part;
+                at++;
+            }
+            NominatedScope nominated;
+            r = AnalysisResult::Unsupported;
+            if (qualifier.is(SyntaxKind::NestedNameSpecifier) &&
+                id.is(SyntaxKind::SimpleTemplateId) &&
+                nested_name_specifier(qualifier).into(nominated) ==
+                    AnalysisResult::WellFormed) {
+                TypeIndex named = 0;
+                Qualifiers cv = cv_none;
+                r = template_type(id, nominated.entity, true, named, cv);
+                if (r == AnalysisResult::WellFormed)
+                    type = QualifiedType::make(named, cv);
+            }
         } else if (written.is(SyntaxKind::SimpleTypeSpecifier)) {
             /* (a functional cast's N::C<args> in a requirement) */
             TypeIndex named = 0;

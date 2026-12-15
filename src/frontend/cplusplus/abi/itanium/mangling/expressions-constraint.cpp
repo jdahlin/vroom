@@ -316,6 +316,14 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                     if (at++ == 1)
                         named = part;
                 }
+                if (req.size() == 4 && named &&
+                    named.is(SyntaxKind::NestedNameSpecifier)) {
+                    /* (typename N::A<args>;) */
+                    enc.write(Terminal::TTypeRequirement);
+                    if (!constraint_written_type(t, req))
+                        return false;
+                    continue;
+                }
                 if (req.size() != 3 || !named ||
                     !named.is(SyntaxKind::SimpleTemplateId))
                     return false;
