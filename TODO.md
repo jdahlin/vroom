@@ -1494,3 +1494,11 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - `__va_start(p, n)` with a `char **` variable instead of `&ap` fails in the walker (frontend/c/builtins-call.cpp:
   the `vM.` signature converts `p` to `char *` and its address is asked for).  *Validate:* the CodeRabbit example
   compiles and initializes `ap`, as clang does.
+- vtest's failure history and `-x` (CodeRabbit on PR 1391, minor): `--failed -x -j1` leaves the second failure unjudged but
+  records it as a pass (bin/vtest/check.cpp); an ordinary `-k A` run empties `failed_names` before the history update
+  (collect.cpp); `-x` limits the report only in `judge_item`, so the forked backends print every failure (suite.cpp);
+  snapshot suites (`vtest suite diag`) never record failure history (suite.cpp, `snapshot_run`).  *Validate:* a
+  vtest-self case per item.
+- A vcc test of the MSVC `long double` call ABI (codegen/vir/lower-call.cpp): the argument and return of a `long double`
+  as a double on `x86_64-pc-windows-msvc`.  The existing long-double-test.c is built by the host compiler; the new one
+  must be compiled for the Microsoft target and fail without the change.
