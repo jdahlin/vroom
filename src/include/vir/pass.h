@@ -25,7 +25,14 @@ namespace vir
 
 /* What the simplifier asks the compiler about (the emitter refs of symaddr are the
  * compiler's).  Absent (virtest), those rules do not apply. */
-enum class LibraryFunction : uint8_t { None, Strlen, Strcpy, Memcmp, Strcmp };
+enum class LibraryFunction : uint8_t {
+    None,
+    Strlen,
+    Strcpy,
+    Memcmp,
+    Strcmp,
+    Malloc
+};
 struct SimplifyHost {
     const void *host;
     /* the C library function a symaddr callee is (memcmp only when its declaration has the

@@ -50,6 +50,8 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "strcpy";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcmp"))
         return "strcmp";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "malloc"))
+        return "malloc";
     return nullptr;
 }
 
@@ -109,6 +111,8 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
         return vir::LibraryFunction::Strcpy;
     if (name && !strcmp(name, "strcmp"))
         return vir::LibraryFunction::Strcmp;
+    if (name && !strcmp(name, "malloc"))
+        return vir::LibraryFunction::Malloc;
     return vir::LibraryFunction::None;
 }
 

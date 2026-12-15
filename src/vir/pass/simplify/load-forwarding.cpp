@@ -62,6 +62,29 @@ void address_decompose(const State *S, uint32_t a, Address *A)
 namespace
 {
 
+/* whether address a is a call of malloc's result plus constants: memory no earlier value
+   points to */
+bool is_fresh_allocation(const State *S, uint32_t base)
+{
+    const vir::Function *f = S->f;
+
+    for (int hop = 0; hop < 4 && f->insns[base].op == vir::Op::I2p; hop++)
+        base = S->resolve(f->insns[base].a);
+    const vir::Insn &in = f->insns[base];
+
+    return in.op == vir::Op::Call &&
+           S->host->library_function(S->host->host, &f->insns[in.a]) ==
+               vir::LibraryFunction::Malloc;
+}
+
+/* a value that cannot be a fresh allocation: one that exists before any call does */
+bool is_older_than_allocations(const State *S, uint32_t base)
+{
+    vir::Op op = S->f->insns[base].op;
+
+    return op == vir::Op::Param || op == vir::Op::Symaddr;
+}
+
 /* nothing at positions (lo, hi] may write the w bytes at A, read with alias tag tag (0: any) */
 bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
                          const Address *A, int64_t w, bool on_paths,
@@ -88,6 +111,15 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
             continue; /* (a block no path between the two passes through) */
         if (n == FAR_LOAD_WRITERS_MAX)
             return false;
+        if (in->op ==
+            vir::Op::Store) { /* (a store into memory malloc just gave) */
+            Address W;
+
+            address_decompose(S, in->a, &W);
+            if (!W.slot && is_fresh_allocation(S, W.base) &&
+                (A->slot || is_older_than_allocations(S, A->base)))
+                continue;
+        }
         if (A->slot) {
             /* a slot's bytes: vir/alias.h decides (a call or a store elsewhere does not reach
                a slot whose address does not escape) */
