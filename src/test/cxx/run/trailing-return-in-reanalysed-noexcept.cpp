@@ -17,6 +17,7 @@ int main()
 {
     Holder<L<int>> a;
     Holder<L<int>> b(static_cast<Holder<L<int>> &&>(a));
+    static_assert(noexcept(Holder<L<int>>(static_cast<Holder<L<int>> &&>(*static_cast<Holder<L<int>> *>(nullptr)))), "");
     (void)b;
     return 0;
 }

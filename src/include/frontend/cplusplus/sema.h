@@ -6686,6 +6686,10 @@ class SemanticAnalysis
                                uint32_t name) const;
     bool names_parameter_of_class(SyntaxRef n, EntityIndex c);
     AnalysisResult member_noexcept_specifiers(EntityIndex c);
+    /* whether the class of t has no size and cannot get one before its
+       own definition ends: a class being defined, or a specialization one
+       of whose type arguments is (a pair<int, J> inside J) */
+    bool awaits_definition(QualifiedType t, unsigned depth = 0) const;
     /* the noexcept-specifiers left value-dependent in templates' own
        declarations */
     OwnedArray<SyntaxRef> dependent_exception_specifications;

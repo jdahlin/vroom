@@ -132,6 +132,27 @@ bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
     return false;
 }
 
+bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
+{
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind != Type::Kind::ClassType ||
+        entity_table[r.entity].kind != Entity::Kind::ClassType ||
+        entity_table[r.entity].details().size)
+        return false;
+    if (entity_table[r.entity].instantiation.number() == 0 || depth > 8)
+        return true;
+    const InstantiationRecord &x =
+        instantiations[entity_table[r.entity].instantiation];
+    for (uint32_t i = 0; i < x.argument_count; i++) {
+        const TemplateArgument &argument =
+            template_arguments[x.first_argument + i];
+        if (argument.kind == TemplateArgument::KindT::Type &&
+            awaits_definition(argument.type, depth + 1))
+            return true;
+    }
+    return false;
+}
+
 /*
  * [class.mem]/6: the noexcept-specifier of member functions of the class c
  * that name c, analysed with c complete: each function's type then says
@@ -169,10 +190,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
                 template_arguments[x.first_argument + i];
             if (argument.kind != TemplateArgument::KindT::Type)
                 continue;
-            const struct Type &t = type_table[argument.type.unqualified()];
-            if (t.kind == Type::Kind::ClassType &&
-                entity_table[t.entity].kind == Entity::Kind::ClassType &&
-                !entity_table[t.entity].details().size)
+            if (awaits_definition(argument.type))
                 return result;
         }
     }
