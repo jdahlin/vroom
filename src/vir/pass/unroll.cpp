@@ -456,7 +456,17 @@ bool unroll_trips(const vir::Function *f, Loop *L, bool continues_when_true)
         uint32_t first = br_argument(f, entry, i),
                  next = br_argument(f, latch, i);
         vir::Insn add = f->insns[next];
+        /* a counter of a narrow type: the sum is extended again from its width (a char) */
+        unsigned narrow = 0;
+        bool narrow_signed = false;
 
+        if (add.op == vir::Op::Ext && add.type == vir::Type::I32 &&
+            VIR_INSN_FLAG_WIDTH_LOG2(add.flags) < 2 &&
+            f->insns[add.a].op == vir::Op::Add) {
+            narrow = 8u << VIR_INSN_FLAG_WIDTH_LOG2(add.flags);
+            narrow_signed = (add.flags & vir::VirInsnFlagMs) != 0;
+            add = f->insns[add.a];
+        }
         if (add.op != vir::Op::Add || same_value(f, add.a) != p ||
             !integer_constant(f, add.b, &L->step) ||
             !integer_constant(f, first, &L->first))
@@ -475,6 +485,14 @@ bool unroll_trips(const vir::Function *f, Loop *L, bool continues_when_true)
                                      static_cast<uint64_t>(L->step));
             if (type == vir::Type::I32)
                 v = static_cast<int32_t>(v);
+            if (narrow && narrow_signed)
+                v = static_cast<int64_t>(
+                    static_cast<int32_t>(static_cast<uint32_t>(v)
+                                         << (32 - narrow)) >>
+                    (32 - narrow));
+            else if (narrow)
+                v = static_cast<int64_t>(static_cast<uint32_t>(v) &
+                                         ((1u << narrow) - 1));
         }
         return false;
     }

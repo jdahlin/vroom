@@ -71,6 +71,11 @@ struct BranchLoop {
     uint32_t test;    /* X's brif */
     uint32_t trips;   /* copies */
     int64_t first, step;
+    unsigned
+        narrow; /* a counter of fewer bits (a char) is extended again each round: its width, 0 none */
+    bool narrow_signed;
+    bool
+        next_tested; /* the test reads the counter after this round's addition */
     std::array<uint32_t, UNROLL_BRANCHES_DEMOTED> demoted, slot;
     uint32_t demoted_count;
 };
@@ -148,6 +153,12 @@ int64_t counter_at(const BranchLoop &L, vir::Type ty, uint32_t n)
                                   static_cast<uint64_t>(L.step) * n);
     if (ty == vir::Type::I32)
         v = static_cast<int32_t>(v);
+    if (L.narrow && L.narrow_signed)
+        v = static_cast<int32_t>(static_cast<uint32_t>(v) << (32 - L.narrow)) >>
+            (32 - L.narrow);
+    else if (L.narrow)
+        v = static_cast<int64_t>(static_cast<uint32_t>(v) &
+                                 ((1u << L.narrow) - 1));
     return v;
 }
 
@@ -262,14 +273,24 @@ bool loop_trips(const vir::Function *f, BranchLoop *L)
                                               &first))
                 continue;
             bool counts = true;
+            L->narrow = 0;
+            L->narrow_signed = false;
             for (uint32_t j = 0; j < k->predecessor_count && counts; j++) {
                 uint32_t q = predecessor(f, L->header, j);
                 if (q == L->entry)
                     continue;
                 uint32_t lt = vir::block_terminator(f, q);
                 uint32_t next = f->extra[f->insns[lt].c + pi];
-                const vir::Insn &add = f->insns[next];
+                const vir::Insn *addp = &f->insns[next];
                 int64_t s = 0;
+
+                if (addp->op == vir::Op::Ext && addp->type == vir::Type::I32 &&
+                    VIR_INSN_FLAG_WIDTH_LOG2(addp->flags) < 2) {
+                    L->narrow = 8u << VIR_INSN_FLAG_WIDTH_LOG2(addp->flags);
+                    L->narrow_signed = (addp->flags & vir::VirInsnFlagMs) != 0;
+                    addp = &f->insns[addp->a];
+                }
+                const vir::Insn &add = *addp;
                 counts = f->insns[lt].op == vir::Op::Br &&
                          add.op == vir::Op::Add && add.a == p &&
                          vir::alias::integer_constant(f, add.b, &s) &&
@@ -277,13 +298,25 @@ bool loop_trips(const vir::Function *f, BranchLoop *L)
                 step = s;
                 step_value = next;
             }
-            bool next_tested = compare.a == step_value;
-            if (!counts || (compare.a != p && !next_tested))
+            /* (a test of the counter extended from its own width reads the same value) */
+            uint32_t tested_value = compare.a;
+            const vir::Insn &tested = f->insns[tested_value];
+
+            if (L->narrow && tested.op == vir::Op::Ext &&
+                tested.type == vir::Type::I32 &&
+                8u << VIR_INSN_FLAG_WIDTH_LOG2(tested.flags) == L->narrow &&
+                (tested.flags & vir::VirInsnFlagMs) != 0 == L->narrow_signed)
+                tested_value = tested.a;
+            bool next_tested = tested_value == step_value;
+            if (!counts || (tested_value != p && !next_tested))
                 continue;
             L->counter = p;
             L->test = t;
             L->first = first;
             L->step = step;
+            L->next_tested = next_tested;
+            if (L->narrow && counter_at(*L, ty, 0) != first)
+                continue;
             for (uint32_t n = 0; n < UNROLL_BRANCHES_TRIPS; n++) {
                 int64_t q = counter_at(*L, ty, n + next_tested);
                 bool taken =
@@ -429,7 +462,7 @@ void copy_insn(Copier *C, uint32_t q)
 
         vir::alias::integer_constant(f, compare.b, &bound);
         uint32_t tested = C->round;
-        if (compare.a != L.counter)
+        if (L.next_tested)
             tested++;
         uint32_t to = in.c;
         if (compare_constants(compare.flags & 15, ty, counter_at(L, ty, tested),

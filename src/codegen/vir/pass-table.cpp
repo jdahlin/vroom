@@ -408,6 +408,23 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
               VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a loop with branches whose counter the simplifier cleaned (a char, extended each round)
+       is unrolled now (vir/pass/unroll-branches.cpp), and what it folds goes */
+    {.name = "unroll-branches-again",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("unroll-branches", 15)},
+    {.name = "simplify-branches",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* a copy into a slot that the folds above left unread goes, and the slot with it
        (a string a loop read by constants) */
     {.name = "dead-stores-again",
