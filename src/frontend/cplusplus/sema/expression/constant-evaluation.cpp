@@ -3505,24 +3505,66 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                in the tree, which the lowering does not have: the object's
                own name stands in its place) */
             SemanticIndex part_node = node;
+            /* (the static object the whole is, or the part of: a base of a
+               base is a part of a part, each named by its member) */
+            OwnedArray<EntityIndex> keys;
+            uint32_t root_place = whole;
+            while (!(root_place & element_place) &&
+                   root_place < state.objects.size() &&
+                   state.objects[root_place].static_part &&
+                   state.objects[root_place].part_key) {
+                keys.append(state.objects[root_place].part_key);
+                root_place = state.objects[root_place].part_of;
+            }
+            EntityIndex root_entity;
+            if (!(root_place & element_place) &&
+                root_place < state.objects.size())
+                root_entity = state.objects[root_place].entity;
             SemanticIndex named_object = member_node.object();
-            if (w.entity && !w.frame && !entity_table[w.entity].automatic &&
-                !entity_table[w.entity].nonstatic_member &&
+            /* (each key the member the tree names too: an element of an
+               array is a part keyed by its subscript, which no member
+               names) */
+            size_t named_keys = 0;
+            while (named_keys < keys.size() &&
+                   semantics[named_object].kind == SemanticNode::Kind::Member &&
+                   semantics[named_object]
+                           .as<SemanticNode::Kind::Member>()
+                           .member() == keys[named_keys]) {
+                named_object = semantics[named_object]
+                                   .as<SemanticNode::Kind::Member>()
+                                   .object();
+                named_keys++;
+            }
+            if (named_keys != keys.size())
+                root_entity = EntityIndex();
+            if (root_entity && !state.objects[root_place].frame &&
+                !entity_table[root_entity].automatic &&
+                !entity_table[root_entity].nonstatic_member &&
                 !(semantics[named_object].kind == SemanticNode::Kind::Entity &&
-                  semantics[named_object].entity_a() == w.entity)) {
+                  semantics[named_object].entity_a() == root_entity)) {
                 ExpressionMeaning named;
-                named.type = entity_table[w.entity].type;
+                named.type = entity_table[root_entity].type;
                 named.category = ValueCategory::Lvalue;
-                named.entity = w.entity;
-                SemanticIndex whole_tree = expression_node(
-                    SemanticNode::Kind::Entity, named, x.at, w.entity.index());
+                named.entity = root_entity;
+                SemanticIndex named_tree =
+                    expression_node(SemanticNode::Kind::Entity, named, x.at,
+                                    root_entity.index());
+                for (size_t i = keys.size(); i-- > 0;) {
+                    ExpressionMeaning step;
+                    step.type = entity_table[keys[i]].type;
+                    step.category = ValueCategory::Lvalue;
+                    step.evaluation = Constness::Unknown;
+                    named_tree =
+                        expression_node(SemanticNode::Kind::Member, step, x.at,
+                                        named_tree, keys[i].index());
+                }
                 ExpressionMeaning part;
                 part.type = x.type;
                 part.category = x.category;
                 part.evaluation = Constness::Unknown;
                 part_node =
                     expression_node(SemanticNode::Kind::Member, part, x.at,
-                                    whole_tree, member_node.member().index());
+                                    named_tree, member_node.member().index());
             }
             SemanticIndex address_tree = expression_node(
                 SemanticNode::Kind::Address, address, x.at, part_node);
