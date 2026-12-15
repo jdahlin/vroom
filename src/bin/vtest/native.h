@@ -12,7 +12,9 @@ namespace vtest_suite
 {
 
 struct NativeResult {
-    int exit_code = -1; /* -1: did not run; 128 + n: killed by signal n */
+    int exit_code = -1;     /* -1: did not run; 128 + n: killed by signal n */
+    int signal = 0;         /* the signal that ended it (SIGILL ...), else 0 */
+    bool timed_out = false; /* killed at the time limit */
     char *output =
         nullptr;         /* standard output then error, malloc'ed, NUL-ended */
     char *why = nullptr; /* the link or start-up failure, else null */

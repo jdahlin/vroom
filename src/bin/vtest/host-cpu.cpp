@@ -4,7 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if defined(__x86_64__)
+#if defined(_MSC_VER)
+#include <intrin.h>
+#elif defined(__x86_64__)
 #include <cpuid.h>
 #endif
 
@@ -457,22 +459,36 @@ constexpr std::array<Bit, 72> bits = {{
      .state = State::None},
 }};
 
-#if defined(__x86_64__)
+#if defined(_MSC_VER) || defined(__x86_64__)
+std::array<unsigned, 4> cpuid_registers(unsigned leaf, unsigned subleaf)
+{
+    std::array<unsigned, 4> r = {};
+#if defined(_MSC_VER)
+    std::array<int, 4> m = {};
+    __cpuidex(m.data(), static_cast<int>(leaf), static_cast<int>(subleaf));
+    for (size_t i = 0; i < 4; i++)
+        r[i] = static_cast<unsigned>(m[i]);
+#else
+    __cpuid_count(leaf, subleaf, r[0], r[1], r[2], r[3]);
+#endif
+    return r;
+}
+
 unsigned long long xcr0()
 {
+#if defined(_MSC_VER)
+    return _xgetbv(0);
+#else
     unsigned eax = 0;
     unsigned edx = 0;
     __asm__ volatile("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
     return (static_cast<unsigned long long>(edx) << 32) | eax;
+#endif
 }
 
 bool state_saved(State s)
 {
-    unsigned a = 0;
-    unsigned b = 0;
-    unsigned c = 0;
-    unsigned d = 0;
-    if (!__get_cpuid(1, &a, &b, &c, &d) || !(c >> 27 & 1))
+    if (!(cpuid_registers(1, 0)[2] >> 27 & 1))
         return false; /* no OSXSAVE: the OS saves no extended state */
     unsigned long long x = xcr0();
     if (s == State::Avx)
@@ -486,11 +502,10 @@ bool state_saved(State s)
 
 bool cpuid_has(const Bit &b)
 {
-    unsigned maximum = __get_cpuid_max(b.leaf & 0x80000000, nullptr);
+    unsigned maximum = cpuid_registers(b.leaf & 0x80000000, 0)[0];
     if (b.leaf > maximum)
         return false;
-    std::array<unsigned, 4> r = {};
-    __cpuid_count(b.leaf, b.subleaf, r[0], r[1], r[2], r[3]);
+    std::array<unsigned, 4> r = cpuid_registers(b.leaf, b.subleaf);
     return (r[b.reg] >> b.bit & 1) && state_saved(b.state);
 }
 #else

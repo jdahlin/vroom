@@ -17,7 +17,10 @@
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
+#ifndef _WIN32
 #include <sys/resource.h>
+#endif
 #include <string.h>
 #include <host/posix.h>
 #include "port/process.h"
@@ -135,6 +138,8 @@ struct Builtin {
     char *signature = nullptr;
     char *form = nullptr; /* an instruction's form: Binary, Shift, ...Control */
     char *feature = nullptr;
+    char *missing =
+        nullptr; /* the first feature of `feature` the host lacks, set at collection: null = runs here */
     bool stencil = false;
     unsigned mask = 0;
     Array<int> keys;
@@ -623,6 +628,25 @@ char *short_name(const Builtin &b)
 
 /* ---- the cases ---- */
 
+const char *signal_name(int signal)
+{
+    if (signal == SIGSEGV)
+        return "SIGSEGV";
+    if (signal == SIGFPE)
+        return "SIGFPE";
+    if (signal == SIGABRT)
+        return "SIGABRT";
+#ifdef SIGBUS
+    if (signal == SIGBUS)
+        return "SIGBUS";
+#endif
+#ifdef SIGKILL
+    if (signal == SIGKILL)
+        return "SIGKILL";
+#endif
+    return "a signal";
+}
+
 char *judge(void *ctx, int index)
 {
     auto *c = static_cast<Context *>(ctx);
@@ -690,21 +714,21 @@ char *judge(void *ctx, int index)
         return text_format("%.300s", text_or_empty(err));
     if (!strcmp(ref->hash, "-"))
         return nullptr; /* compiled only */
-    if (!host_cpu_has_features(text_or_empty(b.feature)))
-        return nullptr; /* compiled only: counted in the summary */
+    if (b.missing)
+        return nullptr; /* compiled only: the host lacks its feature, counted in the summary */
     NativeResult r = native_link_and_run(c->host, c->work, tag, &object, 1,
                                          nullptr, 0, false);
     if (r.why)
         return r.why;
-    if (r.exit_code == 128 + 4)
+    if (r.timed_out)
+        return text_format("hung: no exit in the time limit (feature %s)",
+                           text_or_empty(b.feature));
+    if (r.signal == SIGILL)
         return text_format("SIGILL: the host claims %s but the program's "
                            "instruction faults",
                            text_or_empty(b.feature));
-    if (r.exit_code == 128 + 11 || r.exit_code == 128 + 7)
-        return text_format("killed by signal %d (feature %s)",
-                           r.exit_code - 128, text_or_empty(b.feature));
-    if (r.exit_code == 128 + 14)
-        return text_format("hung: no exit in the time limit (feature %s)",
+    if (r.signal)
+        return text_format("killed by %s (feature %s)", signal_name(r.signal),
                            text_or_empty(b.feature));
     if (r.exit_code)
         return text_format("exit %d", r.exit_code);
@@ -723,7 +747,7 @@ char *judge(void *ctx, int index)
 }
 
 /* the programs only compiled, per first missing feature (the judges run forked: counted here, before them) */
-void summarize_skips(const Context &c)
+void summarize_skips(Context &c)
 {
     Array<const char *> names;
     Array<int> counts;
@@ -731,7 +755,7 @@ void summarize_skips(const Context &c)
     for (int i = 0; i * c.stride < c.builtins.n; i++) {
         const Builtin &b = c.builtins[i * c.stride];
         n++;
-        const char *missing = host_cpu_first_missing(text_or_empty(b.feature));
+        const char *missing = b.missing;
         if (!missing)
             continue;
         total++;
@@ -763,8 +787,10 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
         return 0;
     }
     /* a program that dies by a signal must not dump core: the runner's core handler can take seconds each */
+#ifndef _WIN32
     struct rlimit no_core = {.rlim_cur = 0, .rlim_max = 0};
     setrlimit(RLIMIT_CORE, &no_core);
+#endif
     context = Context();
     context.break_how = o.break_how;
     host_cpu_override(o.cpu_mask, o.cpu_claim);
@@ -813,6 +839,13 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     k.suite = suite;
     for (int i = 0; i * context.stride < context.builtins.n; i++)
         k.names.add() = text_dup(context.builtins[i * context.stride].name);
+    /* each case carries the features it needs; the verdict is made here, once, for the judge and the summary */
+    for (int i = 0; i < context.builtins.n; i++) {
+        Builtin &b = context.builtins[i];
+        const char *missing = host_cpu_first_missing(text_or_empty(b.feature));
+        if (missing)
+            b.missing = text_dup(missing);
+    }
     summarize_skips(context);
     k.judge = judge;
     k.context = &context;
