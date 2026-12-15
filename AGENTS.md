@@ -497,6 +497,7 @@ parallel (`arm64.yml`: job arm64 on ubuntu-24.04-arm, only what depends on
 the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
 once), x86, checks (VIR's verifier over the C and C++ suites), asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
 run in the prebuilt image of `ci/Dockerfile` (Debian 13, clang 23, qemu).
+`nightly.yml` runs `vtest suite asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f seed=N`).
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
 Locally, as CI: `(cd src && cmake --workflow --preset arm64)`.  main is

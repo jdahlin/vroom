@@ -287,3 +287,15 @@ TODO.md, "Inline asm limits".
 IV8 partly, 2026-12-15: the allocation checker is on in every compile, a failure
 an internal error (PLAN-robustness.md R6); CI's `checks` job runs the verifier
 after every pass over the C and C++ suites.
+
+When the checks run:
+
+| When | What |
+|---|---|
+| every compile | the allocation checker |
+| every PR and push to main | x86-64 Linux `checks`: the verifier after every pass, C and C++ suites, `eh`, 48 fixed `asm-random` programs, `-O0` to `-O3`; `arm64`: the C suites and `asm-random` the same way |
+| nightly (`nightly.yml`) | `asm-random` with new seeds, 20000 programs a level on x86-64, 2000 on arm64 |
+| by hand, before a release | Windows: `gh workflow run msvc.yml --ref main -f image=$(ci/image-tag.sh)` and `gh workflow run windows.yml --ref main` |
+
+The Windows runs have the allocation checker, as every compile does, but not the
+verifier; the C suites, `eh` and `asm-random` are not ported to that target.

@@ -130,7 +130,6 @@ namespace codegen
 #include "flow/flow.h"
 #include "flow/values.h"
 #include "vir/failure.h"
-#include "vir/register-allocation.h"
 namespace codegen
 {
 
@@ -1479,6 +1478,7 @@ VPRIV void a64_canary_check_emit(CodegenContext *e);
 namespace vir
 {
 struct Function;
+struct TargetRegisters;
 } // namespace vir
 namespace codegen
 {

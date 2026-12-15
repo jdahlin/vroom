@@ -103,8 +103,8 @@ if(vtest_dep)
                   -d ${OUT}/vtest-out/${suite}-verify-O${level})
     endforeach()
   endforeach()
-  # the C++ programs and exceptions through both languages
-  foreach(suite cxx-run eh)
+  # the C++ programs, exceptions through both languages, random inline asm
+  foreach(suite cxx-run eh asm-random)
     if(MSVC)
       break()
     endif()
