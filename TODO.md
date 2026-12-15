@@ -27,9 +27,11 @@ and need rechecking against VIR.
   analysis against libstdc++ (the explicit destructor call in `noexcept(declval<T&>().~T())` was refused) and
   stops in code generation at `bits/stl_tree.h:1233` ("a call that may throw where an exception needs a landing
   pad yet", `vir-build/function.cpp`): try/catch and throw are not lowered for C++ (PLAN-vir-eh.md, PLAN-cxx-vir.md
-  CV-steps).  openttd stops earlier: "an immediate invocation shall be a constant expression" (25), sizeof of an
-  incomplete type (6), "[class.mem] a declarator of this kind" (5), "no constructor takes the elements" (4),
-  a defaulted copy constructor after an earlier copy constructor (2).
+  CV-steps).  openttd's analysis errors are mostly fixed (constexpr literal pointers, constrained defaulted copies,
+  mangling of `std::construct_at`, vector at C++20, braced member variable templates, aggregates with an implicit
+  move constructor); what is left: the same landing-pad refusal (`bits/stl_list.h:840`), `locale_classes.tcc:128`
+  ("ctype names a variable" in `_GLIBCXX_STD_FACET(ctype<char>)`) and `complex:2075` ("an extension type initialized
+  from another type").
   *Validate:* `ctest -L packages -R 'nlohmann|openttd'` passes with the vcc triplet.
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
   clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
