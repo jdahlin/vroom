@@ -157,6 +157,25 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
     pending_noexcepts.clear();
     for (const PendingNoexcept &p : others)
         pending_noexcepts.append(p);
+    /* [temp.inst]/15: a specialization's specification is instantiated when
+       needed, and not while an argument class has no size yet (a vector of
+       pair<int, J> inside J: its specifications complete the pair, whose
+       traits ask J, being defined, for its size): left unknown */
+    if (entity_table[c].instantiation.number() != 0) {
+        const InstantiationRecord &x =
+            instantiations[entity_table[c].instantiation];
+        for (uint32_t i = 0; i < x.argument_count; i++) {
+            const TemplateArgument &argument =
+                template_arguments[x.first_argument + i];
+            if (argument.kind != TemplateArgument::KindT::Type)
+                continue;
+            const struct Type &t = type_table[argument.type.unqualified()];
+            if (t.kind == Type::Kind::ClassType &&
+                entity_table[t.entity].kind == Entity::Kind::ClassType &&
+                !entity_table[t.entity].details().size)
+                return result;
+        }
+    }
     for (const PendingNoexcept &p : mine) {
         function_parameters.clear();
         for (size_t i = 0; i < p.parameter_count; i++)
