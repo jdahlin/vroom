@@ -101,6 +101,18 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         return expression_of_constraint(t, b.left) &&
                expression_of_constraint(t, b.right);
     }
+    case SyntaxKind::ConditionalExpression: {
+        /* [abi:expressions] c ? a : b is qu <expression> <expression>
+           <expression> */
+        ConditionalOperationConditional conditional =
+            ConditionalOperation(c).conditional();
+        if (!conditional || !conditional.then())
+            return false;
+        enc.write(ItaniumOperator::QuConditional);
+        return expression_of_constraint(t, conditional.condition()) &&
+               expression_of_constraint(t, conditional.then()) &&
+               expression_of_constraint(t, conditional.otherwise());
+    }
     case SyntaxKind::PrimaryExpression: {
         ParenthesizedOrThisParenthesized p =
             ParenthesizedOrThis(c).parenthesized();
