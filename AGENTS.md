@@ -63,6 +63,7 @@ relative to it); `TODO.md` stays at the top.
   generation, VIR and the back ends as built (2026-12-06): sizes, recorded
   results, defects found with how far each was confirmed, structure, what
   shows that an AI wrote it, what is left, what to improve first.
+- `PLAN-invariants.md` (steps IV0-IV8): invariants in the structure: the bug classes behind the review's defects and the liblzma miscompile, rules for new code, an audit log per class.
 - `PLAN-robustness.md` (steps R0-R11, a proposal): never crash, never
   miscompile: checks in release builds, one internal error path, bounded
   recursion, containment of failures, fuzzing, the verifier on every compile,
