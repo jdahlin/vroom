@@ -247,6 +247,23 @@ bool address_goes_along(const Operators &O, uint32_t z)
 } // namespace
 
 /* the pass (pass-table.cpp's x86-operators row); whether it changed f */
+/* a scalar floating-point add or multiply whose second operand dies here and whose first lives
+   on (a hoisted constant): the operands trade places, so the tied first operand is the one that
+   dies and no copy is needed (x86's two-address form overwrites it).  A load stays second: it
+   folds into the instruction as its memory operand. */
+bool commutative_swap(Operators &O, uint32_t q)
+{
+    vir::Insn &in = O.f->insns[q];
+
+    if ((in.op != vir::Op::Fadd && in.op != vir::Op::Fmul) ||
+        vir::type_is_vector(in.type) || in.b < O.f->constant_count ||
+        O.uses[in.b] != 1 || O.f->insns[in.b].op == vir::Op::Load ||
+        (in.a >= O.f->constant_count && O.uses[in.a] < 2))
+        return false;
+    std::swap(in.a, in.b);
+    return true;
+}
+
 VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
 {
     Operators O{.f = f, .uses = f->scratch};
@@ -267,6 +284,9 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
         if (f->insns[q].op == vir::Op::X86 &&
             (minmax_combine(O, q) || add_reassociate(O, q) ||
              all_ones_and(O, q) || shift_immediate(O, q)))
+            changed++;
+    for (uint32_t q = f->constant_count; q < f->insn_count; q++)
+        if (commutative_swap(O, q))
             changed++;
     if (!changed)
         return false;

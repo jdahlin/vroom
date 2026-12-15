@@ -3,8 +3,8 @@ Stanford/Puzzle 1.27
 Stanford/Treesort 1.17
 McGill/chomp 1.50
 Misc/richards_benchmark 1.33
-Misc/mandel 1.37
+Misc/mandel 1.33
 BenchmarkGame/n-body 1.05
 BenchmarkGame/spectral-norm 1.08
 Polybench/linear-algebra/kernels/mvt/mvt 1.22 ccab35356cdee87b7c30bff4c0e9179f
-Adobe-C++/loop_unroll 2.0
+Adobe-C++/loop_unroll 1.80
