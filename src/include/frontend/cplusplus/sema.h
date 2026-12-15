@@ -1235,6 +1235,9 @@ struct Entity {
     bool delegating : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
+    /* a constructor a satisfied, more constrained defaulted one of its signature
+       replaces ([special]/6): left out of overload resolution, still declared */
+    bool superseded : 1 = false;
     /* [over.load]/2: a member function declared with a trailing
        requires-clause (it overloads one that differs in it) */
     bool trailing_requires : 1 = false;

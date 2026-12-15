@@ -321,10 +321,9 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
             first_element(item.elements(1))
                 .is(SyntaxKind::BraceOrEqualInitializer,
                     SyntaxKind::BracedInitList))
-            plain_declarator =
-                (first_element(item.elements()).is_token() &&
-                 first_element(item.elements()).is_identifier()) ||
-                first_element(item.elements()).is(SyntaxKind::SimpleTemplateId);
+            /* (a declarator with an initializer declares a variable,
+               whatever its form: int *p{}, int a[2]{}) */
+            plain_declarator = true;
         bool is_static = false;
         for (auto sp : first_element(inner.elements(at)).elements())
             if (sp.is(StandardKeyword::Static))
@@ -1598,6 +1597,11 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                                    entity_table[k].type.unqualified())[0]
                                .unqualified()]
                         .kind == Type::Kind::LvalueReference) {
+                /* (only a constructor of this very signature is replaced:
+                   X(X&) and X(const X&, int = 0) stay candidates) */
+                if (constrained &&
+                    entity_table[k].type.unqualified() != type.unqualified())
+                    continue;
                 /* [special]/6, [temp.constr.order]: this one is satisfied
                    and more constrained than an unconstrained copy
                    constructor, which is then no eligible one (libstdc++'s
@@ -1605,6 +1609,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                 if (constrained && !entity_table[k].trailing_requires &&
                     !entity_table[k].constraint_unsatisfied) {
                     entity_table[k].constraint_unsatisfied = true;
+                    entity_table[k].superseded = true;
                     continue;
                 }
                 return not_supported_because(
@@ -1637,12 +1642,17 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                                        entity_table[k].type.unqualified())[0]
                                    .unqualified()]
                             .kind == Type::Kind::RvalueReference) {
+                    /* (another signature stays a candidate) */
+                    if (entity_table[k].type.unqualified() !=
+                        type.unqualified())
+                        continue;
                     if (entity_table[k].trailing_requires ||
                         entity_table[k].constraint_unsatisfied) {
                         superseded = false;
                         continue;
                     }
                     entity_table[k].constraint_unsatisfied = true;
+                    entity_table[k].superseded = true;
                 }
             if (!superseded)
                 return not_supported_because(n, "class.mem",
@@ -4252,8 +4262,12 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     /* entity_table[c], not x: declare_implicit may have moved it */
     for (EntityIndex k : constructors_of(c))
         if (copy_or_move_constructor(c, k) &&
-            !entity_table[k].constraint_unsatisfied) {
-            /* X(const X&) = default beside a user-declared X(X&): the
+            !(entity_table[k].constraint_unsatisfied &&
+              entity_table[k].superseded)) {
+            /* (a constructor whose constraint is unsatisfied still is a
+               user-declared one, [class.copy.ctor]/6: only the one a
+               defaulted constructor replaced is left out)
+               X(const X&) = default beside a user-declared X(X&): the
                defaulted one is an overload candidate too
                ([over.match.ctor]), declared as the implicit one */
             const struct Type &p = type_table
@@ -4328,9 +4342,33 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                is defined as deleted is ignored by overload resolution"
                ([over.match.funcs]/8) when a subobject can be neither
                moved nor copied: none is declared */
+            size_t moves_before = 0;
+            for (EntityIndex k : constructors_of(c))
+                if (copy_or_move_constructor(c, k) &&
+                    !entity_table[k].superseded)
+                    moves_before++;
             if (!move_deleted)
                 declare_implicit(c, ImplicitMember::MoveConstructor);
             move_declared = false;
+            /* [over.match.funcs]/8: a constrained defaulted move
+               constructor that is ignored leaves the earlier one it
+               superseded a candidate again */
+            size_t moves_after = 0;
+            for (EntityIndex k : constructors_of(c))
+                if (copy_or_move_constructor(c, k) &&
+                    !entity_table[k].superseded)
+                    moves_after++;
+            if (moves_after == moves_before)
+                for (EntityIndex k : constructors_of(c))
+                    if (entity_table[k].superseded &&
+                        type_table[type_table
+                                       .parameters(entity_table[k]
+                                                       .type.unqualified())[0]
+                                       .unqualified()]
+                                .kind == Type::Kind::RvalueReference) {
+                        entity_table[k].superseded = false;
+                        entity_table[k].constraint_unsatisfied = false;
+                    }
         }
     }
     /* [class.copy.ctor]/10.1: a union with a variant member that has a
