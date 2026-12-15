@@ -2933,6 +2933,25 @@ SemanticAnalysis::member_declaration(EntityIndex c, MemberDeclaration m,
 }
 
 /*
+ * [class.dtor]/4: "At the end of the definition of a class, overload
+ * resolution is performed among the prospective destructors declared in
+ * that class with an empty argument list to select the destructor for the
+ * class, also known as the selected destructor": one whose constraints are
+ * not satisfied is not eligible, so the class has the destructor of the
+ * eligible one, the defaulted (trivial) one when that is declared too
+ * (libstdc++'s optional storage union at C++20).  It is no destructor the
+ * class calls.
+ */
+void SemanticAnalysis::unsatisfied_destructor_is_none(EntityIndex c,
+                                                      EntityIndex declared)
+{
+    if (entity_table[declared].special == Entity::SpecialMember::Destructor &&
+        entity_table[c].details().destructor == declared)
+        entity_table.set(entity_table[c], &EntityDetails::destructor,
+                         EntityIndex{});
+}
+
+/*
  * A member-declaration that is a simple declaration or a
  * function-definition, with the decl-specifier-seq and the declarators it
  * has: a constructor, a destructor, a conversion function, a friend, or a
@@ -3130,8 +3149,10 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                 c, node, special(member.declarator), access, false,
                 constexpr_specified, virtual_specified, explicit_specified,
                 inline_specified);
-            if (r == AnalysisResult::WellFormed)
+            if (r == AnalysisResult::WellFormed) {
                 entity_table[last_declared].constraint_unsatisfied = true;
+                unsatisfied_destructor_is_none(c, last_declared);
+            }
             return r;
         }
         if (body.defaulted() || body.deleted()) {
@@ -3151,6 +3172,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
             if (satisfied)
                 bodies.append(node);
+            else
+                unsatisfied_destructor_is_none(c, last_declared);
         }
         return r;
     }

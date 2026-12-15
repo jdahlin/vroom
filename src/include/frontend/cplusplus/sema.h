@@ -8181,6 +8181,9 @@ class SemanticAnalysis
                                         bool definition);
     /* [class.ctor], [class.dtor]: a member-declaration without a
        decl-specifier-seq: a constructor or destructor of c */
+    /* [class.dtor]/4: a prospective destructor whose constraints are not
+       satisfied is no destructor of the class */
+    void unsatisfied_destructor_is_none(EntityIndex c, EntityIndex declared);
     AnalysisResult special_member_declarator(
         EntityIndex c, SyntaxRef declaration, SyntaxElement d, Access access,
         bool definition, bool constexpr_specified = false,
