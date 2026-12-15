@@ -895,7 +895,8 @@ char *judge_stress(void *context, int index)
         if (!strcmp(c.name, slash + 1))
             found = &c;
     const StressCase &c = *found;
-    if (!isatty(2)) /* (in a log: the case a hung run stopped at is the last one named) */
+    if (!isatty(
+            2)) /* (in a log: the case a hung run stopped at is the last one named) */
         fprintf(stderr, "stress: %s\n", slash + 1);
     std::array<char, PATH_MAX> directory = {};
     snprintf(directory.data(), directory.size(), "%s/build/vtest-stress-XXXXXX",
