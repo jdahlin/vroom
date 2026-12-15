@@ -33,7 +33,7 @@ and need rechecking against VIR.
   build tree for the packages.
 - [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  try/catch/throw lower to VIR
   (PLAN-vir-eh.md); the C++11 variants of json now get through libstdc++'s `<memory>`, `<deque>` and `<locale>`, and
-  json.hpp parses at C++20.  Left in json (one error): `iterator_concepts.h:171` (mangler: `_IterMove::operator()`) ("a constrained parameter whose concept is unknown or unsuitable").  Known wrong symbol: a member template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) mangles the bound types (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).
+  json.hpp parses at C++20.  Left in json: `<regex>` (`regex.h:1868` overload resolution, `regex.h:2191` ill-formed specialization), `iterator_concepts.h:335` (a built-in operator on a class with conversion function templates) and `tests/abi/config/config.hpp:28` ("a constrained parameter whose concept is unknown or unsuitable").  Known wrong symbol: a member template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) mangles the bound types (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).
   openttd stops at `std::ranges::__copy_or_move` (mangler: not handled expression), sizeof/alignof of an
   incomplete type in `new_allocator.h` (6) and `complex:2075` ("an extension type initialized from another type").
   *Validate:* `ctest -L packages -R 'nlohmann|openttd'` passes with the vcc triplet.

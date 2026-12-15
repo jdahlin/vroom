@@ -347,9 +347,16 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             "a use of a specialization whose substitution failed before");
     }
     specialization = instantiations.at_index(index).specialization;
-    if (!specialization)
+    if (!specialization) {
+        /* [temp.deduct]/8: the specialization's own declaration, whose
+           substitution asks for it again (nlohmann's from_json_fn through
+           a decltype of its return type): no function to call, so the
+           substitution fails */
+        if (substituting)
+            return AnalysisResult::IllFormed;
         return not_supported_because(
             at, "temp.inst", "an instantiation that left no specialization");
+    }
     InstantiationRecord &x = instantiations.at_index(index);
     /* [ext.clang] a call of a C++ library builtin is the builtin's: its
        definition is not instantiated */
