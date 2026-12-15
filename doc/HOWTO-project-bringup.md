@@ -72,6 +72,5 @@ missing symbol the same way (step 4), with `vnm` on the object to confirm what i
 
 ## 7. Benchmark
 
-`bench/v8/bench.py` (Octane for V8): each d8 pinned to one CPU, builds interleaved,
-median shown; see `RESEARCH-v8-benchmark.md`.  Keep runs short on the shared
+Measure a project built through vcpkg with `perf stat` against the same build with clang; keep runs short on the shared
 machine.
