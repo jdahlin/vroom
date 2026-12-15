@@ -91,11 +91,13 @@ int __vccrt_double_unpack(double a, vccrt_unpacked *u)
 	return ieee_unpack(b.bits, 52, 1023, u);
 }
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_quad_unpack(__float128 a, vccrt_unpacked *u)
 {
 	vccrt_quad_bits b = { .value = a };
 	return ieee_unpack(b.words.all, 112, 16383, u);
 }
+#endif
 
 int __vccrt_small_unpack(vccrt_u16 bits, vccrt_format f, vccrt_unpacked *u)
 {
@@ -116,12 +118,14 @@ double __vccrt_double_pack(int negative, vccrt_rounded r)
 	return b.value;
 }
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_pack(int negative, vccrt_rounded r)
 {
 	vccrt_quad_bits b;
 	b.words.all = ieee_pack(negative, r, 112, 16383);
 	return b.value;
 }
+#endif
 
 vccrt_u16 __vccrt_small_pack(int negative, vccrt_rounded r, vccrt_format f)
 {
@@ -140,11 +144,13 @@ vccrt_nan __vccrt_double_nan(double a)
 	return ieee_nan(b.bits, 52, 1023);
 }
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 vccrt_nan __vccrt_quad_nan(__float128 a)
 {
 	vccrt_quad_bits b = { .value = a };
 	return ieee_nan(b.words.all, 112, 16383);
 }
+#endif
 
 vccrt_nan __vccrt_small_nan(vccrt_u16 bits, vccrt_format f)
 {
@@ -165,12 +171,14 @@ double __vccrt_double_from_nan(vccrt_nan n)
 	return b.value;
 }
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_from_nan(vccrt_nan n)
 {
 	vccrt_quad_bits b;
 	b.words.all = ieee_from_nan(n, 112, 16383);
 	return b.value;
 }
+#endif
 
 vccrt_u16 __vccrt_small_from_nan(vccrt_nan n, vccrt_format f)
 {
@@ -191,6 +199,7 @@ double __vccrt_double_special(int negative, int infinity)
 	return b.value;
 }
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 __float128 __vccrt_quad_special(int negative, int infinity)
 {
 	vccrt_quad_bits b;
@@ -198,7 +207,9 @@ __float128 __vccrt_quad_special(int negative, int infinity)
 	b.words.half.high = (vccrt_u64)(negative != 0) << 63 | (infinity ? 0x7fff000000000000ull : 0);
 	return b.value;
 }
+#endif
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 /* ---------------- x87 extended ---------------- */
 
 int __vccrt_x87_unpack(const long double *a, vccrt_unpacked *u)
@@ -263,3 +274,4 @@ long double __vccrt_x87_special(int negative, int infinity)
 	b.parts.sign_exponent = (vccrt_u16)((negative != 0) << 15 | (infinity ? 0x7fff : 0));
 	return b.value;
 }
+#endif

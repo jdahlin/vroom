@@ -132,6 +132,11 @@ struct VirbuildContext {
     uint32_t *active_slots;
     uint32_t active_slot_count,
         active_slot_capacity; /* slots that own their range now */
+    /* the same slots by frame offset (they do not overlap), for a binary search; not kept once an exception node
+       pushes a slot that may overlap (active_unsorted), when the scan of active_slots answers */
+    uint32_t *active_sorted;
+    uint32_t active_sorted_capacity;
+    bool active_unsorted;
     VirbuildLocation *locations;
     uint32_t location_count, location_capacity;
     vir::Type *variable_types;

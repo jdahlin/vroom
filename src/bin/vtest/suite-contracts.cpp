@@ -9,15 +9,16 @@
  * v++ is the one next to vtest, run as a process where the case needs stdin, --batch or the environment.
  */
 #include "check.h"
+#include "port/fd.h"
+#include "port/tree.h"
 #include "regex.h"
 #include <array>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/process.h"
 
 namespace vtest_suite
 {
@@ -36,10 +37,12 @@ ContractsContext contracts_context;
 /* run a shell command: its status, its output (standard output, and standard error when with_error) */
 int command_run(const char *command, bool with_error, char **output)
 {
-    const char *redirect = " 2>/dev/null";
+    char *quiet = text_format(" 2>%s", port::NULL_DEVICE);
+    const char *redirect = quiet;
     if (with_error)
         redirect = " 2>&1";
     char *full = text_format("%s%s", command, redirect);
+    free(quiet);
     FILE *p = popen(full, "r");
     free(full);
     size_t capacity = 4096, length = 0;
@@ -125,10 +128,8 @@ char *make_directory(const char *root, const char *prefix)
 
 void directory_remove(const char *directory)
 {
-    char *clean = text_format("rm -rf '%s'", directory);
-    if (system(clean))
+    if (!port::tree_remove(directory))
         fprintf(stderr, "cannot remove %s\n", directory);
-    free(clean);
 }
 
 char *judge_constexpr(ContractsContext *c, const char *target)
@@ -161,9 +162,9 @@ char *judge_constexpr(ContractsContext *c, const char *target)
         count_of(output, ": error:") != 4)
         return text_format("wide vector rejection mismatch: %s", output);
     free(command);
-    command = text_format(
-        "%s --target=%s -std=c23 -S %s/switch-large-reject.c -o /dev/null",
-        c->vxx, target, dir);
+    command =
+        text_format("%s --target=%s -std=c23 -S %s/switch-large-reject.c -o %s",
+                    c->vxx, target, dir, port::NULL_DEVICE);
     status = command_run(command, true, &output);
     if (!status ||
         count_of(output, "wide integer constant is not representable in this "
@@ -171,8 +172,8 @@ char *judge_constexpr(ContractsContext *c, const char *target)
         return text_format("unsupported contract mismatch: %s", output);
     free(command);
     for (const char *name : {"runtime-to-float.c", "runtime-from-float.c"}) {
-        command = text_format("%s --target=%s -std=c23 -S %s/%s -o /dev/null",
-                              c->vxx, target, dir, name);
+        command = text_format("%s --target=%s -std=c23 -S %s/%s -o %s", c->vxx,
+                              target, dir, name, port::NULL_DEVICE);
         if (command_run(command, true, &output))
             return text_format("%s: %s", name, output);
         free(command);
@@ -222,37 +223,44 @@ char *judge_replay(ContractsContext *c, const char *target)
         if (command_run(command, true, &output))
             problem = text_format("tu%d: %s", i, output);
         free(command);
-        char *copy =
-            text_format("cp %s %s/%d.reference", assembly, directory, i);
-        if (system(copy))
+        if (!port::file_copy(assembly,
+                             text_format("%s/%d.reference", directory, i)))
             problem = text_dup("cannot copy");
         fprintf(jobs, "-\x1f--target=%s\x1f-std=c23\x1f-S\x1f%s\x1f-o\x1f%s\n",
                 target, source, assembly);
     }
     fclose(jobs);
     for (int mode = 0; mode < 2 && !problem; mode++) {
-        const char *environment = "";
+        bool replay = mode != 0;
         const char *needle = "decl cache: [1-9][0-9]* restores";
         const char *name = "snapshot";
         if (mode) {
-            environment = "VCC_DR=1 VCC_NODC=1 VCC_DRCHECK=1 VCC_DR_GAIN=0 ";
             needle = "drcheck: [1-9][0-9]* regions compared, 0 mismatches";
             name = "replay";
         }
-        char *command = text_format("%s%s --batch %s -j 1 -C %s", environment,
-                                    c->vxx, jobs_path, directory);
+        const std::array<const char *, 4> names = {
+            "VCC_DR", "VCC_NODC", "VCC_DRCHECK", "VCC_DR_GAIN"};
+        /* (a variable prefix is not cmd's syntax: the child inherits them) */
+        for (const char *variable : names) {
+            if (!replay)
+                unsetenv(variable);
+            else if (!strcmp(variable, "VCC_DR_GAIN"))
+                setenv(variable, "0", 1);
+            else
+                setenv(variable, "1", 1);
+        }
+        char *command = text_format("%s --batch %s -j 1 -C %s", c->vxx,
+                                    jobs_path, directory);
         char *output = nullptr;
         if (command_run(command, true, &output))
             problem = text_format("%s: batch failed: %s", name, output);
         else if (!pattern_found(output, needle))
             problem = text_format("%s: no `%s` in %s", name, needle, output);
         for (int i = 0; i < 8 && !problem; i++) {
-            char *compare = text_format("cmp -s %s/%d.s %s/%d.reference",
-                                        directory, i, directory, i);
-            if (system(compare))
+            if (!port::file_equal(text_format("%s/%d.s", directory, i),
+                                  text_format("%s/%d.reference", directory, i)))
                 problem = text_format(
                     "%s: tu%d differs from its per-process assembly", name, i);
-            free(compare);
         }
     }
     directory_remove(directory);
@@ -339,8 +347,8 @@ char *judge_c90(ContractsContext *c, const char *target)
         /* stdin and command-line macro bodies obey the same mode as files */
         if (!problem) {
             command = text_format(
-                "%s %s -E -P -x c - -I %s '-DCMD(x,y)=x %%:%%: y' < %s", c->vxx,
-                flags, fixture, stdin_path);
+                "%s %s -E -P -x c - -I %s \"-DCMD(x,y)=x %%:%%: y\" < %s",
+                c->vxx, flags, fixture, stdin_path);
             status = command_run(command, true, &output);
             const char *want = "\"1 %:%: 2\"";
             if (m.digraphs)
@@ -381,14 +389,12 @@ char *judge_c90(ContractsContext *c, const char *target)
             problem = text_format("batch: %s", output);
         for (int turn = 0; turn < 3 && !problem; turn++)
             for (const Mode &m : modes) {
-                char *compare =
-                    text_format("cmp -s %s/%s.s %s/batch-%d-%s.s", directory,
-                                m.key, directory, turn, m.key);
-                if (system(compare))
+                if (!port::file_equal(text_format("%s/%s.s", directory, m.key),
+                                      text_format("%s/batch-%d-%s.s", directory,
+                                                  turn, m.key)))
                     problem =
                         text_format("mixed-mode cache mismatch: %s turn %d",
                                     m.standard, turn);
-                free(compare);
             }
     }
     directory_remove(directory);
@@ -416,7 +422,7 @@ int run_contracts(const Host &h, const Options &o)
     contracts_context.cases.suite = "contracts";
     contracts_context.root = text_dup(h.source_root);
     std::array<char, PATH_MAX> self = {};
-    ssize_t length = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    ssize_t length = port::process_executable(self.data(), self.size());
     if (length > 0) {
         char *slash = strrchr(self.data(), '/');
         if (slash)

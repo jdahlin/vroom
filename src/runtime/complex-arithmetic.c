@@ -133,25 +133,32 @@ static double double_fabs(double a)
 	return __vccrt_double_copysign(a, 0.0);
 }
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 static long double x87_fabs(long double a)
 {
 	return __vccrt_x87_copysign(a, 0.0L);
 }
 
+#endif
+
 COMPLEX_MULTIPLY(__mulsc3, float, __vccrt_float_is_nan, __vccrt_float_is_infinite, __vccrt_float_copysign,
 		 __vccrt_float_special(0, 1))
 COMPLEX_MULTIPLY(__muldc3, double, __vccrt_double_is_nan, __vccrt_double_is_infinite, __vccrt_double_copysign,
 		 __vccrt_double_special(0, 1))
+#ifndef VCCRT_NO_WIDE_FLOAT
 COMPLEX_MULTIPLY(__mulxc3, long double, __vccrt_x87_is_nan, __vccrt_x87_is_infinite, __vccrt_x87_copysign,
 		 __vccrt_x87_special(0, 1))
 COMPLEX_MULTIPLY(__multc3, __float128, __vccrt_quad_is_nan, __vccrt_quad_is_infinite, __vccrt_quad_copysign,
 		 __vccrt_quad_special(0, 1))
+#endif
 
 COMPLEX_DIVIDE(__divsc3, float, __vccrt_float_is_nan, __vccrt_float_is_infinite, __vccrt_float_copysign,
 	       __vccrt_float_logb, __vccrt_float_scalbn, float_fabs, __vccrt_float_special(0, 1))
 COMPLEX_DIVIDE(__divdc3, double, __vccrt_double_is_nan, __vccrt_double_is_infinite, __vccrt_double_copysign,
 	       __vccrt_double_logb, __vccrt_double_scalbn, double_fabs, __vccrt_double_special(0, 1))
+#ifndef VCCRT_NO_WIDE_FLOAT
 COMPLEX_DIVIDE(__divxc3, long double, __vccrt_x87_is_nan, __vccrt_x87_is_infinite, __vccrt_x87_copysign,
 	       __vccrt_x87_logb, __vccrt_x87_scalbn, x87_fabs, __vccrt_x87_special(0, 1))
 COMPLEX_DIVIDE(__divtc3, __float128, __vccrt_quad_is_nan, __vccrt_quad_is_infinite, __vccrt_quad_copysign,
 	       __vccrt_quad_logb, __vccrt_quad_scalbn, __vccrt_quad_fabs, __vccrt_quad_special(0, 1))
+#endif

@@ -1,7 +1,8 @@
 #include "gcc-directives.h"
 #include "collect.h"
 #include <ctype.h>
-#include <fnmatch.h>
+#include <host/posix.h>
+#include "port/glob.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -136,7 +137,7 @@ Tri selector_text(const char *expr)
     for (const char *p = expr; *p; p++)
         dashes += *p == '-';
     if (strstr(expr, "-*-") || !strcmp(expr, "*-*-*") || dashes >= 2) {
-        if (fnmatch(expr, host_triple(), 0) == 0)
+        if (port::glob_match(expr, host_triple()))
             return Tri::Yes;
         return Tri::No;
     }
@@ -561,7 +562,7 @@ const char *dg_legacy_options(const char *path, const char *opt,
             text_format("set torture_eval_before_compile {\nif {[string match "
                         "{%s} \"$option\"]} {\ncontinue\n}\n}\nreturn 0",
                         pattern);
-        if (!strcmp(work, expected) && fnmatch(pattern, level, 0) != 0)
+        if (!strcmp(work, expected) && !port::glob_match(pattern, level))
             return nullptr;
     }
     return "unsupported legacy .x script";

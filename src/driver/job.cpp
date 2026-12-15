@@ -556,6 +556,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
 
     memcpy(co.disabled_builtins, job->disabled_builtins,
            sizeof job->disabled_builtins);
+    co.vir_aid.dump_fd = job->errfd + 1; /* (the dump goes where this job's diagnostics do) */
     co.emit = job->emit_assembly;
     std::array<char, 4096> dbgdir;
     if (job->debug) {
@@ -842,6 +843,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     port::JobRegion *br = driver::buffer_region =
         port::job_region_pool_take(&driver::buffer_pool);
     driver::Job jobstore, *job = &jobstore;
+    driver::direct_output = env->direct_output;
     driver::job_init(job, br, env);
     jmp_buf jb;
     pp::Context *p;

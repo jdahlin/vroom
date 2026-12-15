@@ -60,7 +60,8 @@ CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
                 v.ld ? cc::node_float128_new(c, v.q, to, AST_NODE(n)->loc)
                      : cc::node_float_new(c, v.f, to, AST_NODE(n)->loc);
         } else {
-            if (CC_X86_64(c) || c->o->target == pp::PpLinuxAarch64)
+            if (CC_X86_64(c) || c->o->target == pp::PpLinuxAarch64 ||
+                c->o->target == pp::PpDarwin)
                 return cc::bitint_float_cast_build(c, n, to);
         }
     }

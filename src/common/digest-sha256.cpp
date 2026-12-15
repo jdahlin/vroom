@@ -24,6 +24,31 @@ static std::array<const uint32_t, 64> sha_k = {
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 };
 
+#if defined(__ARM_FEATURE_SHA2) && defined(__aarch64__)
+#include <arm_neon.h>
+/* the SHA-256 instructions of ARMv8: four rounds per step (a hardware block is several times a software one) */
+static void sha_block(uint32_t h[8], const uint8_t *p)
+{
+    uint32x4_t s0 = vld1q_u32(h), s1 = vld1q_u32(h + 4);
+    const uint32x4_t s0_saved = s0, s1_saved = s1;
+    std::array<uint32x4_t, 4> m = {
+        vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p))),
+        vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 16))),
+        vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 32))),
+        vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 48)))};
+    for (size_t i = 0; i < 16; i++) {
+        if (i >= 4)
+            m[i & 3] = vsha256su1q_u32(vsha256su0q_u32(m[i & 3], m[(i + 1) & 3]),
+                                       m[(i + 2) & 3], m[(i + 3) & 3]);
+        const uint32x4_t wk = vaddq_u32(m[i & 3], vld1q_u32(&sha_k[4 * i]));
+        const uint32x4_t previous = s0;
+        s0 = vsha256hq_u32(s0, s1, wk);
+        s1 = vsha256h2q_u32(s1, previous, wk);
+    }
+    vst1q_u32(h, vaddq_u32(s0, s0_saved));
+    vst1q_u32(h + 4, vaddq_u32(s1, s1_saved));
+}
+#else
 #define ROR(x, n) ((x) >> (n) | (x) << (32 - (n)))
 
 static void sha_block(uint32_t h[8], const uint8_t *p)
@@ -52,6 +77,7 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
         h[7] += k;
 }
 #undef ROR
+#endif
 
 void digest_sha256(const void *data, size_t len, uint8_t out[32])
 {

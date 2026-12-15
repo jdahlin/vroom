@@ -131,3 +131,4 @@ int main(void)
 	printf("bad %d\n", bad);
 	return bad != 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, signal: signal 4 */

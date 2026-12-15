@@ -12,7 +12,8 @@
 #include "collect.h"
 #include "gcc-directives.h"
 #include <array>
-#include <fnmatch.h>
+#include <host/posix.h>
+#include "port/glob.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,8 +49,8 @@ bool has_loop(const char *source)
             copy = text_format("%.*s", static_cast<int>(end - line), line);
         else
             copy = text_dup(line);
-        found = fnmatch("*for*(*", copy, 0) == 0 ||
-                fnmatch("*while*(*", copy, 0) == 0;
+        found = port::glob_match("*for*(*", copy) ||
+                port::glob_match("*while*(*", copy);
         free(copy);
         if (!end)
             break;

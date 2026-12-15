@@ -23,8 +23,9 @@ namespace cplusplus
 /* the symbol a relocation names; the caller makes it */
 struct RawObjectTarget {
     enum class Kind : uint8_t {
-        Address,       /* the variable or function entity, its address taken */
-        Function,      /* the member function entity, used */
+        Address,    /* the variable or function entity, its address taken */
+        Function,   /* the member function entity, used */
+        VcallThunk, /* the Microsoft vcall thunk of the virtual function entity */
         VirtualTable,  /* the virtual table of the class entity */
         StringLiteral, /* the string literal node `literal` */
         Label, /* the address of the label of LabelAddress node `literal` */
@@ -57,10 +58,11 @@ class RawObjectBuilder
     RawObjectBuilder(const SemanticAnalysis &analysis,
                      const codegen::ConstantData &constants,
                      const VtableLayout &vtable_layout, int adj_shift,
-                     SemanticAnalysis &evaluator, bool x87_long_double)
+                     SemanticAnalysis &evaluator, bool x87_long_double,
+                     bool microsoft = false)
         : analysis(analysis), evaluator(evaluator), constants(constants),
           vtable_layout(vtable_layout), adj_shift(adj_shift),
-          x87_long_double(x87_long_double)
+          x87_long_double(x87_long_double), microsoft(microsoft)
     {
     }
     /* the whole object of type `object` initialized by `definition`, or
@@ -83,6 +85,7 @@ class RawObjectBuilder
     int adj_shift;
     /* long double is x87 extended (x86-64), else binary128 or a double */
     bool x87_long_double;
+    bool microsoft;
     /* build()'s folds_reads: a const member or element is bytes as well */
     mutable bool reads_folded = false;
     const SemanticNode &node(SemanticIndex n) const

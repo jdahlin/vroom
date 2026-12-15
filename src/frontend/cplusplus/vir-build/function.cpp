@@ -939,6 +939,7 @@ class Emitter
     bool wide_passing(QualifiedType t, bool result, Passing &out) const;
     /* the pair at x initialized by node init */
     bool initialize_member_function(const Address &x, SemanticIndex init);
+    uint64_t member_function_size = 0;
     /* the bits of adj the virtual flag takes: arm64's representation has
        it there, x86-64's in ptr */
     int64_t adj_shift() const
@@ -1630,6 +1631,11 @@ Wide Emitter::wide_kind(QualifiedType t) const
             return Wide::Signed128;
         if (k.fundamental == FundamentalType::UnsignedInt128)
             return Wide::Unsigned128;
+        /* (a half in a floating register, as SysV's) */
+        if (k.fundamental == FundamentalType::Float16)
+            return Wide::Half;
+        if (k.fundamental == FundamentalType::Bfloat16)
+            return Wide::Bfloat;
         return Wide::None;
     }
     bool x64 = r.target == vir::Target::X8664linux;
@@ -2027,6 +2033,11 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         /* (a vector argument of 16 bytes or more is by the address of a
            copy as any other; one returned is in xmm0, a wider one through
            a pointer) */
+        /* (a half itself is in a floating register; a class of one is the
+           small class's integer) */
+        if (wide(t) &&
+            (wide_kind(t) == Wide::Half || wide_kind(t) == Wide::Bfloat))
+            return wide_passing(t, result, out.passing);
         bool plain_vector = vector(t) && size >= 16;
         if ((plain_vector || (wide(t) && is_int128(wide_kind(t)))) && result &&
             size == 16) {
@@ -2049,7 +2060,7 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
                             !::codegen::gen::scalar_is_float(lane);
         if ((wide(t) && !is_int128(wide_kind(t))) ||
             (is_vector_kind(k.kind) && !plain_vector && !small_vector) ||
-            va_list_record(t) || bool_vector(t) || lone_half(t))
+            va_list_record(t) || bool_vector(t))
             return false;
         /* (a _Complex float is eight bytes, one integer register, as the C
            lowering passes it; a _Complex double is sixteen: memory) */
@@ -9017,8 +9028,15 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
         if (handled)
             return ok;
     }
-    if (member_function_pointer(t))
-        return initialize_member_function(x, init);
+    if (member_function_pointer(t)) {
+        /* (the initializer's own type may be a base's pointer: the size of
+           what is stored is the destination's) */
+        uint64_t outer_size = member_function_size;
+        member_function_size = a.size_of_type(t);
+        bool ok = initialize_member_function(x, init);
+        member_function_size = outer_size;
+        return ok;
+    }
     if (wide(t)) {
         bool handled = false;
         bool ok = wide_initialize(x, t, init, handled);
@@ -11078,11 +11096,14 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
     const SemanticNode &n = node(init);
     /* (Microsoft's, of a class with one base at most and no virtual
        bases, is the function's address alone: 8 bytes) */
-    if (r.windows && a.size_of_type(n.type) != 8)
+    /* (with more than one base, and no virtual base: the function and an int
+       this adjustment, 16 bytes) */
+    uint64_t size = member_function_size;
+    if (r.windows && size != 8 && size != 16)
         return refuse("a pointer to member function of more than a word");
     auto words = [&](Value ptr, int64_t adj) {
         b->store(pair_word(x, 0), ptr);
-        if (!r.windows)
+        if (!r.windows || size == 16)
             b->store(pair_word(x, 1), b->integer(vir::Type::I64, adj));
         return true;
     };
@@ -11091,9 +11112,13 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
         return words(b->integer(vir::Type::Ptr, 0), 0);
     case SemanticNode::Kind::MemberPointer: {
         const Entity &f = a.entity_table[n.entity_a()];
-        if (f.virtual_ && r.windows)
-            return refuse("a pointer to a virtual member function on Windows "
-                          "x64");
+        if (f.virtual_ && r.windows) {
+            SymbolIndex thunk = r.unit.vcall_thunk_of(n.entity_a());
+            if (!thunk)
+                return refuse("a pointer to a virtual member function "
+                              "without a thunk");
+            return words(b->symbol_address(thunk.index), 0);
+        }
         if (f.virtual_) {
             auto slot = static_cast<int64_t>(f.details().vtable_slot) *
                             static_cast<int64_t>(a.pointer_size()) +
@@ -11168,7 +11193,13 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             if (!initialize_member_function(
                     x, n.as<SemanticNode::Kind::Conversion>().operand()))
                 return false;
-            if (r.windows) {
+            /* (a base's pointer is a word where a derived class's is two) */
+            if (r.windows && member_function_size == 16 &&
+                a.size_of_type(
+                    node(n.as<SemanticNode::Kind::Conversion>().operand())
+                        .type) == 8)
+                b->store(pair_word(x, 1), b->integer(vir::Type::I64, 0));
+            if (r.windows && member_function_size != 16) {
                 if (n.as<SemanticNode::Kind::Conversion>().offset())
                     return refuse("a pointer to member function moved to "
                                   "another class on Windows x64");
@@ -11248,13 +11279,27 @@ Value Emitter::member_function_equality(const SemanticNode &n)
         !object_bytes(binary_node.right(), y))
         return {};
     Value p = b->load(pair_word(x, 0)), q = b->load(pair_word(y, 0));
-    if (r.windows) {
+    if (r.windows && a.size_of_type(node(binary_node.left()).type) == 8) {
         Value same = b->compare(Compare::Eq, p, q, false);
         if (op == PreprocessingOpOrPunc::EqualEqual)
             return same;
         return b->compare(Compare::Eq, same, b->integer(same.type, 0), false);
     }
     Value i = b->load(pair_word(x, 1)), j = b->load(pair_word(y, 1));
+    if (r.windows) {
+        /* (null: the function alone) */
+        Value null =
+            b->compare(Compare::Eq, p, b->integer(vir::Type::Ptr, 0), false);
+        Value adj =
+            b->binary(::codegen::gen::Binary::Or,
+                      b->compare(Compare::Eq, i, j, false), null, false, false);
+        Value equal =
+            b->binary(::codegen::gen::Binary::And,
+                      b->compare(Compare::Eq, p, q, false), adj, false, false);
+        if (op == PreprocessingOpOrPunc::EqualEqual)
+            return equal;
+        return b->compare(Compare::Eq, equal, b->integer(equal.type, 0), false);
+    }
     Value zero = b->integer(vir::Type::I64, 0);
     Value either = b->binary(::codegen::gen::Binary::Or, i, j, false, false);
     Value odd = b->binary(::codegen::gen::Binary::And, either,
@@ -11298,8 +11343,11 @@ Value Emitter::member_function_call(const SemanticNode &n,
     /* (its value before the arguments, which may assign the variable) */
     Value ptr = b->load(pair_word(pair, 0));
     if (r.windows) {
-        if (a.size_of_type(pointer) != 8)
+        uint64_t size = a.size_of_type(pointer);
+        if (size != 8 && size != 16)
             return refused("a pointer to member function of more than a word");
+        if (size == 16)
+            object = b->offset(object, b->load(pair_word(pair, 1)));
         NodeList own = a.semantics.nodes(call_node.arguments_first());
         return call_symbol(ptr, function_type,
                            record(function_type).non_throwing, object, own,
@@ -15828,6 +15876,17 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         a.token_spelling(node(named).at, spelled.get());
         Name whole = {.text = spelled.data(), .length = spelled.size()};
         const char *library_name = library_builtin(whole);
+        /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
+        size_t length = strlen(library_name);
+        if (r.windows && length > 1 && library_name[length - 1] == 'l') {
+            std::array<char, 64> shorter = {};
+            snprintf(shorter.data(), shorter.size(), "__builtin_%.*s",
+                     static_cast<int>(length - 1), library_name);
+            const char *plain = library_builtin(
+                {.text = shorter.data(), .length = strlen(shorter.data())});
+            if (*plain)
+                library_name = plain;
+        }
         if (*library_name)
             library_symbol = r.unit.cpu_symbol(library_name, 0).index;
         if (library_symbol)
@@ -16501,7 +16560,17 @@ bool Emitter::build_thunk(vir::Function *f)
         adjusted = b->offset(adjusted, by);
     }
     arguments[object] = adjusted;
-    Value callee = b->symbol_address(r.synthesis.target);
+    Value callee;
+    if (r.synthesis.through_table) {
+        /* (the table of the object itself: no adjustment) */
+        Value table =
+            b->load({.address = self, .scalar = Scalar::Ptr, .align = 8});
+        callee = b->load({.address = b->offset(table, r.synthesis.vcall),
+                          .scalar = Scalar::Ptr,
+                          .align = 8});
+    } else {
+        callee = b->symbol_address(r.synthesis.target);
+    }
     auto count = arguments.size();
     if (returns_this) {
         b->return_value(b->call(callee, called, arguments.data(), count,

@@ -71,7 +71,8 @@ bool CEmitter::temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
     RawObject raw;
     RawObjectBuilder builder(analysis, constants, vtable_layout,
                              member_function_adj_shift(), evaluator,
-                             PP_IS_X86_64(target_id));
+                             PP_IS_X86_64(target_id),
+                             tokens.files.behavior.microsoft_abi);
     bool bytes = builder.build(type, prvalue, true, raw);
     SemanticIndex tree;
     if (!bytes && evaluator.constant_tree(type, prvalue, e, tree)) {

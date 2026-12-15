@@ -9,13 +9,14 @@
  * those six drop.
  */
 #include "check.h"
+#include "port/tree.h"
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/process.h"
 
 namespace vtest_suite
 {
@@ -560,7 +561,7 @@ int run_cmdline(const Host &h, const Options &o)
     }
     fx.lld_link = tool_path("lld-link");
     std::array<char, 4096> self{};
-    ssize_t n = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    ssize_t n = port::process_executable(self.data(), self.size());
     if (n <= 0)
         return 1;
     char *slash = strrchr(self.data(), '/');
@@ -569,8 +570,8 @@ int run_cmdline(const Host &h, const Options &o)
     fx.vtest = text_format("%s/vtest", self.data());
     fx.dir = text_format("%s/vlink-msvc-cmdline", o.out_directory);
     (void)h;
-    if (system(
-            text_format("rm -rf '%s' && mkdir -p '%s/libs'", fx.dir, fx.dir)))
+    if (!port::tree_remove(fx.dir) ||
+        !port::tree_make(text_format("%s/libs", fx.dir)))
         return 1;
     fx.libs = text_format("%s/libs", fx.dir);
     fx.main_obj = assemble(

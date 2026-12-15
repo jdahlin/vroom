@@ -50,10 +50,17 @@ VPRIV int output_write_all(int fd, const char *p, size_t n)
 /* outputs go to a temporary next to the target, renamed over it when complete:
    an interrupted or failed job leaves the old file or none, never a torn one */
 
+thread_local bool direct_output; /* the running job's Environment::direct_output */
+
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 {
     static std::atomic<unsigned> seq;
     port::FileStat st;
+
+    if (driver::direct_output) {
+        snprintf(t, cap, "%s", f);
+        return false;
+    }
 
     /* /dev/null, a fifo, ...: written where it is, a rename would replace it */
     if (!port::path_stat(f, &st) && !port::mode_is_regular(st.st_mode)) {

@@ -6,6 +6,8 @@
  *   vcc-stdin: TEXT        standard input (\n and \t escapes);  vcc-args: WORDS  argv[1...]
  *   vcc-timeout: SECONDS   a longer limit for compile and run (times VCC_TIMEOUT_SCALE)
  *   vcc-xfail: ITEM        a known bug (TODO.md): a failure counts as xfail, a pass is an error
+ *   vcc-xfail-darwin: ITEM the same on a macOS host only
+ *   vcc-xfail-levels: 123  the xfail holds at those -O levels only
  *   vcc-skip-vflags: F     not collected when --vflags has F
  *   vcc-requires: R...     cpu=x86_64, cpu-has=avx2|avx512f|avx512bw|avx512dq|avx512vl|avx512vnni|f16c (the host CPU's feature: the .expect is of a run that took every gated half), os=linux, tool=NAME, el1 (never met), hosted (the system's libc headers, not rt/include)
  */
@@ -161,6 +163,15 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
         compile_add(&c, flags.v, flags.n);
         runtime_source_add(h, &c);
         c.xfail = directive_text(source, "vcc-xfail");
+        if (!c.xfail && !strcmp(h.os, "darwin")) /* a gap of the arm64-apple-macos target only */
+            c.xfail = directive_text(source, "vcc-xfail-darwin");
+        if (c.xfail) { /* vcc-xfail-levels: 123: the known failure is at those -O levels only */
+            if (char *levels = directive_text(source, "vcc-xfail-levels")) {
+                if (!strchr(levels, o.level[strlen(o.level) - 1]))
+                    c.xfail = nullptr;
+                free(levels);
+            }
+        }
         case_settings_read(&c, source);
         free(source);
         free(path);

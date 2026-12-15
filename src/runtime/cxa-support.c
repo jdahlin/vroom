@@ -64,3 +64,32 @@ void __cxa_deleted_virtual(void)
 void *_ZTVN10__cxxabiv117__class_type_infoE[8];
 void *_ZTVN10__cxxabiv120__si_class_type_infoE[8];
 void *_ZTVN10__cxxabiv121__vmi_class_type_infoE[8];
+
+#ifdef _WIN32
+/* __attribute__((destructor)) functions: the compiler puts each in .CRT$XTU or .CRT$XTV<65535 - priority>, the
+   terminator table of the CRT's startup code, which the UCRT's exit does not walk for a program.  The linker
+   orders the sections by name, so the two markers enclose the table; one entry in the initializer table
+   registers the walk with the CRT's exit processing, which runs it before the library's own shutdown. */
+__attribute__((section(".CRT$XTA"),
+               used)) static void (*terminators_first[1])(void);
+__attribute__((section(".CRT$XTZ"),
+               used)) static void (*terminators_last[1])(void);
+
+char
+    __vccrt_terminators; /* what a program with a destructor function refers to */
+
+static void run_terminators(void)
+{
+    for (void (**p)(void) = terminators_first + 1; p < terminators_last; p++)
+        if (*p)
+            (*p)();
+}
+
+static int register_terminators(void)
+{
+    _crt_atexit(run_terminators);
+    return 0;
+}
+__attribute__((section(".CRT$XIU"), used)) static int (*terminators_entry)(
+    void) = register_terminators;
+#endif

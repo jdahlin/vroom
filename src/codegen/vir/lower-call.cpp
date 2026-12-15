@@ -139,8 +139,9 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
        x64w_classify.  A vector and __int128 go by reference too, and come back in
        xmm0 (is_sse_up); long double, __float128 and a large _BitInt by reference both ways. */
     bool win64_wide =
-        k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128 ||
-        codegen_type_is_bitint_big(c, t) || k == cc::AstTypeInt128 ||
+        (k == cc::AstTypeLongDouble && size > 8) || /* (MSVC's is a double) */
+        k == cc::AstTypeFloat128 || codegen_type_is_bitint_big(c, t) ||
+        k == cc::AstTypeInt128 ||
         k ==
             cc::AstTypeUint128; /* (_BitInt(65..128): by reference both ways) */
     /* a vector of one lane: its element's register; one past 64 bytes: by reference both
@@ -526,7 +527,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
     a->is_unnamed = unnamed;
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
         codegen_type_is_vector(c, t) || codegen_type_is_wide(c, t) ||
-        k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128 || size > 8) {
+        (k == cc::AstTypeLongDouble && size > 8) || k == cc::AstTypeFloat128 ||
+        size > 8) {
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
                  static_cast<unsigned long long>(size));
@@ -881,8 +883,10 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
     uint32_t pc = virbuild_piece_class(a, 0);
 
     if (a->is_in_memory) {
+        /* (a variadic one keeps its flag: Apple's arm64 puts every unnamed argument, a copy's address too, on the stack) */
         w[0] = VIR_GROUP_WORD0(result ? vir::VirGroupSret : vir::VirGroupMem, 0,
-                               0, 0, 0, 0, 0);
+                               0, 0, 0, 0,
+                               result ? 0 : virbuild_group_unnamed(a));
         w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
         return 0;
     }
@@ -2038,6 +2042,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     V->insn_count = 1; /* (0 is no instruction) */
     VIRBUILD_ARRAY_GROW(V->insns, 0, V->insn_capacity, 1);
     V->insns[0] = VCC_LITERAL(VirbuildPreirInsn, {});
+    V->active_unsorted = false;
     V->block_count = V->extra_count = V->slot_count = V->active_slot_count =
         V->location_count = V->debug_value_count = 0;
     V->debug_memory_record_count = 0;
@@ -2140,7 +2145,7 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     free(V->indirect_targets);
     free(V->insns), free(V->blocks), free(V->extra), free(V->variable_entries),
         free(V->local_hash), free(V->forward), free(V->labels), free(V->slots),
-        free(V->active_slots);
+        free(V->active_slots), free(V->active_sorted);
     free(V->debug_values);
     free(V->debug_memory_records);
     vir::debug_locations_free(&V->debug_locations);

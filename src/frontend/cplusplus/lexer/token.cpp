@@ -83,12 +83,18 @@ Token Lexer::convert(const PreprocessingToken &pp)
                 out.literal = LiteralKind::PointerLiteral,
                 out.type = FundamentalType::StdNullptrT;
             else if (k == null_keyword)
-                /* [ext.gnu] GCC's and clang's __null: a null pointer
-                   constant of the integer type as wide as a pointer, long;
-                   it has the literal's value 0 */
-                out.literal = LiteralKind::IntegerLiteral,
-                out.type = FundamentalType::LongInt, add_value(out).value = 0,
+            /* [ext.gnu] GCC's and clang's __null: a null pointer
+                   constant of the integer type as wide as a pointer: long,
+                   or long long where long is 32 bits (Windows x64); it has
+                   the literal's value 0 */
+            {
+                out.literal = LiteralKind::IntegerLiteral;
+                out.type = FundamentalType::LongInt;
+                if (behavior.microsoft_abi)
+                    out.type = FundamentalType::LongLongInt;
+                add_value(out).value = 0;
                 out.value_known = true;
+            }
         } else {
             out.kind = TokenKind::Identifier;
             out.identifier = pp.identifier;

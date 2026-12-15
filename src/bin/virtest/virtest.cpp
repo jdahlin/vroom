@@ -24,7 +24,7 @@
  * --bless rewrites the part after `; ---` with what was printed.
  *
  *   virtest --equiv [--passes A,B,...] [--seeds N] FILE...
- *   virtest --run [--seed N] [--args X,Y,...] FILE
+ *   virtest --run [--seed N] [--steps N] [--args X,Y,...] FILE
  *
  * --equiv runs each function of each file in the interpreter (vir/interpret.h) on N seeds
  * (default 4), runs the passes (default compact), runs it again and compares the logs
@@ -48,8 +48,26 @@
 #include "edit-test.h"
 #include "gen-test.h"
 
+/* the streams of the call in progress (one per thread: run_to) */
+static thread_local FILE *virtest_out = stdout, *virtest_err = stderr;
+
+/* the unit's text in memory, for the call in progress (run_text): any path reads it */
+/* --steps N: the interpreter's limit on instructions executed (the default is vir::RunOptions's) */
+static thread_local uint64_t virtest_steps = 0;
+static thread_local const char *virtest_text = nullptr;
+static thread_local size_t virtest_text_size = 0;
+
 static char *virtest_file_read(const char *path, size_t *n)
 {
+    if (virtest_text) {
+        char *copy = static_cast<char *>(malloc(virtest_text_size + 1));
+        if (!copy)
+            return nullptr;
+        memcpy(copy, virtest_text, virtest_text_size);
+        copy[virtest_text_size] = 0;
+        *n = virtest_text_size;
+        return copy;
+    }
     FILE *fp = fopen(path, "rb");
     char *b{};
     long sz{};
@@ -127,7 +145,7 @@ static int virtest_selftest()
 #define VIRTEST_CHECK(c)                                                       \
     do {                                                                       \
         if (!(c)) {                                                            \
-            printf("selftest: line %d: %s\n", __LINE__, #c);                   \
+            fprintf(virtest_out, "selftest: line %d: %s\n", __LINE__, #c);                   \
             vir_alloc_check_failure_add++;                                     \
         }                                                                      \
     } while (0)
@@ -190,11 +208,11 @@ static int virtest_selftest()
                       4); /* 9, 5, 7 by first use; 5:i32 and 1234 are gone */
     VIRTEST_CHECK(vir::verify(&f, &u, &ver, 5) == 0);
     if (ver.n)
-        fwrite(ver.p, 1, ver.n, stdout);
+        fwrite(ver.p, 1, ver.n, virtest_out);
     vir::print_function(&out, &u, &f);
     VIRTEST_CHECK(out.n == sizeof(want) - 1 && !memcmp(out.p, want, out.n));
     if (out.n != sizeof(want) - 1 || memcmp(out.p, want, out.n))
-        printf("selftest: printed\n%.*s", static_cast<int>(out.n), out.p);
+        fprintf(virtest_out, "selftest: printed\n%.*s", static_cast<int>(out.n), out.p);
     VIRTEST_CHECK(f.insns[1].b == 9 && f.insns[2].b == 5 && f.insns[3].b == 7);
     VIRTEST_CHECK(
         vir::block_dominates(&f, 0, 1) && vir::block_dominates(&f, 0, 2) &&
@@ -419,7 +437,7 @@ static int virtest_selftest()
         ver.n = 0;
         VIRTEST_CHECK(vir::verify(&f, &u, &ver, 5) == 0);
         if (ver.n)
-            fwrite(ver.p, 1, ver.n, stdout);
+            fwrite(ver.p, 1, ver.n, virtest_out);
         out.n = 0;
         vir::print_function(&out, &u, &f);
         VIRTEST_CHECK(out.n >= sizeof(cwant) - 1 &&
@@ -499,7 +517,7 @@ static int virtest_selftest()
     vir_alloc_check_failure_add += virtest::edit_selftest();
     vir_alloc_check_failure_add += virtest::gen_selftest();
     if (!vir_alloc_check_failure_add)
-        printf("selftest: ok\n");
+        fprintf(virtest_out, "selftest: ok\n");
     if (vir_alloc_check_failure_add) {
         return 1;
     }
@@ -779,6 +797,8 @@ bool run_item(const vir::Unit *u, const RunItem &item, common::Buffer *log,
         if (!interpretable(&f, u, report))
             return true;
         vir::RunOptions o;
+        if (virtest_steps)
+            o.steps = virtest_steps;
         o.args = item.args.data();
         o.args_hi = item.args_hi.data();
         o.arg_count = item.arg_count;
@@ -836,6 +856,8 @@ void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n)
     r->n = n;
     for (uint32_t s = 0; s < n; s++) {
         vir::RunOptions o;
+        if (virtest_steps)
+            o.steps = virtest_steps;
         o.seed = s + 1;
         r->logs[s] = {.p = nullptr};
         r->reports[s] = vir::run(f, u, o, &r->logs[s]);
@@ -876,13 +898,13 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
     common::Buffer msg = {.p = nullptr};
 
     if (!src) {
-        printf("%s: cannot read\n", path);
+        fprintf(virtest_out, "%s: cannot read\n", path);
         k->failed++;
         return;
     }
     if (!add_steps(steps.data(), &nsteps, passes, strlen(passes), "--passes",
                    &msg)) {
-        printf("%.*s", static_cast<int>(msg.n), msg.p);
+        fprintf(virtest_out, "%.*s", static_cast<int>(msg.n), msg.p);
         k->failed++;
         free(msg.p);
         free(src);
@@ -890,9 +912,53 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
     }
     vir::unit_init(&u);
     if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
-        printf("%s:%u:%u: %s\n", path, err.line, err.col, err.message);
+        fprintf(virtest_out, "%s:%u:%u: %s\n", path, err.line, err.col, err.message);
         k->failed++;
         vir::unit_free(&u);
+        free(src);
+        return;
+    }
+    /* The passes on every function first, alone: one the passes leave as it was runs the same before and
+       after (the interpreter is deterministic), so there is nothing to compare.  The unit is parsed again
+       for the functions that did change. */
+    bool *unchanged = static_cast<bool *>(calloc(u.function_count + 1, 1));
+    for (uint32_t i = 0; i < u.function_count; i++) {
+        vir::Function g;
+        vir::function_load(&g, &u, i);
+        vir::RunReport invalid;
+        if (!interpretable(&g, &u, &invalid))
+            continue;
+        common::Buffer was = {.p = nullptr}, now = {.p = nullptr};
+        bool quiet = true;
+        vir::print_function(&was, &u, &g);
+        for (const auto &entry : common::vspan(steps.data(), nsteps)) {
+            if (!entry.pass) {
+                quiet = vir::canon(&g);
+            } else {
+                vir::PassContext ctx = {.unit = &u,
+                                        .budget = vir::VirPassBudget,
+                                        .checked = true,
+                                        .simplifies_after = true};
+                std::array<char, 200> why = {};
+                vir::pass_run(&g, entry.pass, &ctx, why.data(), why.size());
+                quiet = !why[0];
+            }
+            if (!quiet)
+                break;
+        }
+        if (quiet)
+            vir::print_function(&now, &u, &g);
+        unchanged[i] = quiet && was.n == now.n && !memcmp(was.p, now.p, was.n);
+        free(was.p);
+        free(now.p);
+    }
+    vir::unit_free(&u);
+    vir::unit_init(&u);
+    if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
+        fprintf(virtest_out, "%s:%u:%u: %s\n", path, err.line, err.col, err.message);
+        k->failed++;
+        vir::unit_free(&u);
+        free(unchanged);
         free(src);
         return;
     }
@@ -905,9 +971,13 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         vir::function_load(&f, &u, i);
         vir::RunReport invalid;
         if (!interpretable(&f, &u, &invalid)) {
-            printf("%s: @%s: %s\n", path, vir::function_name(&u, &f),
+            fprintf(virtest_out, "%s: @%s: %s\n", path, vir::function_name(&u, &f),
                    invalid.message.data());
             k->failed++;
+            continue;
+        }
+        if (unchanged[i]) {
+            k->equal++;
             continue;
         }
         runs_make(&before, &f, &u, seeds);
@@ -932,7 +1002,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
             if (entry.pass)
                 step_name = entry.pass->name;
             if (rep.n)
-                printf("%s: @%s: after %s: %.*s", path,
+                fprintf(virtest_out, "%s: @%s: after %s: %.*s", path,
                        vir::function_name(&u, &f), step_name,
                        static_cast<int>(rep.n), rep.p);
             free(rep.p);
@@ -940,7 +1010,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                 break;
         }
         if (!ok) {
-            printf("%s: @%s: a pass failed\n", path,
+            fprintf(virtest_out, "%s: @%s: a pass failed\n", path,
                    vir::function_name(&u, &f));
             k->failed++;
             runs_free(&before);
@@ -1013,16 +1083,16 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         if (differs || verbose) {
             const vir::RunReport &b = before.reports[at],
                                  &a = after.reports[at];
-            printf("%s: @%s: %s (seed %u)", path, vir::function_name(&u, &f),
+            fprintf(virtest_out, "%s: @%s: %s (seed %u)", path, vir::function_name(&u, &f),
                    verdict, at + 1);
             if (b.message[0])
-                printf(": before: %s", b.message.data());
+                fprintf(virtest_out, ": before: %s", b.message.data());
             if (a.message[0])
-                printf(": after: %s", a.message.data());
-            printf("\n");
+                fprintf(virtest_out, ": after: %s", a.message.data());
+            fprintf(virtest_out, "\n");
         }
         if (differs) {
-            printf("--- before (%s)\n%.*s--- after (%s)\n%.*s",
+            fprintf(virtest_out, "--- before (%s)\n%.*s--- after (%s)\n%.*s",
                    vir::run_status_name(before.reports[at].status),
                    static_cast<int>(before.logs[at].n), before.logs[at].p,
                    vir::run_status_name(after.reports[at].status),
@@ -1031,6 +1101,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         runs_free(&before);
         runs_free(&after);
     }
+    free(unchanged);
     vir::unit_free(&u);
     free(msg.p);
     free(src);
@@ -1058,6 +1129,8 @@ int virtest_interpret(int argc, char **argv, int i)
                 seeds = 1;
             if (seeds > 16)
                 seeds = 16;
+        } else if (!strcmp(argv[i], "--steps") && i + 1 < argc) {
+            virtest_steps = strtoull(argv[++i], nullptr, 0);
         } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {
             seed = strtoull(argv[++i], nullptr, 0);
         } else if (!strcmp(argv[i], "--args") && i + 1 < argc) {
@@ -1070,7 +1143,7 @@ int virtest_interpret(int argc, char **argv, int i)
                     len = static_cast<size_t>(e - s);
                 if (!piece_parse(s, len, &args[arg_count],
                                  &args_hi[arg_count])) {
-                    fprintf(stderr, "virtest: --args: `%.*s` is not a number\n",
+                    fprintf(virtest_err, "virtest: --args: `%.*s` is not a number\n",
                             static_cast<int>(len), s);
                     return 2;
                 }
@@ -1082,7 +1155,7 @@ int virtest_interpret(int argc, char **argv, int i)
         } else if (!strcmp(argv[i], "-v")) {
             verbose = true;
         } else if (argv[i][0] == '-') {
-            fprintf(stderr, "virtest: unknown option %s\n", argv[i]);
+            fprintf(virtest_err, "virtest: unknown option %s\n", argv[i]);
             return 2;
         } else if (equiv) {
             files++;
@@ -1095,12 +1168,12 @@ int virtest_interpret(int argc, char **argv, int i)
 
             files++;
             if (!src) {
-                fprintf(stderr, "virtest: cannot read %s\n", argv[i]);
+                fprintf(virtest_err, "virtest: cannot read %s\n", argv[i]);
                 return 2;
             }
             vir::unit_init(&u);
             if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
-                printf("%s:%u:%u: %s\n", argv[i], err.line, err.col,
+                fprintf(virtest_out, "%s:%u:%u: %s\n", argv[i], err.line, err.col,
                        err.message);
                 vir::unit_free(&u);
                 free(src);
@@ -1109,6 +1182,10 @@ int virtest_interpret(int argc, char **argv, int i)
             for (uint32_t fi = 0; fi < u.function_count; fi++) {
                 vir::Function f;
                 vir::RunOptions o;
+                if (virtest_steps)
+                    o.steps = virtest_steps;
+        if (virtest_steps)
+            o.steps = virtest_steps;
                 common::Buffer log = {.p = nullptr};
 
                 o.seed = seed;
@@ -1121,17 +1198,17 @@ int virtest_interpret(int argc, char **argv, int i)
                 vir::RunReport r;
                 if (interpretable(&f, &u, &r))
                     r = vir::run(&f, &u, o, &log);
-                printf("; @%s: %s", vir::function_name(&u, &f),
+                fprintf(virtest_out, "; @%s: %s", vir::function_name(&u, &f),
                        vir::run_status_name(r.status));
                 if (r.outside)
-                    printf(", outside");
+                    fprintf(virtest_out, ", outside");
                 if (r.addresses)
-                    printf(", addresses");
+                    fprintf(virtest_out, ", addresses");
                 if (r.unwritten)
-                    printf(", unwritten");
+                    fprintf(virtest_out, ", unwritten");
                 if (r.message[0])
-                    printf(": %s", r.message.data());
-                printf("\n%.*s", static_cast<int>(log.n), log.p);
+                    fprintf(virtest_out, ": %s", r.message.data());
+                fprintf(virtest_out, "\n%.*s", static_cast<int>(log.n), log.p);
                 free(log.p);
             }
             vir::unit_free(&u);
@@ -1139,13 +1216,13 @@ int virtest_interpret(int argc, char **argv, int i)
         }
     }
     if (!files) {
-        fprintf(stderr, "usage: virtest --equiv [--passes A,B] [--seeds N] "
+        fprintf(virtest_err, "usage: virtest --equiv [--passes A,B] [--seeds N] "
                         "FILE... | --run [--seed N] [--args X,Y] FILE...\n");
         return 2;
     }
     if (!equiv)
         return 0;
-    printf("equiv: %u functions: %u equal, %u differ, %u unwritten before, "
+    fprintf(virtest_out, "equiv: %u functions: %u equal, %u differ, %u unwritten before, "
            "%u ub before, %u unsupported, %u timeout, %u failed\n",
            k.functions, k.equal, k.differ, k.unwritten, k.ub, k.unsupported,
            k.timeout, k.failed);
@@ -1160,6 +1237,24 @@ namespace virtest
 {
 int run(int argc, char **argv)
 {
+    return run_to(argc, argv, stdout, stderr);
+}
+
+int run_text(int argc, char **argv, const char *text, size_t size,
+             FILE *out_stream, FILE *err_stream)
+{
+    virtest_text = text;
+    virtest_text_size = size;
+    int status = run_to(argc, argv, out_stream, err_stream);
+    virtest_text = nullptr;
+    return status;
+}
+
+int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
+{
+    virtest_steps = 0;
+    virtest_out = out_stream;
+    virtest_err = err_stream;
     if (common::cmdlib_wants_help(argc, argv)) {
         common::cmdlib_print_help("Usage: virtest [OPTIONS] FILE",
                                   virtest_options);
@@ -1205,11 +1300,11 @@ int run(int argc, char **argv)
         else if (option == OptEquiv || option == OptRun)
             return virtest_interpret(argc, argv, i);
         else if (argv[i][0] == '-' && argv[i][1]) {
-            fprintf(stderr, "usage: virtest [--no-verify] [--bless] [--passes "
+            fprintf(virtest_err, "usage: virtest [--no-verify] [--bless] [--passes "
                             "A,B,...] FILE\n");
             return 2;
         } else if (path) {
-            fprintf(stderr, "usage: virtest [--no-verify] [--bless] [--passes "
+            fprintf(virtest_err, "usage: virtest [--no-verify] [--bless] [--passes "
                             "A,B,...] FILE\n");
             return 2;
         } else {
@@ -1218,13 +1313,13 @@ int run(int argc, char **argv)
     }
     if (!path) {
         fprintf(
-            stderr,
+            virtest_err,
             "usage: virtest [--no-verify] [--bless] [--passes A,B,...] FILE\n");
         return 2;
     }
     src = virtest_file_read(path, &n);
     if (!src) {
-        fprintf(stderr, "virtest: cannot read %s\n", path);
+        fprintf(virtest_err, "virtest: cannot read %s\n", path);
         return 2;
     }
     sep = virtest_separator_find(src, n);
@@ -1484,12 +1579,12 @@ done:
             tn = ver.n;
         }
 
-        fwrite(text, 1, tn, stdout);
+        fwrite(text, 1, tn, virtest_out);
         if (bless) {
             FILE *fp = fopen(path, "wb");
 
             if (!fp) {
-                fprintf(stderr, "virtest: cannot write %s\n", path);
+                fprintf(virtest_err, "virtest: cannot write %s\n", path);
                 rc = 2;
             } else {
                 fwrite(src, 1, sep, fp);

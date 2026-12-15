@@ -208,6 +208,9 @@ else()
   set(host_layer posix)
 endif()
 set(vcc_includes "${SRC}/include" "${SRC}/include/host-${host_layer}" "${GEN}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  list(APPEND vcc_includes "${SRC}/include/host-darwin") # <elf.h> (the suites read ELF files)
+endif()
 
 # The Makefile compiles a source by its path relative to src/, so __FILE__
 # (VBUG's messages) is that path; a header found through -Iinclude keeps its
@@ -465,12 +468,19 @@ vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.
 set(vtest_dep "")
 include(CheckCXXSymbolExists)
 check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
-if((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
-vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
-  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
+list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
+set(vtest_files bin/vtest/vtest.cpp bin/vtest/macho-run.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
   ${vtest_suite_files} ${vtest_check_files})
+  list(APPEND vtest_files bin/vtest/check-forked-posix.cpp)
+  set(vtest_link -pthread -ldl -lm)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    list(APPEND vtest_link -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
+  endif()
+vcc_objects(vtest_main SOURCES ${vtest_files})
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
   set(vtest_dep vtest)
@@ -528,6 +538,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-float-convert.c
     runtime/float-rounding.c runtime/float-encoding.c runtime/linux/dso-handle.c
     runtime/linux/unwind.c runtime/linux/unwind-x86_64.S)
+  set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
+  target_compile_options(libvcc PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
+  target_include_directories(libvcc PRIVATE runtime)
+  set(libvcc_dep libvcc)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  # macOS arm64: libvcc.a beside the tools, the helpers libSystem lacks (___truncsfbf2 ...), linked into every
+  # program by vlink's Mach-O linker (members only for the symbols a program leaves undefined)
+  add_library(libvcc STATIC runtime/small-float-convert.c runtime/float-rounding.c runtime/float-encoding.c
+    runtime/complex-arithmetic.c runtime/real-math.c runtime/libm-apple.c)
   set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
   target_compile_options(libvcc PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
   target_include_directories(libvcc PRIVATE runtime)

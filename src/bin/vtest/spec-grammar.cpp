@@ -6,10 +6,9 @@
  */
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/fd.h"
 #include "spec-grammar.h"
 
 namespace vtest_check
@@ -173,16 +172,15 @@ bool is_directory(const char *path)
 
 void walk(const char *dir, const char *suffix, Array<char *> *out)
 {
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return;
     Array<char *> names;
-    while (dirent *e = readdir(d)) {
-        if (e->d_name[0] == '.')
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
             continue;
-        names.add() = vtest_suite::text_dup(e->d_name);
+        names.add() = vtest_suite::text_dup(name);
     }
-    closedir(d);
     std::sort(names.v, names.v + names.n, string_less);
     for (int i = 0; i < names.n; i++) {
         char *path = vtest_suite::text_format("%s/%s", dir, names[i]);

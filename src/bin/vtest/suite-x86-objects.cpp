@@ -5,12 +5,12 @@
  * compiles (it needs headers this host lacks) is not counted.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "collect.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -29,7 +29,8 @@ ObjectsContext objects_context;
 
 void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
 {
-    c_native_flags(c.host, c.options, flags, false);
+    c_native_flags(c.host, c.options, flags, false, true, false);
+    flags->add() = text_dup("--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
     for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
         at += strlen("vcc-flags:");
         const char *end = strstr(at, "*/");
@@ -114,8 +115,7 @@ int run_objects(const Host &h, const Options &o)
     objects_context.cases.suite = "x86-objects";
     char *scratch =
         text_format("%s/build/vtest-x86-objects%s", h.source_root, o.level);
-    char *make = text_format("rm -rf '%s' && mkdir -p '%s'", scratch, scratch);
-    if (system(make))
+    if (!port::tree_remove(scratch) || !port::tree_make(scratch))
         return 2;
     objects_context.directory = scratch;
     char *dir = text_format("%s/src/test/vcc", h.source_root);
@@ -128,7 +128,6 @@ int run_objects(const Host &h, const Options &o)
     }
     objects_context.cases.judge = judge_objects;
     objects_context.cases.context = &objects_context;
-    objects_context.cases.forked = true;
     return check_run(&objects_context.cases, o);
 }
 

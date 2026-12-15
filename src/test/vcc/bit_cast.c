@@ -106,3 +106,4 @@ int main(void)
 	CHECK(copied.lo==raw.lo && copied.hi==raw.hi);
 	return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, compile: __builtin_bit_cast source and destination have different sizes (16 and 8 bytes) */

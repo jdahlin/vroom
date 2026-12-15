@@ -117,6 +117,10 @@ struct Synthesis {
     Kind kind = Kind::None;
     /* a thunk of a complete or base object destructor */
     bool returns_this = false;
+    /* a Thunk that calls the function at byte offset vcall of the virtual
+       table this points to (a Microsoft virtual member function's pointer),
+       no adjustment */
+    bool through_table = false;
     int64_t adjustment = 0, vcall = 0;
     uint32_t target = 0, deallocation = 0;
     EntityIndex destructor;
@@ -163,6 +167,10 @@ class UnitServices
     /* the symbol of an entity the function refers to, none if it has no
        symbol */
     virtual SymbolIndex symbol_of(EntityIndex e) = 0;
+    /* [msvc.member-pointers] the function a pointer to virtual member
+       function f holds: the call through f's virtual table slot, defined
+       here as a weak function; 0 if none */
+    virtual SymbolIndex vcall_thunk_of(EntityIndex f) = 0;
     /* the symbol a call of constructor or destructor e names (its complete
        object variant, or the base object one it is an alias of) */
     virtual SymbolIndex special_symbol_of(EntityIndex e) = 0;

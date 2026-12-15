@@ -97,6 +97,7 @@ double __vccrt_double_scalbn(double a, int n)
 	return __vccrt_double_pack(u.negative, __vccrt_round(u, VCCRT_DOUBLE));
 }
 
+#ifndef VCCRT_NO_WIDE_FLOAT
 int __vccrt_x87_is_nan(long double a)
 {
 	vccrt_x87_bits b = { .value = a };
@@ -182,3 +183,4 @@ __float128 __vccrt_quad_scalbn(__float128 a, int n)
 	u.exponent += clamp(n);
 	return __vccrt_quad_pack(u.negative, __vccrt_round(u, VCCRT_QUAD));
 }
+#endif

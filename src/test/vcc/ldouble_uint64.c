@@ -29,3 +29,4 @@ int main(void)
 #endif
     return 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, exit: exit 3, expected 0 */

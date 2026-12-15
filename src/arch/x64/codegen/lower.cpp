@@ -39,9 +39,10 @@ void x64_context_free(CodegenContext *e)
 
     if (!X)
         return;
-    port::vaddress_drop(X->records, X64_RECORD_BUFFER * sizeof(Record));
-    port::vaddress_drop(X->two_address_records,
-                        X64_RECORD_BUFFER * sizeof(Record));
+    /* unmapped, not dropped: the pointers go with X, so a dropped range would be reserved for good */
+    port::memory_unmap(X->records, X64_RECORD_BUFFER * sizeof(Record));
+    port::memory_unmap(X->two_address_records,
+                       X64_RECORD_BUFFER * sizeof(Record));
     free(X);
     e->x64_context = nullptr;
 }

@@ -12,12 +12,11 @@
  * code where clang has constant data): the symbols the main object defines.
  */
 #include "collect.h"
-#include <unistd.h>
+#include <host/posix.h>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 namespace vtest_suite
 {
@@ -29,7 +28,7 @@ namespace
 void common_flags(const Host &h, const Options &o, bool hosted,
                   Array<char *> *flags)
 {
-    flags->add() = text_format("--target=%s", h.triple);
+    flags->add() = text_format("--target=%s", h.native_triple);
     flags->add() = text_dup("-nostdinc");
     flags->add() = text_dup("-I");
     flags->add() = text_format("%s/src/test/rt/include", h.source_root);
@@ -40,7 +39,8 @@ void common_flags(const Host &h, const Options &o, bool hosted,
         flags->add() = text_dup(h.intrinsics_include);
     }
     flags->add() = text_dup("-fno-PIE");
-    if (!hosted) /* (an exception unwinds through the frame tables) */
+    /* (an exception unwinds through the frame tables; Windows' longjmp and exceptions through .pdata, which are not optional) */
+    if (!hosted && strcmp(h.os, "windows"))
         flags->add() = text_dup("-fno-asynchronous-unwind-tables");
     flags->add() = text_dup("-fno-stack-protector");
     flags->add() = text_dup("-x");
@@ -143,11 +143,21 @@ void cxx_runtime_add(const Host &h, Case *c)
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
     char *headers = text_format("%s/freestanding", h.headers);
-    char *target = text_format("--target=%s", h.triple);
-    const std::array<const char *, 8> argv = {
-        target,     "-nostdinc", "-I",  runtime_headers,
-        "-isystem", headers,     "-O2", source};
-    compile_add(c, argv.data(), static_cast<int>(argv.size()));
+    char *target = text_format("--target=%s", h.native_triple);
+    Array<const char *> argv;
+    argv.add() = target;
+    if (strcmp(
+            h.os,
+            "windows")) { /* (Windows: the SDK's headers, found through the registry) */
+        argv.add() = "-nostdinc";
+        argv.add() = "-I";
+        argv.add() = runtime_headers;
+    }
+    argv.add() = "-isystem";
+    argv.add() = headers;
+    argv.add() = "-O2";
+    argv.add() = source;
+    compile_add(c, argv.v, argv.n);
     free(headers);
     free(runtime_headers);
     free(source);
@@ -243,11 +253,28 @@ void add_program(const Host &h, const Options &o, Collected *out,
         if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
             if (!strchr(levels, o.level[strlen(o.level) - 1]))
                 c.xfail = nullptr;
+            /* (-O0 alone: x86-64's symbols differ from clang's, which a Windows run does not judge) */
+            if (!strcmp(levels, "0") && strstr(h.native_triple, "windows-msvc"))
+                c.xfail = nullptr;
             free(levels);
         }
     }
+    /* Windows (MSVC): the gaps of that target, xfail-windows-msvc.tsv, NAME TAB xfail TAB why */
+    if (strstr(h.native_triple, "windows-msvc")) {
+        static Array<SkipEntry> gaps;
+        static bool gaps_read = false;
+        if (!gaps_read) {
+            gaps_read = true;
+            char *file = text_format(
+                "%s/src/test/cxx/run/xfail-windows-msvc.tsv", h.source_root);
+            skip_table_read(file, &gaps);
+        }
+        if (const SkipEntry *gap = skip_find(gaps, name))
+            c.xfail = text_dup(gap->why);
+    }
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
-    if (!strcmp(o.level, "-O0")) {
+    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
+    if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc")) {
         auto stem = static_cast<int>(strrchr(path, '.') - path);
         char *symbols = text_format("%.*s.symbols", stem, path);
         if (expect_arch) {
@@ -269,13 +296,36 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/cxx/run", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".cpp", &names);
+    /* run-msvc: the programs whose expected values are the Microsoft ABI's
+       (class layouts, sizes of long, long double, wchar_t); the Windows target
+       runs them in place of the run program of the same name, which has
+       Itanium's values; no other target collects them */
+    char *msvc_dir = text_format("%s/src/test/cxx/run-msvc", h.source_root);
+    char **msvc_names = nullptr;
+    int msvc_count = 0;
+    if (strstr(h.native_triple, "windows-msvc"))
+        msvc_count = directory_names(msvc_dir, ".cpp", &msvc_names);
+    for (int i = 0; i < msvc_count; i++) {
+        char *stem = text_dup(msvc_names[i]);
+        stem[strlen(stem) - 4] = 0;
+        char *path = text_format("%s/%s", msvc_dir, msvc_names[i]);
+        add_program(h, o, out, stem, path);
+        free(path);
+    }
     for (int i = 0; i < n; i++) {
+        bool shadowed = false;
+        for (int k = 0; k < msvc_count; k++)
+            if (!strcmp(names[i], msvc_names[k]))
+                shadowed = true;
+        if (shadowed)
+            continue;
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 4] = 0;
         char *path = text_format("%s/%s", dir, names[i]);
         add_program(h, o, out, stem, path);
         free(path);
     }
+    free(msvc_dir);
     char *generated = generated_path(h, "generated-macro-parameters");
     add_program(h, o, out, "generated-macro-parameters", generated);
     free(dir);

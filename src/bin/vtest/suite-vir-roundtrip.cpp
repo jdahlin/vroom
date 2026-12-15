@@ -1,19 +1,23 @@
 /*
- * The vir-dump and vir-dump-x86 suites: the functions of the C suites (src/test/vcc, gcc-torture, tcc-tests2,
+ * The vir-roundtrip and vir-roundtrip-x86 suites: the functions of the C suites (src/test/vcc, gcc-torture, tcc-tests2,
  * c90) dumped as VIR units after the last row of the builder (-fvir-dump-after=canon, doc/PLAN-vir-passes.md P0)
  * and read back by virtest: each unit must parse, verify and print again identically, and run in VIR's
  * interpreter before and after `compact,redundant-extensions` with the same result (virtest --equiv).  One
- * case per source file (aarch64-linux-gnu, or x86_64-linux-gnu for vir-dump-x86); a file the compiler rejects is
- * not a failure here (the suites report those).  The compile and every unit run in a child of this process.
+ * case per source file (aarch64-linux-gnu, or x86_64-linux-gnu for vir-roundtrip-x86); a file the compiler rejects is
+ * not a failure here (the suites report those).  The cases are the sources of vir-roundtrip-corpus-{a64,x64}.inc: the
+ * fewest that between them have every (op, type, flags) triple the C suites produce (--coverage FILE with -j 1
+ * writes the list again; --full runs every source).  Cases run in this process, on the pool.
  */
 #include "../virtest/virtest.h"
+#include "vir-coverage.h"
+#include "port/tree.h"
+#include "port/fd.h"
 #include "check.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -22,6 +26,10 @@ namespace
 {
 
 struct DumpContext {
+    const char *coverage = nullptr; /* --coverage FILE */
+    bool full = false;              /* --full */
+    const char *const *corpus = nullptr; /* the sources that cover every triple (empty: all) */
+    size_t corpus_count = 0;
     const char *name = nullptr;
     const char *triple = nullptr;
     char *root = nullptr;
@@ -33,22 +41,29 @@ struct DumpContext {
     CheckCases cases = {};
 };
 
-DumpContext aarch64_dump = {.name = "vir-dump", .triple = "aarch64-linux-gnu"};
-DumpContext x86_dump = {.name = "vir-dump-x86", .triple = "x86_64-linux-gnu"};
+const char *const corpus_a64[] = {
+#include "vir-roundtrip-corpus-a64.inc"
+    nullptr};
+const char *const corpus_x64[] = {
+#include "vir-roundtrip-corpus-x64.inc"
+    nullptr};
+DumpContext aarch64_dump = {.corpus = corpus_a64,
+                            .corpus_count = sizeof corpus_a64 / sizeof *corpus_a64 - 1,
+                            .name = "vir-roundtrip",
+                            .triple = "aarch64-linux-gnu"};
+DumpContext x86_dump = {.corpus = corpus_x64,
+                        .corpus_count = sizeof corpus_x64 / sizeof *corpus_x64 - 1,
+                        .name = "vir-roundtrip-x86",
+                        .triple = "x86_64-linux-gnu"};
 
+/* what virtest prints goes to memory streams of the call's own, so cases run side by side on the pool */
 /* virtest on a unit's text: its status and what it printed */
 int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
                  char **err)
 {
-    int fd = memfd_create("unit", 0);
-    if (write(fd, text, length) != static_cast<ssize_t>(length)) {
-        close(fd);
-        *out = text_dup("");
-        *err = text_dup("cannot write the unit");
-        return 2;
-    }
-    char *path = text_format("/proc/self/fd/%d", fd);
-    std::array<char *, 6> arguments = {const_cast<char *>("virtest")};
+    *out = text_dup("");
+    *err = text_dup("");
+    std::array<char *, 8> arguments = {const_cast<char *>("virtest")};
     int count = 1;
     if (equivalence) {
         arguments[static_cast<size_t>(count++)] = const_cast<char *>("--equiv");
@@ -56,15 +71,21 @@ int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
             const_cast<char *>("--passes");
         arguments[static_cast<size_t>(count++)] =
             const_cast<char *>("compact,redundant-extensions");
+        arguments[static_cast<size_t>(count++)] = const_cast<char *>("--seeds");
+        arguments[static_cast<size_t>(count++)] = const_cast<char *>("1");
     }
-    arguments[static_cast<size_t>(count++)] = path;
-    Capture capture;
-    capture_begin(&capture);
-    int status = virtest::run(count, arguments.data());
-    size_t out_length = 0, err_length = 0;
-    capture_end(&capture, out, &out_length, err, &err_length);
-    close(fd);
-    free(path);
+    arguments[static_cast<size_t>(count++)] = const_cast<char *>("unit.vir");
+    char *out_text = nullptr, *err_text = nullptr;
+    size_t out_size = 0, err_size = 0;
+    FILE *out_stream = open_memstream(&out_text, &out_size);
+    FILE *err_stream = open_memstream(&err_text, &err_size);
+    int status = virtest::run_text(count, arguments.data(), text, length, out_stream, err_stream);
+    fclose(out_stream);
+    fclose(err_stream);
+    free(*out);
+    free(*err);
+    *out = out_text;
+    *err = err_text;
     return status;
 }
 
@@ -93,20 +114,18 @@ char *judge_dump(void *context, int index)
     for (const char *f : lenient)
         args.add() = text_dup(f);
     args.add() = text_format("-fvir-dump-after=%s", d->after);
+    args.add() = text_dup("-fvir-dump-only");
     args.add() = text_dup("-S");
     args.add() = text_dup("-o");
-    args.add() = text_dup("/dev/null");
+    args.add() = text_dup(port::NULL_DEVICE);
     args.add() = source;
-    Capture capture;
-    capture_begin(&capture);
-    char *diagnostics = nullptr;
-    int status = compile_capture(d->root, args.v, args.n, &diagnostics);
-    char *out = nullptr, *dump = nullptr;
-    size_t out_length = 0, dump_length = 0;
-    capture_end(&capture, &out, &out_length, &dump, &dump_length);
+    /* (the job's own descriptors: the dump and the diagnostics come back together, in order) */
+    char *dump = nullptr;
+    int status = compile_capture(d->root, args.v, args.n, &dump);
     if (status)
         return nullptr; /* (rejected: other harnesses report it) */
     char *problems = text_dup("");
+    bool added = false;
     for (char *at = strstr(dump, "; function "); at;) {
         char *name = at + 11;
         char *space = strchr(name, ' ');
@@ -142,6 +161,14 @@ char *judge_dump(void *context, int index)
             free(file);
             free(flat);
         }
+        if (d->coverage) {
+            added = coverage_add(body, length) || added;
+            free(function);
+            at = next;
+            if (at)
+                at++;
+            continue;
+        }
         char *uout = nullptr, *uerr = nullptr;
         int unit_status = virtest_unit(body, length, false, &uout, &uerr);
         const char *stage = nullptr;
@@ -163,6 +190,8 @@ char *judge_dump(void *context, int index)
         if (at)
             at++; /* past the newline */
     }
+    if (added && coverage_state().chosen_count < coverage_state().chosen.size())
+        coverage_state().chosen[coverage_state().chosen_count++] = relative;
     if (!problems[0]) {
         free(problems);
         return nullptr;
@@ -177,12 +206,13 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
     d->root = text_dup(h.source_root);
     d->headers = text_dup(h.headers);
     d->level = o.level;
+    d->coverage = o.coverage;
+    d->full = o.full;
     if (const char *after = getenv("VTEST_AFTER"))
         d->after = after;
     d->save = getenv("VTEST_SAVE");
     if (d->save) {
-        char *make = text_format("mkdir -p '%s'", d->save);
-        if (system(make))
+        if (!port::tree_make(d->save))
             return 2;
     }
     const std::array<const char *, 4> suites = {"vcc", "gcc-torture",
@@ -192,13 +222,28 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
         char *directory = text_format("%s/src/test/%s", h.source_root, s);
         Array<char *> files;
         files_below(directory, suffixes.data(), 1, &files);
-        for (int i = 0; i < files.n; i++)
-            d->cases.names.add() = text_format("%s/%s", s, files[i]);
+        for (int i = 0; i < files.n; i++) {
+            char *name = text_format("%s/%s", s, files[i]);
+            bool wanted = !d->corpus_count || d->full || d->coverage;
+            for (size_t k = 0; k < d->corpus_count && !wanted; k++)
+                wanted = !strcmp(d->corpus[k], name);
+            if (wanted)
+                d->cases.names.add() = name;
+        }
     }
     d->cases.judge = judge_dump;
     d->cases.context = d;
-    d->cases.forked = true;
-    return check_run(&d->cases, o);
+    int status = check_run(&d->cases, o);
+    if (const char *out = d->coverage) {
+        if (FILE *f = fopen(out, "wb")) {
+            for (size_t k = 0; k < coverage_state().chosen_count; k++)
+                fprintf(f, "    \"%s\",\n", coverage_state().chosen[k]);
+            fclose(f);
+        }
+        fprintf(stderr, "vir-roundtrip: %zu of %d sources cover %zu (op, type, flags) triples\n",
+                coverage_state().chosen_count, d->cases.names.n, coverage_state().seen_count);
+    }
+    return status;
 }
 
 int run_aarch64(const Host &h, const Options &o)
@@ -211,13 +256,13 @@ int run_x86(const Host &h, const Options &o)
     return run_dump(&x86_dump, h, o);
 }
 
-Suite aarch64_suite = {.name = "vir-dump",
+Suite aarch64_suite = {.name = "vir-roundtrip",
                        .about = "the C suites' functions as VIR units (arm64), "
                                 "read back and run before and after passes",
                        .run = run_aarch64};
 SuiteRegistration aarch64_registration(&aarch64_suite);
 Suite x86_suite = {
-    .name = "vir-dump-x86", .about = "the same for x86-64", .run = run_x86};
+    .name = "vir-roundtrip-x86", .about = "the same for x86-64", .run = run_x86};
 SuiteRegistration x86_registration(&x86_suite);
 
 } // namespace

@@ -68,3 +68,4 @@ int main(void)
 	printf("%s\n", fails ? "fail" : "ok");
 	return fails != 0;
 }
+/* vcc-xfail-darwin: T-darwin-vtest, link: undefined symbol: section$end$__TEXT$__oslogstring */

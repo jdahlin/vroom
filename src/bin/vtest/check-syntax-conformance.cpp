@@ -14,10 +14,10 @@
  */
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/sync.h"
+#include "port/fd.h"
 #include "port/task.h"
 #include "source-check.h"
 
@@ -96,20 +96,19 @@ void run_vxx(void *, size_t index)
 /* every .cpp below DIR */
 void walk_cpp(const char *dir, Array<char *> *out)
 {
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return;
-    while (dirent *e = readdir(d)) {
-        if (e->d_name[0] == '.')
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
             continue;
-        char *path = vtest_suite::text_format("%s/%s", dir, e->d_name);
+        char *path = vtest_suite::text_format("%s/%s", dir, name);
         struct stat st = {};
         if (stat(path, &st) == 0 && S_ISDIR(st.st_mode))
             walk_cpp(path, out);
         else if (ends_with(path, ".cpp"))
             out->add() = path;
     }
-    closedir(d);
 }
 
 bool string_less(char *a, char *b)
@@ -174,7 +173,7 @@ int run_conformance(Context &c)
     settings.jobs = &jobs;
     int width = c.jobs;
     if (width <= 0)
-        width = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
+        width = static_cast<int>(port::online_cpus());
     port::task_budget_set(width);
     port::task_parallel_for(static_cast<size_t>(jobs.n), width, run_vxx,
                             nullptr, 0);

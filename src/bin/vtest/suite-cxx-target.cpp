@@ -9,12 +9,13 @@
 //   win64-model      win64-llp64.cpp: every claim well-formed, the six LLP64 macros, objects written
 //   layout-ms/NAME   the `microsoft-layout-claims` dump of each fixture, then the MSVC target
 #include "check.h"
+#include "port/tree.h"
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -611,8 +612,7 @@ int run_target(const Host &h, const Options &o)
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
     target.scratch = text_format("%s/cxx-target", scratch);
-    char *make = text_format("mkdir -p '%s'", target.scratch);
-    if (system(make))
+    if (!port::tree_make(target.scratch))
         return 1;
     char *dir = text_format("%s/src/test/cxx/layout-ms", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};

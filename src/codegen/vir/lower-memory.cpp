@@ -213,16 +213,42 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
     if (!size)
         size = 1;
     /* the new slot owns [off, off+size): earlier owners of an overlapping range are no longer current */
-    for (auto active_slot :
-         common::vspan(V->active_slots, V->active_slot_count)) {
-        VirbuildPreirSlot *s = &V->slots[active_slot];
-
-        if (s->off < off + static_cast<int64_t>(size) &&
-            off < s->off + static_cast<int64_t>(s->size))
-            continue;
-        V->active_slots[n++] = active_slot;
+    const int64_t end = off + static_cast<int64_t>(size);
+    uint32_t at = 0; /* where the new slot goes in active_sorted */
+    bool overlaps = true;
+    if (!V->active_unsorted) {
+        /* active_sorted does not overlap itself: the first slot that ends after off, the first that starts at end */
+        uint32_t lo = 0, hi = V->active_slot_count;
+        while (lo < hi) {
+            uint32_t mid = (lo + hi) / 2;
+            const VirbuildPreirSlot *s = &V->slots[V->active_sorted[mid]];
+            if (s->off + static_cast<int64_t>(s->size) > off)
+                hi = mid;
+            else
+                lo = mid + 1;
+        }
+        at = lo;
+        uint32_t last = at;
+        while (last < V->active_slot_count &&
+               V->slots[V->active_sorted[last]].off < end)
+            last++;
+        overlaps = last > at;
+        if (overlaps) {
+            memmove(V->active_sorted + at, V->active_sorted + last,
+                    (V->active_slot_count - last) * sizeof(uint32_t));
+        }
     }
-    V->active_slot_count = n;
+    if (overlaps) {
+        for (auto active_slot :
+             common::vspan(V->active_slots, V->active_slot_count)) {
+            VirbuildPreirSlot *s = &V->slots[active_slot];
+
+            if (s->off < end && off < s->off + static_cast<int64_t>(s->size))
+                continue;
+            V->active_slots[n++] = active_slot;
+        }
+        V->active_slot_count = n;
+    }
     VIRBUILD_ARRAY_GROW(V->slots, V->slot_count, V->slot_capacity, 1);
     V->slots[V->slot_count] =
         VCC_LITERAL(VirbuildPreirSlot, off, size, align ? align : 1, 0,
@@ -235,6 +261,13 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
         (kind == WalkSlotLocal || kind == WalkSlotParameter);
     VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
                         V->active_slot_capacity, 1);
+    if (!V->active_unsorted) {
+        VIRBUILD_ARRAY_GROW(V->active_sorted, V->active_slot_count,
+                            V->active_sorted_capacity, 1);
+        memmove(V->active_sorted + at + 1, V->active_sorted + at,
+                (V->active_slot_count - at) * sizeof(uint32_t));
+        V->active_sorted[at] = V->slot_count;
+    }
     V->active_slots[V->active_slot_count++] = V->slot_count++;
 }
 
@@ -244,6 +277,28 @@ VPRIV uint32_t virbuild_slot_find(CodegenContext *e, int64_t off, uint64_t size,
 {
     VirbuildContext *V = e->vir_builder;
 
+    if (!V->active_unsorted) {
+        /* the last slot that starts at or before off (the active slots do not overlap) */
+        uint32_t lo = 0, hi = V->active_slot_count;
+        while (lo < hi) {
+            uint32_t mid = (lo + hi) / 2;
+            if (V->slots[V->active_sorted[mid]].off <= off)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        if (lo) {
+            const VirbuildPreirSlot *s = &V->slots[V->active_sorted[lo - 1]];
+            if (off < s->off + static_cast<int64_t>(s->size)) {
+                if (off + static_cast<int64_t>(size) >
+                    s->off + static_cast<int64_t>(s->size))
+                    virbuild_fail(e, VIRBUILD_FAILURE(access_across_slots));
+                *rel = off - s->off;
+                return V->active_sorted[lo - 1];
+            }
+        }
+        virbuild_fail(e, VIRBUILD_FAILURE(access_outside_slots));
+    }
     for (uint32_t i = V->active_slot_count; i-- > 0;) {
         VirbuildPreirSlot *s = &V->slots[V->active_slots[i]];
 

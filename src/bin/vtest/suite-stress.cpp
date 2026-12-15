@@ -6,24 +6,25 @@
  *   any       either, as long as nothing crashes
  *   batch     several files in one `v++ --batch -j 4`, some invalid: exit 1
  *   batch-ok  the same, all valid: exit 0
- * A signal, a timeout, vcc's internal-error status or a sanitizer report is a failure.
+ * A signal, a timeout, vcc's internal-error status or a sanitizer report is a failure.  Cases compile in this process,
+ * on the pool (a crash ends the run); --isolate runs each in a process of its own, as the batch, closed-stdout
+ * and address-space cases always are.
  */
 #include "check.h"
+#include "collect.h"
+#include "port/tree.h"
 #include "regex.h"
 #include <array>
 #include <stdarg.h>
-#include <fcntl.h>
+#include <host/posix.h>
+#include "port/process.h"
 #include <limits.h>
 #include <poll.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
 #include <time.h>
-#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -47,6 +48,7 @@ struct StressCase {
 constexpr int internal_error_status = 70;
 /* a sanitizer build (src-asan, src-tsan) is 2-20x slower */
 int timeout_seconds = 60;
+bool isolate_all = false; /* --isolate */
 
 constexpr std::array<StressCase, 48> table = {{
     {.name = "paren-200k",
@@ -946,12 +948,23 @@ char *judge_stress(void *context, int index)
     } else {
         Array<char *> argv;
         arguments_build(c, program, dir, &argv);
-        argv.add() = nullptr;
-        RunResult r = process_run(argv.v, dir, nullptr, nullptr,
-                                  c.closed_stdout, c.address_space);
-        status = r.status;
-        err = r.output;
-        seconds = r.seconds;
+        if (c.closed_stdout || c.address_space || isolate_all ||
+            !strcmp(c.name, "idents-7M") || !strcmp(c.args, "@INCLUDE_DIRS")) {
+            /* (a closed descriptor or an address-space limit belongs to a process of its own, as do
+               idents-7M, which fills the identifier table every job shares, and 5000 arguments; VTEST_ISOLATE=1: every case does,
+               so a crash is one failed case, not the run) */
+            argv.add() = nullptr;
+            RunResult r = process_run(argv.v, dir, nullptr, nullptr,
+                                      c.closed_stdout, c.address_space);
+            status = r.status;
+            err = r.output;
+            seconds = r.seconds;
+        } else {
+            /* in this process, on the pool: a crash is a failure of the whole run */
+            double started = now();
+            status = compile_capture(dir, argv.v + 1, argv.n - 1, &err);
+            seconds = now() - started;
+        }
     }
     if (status == -1)
         problem = text_format("timeout after %d s", timeout_seconds);
@@ -980,16 +993,14 @@ char *judge_stress(void *context, int index)
         }
     }
     if (!problem) {
-        char *list = text_format("ls '%s' | grep -q '\\.tmp$'", dir);
-        if (!system(list))
+        char **left = nullptr;
+        if (directory_names(dir, ".tmp", &left) > 0)
             problem = text_dup("an output's temporary was left behind");
-        free(list);
     }
     if (!problem && c.budget_seconds && timeout_seconds == 60 &&
         seconds > c.budget_seconds)
         problem = text_format("%.1f s, budget %d s", seconds, c.budget_seconds);
-    char *clean = text_format("rm -rf '%s'", dir);
-    if (system(clean))
+    if (!port::tree_remove(dir))
         fprintf(stderr, "cannot remove %s\n", dir);
     return problem;
 }
@@ -997,9 +1008,10 @@ char *judge_stress(void *context, int index)
 int run_stress(const Host &h, const Options &o)
 {
     stress_context.cases.suite = "stress";
+    isolate_all = o.isolate;
     stress_context.root = text_dup(h.source_root);
     std::array<char, PATH_MAX> self = {};
-    ssize_t length = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    ssize_t length = port::process_executable(self.data(), self.size());
     if (length > 0) {
         char *slash = strrchr(self.data(), '/');
         if (slash)
@@ -1013,11 +1025,13 @@ int run_stress(const Host &h, const Options &o)
         /* a sanitizer reserves terabytes of address space: under RLIMIT_AS it dies at start-up */
         if (sanitized && c.address_space)
             continue;
+        /* macOS does not enforce RLIMIT_AS */
+        if (c.address_space && !strcmp(h.os, "darwin"))
+            continue;
         stress_context.cases.names.add() = text_format("v++/%s", c.name);
     }
     stress_context.cases.judge = judge_stress;
     stress_context.cases.context = &stress_context;
-    stress_context.cases.forked = true;
     return check_run(&stress_context.cases, o);
 }
 

@@ -130,12 +130,16 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
     }
     case vir::Op::Br: {
         uint32_t t = in.a, n = 0, j = 0, o = 0;
+        bool found = false;
 
-        while (j < V->blocks[t].predecessor_count &&
-               V->predecessors[V->blocks[t].predecessor_first + j] != b)
-            j++;
         for (uint32_t p = V->blocks[t].first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p) {
+                if (!found) { /* (this block's place among the predecessors: only a block with parameters needs it) */
+                    found = true;
+                    while (j < V->blocks[t].predecessor_count &&
+                           V->predecessors[V->blocks[t].predecessor_first + j] != b)
+                        j++;
+                }
                 uint32_t a =
                     virbuild_to_vir_value(e, V->extra[V->insns[p].insn.b + j]);
 

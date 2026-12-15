@@ -1,5 +1,6 @@
 /* Applying fix-its to files (--fix) and the unified diff of the change. */
 #include "port/file.h"
+#include "port/path.h"
 #include <algorithm>
 #include <array>
 #include "port/fd.h"
@@ -249,7 +250,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     port::FileStat st;
     int out;
 
-    if (fp[0] != '/' && p->options->cwd)
+    if (!port::path_is_absolute(fp) && p->options->cwd)
         snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, fp),
             fp = path.data();
     fix_apply(&o, f->src, 0, f->size, v, n);

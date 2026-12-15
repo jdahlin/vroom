@@ -8,10 +8,12 @@
  * v++ rejects is not checked.  (arm64: on an arm64 host, or under VTEST_QEMU=1; a result of 32 bits or fewer is compared in its low half.)
  */
 #include "../virtest/virtest.h"
+#include "port/fd.h"
 #include "check.h"
 #include "collect.h"
 #include "native.h"
 #include "regex.h"
+#include "vir-coverage.h"
 #include <array>
 #include <elf.h>
 #include <stdint.h>
@@ -27,6 +29,12 @@ namespace vtest_suite
 
 namespace
 {
+
+/* the sources whose checked functions have every (op, type, flags) triple between them (arm64-apple-macos; other hosts
+   run every source): --coverage FILE with -j 1 writes the list again, --full runs all */
+const char *const corpus_darwin[] = {
+#include "vir-run-check-corpus-darwin.inc"
+    nullptr};
 
 struct Context {
     Host host = {};
@@ -113,9 +121,16 @@ bool signature_of(const char *unit, const char *name, Signature *sig)
     char *needle = text_format("\nfunc @%s ", name);
     const char *at = strstr(unit, needle);
     free(needle);
+    size_t prefix = 0;
+    if (!at) { /* (Mach-O: the symbol has a leading underscore) */
+        needle = text_format("\nfunc @_%s ", name);
+        at = strstr(unit, needle);
+        free(needle);
+        prefix = 1;
+    }
     if (!at)
         return false;
-    at += strlen(name) + 8;
+    at += strlen(name) + prefix + 8;
     const char *end = at;
     while (*end && *end != ' ' && *end != '\n' && *end != '(')
         end++;
@@ -164,9 +179,11 @@ bool has_call(const char *unit)
     Regex *r = regex_compile(pattern, nullptr);
     for (const char *line = unit; *line;) {
         const char *eol = strchr(line, '\n');
-        size_t n = strlen(line);
+        size_t n = 0;
         if (eol)
             n = static_cast<size_t>(eol - line);
+        else
+            n = strlen(line);
         if (regex_search(r, line, n))
             return true;
         if (!eol)
@@ -176,10 +193,64 @@ bool has_call(const char *unit)
     return false;
 }
 
+/* a Mach-O object's (arm64) defined external symbols, and whether it has constructor sections: the load
+   commands by hand, as macho-run.cpp reads an image (no host headers: this builds on Linux too) */
+bool read_macho(const char *image, size_t size, Array<char *> *globals,
+                bool *constructors)
+{
+    constexpr uint32_t LC_SEGMENT_64 = 0x19, LC_SYMTAB = 2;
+    if (size < 32)
+        return false;
+    const uint32_t commands = load_at<uint32_t>(image, 16);
+    size_t at = 32;
+    for (uint32_t i = 0; i < commands; i++) {
+        if (at + 8 > size)
+            return false;
+        const uint32_t kind = load_at<uint32_t>(image, at);
+        const uint32_t length = load_at<uint32_t>(image, at + 4);
+        if (length < 8 || at + length > size)
+            return false;
+        if (kind == LC_SEGMENT_64 && length >= 72) {
+            const uint32_t sections = load_at<uint32_t>(image, at + 64);
+            for (uint32_t k = 0; k < sections && 72 + (k + 1) * 80 <= length;
+                 k++) {
+                const char *name = image + at + 72 + k * 80;
+                if (!strncmp(name, "__mod_init_func", 15) ||
+                    !strncmp(name, "__mod_term_func", 15) ||
+                    !strncmp(name, "__init_offsets", 14))
+                    *constructors = true;
+            }
+        } else if (kind == LC_SYMTAB && length >= 24) {
+            const uint32_t symoff = load_at<uint32_t>(image, at + 8);
+            const uint32_t count = load_at<uint32_t>(image, at + 12);
+            const uint32_t stroff = load_at<uint32_t>(image, at + 16);
+            const uint32_t strsize = load_at<uint32_t>(image, at + 20);
+            if (stroff > size || strsize > size - stroff ||
+                symoff > size || count > (size - symoff) / 16)
+                return false;
+            for (uint32_t k = 0; k < count; k++) {
+                const size_t entry = symoff + static_cast<size_t>(k) * 16;
+                const uint32_t name = load_at<uint32_t>(image, entry);
+                const uint8_t type = load_at<uint8_t>(image, entry + 4);
+                if ((type & 1) && (type & 0xe) == 0xe && name < strsize) {
+                    const char *text = image + stroff + name;
+                    if (*text == '_') /* (Mach-O's leading underscore) */
+                        text++;
+                    globals->add() = text_dup(text);
+                }
+            }
+        }
+        at += length;
+    }
+    return true;
+}
+
 /* an object's global functions, and whether it has constructor sections */
 bool read_object(const char *image, size_t size, Array<char *> *globals,
                  bool *constructors)
 {
+    if (size >= 4 && load_at<uint32_t>(image, 0) == 0xfeedfacf)
+        return read_macho(image, size, globals, constructors);
     if (size < sizeof(Elf64_Ehdr))
         return false;
     const auto eh = load_at<Elf64_Ehdr>(image, 0);
@@ -223,32 +294,31 @@ struct Case {
 int interpret(const char *text, size_t length, const char *args, char **type,
               uint64_t *value, char **why)
 {
-    int fd = memfd_create("unit", 0);
-    if (write(fd, text, length) != static_cast<ssize_t>(length)) {
-        close(fd);
-        return 0;
-    }
-    char *path = text_format("/proc/self/fd/%d", fd);
-    std::array<char *, 6> a = {const_cast<char *>("virtest"),
-                               const_cast<char *>("--run"),
-                               const_cast<char *>("--args"),
-                               const_cast<char *>(args),
-                               path,
-                               nullptr};
-    int count = 5;
+    /* (a run past 20000 instructions is a timeout, which is skipped: a loop on a large argument costs the same
+       natively but the interpreter is far slower) */
+    std::array<char *, 8> a = {
+        const_cast<char *>("virtest"), const_cast<char *>("--run"),
+        const_cast<char *>("--steps"), const_cast<char *>("20000"),
+        const_cast<char *>("--args"),  const_cast<char *>(args),
+        const_cast<char *>("unit.vir"), nullptr};
+    int count = 7;
     if (!args[0]) {
-        a[2] = path;
-        a[3] = nullptr;
-        count = 3;
+        a[4] = a[6];
+        a[5] = nullptr;
+        count = 5;
     }
-    Capture cap;
-    capture_begin(&cap);
-    int status = virtest::run(count, a.data());
     char *out = nullptr, *err = nullptr;
     size_t on = 0, en = 0;
-    capture_end(&cap, &out, &on, &err, &en);
-    close(fd);
-    free(path);
+    FILE *out_stream = open_memstream(&out, &on);
+    FILE *err_stream = open_memstream(&err, &en);
+    int status = virtest::run_text(count, a.data(), text, length, out_stream,
+                                   err_stream);
+    fclose(out_stream);
+    fclose(err_stream);
+    if (!out)
+        out = text_dup("");
+    if (!err)
+        err = text_dup("");
     if (status) {
         *why = text_format("virtest exit %d: %.200s", status, err);
         return -1;
@@ -395,22 +465,20 @@ char *judge(void *ctx, int index)
     a.add() = text_dup("-o");
     a.add() = object;
     a.add() = source;
-    Capture cap;
-    capture_begin(&cap);
-    char *err = nullptr;
-    int status = compile_capture(c->root, a.v, a.n, &err, nullptr);
-    char *out = nullptr, *dump = nullptr;
-    size_t on = 0, dn = 0;
-    capture_end(&cap, &out, &on, &dump, &dn);
-    if (status)
+    /* (the dump comes back with the diagnostics, on the job's own descriptor) */
+    char *dump = nullptr, *err = nullptr;
+    int status = compile_capture(c->root, a.v, a.n, &dump, nullptr);
+    if (status) {
         return nullptr; /* (a test vcc rejects: the suites report it) */
+    }
     size_t size = 0;
     char *image = file_text(object, &size);
     Array<char *> globals;
     bool constructors = false;
     if (!image || !read_object(image, size, &globals, &constructors) ||
-        constructors)
+        constructors) {
         return nullptr;
+    }
     const bool arm64 = !strcmp(c->host.cpu, "aarch64");
     Array<char *> wide;
     if (arm64) {
@@ -418,10 +486,12 @@ char *judge(void *ctx, int index)
         c_native_flags(c->host, *c->options, &declaration_flags, false);
         declaration_flags.add() = text_dup("-Dmain=vir_check_original_main");
         declaration_flags.add() = source;
-        if (!wide_functions(c, declaration_flags, &wide))
+        if (!wide_functions(c, declaration_flags, &wide)) {
             return nullptr;
+        }
     } /* (no declarations: arm64's results cannot be compared) */
     Array<Case> cases;
+    bool added = false;
     char *problems = text_dup("");
     for (char *at = strstr(dump, "; function "); at;) {
         char *name = at + 11;
@@ -452,6 +522,10 @@ char *judge(void *ctx, int index)
         if (!strcmp(function, "vir_check_original_main") || !global ||
             !signature_of(unit, function, &sig) || has_call(unit))
             continue;
+        /* (Apple arm64 packs stack arguments by their size, and the caller declares every integer a long) */
+        if (!strcmp(c->host.os, "darwin") && sig.args.n > 8)
+            continue;
+        bool covered = false;
         uint64_t state = 0;
         for (const char *p = relative; *p; p++)
             state = state * 131 + static_cast<unsigned char>(*p);
@@ -490,8 +564,14 @@ char *judge(void *ctx, int index)
                 if (!strcmp(wide[i], function))
                     cs.narrow = false;
             cases.add() = cs;
+            if (c->options->coverage && !covered) {
+                covered = true;
+                added = coverage_add(unit + 1, length) || added;
+            }
         }
     }
+    if (added && coverage_state().chosen_count < coverage_state().chosen.size())
+        coverage_state().chosen[coverage_state().chosen_count++] = relative;
     if (!cases.n) {
         if (problems[0])
             return problems;
@@ -500,11 +580,16 @@ char *judge(void *ctx, int index)
     Array<char> src;
     put(&src, "extern int printf(const char *, ...);\nextern int fflush(void "
               "*);\nextern int fork(void);\n"
-              "extern int waitpid(int, int *, int);\nextern void _exit(int);\n"
-              "#define CALL(i, body) do { fflush(0); int vc_pid = fork(); if "
-              "(!vc_pid) { body; fflush(0); _exit(0); } "
-              "int vc_st; waitpid(vc_pid, &vc_st, 0); if (vc_st) printf(\"%d "
-              "status:%x\\n\", i, vc_st); } while (0)\n"
+              "extern int waitpid(int, int *, int);\nextern void _exit(int);\n");
+    if (!strcmp(c->host.os, "darwin")) /* (arm64 does not trap on a division; a call that crashes is a failure of the run: no fork out of a loaded image) */
+        put(&src, "#define CALL(i, body) do { body; } while (0)\n");
+    else
+        put(&src,
+            "#define CALL(i, body) do { fflush(0); int vc_pid = fork(); if "
+            "(!vc_pid) { body; fflush(0); _exit(0); } "
+            "int vc_st; waitpid(vc_pid, &vc_st, 0); if (vc_st) printf(\"%d "
+            "status:%x\\n\", i, vc_st); } while (0)\n");
+    put(&src,
               "static float bits_f32(unsigned b) { float f; "
               "__builtin_memcpy(&f, &b, 4); return f; }\n"
               "static double bits_f64(unsigned long b) { double d; "
@@ -594,7 +679,7 @@ char *judge(void *ctx, int index)
     for (int i = 0; i < cases.n; i++) {
         const Case &cs = cases[i];
         char *prefix = text_format("\n%d ", i);
-        char *text = text_format("\n%s", r.output);
+        char *text = text_format("\n%s", text_or_empty(r.output));
         const char *line = strstr(text, prefix);
         uint64_t have = 0;
         bool present = false;
@@ -651,17 +736,32 @@ int run_suite(const Host &h, const Options &o)
         Array<char *> files;
         files_below(text_format("%s/src/test/%s", h.source_root, s),
                     suffixes.data(), 1, &files);
-        for (int i = 0; i < files.n; i++)
-            context.cases.names.add() = text_format("%s/%s", s, files[i]);
+        for (int i = 0; i < files.n; i++) {
+            char *name = text_format("%s/%s", s, files[i]);
+            bool wanted = strcmp(h.os, "darwin") || o.full || o.coverage ||
+                          !corpus_darwin[0];
+            for (size_t k = 0; corpus_darwin[k] && !wanted; k++)
+                wanted = !strcmp(corpus_darwin[k], name);
+            if (wanted)
+                context.cases.names.add() = name;
+        }
     }
     context.cases.judge = judge;
     context.cases.context = &context;
-    context.cases.forked = true;
     char **old = nullptr;
     int old_count = directory_names(context.work, ".calls", &old);
     for (int i = 0; i < old_count; i++)
         unlink(text_format("%s/%s", context.work, old[i]));
     int status = check_run(&context.cases, o);
+    if (const char *out = o.coverage) {
+        if (FILE *f = fopen(out, "wb")) {
+            for (size_t k = 0; k < coverage_state().chosen_count; k++)
+                fprintf(f, "    \"%s\",\n", coverage_state().chosen[k]);
+            fclose(f);
+        }
+        fprintf(stderr, "vir-run-check: %zu sources cover %zu (op, type, flags) triples\n",
+                coverage_state().chosen_count, coverage_state().seen_count);
+    }
     /* each judged case left the number of calls it checked (a case runs in a child process) */
     char **counted = nullptr;
     int files = directory_names(context.work, ".calls", &counted);

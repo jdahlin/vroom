@@ -7,6 +7,7 @@
 #include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
 #include "common/span.h"
+#include "common/hash.h"
 #include "common/string-index.h"
 #include "port/sync.h"
 
@@ -1249,15 +1250,62 @@ uint32_t ast_builder_floating_literal(cc::Context *c, cc::AstQualifiedType t,
     return cc::node_float_new(c, common::softfloat_to_double(q), t, 0);
 }
 
+static uint32_t ast_builder_string_hash(const Cstr &s)
+{
+    return common::hash_bytes(s.s, static_cast<size_t>(s.n) * s.esz) ^
+           (static_cast<uint32_t>(s.esz) << 24) ^ s.kind;
+}
+
+/* the slot of the table (index + 1, 0 empty) at which a literal with this hash is or goes */
+static uint32_t *ast_builder_string_slot(cc::Context *c, const Cstr &want,
+                                         uint32_t hash)
+{
+    uint32_t mask = c->str_table_size - 1;
+
+    for (uint32_t k = hash & mask;; k = (k + 1) & mask) {
+        uint32_t held = c->str_table[k];
+        if (!held)
+            return &c->str_table[k];
+        const Cstr &o = c->strs[held - 1];
+        if (o.n == want.n && o.esz == want.esz && o.kind == want.kind &&
+            !memcmp(o.s, want.s, static_cast<size_t>(o.n) * o.esz))
+            return &c->str_table[k];
+    }
+}
+
+/* A literal of this content is one object per translation unit, as clang's: the same address wherever it is
+   read (a constexpr pointer to "hello" copied to another constant), whether or not the linker merges strings. */
 uint32_t ast_builder_string_data(cc::Context *c, const void *bytes,
                                  uint32_t count, uint8_t size, uint8_t kind)
 {
     size_t n = static_cast<size_t>(count) * size;
     char *keep = static_cast<char *>(cc::heap_allocate(c, n));
-    uint32_t i = c->nstr++;
-
     memcpy(keep, bytes, n);
-    c->strs[i] = VCC_LITERAL(Cstr, keep, count, size, kind);
+    Cstr made = VCC_LITERAL(Cstr, keep, count, size, kind);
+    uint32_t hash = ast_builder_string_hash(made);
+
+    if (c->str_table_size < 2 * (c->nstr + 1)) {
+        uint32_t *old = c->str_table;
+        uint32_t old_size = c->str_table_size, grown = 1024;
+
+        while (grown < 4 * (c->nstr + 1))
+            grown *= 2;
+        c->str_table = static_cast<uint32_t *>(
+            cc::heap_allocate(c, grown * sizeof(uint32_t)));
+        memset(c->str_table, 0, grown * sizeof(uint32_t));
+        c->str_table_size = grown;
+        for (uint32_t k = 0; k < old_size; k++)
+            if (old[k])
+                *ast_builder_string_slot(
+                    c, c->strs[old[k] - 1],
+                    ast_builder_string_hash(c->strs[old[k] - 1])) = old[k];
+    }
+    uint32_t *slot = ast_builder_string_slot(c, made, hash);
+    if (*slot)
+        return *slot - 1;
+    uint32_t i = c->nstr++;
+    c->strs[i] = made;
+    *slot = i + 1;
     return i;
 }
 

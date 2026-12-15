@@ -1066,13 +1066,18 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             /* Windows commits the stack a guard page at a time: ___chkstk_ms touches each
                page, rax the size (it keeps every register; rax's value waits in the
                scratch register) */
+            /* (rax and d swapped by three xors, there and back: no scratch register, which d may be) */
             if (d != Rax) {
-                x64_mov(e, L->general_temporary, Rax);
-                x64_mov(e, Rax, d);
+                x64_record_emit_three_registers(e, X64OpXor, 8, Rax, Rax, d);
+                x64_record_emit_three_registers(e, X64OpXor, 8, d, d, Rax);
+                x64_record_emit_three_registers(e, X64OpXor, 8, Rax, Rax, d);
             }
             x64_record_emit(e, X64OpProbe);
-            if (d != Rax)
-                x64_mov(e, Rax, L->general_temporary);
+            if (d != Rax) {
+                x64_record_emit_three_registers(e, X64OpXor, 8, Rax, Rax, d);
+                x64_record_emit_three_registers(e, X64OpXor, 8, d, d, Rax);
+                x64_record_emit_three_registers(e, X64OpXor, 8, Rax, Rax, d);
+            }
         }
         x64_record_emit_three_registers(e, X64OpSub, 8, Rsp, Rsp, d);
         x64_mov(e, d, Rsp);

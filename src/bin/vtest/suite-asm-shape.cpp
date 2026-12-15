@@ -345,6 +345,8 @@ int run_asm(const Host &h, const Options &o)
     asm_context.directory = text_format("%s/src/test/asm-shape", h.source_root);
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
     files_below(asm_context.directory, suffixes.data(), 2, &asm_cases.names);
+    if (!h.intrinsics_include) /* (the intrinsics headers are clang's, not ours) */
+        cases_drop_needing(&asm_cases, asm_context.directory, "mmintrin.h>");
     asm_cases.judge = judge_file;
     asm_cases.context = &asm_context;
     return check_run(&asm_cases, o);

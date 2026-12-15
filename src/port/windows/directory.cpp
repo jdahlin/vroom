@@ -2,6 +2,8 @@
    Windows has no descriptor to take relative paths from, so a Dir is an index
    into the paths registered here.  A link job opens its directory once. */
 #include "host/file.h"
+#include <fcntl.h>
+#include <io.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -25,6 +27,11 @@ void invalid_parameter_ignored(const wchar_t *, const wchar_t *,
 void invalid_parameter_install()
 {
     _set_invalid_parameter_handler(invalid_parameter_ignored);
+    /* bytes are bytes, as on POSIX: no "\n" to "\r\n" in files opened with open() or in the standard streams */
+    _set_fmode(_O_BINARY);
+    _setmode(0, _O_BINARY);
+    _setmode(1, _O_BINARY);
+    _setmode(2, _O_BINARY);
 }
 
 common::AtStartup invalid_parameter_startup{invalid_parameter_install};

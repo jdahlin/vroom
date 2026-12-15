@@ -15,13 +15,15 @@
 // on a listed one that no longer happens (fix it, then `vtest suite builtin-consistency --bless`).
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
+#include "port/fd.h"
+#include "port/tree.h"
 #include "regex.h"
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -741,7 +743,7 @@ Probe1 vxx_run_source(int target, const char *language, int level, bool syntax,
         args.add() = text_dup("-c");
         args.add() = text_format("-O%d", level);
         args.add() = text_dup("-o");
-        args.add() = text_dup("/dev/null");
+        args.add() = text_dup(port::NULL_DEVICE);
     }
     args.add() = path;
     char *err = nullptr;
@@ -1259,8 +1261,7 @@ int run_consistency(const Host &h, const Options &o)
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
     consistency.scratch = text_format("%s/builtin-consistency", scratch);
-    char *make = text_format("mkdir -p '%s'", consistency.scratch);
-    if (system(make))
+    if (!port::tree_make(consistency.scratch))
         return 1;
     char *table = text_format("%s/src/test/builtins/table.tsv", h.source_root);
     if (!table_read(table)) {

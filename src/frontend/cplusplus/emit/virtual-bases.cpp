@@ -89,6 +89,66 @@ uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
     return s;
 }
 
+/* [msvc.member-pointers]: what a pointer to virtual member function f holds
+   (the Microsoft ABI's vcall thunk, here named by the function's symbol and
+   a prefix: no Microsoft rule yet): a weak function with f's signature that
+   calls what f's slot of this's table holds */
+uint32_t CEmitter::vcall_thunk(EntityIndex f, TokenIndex at)
+{
+    for (const ThunkRecord &t : thunks)
+        if (t.f == f && t.variant == 3)
+            return t.symbol;
+    OwnedBuffer name;
+    if (!abi().symbol(f, name.get(), 2))
+        return fail("a vcall thunk whose function's symbol is not mangled", at);
+    OwnedBuffer full;
+    common::buffer_string_append(full.get(), "_ZvcallThunk_");
+    common::buffer_append(full.get(), name.data(), name.size());
+    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
+                     cc::AstSymbolFlagComdat;
+    uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolFunction, full.data(),
+                                        full.size(), entity_type(f, at),
+                                        cc::AstStorageNone, flags, 0);
+    cc::ast_builder_toplevel(c, s);
+    ThunkRecord r;
+    r.f = f;
+    r.variant = 3;
+    r.symbol = s;
+    thunks.append(r);
+    return s;
+}
+
+/* the definitions of the vcall thunks asked for while a function was built
+   (one is not built inside another's build) */
+bool CEmitter::vcall_thunk_definitions()
+{
+    bool built = true;
+    for (;;) {
+        /* (a copy: the definition below may add thunks) */
+        ThunkRecord r;
+        bool found = false;
+        for (ThunkRecord &t : thunks) {
+            if (t.variant == 3 && !t.defined && !found) {
+                t.defined = true;
+                r = t;
+                found = true;
+            }
+        }
+        if (!found)
+            break;
+        const Entity &x = analysis.entity_table[r.f];
+        cc::ast_builder_symbol_define(c, r.symbol);
+        if (!direct_function(
+                r.f, r.symbol, TokenIndex(), 0,
+                {.kind = codegen::Synthesis::Kind::Thunk,
+                 .through_table = true,
+                 .vcall = static_cast<int64_t>(x.details().vtable_slot) *
+                          static_cast<int64_t>(analysis.pointer_size())}))
+            built = false;
+    }
+    return built;
+}
+
 /* where virtual function f is defined: its thunks, one per adjustment
    its class's virtual table group has for it (a destructor's slot pair
    two, D1's and D0's) */

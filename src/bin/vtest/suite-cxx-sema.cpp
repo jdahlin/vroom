@@ -16,15 +16,15 @@
 // clang's canonical types recorded per place in clang-types-*.tsv (sema-claims.cpp), the lowering with the
 // recorded -O0 symbols; no clang runs here.
 #include "check.h"
+#include "port/tree.h"
 #include "sema-claims.h"
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/fd.h"
 
 namespace vtest_suite
 {
@@ -1305,19 +1305,18 @@ char *resource_find()
     if (!llvm || !*llvm)
         llvm = "/usr/lib/llvm-23";
     char *base = text_format("%s/lib/clang", llvm);
-    DIR *d = opendir(base);
-    if (!d)
+    port::DirList entries(base);
+    if (!entries)
         return nullptr;
     char *found = nullptr;
-    while (dirent *e = readdir(d)) {
-        if (e->d_name[0] == '.')
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
             continue;
-        char *candidate = text_format("%s/%s/include", base, e->d_name);
+        char *candidate = text_format("%s/%s/include", base, name);
         struct stat st = {};
         if (!stat(candidate, &st))
             found = candidate;
     }
-    closedir(d);
     return found;
 }
 
@@ -1410,7 +1409,7 @@ int run_sema(const Host &h, const Options &o)
     if (o.out_directory)
         sema.scratch = text_dup(o.out_directory);
     sema.scratch = text_format("%s/cxx-sema", sema.scratch);
-    if (system(text_format("mkdir -p '%s'", sema.scratch)))
+    if (!port::tree_make(sema.scratch))
         return 1;
     /* (the jobs run in their test's directory) */
     char *absolute = realpath(sema.scratch, nullptr);

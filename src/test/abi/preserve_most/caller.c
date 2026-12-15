@@ -11,11 +11,17 @@ static int bad;
 
 /* loads `in` into the registers, calls function, stores them into `out` */
 void trampoline(void (*function)(void), const struct registers *in, struct registers *out);
+/* the assembly's label: Mach-O symbols carry a leading underscore */
+#ifdef __APPLE__
+#define TRAMPOLINE "_trampoline"
+#else
+#define TRAMPOLINE "trampoline"
+#endif
 
 #ifdef __x86_64__
 __asm__(
 	".text\n"
-	"trampoline:\n"
+	TRAMPOLINE ":\n"
 	"	pushq %rbx\n	pushq %r14\n	pushq %r15\n"
 	"	movq %rdi, %rbx\n	movq %rsi, %r14\n	movq %rdx, %r15\n"
 #define X(n) "	movups 64+16*" #n "(%r14), %xmm" #n "\n"
@@ -61,7 +67,7 @@ enum { KEPT_FIRST = 0, KEPT_LAST = 7, KEPT_VECTOR_FIRST = 0 };
 __asm__(
 	".text\n"
 	".p2align 2\n"
-	"trampoline:\n"
+	TRAMPOLINE ":\n"
 	"	stp x29, x30, [sp, #-112]!\n"
 	"	stp x19, x20, [sp, #16]\n	stp x21, x22, [sp, #32]\n"
 	"	stp d8, d9, [sp, #48]\n	stp d10, d11, [sp, #64]\n"

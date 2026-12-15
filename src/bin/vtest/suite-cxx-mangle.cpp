@@ -5,12 +5,12 @@
 // first line `TARGET FLAGS` (`@SUITE@` is the CodeGenCXX directory), then the sorted symbols.  A file
 // that stops passing is an error; a file that starts passing is added by writing its .expect.
 #include "check.h"
+#include "port/tree.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -135,8 +135,7 @@ int run_clang_mangle(const Host &h, const Options &o)
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
     clang_mangle.scratch = text_format("%s/cxx-mangle", scratch);
-    char *make = text_format("mkdir -p '%s'", clang_mangle.scratch);
-    if (system(make))
+    if (!port::tree_make(clang_mangle.scratch))
         return 1;
     Array<char *> files;
     const std::array<const char *, 1> suffixes = {".expect"};
