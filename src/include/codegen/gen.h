@@ -172,6 +172,9 @@ struct Passing {
    false: one the function cannot give up, or unknown */
 bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
                  uint32_t &vector);
+/* the descriptor bits (preir.h's VIR_ASM_STAND_IN) of an operand bound to
+   general register reg when the allocator may not hold reg, 0 when it may */
+uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
 /* whether value suits the immediate constraint letter of target */
 bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
 

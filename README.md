@@ -70,7 +70,7 @@ The targets are arm64 and x86-64 Linux (ELF) and macOS arm64 (Mach-O). Windows x
 - **C++.** The C++ front end is the main focus and is roughly 90% done. It lowers to the C front end's AST today; what it does not handle yet is a compile error with the reason.
 - **C.** The C front end is in maintenance. The preprocessor matches clang token for token on kernel translation units; macro dumps, dependency lists, include traces and line markers have byte-for-byte checks.
 - **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer. This part is in the middle of large refactorings. [VIR specification](doc/SPEC-vir.md)
-- **Programs that build.** PostgreSQL, SQLite, zlib and FFmpeg build with vcc. To try the PostgreSQL build, run `bench/pg/build.sh vcc`.
+- **Programs that build.** PostgreSQL, SQLite, zlib and FFmpeg build with vcc.
 - **Diagnostics.** vcc supports clang-compatible locations and flags, JSON, SARIF and HTML output, plus `--fix` and `--explain ID`.
 
 ## Tests
@@ -80,7 +80,6 @@ bench/vcc-ctests.py -j 6     # Compare program output with clang under QEMU
 bench/vcc-abi.py             # Mix callers and callees from both compilers
 bench/vcc-diag.py -j 6       # Check diagnostic text, locations and flags
 vtest suite vir -j 6        # Check the IR parser, printer and verifier
-bench/vbench.py gate         # Compare instructions against the merge base (1% budget)
 ```
 
 Tests are CMake's: configure and build as above, then run them with CTest from `src/`:

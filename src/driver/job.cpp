@@ -974,6 +974,8 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     driver::job_preprocess(job, p, env);
 done:
     common::job_jb = nullptr;
+    if (common::job_internal_error) /* (codegen's, reported there) */
+        job->status = common::job_failure_status();
     pp::diag_summary_print(p);
     pp::pp_close(p); /* frees the text in o */
 out:

@@ -178,7 +178,8 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     AnalysisResult result = AnalysisResult::WellFormed;
     EntityIndex variable = 0;
     SemanticIndex declared = {};
-    QualifiedType caught;
+    QualifiedType caught,
+        denoted; /* denoted: the declared type, a reference still one */
     bool catch_all = declaration.size() == 1 &&
                      first_element(declaration.elements()).is_token();
     if (!catch_all) {
@@ -198,6 +199,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                 "an exception-declaration with no type specifiers");
         Specified s;
         result = decl_specifier_seq(part[spec - 1], s, false);
+        denoted = s.type;
         if (result == AnalysisResult::WellFormed && name) {
             size_t first = block_variables.size();
             ScopedValue claimable(declarations_claimable, false);
@@ -208,6 +210,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                 ScopedValue<bool> run_time(variable_length_declarator, true);
                 result = declarator(declaration, part[name - 1], t, probe);
             }
+            denoted = t;
             if (result == AnalysisResult::WellFormed && has_variable_bound(t))
                 return ill_formed(declaration,
                                   "a handler cannot catch a variably modified "
@@ -244,8 +247,11 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
             return not_supported_because(
                 n, "except.handle",
                 "an unnamed handler catching a class by value");
+        /* the type denoted is the class itself: A& and A* name no abstract class type (clang and gcc accept
+           them; libstdc++ catches abi::__forced_unwind&, whose destructor is pure) */
         if (result == AnalysisResult::WellFormed &&
-            abstract_class(decayed(caught)))
+            type_table[denoted.unqualified()].kind == Type::Kind::ClassType &&
+            abstract_class(decayed(denoted)))
             result = ill_formed(declaration,
                                 "the exception-declaration shall not denote "
                                 "an abstract class type",

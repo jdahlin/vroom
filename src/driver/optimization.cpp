@@ -90,7 +90,7 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     else if (!strcmp(name, "vir-report"))
         v->report = !no;
     else if (!strcmp(name, "vir-check"))
-        v->check = !no;
+        v->no_check = no;
     else if (!strcmp(name, "vir-stats"))
         v->stats = !no;
     else if (!strcmp(name, "vir-vectorize-report"))
@@ -126,6 +126,18 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->map_function = name + 17;
     else if (!no && !strncmp(name, "vir-passes=", 11))
         v->passes = name + 11;
+    else if (!no && !strncmp(name, "vir-bisect-limit=", 17)) {
+        char *end = nullptr;
+        unsigned long n = strtoul(name + 17, &end, 0);
+
+        if (end == name + 17 || *end || n > 0x7fffffffu)
+            job->bad_value_option = a;
+        v->bisect = true;
+        v->bisect_limit = static_cast<uint32_t>(n);
+    } else if (!strcmp(name, "vir-bisect-print"))
+        v->bisect_print = !no;
+    else if (!no && !strncmp(name, "vir-bisect-function=", 20))
+        v->bisect_function = name + 20;
     else if (!strcmp(name, "vir-dump-only"))
         v->dump_only = !no;
     else if (!no && !strncmp(name, "vir-dump-after=", 15))

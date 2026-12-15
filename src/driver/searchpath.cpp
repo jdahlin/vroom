@@ -12,6 +12,8 @@
  * Darwin this also finds SDKSettings.json, which clang lists first among the dependencies.  Windows
  * (MinGW-w64) takes its system directories from --sysroot, as clang's MinGW toolchain does.
  */
+#include <array>
+
 #include "common/attributes.h"
 #include "port/fd.h"
 #include "driver-internal.h"
@@ -21,6 +23,74 @@
 
 namespace driver
 {
+
+/* clang++'s libstdc++ headers on a hosted Linux: the GCC installation /usr/lib/gcc/TRIPLE/N (the highest N
+   whose include/c++/N exists), its headers at ../../../../include/c++/N, the multiarch ones at
+   ../../../../include/TRIPLE/c++/N and backward/, each spelled as clang prints it (-v, -H) and only if present */
+struct LibstdcxxDirectories {
+    std::array<std::array<char, 160>, 4> path;
+    size_t count;
+};
+
+/* the highest GCC version N of TRIPLE whose /usr/lib/gcc/TRIPLE/N and /usr/include/c++/N exist: fills found */
+static bool libstdcxx_for_triple(const char *triple,
+                                 LibstdcxxDirectories &found)
+{
+    for (int version = 30; version >= 4; version--) {
+        std::array<char, 96> gcc{};
+        std::array<char, 160> probe{};
+
+        snprintf(gcc.data(), gcc.size(), "/usr/lib/gcc/%s/%d", triple, version);
+        snprintf(probe.data(), probe.size(), "/usr/include/c++/%d", version);
+        if (port::path_access(gcc.data(), port::ACCESS_EXISTS) ||
+            port::path_access(probe.data(), port::ACCESS_EXISTS))
+            continue;
+        snprintf(found.path[0].data(), found.path[0].size(),
+                 "%s/../../../../include/c++/%d", gcc.data(), version);
+        found.count = 1;
+        snprintf(probe.data(), probe.size(), "/usr/include/c++/%d/%s", version,
+                 triple);
+        if (!port::path_access(probe.data(), port::ACCESS_EXISTS)) {
+            snprintf(found.path[found.count].data(), found.path[0].size(),
+                     "%s/../../../../include/c++/%d/%s", gcc.data(), version,
+                     triple);
+            found.count++;
+        }
+        snprintf(probe.data(), probe.size(), "/usr/include/%s/c++/%d", triple,
+                 version);
+        if (!port::path_access(probe.data(), port::ACCESS_EXISTS)) {
+            snprintf(found.path[found.count].data(), found.path[0].size(),
+                     "%s/../../../../include/%s/c++/%d", gcc.data(), triple,
+                     version);
+            found.count++;
+        }
+        snprintf(found.path[found.count].data(), found.path[0].size(),
+                 "%s/../../../../include/c++/%d/backward", gcc.data(), version);
+        found.count++;
+        return true;
+    }
+    return false;
+}
+
+[[maybe_unused]] static LibstdcxxDirectories libstdcxx_directories(bool x64)
+{
+    static constexpr std::array<const char *, 3> x64_triples{
+        "x86_64-linux-gnu", "x86_64-pc-linux-gnu", "x86_64-redhat-linux"};
+    static constexpr std::array<const char *, 2> a64_triples{
+        "aarch64-linux-gnu", "aarch64-redhat-linux"};
+    LibstdcxxDirectories found{};
+
+    if (x64) {
+        for (const char *triple : x64_triples)
+            if (libstdcxx_for_triple(triple, found))
+                return found;
+        return found;
+    }
+    for (const char *triple : a64_triples)
+        if (libstdcxx_for_triple(triple, found))
+            return found;
+    return found;
+}
 
 /* CPATH-style lists (kept out of driver_job_run: its size decides how clang
    compiles the argument loop; vbench pp +3.7 % instructions inline) */
@@ -262,6 +332,13 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                          static_cast<int>(e - r),
                          r) < static_cast<int>(sizeof cxxdir))
                 ADD(cxxdir);
+        } else if (job->cxx && !job->no_standard_cxx_includes) {
+            /* clang++'s default, libstdc++: the GCC installation's headers, before the resource directory */
+            static thread_local LibstdcxxDirectories gnu;
+
+            gnu = libstdcxx_directories(job->target_x64);
+            for (size_t k = 0; k < gnu.count; k++)
+                ADD(gnu.path[k].data());
         }
         ADD(VCC_RESDIR);
         ADD("/usr/local/include");

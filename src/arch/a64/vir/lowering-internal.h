@@ -81,8 +81,6 @@ struct A64VirContext {
     uint32_t edit_first;          /* ... the first */
     bool
         frame_is_at_risk; /* x17 held data across a frame access: the frame must stay small */
-    bool fp_kept_on_stack; /* an asm that clobbers fp in a function with a
-                              frame record: x29 pushed before it, popped after */
     bool
         tail; /* a call right before a ret may be a sibling call (virbuild_tail_call_reason) */
     bool

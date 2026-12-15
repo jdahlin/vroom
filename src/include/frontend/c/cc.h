@@ -566,12 +566,12 @@ enum { CcCcmpSelect, CcCcmpAll, CcCcmpNone };
  * that goes through VIR, except passes, ccmp, probe and map. */
 struct VirAids {
     bool
-        verify; /* -fvir-verify: the verifier runs on every function built; a rejected one falls back */
+        verify; /* -fvir-verify: the verifier runs on every function built; a rejected one is an internal error */
     bool dump;  /* -fvir-dump: each function's VIR on stderr */
     bool
         report; /* -fvir-report: a line per function on stderr: built, lowered, or why not */
     bool
-        check; /* -fvir-check: the allocation checker runs on every function; a failure falls back */
+        no_check; /* -fno-vir-check: without the allocation checker, which runs on every function; a failure is an internal error */
     bool
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool
@@ -586,6 +586,13 @@ struct VirAids {
         map_function; /* -fvir-map-function=NAME: x86-64, the map and probes in NAME alone */
     const char *
         passes; /* -fvir-passes=ITEMS: time, leave out or check the builder's passes (codegen/vir/pass-table.cpp) */
+    bool bisect; /* -fvir-bisect-limit=N given */
+    uint32_t
+        bisect_limit; /* -fvir-bisect-limit=N: a pass that offers items (slot-promotion: each slot) transforms the first N of a function, as clang's -opt-bisect-limit stops */
+    bool
+        bisect_print; /* -fvir-bisect-print: each item and whether it ran, on stderr */
+    const char *
+        bisect_function; /* -fvir-bisect-function=NAME: the limit applies to NAME alone */
     const char *
         dump_after; /* -fvir-dump-after=PASS[@FUNCTION]: each function (or FUNCTION) as a unit of its own after PASS, on stderr */
     bool

@@ -1,0 +1,95 @@
+; Values that wait in fixed registers for the instruction that names them: parameters, a
+; call's two results, an invoke's across its normal edge, a landing pad's exception and
+; selector, spilled and moved ones among them.  Every mutant that breaks one is caught.
+; REGS: 5,2,1,0
+; SWEEP: yes
+; MUTANTS: yes
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+extern @_ZTIi
+extern @__gxx_personality_v0
+sig %s = (int, int, int) -> int
+sig %g = (int) -> int:int
+sig %h = (int, int) -> int
+func @f %s personality @__gxx_personality_v0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:multi = call @g %g (v0)
+  v4:i64 = proj v3, 0
+  v5:i64 = proj v3, 1
+  v6:multi = invoke @g %g (v5) -> b1 unwind b2
+b1:
+  v7:i64 = proj v6, 0
+  v8:i64 = proj v6, 1
+  v9:i64 = call @h %h (v8, v7)
+  v10:i64 = add v9, v4
+  v11:i64 = add v10, v8
+  v12:i64 = add v11, v1
+  ret v12
+b2 lpad:
+  v13:multi = landingpad catch @_ZTIi
+  v14:ptr = proj v13, 0
+  v15:i32 = proj v13, 1
+  v16:i64 = p2i v14
+  v17:i64 = ext.4s v15
+  v18:i64 = call @h %h (v17, v16)
+  v19:i64 = add v18, v17
+  v20:i64 = add v19, v2
+  v21:i64 = add v20, v4
+  ret v21
+}
+; ---
+; alloc @f regs 5,2,1,0
+func @f %s0 personality @__gxx_personality_v0 {
+b0:
+  v0:i64 = param 0.0                    ; -> r0
+  v1:i64 = param 1.0                    ; -> r1
+  ; move r4 <- r1 (v1)
+  v2:i64 = param 2.0                    ; -> r2 [ss0 later]
+  ; store ss0 <- r2 (v2)
+  v3:multi = call @g %s1 (v0)           ; -, r0
+  v4:i64 = proj v3, 0                   ; -> r0 [ss1 later]
+  v5:i64 = proj v3, 1                   ; -> r1 [ss2 later]
+  ; store ss1 <- r0 (v4)
+  ; move r0 <- r1 (v5)
+  ; store ss2 <- r1 (v5)
+  v6:multi = invoke @g %s1 (v5) -> b1 unwind b2 ; -, r0
+b1:
+  v7:i64 = proj v6, 0                   ; -> r0
+  v8:i64 = proj v6, 1                   ; -> r1 [ss2 later]
+  ; move r2 <- r0 (v7)
+  ; move r0 <- r1 (v8)
+  ; store ss2 <- r1 (v8)
+  ; move r1 <- r2 (v7)
+  v9:i64 = call @h %s2 (v8, v7)         ; -, r0, r1 -> r0
+  ; reload r1 <- v4 (ss1)
+  v10:i64 = add v9, v4                  ; r0, r1 -> r0
+  ; reload r1 <- v8 (ss2)
+  v11:i64 = add v10, v8                 ; r0, r1 -> r0
+  v12:i64 = add v11, v1                 ; r0, r4 -> r0
+  ret v12                               ; r0
+b2 lpad:
+  v13:multi = landingpad catch @_ZTIi   ;
+  v14:ptr = proj v13, 0                 ; -> r0
+  v15:i32 = proj v13, 1                 ; -> r1
+  v16:i64 = p2i v14                     ; r0 -> r2
+  v17:i64 = ext.4s v15                  ; r1 -> r4
+  ; move r0 <- r4 (v17)
+  ; move r1 <- r2 (v16)
+  v18:i64 = call @h %s2 (v17, v16)      ; -, r0, r1 -> r0
+  v19:i64 = add v18, v17                ; r0, r4 -> r0
+  ; reload r2 <- v2 (ss0)
+  v20:i64 = add v19, v2                 ; r0, r2 -> r0
+  ; reload r4 <- v4 (ss1)
+  v21:i64 = add v20, v4                 ; r0, r4 -> r0
+  ret v21                               ; r0
+}
+; spill slots: ss0(8): v2 ss1(8): v4 ss2(8): v5 v8
+; callee-saved: r4 (b0)
+; spills 4 reloads 4 remats 0 moves 7 swaps 0 stores 4; edges 0: moves 0 reloads 0 remats 0 stores 0 xchg 0; slots 3 callee 1
+; sweep @f: 36 configurations, 0 failed
+; mutants @f: result 4/4 parameter 3/3 pad 2/2 edge 2/2 moved 7/7 slot 3/3 caught

@@ -151,6 +151,19 @@
       }
     },
     {
+      "name": "checks",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^checks$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "musl",
       "inherits": "vcc",
       "configurePreset": "vcc",
@@ -331,6 +344,23 @@
         {
           "type": "test",
           "name": "x86"
+        }
+      ]
+    },
+    {
+      "name": "checks",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "checks"
         }
       ]
     },

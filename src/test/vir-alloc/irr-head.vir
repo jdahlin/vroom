@@ -6,6 +6,7 @@
 ; through its own pressure
 ; REGS: 4,2,0,0
 ; SWEEP: yes
+; MUTANTS: yes
 vir 1
 target x86_64-linux
 sig %s = (int, int) -> int
@@ -78,3 +79,4 @@ b6:
 ; spill slots: ss0(8): v0 ss1(8): v2
 ; spills 2 reloads 0 remats 0 moves 1 swaps 0 stores 2; edges 3: moves 0 reloads 2 remats 0 stores 2 xchg 0; slots 2 callee 0
 ; sweep @f: 24 configurations, 0 failed
+; mutants @f: parameter 2/2 moved 3/3 slot 2/2 caught

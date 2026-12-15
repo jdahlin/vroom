@@ -11,6 +11,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include "vir-internal.h"
 #include "vir/pass.h"
 
@@ -294,6 +295,34 @@ static void debug_variables_check(const vir::Function *f,
             snprintf(err, n, "%s lost every debug value of variable %u", pass,
                      before[i]);
     free(after);
+}
+
+bool bisect_item(const vir::PassContext *ctx, const char *pass,
+                 const char *what, uint32_t id)
+{
+    static thread_local std::array<char, 160> last;
+    static thread_local uint32_t count;
+    const char *name = ctx->function_name;
+
+    if (!ctx->bisect || !name)
+        return true;
+    if (ctx->bisect_function && strcmp(ctx->bisect_function, name))
+        return true;
+    if (strcmp(last.data(), name)) {
+        snprintf(last.data(), last.size(), "%s", name);
+        count = 0;
+    }
+    count++;
+    bool run = count <= ctx->bisect_limit;
+    if (ctx->bisect_print) {
+        const char *verdict = "NOT running";
+
+        if (run)
+            verdict = "running";
+        fprintf(stderr, "BISECT: %s #%u pass=%s %s %u function=%s\n", verdict,
+                count, pass, what, id, name);
+    }
+    return run;
 }
 
 bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,

@@ -17,6 +17,22 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-bisect-followups `-fvir-bisect-*` and the libstdc++ lookup, from PR 1396's review.**  The bisect counter is keyed
+  by function name (two functions of one name on a thread share it: reset it per function run); the name is
+  truncated to 129 bytes; slot promotion counts a slot before `fields_find` rejects it.  `libstdcxx_for_triple`
+  takes integer GCC versions only (not `11.2.1`) and the first triple that has one (clang takes the highest).
+  *Validate:* a serialized `--batch` test with limit 1; a symbol longer than 129 bytes; a driver test with a
+  dotted GCC directory.
+- [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
+  clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
+  implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`
+  run over 15 s without finishing.  The Stockfish port uses `-stdlib=libc++` for v++ meanwhile.
+  *Validate:* remove the flag from packages/ports/stockfish/portfile.cmake and `ctest -R packages.stockfish`.
+- [ ] **T-packages-stockfish Stockfish built by vcc aborts at start.**  `packages.stockfish.bench` (`ctest -L packages`,
+  packages/): the x64-linux-vcc build (v++ with `-stdlib=libc++`) throws `std::bad_cast` from
+  `locale::use_facet` under `Position::set` (`ss >> int` on an istringstream, called from `Engine::Engine`);
+  the clang build's `bench` runs.  A plain `istringstream >> int` works, so the reduction is still to be found.
+  *Validate:* the ctest passes (it is marked WILL_FAIL until then: an XPASS fails it, remove the marker).
 - [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
   (1) `--failed` keeps earlier failures only when it selects them: a filtered
   run without it drops the others from `build/vtest-failed` (collect.cpp
@@ -1100,6 +1116,19 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   validate with `vtest suite debug-values`.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
+
+## Inline asm limits (found by vtest suite asm-random, 2026-12-15)
+
+Refused with an error, not miscompiled; clang and gcc compile them.  The generator stays inside them
+(`src/bin/vtest/asm-shapes.cpp`).
+
+- [ ] **x86-64: an asm with 12 register operands.**  "out of general registers": 11 are given out.
+- [ ] **x86-64: a vector register output of `asm goto`.**  (`lower-asm.cpp`, `function.cpp` of the C++ builder.)
+- [ ] **A register output of `asm goto` takes two registers**, its own and its slot's address, so half as many fit.
+  *Validate:* raise the generator's limits and run the suite.
+- [ ] **x86-64: a symbol plus an addend of 2^53 or more as a stack argument** is "function too large":
+  `x64_vir_addend_add` (`arch/x64/vir/moves.cpp`) adds it 2^31 at a time when it has no second register.
+  *Validate:* `f(1, 2, 3, 4, 5, 6, (unsigned long)&x + 0x4000000000000000UL)` compiles and runs.
 
 ## g++ as the host compiler and as the reference for headers (2026-12-14)
 

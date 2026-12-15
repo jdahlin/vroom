@@ -13,6 +13,23 @@ add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
 endif()
+# what a landing pad reads on Windows is in no register the unwinder loses: the allocation checker refuses it else
+foreach(level 0 2)
+  add_test(NAME windows-unwind-registers-O${level} COMMAND ${OUT}/v++ --target=x86_64-pc-windows-msvc -std=c++14 -fexceptions -O${level}
+           -c ${SRC}/test/cxx/run/unwind-past-microsoft-call.cpp -o ${OUT}/windows-unwind-registers-O${level}.o)
+  set_tests_properties(windows-unwind-registers-O${level} PROPERTIES LABELS "checks;fast")
+endforeach()
+# an allocation the checker refuses ends the compile with an internal error (status 70, no object), on both targets
+foreach(target x86_64 aarch64)
+  if(MSVC) # (the command is sh's)
+    break()
+  endif()
+  set(object ${OUT}/allocation-check-${target}.o)
+  add_test(NAME allocation-check-failure-${target} COMMAND sh -c
+    [=[rm -f "$3"; VCC_TEST_ALLOCATION_CHECK=1 "$1" --target=$4 -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
+    sh ${OUT}/v++ ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
+  set_tests_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
+endforeach()
 set(BENCH "${SRC}/../bench")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
 set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
@@ -47,6 +64,8 @@ if(vtest_dep)
   foreach(level 0 1 2 3)
     if(NOT MSVC) # (the C suites are not ported to the Windows target yet: doc/PLAN-msvc.md)
       vtest_suite(vcc-O${level} "x86;vtest;fast" vcc -O ${level} -d ${OUT}/vtest-out/vcc-O${level})
+      # random inline asm constraint shapes, the same 48 programs each run (doc/PLAN-invariants.md IV4)
+      vtest_suite(asm-random-O${level} "x86;vtest;fast" asm-random -O ${level} -d ${OUT}/vtest-out/asm-random-O${level})
     endif()
     # the C++ front end's programs (src/test/cxx/run), expectations next to them; VCC_VMREG_CHECK: regions
     # handed back to the pool are filled with 0xa5 (the compiles share one process)
@@ -83,13 +102,24 @@ if(vtest_dep)
   add_test(NAME check-selftest COMMAND ${OUT}/vtest check all --selftest WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vtest_suite(vtest-self "x86;vtest" vtest-self)
-  # the C suites, natively, no clang: VIR's verifier and allocation check on, as CI ran them
+  # CI's checks job: VIR's verifier after every pass, and the allocation check (on in every compile)
+  # the C suites, natively, no clang
   foreach(suite vcc gcc tcc inline alias) # (not on Windows: the C suites are not ported to its target yet)
     if(MSVC)
       break()
     endif()
     foreach(level 0 1 2 3)
-      vtest_suite(${suite}-verify-O${level} "x86;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
+      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
+                  -d ${OUT}/vtest-out/${suite}-verify-O${level})
+    endforeach()
+  endforeach()
+  # the C++ programs, exceptions through both languages, random inline asm
+  foreach(suite cxx-run eh asm-random)
+    if(MSVC)
+      break()
+    endif()
+    foreach(level 0 1 2 3)
+      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
                   -d ${OUT}/vtest-out/${suite}-verify-O${level})
     endforeach()
   endforeach()
@@ -199,6 +229,7 @@ endforeach()
 # vcc-ctests.py and the other
 # arm64/qemu ones (CI's arm64 job); they are run by hand, see AGENTS.md.
 include(unit-tests.cmake)
+include(${SRC}/../packages/tests.cmake) # real projects through vcpkg (label packages)
 
 if(MSVC) # the tests that link programs find the MSVC libraries (and headers) on LIB and INCLUDE, as in a developer prompt
   string(REPLACE ";" "\;" msvc_lib "$ENV{LIB}")

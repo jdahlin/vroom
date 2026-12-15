@@ -403,6 +403,8 @@ struct CodegenUnit {
     CodegenChunk *chunks;
     uint32_t chunk_count;
     std::atomic<int> errors;
+    std::atomic<bool>
+        internal_error; /* one of them is vcc's, not the program's */
     std::atomic<uint64_t> record_total, function_total, object_total,
         inline_total;
     std::atomic<uint64_t> print_nanoseconds, walk_nanoseconds, walk_total;
@@ -730,8 +732,6 @@ struct CodegenContext {
     uint8_t local_register_numbers[CODEGEN_LOCAL_REGISTER_MAX];
     uint32_t
         callee_saved_used; /* callee-saved registers used (bit = x number) */
-    bool
-        saves_x29; /* arm64 VIR: an asm clobbers fp in a function without a frame record */
     bool
         saves_d8_d15; /* arm64: an asm clobbers one of d8-d15, so the prologue saves q8-q15 */
     /* control */
@@ -1478,6 +1478,7 @@ VPRIV void a64_canary_check_emit(CodegenContext *e);
 namespace vir
 {
 struct Function;
+struct TargetRegisters;
 } // namespace vir
 namespace codegen
 {
@@ -1839,6 +1840,9 @@ VPRIV void virbuild_statistics_print(
     CodegenUnit
         *E); /* -fvir-stats: one line of totals, one per reason (stderr) */
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
+VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
+                                     const vir::TargetRegisters *registers,
+                                     bool returns_twice);
 VPRIV bool virbuild_function_try(
     CodegenContext *e,
     uint32_t

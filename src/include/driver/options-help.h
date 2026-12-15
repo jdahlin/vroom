@@ -112,6 +112,8 @@ static inline void compiler_options_print()
         "-fvir-ccmp=VALUE\n"
         "  -fvir-probe=VALUE -fvir-map-function=VALUE -fvir-passes=VALUE\n"
         "  -fvir-dump-after=VALUE -f[no-]vir-dump-only\n"
+        "  -fvir-bisect-limit=N -f[no-]vir-bisect-print "
+        "-fvir-bisect-function=NAME\n"
         "  -f[no-]vir-ssa-dominators\n"
         "MinGW link driver\n"
         "  -L DIR -l NAME -Wl,ARG,... -Xlinker ARG -e SYMBOL -u SYMBOL -shared "

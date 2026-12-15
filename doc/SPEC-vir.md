@@ -1386,12 +1386,15 @@ produced, whether the blocks in front can run without the frame.
 forward with the allocator's output, tracking which value each register and
 slot holds (a forward dataflow over locations, meet by intersection, to a
 fixed point, then one checking pass); every operand must read its own value
-on every path. It also checks the fixed registers, `eclob`, the tied rule, that
+on every path. A value that waits in a fixed register for its `proj` or
+`param` is there from the producer, the function's entry or the landing pad's
+entry on, and the `proj` or `param` changes nothing; a move carries the value
+it names or nothing. It also checks the slots' sizes, the fixed registers, `eclob`, the tied rule, that
 a swap is only on a commutative instruction, block parameters at edges, and
 that every callee-saved register written is in the reported set. It runs
 after allocation whenever the verifier does (section 12), and `fuzz-vir` runs
 the allocator with a random number of registers. `viralloc` and
-`bench/vir-alloc.py` run it on a synthetic target (any number of registers,
+`ctest -R vir-alloc` run it on a synthetic target (any number of registers,
 x86-like constraints) until V2 brings real input.
 
 ## 16. Tools

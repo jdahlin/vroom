@@ -560,18 +560,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                  V->allocation.error_message);
         return false;
     }
-    if (e->unit->options->vir_aid.check) {
-        common::Buffer msg = {.p = nullptr};
-        uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg,
-                                      L.has_returns_twice);
-        if (n)
-            fprintf(stderr, "vir x86-64: allocation check: %.*s",
-                    static_cast<int>(msg.n), msg.p ? msg.p : "");
-        free(msg.p);
-        if (n) {
-            *why = VIRBUILD_FAILURE(x64_allocation_check_failed);
-            return false;
-        }
+    if (!virbuild_allocation_check(e, f, &regs, L.has_returns_twice)) {
+        *why = VIRBUILD_FAILURE(allocation_check_failed);
+        return false;
     }
     codegen::debug_locations_build(e, f, &regs);
     if (regs.wide[1] && !x64_vir_high_vectors_check(f, &V->allocation)) {

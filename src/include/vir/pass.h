@@ -64,6 +64,13 @@ struct PassContext {
     const void *symbol_data;
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
+    /* -fvir-bisect-limit=N (clang's -opt-bisect-limit): a pass that offers items asks bisect_item for each;
+       the first N of a function run, the rest are left as they were; -fvir-bisect-print names each */
+    bool bisect;
+    uint32_t bisect_limit;
+    bool bisect_print;
+    const char *bisect_function; /* limit this function alone; NULL all */
+    const char *function_name; /* the function being built, when bisect is on */
     uint8_t
         ccmp; /* -fvir-ccmp: 0 select (default), 1 all, 2 none (cc.h's CcCcmp*) */
     /* x86-64: the X86 opcode's operator code of an instruction mnemonic (the target's
@@ -72,6 +79,10 @@ struct PassContext {
 };
 
 enum { VirPassBudget = 4 };
+
+/* whether item `id` of pass `pass` (what: "slot", ...) is to be transformed; counts per function, in the order asked */
+bool bisect_item(const vir::PassContext *ctx, const char *pass,
+                 const char *what, uint32_t id);
 
 /* flags of a registry row */
 enum {

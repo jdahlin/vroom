@@ -5247,6 +5247,8 @@ struct AsmOperand {
     /* arm64's "x" and "y": v0-v7 */
     bool low = false;
     uint32_t reg = no_register;
+    /* more descriptor bits (gen.h's asm_stand_in_bits) */
+    uint32_t bits = 0;
     /* a matching constraint's output, -1 none */
     int tied = -1;
     Value value;
@@ -5646,14 +5648,20 @@ bool Emitter::asm_statement(const SemanticNode &n)
             made.reg = 1U << 6 | reg; /* (VIR_REGISTER_MAKE: a vector) */
             continue;
         }
-        if (made.reg == no_register)
-            made.reg = take();
+        if (made.reg != no_register) {
+            made.bits = ::codegen::gen::asm_stand_in_bits(r.target, made.reg);
+            if (!made.bits)
+                continue;
+            clobbered |= 1U << made.reg;
+        }
+        made.reg = take();
         if (made.reg == no_register)
             return refuse("more asm operands than registers");
     }
     for (AsmOperand &o : operands)
         if (o.tied >= 0) {
             o.reg = operands[static_cast<uint32_t>(o.tied)].reg;
+            o.bits = operands[static_cast<uint32_t>(o.tied)].bits;
             o.in_out = true;
         }
     auto result = [](const AsmOperand &o) {
@@ -5672,6 +5680,18 @@ bool Emitter::asm_statement(const SemanticNode &n)
             if (o.slot_reg == no_register)
                 return refuse("more asm operands than registers");
             if (o.in_out)
+                continue;
+            /* an input in the same register, tied to the output or put there by a
+               letter or a register variable: what the register holds on entry */
+            bool from_input = false;
+            for (const AsmOperand &other : operands)
+                if (!other.output && other.reg == o.reg &&
+                    (other.kind == AsmKind::Register ||
+                     other.kind == AsmKind::VectorRegister)) {
+                    o.value = other.value;
+                    from_input = true;
+                }
+            if (from_input)
                 continue;
             if (o.whole)
                 o.value = b->load_vector(o.slot, o.type, 16);
@@ -5697,7 +5717,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
             clobbered |= 1U << o.reg;
         if (label_count)
             continue;
-        words.append(descriptor(i, o.reg, o.kind));
+        words.append(descriptor(i, o.reg, o.kind) | o.bits);
         results++;
         type = o.type;
     }
@@ -5705,7 +5725,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
         const AsmOperand &o = operands[i];
         if (result(o) && !o.in_out && !label_count)
             continue;
-        uint32_t d = descriptor(i, o.reg, o.kind);
+        uint32_t d = descriptor(i, o.reg, o.kind) | o.bits;
         if (result(o))
             d |= asm_in_out;
         words.append(d);
@@ -5717,7 +5737,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
             inputs++;
         }
     }
-    if (inputs > 16)
+    if (inputs > VIR_REGISTER_CONSTRAINT_MAX)
         return refuse("more asm inputs than the allocator takes");
     words[0] = results;
     words[1] = inputs;

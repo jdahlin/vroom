@@ -3,6 +3,9 @@
 #   generic  target-independent steps (front ends, generated tables,
 #            harness self-tests), run once here instead of on arm64
 #   x86   vcc built for x86-64: host dispatch, x86 objects, VIR x86, ...
+#   checks  VIR's verifier after every pass over the C and C++ suites at every
+#           level, and what a refused allocation does (the allocation check
+#           itself is on in every compile)
 #   asan  ASan+UBSan build (arm64 target suites under qemu, as before)
 #   tsan  TSan build: vcc suite, VIR x86
 # Cache keys carry runner.arch, so they never mix with arm64.yml's.
@@ -42,6 +45,7 @@ jobs:
         include:
           - { job: generic, os: ubuntu-24.04 }
           - { job: x86,  os: ubuntu-24.04 }
+          - { job: checks, os: ubuntu-24.04 }
           - { job: asan, os: ubuntu-24.04 }
           - { job: tsan, os: ubuntu-24.04 }
     steps:
