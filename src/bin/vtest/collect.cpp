@@ -144,9 +144,10 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
     if (run)
         flags->v[flags->n - 1] = text_format("--target=%s", h.native_triple);
     if (windows ||
-        (run && !strcmp(
-                    h.os,
-                    "darwin"))) /* the SDK's and the CRT's headers (the registry; the SDK on macOS: the test runtime's are glibc's) */
+        (run &&
+         !strcmp(
+             h.os,
+             "darwin"))) /* the SDK's and the CRT's headers (the registry; the SDK on macOS: the test runtime's are glibc's) */
         hosted = true;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
