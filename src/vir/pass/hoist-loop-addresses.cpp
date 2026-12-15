@@ -235,9 +235,15 @@ bool apply(vir::Function *f, vir::PassContext *ctx, const Work *W,
     }
     /* (the arithmetic now runs where the loop's zero-trip path did not: no promise of no
        overflow, SPEC R2) */
-    for (uint32_t i = 0; i < W->count; i++)
-        f->insns[W->moves[i].insn].flags &=
-            static_cast<uint16_t>(~(vir::VirInsnFlagNsw | vir::VirInsnFlagNuw));
+    for (uint32_t i = 0; i < W->count; i++) {
+        vir::Insn &moved = f->insns[W->moves[i].insn];
+
+        /* (an extension's flags are its width, a ptradd's none: only these carry the promise) */
+        if (moved.op == vir::Op::Add || moved.op == vir::Op::Mul ||
+            moved.op == vir::Op::Shl)
+            moved.flags &= static_cast<uint16_t>(
+                ~(vir::VirInsnFlagNsw | vir::VirInsnFlagNuw));
+    }
     vir::Editor ed(f);
 
     for (uint32_t b = 0; b < nb; b++) {
