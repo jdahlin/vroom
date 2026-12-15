@@ -860,6 +860,19 @@ bool shift_simplify(State *S, uint32_t q, uint32_t *r)
 
     if (in.type == vir::Type::I32)
         width = 32;
+    /* the sign bit of the sign bits: lshr (ashr x, w-1), w-1 is lshr x, w-1 (the bias of a
+       signed division by two) */
+    if (in.op == vir::Op::Lshr && inner.op == vir::Op::Ashr &&
+        inner.type == in.type && k == width - 1 &&
+        value_integer_constant(S, S->resolve(inner.b), &j) && j == width - 1) {
+        uint32_t value = S->resolve(inner.a);
+
+        use_count_decrement(S, in.a);
+        use_count_increment(S, value);
+        f->insns[q].a = value;
+        f->insns[q].flags = 0;
+        return true;
+    }
     if (inner.op != in.op || inner.type != in.type ||
         !value_integer_constant(S, S->resolve(inner.b), &j) || j < 0 || k < 0 ||
         j >= width || k >= width || j + k >= width)
