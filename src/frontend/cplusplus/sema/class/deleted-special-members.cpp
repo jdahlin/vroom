@@ -182,7 +182,7 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
             if (m.details().default_initializer)
                 has_default_init = true;
             if (EntityIndex mc = element_class(m.type))
-                if (!trivial_special_members(mc))
+                if (!default_constructor_trivial(mc))
                     has_nontrivial = true;
         }
         return !has_default_init && has_nontrivial;

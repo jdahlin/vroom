@@ -1847,6 +1847,20 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
     /* a second one, or beside a user-declared copy assignment operator */
     LookupResult found = lookup_qualified(
         c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
+    /* [class.member.lookup]/4: c's own declaration hides its bases': two
+       bases that each declare operator= make no ambiguity for a class that
+       declares none yet (libstdc++'s variant: _Variant_base and
+       _Enable_copy_move) */
+    if (found.ambiguous) {
+        bool own = false;
+        for (EntityIndex f2 = entity_table.find(
+                 c, operator_name(PreprocessingOpOrPunc::Equal));
+             f2 && entity_table[f2].enclosing == c;
+             f2 = entity_table[f2].details().next_overload)
+            own = true;
+        if (!own)
+            found.ambiguous = false;
+    }
     /* [class.member.lookup]: an operator= found in a base class is not a
        declaration of c; one copy and one move assignment operator may be
        defaulted ([class.copy.assign]/2, /3) */
@@ -4159,7 +4173,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         bool trivial_move_only = !move_seen && sub.defaulted_move_constructor;
         if (move_seen && !copies_bytes(k))
             move_declared = true;
-        if (trivial_move_only && !copy_ok && !const_member)
+        /* ([class.copy.ctor]/11: the subobject's trivial X(X&&) = default
+           moves by its bytes whether or not its copy constructor, which a
+           user-provided one makes non-trivial, is usable) */
+        if (trivial_move_only && !const_member &&
+            (!copy_ok || !copies_bytes(k)))
             moved_by_bytes = true;
         else if (!copies_bytes(k))
             not_by_bytes = true;
@@ -4320,8 +4338,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         entity_table[c].implicit_default_deleted = true;
     if (y.defaulted_move_constructor || y.defaulted_move_assignment) {
         bool trivial_move = !y.details().dynamic;
+        /* ([class.copy.ctor]/11: a subobject whose copy is deleted still
+           moves by its bytes when its own move is the trivial defaulted
+           one) */
         for (EntityIndex k : classes)
-            if (!copies_bytes(k))
+            if (!copies_bytes(k) && !entity_table[k].defaulted_move_constructor)
                 trivial_move = false;
         /* [class.default.ctor]/1: "If there is no user-declared
            constructor for class X, a non-explicit constructor having no
@@ -4396,7 +4417,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                defaulted move constructor defined as deleted is ignored by
                overload resolution, [over.match.funcs]/8, so the copy
                serves) */
-            if (!trivial_special_members(k))
+            /* (a defaulted move constructor of the member that is kept is
+               trivial, [class.copy.ctor]/11: next to a deleted copy it
+               still moves the union's bytes) */
+            if (!trivial_special_members(k) &&
+                !entity_table[k].defaulted_move_constructor)
                 move_deleted = true;
         }
     }
@@ -4531,8 +4556,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     if (move_implicitly_declared && !written_move && moved_by_bytes &&
         !move_declared && !move_deleted &&
         tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
-        if (!not_by_bytes && !entity_table[c].details().dynamic &&
-            !entity_table[c].union_) {
+        /* ([class.copy.ctor]/10: a union's implicit move constructor is
+           deleted for a variant member with a non-trivial move; with only
+           trivial ones it is trivial: libstdc++'s variant of a
+           move-only alternative) */
+        if (!not_by_bytes && !entity_table[c].details().dynamic) {
             entity_table[c].defaulted_move_constructor = true;
             entity_table[c].implicit_move_constructor = true;
         } else if (!entity_table[c].union_)
@@ -5223,6 +5251,38 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     TokenIndex at = n.first_token();
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
+    /* [class.copy.ctor]/10: a defaulted copy constructor is deleted when a
+       subobject's copy constructor is: found before any subobject is
+       constructed, which would use the others' (variant<long, move_only>'s
+       _Move_ctor_base before its _Enable_copy_move) */
+    if (!move) {
+        for (EntityIndex e : order) {
+            QualifiedType sub = entity_table[e].type;
+            if (type_table[sub.unqualified()].kind != Type::Kind::ClassType)
+                continue;
+            EntityIndex k = type_table[sub.unqualified()].entity;
+            bool deleted_copy = false, other_copy = false;
+            for (EntityIndex ctor : constructors_of(k)) {
+                const struct Type &ct =
+                    type_table[entity_table[ctor].type.unqualified()];
+                if (ct.parameter_count != 1)
+                    continue;
+                QualifiedType p0 = type_table.parameters(
+                    entity_table[ctor].type.unqualified())[0];
+                if (type_table[p0.unqualified()].kind !=
+                        Type::Kind::LvalueReference ||
+                    type_table[type_table[p0.unqualified()]
+                                   .operand.unqualified()]
+                            .entity != k ||
+                    !entity_table[ctor].deleted)
+                    continue;
+                deleted_copy = true;
+            }
+            (void)other_copy;
+            if (deleted_copy)
+                return AnalysisResult::IllFormed;
+        }
+    }
     OwnedArray<SemanticIndex> statements;
     /* (read once: a virtual base's construct may add a dynamic class and
        move the table) */

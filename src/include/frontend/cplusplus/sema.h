@@ -3334,6 +3334,7 @@ class SemanticAnalysis
        (class/triviality.cpp) */
     bool bases_construct_nothing(EntityIndex c) const;
     bool trivial_defaulted_default_constructor(EntityIndex c) const;
+    bool default_constructor_trivial(EntityIndex c) const;
     /* C++03 ([class.ctor]/5 there): the implicit default constructor
        would be trivial, whatever makes its definition ill-formed */
     bool cxx03_trivial_default(EntityIndex c) const;
