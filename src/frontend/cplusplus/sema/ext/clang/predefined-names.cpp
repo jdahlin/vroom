@@ -969,12 +969,26 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     /* a trailing return type: clang prints the type it denotes (int for
        -> decltype(42)); of a template's specialization or a member of a
        class template's, which may name the parameters, not followed */
-    bool templated = false;
+    bool templated = false, function_templated = false;
     for (EntityIndex e = f; e; e = a.entity_table[e].enclosing)
         if (a.entity_table[e].instantiation &&
             (a.entity_table[e].kind == Entity::Kind::ClassType ||
-             a.entity_table[e].kind == Entity::Kind::Function))
+             a.entity_table[e].kind == Entity::Kind::Function)) {
             templated = true;
+            if (a.entity_table[e].kind == Entity::Kind::Function)
+                function_templated = true;
+        }
+    /* [impl.clang] a lambda's call operator in a member of a class template
+       prints as one without a trailing return type ("auto C<int>::
+       (lambda)::operator()(int) const [T = int]"); in a function template
+       clang prints the pattern's parameters, not followed */
+    EntityIndex closure = x.enclosing;
+    bool lambda_call =
+        closure && a.entity_table[closure].kind == Entity::Kind::ClassType &&
+        a.entity_table[closure].details().lambda &&
+        a.entity_table[closure].details().call_operator == f;
+    if (trailing && lambda_call && !function_templated)
+        trailing = false;
     if (trailing && templated)
         return false;
     OwnedBuffer name;
