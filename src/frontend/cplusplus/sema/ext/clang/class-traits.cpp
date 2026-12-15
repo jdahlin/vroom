@@ -975,6 +975,21 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         }
         if (gnu_member_trait(which, c, answer))
             return true;
+        /* a user-provided default constructor beside constructor templates
+           (std::pair's constrained pair(), whose defaulted copy and move
+           members make the class's triviality unknown below): clang
+           answers false by it, as for a class without templates */
+        if (static_cast<UnaryTraitKind>(which) ==
+                UnaryTraitKind::HasTrivialConstructor &&
+            clang_template_default_constructor_of(entity_table[c]) &&
+            !entity_table[c].defaulted_default_constructor)
+            for (EntityIndex k : constructors_of(c))
+                if (!entity_table[k].implicit && !declared_deleted(k) &&
+                    !type_table[entity_table[k].type.unqualified()]
+                         .parameter_count) {
+                    answer = false;
+                    return true;
+                }
         if (triviality_unknown(c))
             return false;
         /* a declared move constructor or assignment deletes the implicit
