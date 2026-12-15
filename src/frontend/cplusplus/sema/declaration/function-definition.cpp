@@ -410,7 +410,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         parameter_entities.append(0);
         if (parameter.pack_name) {
             /* (a second pack of the list: the first one's elements are
-               bound under its own name, as clang's two packs are) */
+               bound under its own name) */
             if (pack_name && pack_name != parameter.pack_name &&
                 !entity_table.find(parameters, pack_name)) {
                 make_bound_pack(parameters, pack_name,
