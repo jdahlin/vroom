@@ -352,6 +352,11 @@ codegen::SymbolIndex CEmitter::symbol_of(EntityIndex e)
     return {.index = l->symbol(e, TokenIndex())};
 }
 
+codegen::SymbolIndex CEmitter::vcall_thunk_of(EntityIndex f)
+{
+    return {.index = vcall_thunk(f, TokenIndex())};
+}
+
 codegen::SymbolIndex CEmitter::special_symbol_of(EntityIndex e)
 {
     CEmitter *l = this;
@@ -1026,6 +1031,8 @@ bool CEmitter::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                   d.per_thread))
             built = false;
     }
+    if (!vcall_thunk_definitions())
+        built = false;
     return built;
 }
 

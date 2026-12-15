@@ -291,6 +291,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     void define_static_locals_in(SemanticIndex n);
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     codegen::SymbolIndex symbol_of(EntityIndex e) override;
+    codegen::SymbolIndex vcall_thunk_of(EntityIndex f) override;
     uint32_t location_of(TokenIndex at) override;
     uint32_t variable_of(EntityIndex e) override;
     codegen::SymbolIndex special_symbol_of(EntityIndex e) override;
@@ -391,6 +392,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
                    int64_t vcall = 0, int variant = 2);
     bool thunk_definitions(EntityIndex f, TokenIndex at);
+    uint32_t vcall_thunk(EntityIndex f, TokenIndex at);
+    bool vcall_thunk_definitions();
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
     uint32_t virtual_function(EntityIndex f, uint32_t object, TokenIndex at,
                               uint32_t next = 0);

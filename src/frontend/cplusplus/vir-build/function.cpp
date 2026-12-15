@@ -11091,9 +11091,13 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
         return words(b->integer(vir::Type::Ptr, 0), 0);
     case SemanticNode::Kind::MemberPointer: {
         const Entity &f = a.entity_table[n.entity_a()];
-        if (f.virtual_ && r.windows)
-            return refuse("a pointer to a virtual member function on Windows "
-                          "x64");
+        if (f.virtual_ && r.windows) {
+            SymbolIndex thunk = r.unit.vcall_thunk_of(n.entity_a());
+            if (!thunk)
+                return refuse("a pointer to a virtual member function "
+                              "without a thunk");
+            return words(b->symbol_address(thunk.index), 0);
+        }
         if (f.virtual_) {
             auto slot = static_cast<int64_t>(f.details().vtable_slot) *
                             static_cast<int64_t>(a.pointer_size()) +
@@ -16512,7 +16516,17 @@ bool Emitter::build_thunk(vir::Function *f)
         adjusted = b->offset(adjusted, by);
     }
     arguments[object] = adjusted;
-    Value callee = b->symbol_address(r.synthesis.target);
+    Value callee;
+    if (r.synthesis.through_table) {
+        /* (the table of the object itself: no adjustment) */
+        Value table =
+            b->load({.address = self, .scalar = Scalar::Ptr, .align = 8});
+        callee = b->load({.address = b->offset(table, r.synthesis.vcall),
+                          .scalar = Scalar::Ptr,
+                          .align = 8});
+    } else {
+        callee = b->symbol_address(r.synthesis.target);
+    }
     auto count = arguments.size();
     if (returns_this) {
         b->return_value(b->call(callee, called, arguments.data(), count,
