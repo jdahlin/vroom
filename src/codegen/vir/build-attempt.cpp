@@ -317,7 +317,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     V->indirect_count = 0;
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
-    if (e->unit->options->opt >= 2 && !e->vir_local_variable_max) {
+    if (e->unit->options->opt >= 1 && !e->vir_local_variable_max) {
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .caller_max = INLINE_CALLER_MAX,
