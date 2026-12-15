@@ -294,6 +294,22 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             } else if (req.is(SyntaxKind::CompoundRequirement)) {
                 if (!compound_requirement(t, req))
                     return false;
+            } else if (req.is(SyntaxKind::TypeRequirement)) {
+                /* [abi:expressions] <requirement> ::= T <type>: typename
+                   N<args>; (an alias template's specialization mangles as
+                   the type it names) */
+                SyntaxElement named;
+                uint32_t at = 0;
+                for (SyntaxElement part : req.elements()) {
+                    if (at++ == 1)
+                        named = part;
+                }
+                if (req.size() != 3 || !named ||
+                    !named.is(SyntaxKind::SimpleTemplateId))
+                    return false;
+                enc.write(Terminal::TTypeRequirement);
+                if (!constraint_written_type(t, named))
+                    return false;
             } else {
                 return false;
             }
