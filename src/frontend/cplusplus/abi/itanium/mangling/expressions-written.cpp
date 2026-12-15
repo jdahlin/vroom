@@ -970,7 +970,9 @@ bool ItaniumMangler::new_arguments_of_written(SyntaxElement parenthesized)
 /* [abi:expressions] a new-expression of a single object,
 
        <expression> ::= [gs] nw <expression>* _ <type> E
-                    ::= [gs] nw <expression>* _ <type> pi <expression>* E
+                    ::= [gs] nw <expression>* _ <type> <initializer>
+
+   (<initializer> ::= pi <expression>* E)
 
    the placement and the type as written ( ::new((void*)0) T(args...) ) */
 ItaniumMangler::Form ItaniumMangler::new_of_written(SyntaxElement expression)

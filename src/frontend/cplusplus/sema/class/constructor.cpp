@@ -1599,7 +1599,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                         .kind == Type::Kind::LvalueReference) {
                 /* (only a constructor of this very signature is replaced:
                    X(X&) and X(const X&, int = 0) stay candidates) */
-                /* ([over.match.best.general]/2.6: the parameter-type-lists
+                /* ([over.match.best]/2.6: the parameter-type-lists
                    are the same, whatever the exception specifications) */
                 if (constrained &&
                     type_table.parameters(
