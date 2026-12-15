@@ -1080,7 +1080,7 @@ void SemanticAnalysis::own_arguments(const FunctionTemplate &ft,
     }
 }
 
-/* the class a refactoring reads the members of X<A> in, X a class template
+/* the class that holds the members of X<A>, X a class template
    and A dependent: X's specialization with its own parameters */
 EntityIndex SemanticAnalysis::pattern_class(SyntaxRef template_id,
                                             EntityIndex scope, bool qualified)
@@ -1118,7 +1118,7 @@ EntityIndex SemanticAnalysis::pattern_class(SyntaxRef template_id,
 }
 
 /* A template nobody used is analysed per specialization or not at all
-   ([temp.inst]); a refactoring has to look at its definition, so it is
+   ([temp.inst]); its definition has to be looked at, so it is
    instantiated with its own template parameters as the arguments (the form
    a template's own declaration uses: a parameter's type, a position).
    What the dependent arguments make the analysis refuse is left: the names
@@ -1156,7 +1156,7 @@ void SemanticAnalysis::analyse_unused_templates()
         }
         if (!ft.parameter_count)
             continue;
-        /* (a library's templates are not the refactoring's) */
+        /* (a library's templates are not the project's) */
         Optional<const SourceFiles::Entry &> file =
             tokens.pp.files.find(tokens[ft.declaration.first_token()].location);
         if (!file || file->system_header)
@@ -1181,7 +1181,7 @@ void SemanticAnalysis::analyse_unused_templates()
     speculative_bodies = 4 * postponed_bodies.size() + 1024;
     instantiate_pending();
     /* the member classes of the specializations: each is defined where a
-       use needs it complete ([temp.inst]/2), and a refactoring needs them
+       use needs it complete ([temp.inst]/2), and the bindings dump needs them
        all (what defining one declares or instantiates is done in turn) */
     ScopedValue<uint32_t> complete(require_complete_class, 1);
     for (size_t k = 0; k < deferred_member_classes.size();) {

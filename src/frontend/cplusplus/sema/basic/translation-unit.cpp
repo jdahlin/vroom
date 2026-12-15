@@ -648,7 +648,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
          entity_table[prior].kind == Entity::Kind::Enumeration) &&
         type == entity_table[prior].type) {
         declared_entity = prior;
-        /* the declarator is the class's name again (vref's bindings) */
+        /* the declarator is the class's name again (the bindings dump) */
         bind_used(id, prior);
         return AnalysisResult::WellFormed;
     }

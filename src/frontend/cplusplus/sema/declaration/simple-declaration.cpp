@@ -649,7 +649,7 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
         (x.gnu_flags &
          (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
         in_main_file(n.first_token()) ||
-        /* (a refactoring reads every body that is the project's) */
+        /* (every body that is the project's is read) */
         (analyse_all_templates && !in_system_header(n.first_token())))
         return false;
     x.defined = false;

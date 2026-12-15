@@ -187,7 +187,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
                                                ExpressionMeaning &m,
                                                EntityIndex written_class)
 {
-    /* the data member's name is a use of it, for vref's bindings */
+    /* the data member's name is a use of it, for the bindings dump */
     if (keep_instantiation_uses && at &&
         entity_table[e].kind == Entity::Kind::Variable &&
         /* (not a synthesized access, placed at another name's token) */

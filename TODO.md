@@ -17,9 +17,8 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
-- [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work uses
-  `bench/vtestlib.py` (AGENTS.md, Working conventions).  `vcc-x86.py`,
-  the C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
+- [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work is a
+  `vtest suite` (AGENTS.md).  The C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
   the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
   on an arm64 host (loader with R_AARCH64 relocations), see the plan to run arm64
   and Windows on hosts of their own; (2) harnesses that need what vtest does not

@@ -1743,7 +1743,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
  * the scope (an incomplete class), as does any other at namespace scope.
  */
 /* the class an unqualified elaborated-type-specifier names or declares, bound
-   at its identifier for vref's bindings (struct tag; and struct tag *p) */
+   at its identifier for the bindings dump (struct tag; and struct tag *p) */
 AnalysisResult
 SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                             TypeIndex &type)

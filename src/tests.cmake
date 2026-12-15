@@ -99,7 +99,7 @@ if(vtest_dep)
   vtest_suite(cxx-depfile "x86;vtest;fast" cxx-depfile -d ${OUT}/vtest-out/cxx-depfile)
   vtest_suite(bitint "x86;vtest;fast" bitint -d ${OUT}/vtest-out/bitint)
   vtest_suite(contracts "x86;vtest;fast" contracts -d ${OUT}/vtest-out/contracts)
-  # v++ -c = the object of v++ -S's text (was vcc-x86.py --objcmp's second half)
+  # v++ -c = the object of v++ -S's text
   vtest_suite(x86-objects-O0 "x86;vtest" x86-objects -O 0)
   vtest_suite(x86-objects-O2 "x86;vtest" x86-objects -O 2)
   # GCC's own suites, from the fetched work/testsuites/gcc (bench/fetch-testsuites.sh gcc), at -O0 as before

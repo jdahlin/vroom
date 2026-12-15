@@ -564,8 +564,8 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
 }
 
 /*
- * bindings: a line per identifier token of the translation unit, for vref
- * (doc/vref.md) to rename an entity across files:
+ * bindings: a line per identifier token of the translation unit, naming the
+ * entity each one uses or declares, one key across files:
  *
  *     FILE <tab> OFFSET <tab> SPELLING <tab> ROLE <tab> KIND <tab> KEY
  *
@@ -576,7 +576,7 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
  * name in the entity's first declaration, a specialization's taken as its
  * template's, so that every translation unit gives one entity one key.  A
  * token a macro made is written at its macro invocation's place with ROLE
- * `expanded`: vref refuses to edit there.  An entity without a declared
+ * `expanded`.  An entity without a declared
  * name (a namespace, a built-in function) has KEY `-`.
  */
 static const char *binding_kind(const Entity &x, Entity::Kind k)

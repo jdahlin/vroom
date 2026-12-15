@@ -70,7 +70,7 @@ namespace cplusplus
       "per name lookup resolved: the declaration it found")                    \
     X(Bindings, "bindings", Analysis,                                          \
       "per identifier token: FILE, OFFSET, spelling, role and its entity's "   \
-      "KIND and FILE:OFFSET key (vref)")                                       \
+      "KIND and FILE:OFFSET key")                                              \
     X(CheckTree, "check-tree", Analysis,                                       \
       "the semantic tree of each well-formed definition is complete: a "       \
       "line per problem")                                                      \
@@ -113,7 +113,7 @@ struct DumpRequest {
        (vtest suite cxx-sema asks for all of its outputs in one run) */
     bool sections = false;
     /* -fcxx-dump-names=NAME[,NAME...]: bindings writes only the tokens
-       spelled as one of them (v++ --rename-symbol asks for two); "":
+       spelled as one of them; "":
        every token */
     const char *names = "";
 

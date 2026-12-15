@@ -3463,12 +3463,12 @@ class SemanticAnalysis
         EntityIndex entity = 0;
         SyntaxRef declaration = 0;
         /* the name is the one a declaration of the entity declares, not a
-           use (vref's bindings; not one of the lookup claims) */
+           use (the bindings dump; not one of the lookup claims) */
         bool declares = false;
     };
     OwnedArray<NameUse> name_uses;
     /* the names of parameters of a declaration without a body: they declare
-       no entity, but vref's bindings tell them from a type's name */
+       no entity, but the bindings dump tells them from a type's name */
     OwnedArray<TokenIndex> plain_names;
     /* the uses an instantiation's analysis made of the pattern's tokens,
        which name_uses does not keep (its claims are the pattern's): kept
@@ -3488,7 +3488,7 @@ class SemanticAnalysis
     void analyse_unused_templates();
     OwnedArray<NameUse> instantiation_uses;
     /* name_uses back to its first count elements, the dropped uses kept for
-       vref's bindings when asked (a template's declaration is analysed once
+       the bindings dump when asked (a template's declaration is analysed once
        for its type, whose names an instantiation may never name again) */
     void drop_uses(size_t count)
     {
@@ -4415,7 +4415,7 @@ class SemanticAnalysis
         return name_uses.size();
     }
     /* record the name a declaration of e declares at (name_uses, declares:
-       what -fcxx-dump=bindings writes for vref) */
+       what -fcxx-dump=bindings writes) */
     void declared_at(TokenIndex at, EntityIndex e)
     {
         NameUse u;
@@ -4426,7 +4426,7 @@ class SemanticAnalysis
         note_use_of(at);
         name_uses.append(u);
     }
-    /* the bindings only -fcxx-dump=bindings reads (vref): recorded when it
+    /* the bindings only -fcxx-dump=bindings reads: recorded when it
        is asked for, so that a compile pays nothing for them */
     void bind_used(TokenIndex at, EntityIndex e)
     {
@@ -4840,7 +4840,7 @@ class SemanticAnalysis
         /* [temp.dep.type]/9: the nested-name-specifier names a dependent
            type (only when the caller allows one; entity is then 0) */
         TypeIndex dependent = 0;
-        /* a refactoring's reading of the dependent type X<A>: the class
+        /* the reading of the dependent type X<A>: the class
            template X's specialization with X's own parameters (its members
            are X's declarations); only when keep_instantiation_uses */
         EntityIndex pattern;
