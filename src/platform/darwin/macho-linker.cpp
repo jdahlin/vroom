@@ -204,7 +204,7 @@ static void macho_error_report(MachoContext *ctx, const char *fmt, ...)
     VFORMAT(2, 3);
 static void macho_error_report(MachoContext *ctx, const char *fmt, ...)
 {
-    va_list ap = nullptr;
+    va_list ap;
     va_start(ap, fmt);
     ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
     va_end(ap);
