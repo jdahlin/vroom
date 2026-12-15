@@ -73,11 +73,7 @@ template <class T>
 constexpr bool trivial = __is_trivially_equality_comparable(T);
 /* Filled's j sits in PaddedBase's tail padding on Itanium's layout, which the
    Microsoft one does not reuse */
-#ifdef _WIN32
-static_assert(!trivial<PaddedBase> && !trivial<Filled>);
-#else
 static_assert(!trivial<PaddedBase> && trivial<Filled>);
-#endif
 static_assert(trivial<Holds<int>> && !trivial<Holds<float>> &&
               !trivial<Holds<int &>> && trivial<Holds<int[4]>>);
 static_assert(trivial<FriendHolds<int>> && !trivial<FriendHolds<float>>);

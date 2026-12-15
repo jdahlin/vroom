@@ -3,12 +3,6 @@
    default template arguments, noexcept-specifiers, enumerators,
    alignas of a class, decltype operands, constexpr functions; sizeof...
    of non-type packs and in a member template of a class template pack */
-/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
-#ifdef _WIN32
-#define ABI(itanium, microsoft) microsoft
-#else
-#define ABI(itanium, microsoft) itanium
-#endif
 
 template <int... N> constexpr unsigned long long nt() { return sizeof...(N); }
 static_assert(nt<>() == 0 && nt<1,2,3>() == 3);
@@ -40,5 +34,5 @@ static_assert(sizeof(N::Q) == 7 && sizeof(::N::Q::c) == 7);
 static_assert(sizeof(void *) == sizeof(void (*)()) && sizeof(void(*)(...)) == 8);
 static_assert(__builtin_offsetof(N::Q, c) == 0);
 static_assert(sizeof(__int128) == 16 && alignof(__int128) == 16);
-static_assert(sizeof(long double) == ABI(16, 8) && sizeof(_Complex double) == 16);
+static_assert(sizeof(long double) == 16 && sizeof(_Complex double) == 16);
 int main() { return 0; }

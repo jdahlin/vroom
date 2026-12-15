@@ -2,8 +2,7 @@
 // a local whose address an inlined or called function got keeps its frame
 extern "C" int printf(const char *, ...);
 
-/* (Windows x64 passes a vector by the address of a copy in the caller's frame: such a call cannot be a jump) */
-#if defined(__OPTIMIZE__) && !defined(_WIN32)
+#ifdef __OPTIMIZE__
 constexpr long depth = 3000000;
 #else
 constexpr long depth = 3000;

@@ -279,13 +279,36 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/cxx/run", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".cpp", &names);
+    /* run-msvc: the programs whose expected values are the Microsoft ABI's
+       (class layouts, sizes of long, long double, wchar_t); the Windows target
+       runs them in place of the run program of the same name, which has
+       Itanium's values; no other target collects them */
+    char *msvc_dir = text_format("%s/src/test/cxx/run-msvc", h.source_root);
+    char **msvc_names = nullptr;
+    int msvc_count = 0;
+    if (strstr(h.native_triple, "windows-msvc"))
+        msvc_count = directory_names(msvc_dir, ".cpp", &msvc_names);
+    for (int i = 0; i < msvc_count; i++) {
+        char *stem = text_dup(msvc_names[i]);
+        stem[strlen(stem) - 4] = 0;
+        char *path = text_format("%s/%s", msvc_dir, msvc_names[i]);
+        add_program(h, o, out, stem, path);
+        free(path);
+    }
     for (int i = 0; i < n; i++) {
+        bool shadowed = false;
+        for (int k = 0; k < msvc_count; k++)
+            if (!strcmp(names[i], msvc_names[k]))
+                shadowed = true;
+        if (shadowed)
+            continue;
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 4] = 0;
         char *path = text_format("%s/%s", dir, names[i]);
         add_program(h, o, out, stem, path);
         free(path);
     }
+    free(msvc_dir);
     char *generated = generated_path(h, "generated-macro-parameters");
     add_program(h, o, out, "generated-macro-parameters", generated);
     free(dir);

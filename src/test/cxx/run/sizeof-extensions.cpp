@@ -4,12 +4,6 @@
    [ext:clang_datasizeof] __datasizeof is the size without a class's tail
    padding ([abi:layout]: a POD's is its size, a class derived from one
    reuses nothing of the base's padding) */
-/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
-#ifdef _WIN32
-#define ABI(itanium, microsoft) microsoft
-#else
-#define ABI(itanium, microsoft) itanium
-#endif
 
 struct Pod { int a; char b; };
 struct NonPod { NonPod(); int a; char b; };
@@ -28,8 +22,8 @@ static_assert(alignof(1.0f) == 4 && alignof('a') == 1 && alignof(nullptr) == 8);
 static_assert(alignof(sizeof(int)) == 8);
 static_assert(__is_same(decltype(alignof(object)), decltype(sizeof 0)));
 static_assert(__datasizeof(int) == 4 && __datasizeof(Pod) == 8);
-static_assert(__datasizeof(NonPod) == ABI(5, 8) && sizeof(NonPod) == 8);
-static_assert(__datasizeof(Derived) == ABI(9, 12) && sizeof(Derived) == 12);
+static_assert(__datasizeof(NonPod) == 5 && sizeof(NonPod) == 8);
+static_assert(__datasizeof(Derived) == 9 && sizeof(Derived) == 12);
 static_assert(__datasizeof(Pod[2]) == 16);
 static_assert(__datasizeof(pod) == 8 && __datasizeof pod == 8);
 static_assert(__datasizeof(Pod &) == 8);

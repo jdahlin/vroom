@@ -1,11 +1,5 @@
 /* [meta.trans.sign] through clang's __make_signed and __make_unsigned
    (libc++'s __make_unsigned_t) */
-/* the type of wchar_t's width: Itanium's x86-64 and arm64 Linux have 32 bits, Windows 16 */
-#ifdef _WIN32
-#define ABI(itanium, microsoft) microsoft
-#else
-#define ABI(itanium, microsoft) itanium
-#endif
 template <class A, class B> struct same { enum { value = 0 }; };
 template <class A> struct same<A, A> { enum { value = 1 }; };
 
@@ -21,12 +15,12 @@ static_assert(same<__make_signed(unsigned short), short>::value, "");
 static_assert(same<__make_signed(volatile unsigned long long),
                    volatile long long>::value, "");
 static_assert(same<__make_signed(int), int>::value, "");
-static_assert(same<__make_unsigned(wchar_t), ABI(unsigned, unsigned short)>::value, "");
+static_assert(same<__make_unsigned(wchar_t), unsigned>::value, "");
 static_assert(same<__make_unsigned(char16_t), unsigned short>::value, "");
 static_assert(same<__make_signed(char32_t), int>::value, "");
 static_assert(same<__make_signed(char8_t), signed char>::value, "");
 static_assert(same<__make_unsigned(small), unsigned char>::value, "");
-static_assert(same<__make_signed(wide), ABI(long, long long)>::value, "");
+static_assert(same<__make_signed(wide), long>::value, "");
 static_assert(same<__make_unsigned(plain), unsigned>::value, "");
 static_assert(same<__make_unsigned(__int128), unsigned __int128>::value, "");
 

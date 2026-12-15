@@ -2,12 +2,6 @@
    (GCC manual 6.37): N bytes, aligned to N up to 16 on arm64 (x86-64: all
    of N), laid out in classes, mangled Dv N _ element; the values are not
    analysed yet (gnu-vector-size-values), only the types. */
-/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
-#ifdef _WIN32
-#define ABI(itanium, microsoft) microsoft
-#else
-#define ABI(itanium, microsoft) itanium
-#endif
 
 typedef int v4si __attribute__((vector_size(16)));
 typedef float v8sf __attribute__((__vector_size__(32)));
@@ -20,7 +14,7 @@ static_assert(sizeof(v8sf) == 32, "");
 #ifdef __aarch64__
 static_assert(alignof(v8sf) == 16, "");
 #else
-static_assert(alignof(v8sf) == ABI(32, 16), "");
+static_assert(alignof(v8sf) == 32, "");
 #endif
 static_assert(sizeof(m64) == 8 && alignof(m64) == 8, "");
 static_assert(sizeof(v16qu) == 16 && sizeof(v1df) == 8, "");

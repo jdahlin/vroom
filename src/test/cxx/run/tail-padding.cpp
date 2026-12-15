@@ -23,11 +23,7 @@ int main()
     other.b = 6;
     assign(d, other);
     int bad = 0;
-#ifdef _WIN32 /* the Microsoft ABI keeps a base's tail padding to the base */
-    if (sizeof(Derived) != 12) bad |= 1;
-#else
     if (sizeof(Derived) != 8) bad |= 1;
-#endif
     if (d.c != 9) bad |= 2;
     if (d.a != 5 || d.b != 6) bad |= 4;
     Base &r = d;

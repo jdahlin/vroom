@@ -12,11 +12,7 @@ struct holder {
 };
 /* the Microsoft ABI ignores [[no_unique_address]]: the closure takes a byte
    and three bytes of padding follow it, so the bytes are no comparison */
-#ifdef _WIN32
-static_assert(!__is_trivially_equality_comparable(holder), "holder");
-#else
 static_assert(__is_trivially_equality_comparable(holder), "holder");
-#endif
 static_assert(!__is_trivially_equality_comparable(decltype(make_lambda())),
               "closure alone");
 

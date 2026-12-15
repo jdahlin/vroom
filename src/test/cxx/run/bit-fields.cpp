@@ -28,17 +28,10 @@ struct Init {
 static Flags global = {5, 17, -3, 100, 0x123456789ULL, 1, true};
 
 int main() {
-#ifdef _WIN32 /* the Microsoft layout: a bit-field of another type starts a new unit */
-    if (sizeof(Flags) != 24 || alignof(Flags) != 8)
-        return 1;
-    if (sizeof(Holes) != 16 || alignof(Holes) != 4)
-        return 2;
-#else
     if (sizeof(Flags) != 16 || alignof(Flags) != 8)
         return 1;
     if (sizeof(Holes) != 8 || alignof(Holes) != 4)
         return 2;
-#endif
     Flags f = {};
     f.a = 9; /* wraps to 1 */
     f.c = 7;

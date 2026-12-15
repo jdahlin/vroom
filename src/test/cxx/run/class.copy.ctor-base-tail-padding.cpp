@@ -2,12 +2,6 @@
 // mem-initializer ([class.copy.ctor]/14): only data_size bytes may be copied
 // so derived members placed in the base's tail padding are not clobbered.
 
-/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
-#ifdef _WIN32
-#define ABI(itanium, microsoft) microsoft
-#else
-#define ABI(itanium, microsoft) itanium
-#endif
 
 using size_t = decltype(sizeof(0));
 inline void *operator new(size_t, void *p) noexcept { return p; }
@@ -41,7 +35,7 @@ struct Derived : Base {
 };
 
 static_assert(sizeof(Base) == 16);
-static_assert(sizeof(Derived) == ABI(16, 24));
+static_assert(sizeof(Derived) == 16);
 
 struct DerivedKeepTail : Base {
     unsigned char c;
@@ -49,7 +43,7 @@ struct DerivedKeepTail : Base {
     explicit DerivedKeepTail(const Base &src) : Base(src) {}
 };
 
-static_assert(sizeof(DerivedKeepTail) == ABI(16, 24));
+static_assert(sizeof(DerivedKeepTail) == 16);
 
 Base make_base(long long x, unsigned char y) { return Base(x, y); }
 

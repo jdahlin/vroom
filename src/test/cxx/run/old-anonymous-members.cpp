@@ -17,10 +17,6 @@ int main() {
 	Plain s; s.rep_.b = 4; s.x = 1; if (s.get() != 4 || s.gx() != 1 || h(s) != 5) return 1;
 	Num n; n.i = 7; n.kind = 0; if (n.as_int() != 7) return 2;
 	char buf[4]; Str<char> t; t.set(buf, 3); if (t.long_ptr() != buf || t.long_size() != 3) return 3;
-#ifdef _WIN32 /* the Microsoft ABI ignores [[no_unique_address]]: the empty member takes a byte, padded to 8 */
-	if (sizeof(Str<char>) != 32) return 4;
-#else
 	if (sizeof(Str<char>) != 24) return 4;
-#endif
 	return 0;
 }
