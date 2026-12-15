@@ -369,7 +369,13 @@ bool loop_contents(const vir::Function *f, BranchLoop *L, bool peel)
         (peel && (calls || size > PEEL_SIZE)))
         return false;
     L->demoted_count = 0;
-    for (uint32_t b = 0; b < f->block_count; b++) {
+    /* (a value of the loop is read only where its definition dominates, and the blocks are in
+       dominance order: nothing before the loop's first block reads one) */
+    uint32_t lowest = f->block_count;
+
+    for (uint32_t i = 0; i < L->block_count; i++)
+        lowest = std::min(lowest, L->block[i]);
+    for (uint32_t b = lowest; b < f->block_count; b++) {
         if (in_loop(*L, b))
             continue;
         const vir::Block *k = &f->blocks[b];
