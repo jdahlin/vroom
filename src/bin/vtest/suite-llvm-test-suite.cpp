@@ -162,7 +162,7 @@ char *judge_speed(void *, int index)
     if (strstr(name, "Polybench/")) {
         polybench =
             text_format("-I %s/Polybench/utilities -DPOLYBENCH_DUMP_ARRAYS "
-                        "-DSMALL_DATASET -DFP_ABSTOLERANCE=1e-5",
+                        "-DFP_ABSTOLERANCE=1e-5",
                         speed.sources);
         extra = polybench;
     }
@@ -196,7 +196,7 @@ char *judge_speed(void *, int index)
     if (polybench) {
         /* Polybench dumps its arrays on stderr and the suite's reference is a hash of them that
            no tool here computes the same way: the limits file's third column is the md5 of what
-           the clang build prints (SMALL_DATASET, the `test` run type's data) */
+           the clang build prints (the full data set) */
         char *sum = limit_field(name, 1);
         command = text_format(
             "test \"$(md5sum < %s.err | cut -d' ' -f1)\" = \"%s\"", out, sum);
@@ -257,6 +257,10 @@ int run_speed(const Host &h, const Options &o)
     speed.scratch = text_format("%s/llvm-test-suite", scratch);
     char *make = text_format("mkdir -p '%s'", speed.scratch);
     if (system(make))
+        return 1;
+    /* (the programs run with it as their directory: an absolute path) */
+    speed.scratch = realpath(speed.scratch, nullptr);
+    if (!speed.scratch)
         return 1;
     const char *bin = getenv("VCC_BIN");
     if (bin && *bin)

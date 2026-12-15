@@ -48,6 +48,8 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "strlen";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcpy"))
         return "strcpy";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcmp"))
+        return "strcmp";
     return nullptr;
 }
 
@@ -105,6 +107,8 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
         return vir::LibraryFunction::Strlen;
     if (name && !strcmp(name, "strcpy"))
         return vir::LibraryFunction::Strcpy;
+    if (name && !strcmp(name, "strcmp"))
+        return vir::LibraryFunction::Strcmp;
     return vir::LibraryFunction::None;
 }
 
