@@ -473,6 +473,12 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        member's virt-specifiers and pure-specifier are not its members') */
     ScopedValue<bool> own_override(virt_override, false);
     ScopedValue<bool> own_final(virt_final, false);
+    /* (nor is it in that member function template's declarator: a
+       specialization's declarator completing a class, vector<_State>
+       for _Compiler::_M_insert_bracket_matcher's local, leaves this
+       class's noexcept-specifiers to its closing }) */
+    ScopedValue<uint8_t> own_template_declarator(in_member_template_declarator,
+                                                 0);
     ScopedValue<bool> own_pure(virt_pure, false);
     auto head = n.class_specifier().class_head();
     if (!head)
