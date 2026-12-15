@@ -1084,6 +1084,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## Inline asm limits (found by vtest suite asm-random, 2026-12-15)
+
+Refused with an error, not miscompiled; clang and gcc compile them.  The generator stays inside them
+(`src/bin/vtest/asm-shapes.cpp`).
+
+- [ ] **x86-64: an asm with 12 register operands.**  "out of general registers": 11 are given out.
+- [ ] **x86-64: a vector register output of `asm goto`.**  (`lower-asm.cpp`, `function.cpp` of the C++ builder.)
+- [ ] **A register output of `asm goto` takes two registers**, its own and its slot's address, so half as many fit.
+  *Validate:* raise the generator's limits and run the suite.
+
 ## g++ as the host compiler and as the reference for headers (2026-12-14)
 
 - [ ] **vcc built by g++ and by clang emit different code for the same input.**  `vpp` built by g++ 15

@@ -116,6 +116,35 @@ script).  A coverage table lists which IR features each generator reaches.
 
 Done when: the generator finds the liblzma bug with the fix reverted.
 
+Built: `vtest gen asm-shapes [x86-64|aarch64] [SEED]` writes one program,
+`vtest suite asm-random` builds and runs 48 of them, each as C and as C++
+(`VTEST_PROGRAMS`, `VTEST_SEED`, `VTEST_QEMU=1` for arm64).  The oracle is the
+generator's own integer model of each template, not clang: the programs check
+themselves, so a run needs no reference compiler.
+
+#### Which IR features each generator reaches
+
+Measured 2026-12-15 on VIR after `canon` at `-O2` (C inputs) or on the `.vir`
+files.  yes: reached; -: never.  Checked by: what a wrong result is compared with.
+
+| Generator | Checked by | Integer arithmetic | Memory | Atomics | Calls | Loops, block parameters | asm, `asmgoto`, `proj` | Floating point | Vectors | Exceptions |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `asm-random` (any seed; 200 read) | run, the generator's model | add, sub, mul, umulhi, udiv, and, or, xor, lshr | load, store, over-aligned slots | axchg, axadd, acas, aload | direct | yes | yes | register operands only | - | - |
+| `vir/virgen` (101 stored units) | the verifier, round trip | yes, no sdiv, srem | slots | - | - | yes | - | - | - | - |
+| `vir/exposure` (26 stored units) | the verifier (escape rules) | - | load, store, escapes | - | - | yes | - | - | - | - |
+| `vir-mutate` (any seed) | no crash | the units of `src/test/vir`, corrupted | same | same | same | same | same | same | same | same |
+| `gen memory-cells` (one stored file) | run, the generator's model | add, mul, xor | load, store, memset | - | direct | yes | - | - | - | - |
+| `gen builtin-tests` (one stored file) | run, the builtin registry's model | shifts, clz, ctz, bswap | - | - | - | - | - | - | - | - |
+| `bitint/generated` (stored) | run, an integer oracle | library calls only | load, store, memset | - | direct | yes | - | - | - | - |
+| `bflayout`, `ldconst` (stored) | clang's answers, stored | layouts and constants: no code | | | | | | | | |
+
+No generator that checks results reaches: sdiv, srem, urem, rotl, smulhi,
+popcnt, fcmp, select, any floating arithmetic or conversion, bitcast, memcpy,
+afence, any vector op, switch, ibr, alloca, setjmp, va_arg, TLS, x87, invoke and
+landing pads.  Those have handwritten tests only; the next
+generator belongs there: vectors and floating point first, they are in the
+same allocator and moves.
+
 ### IV5 Target description
 
 One table per target that shared code reads: register classes,
@@ -200,7 +229,25 @@ the real register around the template, which the asm clobbers.  Tests:
 The checker did refuse the r11 cases (`-fvir-check`: "result in register
 byte 11"), but no test bound an operand there.
 
+### asm goto, and fp in an asm (found by IV4, 2026-12-15)
+
+- An input of `asm goto` in an output's register (tied, or by the same letter)
+  was read as 0, in the C and the C++ lowering, which are separate code.  Class A: the output's
+  in-out operand owned the register and the input's value was dropped.
+  Tests: `src/test/vcc/asm-goto-input-in-output.c`,
+  `src/test/cxx/run/asm-goto-input-in-output.cpp`.
+- arm64: an asm that wrote x29 in a function without a call relied on the
+  prologue to save it, which holds only for a leaf addressed from sp, and that was
+  decided after lowering: a crash at `-O0` when lr was written too, an
+  error above.  The asm now keeps x29 itself, always.  Test:
+  `src/test/vcc/asm-fp-clobber-arm64.c`.
+
 ## Status
 
 IV0 done (this file).  IV2 done 2026-12-15 (Audits: 4 bugs fixed, 2 sites
-suspected and closed).  IV1, IV4 started 2026-12-15.
+suspected and closed).  IV1 started 2026-12-15.
+IV4 done 2026-12-15: with ae7b7f245's allocator change reverted, the default
+48 programs (C only, the first version) had 34 failures at each of `-O1` to
+`-O3` on x86-64; of 1000 programs 707 failed on x86-64 and 198 on arm64.
+With the fixes, runs are clean on both targets.  Refusals left:
+TODO.md, "Inline asm limits".
