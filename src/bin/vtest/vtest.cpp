@@ -1573,6 +1573,9 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+#ifdef SIGCHLD
+    signal(SIGCHLD, SIG_DFL); /* (an inherited SIG_IGN reaps children before wait can read their status) */
+#endif
     /* vtest snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
        run from the checkout, LLVM=DIR picks clang */
     if (argc > 2 && !strcmp(argv[1], "snapshot") &&

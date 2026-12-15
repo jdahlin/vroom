@@ -321,7 +321,11 @@ int all_main(int argc, char **argv)
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "-j") && i + 1 < argc)
             slots = atoi(argv[++i]);
-        else
+        else if (!strcmp(argv[i], "-d")) {
+            /* (every suite would reset the same directory) */
+            fprintf(stderr, "vtest all: -d is for one suite\n");
+            return 2;
+        } else
             passed_on.add() = argv[i];
     }
     slots = std::max(slots, 1);
@@ -487,6 +491,8 @@ int suite_main(int argc, char **argv)
             return 2;
         }
     }
+    if (o.coverage) /* (the lists are built in order, from state the workers would share) */
+        o.jobs = 1;
     double t0 = port::clock_seconds();
     o.failed_file =
         text_format("build/vtest-failed/%s%s.txt", suite->name, o.level);

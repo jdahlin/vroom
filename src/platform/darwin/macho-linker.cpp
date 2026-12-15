@@ -175,6 +175,7 @@ struct MachoContext {
         diagnostics; /* at most 20 errors, without lld's announcement */
     MachoObject *objects;
     uint32_t object_count;
+    uint32_t object_capacity; /* (the inputs and the members all the archives may add) */
     std::array<uint8_t *, 8>
         archive_bytes; /* the loaded archives (their members borrow) */
     uint32_t archive_count;
@@ -1201,6 +1202,11 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
         for (uint32_t i = 0; i < count; i++) {
             if (taken[i] || !macho_member_needed(ctx, &member[i]))
                 continue;
+            if (ctx->object_count >= ctx->object_capacity) {
+                macho_error_report(ctx, "%s: too many archive members",
+                                   path);
+                return;
+            }
             taken[i] = true;
             progress = true;
             ctx->objects[ctx->object_count++] = member[i];
@@ -1300,8 +1306,9 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 
     /* read inputs: objects first, then archives (and libvcc.a) for what they leave undefined */
     const char *runtime = macho_runtime_archive(ctx);
-    ctx->objects = static_cast<MachoObject *>(macho_alloc(
-        ctx, (ninputs + MachoArchiveMembersMax) * sizeof(MachoObject)));
+    ctx->object_capacity = ninputs + MachoArchiveMembersMax;
+    ctx->objects = static_cast<MachoObject *>(
+        macho_alloc(ctx, ctx->object_capacity * sizeof(MachoObject)));
     const char **archives = static_cast<const char **>(
         macho_alloc(ctx, (ninputs + 1) * sizeof(char *)));
     uint32_t narchives = 0;

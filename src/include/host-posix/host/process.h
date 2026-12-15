@@ -30,8 +30,10 @@ inline int process_run(const char *path, char *const *argv)
 
     if (posix_spawnp(&pid, path, nullptr, nullptr, argv, environ))
         return 1;
-    while (waitpid(pid, &st, 0) < 0)
-        ;
+    while (waitpid(pid, &st, 0) < 0) {
+        if (errno != EINTR)
+            return 1; /* (no status to read: an ignored SIGCHLD reaps the child) */
+    }
     if (WIFEXITED(st))
         return WEXITSTATUS(st);
     return 1;
@@ -148,8 +150,10 @@ inline int process_run_in(const char *path, char *const *argv,
     posix_spawn_file_actions_destroy(&actions);
     if (failed)
         return 1;
-    while (waitpid(pid, &st, 0) < 0)
-        ;
+    while (waitpid(pid, &st, 0) < 0) {
+        if (errno != EINTR)
+            return 1; /* (no status to read: an ignored SIGCHLD reaps the child) */
+    }
     if (WIFEXITED(st))
         return WEXITSTATUS(st);
     return 1;
