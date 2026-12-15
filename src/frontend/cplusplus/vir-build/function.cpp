@@ -5681,6 +5681,18 @@ bool Emitter::asm_statement(const SemanticNode &n)
                 return refuse("more asm operands than registers");
             if (o.in_out)
                 continue;
+            /* an input in the same register, tied to the output or put there by a
+               letter or a register variable: what the register holds on entry */
+            const AsmOperand *input = nullptr;
+            for (const AsmOperand &other : operands)
+                if (!other.output && other.reg == o.reg &&
+                    (other.kind == AsmKind::Register ||
+                     other.kind == AsmKind::VectorRegister))
+                    input = &other;
+            if (input) {
+                o.value = input->value;
+                continue;
+            }
             if (o.whole)
                 o.value = b->load_vector(o.slot, o.type, 16);
             else
@@ -5725,7 +5737,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
             inputs++;
         }
     }
-    if (inputs > 16)
+    if (inputs > VIR_REGISTER_CONSTRAINT_MAX)
         return refuse("more asm inputs than the allocator takes");
     words[0] = results;
     words[1] = inputs;
