@@ -164,6 +164,16 @@ bool sink_block(vir::Function *f, uint32_t b, uint32_t *use, uint32_t *link)
             target = s + at;
             at++;
         }
+        /* a call's projections stay right behind it: behind the last one */
+        uint32_t end = target;
+        while (end + 1 < t && f->insns[end + 1].op == vir::Op::Proj)
+            end++;
+        if (end != target) {
+            if (read && first_read <= end - s + 1)
+                continue;
+            target = end;
+            at = end - s + 1;
+        }
         /* behind a compare of a load that the sum would stand between */
         uint32_t j = at;
         while (j < n && (link[s + j] & SINK_MOVED))
