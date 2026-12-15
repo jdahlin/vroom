@@ -1529,7 +1529,7 @@ bool opcode_is_commutative(vir::Op op)
 {
     return op == vir::Op::Add || op == vir::Op::Mul || op == vir::Op::And ||
            op == vir::Op::Or || op == vir::Op::Xor || op == vir::Op::Umulhi ||
-           op == vir::Op::Smulhi;
+           op == vir::Op::Smulhi || op == vir::Op::Fadd || op == vir::Op::Fmul;
 }
 
 } // namespace vir::simplify

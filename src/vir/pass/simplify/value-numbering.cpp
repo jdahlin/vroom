@@ -250,6 +250,11 @@ ValueEntry pure_key(const State *S, uint32_t q)
             break;
         }
     }
+    /* (a floating-point operation reads the environment, which only a write (a call, a store
+       through a pointer) may change: the same operation before the next write is one value,
+       as clang's IR does at the default environment) */
+    if (vir::opcode_info(in.op).effects & vir::VirEffectF)
+        generation = S->memory_generation;
     ValueEntry key = {.opcode = in.op,
                       .type = in.type,
                       .flags = in.flags,
@@ -642,7 +647,8 @@ Step insn_number(State *S, uint32_t q)
             if (v && load_from_store_rewrite(S, q, S->resolve(v)))
                 return Step::Again;
         }
-    } else if ((eff & static_cast<uint32_t>(~vir::VirEffectUf)) ==
+    } else if ((eff &
+                static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
                    vir::VirEffectP &&
                op != vir::Op::Bparam && op != vir::Op::Param &&
                op != vir::Op::Proj) {
