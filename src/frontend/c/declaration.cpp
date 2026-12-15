@@ -69,7 +69,7 @@ deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
     if (c->fn && (c->syms[c->fn].flags & cc::AstSymbolFlagDeprecated) &&
         !c->attr[c->syms[c->fn].attrs].unavail)
         return; /* clang: not inside a deprecated function */
-    bool reported;
+    bool reported = false;
     if (a->deprmsg)
         reported = cc::report_warning(
             c, "deprecated-declarations", true, nullptr, loc, nullptr, 0,

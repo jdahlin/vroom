@@ -253,6 +253,9 @@ void add_program(const Host &h, const Options &o, Collected *out,
         if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
             if (!strchr(levels, o.level[strlen(o.level) - 1]))
                 c.xfail = nullptr;
+            /* (-O0 alone: x86-64's symbols differ from clang's, which a Windows run does not judge) */
+            if (!strcmp(levels, "0") && strstr(h.native_triple, "windows-msvc"))
+                c.xfail = nullptr;
             free(levels);
         }
     }
@@ -270,7 +273,8 @@ void add_program(const Host &h, const Options &o, Collected *out,
             c.xfail = text_dup(gap->why);
     }
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
-    if (!strcmp(o.level, "-O0")) {
+    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
+    if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc")) {
         auto stem = static_cast<int>(strrchr(path, '.') - path);
         char *symbols = text_format("%.*s.symbols", stem, path);
         if (expect_arch) {

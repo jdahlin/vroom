@@ -323,12 +323,13 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
             /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
             if (c->o->microsoft_abi && strstr(b->sig, "Ld") &&
                 strlen(b->lib) > 1 && b->lib[strlen(b->lib) - 1] == 'l') {
-                char plain[64];
+                std::array<char, 64> plain = {};
 
-                snprintf(plain, sizeof plain, "__builtin_%.*s",
+                snprintf(plain.data(), plain.size(), "__builtin_%.*s",
                          static_cast<int>(strlen(b->lib) - 1), b->lib);
                 const struct cc::LibraryBuiltinEntry *shorter =
-                    cc::library_builtin_find(plain, strlen(plain));
+                    cc::library_builtin_find(plain.data(),
+                                             strlen(plain.data()));
                 if (shorter)
                     lib = shorter->lib;
             }

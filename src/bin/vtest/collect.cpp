@@ -213,7 +213,7 @@ void runtime_source_add(const Host &h, Case *c)
     argv.add() = headers;
     argv.add() = "-O2";
     argv.add() = assert_c;
-    compile_add(c, argv.v, static_cast<int>(argv.n));
+    compile_add(c, argv.v, argv.n);
     free(runtime_headers);
     free(headers);
     free(assert_c);

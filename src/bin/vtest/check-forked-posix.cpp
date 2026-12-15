@@ -1,3 +1,4 @@
+#include <array>
 #include "check-internal.h"
 #include <host/posix.h>
 #include <stdio.h>
@@ -19,13 +20,13 @@ struct Child {
 /* the judge in a child: its verdict comes back through a memfd */
 bool child_start(CheckCases *c, Pool *pool, int slot, Child *child)
 {
-    char path[4096];
-    int fd = port::file_temporary("verdict", path, sizeof path);
+    std::array<char, 4096> path = {};
+    int fd = port::file_temporary("verdict", path.data(), path.size());
     int index = pool->picked[slot];
     fflush(nullptr);
     pid_t pid = fork();
     if (pid < 0) {
-        port::file_temporary_close(fd, path);
+        port::file_temporary_close(fd, path.data());
         return false;
     }
     if (pid == 0) {

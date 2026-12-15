@@ -56,13 +56,6 @@
     {
       "name": "vcc-tsan",
       "configurePreset": "vcc-tsan"
-    },
-    {
-      "name": "windows",
-      "configurePreset": "vcc",
-      "targets": [
-        "unit-tests"
-      ]
     }
   ],
   "testPresets": [
@@ -368,7 +361,7 @@
         },
         {
           "type": "build",
-          "name": "windows"
+          "name": "vcc"
         },
         {
           "type": "test",

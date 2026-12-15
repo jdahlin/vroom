@@ -123,7 +123,7 @@ char *judge_file(void *context, int index)
     for (const char *line = assembly; line && *line;) {
         const char *eol = strchr(line, '\n');
         const char *next = nullptr;
-        size_t n;
+        size_t n = 0;
         if (eol) {
             n = static_cast<size_t>(eol - line);
             next = eol + 1;

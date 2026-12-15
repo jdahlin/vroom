@@ -212,7 +212,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         }
         if (job->target_msvc) {
             /* cl's: INCLUDE (set by vcvars), else the installed Visual Studio and Windows SDK (the registry) */
-            static thread_local char found[8][1100];
+            static thread_local port::MsvcPaths found;
             static thread_local char *list;
             const char *include = driver::environment_get(env, "INCLUDE");
 
@@ -226,10 +226,10 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                         ADD(at);
                 }
             } else {
-                int n = port::msvc_include_directories(found, 8);
+                size_t n = port::msvc_include_directories(found);
 
-                for (int k = 0; k < n; k++)
-                    ADD(found[k]);
+                for (size_t k = 0; k < n; k++)
+                    ADD(found[k].data());
             }
         } else if (job->sysroot && *job->sysroot) {
             snprintf(win[0], sizeof(win[0]), "%s/x86_64-w64-mingw32/include",

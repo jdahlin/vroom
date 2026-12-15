@@ -2,6 +2,7 @@
 #include "port/msvc-toolchain.h"
 #include "port/fd.h"
 #include "port/file.h"
+#include <array>
 #include <host/registry.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,12 +44,12 @@ bool newest_child(const char *dir, const char *marker, char *name, size_t cap)
     bool found = false;
 
     for (port::DirList list(dir); const char *entry = list.next();) {
-        char probe[2200];
+        std::array<char, 2200> probe = {};
 
         if (entry[0] < '0' || entry[0] > '9')
             continue;
-        snprintf(probe, sizeof probe, "%s/%s/%s", dir, entry, marker);
-        if (!exists(probe))
+        snprintf(probe.data(), probe.size(), "%s/%s/%s", dir, entry, marker);
+        if (!exists(probe.data()))
             continue;
         if (!found || version_newer(entry, name)) {
             snprintf(name, cap, "%s", entry);
@@ -61,13 +62,15 @@ bool newest_child(const char *dir, const char *marker, char *name, size_t cap)
 /* the tools of one Visual Studio install root: its newest MSVC version, when it has the compiler's headers */
 bool vc_of(const char *root, char *vc, size_t cap, char *version, size_t vcap)
 {
-    char tools[1100], name[64];
+    MsvcPath tools = {};
+    std::array<char, 64> name = {};
 
-    snprintf(tools, sizeof tools, "%s/VC/Tools/MSVC", root);
-    if (!newest_child(tools, "include/vcruntime.h", name, sizeof name))
+    snprintf(tools.data(), tools.size(), "%s/VC/Tools/MSVC", root);
+    if (!newest_child(tools.data(), "include/vcruntime.h", name.data(),
+                      name.size()))
         return false;
-    snprintf(vc, cap, "%s/%s", tools, name);
-    snprintf(version, vcap, "%s", name);
+    snprintf(vc, cap, "%s/%s", tools.data(), name.data());
+    snprintf(version, vcap, "%s", name.data());
     return true;
 }
 
@@ -88,61 +91,68 @@ void trim(char *path)
 }
 
 struct VcSearch {
-    char *vc;
-    size_t cap;
-    char best_version[64];
-    bool found;
+    char *vc = nullptr;
+    size_t cap = 0;
+    std::array<char, 64> best_version = {};
+    bool found = false;
 };
 
 /* the install root `candidate`, when its tools are newer than the best so far */
 void vc_consider(VcSearch *s, const char *candidate)
 {
-    char tools[1100], version[64];
+    MsvcPath tools = {};
+    std::array<char, 64> version = {};
 
-    if (!vc_of(candidate, tools, sizeof tools, version, sizeof version))
+    if (!vc_of(candidate, tools.data(), tools.size(), version.data(),
+               version.size()))
         return;
-    if (!s->found || version_newer(version, s->best_version)) {
-        snprintf(s->vc, s->cap, "%s", tools);
-        snprintf(s->best_version, sizeof s->best_version, "%s", version);
+    if (!s->found || version_newer(version.data(), s->best_version.data())) {
+        snprintf(s->vc, s->cap, "%s", tools.data());
+        snprintf(s->best_version.data(), s->best_version.size(), "%s",
+                 version.data());
         s->found = true;
     }
 }
 
 bool find_vc(char *vc, size_t cap)
 {
-    VcSearch search = {vc, cap, "", false};
-    char root[1100];
+    VcSearch search = {.vc = vc, .cap = cap};
+    MsvcPath root = {};
 
     /* the registry: a full install of each Visual Studio version */
     for (const char *v : {"18.0", "17.0", "16.0", "15.0"})
         if (::host::registry_string(
-                "SOFTWARE\\Microsoft\\VisualStudio\\SxS\\VS7", v, root,
-                sizeof root)) {
-            trim(root);
-            slashes(root);
-            vc_consider(&search, root);
+                R"(SOFTWARE\Microsoft\VisualStudio\SxS\VS7)", v, root.data(),
+                root.size())) {
+            trim(root.data());
+            slashes(root.data());
+            vc_consider(&search, root.data());
         }
     /* the standard places: <Program Files>/Microsoft Visual Studio/<year or version>/<edition>, Build Tools too */
     for (const char *variable : {"ProgramFiles", "ProgramFiles(x86)"}) {
         const char *base = getenv(variable);
-        char studio[1100];
+        MsvcPath studio = {};
 
         if (!base || !*base)
             continue;
-        snprintf(studio, sizeof studio, "%s/Microsoft Visual Studio", base);
-        slashes(studio);
-        for (port::DirList years(studio); const char *year = years.next();) {
-            char edition_dir[1100];
+        snprintf(studio.data(), studio.size(), "%s/Microsoft Visual Studio",
+                 base);
+        slashes(studio.data());
+        for (port::DirList years(studio.data());
+             const char *year = years.next();) {
+            MsvcPath edition_dir = {};
 
             if (year[0] < '0' || year[0] > '9')
                 continue;
-            snprintf(edition_dir, sizeof edition_dir, "%s/%s", studio, year);
-            for (port::DirList editions(edition_dir);
+            snprintf(edition_dir.data(), edition_dir.size(), "%s/%s",
+                     studio.data(), year);
+            for (port::DirList editions(edition_dir.data());
                  const char *edition = editions.next();) {
                 if (edition[0] == '.')
                     continue;
-                snprintf(root, sizeof root, "%s/%s", edition_dir, edition);
-                vc_consider(&search, root);
+                snprintf(root.data(), root.size(), "%s/%s", edition_dir.data(),
+                         edition);
+                vc_consider(&search, root.data());
             }
         }
     }
@@ -151,25 +161,26 @@ bool find_vc(char *vc, size_t cap)
 
 bool find_sdk(char *sdk, size_t cap, char *version, size_t vcap)
 {
-    char root[1100], include[1200];
+    MsvcPath root = {};
+    std::array<char, 1200> include = {};
 
     if (::host::registry_string(
-            "SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots", "KitsRoot10",
-            root, sizeof root)) {
-        trim(root);
-        slashes(root);
+            R"(SOFTWARE\Microsoft\Windows Kits\Installed Roots)", "KitsRoot10",
+            root.data(), root.size())) {
+        trim(root.data());
+        slashes(root.data());
     } else {
         const char *base = getenv("ProgramFiles(x86)");
 
         if (!base || !*base)
             return false;
-        snprintf(root, sizeof root, "%s/Windows Kits/10", base);
-        slashes(root);
+        snprintf(root.data(), root.size(), "%s/Windows Kits/10", base);
+        slashes(root.data());
     }
-    snprintf(include, sizeof include, "%s/Include", root);
-    if (!newest_child(include, "ucrt/stdio.h", version, vcap))
+    snprintf(include.data(), include.size(), "%s/Include", root.data());
+    if (!newest_child(include.data(), "ucrt/stdio.h", version, vcap))
         return false;
-    snprintf(sdk, cap, "%s", root);
+    snprintf(sdk, cap, "%s", root.data());
     return true;
 }
 
@@ -181,9 +192,10 @@ bool msvc_toolchain_find(MsvcToolchain *out)
     static int state; /* 0: not looked for, 1: found, 2: not found */
 
     if (!state) {
-        bool ok = find_vc(cached.vc, sizeof cached.vc) &&
-                  find_sdk(cached.sdk, sizeof cached.sdk, cached.sdk_version,
-                           sizeof cached.sdk_version);
+        bool ok =
+            find_vc(cached.vc.data(), cached.vc.size()) &&
+            find_sdk(cached.sdk.data(), cached.sdk.size(),
+                     cached.sdk_version.data(), cached.sdk_version.size());
         state = 2;
         if (ok)
             state = 1;
@@ -194,30 +206,38 @@ bool msvc_toolchain_find(MsvcToolchain *out)
     return true;
 }
 
-int msvc_include_directories(char (*dirs)[1100], int capacity)
+size_t msvc_include_directories(MsvcPaths &dirs)
 {
     MsvcToolchain t;
-    int n = 0;
+    size_t n = 0;
 
-    if (capacity < 4 || !msvc_toolchain_find(&t))
+    if (!msvc_toolchain_find(&t))
         return 0;
-    snprintf(dirs[n++], 1100, "%s/include", t.vc);
-    snprintf(dirs[n++], 1100, "%s/Include/%s/ucrt", t.sdk, t.sdk_version);
-    snprintf(dirs[n++], 1100, "%s/Include/%s/shared", t.sdk, t.sdk_version);
-    snprintf(dirs[n++], 1100, "%s/Include/%s/um", t.sdk, t.sdk_version);
+    snprintf(dirs[n].data(), dirs[n].size(), "%s/include", t.vc.data());
+    n++;
+    for (const char *part : {"ucrt", "shared", "um"}) {
+        snprintf(dirs[n].data(), dirs[n].size(), "%s/Include/%s/%s",
+                 t.sdk.data(), t.sdk_version.data(), part);
+        n++;
+    }
     return n;
 }
 
-int msvc_library_directories(char (*dirs)[1100], int capacity)
+size_t msvc_library_directories(MsvcPaths &dirs)
 {
     MsvcToolchain t;
-    int n = 0;
+    size_t n = 0;
 
-    if (capacity < 3 || !msvc_toolchain_find(&t))
+    if (!msvc_toolchain_find(&t))
         return 0;
-    snprintf(dirs[n++], 1100, "%s/lib/x64", t.vc);
-    snprintf(dirs[n++], 1100, "%s/Lib/%s/ucrt/x64", t.sdk, t.sdk_version);
-    snprintf(dirs[n++], 1100, "%s/Lib/%s/um/x64", t.sdk, t.sdk_version);
+    snprintf(dirs[n].data(), dirs[n].size(), "%s/lib/x64", t.vc.data());
+    n++;
+    snprintf(dirs[n].data(), dirs[n].size(), "%s/Lib/%s/ucrt/x64", t.sdk.data(),
+             t.sdk_version.data());
+    n++;
+    snprintf(dirs[n].data(), dirs[n].size(), "%s/Lib/%s/um/x64", t.sdk.data(),
+             t.sdk_version.data());
+    n++;
     return n;
 }
 

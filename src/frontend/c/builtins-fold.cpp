@@ -220,13 +220,17 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         if (AST_NODE(n)->op != cc::AstNodeString)
             return false;
         const char *text = c->strs[AST_NODE(n)->a].s;
-        int p = AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat16  ? 10
-                : AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat  ? 23
-                : AST_TYPE_KIND(c, x->ty) == cc::AstTypeDouble ? 52
-                : c->o->target == pp::PpDarwin                 ? 52
-                : c->o->microsoft_abi                          ? 52
-                : CC_X86_64(c)                                 ? 63
-                                                               : 112;
+        /* (the payload's bits: a long double that is a double has double's) */
+        int p = 112;
+        if (AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat16)
+            p = 10;
+        else if (AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat)
+            p = 23;
+        else if (AST_TYPE_KIND(c, x->ty) == cc::AstTypeDouble ||
+                 c->o->target == pp::PpDarwin || c->o->microsoft_abi)
+            p = 52;
+        else if (CC_X86_64(c))
+            p = 63;
         if (!common::softfloat_nan_payload(text, p, x->aux == cc::CcBuiltinNans,
                                            &v->q))
             return false;

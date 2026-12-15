@@ -129,12 +129,12 @@ static void pe_msvc_env_read()
 {
     const char *lib = getenv("LIB");
     if (!lib || !*lib) {
-        static char found[4][1100];
-        int n = port::msvc_library_directories(found, 4);
+        static port::MsvcPaths found;
+        size_t n = port::msvc_library_directories(found);
 
-        for (int k = 0; k < n; k++)
+        for (size_t k = 0; k < n; k++)
             pe_msvc_push(&pe_msvc_lib_env, &pe_msvc_lib_env_count,
-                         pe_strdup(found[k]));
+                         pe_strdup(found[k].data()));
         return;
     }
     while (lib && *lib) {
@@ -156,16 +156,15 @@ static void pe_msvc_env_read()
    nothing more */
 static void pe_msvc_runtime_add()
 {
-    static char self[4096];
-    char *last;
+    static std::array<char, 4096> self = {};
 
-    port::process_executable(self, sizeof self);
-    last = port::path_last_separator(self);
+    port::process_executable(self.data(), self.size());
+    char *last = port::path_last_separator(self.data());
     if (!last)
         return;
     strcpy(last + 1, "vccrt.lib");
-    if (pe_file_exists(self))
-        pe_input_add(pe_strdup(self), false, false, true);
+    if (pe_file_exists(self.data()))
+        pe_input_add(pe_strdup(self.data()), false, false, true);
     /* the POSIX spellings the CRT's headers declare (strdup, read, ...) are oldnames.lib's, which cl names in
        every object it writes (/DEFAULTLIB:oldnames); ours carry none */
     if (pe_msvc_lookup("oldnames.lib"))

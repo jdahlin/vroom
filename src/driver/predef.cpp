@@ -31,7 +31,7 @@ namespace driver
 /* MSVC's keywords for the C front end, which has them as macros over GNU's spellings (MinGW's _mingw.h does the
    same); the C++ front end parses them.  The SDK's and the CRT's headers read: __int64, the calling conventions,
    __declspec, __pragma, the pointer qualifiers. */
-static constexpr const char predef_msvc_c_keywords[] =
+static constexpr const char *predef_msvc_c_keywords =
     "#define __int8 char\n"
     "#define __int16 short\n"
     "#define __int32 int\n"

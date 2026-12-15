@@ -368,11 +368,28 @@ inline void dir_scan_close(DirScan *scan)
  */
 inline int file_temporary(const char *name, char *path, size_t cap)
 {
+#ifdef __linux__
     int fd = memfd_create(name, 0);
 
     if (fd >= 0)
         snprintf(path, cap, "/proc/self/fd/%d", fd);
     return fd;
+#else
+    /* (no memfd_create here: a file in the temporary directory, unlinked at once; /dev/fd/N names it) */
+    const char *directory = getenv("TMPDIR");
+    std::array<char, 4096> pattern = {};
+
+    if (!directory || !*directory)
+        directory = "/tmp";
+    snprintf(pattern.data(), pattern.size(), "%s/%s.XXXXXX", directory, name);
+    int fd = mkstemp(pattern.data());
+
+    if (fd >= 0) {
+        unlink(pattern.data());
+        snprintf(path, cap, "/dev/fd/%d", fd);
+    }
+    return fd;
+#endif
 }
 inline void file_temporary_close(int fd, const char *)
 {
