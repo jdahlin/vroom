@@ -1006,10 +1006,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                    none when the register is the same) */
                 if (d != a)
                     x64_mov(e, d, a);
-            } else if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add) {
+            } else if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add ||
+                       (i->op == vir::Op::Sub && d != a && k > INT32_MIN &&
+                        (sz == 4 || sz == 8))) {
+                /* (a subtraction of a constant into another register: lea of the negation, as
+                   an addition, which leaves the first operand alive without a copy) */
                 CodegenLvalue at = {.kind = CodegenLvalueRegister,
                                     .register_number = static_cast<uint8_t>(a),
                                     .offset = k};
+                if (i->op == vir::Op::Sub)
+                    at.offset = -k;
                 x64_record_emit_memory(e, X64OpLea, sz, d, &at, false);
             } else if (i->op == vir::Op::Mul && k > 1 &&
                        std::has_single_bit(static_cast<uint64_t>(k))) {
