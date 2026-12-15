@@ -41,6 +41,7 @@ vir/pass/hoist-loop-loads.cpp
 vir/pass/if-conversion.cpp
 vir/pass/increment-sink.cpp
 vir/pass/induction-offsets.cpp
+vir/pass/pointer-inductions.cpp
 vir/pass/join-blocks.cpp
 vir/pass-list.cpp
 vir/pass/redundant-extensions.cpp

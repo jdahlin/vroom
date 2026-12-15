@@ -495,6 +495,14 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("carry-placement", 15),
      .option =
          &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
+    /* the pointers a loop advances by a constant made from its counter (vir/pass/pointer-inductions.cpp) */
+    {.name = "pointer-inductions",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("pointer-inductions", 18)},
     /* a loop counter's scaled value (an array walk's byte offset) a counter of its own, as
        clang's loop strength reduction does (vir/pass/induction-offsets.cpp) */
     {.name = "induction-offsets",
@@ -504,6 +512,25 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("induction-offsets", 17)},
+    /* the parameters pointer-inductions left unread, and the advances that fed them */
+    {.name = "dead-params-again",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("dead-params", 11)},
+    /* the symbols the byte offsets read, made once in front of the loop */
+    {.name = "hoist-loop-constants-again",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("hoist-loop-constants", 20),
+     .option = &cc::Optimizations::hoist_loop_constants},
     /* a small vector loop of an even constant trip count runs its body twice a round, as
        clang's partial unrolling does (vir/pass/unroll-two.cpp) */
     {.name = "unroll-two",
