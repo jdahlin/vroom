@@ -679,9 +679,42 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
                           "type other than cv bool, or a pointer to a "
                           "completely-defined object type",
                           subclause);
+    /* a pointer to a class not defined (yet) or being defined (no size): not a pointer to a
+       completely-defined object type, ill-formed (in a requires-expression
+       the requirement is unsatisfied: libstdc++'s __cpp17_iterator of
+       basic_json*, inside basic_json) */
+    if (is_pointer(m.type) && is_object_pointer(m.type)) {
+        const struct Type &pointee =
+            type_table[type_table[m.type.unqualified()].operand.unqualified()];
+        if (pointee.kind == Type::Kind::ClassType &&
+            (!entity_table[pointee.entity].defined ||
+             !size_of_type(type_table[m.type.unqualified()].operand)))
+            return ill_formed(n,
+                              "the type of the operand shall be an "
+                              "arithmetic type other than cv bool, or a "
+                              "pointer to a completely-defined object type",
+                              subclause);
+    }
+    /* [expr.pre.incr]/1: "a pointer to a completely-defined object type":
+       void and function pointers are not (clang: an error, so in a
+       requires-expression the requirement is unsatisfied) */
+    if (is_pointer(m.type) && !is_object_pointer(m.type))
+        return ill_formed(n,
+                          "the type of the operand shall be an arithmetic "
+                          "type other than cv bool, or a pointer to a "
+                          "completely-defined object type",
+                          subclause);
     if (is_pointer(m.type) &&
-        (!is_object_pointer(m.type) ||
-         !size_of_type(type_table[m.type.unqualified()].operand)))
+        type_table[type_table[m.type.unqualified()].operand.unqualified()]
+                .kind == Type::Kind::Array &&
+        !size_of_type(type_table[m.type.unqualified()].operand))
+        return ill_formed(n,
+                          "the type of the operand shall be an arithmetic "
+                          "type other than cv bool, or a pointer to a "
+                          "completely-defined object type",
+                          subclause);
+    if (is_pointer(m.type) &&
+        !size_of_type(type_table[m.type.unqualified()].operand))
         return not_supported_because(n, subclause,
                                      "an increment or decrement of a pointer "
                                      "without a sized object type");
