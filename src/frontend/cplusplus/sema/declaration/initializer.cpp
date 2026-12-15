@@ -1102,6 +1102,24 @@ AnalysisResult SemanticAnalysis::same_type_copy(SyntaxRef at,
         result.evaluation = c.evaluation;
         return AnalysisResult::WellFormed;
     }
+    /* a _Complex of another part type from any other operand (a call's
+       result, a member): one conversion that evaluates it once and
+       converts both parts ([conv.double] of each; libstdc++'s
+       complex<float>(const complex<double> &) of __z.__rep()) */
+    if (m.type.unqualified() != type.unqualified() &&
+        type_table[type.unqualified()].kind == Type::Kind::Complex &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Complex &&
+        m.node) {
+        m.type = QualifiedType::make(type.unqualified(), cv_none);
+        m.category = ValueCategory::Prvalue;
+        m.evaluation = Constness::Unknown;
+        m.beyond_integral_constant = true;
+        converted(m, ConversionKind::Floating);
+        result = InitializedValue();
+        result.node = m.node;
+        result.evaluation = m.evaluation;
+        return AnalysisResult::WellFormed;
+    }
     if (m.type.unqualified() != type.unqualified())
         return not_supported_because(
             at, "dcl.init", "an extension type initialized from another type");

@@ -16265,6 +16265,30 @@ bool Emitter::complex_initialize(const Address &x, QualifiedType t,
             handled = false;
             return false;
         }
+        /* [conv.double] of each part: the operand evaluated once, as bytes */
+        if (n.conversion() == ConversionKind::Floating &&
+            complex(
+                node(n.as<SemanticNode::Kind::Conversion>().operand()).type)) {
+            SemanticIndex operand =
+                n.as<SemanticNode::Kind::Conversion>().operand();
+            QualifiedType source = record(node(operand).type).operand;
+            Scalar from = Scalar::I64;
+            if (!scalar_of(source, from))
+                return refuse("a complex of a part that is not a scalar");
+            uint64_t from_size = a.size_of_type(source);
+            Address bytes;
+            if (!object_bytes(operand, bytes))
+                return false;
+            Value re = b->load(
+                {.address = bytes.at, .scalar = from, .align = bytes.align});
+            Value im = b->load({.address = b->offset(
+                                    bytes.at, static_cast<int64_t>(from_size)),
+                                .scalar = from,
+                                .align = align_at(bytes.align, from_size)});
+            b->store(real, b->convert(re, from, s));
+            b->store(second(), b->convert(im, from, s));
+            return true;
+        }
         return refuse("a conversion to a complex");
     default:
         return refuse("a complex value");
