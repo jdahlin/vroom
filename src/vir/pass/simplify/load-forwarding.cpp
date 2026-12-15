@@ -64,25 +64,32 @@ namespace
 
 /* whether address a is a call of malloc's result plus constants: memory no earlier value
    points to */
-bool is_fresh_allocation(const State *S, uint32_t base)
+bool is_fresh_allocation(const State *S, uint32_t *base_in)
 {
+    uint32_t base = *base_in;
+
     const vir::Function *f = S->f;
 
     for (int hop = 0; hop < 4 && f->insns[base].op == vir::Op::I2p; hop++)
         base = S->resolve(f->insns[base].a);
     const vir::Insn &in = f->insns[base];
 
+    *base_in = base;
     return in.op == vir::Op::Call &&
            S->host->library_function(S->host->host, &f->insns[in.a]) ==
                vir::LibraryFunction::Malloc;
 }
 
-/* a value that cannot be a fresh allocation: one that exists before any call does */
-bool is_older_than_allocations(const State *S, uint32_t base)
+/* a value that cannot be a fresh allocation: one that exists before any call does (a parameter,
+   an address, a block parameter, which a value from an earlier trip round a loop is too: malloc
+   does not return memory that is still reachable), or made before the call in its block */
+bool is_older_than_allocations(const State *S, uint32_t base, uint32_t call)
 {
     vir::Op op = S->f->insns[base].op;
 
-    return op == vir::Op::Param || op == vir::Op::Symaddr;
+    return op == vir::Op::Param || op == vir::Op::Symaddr ||
+           op == vir::Op::Bparam ||
+           (S->block_of[base] == S->block_of[call] && base < call);
 }
 
 /* nothing at positions (lo, hi] may write the w bytes at A, read with alias tag tag (0: any) */
@@ -116,8 +123,10 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
             Address W;
 
             address_decompose(S, in->a, &W);
-            if (!W.slot && is_fresh_allocation(S, W.base) &&
-                (A->slot || is_older_than_allocations(S, A->base)))
+            uint32_t call = W.base;
+
+            if (!W.slot && is_fresh_allocation(S, &call) &&
+                (A->slot || is_older_than_allocations(S, A->base, call)))
                 continue;
         }
         if (A->slot) {

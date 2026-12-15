@@ -5,6 +5,7 @@
 // LEVEL: -O1
 // STAGE: simplify
 // COUNT: link: load.*: 0
+// COUNT: append: load.*: 2
 void *malloc(unsigned long);
 struct n {
     struct n *l, *r;
@@ -16,4 +17,13 @@ void link(struct n *t, int x)
     t->l->l = 0;
     t->l->r = 0;
     t->l->v = x;
+}
+/* the same where the parent is a loop's value (a block parameter) */
+void append(struct n *p, int x)
+{
+    while (p->l)
+        p = p->l;
+    p->l = malloc(24);
+    p->l->l = 0;
+    p->l->v = x;
 }
