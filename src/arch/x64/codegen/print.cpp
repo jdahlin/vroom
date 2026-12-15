@@ -73,7 +73,7 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
             continue;
         if (X->frame_free && !x64_framefree_record(e, i))
             X->frame_free = false;
-        if (folds && i->opcode == X64OpLd &&
+        if (folds && (i->opcode == X64OpLd || i->opcode == X64OpLdx) &&
             codegen::x64_load_operand_fold_at(e, k))
             continue; /* (its reader, later in records, reads the slot itself) */
         if (i->opcode == X64OpAlum) { /* r0 = r2 op [...]: r0 = r0 op [...] */
@@ -212,7 +212,7 @@ static void x64_memory_operand_append(CodegenContext *e, common::Tbuf *b,
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
         i->opcode == X64OpStxi ||
         ((i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
-          i->opcode == X64OpRmw) &&
+          i->opcode == X64OpRmw || i->opcode == X64OpAlum) &&
          i->registers[3] != X64RegisterNone)) {
         common::vtext_char_append(b, ',');
         x64_register_name_append(b, i->registers[3], 8);

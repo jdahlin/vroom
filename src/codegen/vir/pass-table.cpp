@@ -598,6 +598,14 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("address-clone", 13),
      .option =
          &cc::Optimizations::address_clone}, /* vir/pass/address-clone.cpp */
+    /* the constant of an index is the displacement (vir/pass/address-offsets.cpp) */
+    {.name = "address-offsets",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("address-offsets", 15)},
     {.name = "carry-placement",
      .run = nullptr,
      .needs = 0,

@@ -1806,6 +1806,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             r->shift = L->memory_shift;
             r->condition = !!(i->flags & vir::VirInsnFlagMs);
             r->offset = static_cast<int32_t>(at.offset);
+            /* (an integer load that dies at its one reader: codegen::x64_load_operand_fold_at) */
+            if (load && L->context->unit->options->opt &&
+                !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
+                !vir::register_class(i->type) &&
+                x64::vir_value_dies_at_reader(L, b, v))
+                r->registers[2] = codegen::X64IndexedLoadDiesAtReader;
             if (immediate)
                 codegen::x64_indexed_store_immediate_set(r, k);
         } else if (int64_t k = 0;
