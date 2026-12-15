@@ -437,10 +437,12 @@ struct Inlining {
         return nullptr;
     }
 
-    uint32_t run()
+    uint32_t run(uint32_t caller_max = 1000)
     {
-        vir::InlineHost host = {
-            .context = this, .callee = callee, .caller_max = 1000, .rounds = 1};
+        vir::InlineHost host = {.context = this,
+                                .callee = callee,
+                                .caller_max = caller_max,
+                                .rounds = 1};
         return vir::inline_calls(&f, host);
     }
 };
@@ -503,6 +505,31 @@ int inline_calls()
             failures++;
         }
         free(words.p);
+    }
+    {
+        /* a callee brings the callees it inlines in turn: @a is 3 instructions, but with @c's 40
+           it does not fit a caller that holds 40 (@f stays a call to @a, which is not copied) */
+        common::Buffer text = {.p = nullptr};
+
+        common::buffer_string_append(&text, INLINE_HEAD);
+        common::buffer_string_append(
+            &text, "func @c %i {\nb0:\n  v0:i64 = param 0.0\n");
+        for (uint32_t i = 1; i <= 40; i++)
+            common::buffer_format_append(&text, "  v%u:i64 = add v%u, 1\n", i,
+                                         i - 1);
+        common::buffer_string_append(&text, "  ret v40\n}\n");
+        common::buffer_string_append(
+            &text, "func @a %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @c %i (v0)\n  ret v1\n}\n"
+                   "func @f %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @a %i (v0)\n  ret v1\n}\n");
+        Inlining t(text.p, text.n);
+        free(text.p);
+        if (t.run(40) != 0) {
+            printf("selftest: inline: a callee's own callees count against the "
+                   "caller's room\n");
+            failures++;
+        }
     }
     return failures;
 }
