@@ -160,7 +160,11 @@ bool dead_params_run(vir::Function *f, vir::PassContext *ctx)
         }
     }
     ctx->changes += removed;
-    return ed.finish();
+    if (!ed.finish())
+        return false;
+    /* (the advances that fed the parameters now unread) */
+    vir::dead_values_remove(f);
+    return true;
 }
 
 } // namespace vir

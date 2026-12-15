@@ -326,6 +326,27 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
     const vir::Function *f = L->function;
     const vir::Insn *load = &f->insns[v];
 
+    if (load->type == vir::Type::F32 || load->type == vir::Type::F64) {
+        /* a scalar float read once by the next instruction's arithmetic: addss (mem), %xmm
+           (SSE's scalar forms need no alignment) */
+        /* (-O0 keeps clang's -O0 shape: a load of its own) */
+        if (!L->context->unit->options->opt ||
+            (load->flags & vir::VirInsnFlagVol) ||
+            v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
+            L->uses[v] != 1 || L->allocation->slot[v] != VIR_BLOCK_NONE ||
+            !x64_vir_edits_spare(L, b, v + 1, base, index))
+            return false;
+        const vir::Insn *use = &f->insns[v + 1];
+
+        if ((use->op != vir::Op::Fadd && use->op != vir::Op::Fsub &&
+             use->op != vir::Op::Fmul && use->op != vir::Op::Fdiv) ||
+            use->type != load->type || use->a == use->b)
+            return false;
+        if (use->b == v)
+            return true;
+        return use->a == v &&
+               (use->op == vir::Op::Fadd || use->op == vir::Op::Fmul);
+    }
     if (!vir::type_is_vector(load->type))
         return x64::vir_broadcast_load_fold(L, b, v, base, index);
     if (vir::type_size(load->type) <= 16 ||
@@ -939,6 +960,54 @@ VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size)
         &e->x64_context->records[e->x64_context->record_count - 1];
     return (last->opcode == X64OpAnd || last->opcode == X64OpAndi) &&
            last->registers[0] == reg && last->size == size;
+}
+
+/* A strict float compare read once, by a select in its block of the compare's own two operands:
+ * `a > b ? a : b` is maxss and `a < b ? a : b` minss, whose second source is the result when
+ * the operands are unordered or equal, as the select's.  The select's index, 0: none; *name the
+ * mnemonic, *dst the operand maxss/minss overwrites and *src the other. */
+VPRIV uint32_t x64_vir_float_extremum(X64VirContext *L, uint32_t b,
+                                      uint32_t cmp, const char **name,
+                                      uint32_t *dst, uint32_t *src)
+{
+    const vir::Function *f = L->function;
+    const vir::Insn *c = &f->insns[cmp];
+    uint32_t cc = c->flags & 15,
+             end = f->blocks[b].first + f->blocks[b].insn_count;
+    vir::Type ty = f->insns[c->a].type;
+
+    if (c->op != vir::Op::Fcmp || (cc != 2 && cc != 4) || c->a == c->b ||
+        (ty != vir::Type::F32 && ty != vir::Type::F64) || L->uses[cmp] != 1 ||
+        L->allocation->slot[cmp] != VIR_BLOCK_NONE)
+        return 0;
+    for (uint32_t k = cmp + 1; k < end; k++) {
+        const vir::Insn *s = &f->insns[k];
+        bool max = cc == 4;
+
+        if (s->op != vir::Op::Select || s->a != cmp)
+            continue;
+        if (s->type != ty)
+            return 0;
+        if (s->b == c->a && s->c == c->b) {
+            *dst = c->a, *src = c->b;
+        } else if (s->b == c->b && s->c == c->a) {
+            *dst = c->b, *src = c->a;
+            max = !max;
+        } else {
+            return 0;
+        }
+        if (ty == vir::Type::F32) {
+            *name = "minss";
+            if (max)
+                *name = "maxss";
+        } else {
+            *name = "minsd";
+            if (max)
+                *name = "maxsd";
+        }
+        return k;
+    }
+    return 0;
 }
 
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,

@@ -3,7 +3,6 @@ abi.mangle-inline-variable-closure-argument	pass	passes on arm64
 class.copy.ctor-empty-class-constant-copy	pass	passes on arm64
 explicit-list-init	pass	passes on arm64
 internal-linkage-templates	pass	passes on arm64
-sibling-calls-references	pass	passes on arm64
 abi.mangle-guard-inline-variable	pass	passes on arm64
 basic.start.static-vptr	pass	passes on arm64
 basic.stc.thread-wrapper-exports	pass	passes on arm64

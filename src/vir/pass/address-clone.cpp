@@ -92,6 +92,11 @@ bool clone_candidate(const vir::Function *f, uint32_t p)
         return false;
     auto k = static_cast<int64_t>(static_cast<uint64_t>(off->b) |
                                   static_cast<uint64_t>(off->c) << 32);
+    /* (`ptradd @sym, 0` is a symbol address the vectorizer made once in front of a loop,
+       -fhoist-loop-constants: no displacement to fold, and a clone in each use would bring
+       back the lea in every round) */
+    if (!k && base->op == vir::Op::Symaddr)
+        return false;
     return k == static_cast<int32_t>(k);
 }
 
@@ -187,6 +192,8 @@ uint32_t row_address(const vir::Function *f, const uint32_t *s, uint32_t q)
         !row_offset_constant(f, f->insns[row].b, &k) ||
         k != static_cast<int32_t>(k))
         return 0;
+    if (!k && f->insns[f->insns[row].a].op == vir::Op::Symaddr)
+        return 0; /* (a symbol address made once in front of a loop: see clone_candidate) */
     return row;
 }
 
@@ -271,6 +278,7 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
     if (base >= f->constant_count && f->insns[base].op == vir::Op::Ptradd &&
         address_constant(f, f->insns[base].b, &row_offset) &&
         f->insns[f->insns[base].a].op != vir::Op::Slotaddr &&
+        (row_offset || f->insns[f->insns[base].a].op != vir::Op::Symaddr) &&
         common::checked_add(k, row_offset, &joined) &&
         joined == static_cast<int32_t>(joined)) {
         row = base;

@@ -14,7 +14,9 @@ _ZL11store_plainRKi local
 _ZL11store_tableRKi local
 _ZL12give_pointerPKi local
 _ZL12neg_indirecti local
+_ZL12neg_retargeti local
 _ZL12neg_returnedi local
+_ZL12read_throughPKii local
 _ZL12saved_number local
 _ZL12store_deeperRKi local
 _ZL12store_lambdaRKi local
@@ -48,5 +50,6 @@ _ZL9store_asmRKi local
 _ZN9registersC2Ei weak comdat
 _ZNK4self4keepEv weak comdat
 _ZZ4mainE7program local
+_ZZL12neg_retargetiE6global local
 _ZZL12store_lambdaRKiENKUlvE_clEv local
 main global
