@@ -80,4 +80,4 @@ b6:
 ; spill slots: ss0(8): v0 ss1(8): v2 ss2(8): v1
 ; spills 3 reloads 0 remats 0 moves 1 swaps 0 stores 2; edges 4: moves 0 reloads 3 remats 0 stores 3 xchg 0; slots 3 callee 0
 ; sweep @f: 24 configurations, 0 failed
-; mutants @f: parameter 2/2 moved 3/3 slot 2/2 caught
+; mutants @f: parameter 2/2 moved 4/4 slot 3/3 caught
