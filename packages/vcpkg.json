@@ -1,0 +1,16 @@
+{
+  "name": "vcc-packages",
+  "version": "0",
+  "description": "Real projects built by vcc through vcpkg, tested against the same build by clang",
+  "builtin-baseline": "356b92879a465679ddbd3d67eb18f7aa5486ad5e",
+  "dependencies": [
+    "zlib",
+    "liblzma",
+    "libpng",
+    "lzo",
+    "sqlite3",
+    "stockfish",
+    "nlohmann-json-tests",
+    "openttd"
+  ]
+}

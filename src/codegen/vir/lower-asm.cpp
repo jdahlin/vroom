@@ -637,6 +637,17 @@ void asm_goto_outputs_store(CodegenContext *e, const AstAsmStatement *a,
     }
 }
 
+/* the input in the register of output o, once the registers are given: one tied to it
+   ("0"(x)), or one a letter or a register variable puts there ("=a"(y) : "a"(x)); null: none */
+const AsmPlan *asm_input_in_output(const AstAsmStatement *a,
+                                   const AsmPlan *plan, const AsmPlan *o)
+{
+    for (uint32_t i = a->nout; i < a->nout + a->nin; i++)
+        if (asm_is_result(&plan[i]) && plan[i].reg == o->reg)
+            return &plan[i];
+    return nullptr;
+}
+
 void asm_goto_terminate(CodegenContext *e, uint32_t index,
                         const uint32_t *words, uint32_t nw, uint32_t *values,
                         uint32_t nv, const AsmPlan *plan)
@@ -1244,7 +1255,12 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             int r = virbuild_laddr(e, &at);
             o->slot_address = virbuild_register_read(e, r, vir::Type::Ptr);
             o->slot_reg = asm_register_take(e, &used);
-            if (!o->inout && o->kind == A64AsmOperandVectorRegister) {
+            const AsmPlan *input = asm_input_in_output(a, plan, o);
+            if (input) {
+                /* (what the register holds on entry is the input's value) */
+                o->value = input->value;
+                nin++;
+            } else if (!o->inout && o->kind == A64AsmOperandVectorRegister) {
                 /* (its register's value before the asm: the slot's) */
                 if (o->lane) {
                     o->value = virbuild_vector_load(e, o->type, o->lane, r, 0);

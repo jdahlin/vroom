@@ -186,7 +186,11 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
     /* asm goto with outputs: the template's labels are trampolines in the
        text that store the outputs (lower-asm.cpp), as the fallthrough does */
     uint32_t *trampolines = labels;
-    if (nslot) {
+    /* fp clobbered: x29 pushed around the text, so that a frame record stays
+       valid (the text's operands are in registers, none addressed from sp) */
+    bool keep_fp = masks[1] >> 29 & 1;
+    bool leaves = nslot || (go && keep_fp);
+    if (leaves) {
         trampolines = VALLOCA(uint32_t, a->nlabel + 2);
         for (uint32_t k = 0; k <= a->nlabel; k++)
             trampolines[k] = a64_label_new(e);
@@ -195,11 +199,6 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
     for (uint32_t k = 0; k < nsve; k++)
         if (sve[k] & VIR_ASM_SVE_READ)
             codegen::a64_vir_sve_access(rb, "ldr", sve[k]);
-    /* fp clobbered where the frame record must stay: x29 pushed around the
-       text (its operands are in registers, none addressed from sp) */
-    bool keep_fp = L->fp_kept_on_stack && (masks[1] >> 29 & 1);
-    if (keep_fp && go)
-        a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
     if (keep_fp)
         common::vtext_string_append(rb, "str\tx29, [sp, #-16]!\n\t");
     /* __int128 register operands: their pair loaded before, stored after */
@@ -220,12 +219,12 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
     for (uint32_t k = 0; k < npairs; k++)
         if (pairs[k] & VIR_ASM_INOUT)
             codegen::a64_vir_pair_access(rb, "\n\tstp", pairs[k]);
-    if (keep_fp)
+    if (keep_fp && !go)
         common::vtext_string_append(rb, "\n\tldr\tx29, [sp], #16");
     for (uint32_t k = 0; k < nsve; k++)
         if (sve[k] & VIR_ASM_INOUT)
             codegen::a64_vir_sve_access(rb, "\n\tstr", sve[k]);
-    for (uint32_t k = 0; nslot && k <= a->nlabel; k++) {
+    for (uint32_t k = 0; leaves && k <= a->nlabel; k++) {
         if (k) {
             common::vtext_char_append(rb, '\n');
             a64_print_label(rb, e->top_symbol, trampolines[k - 1]);
@@ -243,13 +242,15 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
             a64_register_name_append(rb, slot_registers[s], 1);
             common::vtext_char_append(rb, ']');
         }
+        if (keep_fp)
+            common::vtext_string_append(rb, "\n\tldr\tx29, [sp], #16");
         common::vtext_string_append(rb, "\n\tb\t");
         uint32_t to = trampolines[a->nlabel];
         if (k)
             to = labels[k - 1];
         a64_print_label(rb, e->top_symbol, to);
     }
-    if (nslot) {
+    if (leaves) {
         common::vtext_char_append(rb, '\n');
         a64_print_label(rb, e->top_symbol, trampolines[a->nlabel]);
         common::vtext_char_append(rb, ':');

@@ -17,6 +17,17 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
+  clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
+  implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`
+  run over 15 s without finishing.  The Stockfish port uses `-stdlib=libc++` for v++ meanwhile.
+  *Validate:* remove the flag from packages/ports/stockfish/portfile.cmake and `ctest -R packages.stockfish`.
+- [ ] **T-packages-stockfish Stockfish built by vcc aborts at start.**  `packages.stockfish.bench` (`ctest -L packages`,
+  packages/): the x64-linux-vcc build (v++ with `-stdlib=libc++`) throws `std::bad_cast` from
+  `locale::use_facet` under `Position::set` (`ss >> int` on an istringstream, called from `Engine::Engine`);
+  the clang build's `bench` runs.  A plain `istringstream >> int` works, so the reduction is still to be found.
+  *Validate:* the ctest passes (it is marked WILL_FAIL until then: an XPASS fails it, remove the marker).
+
 - [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work is a
   `vtest suite` (AGENTS.md).  The C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
   the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
@@ -1072,6 +1083,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   validate with `vtest suite debug-values`.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
+
+## Inline asm limits (found by vtest suite asm-random, 2026-12-15)
+
+Refused with an error, not miscompiled; clang and gcc compile them.  The generator stays inside them
+(`src/bin/vtest/asm-shapes.cpp`).
+
+- [ ] **x86-64: an asm with 12 register operands.**  "out of general registers": 11 are given out.
+- [ ] **x86-64: a vector register output of `asm goto`.**  (`lower-asm.cpp`, `function.cpp` of the C++ builder.)
+- [ ] **A register output of `asm goto` takes two registers**, its own and its slot's address, so half as many fit.
+  *Validate:* raise the generator's limits and run the suite.
 
 ## g++ as the host compiler and as the reference for headers (2026-12-14)
 
