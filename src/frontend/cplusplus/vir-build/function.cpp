@@ -1631,6 +1631,11 @@ Wide Emitter::wide_kind(QualifiedType t) const
             return Wide::Signed128;
         if (k.fundamental == FundamentalType::UnsignedInt128)
             return Wide::Unsigned128;
+        /* (a half in a floating register, as SysV's) */
+        if (k.fundamental == FundamentalType::Float16)
+            return Wide::Half;
+        if (k.fundamental == FundamentalType::Bfloat16)
+            return Wide::Bfloat;
         return Wide::None;
     }
     bool x64 = r.target == vir::Target::X8664linux;
@@ -2028,6 +2033,11 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         /* (a vector argument of 16 bytes or more is by the address of a
            copy as any other; one returned is in xmm0, a wider one through
            a pointer) */
+        /* (a half itself is in a floating register; a class of one is the
+           small class's integer) */
+        if (wide(t) &&
+            (wide_kind(t) == Wide::Half || wide_kind(t) == Wide::Bfloat))
+            return wide_passing(t, result, out.passing);
         bool plain_vector = vector(t) && size >= 16;
         if ((plain_vector || (wide(t) && is_int128(wide_kind(t)))) && result &&
             size == 16) {
@@ -2050,7 +2060,7 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
                             !::codegen::gen::scalar_is_float(lane);
         if ((wide(t) && !is_int128(wide_kind(t))) ||
             (is_vector_kind(k.kind) && !plain_vector && !small_vector) ||
-            va_list_record(t) || bool_vector(t) || lone_half(t))
+            va_list_record(t) || bool_vector(t))
             return false;
         /* (a _Complex float is eight bytes, one integer register, as the C
            lowering passes it; a _Complex double is sixteen: memory) */
