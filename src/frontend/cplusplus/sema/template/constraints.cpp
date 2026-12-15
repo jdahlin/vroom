@@ -1341,10 +1341,10 @@ EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && class_template_of(e))
         return e;
-    /* a member alias template of the class: an <unresolved-qualifier-level>
-       the same way (sr 1AIT_E ...) */
-    if (e && alias_template_of(e) &&
-        entity_table[entity_table[e].enclosing].kind == Entity::Kind::ClassType)
+    /* an alias template of the class or of a namespace (libstdc++'s
+       std::__is_array_convertible): an <unresolved-qualifier-level> the
+       same way (sr 1AIT_E ...), the alias kept as written */
+    if (e && alias_template_of(e))
         return e;
     return 0;
 }
