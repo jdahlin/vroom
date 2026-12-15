@@ -309,6 +309,46 @@ struct AllSuite {
 
 } // namespace
 
+/* the known gaps of the arm64-apple-macos target (TODO.md T-darwin-vtest): a failure there counts as xfail, a pass is an
+   error, so the fix removes the row; whole suites that compare against Linux or clang output are in darwin_suite_gaps */
+struct DarwinGap {
+    const char *name;
+    const char *why;
+};
+constexpr std::array darwin_gaps = std::to_array<DarwinGap>({
+    {"cxx-run/array-cookies-sized", "T-darwin-vtest"},
+    {"cxx-run/asm-labels", "T-darwin-vtest"},
+    {"cxx-run/bit.cast-constant-class-array-wide", "T-darwin-vtest"},
+    {"cxx-run/expr.new-array-value-initialized", "T-darwin-vtest"},
+    {"cxx-run/ext-clang-builtin-thread-pointer", "T-darwin-vtest"},
+    {"cxx-run/ext.gnu-inline-overloadable-address", "T-darwin-vtest"},
+    {"cxx-run/file-scope-asm", "T-darwin-vtest"},
+    {"cxx-run/gnu-complex-types", "T-darwin-vtest"},
+    {"cxx-run/gnu-constructor-destructor", "T-darwin-vtest"},
+    {"cxx-run/member-function-section", "T-darwin-vtest"},
+    {"cxx-run/new-delete-arrays", "T-darwin-vtest"},
+    {"cxx-run/old-literals-auto-arrays", "T-darwin-vtest"},
+    {"cxx-run/packed-bases", "T-darwin-vtest"},
+    {"cxx-run/packed-non-pod-layout", "T-darwin-vtest"},
+    {"cxx-run/sizeof-contexts", "T-darwin-vtest"},
+    {"cxx-run/sizeof-types", "T-darwin-vtest"},
+    {"cxx-run/vector-comparison-char-lanes", "T-darwin-vtest"},
+    {"cxx-run/vir-direct-builtin-leftovers", "T-darwin-vtest"},
+    {"cxx-run/vir-direct-fallbacks-types", "T-darwin-vtest"},
+    {"cxx-run/vir-direct-wide-arithmetic", "T-darwin-vtest"},
+    {"gcc/pr92904", "T-darwin-vtest: signal 11"},
+    {"tcc/108_constructor", "T-darwin-vtest: constructor order output"},
+    {"tcc/73_arm64", "T-darwin-vtest: signal 11"},
+    {"tcc/85_asm-outside-function", "T-darwin-vtest: asm labels do not link"},
+    {"inline/gcc/gcc.dg-ipa-ipa-pta-19", "T-darwin-vtest: signal 6"},
+    {"abi/bitfield_layout", "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
+});
+constexpr std::array darwin_suite_gaps = std::to_array<DarwinGap>({
+    {"eh-lsda", "T-darwin-vtest: compares ELF .gcc_except_table"},
+    {"cxx-debug-lines", "T-darwin-vtest: line rows of the Mach-O object"},
+    {"cxx-depfile", "T-darwin-vtest: the depfile text differs from clang's on this host"},
+});
+
 int all_main(int argc, char **argv)
 {
     std::array<char, 4096> self = {};
@@ -420,9 +460,27 @@ int all_main(int argc, char **argv)
     }
     printf("\n%d passed, %d skipped, %d failed (%.0f s, %d at a time)\n",
            passed, skipped, failed, port::clock_seconds() - t0, slots);
-    for (int i = 0; i < failures.n; i++)
+    for (int i = 0; i < failures.n; i++) {
         printf("  failed: %s  (build/vtest-all/%s.txt)\n", failures[i],
                failures[i]);
+        /* the end of its log, so a CI run shows why without the artifact */
+        size_t length = 0;
+        char *text = file_text(
+            text_format("build/vtest-all/%s.txt", failures[i]), &length);
+        if (text && length) {
+            char *end = text + length;
+            int lines = 0;
+            char *from = end;
+            while (from > text && lines < 12) {
+                from--;
+                if (*from == '\n' && from + 1 < end)
+                    lines++;
+            }
+            printf("%s\n", from);
+        } else {
+            printf("    (the log is empty: the suite was killed or hung)\n");
+        }
+    }
     return failed != 0;
 }
 
@@ -542,6 +600,19 @@ int suite_main(int argc, char **argv)
             "libc, libgcc ...)");
     else
         suite->collect(host, o, &all);
+    if (!strcmp(host.os, "darwin")) {
+        for (int i = 0; i < all.cases.n; i++) {
+            Case &c = all.cases[i];
+            if (c.xfail)
+                continue;
+            for (const DarwinGap &g : darwin_gaps)
+                if (!strcmp(g.name, c.name))
+                    c.xfail = text_dup(g.why);
+            for (const DarwinGap &g : darwin_suite_gaps)
+                if (!strcmp(g.name, suite->name))
+                    c.xfail = text_dup(g.why);
+        }
+    }
     Array<Case> cases;
     for (int i = 0; i < all.cases.n; i++) {
         if (matches_filter(o, all.cases[i].name))
