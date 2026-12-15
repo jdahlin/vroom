@@ -36,7 +36,7 @@ __attribute__((noinline)) int clobber_lr(int x)
     return x + 1;
 }
 
-/* fp in a function without a frame record: saved and restored (clang's) */
+/* fp in a function without a frame record: kept on the stack too */
 __attribute__((noinline)) int clobber_fp(int x)
 {
     __asm__ volatile("mov x29, #0" ::: "fp");

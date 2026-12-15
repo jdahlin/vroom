@@ -559,14 +559,10 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             a64_frame_shape.is_stack_pointer_leaf =
                 !leaf && !(fl & OpfCall) && !e->dynamic_frame && !bp &&
                 e->frame_alignment <= 16 && !e->outgoing_argument_bytes_max &&
-                !(u & (1ull << 30)) && (!(u & (1ull << 29)) || e->saves_x29);
+                !(u & (1ull << 29 | 1ull << 30));
         }
     }
 
-    /* (-O0: an asm's fp clobber still needs the frame addressed from sp;
-       a64_vir_function_lower checked that nothing else needs x29) */
-    if (e->saves_x29 && e->unit->options->opt < 1)
-        a64_frame_shape.is_stack_pointer_leaf = true;
     A64_RECORD_PASS_BEGIN(e);
     a64_jump_tables_expand(e, s);
     A64_RECORD_PASS_END(e, A64RecordPassJumpTablesExpand);
@@ -590,13 +586,6 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     for (int r = 19; r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
             cs[static_cast<size_t>(ncs++)] = r;
-    if (e->saves_x29) { /* an asm clobbers fp: saved as x19-x28 are */
-        if (!a64_frame_shape.is_stack_pointer_leaf)
-            codegen_fatal_report(e, SymbolInfo::of(c, s, false).location,
-                                 "internal: an asm clobbers fp in a function "
-                                 "with a frame record");
-        cs[static_cast<size_t>(ncs++)] = 29;
-    }
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
        whatever the body writes: a callee of the C convention writes them */
     AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
