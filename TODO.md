@@ -23,6 +23,14 @@ and need rechecking against VIR.
   takes integer GCC versions only (not `11.2.1`) and the first triple that has one (clang takes the highest).
   *Validate:* a serialized `--batch` test with limit 1; a symbol longer than 129 bytes; a driver test with a
   dotted GCC directory.
+- [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  json's `unit.cpp` now gets through
+  analysis against libstdc++ (the explicit destructor call in `noexcept(declval<T&>().~T())` was refused) and
+  stops in code generation at `bits/stl_tree.h:1233` ("a call that may throw where an exception needs a landing
+  pad yet", `vir-build/function.cpp`): try/catch and throw are not lowered for C++ (PLAN-vir-eh.md, PLAN-cxx-vir.md
+  CV-steps).  openttd stops earlier: "an immediate invocation shall be a constant expression" (25), sizeof of an
+  incomplete type (6), "[class.mem] a declarator of this kind" (5), "no constructor takes the elements" (4),
+  a defaulted copy constructor after an earlier copy constructor (2).
+  *Validate:* `ctest -L packages -R 'nlohmann|openttd'` passes with the vcc triplet.
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
   clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
   implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`

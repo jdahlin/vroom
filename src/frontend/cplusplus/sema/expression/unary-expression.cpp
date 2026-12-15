@@ -1446,6 +1446,25 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 work.append(semantics.nodes(built.arguments_first())[i]);
             break;
         }
+        case SemanticNode::Kind::Destroy: {
+            /* [except.spec]/8: an explicit destructor call throws as the
+               destructor's specification says (an implicit one's: its
+               subobjects') */
+            auto destroyed = s.as<SemanticNode::Kind::Destroy>();
+            if (destroyed.destructor()) {
+                bool throws = false;
+
+                class_destructible(
+                    entity_table[destroyed.destructor()].enclosing, throws,
+                    true);
+                if (throws) {
+                    throwing = true;
+                    break;
+                }
+            }
+            work.append(destroyed.object());
+            break;
+        }
         case SemanticNode::Kind::MemberPointer:
             break;
         /* [impl.clang] sizeof of a variable length array cannot throw */
