@@ -2055,12 +2055,17 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
    destructor's class chose is odr-used where the destructor is defined:
    here by the deleting destructor, which the class's virtual table names.
    Whether it became needed */
-bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c)
+bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c,
+                                                 EntityIndex destructor)
 {
     Optional<const DynamicClass &> d = dynamic_of(c);
+    /* (a destructor defined here is emitted with its deleting destructor,
+       the table's or not: squirrel's SQCollectable, whose table waits for
+       the unit with its key function) */
     if (!d || !d->deallocation ||
         entity_table[d->deallocation].member_definition_needed ||
-        !virtual_table_needed(c))
+        !(virtual_table_needed(c) ||
+          entity_table[destructor].member_definition_needed))
         return false;
     entity_table[d->deallocation].member_definition_needed = true;
     return true;
@@ -2104,7 +2109,7 @@ bool SemanticAnalysis::emitted_functions_needed()
         }
         if (x.kind == Entity::Kind::Function && x.virtual_ &&
             x.special == Entity::SpecialMember::Destructor)
-            marked = deleting_destructor_needs(x.enclosing) || marked;
+            marked = deleting_destructor_needs(x.enclosing, f) || marked;
         if (x.kind != Entity::Kind::Function || !x.defined ||
             x.member_definition_needed || x.member_body_deferred ||
             x.details().unsupported_body || x.deleted || x.implicit ||

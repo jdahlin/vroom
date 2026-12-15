@@ -6317,7 +6317,7 @@ class SemanticAnalysis
     bool pass_deferred_needs();
     bool emitted_functions_needed();
     bool static_member_destructor_needed(QualifiedType type);
-    bool deleting_destructor_needs(EntityIndex c);
+    bool deleting_destructor_needs(EntityIndex c, EntityIndex destructor);
     /* set by a default member initializer that is ill-formed: an error of
        the class itself ([class.mem]/6), not a reason a defaulted
        constructor is deleted */
