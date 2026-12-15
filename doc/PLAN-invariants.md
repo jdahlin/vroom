@@ -159,6 +159,48 @@ Class A.  Rule 1: a result is live from its defining instruction.  Fix
 ae7b7f245 locks pending projections' registers on two paths; the
 structural fix is IV3.  Siblings: IV2.  Checker blind: IV1.
 
+### Fixed registers by convention (IV2, 2026-12-15)
+
+Class A.  Every place where a value sits in a fixed register between two
+instructions, read against each path that chooses a register, then run:
+vcc at `-O0` to `-O3` with `-fvir-check`, x86-64 and arm64, against clang.
+"Read": by reading only, or beyond what the programs aim at.
+
+| Site | Verdict |
+| --- | --- |
+| Pending results of a multi-result instruction: placement, moves to callee-saved registers | fixed (ae7b7f245) |
+| Asm operand bound to the lowering's scratch (x86-64 r11; arm64 x16, x17) | fixed: an output or input was homed there and lost at the next division, atomic or constant |
+| Asm operand bound to the frame's register (r12 in a realigned frame, x29) | fixed: the frame was lost, a crash |
+| Asm that clobbers r12 in a realigned frame, asm goto too | fixed: the same crash |
+| Asm operand bound to r10 (scratch only when the allocation is repeated without it) | suspected by reading, no program found; goes through a stand-in with the others |
+| Asm operand bound to x18, x30 | no failure seen; stand-ins too, as the allocator may not hold them |
+| x86-64 symbol address with an addend past 32 bits, made in the scratch itself (stack argument) | fixed: the addend overwrote the address |
+| The same made in another register while r11 holds an asm input | fixed, with the stand-ins |
+| x86-64 GOT symbol with an addend made between a compare and its branch | suspected (`add` wrote the flags), no program found; now `lea` |
+| Call arguments: registers, stack (through the scratch), an indirect callee in r11 | safe |
+| Call results: one, two registers, HFAs, mixed classes, across later calls | safe |
+| Incoming parameters until their `param`; variadic save area | safe, read |
+| Invoke results, landing pads (rax:rdx, x0:x1) | safe, read (and the `eh` suite) |
+| x86-64 `div`/`idiv`/`mul` (rdx:rax) | safe |
+| Shift counts (`cl`) | safe |
+| Tied, early-clobber, `+r`, fixed-letter and flag-output asm operands; one value in several fixed operands | safe |
+| `cmpxchg` (rax); `cmpxchg16b` through an `A` operand (rdx:rax, rbx, rcx) | safe |
+| arm64 exchange, add and compare-and-swap, with and without LSE (x13-x17) | safe |
+| `setjmp`, `__builtin_setjmp` (x86-64) returns; values live across them | safe |
+| `rep movs`/`stos` (rdi, rsi, rcx, rax), stencils (rdi), TLS call sequences | safe, read |
+| Edge parallel moves: cycles through r11/xmm15, slot to slot | safe, read |
+
+Rule 1 again: a register is either the allocator's or the lowering's, never
+both.  A register variable now gets an allocatable stand-in
+(`asm_stand_in_bits`, `VIR_ASM_STAND_IN`); the lowering moves it to and from
+the real register around the template, which the asm clobbers.  Tests:
+`src/test/vcc/asm-reserved-registers.c`, `far-symbol-stack-argument.c`,
+`src/test/cxx/run/asm-reserved-registers.cpp`.
+
+The checker did refuse the r11 cases (`-fvir-check`: "result in register
+byte 11"), but no test bound an operand there.
+
 ## Status
 
-IV0 done (this file).  IV1, IV2, IV4 started 2026-12-15.
+IV0 done (this file).  IV2 done 2026-12-15 (Audits: 4 bugs fixed, 2 sites
+suspected and closed).  IV1, IV4 started 2026-12-15.
