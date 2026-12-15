@@ -88,10 +88,12 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
 {
     QualifiedType function_type = entity_table[call].type;
     const struct Type f = type_table[function_type.unqualified()];
+    /* (no conversion function for one with a C variadic parameter list or
+       a return type not deduced yet: converting such a closure to a pointer
+       finds none; a call of it, libstdc++'s [](V &v, ...) -> V & {...}(v),
+       needs none) */
     if (f.variadic || contains_placeholder(f.operand))
-        return not_supported_because(n, "expr.prim.lambda.closure",
-                                     "a conversion to function pointer of a "
-                                     "variadic or placeholder lambda");
+        return AnalysisResult::WellFormed;
     TokenIndex at = n.first_token();
     static constexpr char invoke_spelling[] = "__invoke";
     uint32_t invoke_name =
