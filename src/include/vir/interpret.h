@@ -33,12 +33,26 @@ struct RunOptions {
     uint64_t seed = 1; /* arguments and unwritten bytes */
     /* the unwritten frame bytes' own seed, when not 0 (the same arguments, other bytes) */
     uint64_t unwritten_seed = 0;
+    /* ... or zeros, what a pass that drops the slot usually reads instead */
+    bool unwritten_zero = false;
     uint64_t steps = 1000000; /* instructions executed at most */
     /* the argument pieces in order (group, piece), in place of generated ones */
     const uint64_t *args = nullptr;
     const uint64_t *args_hi =
         nullptr; /* a vector piece's high 64 bits, by the same index */
     uint32_t arg_count = 0;
+    /* the number that places a symbol or a slot in memory, by its index in the unit or function (null:
+       the index): two units of one function, before and after a pass, that number their symbols and
+       slots otherwise run in the same memory with the same numbers.  Distinct numbers. */
+    const uint32_t *symbol_numbers = nullptr;
+    const uint32_t *slot_numbers = nullptr;
+    /* an access through a pointer the function visibly makes from a slot's address, landing outside every
+       slot, is UB.  Off: it is an access to outside memory, as through a pointer whose origin does not
+       show (one kept in a slot), so that a pass that makes the origin visible changes nothing */
+    bool check_based = true;
+    /* a frame address passed as a result's `sret` pointer is logged without its value: copy elision
+       has a call write its result to its destination instead of a slot of its own */
+    bool any_result_slot = false;
 };
 
 struct RunReport {

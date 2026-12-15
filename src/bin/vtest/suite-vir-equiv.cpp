@@ -1,0 +1,208 @@
+/*
+ * The vir-equiv and vir-equiv-a64 suites: every pass of the compiler's pass table checked on the functions of the C
+ * and C++ suites (doc/PLAN-invariants.md IV9).  A case is a source file, compiled with -fvir-dump-after=all for
+ * x86-64 or arm64 Linux at the level given by -O: each function's VIR after each row that ran.  Where a row changed
+ * the function, VIR's interpreter runs it as it was and as it is on the same arguments and memory
+ * (virtest::equiv_dump): the calls, volatile accesses, results and bytes written outside the frame must be equal.
+ *
+ * No pass is named here: a new row of the table (codegen/vir/pass-table.cpp) is checked from the day it is added.
+ * A run of vir-equiv over every source (no name given) also fails for a row that has no function it changed and the
+ * interpreter could compare: such a pass is not tested, and needs a source in src/test/vir-shape that it changes.
+ * (The rows on x86's own instructions, which the interpreter does not run, need only the change: opaque_rows.)  A source v++ rejects at these flags is not a failure (its own suite reports that).
+ */
+#include "../virtest/virtest.h"
+#include "check.h"
+#include "collect.h"
+#include "port/fd.h"
+#include "port/thread.h"
+#include <algorithm>
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct EquivContext {
+    const char *name = nullptr, *triple = nullptr;
+    char *root = nullptr, *headers = nullptr;
+    const char *level = "-O2";
+    Array<char *> flags; /* --vflags */
+    port::Mutex lock = PORT_MUTEX_INIT;
+    virtest::PassResults results = {}; /* of the whole run (under lock) */
+    int rejected = 0;                  /* (under lock) */
+    CheckCases cases = {};
+};
+
+EquivContext x86_equiv = {.name = "vir-equiv", .triple = "x86_64-linux-gnu"};
+EquivContext a64_equiv = {.name = "vir-equiv-a64",
+                          .triple = "aarch64-linux-gnu"};
+
+/* the rows whose every change is to an x86 instruction (Op::X86), which the interpreter does not model: their
+   functions are verified, not run.  A row the interpreter did compare does not belong here */
+bool opaque_row(const char *name)
+{
+    return !strcmp(name, "x86-operators") ||
+           !strcmp(name, "x86-vector-elements") ||
+           !strcmp(name, "x86-vector-elements-below-o2");
+}
+
+void results_add(virtest::PassResults *to, const virtest::PassResults &from)
+{
+    for (uint32_t i = 0; i < from.count; i++) {
+        const virtest::PassResult &r = from.pass[i];
+        uint32_t k = 0;
+        while (k < to->count &&
+               strcmp(to->pass[k].name.data(), r.name.data()) != 0)
+            k++;
+        if (k == to->count) {
+            to->pass[to->count++] = r;
+            continue;
+        }
+        to->pass[k].functions += r.functions;
+        to->pass[k].changed += r.changed;
+        to->pass[k].equal += r.equal;
+        to->pass[k].failed += r.failed;
+    }
+}
+
+char *judge_equiv(void *context, int index)
+{
+    auto *d = static_cast<EquivContext *>(context);
+    const char *relative = d->cases.names[index];
+    char *source = text_format("%s/src/test/%s", d->root, relative);
+    size_t length = strlen(relative);
+    bool cxx = length > 4 && !strcmp(relative + length - 4, ".cpp");
+    Array<char *> args;
+    args.add() = text_format("--target=%s", d->triple);
+    args.add() = text_dup(d->level);
+    args.add() = text_dup("-nostdinc");
+    args.add() = text_format("-I%s/src/test/rt/include", d->root);
+    args.add() = text_format("-isystem%s/freestanding", d->headers);
+    for (const char *f :
+         {"-fno-PIE", "-w", "-fno-strict-aliasing", "-ffp-contract=off"})
+        args.add() = text_dup(f);
+    if (cxx) {
+        args.add() = text_dup("-std=c++20");
+        char *more = directive_text(source, "cxx-run-flags:");
+        for (char *rest = more, *w = nullptr; (w = strsep(&rest, " \t\n"));)
+            if (*w)
+                args.add() = text_dup(w);
+        free(more);
+    } else {
+        for (const char *f :
+             {"-Wno-error=implicit-function-declaration",
+              "-Wno-error=implicit-int", "-Wno-error=int-conversion",
+              "-Wno-error=incompatible-pointer-types", "-Wno-error=return-type",
+              "-Wno-error=incompatible-function-pointer-types"})
+            args.add() = text_dup(f);
+    }
+    for (int i = 0; i < d->flags.n; i++)
+        args.add() = text_dup(d->flags[i]);
+    for (const char *f : {"-fvir-dump-after=all", "-fvir-dump-only", "-S", "-o",
+                          port::NULL_DEVICE})
+        args.add() = text_dup(f);
+    args.add() = source;
+    char *dump = nullptr;
+    int status = compile_capture(d->root, args.v, args.n, &dump);
+    for (int i = 0; i < args.n; i++)
+        free(args[i]);
+    char *why = nullptr;
+    if (!status) {
+        virtest::PassResults results = {};
+        size_t why_length = 0;
+        FILE *out = open_memstream(&why, &why_length);
+        virtest::equiv_dump(dump, strlen(dump), 2, &results, out);
+        fclose(out);
+        port::mutex_lock(&d->lock);
+        results_add(&d->results, results);
+        port::mutex_unlock(&d->lock);
+        if (why_length > 2000)
+            why[2000] = 0;
+    } else {
+        port::mutex_lock(&d->lock);
+        d->rejected++;
+        port::mutex_unlock(&d->lock);
+    }
+    free(dump);
+    if (why && !why[0]) {
+        free(why);
+        why = nullptr;
+    }
+    return why;
+}
+
+int run_equiv(EquivContext *d, const Host &h, const Options &o)
+{
+    d->cases.suite = d->name;
+    d->root = text_dup(h.source_root);
+    d->headers = text_dup(h.headers);
+    d->level = o.level;
+    d->flags = o.vflags;
+    const std::array<const char *, 7> suites = {
+        "vcc",       "gcc-torture", "tcc-tests2", "c90",
+        "vir-shape", "vectorize",   "cxx/run"};
+    const std::array<const char *, 2> suffixes = {".c", ".cpp"};
+    for (const char *s : suites) {
+        char *directory = text_format("%s/src/test/%s", h.source_root, s);
+        Array<char *> files;
+        files_below(directory, suffixes.data(), 2, &files);
+        for (int i = 0; i < files.n; i++)
+            d->cases.names.add() = text_format("%s/%s", s, files[i]);
+        free(directory);
+    }
+    d->cases.judge = judge_equiv;
+    d->cases.context = d;
+    int status = check_run(&d->cases, o);
+    if (o.list || !d->results.count)
+        return status;
+    bool whole = !o.filters.n && !o.failed_only;
+    for (uint32_t i = 0; i < d->results.count; i++) {
+        const virtest::PassResult &r = d->results.pass[i];
+        bool untested = !r.equal && strcmp(r.name.data(), "canon") != 0;
+        if (opaque_row(r.name.data()))
+            untested = !r.changed || r.equal;
+        if (whole)
+            printf("%s: %-30s %7u functions, %6u changed, %6u equal, %u "
+                   "failed\n",
+                   d->name, r.name.data(), r.functions, r.changed, r.equal,
+                   r.failed);
+        /* (some rows do nothing on arm64, and none works there alone) */
+        if (whole && d == &x86_equiv && untested) {
+            printf("FAIL %s at %s: no function of the suites shows that it "
+                   "keeps what a function does\n",
+                   r.name.data(), d->level);
+            status = 1;
+        }
+    }
+    if (whole)
+        printf("%s: %d sources rejected\n", d->name, d->rejected);
+    return status;
+}
+
+int run_x86(const Host &h, const Options &o)
+{
+    return run_equiv(&x86_equiv, h, o);
+}
+
+int run_a64(const Host &h, const Options &o)
+{
+    return run_equiv(&a64_equiv, h, o);
+}
+
+Suite x86_suite = {.name = "vir-equiv",
+                   .about = "every pass on VIR: the suites' functions run the "
+                            "same before and after it (x86-64)",
+                   .run = run_x86};
+SuiteRegistration x86_registration(&x86_suite);
+Suite a64_suite = {
+    .name = "vir-equiv-a64", .about = "the same for arm64", .run = run_a64};
+SuiteRegistration a64_registration(&a64_suite);
+
+} // namespace
+
+} // namespace vtest_suite

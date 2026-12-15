@@ -594,7 +594,7 @@ struct VirAids {
     const char *
         bisect_function; /* -fvir-bisect-function=NAME: the limit applies to NAME alone */
     const char *
-        dump_after; /* -fvir-dump-after=PASS[@FUNCTION]: each function (or FUNCTION) as a unit of its own after PASS, on stderr */
+        dump_after; /* -fvir-dump-after=PASS[@FUNCTION]: each function (or FUNCTION) as a unit of its own after PASS (`all`: after each), on stderr */
     bool
         dump_only; /* -fvir-dump-only: with -fvir-dump-after, the compile stops after the dump (no later passes, no lowering) */
     int dump_fd; /* where the dump goes: the job's diagnostics descriptor + 1 (0: stderr) */

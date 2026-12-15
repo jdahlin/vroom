@@ -263,7 +263,7 @@ kbuild's probes do not see them.  They work at every level.
 | `-fvir-ssa-dominators` | every function's SSA parameters are placed by the dominance frontiers (`codegen/vir/ssa-dominators.cpp`), not only those of 1024 blocks or more: for testing that path |
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
 | `-fvir-dump` | each function's VIR on stderr |
-| `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest suite vir-dump` splits and checks them) |
+| `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest suite vir-dump` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest suite vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
 | `-fno-vir-check` | without the allocation checker, which runs on every function at every level (`-fvir-check`, the default); a failure is an internal error (status 70) naming the function |
 | `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`bench/vir-failures.py`) |

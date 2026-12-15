@@ -2,7 +2,7 @@
  * The VIR interpreter (include/vir/interpret.h; SPEC-vir.md section 13, doc/PLAN-vir-passes.md
  * P1).  One function at a time, values as 128-bit patterns, memory as sparse 4 KiB pages:
  *
- *   slot s       at SLOT_BASE + s * 2^32: an access outside [0, size) of its slot is UB
+ *   slot s       at SLOT_BASE + s * 2^32 (s the caller's number: RunOptions::slot_numbers): an access outside [0, size) of its slot is UB
  *   alloca k     at ALLOCA_BASE + k * 2^32 (the frame's, like a slot, without bounds)
  *   symbol x     at SYMBOL_BASE + hash(name) * 2^28
  *   argument g   at ARGUMENT_BASE + g * 2^28 (a pointer piece or a memory group)
@@ -256,6 +256,24 @@ class Machine
     bool write(uint64_t addr, uint64_t n, const uint8_t *in);
     uint64_t pool_add(uint32_t n);
     const char *symbol_name(uint32_t s);
+    uint32_t slot_number(uint32_t s) const
+    {
+        if (options_.slot_numbers)
+            return options_.slot_numbers[s];
+        return s;
+    }
+    /* the slot at an address from SLOT_BASE on; slot_count: none */
+    uint32_t slot_at(uint64_t addr) const
+    {
+        uint64_t number = (addr - SLOT_BASE) >> 32;
+        if (!options_.slot_numbers)
+            return static_cast<uint32_t>(
+                std::min<uint64_t>(number, f_->slot_count));
+        uint32_t s = 0;
+        while (s < f_->slot_count && options_.slot_numbers[s] != number)
+            s++;
+        return s;
+    }
     uint64_t symbol_address(uint32_t s, uint64_t addend);
     Value constant(const vir::Insn *in);
     Value argument(const vir::Insn *in);
@@ -274,10 +292,9 @@ class Machine
     /* addr lies in a slot or an alloca area this run may have used: the frame, not logged */
     bool in_frame(uint64_t addr) const
     {
-        uint64_t slots = static_cast<uint64_t>(f_->slot_count) << 32,
-                 areas = static_cast<uint64_t>(allocas_high_ + 1) << 32;
+        uint64_t areas = static_cast<uint64_t>(allocas_high_ + 1) << 32;
 
-        return (addr >= SLOT_BASE && addr - SLOT_BASE < slots) ||
+        return (addr >= SLOT_BASE && slot_at(addr) < f_->slot_count) ||
                (addr >= ALLOCA_BASE + (1ull << 32) &&
                 addr - ALLOCA_BASE < areas);
     }
@@ -388,12 +405,14 @@ uint32_t Machine::based_on(uint32_t v) const
    moved from one slot onto the next is UB to access, whatever the bounds of that next one */
 bool Machine::check_based(uint32_t v, uint64_t addr)
 {
+    if (!options_.check_based)
+        return true;
     uint32_t o = based_on(v);
 
     if (!o || (o & BASED_SYMBOL))
         return true;
     uint32_t s = o - 1;
-    if (addr >= SLOT_BASE && ((addr - SLOT_BASE) >> 32) == s)
+    if (addr >= SLOT_BASE && slot_at(addr) == s)
         return true;
     /* (a slot of 4 GiB or more does not fit its 2^32 stride: not a run to compare) */
     if (f_->slot[s].size > (1ull << 32)) {
@@ -417,15 +436,14 @@ bool Machine::check(uint64_t addr, uint64_t n)
         fail(vir::RunStatus::Ub, "access at null");
         return false;
     }
-    uint64_t slots = static_cast<uint64_t>(f_->slot_count) << 32;
     if (f_->slot_count && addr < SLOT_BASE &&
         SLOT_BASE - addr <= (1ull << 31)) {
         fail(vir::RunStatus::Ub, "access of %llu bytes before $0",
              static_cast<unsigned long long>(n));
         return false;
     }
-    if (addr >= SLOT_BASE && addr - SLOT_BASE < slots) {
-        auto s = static_cast<uint32_t>((addr - SLOT_BASE) >> 32);
+    if (addr >= SLOT_BASE && slot_at(addr) < f_->slot_count) {
+        uint32_t s = slot_at(addr);
         uint64_t off = addr & 0xffffffffull;
 
         if (off + n > f_->slot[s].size) {
@@ -480,6 +498,8 @@ uint8_t Machine::byte_read(uint64_t addr)
        unwritten frame byte is the seed's, as on its first use) */
     if (p && (written || !in_frame(addr)))
         return p->bytes[o];
+    if (options_.unwritten_zero && in_frame(addr))
+        return 0;
     uint64_t seed = options_.seed;
     if (options_.unwritten_seed)
         seed = options_.unwritten_seed;
@@ -532,8 +552,10 @@ const char *Machine::symbol_name(uint32_t s)
 
 uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
 {
-    /* the symbol's index in the unit: the same in the runs before and after a pass, and
-       distinct for distinct symbols (6.1) */
+    /* the symbol's index in the unit, or its number: the same in the runs before and after a
+       pass, and distinct for distinct symbols (6.1) */
+    if (options_.symbol_numbers)
+        s = options_.symbol_numbers[s];
     return SYMBOL_BASE + ((static_cast<uint64_t>(s) & 0x3ffffff) << 28) +
            addend;
 }
@@ -553,7 +575,8 @@ Value Machine::constant(const vir::Insn *in)
         r.lo = symbol_address(in->a, v);
         break;
     case vir::Op::Slotaddr:
-        r.lo = SLOT_BASE + (static_cast<uint64_t>(in->a) << 32) + v;
+        r.lo =
+            SLOT_BASE + (static_cast<uint64_t>(slot_number(in->a)) << 32) + v;
         break;
     case vir::Op::Labeladdr:
         r.lo = LABEL_BASE + in->a;
@@ -1148,6 +1171,12 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
            or its p2i, so both log as i64 */
         if (at == vir::Type::Ptr)
             at = vir::Type::I64;
+        if (!k && options_.any_result_slot &&
+            VIR_GROUP_KIND(f_->extra[in->b + 1]) == vir::VirGroupSret &&
+            in_frame(v.lo)) {
+            common::buffer_string_append(log, "sret");
+            continue;
+        }
 
         value_log(log, at, v);
         if (vir::type_is_vector(at))

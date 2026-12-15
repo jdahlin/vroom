@@ -164,6 +164,19 @@
       }
     },
     {
+      "name": "passes",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^passes$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "musl",
       "inherits": "vcc",
       "configurePreset": "vcc",
@@ -361,6 +374,23 @@
         {
           "type": "test",
           "name": "checks"
+        }
+      ]
+    },
+    {
+      "name": "passes",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "passes"
         }
       ]
     },
