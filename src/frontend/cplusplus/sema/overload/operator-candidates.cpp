@@ -1438,6 +1438,46 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                constraint: one more, defaulted, may restrict
                                T, cwg425's is_float<T>) */
                             const FunctionTemplate &ct = function_templates[g];
+                            /* [temp.deduct.conv], [temp.constr]: a
+                               constrained template that no arithmetic type
+                               satisfies converts to none of the built-in
+                               candidates' operands (OpenTTD's WindowNumber:
+                               operator T() requires an enum or a class) */
+                            if (!modifying && !subscript &&
+                                type_table[bare.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter &&
+                                (head_constraint(ct.declaration) ||
+                                 trailing_constraint(ct.declaration))) {
+                                static constexpr std::array<FundamentalType, 10>
+                                    arithmetic_types = {
+                                        FundamentalType::Bool,
+                                        FundamentalType::Int,
+                                        FundamentalType::UnsignedInt,
+                                        FundamentalType::LongInt,
+                                        FundamentalType::UnsignedLongInt,
+                                        FundamentalType::LongLongInt,
+                                        FundamentalType::UnsignedLongLongInt,
+                                        FundamentalType::Float,
+                                        FundamentalType::Double,
+                                        FundamentalType::LongDouble};
+                                bool accepted = false;
+                                for (FundamentalType candidate :
+                                     arithmetic_types) {
+                                    OwnedArray<EntityIndex> one_template;
+                                    one_template.append(held);
+                                    OwnedArray<EntityIndex> deduced;
+                                    QualifiedType target = QualifiedType::make(
+                                        type_table.fundamental(candidate),
+                                        cv_none);
+                                    if (!deduce_conversion_templates(
+                                            one_template, target, deduced,
+                                            true) ||
+                                        !deduced.empty())
+                                        accepted = true;
+                                }
+                                if (!accepted)
+                                    continue;
+                            }
                             if (other && !modifying && !subscript &&
                                 ct.parameter_count == 1 &&
                                 !head_constraint(ct.declaration) &&
