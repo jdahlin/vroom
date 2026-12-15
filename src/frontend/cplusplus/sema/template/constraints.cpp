@@ -1467,9 +1467,24 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             ct && rest == 1 && function_templates[ct].parameter_count == 2 &&
             template_parameter_is_pack(function_templates[ct].first_parameter +
                                        1);
+        /* [temp.param]/4: C<T> where C's other parameters have default
+           template-arguments (three_way_comparable<T, partially_ordered>) */
+        bool defaulted_tail =
+            ct && rest == 1 && function_templates[ct].parameter_count > 1;
+        for (uint32_t d = 1;
+             defaulted_tail && d < function_templates[ct].parameter_count;
+             d++) {
+            TemplateParameterParts parts_of;
+            defaulted_tail =
+                template_parameter_form(
+                    template_parameter_nodes
+                        [function_templates[ct].first_parameter + d],
+                    parts_of) &&
+                parts_of.has_default;
+        }
         if (!ct ||
             (rest == 1 && function_templates[ct].parameter_count != 1 &&
-             !trailing_empty_pack) ||
+             !trailing_empty_pack && !defaulted_tail) ||
             template_parameter_is_pack(function_templates[ct].first_parameter))
             return not_supported_because(x.constraint, "temp.param",
                                          "a constrained parameter whose "
@@ -1495,7 +1510,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             if (trailing_empty_pack)
                 arguments.append(make_pack({}));
             AnalysisResult r = AnalysisResult::WellFormed;
-            if (rest != 1)
+            if (rest != 1 || defaulted_tail)
                 r = template_id_arguments_in(x.constraint, ct, scope,
                                              arguments);
             if (r != AnalysisResult::WellFormed)
