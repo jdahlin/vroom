@@ -3652,10 +3652,13 @@ AnalysisResult SemanticAnalysis::template_call(
                 user_defined |= type_table[t].kind == Type::Kind::ClassType ||
                                 type_table[t].kind == Type::Kind::Enumeration;
             }
+            /* (a template of the name is viable for no such arguments:
+               its parameters of class type take no scalar, and a
+               specialization with none is no operator; libstdc++'s
+               std::less<int *> asks whether operator<(int *, int *)
+               exists) */
             if (!user_defined)
-                return not_supported_because(n, "over.oper",
-                                             "an operator template with no "
-                                             "class or enumeration argument");
+                group.clear();
         }
     }
     if (!template_id && !adl_only)

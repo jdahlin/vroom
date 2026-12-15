@@ -2948,9 +2948,10 @@ bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
     if (!entity_table[f].constraint_pending)
         return entity_table[f].constraint_unsatisfied;
     entity_table[f].constraint_pending = false;
-    SyntaxElement constraint(entity_table[f].details().trailing_constraint);
-    if (!constraint)
+    SyntaxElement clause(entity_table[f].details().trailing_constraint);
+    if (!clause)
         return false;
+    SyntaxElement constraint = clause.requires_clause().clause().constraint();
     EntityIndex c = entity_table[f].enclosing;
     ScopedValue<EntityIndex> scope(current_scope, c);
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
