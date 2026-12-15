@@ -15,6 +15,9 @@
  * and the blocks of the loop that held them without.
  */
 #include <array>
+#include <utility>
+
+#include "common/scoped-cleanup.h"
 
 #include "../vir-internal.h"
 #include "natural-loop.h"
@@ -85,11 +88,62 @@ bool invariant(const LoopFinder &L, const Work *W, uint32_t v)
     return false;
 }
 
+/* v does not change in the loop, or is an address computation of such values (that collect moves
+   out, as far as the limits allow) */
+bool invariant_chain(const LoopFinder &L, const Work *W, uint32_t v,
+                     uint32_t depth)
+{
+    const vir::Function *f = L.f;
+
+    if (invariant(L, W, v))
+        return true;
+    if (!depth || !address_kind(f->insns[v]))
+        return false;
+    const vir::Insn &in = f->insns[v];
+
+    return invariant_chain(L, W, in.a, depth - 1) &&
+           (in.op == vir::Op::Ext || invariant_chain(L, W, in.b, depth - 1));
+}
+
+/* (p + x) + y with p and y invariant and x not, the inner sum read only here, is (p + y) + x:
+   the invariant part is then an addition of its own, which moves out of the loop (a 2-D
+   access whose row is the outer counter) */
+void reassociate(const LoopFinder &L, const Work *W, const uint8_t *uses,
+                 uint32_t count)
+{
+    vir::Function *f = L.f;
+
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Block *k = &f->blocks[L.queue[i]];
+
+        for (uint32_t q = k->first + k->parameter_count;
+             q < vir::block_terminator(f, L.queue[i]); q++) {
+            vir::Insn &in = f->insns[q];
+
+            if (in.op != vir::Op::Ptradd || in.a < f->constant_count ||
+                in.b < f->constant_count || invariant(L, W, q) ||
+                !invariant_chain(L, W, in.b, 3))
+                continue;
+            vir::Insn &inner = f->insns[in.a];
+
+            if (inner.op != vir::Op::Ptradd || uses[in.a] != 1 ||
+                inner.b < f->constant_count ||
+                !invariant_chain(L, W, inner.a, 3) ||
+                invariant_chain(L, W, inner.b, 3))
+                continue;
+            std::swap(inner.b, in.b);
+        }
+    }
+}
+
 /* the loop's invariant address additions, with what they need, into W */
-void collect(const LoopFinder &L, uint32_t pre, uint32_t count, Work *W)
+void collect(const LoopFinder &L, uint32_t pre, uint32_t count, Work *W,
+             const uint8_t *uses)
 {
     const vir::Function *f = L.f;
     uint32_t first = W->count, indexed = 0;
+
+    reassociate(L, W, uses, count);
 
     /* (twice: a value that needs another moved first is found after it) */
     for (uint32_t round = 0; round < 3; round++)
@@ -171,11 +225,28 @@ bool apply(vir::Function *f, vir::PassContext *ctx, const Work *W,
             if (!moved)
                 ed.copy(v);
         }
-        /* (in order of value number: an operand comes before what reads it) */
-        for (uint32_t v = 0; v < f->insn_count; v++)
-            for (uint32_t i = 0; i < W->count; i++)
-                if (W->moves[i].insn == v && W->moves[i].pre == b)
-                    ed.copy(v);
+        /* (an operand comes before what reads it: not always by value number, after a
+           reassociation) */
+        std::array<bool, HOIST_ADDRESS_WORK> done = {};
+        for (bool progress = true; progress;) {
+            progress = false;
+            for (uint32_t i = 0; i < W->count; i++) {
+                if (done[i] || W->moves[i].pre != b)
+                    continue;
+                const vir::Insn &m = f->insns[W->moves[i].insn];
+                bool ready = true;
+
+                for (uint32_t j = 0; j < W->count; j++)
+                    if (!done[j] && W->moves[j].pre == b &&
+                        (W->moves[j].insn == m.a || W->moves[j].insn == m.b))
+                        ready = false;
+                if (!ready)
+                    continue;
+                ed.copy(W->moves[i].insn);
+                done[i] = true;
+                progress = true;
+            }
+        }
         ed.copy(t);
     }
     ctx->changes += ed.changes;
@@ -193,6 +264,11 @@ bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx)
     LoopFinder L = {.f = f, .in_loop = x->bs[6], .queue = x->bs[7], .stamp = 0};
     uint32_t nb = f->block_count;
 
+    common::AutoFree uses = static_cast<uint8_t *>(calloc(f->insn_count, 1));
+
+    if (!uses)
+        return false;
+    vir::uses_count(f, uses.get());
     W.count = 0;
     for (uint32_t b = 0; b < nb; b++)
         L.in_loop[b] = 0;
@@ -203,7 +279,7 @@ bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx)
             f->insns[t].op != vir::Op::Brif || !(count = L.find(h, &pre)) ||
             !loop_is_innermost(L, h, count) || !loop_is_plain(f, L, count))
             continue;
-        collect(L, pre, count, &W);
+        collect(L, pre, count, &W, uses.get());
     }
     if (!W.count)
         return false;
