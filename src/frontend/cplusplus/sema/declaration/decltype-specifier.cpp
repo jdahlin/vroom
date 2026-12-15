@@ -886,6 +886,27 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
                 continue;
             if (ends_in_ellipsis(a) && collect_written_expansion(a, found))
                 continue;
+            /* a pack of the template's own (A...): its pattern's pack
+               expansion type, Dp <type> */
+            if (ends_in_ellipsis(a)) {
+                size_t before_pack = unsupported.size();
+                QualifiedType pattern;
+                AnalysisResult pr = AnalysisResult::WellFormed;
+                {
+                    ExpansionScope expanding_pattern(*this, true, 0, true);
+                    pr = type_id(a).into(pattern);
+                }
+                unsupported.resize(before_pack);
+                if (pr == AnalysisResult::WellFormed) {
+                    WrittenBinding pack_binding;
+                    SyntaxRef pack_node = a;
+                    pack_binding.cast = pack_node.index().index();
+                    pack_binding.type = QualifiedType::make(
+                        type_table.pack_expansion_of(pattern), cv_none);
+                    found.append(pack_binding);
+                }
+                continue;
+            }
             SyntaxElement inner = a;
             while (inner.is_node() && inner.size() == 1 &&
                    inner.is(SyntaxKind::TypeId, SyntaxKind::TypeSpecifierSeq))
