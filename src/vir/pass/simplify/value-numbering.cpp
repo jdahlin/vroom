@@ -259,6 +259,15 @@ ValueEntry pure_key(const State *S, uint32_t q)
                       .generation = generation,
                       .value = 0,
                       .far_load = false};
+    /* (an operand the opcode does not have is no part of the value) */
+    const vir::OpcodeInfo &info = vir::opcode_info(in.op);
+
+    if (info.operand_kinds[0] == vir::VirOperandKindNone)
+        key.a = 0;
+    if (info.operand_kinds[1] == vir::VirOperandKindNone)
+        key.b = 0;
+    if (info.operand_kinds[2] == vir::VirOperandKindNone)
+        key.c = 0;
     if (opcode_is_commutative(in.op) && in.a > in.b)
         key.a = in.b, key.b = in.a;
     return key;
