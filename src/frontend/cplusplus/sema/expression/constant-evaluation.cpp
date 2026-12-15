@@ -3500,8 +3500,31 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 QualifiedType::make(type_table.pointer_to(x.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::Unknown;
+            /* (a reference parameter bound to the static object names it
+               in the tree, which the lowering does not have: the object's
+               own name stands in its place) */
+            SemanticIndex part_node = node;
+            SemanticIndex named_object = member_node.object();
+            if (w.entity && !w.frame && !entity_table[w.entity].automatic &&
+                !entity_table[w.entity].nonstatic_member &&
+                semantics[named_object].kind == SemanticNode::Kind::Entity &&
+                semantics[named_object].entity_a() != w.entity) {
+                ExpressionMeaning named;
+                named.type = entity_table[w.entity].type;
+                named.category = ValueCategory::Lvalue;
+                named.entity = w.entity;
+                SemanticIndex whole_tree = expression_node(
+                    SemanticNode::Kind::Entity, named, x.at, w.entity.index());
+                ExpressionMeaning part;
+                part.type = x.type;
+                part.category = x.category;
+                part.evaluation = Constness::Unknown;
+                part_node =
+                    expression_node(SemanticNode::Kind::Member, part, x.at,
+                                    whole_tree, member_node.member().index());
+            }
             SemanticIndex address_tree = expression_node(
-                SemanticNode::Kind::Address, address, x.at, node);
+                SemanticNode::Kind::Address, address, x.at, part_node);
             if (designate_static_part(state, whole, object, address_tree,
                                       member_node.member()))
                 return Constness::Constant;
