@@ -44,6 +44,9 @@
 #include "port/clock.h"
 #include "port/process.h"
 #include "msvc-run.h"
+#ifdef _WIN32
+#include "image-windows.h"
+#endif
 #include "source-check.h"
 #include "suite.h"
 #include <host/posix.h>
@@ -92,6 +95,9 @@ long long clock_nanoseconds()
 
 int timeout_milliseconds = 20000;
 char **saved_argv; /* for run_main's exec of itself */
+#ifdef _WIN32
+bool worker_mode = false; /* a run under supervise(): it journals each test */
+#endif
 bool link_pie;
 int shard_index,
     shard_count =
@@ -1239,7 +1245,79 @@ int run_main(char **only, int only_count, bool resume)
 
 #endif
 #ifdef _WIN32
-/* The images are run one process each (no in-process loader for PE here): the exit code is the result. */
+/* Images run in a worker process of their own run (--worker), which journals each result.  When a program takes the worker
+   down (an overflow past the guard page, a fast fail), the worker's exit status is that test's result and another worker
+   goes on after it. */
+void supervise(const char *journal_path, const char *started_path)
+{
+    remove(journal_path);
+    int count = 0;
+    while (saved_argv[count])
+        count++;
+    std::array<char *, 66> args{};
+    for (int k = 0; k < count && k < 64; k++)
+        args[static_cast<size_t>(k)] = saved_argv[k];
+    args[static_cast<size_t>(count)] = const_cast<char *>("--worker");
+    std::array<char, 4096> self{};
+    port::process_executable(self.data(), self.size());
+    for (int round = 0; round <= test_count; round++) {
+        int status = port::process_run(self.data(), args.data());
+        if (status == 0)
+            return;
+        std::array<char, 512> id{};
+        FILE *f = fopen(started_path, "rb");
+        if (!f)
+            return;
+        bool got = fgets(id.data(), static_cast<int>(id.size()), f) != nullptr;
+        fclose(f);
+        if (!got)
+            return;
+        id[strcspn(id.data(), "\r\n")] = 0;
+        f = fopen(journal_path, "ab");
+        if (f) {
+            fprintf(f, "%s\tok\t%d\t0\n", id.data(), status);
+            fclose(f);
+        }
+    }
+}
+
+/* the journal's lines (ID TAB status TAB code TAB milliseconds) into the tests; those they name */
+void journal_add(const char *journal_path, const Test *t)
+{
+    FILE *f = fopen(journal_path, "ab");
+    if (!f)
+        return;
+    fprintf(f, "%s\t%s\t%d\t%.2f\n", t->id, status_text(t), t->code,
+            t->milliseconds);
+    fclose(f);
+}
+
+void journal_apply(const char *journal_path, bool *done)
+{
+    if (access(journal_path, R_OK))
+        return;
+    char *text = file_read(journal_path);
+    for (char *line = text; *line;) {
+        char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        *end = 0;
+        char *id = strsep(&line, "\t");
+        char *status = strsep(&line, "\t");
+        char *code = strsep(&line, "\t");
+        for (int k = 0; k < test_count && line; k++) {
+            if (strcmp(tests[k].id, id))
+                continue;
+            tests[k].status = strdup(status);
+            tests[k].code = atoi(code);
+            tests[k].milliseconds = atof(line);
+            done[k] = true;
+        }
+        line = end + 1;
+    }
+}
+
+/* The images are run in this process (image-windows.h); one that cannot be, one process each: the exit code is the result. */
 int run_main(char **only, int only_count, bool)
 {
     std::array<char, 4096> list{};
@@ -1264,8 +1342,20 @@ int run_main(char **only, int only_count, bool)
     double started = port::clock_seconds();
     int ran = 0, failed = 0;
     std::array<char, 4096> path{};
+    std::array<char, 4096> journal_path{}, started_path{};
+    snprintf(journal_path.data(), journal_path.size(), "%s/journal-%d.tsv",
+             out_directory, shard_index);
+    snprintf(started_path.data(), started_path.size(), "%s/started-%d.txt",
+             out_directory, shard_index);
+    bool *done = static_cast<bool *>(
+        calloc(static_cast<size_t>(test_count), sizeof(bool)));
+    if (!worker_mode)
+        supervise(journal_path.data(), started_path.data());
+    journal_apply(journal_path.data(), done);
     for (int i = 0; i < test_count; i++) {
         Test *t = &tests[i];
+        if (done[i] || !worker_mode)
+            continue;
         bool wanted = only_count == 0;
         for (int k = 0; k < only_count; k++)
             wanted |= !strcmp(only[k], t->id);
@@ -1273,12 +1363,20 @@ int run_main(char **only, int only_count, bool)
             wanted = false;
         if (!wanted || strcmp(status_text(t), "built"))
             continue;
+        if (worker_mode) {
+            FILE *f = fopen(started_path.data(), "wb");
+            if (f) {
+                fputs(t->id, f);
+                fclose(f);
+            }
+        }
         test_path(path.data(), path.size(), t, ".exe");
         struct stat image_stat;
         if (stat(path.data(), &image_stat)) {
             t->status = "load"; /* (no image to start) */
             t->code = 1;
             failed++;
+            journal_add(journal_path.data(), t);
             continue;
         }
         /* the child inherits fd 1 and 2: ID.out and ID.runerr while it runs */
@@ -1294,10 +1392,29 @@ int run_main(char **only, int only_count, bool)
             _dup2(out_fd, 1);
         if (err_fd >= 0)
             _dup2(err_fd, 2);
-        char *args[] = {path.data(), nullptr};
+        RunSettings settings;
+        run_settings_read(t, &settings);
+        int saved_in = -1;
+        if (settings.has_stdin) {
+            int in = open(settings.stdin_path.data(), O_RDONLY);
+            saved_in = _dup(0);
+            _dup2(in, 0);
+            _close(in);
+        }
+        settings.argv[0] = path.data();
+        int argc = run_settings_argc(settings);
+        int code = 0;
         double t0 = port::clock_seconds();
-        int code = port::process_run(path.data(), args);
+        vtest_windows::ImageResult result = vtest_windows::image_run(
+            path.data(), argc, settings.argv.data(), settings.timeout, &code);
+        if (result == vtest_windows::ImageResult::NotRun)
+            code = port::process_run(path.data(), settings.argv.data());
         t->milliseconds = (port::clock_seconds() - t0) * 1e3;
+        fflush(nullptr);
+        if (saved_in >= 0) {
+            _dup2(saved_in, 0);
+            _close(saved_in);
+        }
         _dup2(saved_out, 1);
         _dup2(saved_err, 2);
         _close(saved_out);
@@ -1308,9 +1425,17 @@ int run_main(char **only, int only_count, bool)
             _close(err_fd);
         t->code = code;
         t->status = "ok";
+        if (result == vtest_windows::ImageResult::TimedOut) {
+            t->status = "timeout";
+            t->code = 0;
+        }
         ran++;
         failed += code != 0;
+        journal_add(journal_path.data(), t);
     }
+    if (worker_mode)
+        return 0;
+    free(done);
     /* a named run leaves the full run's results alone */
     std::array<char, 64> shard_name{};
     const char *results_name = "results.tsv";
@@ -1382,6 +1507,10 @@ int main(int argc, char **argv)
             external_linker = argv[++i];
         else if (!strcmp(argv[i], "--dynamic-linker") && i + 1 < argc)
             dynamic_linker = argv[++i];
+#ifdef _WIN32
+        else if (!strcmp(argv[i], "--worker"))
+            worker_mode = true;
+#endif
         else if (!strcmp(argv[i], "--resume"))
             resume = true;
         else if (!strcmp(argv[i], "--exe-pre") && i + 1 < argc)
