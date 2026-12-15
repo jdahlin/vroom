@@ -1,0 +1,164 @@
+# Plan: invariants in the structure, not in conventions
+
+A proposal (2026-12-15), started the same day.  Steps IV0-IV8; update a
+step's status in the last section when it changes.
+
+`PLAN-robustness.md` makes a bug end as an internal error instead of a
+miscompile: checks in every build, one error path, bounded recursion,
+containment.  This plan goes one level up: it changes the structure so that
+the classes of bugs those checks catch cannot be written.  Where a step of
+the robustness plan already covers part of a class it is named, not
+repeated.
+
+## The trigger
+
+liblzma's decoder, built by vcc, crashed at `-O1` and up (fixed in
+ae7b7f245, PR from `chore/remove-old-harnesses`).  Promoting one slot in
+`lzma_decode` raised register pressure; the allocator then moved the first
+projection of an 8-output inline asm into `rbx`, which still held a later
+output (the input pointer).  The outputs of a multi-result instruction live
+in fixed registers "until their projection": a state the liveness model
+does not record, so every path that chooses a register must know about it
+by itself.  The fix protects two such paths.  The verifier and
+`-fvir-check` (on in CI since R6) were both silent.
+
+## The classes
+
+Every defect of `REVIEW-cxx-codegen.md` section 3, and the liblzma bug,
+falls in one of six classes:
+
+| Class | Instances |
+|---|---|
+| A. **State outside the model**: a fact the code relies on that no data structure records | liblzma (outputs pending until their projection); defect 1 (arm64's allocator not told about returns-twice); folds after allocation the checker does not see (`address-folds.cpp`) |
+| B. **Parallel code that drifts** | defect 1 (guard on x86-64 only); defect 14 (returns-twice names listed three times); eight store-forwarding and dead-store mechanisms; different middle ends per target |
+| C. **A check that shares the checked code's view** | `-fvir-check` silent on liblzma |
+| D. **Weak types at interfaces** | defect 8 (a block passed as a span length); defect 7 (a 16-element buffer overrun); upper bits of a register assumed |
+| E. **State saved by hand** | defect 13 (35 members saved, others not); defect 11 (refusals cut off in trials); defect 12 (a list grown inside its own loop) |
+| F. **Unbounded resources** | defects 2 and 9 (robustness R3) |
+
+## Rules
+
+These hold for new code from now on and are what the steps migrate to.
+
+1. **Everything the compiler relies on is in the IR or in the target
+   description.**  A value is live from its defining instruction; a
+   property of a call (returns twice, clobbers, constraints) is a field of
+   the instruction, set once.  No list of names, no "until X happens".
+2. **One implementation per concept; targets differ only as data.**  A
+   target contributes a description (registers, classes, callee-saved,
+   constraint classes, immediates, the returns-twice policy) and the
+   instruction patterns; shared code reads them.  A fact two lowerings
+   both need is computed once (robustness R10).
+3. **A checker never reads the checked code's intermediate data.**  It
+   rebuilds what it needs from the input (the VIR, the asm constraints as
+   parsed) and checks the output (the final code).
+4. **Wrong use does not compile.**  Indices of different tables are
+   different types; a buffer of fixed capacity is a type whose append can
+   fail; widths and extension state are in operand types.
+5. **State is saved and restored as a whole**, by a scope object; a trial
+   has three outcomes (robustness R8).
+6. **Every bug fixed starts an audit of its class.**  The fix names the
+   rule that was missing; the commit or plan names the siblings searched
+   and found.  The classes and their audits are recorded in this file.
+
+## Steps
+
+### IV0 The class log
+
+This file's "Audits" section: per bug fixed, its class, the rule, where
+siblings were searched and what was found.  The liblzma bug is the first
+entry.
+
+### IV1 Why the allocation checker missed liblzma
+
+Revert the fix on a branch, compile the liblzma reproducer
+(`src/test/vcc/asm-outputs-across-call.c`) with `-fvir-check`, and find
+why the check passes: which data the checker takes from the allocator
+rather than from the VIR, and which parts of the final code (edge moves,
+moves to callee-saved registers, asm projections) it does not follow.
+Then make it independent (rule 3) and extend `vir-alloc.py mutate` with
+mutants of those parts.
+
+Done when: with the fix reverted, the reproducer fails `-fvir-check`; each
+blind spot found has a mutant that the checker catches.
+
+### IV2 Fixed-register conventions, audited
+
+The liblzma class's siblings: every place where a value sits in a fixed
+register by convention between two instructions.  Call arguments and
+results, x86-64 division (`rdx:rax`), shift counts (`cl`), tied and
+early-clobber asm operands, multi-result calls, `cmpxchg16b`, returns
+from `setjmp`.  For each: does every path that chooses a register (normal
+placement, callee-saved moves, spill reloads, edge moves, rematerialization)
+respect it?  Each one found broken gets a run test that fails without the
+fix.
+
+Done when: the list is in the audit log with a verdict per site.
+
+### IV3 Multi-result values defined at the instruction
+
+The structural fix for class A in the allocator: every result of a
+multi-result instruction is live from that instruction, a projection is a
+rename with no position, and the registers of pending results are ordinary
+interference.  `alloc_pending_projections` goes away.  The same for calls
+with several results.
+
+Done when: no allocator code mentions a projection except to read which
+result it names; IV1's checker and IV2's tests pass.
+
+### IV4 Generators for multi-result and constraint shapes
+
+Random inline asm with 1-10 outputs, early-clobber, tied, `+r` and memory
+operands, under register pressure, in loops with values live across edges
+and calls, with bodies that make each write observable; compared at `-O0`
+to `-O3` against clang on both targets (a `vtest gen` family, not a new
+script).  A coverage table lists which IR features each generator reaches.
+
+Done when: the generator finds the liblzma bug with the fix reverted.
+
+### IV5 Target description
+
+One table per target that shared code reads: register classes,
+callee-saved and argument registers, constraint letters, immediate forms,
+the returns-twice policy, which allocator options apply.  The arm64 and
+x86-64 `function.cpp` files lose the logic they duplicate.
+
+Done when: `arch/*/vir/function.cpp` contain no allocator policy; a fix
+to one target's policy is a table edit.
+
+### IV6 Index types
+
+`BlockIndex`, `InstructionIndex`, `SlotIndex`, `ValueIndex`, `RegisterIndex`
+as distinct types in VIR, its passes and the allocator; a raw integer
+becomes one only where it is minted by its table.
+
+Done when: VIR's public interface takes no bare integer index.
+
+### IV7 One alias analysis
+
+Every store-forwarding and dead-store mechanism asks `vir/alias.cpp`
+(robustness R7 has the list of eight).  Done when the others are gone.
+
+### IV8 Checks at every boundary
+
+A verifier at each IR boundary: the semantic tree (exists), VIR after
+every pass (exists, opt-in), the machine code after allocation (IV1).
+Robustness R6 turns them on by default; this step adds the boundary that
+has none: the machine records after the record clean-ups.
+
+## Order
+
+IV0, IV1, IV2 and IV4 first (they find the hidden bugs, cheaply and in
+parallel), then IV3 (it removes the liblzma class), IV5, IV6, IV7, IV8.
+
+## Audits
+
+### liblzma: pending asm outputs overwritten (2026-12-15)
+
+Class A.  Rule 1: a result is live from its defining instruction.  Fix
+ae7b7f245 locks pending projections' registers on two paths; the
+structural fix is IV3.  Siblings: IV2.  Checker blind: IV1.
+
+## Status
+
+IV0 done (this file).  IV1, IV2, IV4 started 2026-12-15.
