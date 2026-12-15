@@ -969,7 +969,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                 x64_mov(e, d, a);
                 return;
             }
-            if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add) {
+            if (k == 0 && sz == 8 &&
+                (i->op == vir::Op::Ptradd || i->op == vir::Op::Add)) {
+                /* (a value pinned in a register, a symbol's address or a constant plus 0: a copy,
+                   none when the register is the same) */
+                if (d != a)
+                    x64_mov(e, d, a);
+            } else if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add) {
                 CodegenLvalue at = {.kind = CodegenLvalueRegister,
                                     .register_number = static_cast<uint8_t>(a),
                                     .offset = k};
