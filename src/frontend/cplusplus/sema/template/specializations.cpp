@@ -3421,8 +3421,23 @@ SemanticAnalysis::explicitly_instantiated(EntityIndex f) const
         x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
         /* (its own explicit instantiation counts, its class's does not) */
         return x.details().explicitly_instantiated;
-    if (x.kind == Entity::Kind::Variable)
-        return x.details().explicitly_instantiated;
+    if (x.kind == Entity::Kind::Variable) {
+        if (x.details().explicitly_instantiated !=
+                EntityDetails::InstantiationKind::None ||
+            !x.enclosing ||
+            entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
+            (x.inline_ && !x.inline_for_linkage) || x.instantiation)
+            return x.details().explicitly_instantiated;
+        /* [temp.explicit]/10: an explicit instantiation declaration of a
+           class names its static data members as well (an inline one is
+           still instantiated, /12): another unit defines them (libstdc++'s
+           extern template class numpunct<char>, whose id the library
+           defines) */
+        if (class_explicitly_instantiated(x) ==
+            EntityDetails::InstantiationKind::Declaration)
+            return EntityDetails::InstantiationKind::Declaration;
+        return EntityDetails::InstantiationKind::None;
+    }
     if (x.kind != Entity::Kind::Function)
         return EntityDetails::InstantiationKind::None;
     if (x.details().explicitly_instantiated !=
