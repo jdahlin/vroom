@@ -309,28 +309,52 @@ VPRIV void virbuild_lower_body(const VirbuildLowering *d)
  * itself does not, but then what is loaded from that slot counts as such an address.  d (one byte per instruction) may
  * arrive with the instructions already marked that are addresses in the frame.
  */
-VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
-                                            const vir::Function *f, uint8_t *d)
+static const char *virbuild_tail_call_scan(CodegenContext *e,
+                                           const vir::Function *f, uint8_t *d,
+                                           uint64_t *points)
 {
     bool ch = true;
-    /* the slots a frame address is stored in (bit 63: some slot not known):
-       what is loaded from one of them may be such an address */
-    uint64_t holds_address = 0;
+    /* which slots each address in the frame may point to (bit 63: some slot not known) and which
+       addresses each slot may hold: a load through an address whose slots hold none is no
+       address (a vector copied out of a slot that holds only values) */
+    constexpr uint64_t unknown = uint64_t{1} << 63;
+    std::array<uint64_t, 64> contents = {};
     auto in_frame = [&](uint32_t v) {
         return f->insns[v].op == vir::Op::Slotaddr || d[v];
     };
-    auto slot_bit = [&](uint32_t v) {
-        while (f->insns[v].op == vir::Op::Ptradd)
-            v = f->insns[v].a;
-        if (f->insns[v].op != vir::Op::Slotaddr || f->insns[v].a >= 63)
-            return uint64_t{1} << 63;
-        return uint64_t{1} << f->insns[v].a;
+    auto slots_of = [&](uint32_t v) {
+        const vir::Insn &x = f->insns[v];
+
+        if (x.op == vir::Op::Slotaddr) {
+            if (x.a >= 63)
+                return unknown;
+            return uint64_t{1} << x.a;
+        }
+        if (points[v])
+            return points[v];
+        return unknown;
     };
-    auto may_hold_address = [&](uint32_t v) {
-        uint64_t bit = slot_bit(v), unknown = uint64_t{1} << 63;
-        if (bit == unknown)
-            return holds_address != 0;
-        return (holds_address & (bit | unknown)) != 0;
+    auto read_contents = [&](uint64_t slots) {
+        uint64_t all = 0;
+
+        for (uint32_t s = 0; s < 64; s++)
+            if (slots >> s & 1 || slots & unknown)
+                all |= contents[s];
+        return all;
+    };
+    auto write_contents = [&](uint64_t slots, uint64_t what) {
+        for (uint32_t s = 0; s < 64; s++)
+            if ((slots >> s & 1 || slots & unknown) &&
+                (contents[s] & what) != what) {
+                contents[s] |= what;
+                ch = true;
+            }
+    };
+    auto point_add = [&](uint32_t v, uint64_t what) {
+        if (!what || (points[v] & what) == what)
+            return;
+        points[v] |= what;
+        ch = true;
     };
 
     while (ch) {
@@ -353,21 +377,27 @@ VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
                 if (vir::op_is_call(x.op) &&
                     virbuild_call_returns_twice(e, &f->insns[x.a]))
                     return "a call that returns twice";
-                if (x.op == vir::Op::Load && in_frame(x.a) && !d[i] &&
+                if (x.op == vir::Op::Load && in_frame(x.a) &&
                     (x.type == vir::Type::I64 || x.type == vir::Type::Ptr ||
                      x.type == vir::Type::I64x2 || x.type == vir::Type::I64x4 ||
-                     x.type == vir::Type::I64x8) &&
-                    may_hold_address(x.a)) {
-                    d[i] = 1;
-                    ch = true;
+                     x.type == vir::Type::I64x8)) {
+                    uint64_t held = read_contents(slots_of(x.a));
+
+                    /* (the load's points only grow: a later store may add an address) */
+                    if (held) {
+                        ch |= !d[i];
+                        d[i] = 1;
+                        point_add(i, held);
+                    }
                 }
-                if (x.op == vir::Op::Memcpy && in_frame(x.b) &&
-                    may_hold_address(x.b)) {
-                    if (!in_frame(x.a))
-                        return "a slot's address escapes";
-                    uint64_t bit = slot_bit(x.a);
-                    ch |= !(holds_address & bit);
-                    holds_address |= bit;
+                if (x.op == vir::Op::Memcpy && in_frame(x.b)) {
+                    uint64_t held = read_contents(slots_of(x.b));
+
+                    if (held) {
+                        if (!in_frame(x.a))
+                            return "a slot's address escapes";
+                        write_contents(slots_of(x.a), held);
+                    }
                 }
                 vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f),
                                            &x, false);
@@ -376,24 +406,25 @@ VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
                         continue;
                     if (x.op == vir::Op::Store && it.pos == 1 &&
                         in_frame(x.a)) {
-                        uint64_t bit = slot_bit(x.a);
-                        ch |= !(holds_address & bit);
-                        holds_address |= bit;
+                        write_contents(slots_of(x.a), slots_of(*p));
                     } else if (x.op == vir::Op::Br) {
                         /* (to a block parameter, which is such an address too) */
                         const vir::Block *next = &f->blocks[x.a];
 
                         for (uint32_t q = 0; q < next->parameter_count; q++)
-                            if (f->extra[x.c + q] == *p &&
-                                !d[next->first + q]) {
-                                d[next->first + q] = 1;
-                                ch = true;
+                            if (f->extra[x.c + q] == *p) {
+                                if (!d[next->first + q]) {
+                                    d[next->first + q] = 1;
+                                    ch = true;
+                                }
+                                point_add(next->first + q, slots_of(*p));
                             }
                     } else if ((x.op == vir::Op::Ptradd ||
                                 x.op == vir::Op::P2i || x.op == vir::Op::I2p) &&
                                it.pos == 0) {
                         ch |= !d[i];
                         d[i] = 1;
+                        point_add(i, slots_of(*p));
                     } else if (!(((x.op == vir::Op::Load ||
                                    x.op == vir::Op::Store ||
                                    x.op == vir::Op::Memset) &&
@@ -405,6 +436,20 @@ VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
             }
     }
     return nullptr;
+}
+
+VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
+                                            const vir::Function *f, uint8_t *d)
+{
+    auto *points = static_cast<uint64_t *>(
+        calloc(static_cast<size_t>(f->insn_count) + 1, sizeof(uint64_t)));
+
+    if (!points)
+        return "out of memory";
+    const char *why = virbuild_tail_call_scan(e, f, d, points);
+
+    free(points);
+    return why;
 }
 
 /* from j in block k: past the instructions that only pass *res on (i2p, p2i; under ret32

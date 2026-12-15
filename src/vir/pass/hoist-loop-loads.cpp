@@ -44,6 +44,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "natural-loop.h"
 #include "common/checked-arithmetic.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -59,11 +60,9 @@ constexpr uint32_t HOIST_MOVED = 0x80000000u, HOIST_NO_HOME = 0x7fffffffu,
                    HOIST_IN = 2;
 constexpr int64_t HOIST_OFFSET_MAX = int64_t{1} << 40;
 
-struct Hoist {
-    vir::Function *f;
-    uint32_t *home;                                     /* f->scratch */
-    uint32_t *in_loop, *queue, *order, *runs, *rebuild; /* per block */
-    uint32_t stamp;
+struct Hoist : vir::LoopFinder {
+    uint32_t *home;                   /* f->scratch */
+    uint32_t *order, *runs, *rebuild; /* per block */
     std::array<uint32_t, HOIST_WRITERS_MAX> writers;
     uint32_t writer_count;
 };
@@ -71,13 +70,6 @@ struct Hoist {
 uint32_t hoist_home(const Hoist *H, uint32_t v)
 {
     return H->home[v] & ~HOIST_MOVED;
-}
-
-bool hoist_dominates(const Hoist *H, uint32_t a, uint32_t b)
-{
-    const vir::Block *x = &H->f->blocks[a], *y = &H->f->blocks[b];
-
-    return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
 }
 
 bool hoist_is_inside(const Hoist *H, uint32_t v)
@@ -288,69 +280,6 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
     return any;
 }
 
-/* the loop of header h: its blocks into H->queue, in_loop marked with a new stamp, the block in
-   front of it in *pre; the count, 0: no loop to work on */
-uint32_t hoist_loop_find(Hoist *H, uint32_t h, uint32_t *pre)
-{
-    const vir::Function *f = H->f;
-    const vir::Block *hb = &f->blocks[h];
-    uint32_t n = 1, latches = 0, outside = VIR_BLOCK_NONE, outside_count = 0;
-
-    H->stamp++;
-    H->in_loop[h] = H->stamp;
-    H->queue[0] = h;
-    if (hb->flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr))
-        return 0;
-    for (uint32_t j = 0; j < hb->predecessor_count; j++) {
-        uint32_t p = f->extra[hb->predecessor_first + j];
-
-        if (!hoist_dominates(H, h, p)) {
-            if (p >= h)
-                return 0; /* (an edge into a loop with two entries) */
-            continue;
-        }
-        latches++;
-        if (H->in_loop[p] != H->stamp) {
-            H->in_loop[p] = H->stamp;
-            H->queue[n++] = p;
-        }
-    }
-    if (!latches)
-        return 0;
-    for (uint32_t i = 1; i < n; i++) {
-        const vir::Block *k = &f->blocks[H->queue[i]];
-
-        for (uint32_t j = 0; j < k->predecessor_count; j++) {
-            uint32_t p = f->extra[k->predecessor_first + j];
-
-            if (H->in_loop[p] == H->stamp)
-                continue;
-            H->in_loop[p] = H->stamp;
-            H->queue[n++] = p;
-        }
-    }
-    for (uint32_t i = 1; i < n; i++)
-        if (!hoist_dominates(H, h, H->queue[i]))
-            return 0; /* (entered in the middle) */
-    for (uint32_t j = 0; j < hb->predecessor_count; j++) {
-        uint32_t p = f->extra[hb->predecessor_first + j];
-
-        if (H->in_loop[p] != H->stamp) {
-            outside = p;
-            outside_count++;
-        }
-    }
-    if (outside_count != 1 ||
-        (f->blocks[outside].flags & vir::VirBlockFlagLpad))
-        return 0;
-    uint32_t t = vir::block_terminator(f, outside);
-
-    if (!t || f->insns[t].op != vir::Op::Br)
-        return 0;
-    *pre = outside;
-    return n;
-}
-
 /* one round over the loops, innermost first; whether anything moved (and the edit's result) */
 bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
 {
@@ -378,7 +307,7 @@ bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
             H.home[v] = b;
     /* a later header is the inner one */
     for (uint32_t h = nb; h-- > 1;) {
-        uint32_t pre = 0, count = hoist_loop_find(&H, h, &pre);
+        uint32_t pre = 0, count = H.find(h, &pre);
 
         if (!count || !hoist_writers_collect(&H, count))
             continue;

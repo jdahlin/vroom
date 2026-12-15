@@ -194,7 +194,7 @@ struct KnownMismatch {
     const char *file, *level, *function;
     int loads, stores;
 };
-constexpr std::array<KnownMismatch, 5> known_mismatches = {
+constexpr std::array<KnownMismatch, 3> known_mismatches = {
     {{.file = "access.c",
       .level = "-O1",
       .function = "local_init_rec",
@@ -209,16 +209,6 @@ constexpr std::array<KnownMismatch, 5> known_mismatches = {
       .level = "-O3",
       .function = "local_init_rec",
       .loads = 0,
-      .stores = 2},
-     {.file = "access.c",
-      .level = "-O1",
-      .function = "bf_stores",
-      .loads = 4,
-      .stores = 2},
-     {.file = "access.c",
-      .level = "-O1",
-      .function = "bf_update",
-      .loads = 5,
       .stores = 2}}};
 
 const KnownMismatch *known_mismatch(const char *file, const char *level,

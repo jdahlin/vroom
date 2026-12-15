@@ -58,8 +58,9 @@ struct Counter {
     uint32_t header, pre, latch, index; /* index: of the parameter in h's */
     uint32_t value, next;               /* i, and L's argument add i, c */
     uint64_t step;
-    bool narrow;      /* i32: the scaled values read ext.4u i */
-    bool bounded;     /* i32: add i, c does not wrap where L runs */
+    bool narrow;  /* i32: the scaled values read ext.4u i */
+    bool bounded; /* i32: add i, c does not wrap where L runs */
+    bool sign;    /* i32: signed compares, the scaled values read ext.4s i */
     uint32_t compare; /* the header's icmp i, N, 0 if none */
     uint64_t bound;   /* its N */
     std::array<uint64_t, IND_SCALES> scale;
@@ -106,13 +107,16 @@ uint64_t ind_scale_of(const vir::Function *f, uint32_t v, uint32_t x)
     return 0;
 }
 
-/* v a zero extension of the low four bytes of i to i64 */
-bool ind_is_widening(const vir::Function *f, uint32_t v, uint32_t i)
+/* v a zero extension (a sign extension, when sign) of the low four bytes of i to i64 */
+bool ind_is_widening(const vir::Function *f, uint32_t v, uint32_t i, bool sign)
 {
     const vir::Insn *in = &f->insns[v];
+    uint32_t kind = 2u;
 
+    if (sign)
+        kind = 6u; /* (2: 4 bytes wide, 4: signed) */
     return in->op == vir::Op::Ext && in->a == i && in->type == vir::Type::I64 &&
-           (in->flags & 7u) == 2u;
+           (in->flags & 7u) == kind;
 }
 
 /* the slot of scale s in C, a new one if there is room; IND_SCALES: none */
@@ -146,22 +150,34 @@ bool ind_bounded(vir::Function *f, Counter *C)
     /* i itself, or its widening against a bound of 64 bits (C++'s `i < N` with a size_t N) */
     if (cmp->op != vir::Op::Icmp || !ind_constant(f, cmp->b, &n))
         return false;
+    vir::IntCondition code = vir::int_condition(cmp);
+    bool sign =
+        code == vir::IntCondition::Slt || code == vir::IntCondition::Sle ||
+        code == vir::IntCondition::Sgt || code == vir::IntCondition::Sge;
     if (cmp->a == C->value) {
         n &= 0xffffffffu;
-    } else if (!ind_is_widening(f, cmp->a, C->value) || n > uint64_t{1} << 32) {
+        if (sign)
+            n = static_cast<uint64_t>(
+                static_cast<int64_t>(static_cast<int32_t>(n)));
+    } else if (sign || !ind_is_widening(f, cmp->a, C->value, false) ||
+               n > uint64_t{1} << 32) {
         return false;
     }
-    vir::IntCondition code = vir::int_condition(cmp);
     uint32_t inside = 0;
     uint64_t most = 0;
 
-    if (code == vir::IntCondition::Ult || code == vir::IntCondition::Ule) {
+    if (code == vir::IntCondition::Ult || code == vir::IntCondition::Ule ||
+        code == vir::IntCondition::Slt || code == vir::IntCondition::Sle) {
         inside = br->b;
-        most = n - static_cast<uint64_t>(code == vir::IntCondition::Ult);
+        most = n - static_cast<uint64_t>(code == vir::IntCondition::Ult ||
+                                         code == vir::IntCondition::Slt);
     } else if (code == vir::IntCondition::Uge ||
-               code == vir::IntCondition::Ugt) {
+               code == vir::IntCondition::Ugt ||
+               code == vir::IntCondition::Sge ||
+               code == vir::IntCondition::Sgt) {
         inside = br->c;
-        most = n - static_cast<uint64_t>(code == vir::IntCondition::Uge);
+        most = n - static_cast<uint64_t>(code == vir::IntCondition::Uge ||
+                                         code == vir::IntCondition::Sge);
     } else {
         return false;
     }
@@ -169,10 +185,21 @@ bool ind_bounded(vir::Function *f, Counter *C)
         return false; /* (the loop never runs: nothing to gain) */
     const vir::Block *b = &f->blocks[inside];
 
+    /* (signed: i + c stays below 2^31; the bound is at most 2^31 - 1 - c) */
+    uint64_t limit = uint64_t{1} << 32;
+    if (sign)
+        limit = uint64_t{1} << 31;
     if (inside == C->header || b->predecessor_count != 1 ||
-        !ind_dominates(f, inside, C->latch) ||
-        most + C->step >= uint64_t{1} << 32)
+        !ind_dominates(f, inside, C->latch))
         return false;
+    if (sign) {
+        if (static_cast<int64_t>(most) + static_cast<int64_t>(C->step) >=
+            static_cast<int64_t>(limit))
+            return false;
+    } else if (most + C->step >= limit) {
+        return false;
+    }
+    C->sign = sign;
     C->compare = br->a;
     C->bound = n;
     return true;
@@ -206,7 +233,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
                         continue;
                     }
                     if (C->narrow && C->bounded &&
-                        ind_is_widening(f, v, C->value)) {
+                        ind_is_widening(f, v, C->value, C->sign)) {
                         continue;
                     }
                     if (!C->narrow) {
@@ -226,7 +253,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
                 if (*o == C->next)
                     next_uses++;
                 if (C->narrow && C->bounded && *o < f->insn_count &&
-                    ind_is_widening(f, *o, C->value)) {
+                    ind_is_widening(f, *o, C->value, C->sign)) {
                     uint64_t s = ind_scale_of(f, v, *o);
                     uint32_t slot = 0;
 
@@ -249,7 +276,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
                 vir::operand_iterator_init(&it, f, &f->insns[v], false);
                 while ((o = vir::operand_iterator_next(&it))) {
                     if (*o >= f->insn_count || tag[v] || v == C->compare ||
-                        !ind_is_widening(f, *o, C->value) || tag[*o])
+                        !ind_is_widening(f, *o, C->value, C->sign) || tag[*o])
                         continue;
                     uint32_t slot = ind_scale_slot(C, 1);
 
@@ -268,7 +295,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
     if (C->drop) {
         /* (a widening the scaled values alone read goes with i) */
         for (uint32_t v = 0; v < f->insn_count; v++)
-            if (!tag[v] && ind_is_widening(f, v, C->value))
+            if (!tag[v] && ind_is_widening(f, v, C->value, C->sign))
                 tag[v] = IND_DROP;
         tag[C->value] = IND_DROP;
         tag[C->next] = IND_DROP;
@@ -377,14 +404,20 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *C)
         bool known = ind_constant(f, init, &kc);
         uint32_t wide = init;
 
+        uint16_t extension = 2;
+        if (C->sign)
+            extension = 6;
         if (C->narrow && !known)
             wide = ed.insert(vir::Insn{.op = vir::Op::Ext,
                                        .type = vir::Type::I64,
-                                       .flags = 2,
+                                       .flags = extension,
                                        .a = init},
                              pre_t);
         if (C->narrow)
             kc &= 0xffffffffu;
+        if (C->narrow && C->sign)
+            kc = static_cast<uint64_t>(
+                static_cast<int64_t>(static_cast<int32_t>(kc)));
         for (uint32_t s = 0; s < C->scale_count; s++) {
             if (known) {
                 initial[s] = ind_constant_insert(ed, kc * C->scale[s], pre_t);

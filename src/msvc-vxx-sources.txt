@@ -632,10 +632,12 @@ vir/pass/carry-placement.cpp
 vir/pass/condition-merge.cpp
 vir/pass/dead-params.cpp
 vir/pass/dead-stores.cpp
+vir/pass/hoist-loop-constants.cpp
 vir/pass/hoist-loop-loads.cpp
 vir/pass/if-conversion.cpp
 vir/pass/increment-sink.cpp
 vir/pass/induction-offsets.cpp
+vir/pass/pointer-inductions.cpp
 vir/pass/join-blocks.cpp
 vir/pass/redundant-extensions.cpp
 vir/pass/rotate-form.cpp

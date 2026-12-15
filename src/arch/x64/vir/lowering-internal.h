@@ -167,6 +167,9 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
                                 const vir::Insn *in, int selector);
 VPRIV bool x64_vir_fold_edits_check(X64VirContext *L, uint32_t b, uint32_t pos,
                                     int keep);
+VPRIV uint32_t x64_vir_float_extremum(X64VirContext *L, uint32_t b,
+                                      uint32_t cmp, const char **name,
+                                      uint32_t *dst, uint32_t *src);
 VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
                                     int base, int index);
 VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v);
