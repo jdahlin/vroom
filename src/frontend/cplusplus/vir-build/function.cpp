@@ -183,6 +183,8 @@ struct Inlined {
     /* [class.copy.elision]/1.1: the body's variable that is the result */
     EntityIndex named;
     uint32_t cleanups = 0;
+    /* how many try blocks were open when it was entered */
+    uint32_t tries = 0;
 };
 
 /* what a classification builtin asks of a long double */
@@ -9962,6 +9964,25 @@ bool Emitter::pad_runs(const Pad &p, uint32_t mark) const
 bool Emitter::unwind_pad(Label &pad)
 {
     store_homes();
+    /* [except.terminate] an exception leaving an inlined noexcept function
+       ends the program: from a call of its body that no try block of the
+       body is around, the pad is the terminate pad */
+    for (size_t k = inlined.size(); k-- > 0;) {
+        if (!record(a.entity_table[inlined[k].function].type).non_throwing)
+            continue;
+        if (tries.size() > inlined[k].tries)
+            break;
+        uint32_t personality = 0;
+        if (!r.unit.eh_symbols(&personality, &begin_catch_symbol,
+                               &terminate_symbol, &end_catch_symbol,
+                               &rethrow_symbol))
+            return false;
+        b->personality(personality);
+        if (!terminate_pad.id)
+            terminate_pad = b->label();
+        pad = terminate_pad;
+        return true;
+    }
     /* the innermost try block this point is in (a return's cleanups of
        what was made before a try are outside it) */
     for (size_t i = tries.size(); i-- > 0;) {
@@ -15417,6 +15438,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     frame.exit = b->label();
     frame.has_result = returns;
     frame.cleanups = cleanups.size();
+    frame.tries = tries.size();
     for (const ByCallee &parameter : by_callee) {
         if (parameter.cleanup != SIZE_MAX)
             cleanups[parameter.cleanup].handed_on = true;
