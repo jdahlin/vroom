@@ -23,7 +23,6 @@ invoke-two-register-result	xfail	Windows link: undefined symbol: _Unwind_Resume
 landing-pad-callee-saved	xfail	Windows link: undefined symbol: __cxa_begin_catch
 mangle-decltype-sizeof-alignof	xfail	Windows compile: src/test/cxx/run/mangle-decltype-sizeof-alignof.cpp:16:1: error: the rules of [temp.deduct.decl] are not implemented yet: the specialization has anoth
 mangle-dependent-argument-operators	xfail	Windows compile: src/test/cxx/run/mangle-dependent-argument-operators.cpp:73:39: error: no viable function: a default template argument of the only candidate is ill-fo
-member-function-section	xfail	Windows link: undefined symbol: __start_member_sec
 member-pointers	xfail	Windows compile: src/test/cxx/run/member-pointers.cpp:61:1: error: C++ code generation does not handle a pointer to member function moved to another class on Windows x
 no-unique-address-layout	xfail	Windows compile: src/test/cxx/run-msvc/no-unique-address-layout.cpp:41:1: error: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not c
 noexcept-return-after-calls-landing-pad	xfail	Windows link: undefined symbol: __cxa_begin_catch
@@ -32,14 +31,12 @@ over.best.ics-float128-to-double-overload	xfail	Windows compile: src/test/cxx/ru
 packed-bit-fields	xfail	Windows compile: src/test/cxx/run-msvc/packed-bit-fields.cpp:28:1: error: C++ code generation does not handle a bit-field of an odd shape yet
 setjmp-in-try	xfail	Windows link: undefined symbol: __cxa_begin_catch
 setjmp-invoke-dtor	xfail	Windows link: undefined symbol: __cxa_begin_catch
-sibling-calls-references	xfail	Windows exit: exit 5, expected 0
 static-local-init-throws	xfail	Windows link: undefined symbol: __cxa_begin_catch
 unwind-past-microsoft-call	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-builtin-leftovers	xfail	Windows compile: src/test/cxx/run/vir-direct-builtin-leftovers.cpp:105:1: error: C++ code generation does not handle the thread pointer of this target yet
 vir-direct-by-callee-argument-throws	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-destructor-try	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-exception-specification	xfail	Windows link: undefined symbol: ?set_unexpected@std@@YAP6AXXZP6AXXZ@Z
-vir-direct-fallbacks-assign	xfail	Windows compile: vcc: error: section '.data': alignment 65536 is more than COFF's 8192
 vir-direct-handlers	xfail	Windows link: undefined symbol: __cxa_begin_catch
 vir-direct-many-handlers	xfail	Windows link: undefined symbol: __cxa_allocate_exception
 vir-direct-member-function-adjust	xfail	Windows compile: src/test/cxx/run/vir-direct-member-function-adjust.cpp:21:1: error: C++ code generation does not handle a pointer to member function moved to another 
