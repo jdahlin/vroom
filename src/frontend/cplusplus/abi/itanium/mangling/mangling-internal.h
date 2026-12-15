@@ -501,6 +501,7 @@ class ItaniumMangler
     bool prefix_of_dependent_member(TypeIndex q);
     bool type_of_written(QualifiedType t, EntityIndex member_class);
     bool typename_of_written(QualifiedType t, SyntaxRef n);
+    bool typename_head_of_written(SyntaxElement head);
     bool make_integer_seq_of_written(QualifiedType t);
 
     /* ---- template-arguments.cpp: [abi:mangle.template-arg] ---- */

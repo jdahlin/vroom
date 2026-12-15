@@ -4914,6 +4914,10 @@ class SemanticAnalysis
                                   OwnedArray<WrittenBinding> &found,
                                   bool every_name = false);
     bool names_nothing_dependent(SyntaxRef x);
+    void stand_in_packs(SyntaxRef n, OwnedArray<EntityIndex> &packs,
+                        OwnedArray<Entity> &saved);
+    void restore_packs(OwnedArray<EntityIndex> &packs,
+                       OwnedArray<Entity> &saved);
     void collect_written_casts(SyntaxElement x,
                                OwnedArray<WrittenBinding> &found);
     bool ends_in_ellipsis(SyntaxElement a) const;

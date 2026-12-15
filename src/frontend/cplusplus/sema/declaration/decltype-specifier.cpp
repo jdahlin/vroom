@@ -759,6 +759,49 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         second = first_element(x.elements(1));
         last = last_element(x.elements());
     }
+    /* typename Q::name: the qualifier's type alone */
+    if (second && second.is(SyntaxKind::NestedNameSpecifier) &&
+        last.is_identifier()) {
+        size_t unsupported_before = unsupported.size();
+        /* (a pack of an enclosing alias template that the qualifier names:
+           the qualifier once per element, the pack standing for it) */
+        EntityIndex pack{};
+        for (TokenIndex k = x.first_token(); k < x.end_token() && !pack; k++) {
+            if (tokens[k].kind == TokenKind::Identifier)
+                pack = find_pack(tokens.identifier(k));
+        }
+        uint32_t count = 1;
+        if (pack)
+            count = entity_table[pack].member_count;
+        for (uint32_t i = 0; i < count; i++) {
+            Entity saved_pack;
+            if (pack) {
+                saved_pack = entity_table[pack];
+                EntityIndex element =
+                    pack_elements[entity_table[pack].value + i];
+                if (!element)
+                    break;
+                entity_table[pack].kind = Entity::Kind::TypedefName;
+                entity_table[pack].type = entity_table[element].type;
+            }
+            NominatedScope scope;
+            bool ok = nested_name_specifier(second, true).into(scope) ==
+                          AnalysisResult::WellFormed &&
+                      scope.dependent;
+            if (pack)
+                entity_table[pack] = saved_pack;
+            unsupported.resize(unsupported_before);
+            if (!ok)
+                continue;
+            WrittenBinding b;
+            b.cast = SyntaxRef(x).index().index();
+            b.element = UINT32_MAX;
+            if (pack)
+                b.element = i;
+            b.type = QualifiedType::make(scope.dependent, cv_none);
+            found.append(b);
+        }
+    }
     if (second && second.is(SyntaxKind::NestedNameSpecifier) &&
         last.is(SyntaxKind::SimpleTemplateId)) {
         size_t before = found.size();
@@ -933,6 +976,39 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         collect_written_casts(c, found);
 }
 
+/* [impl.clang] a pack of an enclosing instantiation, expanded with one of
+   the template's own, stands for itself in the pattern n: each such pack is
+   made a type for the analysis of n, its entity kept in saved */
+void SemanticAnalysis::stand_in_packs(SyntaxRef n,
+                                      OwnedArray<EntityIndex> &packs,
+                                      OwnedArray<Entity> &saved)
+{
+    for (TokenIndex k = n.first_token(); k < n.end_token(); k++) {
+        if (tokens[k].kind != TokenKind::Identifier)
+            continue;
+        EntityIndex pack = find_pack(tokens.identifier(k));
+        if (!pack || pack_depends(pack))
+            continue;
+        if (!substituted_pack_type) {
+            EntityIndex e = entity_table.make(Entity::Kind::TypedefName, 0, 0);
+            substituted_pack_type =
+                type_table.of_entity(Type::Kind::TemplateParameter, e);
+        }
+        packs.append(pack);
+        saved.append(entity_table[pack]);
+        entity_table[pack].kind = Entity::Kind::TypedefName;
+        entity_table[pack].type =
+            QualifiedType::make(substituted_pack_type, cv_none);
+    }
+}
+
+void SemanticAnalysis::restore_packs(OwnedArray<EntityIndex> &packs,
+                                     OwnedArray<Entity> &saved)
+{
+    for (size_t k = packs.size(); k-- > 0;)
+        entity_table[packs[k]] = saved[k];
+}
+
 /* [temp.dep.type]/10.3: the names in n that an alias template's
    instantiation bound to a type that depends on a template parameter (an
    alias template used in another template's declaration), or to a pack of
@@ -952,24 +1028,7 @@ void SemanticAnalysis::collect_written_bindings(
            which clang mangles _SUBSTPACK_ */
         OwnedArray<EntityIndex> packs;
         OwnedArray<Entity> saved;
-        for (TokenIndex k = n.first_token(); k < n.end_token(); k++) {
-            if (tokens[k].kind != TokenKind::Identifier)
-                continue;
-            EntityIndex pack = find_pack(tokens.identifier(k));
-            if (!pack || pack_depends(pack))
-                continue;
-            if (!substituted_pack_type) {
-                EntityIndex e =
-                    entity_table.make(Entity::Kind::TypedefName, 0, 0);
-                substituted_pack_type =
-                    type_table.of_entity(Type::Kind::TemplateParameter, e);
-            }
-            packs.append(pack);
-            saved.append(entity_table[pack]);
-            entity_table[pack].kind = Entity::Kind::TypedefName;
-            entity_table[pack].type =
-                QualifiedType::make(substituted_pack_type, cv_none);
-        }
+        stand_in_packs(n, packs, saved);
         AnalysisResult r = AnalysisResult::WellFormed;
         {
             bool ellipsis = is_operator(tokens[n.end_token() - 1],
@@ -978,8 +1037,7 @@ void SemanticAnalysis::collect_written_bindings(
                                              0, true);
             r = type_id(n).into(t);
         }
-        for (size_t k = packs.size(); k-- > 0;)
-            entity_table[packs[k]] = saved[k];
+        restore_packs(packs, saved);
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed) {
             WrittenBinding b;

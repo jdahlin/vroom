@@ -730,6 +730,40 @@ bool ItaniumMangler::type_of_written(QualifiedType t, EntityIndex member_class)
     return true;
 }
 
+/* typename Q::name written as an expression's type, T() with the default
+   argument of a template parameter substituted (libstdc++'s
+   typename __promote<_Tp>::__type()): N <Q's prefix> <source-name> E, its
+   own candidate (the node stands for the type, which no record holds) */
+bool ItaniumMangler::typename_head_of_written(SyntaxElement head)
+{
+    if (!head.is(SyntaxKind::TypenameSpecifier))
+        return false;
+    SyntaxRef n = head;
+    TypenameSpecifierNamed named = n.typename_specifier().named();
+    if (!named || !named.name() || !named.name().is_identifier())
+        return false;
+    /* (one candidate per element of a pack the qualifier names) */
+    EntityIndex pseudo{0x80000000U + n.index().index() * 64U +
+                       (pack_element & 63U)};
+    if (substitution(pseudo))
+        return true;
+    for (const auto &binding :
+         analysis.written_bindings.run(written_first, written_count)) {
+        if (binding.cast != n.index().index() ||
+            (binding.element != UINT32_MAX && binding.element != pack_element))
+            continue;
+        enc.write(Terminal::NNestedName);
+        if (!prefix_of_dependent_member(binding.type.unqualified()) ||
+            !source_name(analysis.token_identifier(named.name().token())))
+            return false;
+        enc.write(Terminal::EEnd);
+        add_candidate(pseudo);
+        operand_dependent = true;
+        return true;
+    }
+    return false;
+}
+
 /* typename Q::template X<args>: N <Q's prefix> X I <args> E E */
 bool ItaniumMangler::typename_of_written(QualifiedType t, SyntaxRef n)
 {
@@ -746,6 +780,19 @@ bool ItaniumMangler::typename_of_written(QualifiedType t, SyntaxRef n)
     SimpleTemplateIdTemplateId id;
     if (named && named.template_id())
         id = named.template_id().simple_template_id().template_id();
+    /* typename Q::name, Q a dependent specialization (libstdc++'s
+       typename __promote<_Tp>::__type): N <Q's prefix> <source-name> E */
+    if (first != wc && !id && named && named.name() &&
+        named.name().is_identifier()) {
+        const auto &only = analysis.written_bindings[wf + first];
+        enc.write(Terminal::NNestedName);
+        if (!prefix_of_dependent_member(only.type.unqualified()) ||
+            !source_name(analysis.token_identifier(named.name().token())))
+            return false;
+        enc.write(Terminal::EEnd);
+        add_candidate(t);
+        return true;
+    }
     if (first == wc || !id || !id.name().is_identifier())
         return false;
     const auto &q = analysis.written_bindings[wf + first];

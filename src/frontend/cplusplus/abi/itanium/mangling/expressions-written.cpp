@@ -925,6 +925,23 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
             return written_form(true);
         }
     }
+    /* typename Q::name(...) and typename Q::name(): cv <type> ... */
+    SyntaxElement typename_head = head;
+    while (typename_head && typename_head.is_node() &&
+           !typename_head.is(SyntaxKind::TypenameSpecifier) &&
+           only_child(typename_head))
+        typename_head = only_child(typename_head);
+    if (typename_head && typename_head.is(SyntaxKind::TypenameSpecifier)) {
+        enc.write(Terminal::CvCast);
+        if (!typename_head_of_written(typename_head))
+            return written_form(false);
+        if (parenthesized.arguments)
+            return written_form(
+                cast_arguments_of_written(parenthesized.arguments));
+        enc.write(Terminal::Underscore);
+        enc.write(Terminal::EEnd);
+        return written_form(true);
+    }
     /* T(), T an alias template's parameter or the template's own type
        parameter: cv <type> _ E */
     if (head && type_head && !parenthesized.arguments) {
