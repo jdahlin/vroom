@@ -3,6 +3,7 @@
 ; into the loop, once, not in the body on every round
 ; REGS: 6,4,2,1
 ; SWEEP: yes
+; MUTANTS: yes
 vir 1
 target x86_64-linux
 extern @g
@@ -79,3 +80,4 @@ b3:
 ; callee-saved: r4 (b0) r5 (b0)
 ; spills 7 reloads 5 remats 0 moves 4 swaps 0 stores 5; edges 1: moves 0 reloads 2 remats 2 stores 2 xchg 0; slots 6 callee 2
 ; sweep @f: 144 configurations, 0 failed
+; mutants @f: parameter 3/3 moved 8/8 slot 6/6 caught

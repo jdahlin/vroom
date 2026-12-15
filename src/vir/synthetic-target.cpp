@@ -10,6 +10,10 @@
  *          stack as a whole; the SRET pointer takes the first integer
  *          register; results in r0, r1 and f0, f1; every caller-saved
  *          register is clobbered; `param` and `ret` use the same registers
+ *   asm:   each operand's register is in its descriptor (bits 8-15), any
+ *          allocatable one; the outputs' are clobbered
+ *   landingpad: the exception in r0, the selector in r1; every caller-saved
+ *          register is clobbered
  *   x86:   two-address integer and float arithmetic (the result in the
  *          first operand's register), shift counts in r2, division with the
  *          dividend and quotient in r0, the remainder in r1, r1 written
@@ -111,6 +115,12 @@ static uint8_t synth_return_register(const vir::Function *f, uint32_t sig,
     return vir::VirRegisterNone;
 }
 
+/* the register of an asm operand's descriptor (codegen/vir/preir.h) */
+static uint8_t synth_asm_register(uint32_t descriptor)
+{
+    return static_cast<uint8_t>(descriptor >> 8);
+}
+
 static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
                                       vir::RegisterConstraint *x, void *ctx)
 {
@@ -143,6 +153,28 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->result = reg[gi[in->a] + in->b];
         return;
     }
+    case vir::Op::Landingpad:
+        x->clobbered[0] = t->registers.alloc[0] & ~t->registers.callee[0];
+        x->clobbered[1] = t->registers.alloc[1] & ~t->registers.callee[1];
+        return;
+    case vir::Op::Asm: {
+        uint32_t outputs = f->extra[in->b], inputs = f->extra[in->b + 1];
+        const uint32_t *words = &f->extra[in->b + 2];
+
+        for (uint32_t i = 0; i < outputs; i++) {
+            uint8_t r = vir::synth_asm_register(words[i]);
+
+            x->clobbered[VIR_REGISTER_CLASS(r)] |= 1ull
+                                                   << VIR_REGISTER_NUMBER(r);
+        }
+        if (outputs == 1)
+            x->result = vir::synth_asm_register(words[0]);
+        x->operand_count = static_cast<uint8_t>(inputs);
+        for (uint32_t i = 0; i < inputs; i++)
+            x->operands[i] = vir::synth_asm_register(words[outputs + 2 * i]);
+        return;
+    }
+    case vir::Op::Invoke:
     case vir::Op::Call: {
         uint32_t n = vir::synth_arguments_assign(
             t, f, in->b, reg.data(), VIR_REGISTER_CONSTRAINT_MAX - 1, nullptr);
@@ -161,11 +193,21 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->mem |= 1;
         x->clobbered[0] = t->registers.alloc[0] & ~t->registers.callee[0];
         x->clobbered[1] = t->registers.alloc[1] & ~t->registers.callee[1];
-        if (in->type != vir::Type::Void && in->type != vir::Type::Multi)
+        if (in->op == vir::Op::Call && in->type != vir::Type::Void &&
+            in->type != vir::Type::Multi)
             x->result = vir::synth_return_register(f, in->b, 0);
         return;
     }
     case vir::Op::Proj:
+        if (f->insns[in->a].op == vir::Op::Asm) {
+            x->result = vir::synth_asm_register(
+                f->extra[f->insns[in->a].b + 2 + in->b]);
+            return;
+        }
+        if (f->insns[in->a].op == vir::Op::Landingpad) {
+            x->result = VIR_REGISTER_MAKE(0, in->b);
+            return;
+        }
         x->result = vir::synth_return_register(f, f->insns[in->a].b, in->b);
         return;
     case vir::Op::Ret: {
@@ -262,13 +304,14 @@ bool synth_init(vir::SyntheticTarget *t, uint32_t ni, uint32_t nf, uint32_t ci,
                 uint32_t cf, bool x86, char *err, size_t en)
 {
     static const auto ops = std::to_array<const vir::Op>(
-        {vir::Op::Param, vir::Op::Call,  vir::Op::Proj, vir::Op::Ret,
-         vir::Op::Store, vir::Op::Sdiv,  vir::Op::Udiv, vir::Op::Srem,
-         vir::Op::Urem,  vir::Op::Shl,   vir::Op::Lshr, vir::Op::Ashr,
-         vir::Op::Add,   vir::Op::Mul,   vir::Op::And,  vir::Op::Or,
-         vir::Op::Xor,   vir::Op::Sub,   vir::Op::Icmp, vir::Op::Neg,
-         vir::Op::Not,   vir::Op::Fadd,  vir::Op::Fmul, vir::Op::Fsub,
-         vir::Op::Fdiv,  vir::Op::Switch});
+        {vir::Op::Param,     vir::Op::Call,   vir::Op::Proj,   vir::Op::Ret,
+         vir::Op::Store,     vir::Op::Sdiv,   vir::Op::Udiv,   vir::Op::Srem,
+         vir::Op::Urem,      vir::Op::Shl,    vir::Op::Lshr,   vir::Op::Ashr,
+         vir::Op::Add,       vir::Op::Mul,    vir::Op::And,    vir::Op::Or,
+         vir::Op::Xor,       vir::Op::Sub,    vir::Op::Icmp,   vir::Op::Neg,
+         vir::Op::Not,       vir::Op::Fadd,   vir::Op::Fmul,   vir::Op::Fsub,
+         vir::Op::Fdiv,      vir::Op::Switch, vir::Op::Invoke, vir::Op::Asm,
+         vir::Op::Landingpad});
 
     if (ni < 3 || ni > 64 || nf < 2 || nf > 64 || ci + 2 > ni || cf + 2 > nf) {
         snprintf(err, en,
