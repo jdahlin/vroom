@@ -184,12 +184,12 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
     }
 }
 
-Suite dwarf_suite = {.name = "dwarf",
-                     .about =
-                         "-g line tables: the in-process DWARF check, .text unchanged, "
-                         "-c = assembling -S",
-                     .collect = collect_dwarf,
-                     .snapshot = true};
+Suite dwarf_suite = {
+    .name = "dwarf",
+    .about = "-g line tables: the in-process DWARF check, .text unchanged, "
+             "-c = assembling -S",
+    .collect = collect_dwarf,
+    .snapshot = true};
 SuiteRegistration dwarf_registration(&dwarf_suite);
 
 } // namespace
