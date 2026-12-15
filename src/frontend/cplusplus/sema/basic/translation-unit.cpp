@@ -1776,6 +1776,13 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     LookupResult visible;
     if (!target)
         visible = lookup_unqualified(name, LookupFilter::Any);
+    /* [basic.scope.pdecl]: a variable the namespace declares after this
+       block (OpenTTD's table/signal_data.h defines _signal_on_track after
+       the inline function declaring it extern) is not there yet: the lookup
+       of an inline function's body at the end of the unit finds it
+       unknown, which it is not for a declaration of the block */
+    if (visible.unknown && visible.declared_late && !visible.ambiguous)
+        visible = LookupResult();
     if (visible.unknown || visible.ambiguous)
         return not_supported_because(
             declaration, "basic.link",
@@ -1900,6 +1907,13 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             if (!target)
                 overloading = true;
         }
+        /* the variable the block declares is the namespace's, declared
+           after the inline function (visible.declared_late) */
+        if (!target && !overloading && member && !using_ignored &&
+            kind == Entity::Kind::Variable &&
+            entity_table[member].kind == Entity::Kind::Variable &&
+            entity_table[member].enclosing == space)
+            target = member;
         if (!target && !overloading && member && !using_ignored)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */
