@@ -184,8 +184,8 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
 constexpr uint32_t INLINE_COST_MAX = 30;
 constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
 constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
-constexpr uint32_t INLINE_CALLER_MAX = 12000;
-constexpr uint32_t INLINE_ROUNDS = 8;
+constexpr uint32_t INLINE_CALLER_MAX = 40000;
+constexpr uint32_t INLINE_ROUNDS = 64;
 
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
 {
