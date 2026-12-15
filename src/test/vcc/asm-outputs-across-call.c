@@ -1,5 +1,6 @@
 /* A multi-output asm whose results live across a call: the allocator moved the first
  * projection to a callee-saved register that held a later output of the same asm. */
+#if defined(__x86_64__)
 #include <stdint.h>
 
 __attribute__((noinline)) static void touch(unsigned *p) { *p += 1; }
@@ -57,3 +58,6 @@ int main(void)
     }
     return got == expect ? 0 : 1;
 }
+#else
+int main(void) { return 0; }
+#endif
