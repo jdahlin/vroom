@@ -2219,6 +2219,27 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
         if (!(ax.vfl[q] & vir::VirAllocFlagDead) &&
             !(k->flags & vir::VirBlockFlagAddr)) {
             uint32_t h = ax.treg[q];
+
+            /* an argument a predecessor already passes in a register that this parameter may
+               hold: that register (an entry's value moved to a callee-saved register for the
+               loop's calls stays where it is, not swapped into another one) */
+            for (uint32_t pi = 0; pi < k->predecessor_count; pi++) {
+                uint32_t pb = f->extra[k->predecessor_first + pi];
+                uint32_t t = vir::block_terminator(f, pb);
+
+                if (pb >= b || !t || f->insns[t].op != vir::Op::Br)
+                    continue;
+                uint32_t arg = f->extra[f->insns[t].c + j];
+
+                if (arg < q && ax.reg[arg] < 128 &&
+                    VIR_REGISTER_CLASS(ax.reg[arg]) == c &&
+                    (a->registers->callee[c] >>
+                         VIR_REGISTER_NUMBER(ax.reg[arg]) &
+                     1)) {
+                    h = ax.reg[arg];
+                    break;
+                }
+            }
             int vr = vir::alloc_argument_register_vote(a, b, j, c, h);
 
             if (vr >= 0 &&
