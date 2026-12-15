@@ -8641,6 +8641,11 @@ bool Emitter::wide_constant(const Address &out, Wide w, const SemanticNode &n)
         if (d != d)
             return refuse("a NaN constant");
         q = common::softfloat_of_double(d);
+    } else if (a.floating_literal_at(n.at)) {
+        /* the lexer's exact value of a literal a double does not hold */
+        const LiteralValue &literal = a.literal_value(n.at);
+        q = (static_cast<common::F128U>(literal.wide_bits_high) << 64) |
+            literal.wide_bits_low;
     } else {
         OwnedBuffer spelled;
         a.token_spelling(n.at, spelled.get());

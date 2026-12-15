@@ -6903,6 +6903,12 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         /* [basic.fundamental]: an integer or a double analysis folded;
            an object of class type (`E{}`) is made by the cases below */
         FundamentalType f = evaluated_type(x.type);
+        /* ([ext:gnu_float128] binary128, its value a double's here, as
+           bit_cast_store has it) */
+        if (f == FundamentalType::None &&
+            fundamental_of(x.type) == FundamentalType::Float128 &&
+            x.kind == SemanticNode::Kind::Constant)
+            f = FundamentalType::Double;
         if (f != FundamentalType::None) {
             v = value_of(f, x.value);
             return Constness::Constant;
