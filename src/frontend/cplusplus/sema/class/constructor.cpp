@@ -5720,9 +5720,17 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     } else if (m.destructor) {
         e = entity_table[c].details().destructor;
     } else {
-        for (EntityIndex k : constructors_of(c))
-            if (entity_table[k].type == type)
+        /* [temp.inst]/15: a specialization's declaration whose
+           noexcept-specifier is not instantiated yet (C++17 puts it in the
+           type) is the one whose definition has the other */
+        for (EntityIndex k : constructors_of(c)) {
+            bool unevaluated = entity_table[k].exceptions.allows ==
+                                   ExceptionSpecification::Allowance::Unknown &&
+                               without_noexcept(entity_table[k].type) ==
+                                   without_noexcept(type);
+            if (entity_table[k].type == type || unevaluated)
                 e = k;
+        }
     }
     if (!e || (function_qualified() && !conversion))
         return ill_formed_at_token(m.id,
