@@ -210,6 +210,7 @@ static void x64_memory_operand_append(CodegenContext *e, common::Tbuf *b,
     common::vtext_char_append(b, '(');
     x64_register_name_append(b, base, 8);
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
+        i->opcode == X64OpStxi ||
         ((i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
           i->opcode == X64OpRmw) &&
          i->registers[3] != X64RegisterNone)) {
@@ -1116,6 +1117,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         case X64OpSti:
             x64_mnemonic_append(b, "mov", sz);
             x64_immediate_append(b, codegen::x64_store_immediate(i));
+            common::vtext_string_append(b, ", ");
+            x64_memory_operand_append(e, b, i);
+            break;
+        case X64OpStxi:
+            x64_mnemonic_append(b, "mov", sz);
+            x64_immediate_append(b, codegen::x64_indexed_store_immediate(i));
             common::vtext_string_append(b, ", ");
             x64_memory_operand_append(e, b, i);
             break;

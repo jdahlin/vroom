@@ -29,6 +29,8 @@ static unsigned x64_copy_fields(const Record *i)
         return (1u << 1) | (1u << 3);
     case X64OpStx:
         return (1u << 1) | (1u << 2) | (1u << 3);
+    case X64OpStxi:
+        return (1u << 1) | (1u << 3);
     case X64OpLd:
     case X64OpLea:
     case X64OpAddi:

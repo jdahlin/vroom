@@ -1732,17 +1732,27 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             } else {
                 selected_5 = c;
             }
-            /* (a constant the allocator left out of a register: the scratch one) */
-            if (int64_t k = 0; x64::vir_store_immediate(L->function, i, &k)) {
-                selected_5 = L->general_temporary;
-                x64_record_emit_three_registers(e, X64OpMovi, 8, selected_5,
-                                                X64RegisterNone,
-                                                X64RegisterNone)
-                    ->immediate = k;
+            /* a small constant is the store's immediate; a larger one (the allocator left it out of
+               a register) goes through the scratch register */
+            int64_t k = 0;
+            bool immediate = false;
+            if (x64::vir_store_immediate(L->function, i, &k)) {
+                if (k >= -codegen::X64_INDEXED_IMMEDIATE_MAX - 1 &&
+                    k <= codegen::X64_INDEXED_IMMEDIATE_MAX) {
+                    immediate = true;
+                } else {
+                    selected_5 = L->general_temporary;
+                    x64_record_emit_three_registers(e, X64OpMovi, 8, selected_5,
+                                                    X64RegisterNone,
+                                                    X64RegisterNone)
+                        ->immediate = k;
+                }
             }
             int selected_6 = 0;
             if (load) {
                 selected_6 = X64OpLdx;
+            } else if (immediate) {
+                selected_6 = X64OpStxi;
             } else {
                 selected_6 = X64OpStx;
             }
@@ -1753,6 +1763,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             r->shift = L->memory_shift;
             r->condition = !!(i->flags & vir::VirInsnFlagMs);
             r->offset = static_cast<int32_t>(at.offset);
+            if (immediate)
+                codegen::x64_indexed_store_immediate_set(r, k);
         } else if (int64_t k = 0;
                    x64::vir_store_immediate(L->function, i, &k)) {
             x64_record_emit_memory(e, X64OpSti, width, X64RegisterNone, &at,

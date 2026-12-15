@@ -173,6 +173,7 @@ enum {
                  in r2, r3, cond and shift (x64_store_immediate) */
     X64OpFld, /* r0 (an xmm register) = the function's pooled constant `label` (sz 4 or 8),
                  movss/movsd .LCPI<function>_<label>(%rip) */
+    X64OpStxi, /* [r1 + (r3 << sh) + off] = a 24-bit signed immediate (x64_indexed_store_immediate) */
     X64OpCount
 };
 
@@ -490,6 +491,24 @@ inline void x64_store_immediate_set(Record *r, int32_t v)
     r->registers[3] = static_cast<uint8_t>(u >> 8);
     r->condition = static_cast<uint8_t>(u >> 16);
     r->shift = static_cast<uint8_t>(u >> 24);
+}
+/* X64OpStxi's immediate, in the bytes an indexed store with no value register leaves free: r2, r0 and the
+   condition (24 bits, signed) */
+constexpr int64_t X64_INDEXED_IMMEDIATE_MAX = (1 << 23) - 1;
+inline void x64_indexed_store_immediate_set(Record *r, int64_t v)
+{
+    auto u = static_cast<uint32_t>(v);
+    r->registers[2] = static_cast<uint8_t>(u);
+    r->registers[0] = static_cast<uint8_t>(u >> 8);
+    r->condition = static_cast<uint8_t>(u >> 16);
+}
+inline int64_t x64_indexed_store_immediate(const Record *r)
+{
+    uint32_t u = r->registers[2] | static_cast<uint32_t>(r->registers[0]) << 8 |
+                 static_cast<uint32_t>(r->condition) << 16;
+    if (u & 0x800000)
+        u |= 0xff000000;
+    return static_cast<int32_t>(u);
 }
 inline int32_t x64_store_immediate(const Record *r)
 {
