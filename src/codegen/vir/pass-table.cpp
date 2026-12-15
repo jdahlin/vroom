@@ -561,6 +561,23 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("overwritten-stores", 18)},
+    /* a sum of products by one constant is the product of the sum (vir/pass/factor-sums.cpp),
+       then the simplifier on what that leaves */
+    {.name = "factor-sums",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("factor-sums", 11)},
+    {.name = "simplify-factored",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* x86-64's rules on its vector operators (pmaxsw from a compare and select, a reassociated
        difference, pand with all ones, a shift by an immediate), once the blocks are joined (a sum
        and the difference it reads in one block) */
