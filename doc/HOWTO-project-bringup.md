@@ -1,43 +1,48 @@
 # Bringing a real project up on vcc
 
-The loop that took V8 (2231 TUs) from "34 TUs fail" towards a linked, running
-binary, written so the next project (Skia, Chromium parts, ...) reuses it
-without a new script.  No one-off helpers: every step below is a command that
-is already in the tree or a one-liner.
+Real projects are built through vcpkg, with `v++` as the compiler, and compared
+with the same build by clang.  No per-project driver scripts: every step below
+is a command or a few lines of vcpkg configuration.
 
-## 1. Get the drivers
-
-A project's drivers (`run.py`, `bench.py`) are not in the tree
-(deleted in e8404362d: the projects are not in the checkout).  Restore them from
-history into the worktree, uncommitted:
+## 1. Build vcc
 
 ```
-git show e8404362d^:bench/v8/run.py > bench/v8/run.py     # also bench.py, roots.py
-git show e031be7e5^:bench/cxx-json.py > bench/cxx-json.py # run.py imports its first_error()
+cd src && cmake --preset vcc && cmake --build --preset vcc -j 8
 ```
 
-Set `VROOM_WORK` to the main checkout's `work/` when running in a worktree.
-Build vcc first: `cd src && cmake --preset vcc && cmake --build --preset vcc -j 8`
-(`bench/vccbuild.py` is gone).
+`v++` is clang-compatible: `-c` compiles; an invocation with inputs and no
+`-c`/`-S`/`-E` compiles its sources and links with vlink on clang's GNU
+toolchain line (`driver/link-linux.cpp`; MinGW: `driver/link-mingw.cpp`).
+Called as `clang++` or `v++` it adds the C++ library (`-nostdlib++` drops it).
 
-## 2. Compile every TU, group failures
+## 2. Point vcpkg at v++
+
+Use a custom triplet that chain-loads a toolchain file setting the compilers:
 
 ```
-VROOM_WORK=.../work nice python3 bench/v8/run.py -j 8      # ~6 min for V8
+# triplets/x64-linux-vcc.cmake
+set(VCPKG_TARGET_ARCHITECTURE x64)
+set(VCPKG_CRT_LINKAGE dynamic)
+set(VCPKG_LIBRARY_LINKAGE static)
+set(VCPKG_CMAKE_SYSTEM_NAME Linux)
+set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE ${CMAKE_CURRENT_LIST_DIR}/vcc-toolchain.cmake)
+
+# triplets/vcc-toolchain.cmake
+set(CMAKE_C_COMPILER   /path/to/build/linux/src/v++)
+set(CMAKE_CXX_COMPILER /path/to/build/linux/src/v++)
 ```
 
-The summary groups failing TUs by first error and gives `file:line:col` and an
-example TU.  `--failing` reruns only the failures, `--force` after a header
-change.
+Then `vcpkg install PORT --overlay-triplets=triplets --triplet=x64-linux-vcc`.
+Build the same port with the stock triplet as the clang reference.  Ports that
+use their own tests (`vcpkg install` with `--x-feature=tests`, or `ctest` in
+the port's build tree) give a pass/fail comparison for free.
 
-## 3. Replay one TU
+## 3. Replay one failing compile
 
-The command line of a TU comes from the reference build's `ninja -C
-work/v8-root/v8/out/clang -t commands d8` (the `-c SRC` line, without `-MD`,
-`-MF`, `-o`).  Run `build/linux/src/v++` with those arguments from the build
-directory, `-c SRC -o /dev/null`; `run.py`'s `compile_one` is exactly that.
-Do not keep a copy of this as a script: import `run.py` and call
-`commands()` and `compile_one()`.
+vcpkg keeps each port's build tree under `buildtrees/PORT/`.  Take the failing
+command from its `compile_commands.json` or from `ninja -t commands`, drop
+`-MD`, `-MF` and `-o`, and run it with `-c SRC -o /dev/null` from the recorded
+directory.  Do not keep a copy as a script.
 
 ## 4. Reduce
 
@@ -50,27 +55,19 @@ clause, not in the scratchpad.
 ## 5. Fix and verify
 
 - Fix in the clause's file (`sema/CLAUSE/NAME.cpp`); cite `[label]/paragraph`.
-- Targeted checks first: the reduction, the clause's tests, then
-  `bench/cxx-sema.py --check`, `bench/cxx-spec-refs.py`, `cxx-spec-anchors`,
-  `cxx-nullptr` before a PR.
-- Rerun `run.py --failing` for the project, then the full run to see nothing
-  that compiled broke.
+- Targeted checks first: the reduction, then the clause's tests with
+  `vtest suite NAME` and `vtest check all` before a PR.
+- Rebuild the port to see that nothing that compiled broke.
 
-## 6. Build and link with the project's own build
+## 6. Link and run
 
-No driver script mixes objects: the project's build links, with `v++` as its compiler
-(`CC`, `CXX`, `LD` pointed at it; for V8's GN a `clang_base_path` whose `bin/clang` and `bin/clang++` are symlinks
-to `build/linux/src/v++`, the other tools symlinks to the real toolchain's, and `args.gn` as the reference build's:
-`enable_rust=false`, no temporal support).  `v++` is clang-compatible: `-c` compiles, an invocation with
-inputs and no `-c`/`-S`/`-E` compiles its sources and links with vlink on clang's GNU toolchain line
-(`driver/link-linux.cpp`; MinGW: `driver/link-mingw.cpp`); called as `clang++` or `v++` it adds the C++ library
-(`-nostdlib++` drops it).  Then `ninja -C out/vcc d8` (a build that is `vbuild`'s: doc/PLAN-build.md).
-
-Undefined symbols at the link are emission bugs (inline static data members, member functions of local or
-anonymous-namespace class templates, a function marked undefined by a stale `last_declared`, ...): reduce the
-missing symbol the same way (step 4), with `vnm` on the object to confirm what is and is not defined.
+Undefined symbols at the link are emission bugs (inline static data members,
+member functions of local or anonymous-namespace class templates, a function
+marked undefined by a stale `last_declared`, ...): reduce the missing symbol
+the same way (step 4), with `vnm` on the object to confirm what is and is not
+defined.  Then run the port's tests against the clang build's results.
 
 ## 7. Benchmark
 
-Measure a project built through vcpkg with `perf stat` against the same build with clang; keep runs short on the shared
-machine.
+Compare `perf stat` (instructions) of the vcc build and the clang build of the
+same port; keep runs short on the shared machine.
