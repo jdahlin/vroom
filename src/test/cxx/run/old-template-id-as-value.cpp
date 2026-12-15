@@ -4,8 +4,8 @@ extern "C" int printf(const char*, ...);
 typedef void (*fn)();
 template <typename T> void func() { printf("%d\n", (int)sizeof(T)); }
 void take(fn f) { f(); }
-int A() { fn g = func<long>; g(); return 0; }
-int B() { fn g = &func<long>; g(); return 0; }
+int A() { fn g = func<long long>; g(); return 0; }
+int B() { fn g = &func<long long>; g(); return 0; }
 int C() { take(func<char>); return 0; }
 int D() { func<short>(); return 0; }
 int E() { auto g = func<int>; g(); return 0; }

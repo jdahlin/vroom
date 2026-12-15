@@ -1,0 +1,15 @@
+_Z3mayi global
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5QuietC2Ei weak comdat
+_ZN5QuietD0Ev weak comdat
+_ZN5QuietD2Ev weak comdat
+_ZN6MemberD2Ev weak comdat
+_ZTI4Base weak comdat
+_ZTI5Quiet weak comdat
+_ZTS4Base weak comdat
+_ZTS5Quiet weak comdat
+_ZTV4Base weak comdat
+_ZTV5Quiet weak comdat
+main global

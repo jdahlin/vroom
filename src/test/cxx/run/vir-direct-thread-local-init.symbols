@@ -1,0 +1,24 @@
+_Z9use_laterv global
+_ZGV6shared weak
+_ZL4nextv local
+_ZN1NC2Ei weak comdat
+_ZTH5later global
+_ZTH6object global
+_ZTH6scalar global
+_ZTH6shared weak comdat
+_ZTW5later weak comdat hidden
+_ZTW6object weak comdat hidden
+_ZTW6scalar weak comdat hidden
+_ZTW6shared weak comdat hidden
+_ZZL4nextvE1k local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__tls_guard local
+__tls_init local
+later global
+main global
+object global
+scalar global
+shared weak comdat

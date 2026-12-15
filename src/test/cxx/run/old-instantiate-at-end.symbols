@@ -1,11 +1,11 @@
 _GLOBAL__sub_I_old_instantiate_at_end.cpp local
 _ZL3reg local
 _ZL4funcIcEvv local
-_ZL4funcIlEvv local
+_ZL4funcIxEvv local
 _ZL4regtRK2TC local
 _ZN12_GLOBAL__N_14iterI3tupIJEEEC2EPKc local
-_ZN12_GLOBAL__N_14iterI3tupIJclEEEC2EPKc local
-_ZN12_GLOBAL__N_14iterI3tupIJlEEEC2EPKc local
+_ZN12_GLOBAL__N_14iterI3tupIJcxEEEC2EPKc local
+_ZN12_GLOBAL__N_14iterI3tupIJxEEEC2EPKc local
 _ZN2TCC2EPFvvEPKc weak comdat
 __cxx_global_var_init local
 main global

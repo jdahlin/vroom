@@ -15,6 +15,6 @@ template <typename Type, typename... Rest> struct iter<tup<Type, Rest...>> {
 };
 template <> struct iter<tup<>> { iter(const char *) {} };
 }
-static int reg = (iter<tup<char, long>>("x"), 0);
+static int reg = (iter<tup<char, long long>>("x"), 0);
 template <typename T> static void func() { printf("%d\n", (int)sizeof(T)); }
 int main() { return 0; }

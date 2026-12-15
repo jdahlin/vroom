@@ -31,7 +31,7 @@ struct T {
 };
 
 struct U {
-    long v;
+    long long v;
     static void operator delete[](void *p, size_t n)
     {
         printf("U delete[] %lu\n", n);

@@ -1,0 +1,24 @@
+_ZL5againv local
+_ZL5failsv local
+_ZL5raisei local
+_ZL6nestedi local
+_ZN4BaseC2ERKS_ weak comdat
+_ZN4BaseC2Ei weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4LateC2Ev weak comdat
+_ZN5NoisyC2Ei weak comdat
+_ZN5NoisyD2Ev weak comdat
+_ZN7DerivedC2Ei weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTI4Base weak comdat
+_ZTI4Late weak comdat
+_ZTI7Derived weak comdat
+_ZTS4Base weak comdat
+_ZTS4Late weak comdat
+_ZTS7Derived weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+_ZZL5raiseiE5value local
+main global

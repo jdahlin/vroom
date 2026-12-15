@@ -1,5 +1,5 @@
 _Z1hRK5Plain global
-_ZN3StrIcE3setEPcm weak comdat
+_ZN3StrIcE3setEPcy weak comdat
 _ZN3StrIcE8long_ptrEv weak comdat
 _ZNK3Num6as_intEv weak comdat
 _ZNK3StrIcE9long_sizeEv weak comdat
