@@ -33,8 +33,14 @@ and need rechecking against VIR.
   build tree for the packages.
 - [ ] **T-packages-json-eh nlohmann-json-tests and openttd do not build with v++.**  try/catch/throw lower to VIR
   (PLAN-vir-eh.md); the C++11 variants of json now get through libstdc++'s `<memory>`, `<deque>` and `<locale>`, and
-  json.hpp parses at C++20.  Left in json: `json.hpp:724`, `2160` and `iter_impl.hpp:289` ("the id-expression shall
-  name a member of the class"), `stl_pair.h:902` (a mem-initializer naming a base of a specialization), a
+  json.hpp parses at C++20.  Left in json: `json.hpp:724`, `2160`, `exceptions.hpp:102` and `iter_impl.hpp:289` ("the id-expression shall
+  name a member of the class") with `stl_pair.h:902`: one cause, found with `ordered_json j;` (the C++11 tests'
+  ordered_map is a vector of `pair<const string, basic_json>`).  Reduced: `struct J { std::vector<std::pair<int,J>> a;
+  int f() { return sizeof(std::pair<int,J>); } };` (also `std::unique_ptr<std::pair<int,J>>`; not list, deque or a
+  pointer to the vector): vcc instantiates `pair<int,J>` while J is being defined, where a trait of `pair`'s
+  class body (`is_assignable<J&, const J&>`) cannot be answered (J has no size), and keeps the failed instantiation, so
+  `.second` is missing later; clang does not instantiate pair there.  What asks for pair's completeness during
+  vector's or unique_ptr's instantiation is not found yet (a gdb trace of `instantiate_class` for pair).  Also left: a
   `numbers:230` constant the evaluator does not know (L8837), and doctest.h:446 (mangler: `_TCC<_Cond>::template
   __is_implicitly_constructible` as a non-type parameter's type in `std::tuple<...>::tuple<...>`).
   openttd stops at `std::ranges::__copy_or_move` (mangler: not handled expression), sizeof/alignof of an
