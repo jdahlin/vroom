@@ -223,6 +223,35 @@ VPRIV void x64_vir_x86_wide_emit(X64VirContext *L, uint32_t code, int d, int a,
     x64_vir_text_append(L, text.data());
 }
 
+/* d += addend, without writing the flags: rematerialization may run between a
+   compare and its branch.  d may be the general temporary itself (a stack
+   argument, a slot-to-slot edge move), which leaves no register for an addend
+   past 32 bits: it is added in steps */
+static void x64_vir_addend_add(X64VirContext *L, int d, int64_t addend)
+{
+    if (d != L->general_temporary && addend != static_cast<int32_t>(addend)) {
+        x64_record_emit_three_registers(L->context, X64OpMovi, 8,
+                                        L->general_temporary, X64RegisterNone,
+                                        X64RegisterNone)
+            ->immediate = addend;
+        x64_record_emit_three_registers(L->context, X64OpLeascale, 8, d, d,
+                                        L->general_temporary);
+        return;
+    }
+    while (addend) {
+        int64_t step = addend;
+        if (step > INT32_MAX)
+            step = INT32_MAX;
+        if (step < INT32_MIN)
+            step = INT32_MIN;
+        CodegenLvalue at = {.kind = CodegenLvalueRegister,
+                            .register_number = static_cast<uint8_t>(d),
+                            .offset = step};
+        x64_record_emit_memory(L->context, X64OpLea, 8, d, &at, false);
+        addend -= step;
+    }
+}
+
 VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
                                         uint32_t v)
 {
@@ -267,46 +296,13 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
             r->condition = 4;
         r->reference = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                               CODEGEN_REFERENCE_INDEX(i->a));
-        /* Rematerialization may run between a compare and its branch. */
-        if (x64_vir_constant_bits(i)) {
-            CodegenLvalue offset = {.kind = CodegenLvalueRegister,
-                                    .register_number = static_cast<uint8_t>(d),
-                                    .offset = x64_vir_constant_bits(i)};
-            x64_record_emit_memory(L->context, X64OpLea, 8, d, &offset, false);
-        }
+        x64_vir_addend_add(L, d, x64_vir_constant_bits(i));
     } else if (i->op == vir::Op::Symaddr &&
                codegen_symbol_needs_got(L->context->compile_context, i->a)) {
         Record *r = x64_record_emit_three_registers(
             L->context, X64OpGot, 8, d, X64RegisterNone, X64RegisterNone);
         r->reference = i->a;
-        int64_t addend = x64_vir_constant_bits(i);
-        if (addend == static_cast<int32_t>(addend)) {
-            if (addend)
-                x64_record_emit_three_registers(L->context, X64OpAddi, 8, d, d,
-                                                X64RegisterNone)
-                    ->immediate = addend;
-        } else if (d == L->general_temporary) {
-            /* (past a 32-bit immediate, and no other register: in steps) */
-            while (addend) {
-                int64_t step = addend;
-                if (step > INT32_MAX)
-                    step = INT32_MAX;
-                if (step < INT32_MIN)
-                    step = INT32_MIN;
-                x64_record_emit_three_registers(L->context, X64OpAddi, 8, d, d,
-                                                X64RegisterNone)
-                    ->immediate = step;
-                addend -= step;
-            }
-        } else {
-            /* (past a 32-bit immediate: from a register) */
-            x64_record_emit_three_registers(L->context, X64OpMovi, 8,
-                                            L->general_temporary,
-                                            X64RegisterNone, X64RegisterNone)
-                ->immediate = addend;
-            x64_record_emit_three_registers(L->context, X64OpAdd, 8, d, d,
-                                            L->general_temporary);
-        }
+        x64_vir_addend_add(L, d, x64_vir_constant_bits(i));
     } else {
         CodegenLvalue a = {
             .kind = static_cast<uint8_t>(i->op == vir::Op::Slotaddr
@@ -334,20 +330,7 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
             a.offset = 0;
         }
         x64_record_emit_memory(L->context, X64OpLea, 8, d, &a, false);
-        if (far_offset) {
-            x64_record_emit_three_registers(L->context, X64OpMovi, 8,
-                                            L->general_temporary,
-                                            X64RegisterNone, X64RegisterNone)
-                ->immediate = far_offset;
-            x64_record_emit_three_registers(L->context, X64OpAdd, 8, d, d,
-                                            L->general_temporary);
-        }
-        if (past) {
-            CodegenLvalue more = {.kind = CodegenLvalueRegister,
-                                  .register_number = static_cast<uint8_t>(d),
-                                  .offset = past};
-            x64_record_emit_memory(L->context, X64OpLea, 8, d, &more, false);
-        }
+        x64_vir_addend_add(L, d, far_offset + past);
     }
 }
 
