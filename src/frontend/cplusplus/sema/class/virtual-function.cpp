@@ -832,15 +832,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             /* (the functions it overrides are its direct bases'
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
-            const Entity &cx = entity_table[c];
-            for (uint32_t i = 0; i < cx.details().base_count; i++) {
-                EntityIndex base = class_bases[cx.details().first_base + i];
+            for (EntityIndex base : bases_of(c)) {
                 EntityIndex bd =
-                    entity_table
-                        [type_table[entity_table[base].type.unqualified()]
-                             .entity]
-                            .details()
-                            .destructor;
+                    entity_table[base_class_of(base)].details().destructor;
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
                 if (bd && entity_table[bd].virtual_ &&

@@ -2565,14 +2565,10 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         base = alias.entity;
                 }
                 named_base = base;
-                for (uint32_t i = 0;
-                     base && i < entity_table[c].details().base_count; i++) {
-                    EntityIndex b =
-                        class_bases[entity_table[c].details().first_base + i];
-                    if (entity_table[b].type.unqualified() ==
-                        entity_table[base].type.unqualified())
-                        e = b;
-                }
+                if (base)
+                    for (EntityIndex b : bases_of(c))
+                        if (base_class_of(b) == base)
+                            e = b;
                 /* [class.base.init]/2: "If a mem-initializer-id is
                    ambiguous because it designates both a direct non-virtual
                    base class and an inherited virtual base class, the

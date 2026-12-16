@@ -621,13 +621,13 @@ bool SemanticAnalysis::member_class_dependent_base(EntityIndex c,
 EntityIndex SemanticAnalysis::base_step(EntityIndex c, EntityIndex base,
                                         bool &ambiguous) const
 {
-    const Entity &x = entity_table[c];
     EntityIndex found = 0;
-    for (uint32_t i = 0; i < x.details().base_count && !found; i++) {
-        EntityIndex b = class_bases[x.details().first_base + i];
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
-        if (of == base || base_subobjects(of, base))
+    for (EntityIndex b : bases_of(c)) {
+        EntityIndex of = base_class_of(b);
+        if (of == base || base_subobjects(of, base)) {
             found = b;
+            break;
+        }
     }
     if (found && base_subobjects(c, base) > 1)
         ambiguous = true;
@@ -736,10 +736,9 @@ void SemanticAnalysis::subobject_graph(EntityIndex c,
         edges.extend(count);
         nodes[i].first_base = first;
         nodes[i].base_count = count;
-        for (uint32_t k = 0; k < count; k++) {
-            EntityIndex b = class_bases[x.details().first_base + k];
-            EntityIndex base_of =
-                type_table[entity_table[b].type.unqualified()].entity;
+        uint32_t k = 0;
+        for (EntityIndex b : bases_of(x)) {
+            EntityIndex base_of = base_class_of(b);
             uint32_t node = UINT32_MAX;
             if (entity_table[b].virtual_base)
                 for (size_t v = 0; v < virtual_classes.size(); v++)
@@ -758,7 +757,7 @@ void SemanticAnalysis::subobject_graph(EntityIndex c,
                     virtual_nodes.append(node);
                 }
             }
-            edges[first + k] = node;
+            edges[first + k++] = node;
         }
     }
 }
