@@ -2780,7 +2780,6 @@ SemaCXX/cxx20-c99-designator.cpp:15 -std=c++20 -Werror=c99-designator
 SemaCXX/cxx20-c99-designator.cpp:15 -std=c++20 -Wno-initializer-overrides -Werror=reorder-init-list
 SemaCXX/cxx20-c99-designator.cpp:15 -std=c++20 -Wno-reorder-init-list -Werror=initializer-overrides
 SemaCXX/cxx20-check-fptr-constraints.cpp:9 -std=c++20
-SemaCXX/cxx20-default-compare.cpp:80 -std=c++23 -Wfloat-equal
 SemaCXX/cxx20-p0388-unbound-ary.cpp:32 -std=c++17
 SemaCXX/cxx20-p0388-unbound-ary.cpp:41 -std=c++17
 SemaCXX/cxx20-p0388-unbound-ary.cpp:56 -std=c++17

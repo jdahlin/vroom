@@ -49126,8 +49126,6 @@ D	89:6	bool
 E	34:10-34:16	prvalue	bool
 E	37:15-37:16	lvalue	bool ()
 E	37:15-37:18	prvalue	bool
-E	80:10-80:21	lvalue	<dependent type>
-E	80:11-80:20	lvalue	<dependent type>
 E	89:10-89:16	prvalue	bool
 @	SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 D	12:5	int ()
