@@ -858,13 +858,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     driver::job_init(job, br, env);
     jmp_buf jb;
     pp::Context *p;
-    int r;
 
     driver::searchpath_alloc(job, argc, env);
-    r = driver::cmdline_parse(job, argc, argv);
-    if (r == 2)
-        return 1;
-    if (r)
+    if (driver::cmdline_parse(job, argc, argv))
         goto out;
     if (driver::target_features_check(job, argc, argv))
         goto out;

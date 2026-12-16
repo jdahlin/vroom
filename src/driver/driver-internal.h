@@ -232,7 +232,7 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv);
 VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 /* explain.c */
 VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
-/* cmdline.c: 0 to go on, 1 to end the job (status set), 2 to return 1 at once (the -ftls-model= error) */
+/* cmdline.cpp: 0 to continue, 1 to end the job (job->status is set) */
 VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
 VPRIV int cmdline_check(driver::Job *job, int outfd);
 /* optimization.c */
