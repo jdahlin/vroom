@@ -40,6 +40,15 @@ class Class
     {
         return analysis->entity_table[id].details().size != 0;
     }
+    uint64_t size() const
+    {
+        return analysis->entity_table[id].details().size;
+    }
+    EntityIndex member_at(uint32_t i) const
+    {
+        return analysis
+            ->class_members[analysis->entity_table[id].first_member + i];
+    }
     bool is_union() const
     {
         return analysis->entity_table[id].union_;
