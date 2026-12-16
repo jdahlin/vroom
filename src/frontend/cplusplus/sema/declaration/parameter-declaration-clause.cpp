@@ -568,7 +568,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         }
         if (!has_this)
             continue;
-        if (k || !may_qualify || variadic ||
+        if (k || !may_qualify ||
             tokens.files.behavior.edition < StandardEdition::Cplusplus23)
             return ill_formed(declarations2[k],
                               "an explicit object parameter that "
