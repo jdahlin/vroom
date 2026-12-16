@@ -13,7 +13,10 @@ struct D {
     void m(const D &) {}
     char m(char *) { return 1; }
 };
-void n(D d) { d.m("x"); }
+void n(D d) {
+    static_assert(__is_same(decltype(d.m("x")), void));
+    d.m("x");
+}
 struct E { using ok = int; };
 template<class T, class U = T, typename U::ok...> char p(T *);
 long p(...);

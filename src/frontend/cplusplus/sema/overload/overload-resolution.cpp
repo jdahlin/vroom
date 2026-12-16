@@ -942,7 +942,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            pr28050) */
         auto converting_copy = [&](size_t f) {
             EntityIndex k = candidates[f].function;
-            if (!k || at_best(f, width - 1).kind != Sequence::Form::UserDefined)
+            /* (slot 0 is the object's: the source is the first argument) */
+            if (!k || width < 2 ||
+                at_best(f, 1).kind != Sequence::Form::UserDefined)
                 return false;
             return entity_table[k].special ==
                        Entity::SpecialMember::Constructor &&
