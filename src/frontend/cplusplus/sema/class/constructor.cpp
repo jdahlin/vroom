@@ -648,7 +648,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
     /* [class.base.init]/9: no other variant member is initialized when
        one is designated */
     bool variant_designated = false;
-    if (entity_table[anonymous].union_)
+    if (class_of(anonymous).is_union())
         for (auto &member : class_members.run(first, count))
             if (member_designated(member, designated))
                 variant_designated = true;
@@ -676,7 +676,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
         if (entity_table[m].details().default_initializer &&
             !partly_designated) {
             SyntaxRef init = entity_table[m].details().default_initializer;
-            if (!entity_table[anonymous].union_)
+            if (!class_of(anonymous).is_union())
                 for (TokenIndex t = init.first_token(); t < init.end_token();
                      t++)
                     /* [expr.prim.this]: the address of the enclosing
@@ -694,7 +694,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
         } else if (record.kind == Type::Kind::ClassType &&
                    has_constructors(record.entity) &&
                    !constructs_nothing(record.entity) &&
-                   !entity_table[anonymous].union_) {
+                   !class_of(anonymous).is_union()) {
             /* [class.base.init]/9.3: default-initialized, constructed in
                place as an ordinary member is (clang's unnamed struct) */
             ExpressionMeaning object;
@@ -705,7 +705,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
                                object.node, value));
             made = statement_node(SemanticNode::Kind::ExpressionStatement, at,
                                   value.node);
-        } else if (!entity_table[anonymous].union_) {
+        } else if (!class_of(anonymous).is_union()) {
             VTRY(r, default_array_initialization(at, m, made));
         }
         if (made)
@@ -1263,13 +1263,13 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
        struct with virtual base class"); one only declared, defaulted
        (clang rejects it too, with another reason) or deleted ([ext.clang] clang
        accepts it) is not analysed */
-    if (constexpr_specified && entity_table[c].details().virtual_base_count &&
-        definition && !m.destructor)
+    if (constexpr_specified && class_of(c).virtual_base_count() && definition &&
+        !m.destructor)
         return ill_formed_at_token(m.id,
                                    "the class of a constexpr constructor "
                                    "shall not have any virtual base classes",
                                    "dcl.constexpr");
-    if (constexpr_specified && entity_table[c].details().virtual_base_count)
+    if (constexpr_specified && class_of(c).virtual_base_count())
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr constructor or destructor of "
                                      "a class with virtual bases");
@@ -1584,7 +1584,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
             n, "dcl.fct.def.default",
             "a defaulted assignment that has no type or has a "
             "specifier such as static or virtual");
-    if (s.constexpr_ && entity_table[c].details().virtual_base_count)
+    if (s.constexpr_ && class_of(c).virtual_base_count())
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a constexpr defaulted assignment in a class with virtual bases");
@@ -1951,7 +1951,7 @@ AnalysisResult SemanticAnalysis::construct(
     if (abstract_class(type) && !constructing_base) {
         /* [class.abstract]/4's final overrider along every path of a
            virtual base is not what makes the class abstract here */
-        if (entity_table[c].details().virtual_base_count)
+        if (class_of(c).virtual_base_count())
             return not_supported_because(
                 at, "class.abstract",
                 "a construction of an abstract class with virtual bases");
@@ -2730,7 +2730,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                uses the destructor of the one a mem-initializer
                initializes: a deleted one is an error ("attempt to use a
                deleted function") */
-            if (entity_table[c].union_) {
+            if (class_of(c).is_union()) {
                 EntityIndex k = element_class(type);
                 if (k && entity_table[k].kind == Entity::Kind::ClassType &&
                     destructor_deleted(k))
@@ -2829,7 +2829,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         stored =
                             stored && is_aggregate(record.entity) &&
                             entity_table[record.entity].details().data_size ==
-                                entity_table[record.entity].details().size;
+                                class_of(record.entity).size();
                     }
                     if (!stored && !aggregate_built_in_place(listed.node))
                         return not_supported_because(
@@ -3077,14 +3077,14 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
        mem-initializer-id"; (9.2) otherwise "if the entity is an anonymous
        union or a variant member, no initialization is performed" */
     bool union_member_designated = false;
-    if (entity_table[c].union_)
+    if (class_of(c).is_union())
         for (size_t i = 0; i < subobjects.size(); i++)
             if (initialized[i])
                 union_member_designated = true;
     /* (9.1) the variant member with a default member initializer is the
        one initialized; (9.2) no other variant member is */
     size_t union_default = subobjects.size();
-    if (entity_table[c].union_ && !union_member_designated)
+    if (class_of(c).is_union() && !union_member_designated)
         for (size_t i = subobjects.size(); i-- > 0;)
             if (entity_table[subobjects[i]].details().default_initializer) {
                 union_default = i;
@@ -3092,7 +3092,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             }
     /* (9.2) a variant member that is neither designated nor has a default
        member initializer: "no initialization is performed" */
-    if (entity_table[c].union_)
+    if (class_of(c).is_union())
         union_member_designated = true;
     for (size_t i = 0; i < subobjects.size(); i++) {
         if (initialized[i])
@@ -3313,7 +3313,7 @@ SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     if (r.kind == Type::Kind::ClassType &&
         entity_table[r.entity].member_count == 0 &&
         entity_table[r.entity].details().base_count == 0 &&
-        !entity_table[r.entity].details().dynamic)
+        !class_of(r.entity).is_dynamic())
         return statement_node(SemanticNode::Kind::ExpressionStatement, at,
                               value);
     ExpressionMeaning stored = object;
@@ -3458,11 +3458,11 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
 bool SemanticAnalysis::implicit_destructor_constexpr(EntityIndex c,
                                                      unsigned depth)
 {
-    EntityIndex destructor = entity_table[c].details().destructor;
+    EntityIndex destructor = class_of(c).destructor();
     if (!destructor || entity_table[destructor].constexpr_)
         return true;
     if (!entity_table[destructor].implicit || depth > 64 ||
-        entity_table[c].details().virtual_base_count)
+        class_of(c).virtual_base_count())
         return false;
     OwnedArray<EntityIndex> subobjects;
     subobject_classes(c, subobjects);
@@ -3603,7 +3603,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool destruction = false;
     for (EntityIndex k : classes)
         destruction |= destroys(k);
-    if (EntityIndex f = entity_table[c].details().destructor) {
+    if (EntityIndex f = class_of(c).destructor()) {
         /* [class.dtor]/4: overload resolution selects none of the
            prospective destructors */
         if (entity_table[f].constraint_unsatisfied)
@@ -3624,7 +3624,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     }
     /* [except.spec]/8: an implicit destructor, or one with no specification
        written, throws when a subobject's does */
-    EntityIndex destructor = entity_table[c].details().destructor;
+    EntityIndex destructor = class_of(c).destructor();
     bool throws = false;
     for (EntityIndex k : classes)
         class_destructible(k, throws);
@@ -4200,13 +4200,13 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
     current_declaration = n;
     /* [class.base.init]/13: an abstract class's constructor does not
        construct its virtual bases: not analysed */
-    if (after_declaration && entity_table[c].details().virtual_base_count &&
+    if (after_declaration && class_of(c).virtual_base_count() &&
         abstract_class(entity_table[c].type))
         after_declaration = false;
     if (after_declaration &&
         (entity_table[f].special == Entity::SpecialMember::Constructor ||
          entity_table[f].special == Entity::SpecialMember::Destructor) &&
-        !entity_table[c].union_) {
+        !class_of(c).is_union()) {
         /* [dcl.fct.def.default]/3: defaulted after its first declaration, a
            function that would be implicitly deleted is ill-formed; a
            subobject's deleted or inaccessible destructor deletes a
@@ -4350,9 +4350,9 @@ AnalysisResult SemanticAnalysis::implicit_definitions(EntityIndex c,
     for (EntityIndex k : constructors_of(c))
         if (entity_table[k].implicit && !entity_table[k].deleted)
             implicit.append(k);
-    if (entity_table[c].details().destructor &&
-        entity_table[entity_table[c].details().destructor].implicit)
-        implicit.append(entity_table[c].details().destructor);
+    if (class_of(c).destructor() &&
+        entity_table[class_of(c).destructor()].implicit)
+        implicit.append(class_of(c).destructor());
     for (EntityIndex f : implicit) {
         ScopedValue deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
@@ -4528,7 +4528,7 @@ SemanticIndex SemanticAnalysis::subobject_destructions(EntityIndex c,
                                                        TokenIndex at)
 {
     /* a union's members are all variant members: none is destroyed */
-    if (entity_table[c].union_)
+    if (class_of(c).is_union())
         return {};
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
@@ -4575,17 +4575,16 @@ SemanticIndex SemanticAnalysis::subobject_destructions(EntityIndex c,
                                destroyed)));
             continue;
         }
-        if (r.kind != Type::Kind::ClassType ||
-            !entity_table[r.entity].details().destructor)
+        if (r.kind != Type::Kind::ClassType || !class_of(r.entity).destructor())
             continue;
         /* (an anonymous union's members are variant members of c, which
            are not destroyed: no destructor of the unnamed union is
            called) */
         if (entity_table[r.entity].details().anonymous_object == order[i] &&
-            entity_table[r.entity].union_)
+            class_of(r.entity).is_union())
             continue;
         /* read before subobject adds types, which may move r */
-        EntityIndex destructor = entity_table[r.entity].details().destructor;
+        EntityIndex destructor = class_of(r.entity).destructor();
         ExpressionMeaning object;
         if (subobject(at, order[i], object) != AnalysisResult::WellFormed)
             return {};
@@ -4665,7 +4664,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         OwnedArray<EntityIndex> subobjects;
         subobject_classes(f.enclosing, subobjects);
         for (EntityIndex sub : subobjects) {
-            EntityIndex dtor = entity_table[sub].details().destructor;
+            EntityIndex dtor = class_of(sub).destructor();
             if (!dtor || entity_table[dtor].constexpr_)
                 continue;
             /* (an implicit destructor is constexpr when its own subobjects'
@@ -4712,14 +4711,14 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                                     "potentially invoked by the delegating "
                                     "constructor and it is deleted",
                                     "except.ctor"));
-        EntityIndex dtor = entity_table[owner].details().destructor;
+        EntityIndex dtor = class_of(owner).destructor();
         if (dtor && !instantiation_depth) {
             entity_table[dtor].member_needed_by = definition;
             mark_needed(dtor);
         }
     }
     if (g.special == Entity::SpecialMember::Constructor &&
-        !entity_table[g.enclosing].union_ && !g.delegating) {
+        !class_of(g.enclosing).is_union() && !g.delegating) {
         /* [class.base.init]/12: "In a non-delegating constructor, the
            destructor for each potentially constructed subobject of class
            type is potentially invoked ([class.dtor])": one that is deleted
@@ -4750,7 +4749,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                 continue;
             if (entity_table[sub].details().anonymous_object)
                 subobject_classes(sub, pending);
-            EntityIndex dtor = entity_table[sub].details().destructor;
+            EntityIndex dtor = class_of(sub).destructor();
             if (!dtor || instantiation_depth)
                 continue;
             entity_table[dtor].member_needed_by = definition;
@@ -4878,7 +4877,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
             n, "class.dtor",
             "a destructor name that differs from its class name");
     } else if (m.destructor) {
-        e = entity_table[c].details().destructor;
+        e = class_of(c).destructor();
         /* (the selected one alone is kept) */
         if (e && entity_table[e].trailing_requires !=
                      static_cast<bool>(trailing_constraint(n)))
@@ -4987,15 +4986,14 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, EntityIndex c,
 {
     QualifiedType type = entity_table[c].type;
     require_complete(c);
-    if (!entity_table[c].details().size && !entity_table[c].defined &&
-        substituting)
+    if (!class_of(c).size() && !entity_table[c].defined && substituting)
         /* /1: "the specified type shall not be an incomplete type" but
            void (a substitution failure: requires { std::tuple_size<T>(); }) */
         return ill_formed(n, "a type conversion to an incomplete class",
                           "expr.type.conv");
     /* ([temp.inst]/1: a specialization whose implicit instantiation this
        declaration found ill-formed, reported there) */
-    if (!entity_table[c].details().size) {
+    if (!class_of(c).size()) {
         InstantiationRef made = entity_table[c].instantiation;
         if (made && instantiations[made].class_ill_formed &&
             instantiations[made].failed_in == current_declaration)
@@ -5055,7 +5053,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
 {
     QualifiedType type = entity_table[c].type;
     require_complete(c);
-    if (!entity_table[c].details().size)
+    if (!class_of(c).size())
         return not_supported_because(
             n, "expr.type.conv",
             "a direct initialization of a class with no size");

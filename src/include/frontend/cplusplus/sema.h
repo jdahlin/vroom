@@ -2864,6 +2864,8 @@ class SemanticAnalysis
     StableArray<EnumProperties> enum_records;
     /* e as a class, none if it is no class */
     Optional<sema::Class> as_class(EntityIndex e) const;
+    /* e as a class, when e is already known to be a ClassType */
+    sema::Class class_of(EntityIndex e) const;
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */

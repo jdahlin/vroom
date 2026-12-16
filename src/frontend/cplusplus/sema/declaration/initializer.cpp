@@ -361,7 +361,7 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
     bool no_storage = unevaluated && object.kind != Type::Kind::ClassType;
     if (object.kind == Type::Kind::ClassType)
         no_storage = unevaluated > default_argument_unevaluated &&
-                     !entity_table[object.entity].details().destructor;
+                     !class_of(object.entity).destructor();
     /* an array's or scalar's list temporary is a literal object (static at
        namespace scope); one whose elements have destructors is the
        lowering's array_temporary */
@@ -375,8 +375,7 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
             element = type_table[element.unqualified()].operand;
         const struct Type &last = type_table[element.unqualified()];
         if (last.kind == Type::Kind::ClassType &&
-            !entity_table[last.entity].defined &&
-            !entity_table[last.entity].details().size)
+            !entity_table[last.entity].defined && !class_of(last.entity).size())
             no_room = true;
     }
     if (aggregate_prvalue(m) && !closure_prvalue_binding(m) && !no_storage &&
@@ -576,7 +575,7 @@ SemanticAnalysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
        needs the complete derived class */
     if (c1 != c2)
         require_complete(c2);
-    if (c1 != c2 && !entity_table[c2].details().size)
+    if (c1 != c2 && !class_of(c2).size())
         return not_supported_because(
             at, "dcl.init.ref",
             "a reference binding of an incomplete derived class");
@@ -1108,8 +1107,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         !entity_table[target.entity].details().first_constructor &&
         !entity_table[target.entity].details().constructor_templates &&
         /* (a closure type being made has no size yet) */
-        (!entity_table[target.entity].details().size ||
-         copies_bytes(target.entity));
+        (!class_of(target.entity).size() || copies_bytes(target.entity));
     if (bytes || (same && m.category == ValueCategory::Prvalue)) {
         if (related)
             VTRY_SET(r,
@@ -1305,7 +1303,7 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
         const struct Type &referred =
             type_table[type_table[type.unqualified()].operand.unqualified()];
         binds_temporary = referred.kind == Type::Kind::ClassType &&
-                          !entity_table[referred.entity].union_;
+                          !class_of(referred.entity).is_union();
     }
     if (designations.any && binds_temporary) {
         /* [dcl.init.list]/3.10, [impl.clang] for a designated list: a
@@ -1962,7 +1960,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                 if (entity_table[target.entity].kind !=
                         Entity::Kind::ClassType ||
                     (!entity_table[target.entity].details().first_constructor &&
-                     entity_table[target.entity].union_) ||
+                     class_of(target.entity).is_union()) ||
                     (!entity_table[target.entity].details().first_constructor &&
                      !entity_table[target.entity]
                           .details()
@@ -2196,9 +2194,9 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* a member class of a specialization whose argument is being defined
        (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
        waits for it, unless an object of it is made, as here */
-    if (!entity_table[c].details().size && !entity_table[c].instantiation)
+    if (!class_of(c).size() && !entity_table[c].instantiation)
         define_deferred_member_class(c, true);
-    if (!entity_table[c].details().size)
+    if (!class_of(c).size())
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
            clang's "incomplete type" error */
         return not_supported_because(
@@ -3444,7 +3442,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
     } else if (target.kind == Type::Kind::ClassType &&
                entity_table[target.entity].kind == Entity::Kind::ClassType) {
         require_complete(target.entity);
-        if (!entity_table[target.entity].details().size)
+        if (!class_of(target.entity).size())
             return not_supported_because(
                 list, "dcl.init.list",
                 "designated initialization of an incomplete class");

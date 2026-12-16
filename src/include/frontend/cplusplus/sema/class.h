@@ -61,6 +61,10 @@ class Class
     {
         return analysis->entity_table[id].details().virtual_base_count != 0;
     }
+    uint32_t virtual_base_count() const
+    {
+        return analysis->entity_table[id].details().virtual_base_count;
+    }
     bool is_aggregate() const
     {
         return analysis->is_aggregate(id);
@@ -111,6 +115,11 @@ inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
 {
     if (!e || entity_table[e].kind != Entity::Kind::ClassType)
         return {};
+    return sema::Class(*this, e);
+}
+
+inline sema::Class SemanticAnalysis::class_of(EntityIndex e) const
+{
     return sema::Class(*this, e);
 }
 

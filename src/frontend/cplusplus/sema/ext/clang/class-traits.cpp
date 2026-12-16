@@ -139,7 +139,7 @@ bool SemanticAnalysis::class_trivially_copyable(EntityIndex c) const
    deleted destructor is trivial too, a virtual one never */
 bool SemanticAnalysis::trivial_or_deleted_destructor(EntityIndex c) const
 {
-    EntityIndex d = entity_table[c].details().destructor;
+    EntityIndex d = class_of(c).destructor();
     if (d && (entity_table[d].virtual_ ||
               (!entity_table[d].implicit && !declared_deleted(d))))
         return false;
@@ -228,10 +228,10 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
            [meta.rel]/5 "Derived shall be a complete type" */
         auto incomplete = [&](EntityIndex e) {
             complete_for_trait(e);
-            return !entity_table[e].defined && !entity_table[e].details().size;
+            return !entity_table[e].defined && !class_of(e).size();
         };
         bool either_union =
-            entity_table[bk.entity].union_ || entity_table[dk.entity].union_;
+            class_of(bk.entity).is_union() || class_of(dk.entity).is_union();
         if (!interconvertible && either_union) {
             m = integer_constant(FundamentalType::Bool, false, n.first_token());
             return AnalysisResult::WellFormed;
@@ -254,7 +254,7 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                bases, direct or indirect ([class.mi]/4); a class is none of
                its own */
             require_complete(dk.entity);
-            if (!entity_table[dk.entity].details().size)
+            if (!class_of(dk.entity).size())
                 return not_supported_because(n, "meta.rel",
                                              "a virtual-base-of trait with a "
                                              "derived class that has no size");
@@ -267,10 +267,10 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                             .entity == bk.entity)
                     value = true;
         } else if (bk.entity == dk.entity) {
-            value = !entity_table[bk.entity].union_;
+            value = !class_of(bk.entity).is_union();
         } else {
             complete_for_trait(dk.entity);
-            if (!entity_table[dk.entity].details().size)
+            if (!class_of(dk.entity).size())
                 return not_supported_because(
                     n, "meta.rel",
                     "a base-of trait with a derived class that has no size");
@@ -454,7 +454,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
     if (is_class) {
         c = type_table[t.unqualified()].entity;
         complete_for_trait(c);
-        if (!entity_table[c].details().size)
+        if (!class_of(c).size())
             return false;
     }
     answer = false;
@@ -1184,7 +1184,7 @@ bool SemanticAnalysis::unique_representation(QualifiedType t, bool &answer,
     uint64_t extent = 0;
     if (!unique_class_extent(record.entity, unique, extent, check_copyable))
         return false;
-    answer = unique && extent == 8 * entity_table[record.entity].details().size;
+    answer = unique && extent == 8 * class_of(record.entity).size();
     return true;
 }
 
@@ -1363,7 +1363,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
         const struct Type &k = type_table[a.unqualified()];
         if (k.kind == Type::Kind::ClassType) {
             require_complete(k.entity);
-            if (!entity_table[k.entity].details().size)
+            if (!class_of(k.entity).size())
                 known = false;
         }
         return true;

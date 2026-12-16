@@ -154,8 +154,7 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
         return true;
     /* (a class template's specialization still to instantiate is not
        analysed: its errors would be this declaration's) */
-    if (!entity_table[dt.entity].details().size &&
-        !entity_table[dt.entity].defined)
+    if (!class_of(dt.entity).size() && !entity_table[dt.entity].defined)
         return false;
     OwnedArray<EntityIndex> steps;
     if (!single_nonvirtual_path(dt.entity, bt.entity) ||
@@ -211,7 +210,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
 {
     if (k == base)
         return true;
-    if (!entity_table[base].details().dynamic) {
+    if (!class_of(base).is_dynamic()) {
         if (k == c) {
             /* (an empty base of a dynamic class shares its offset 0) */
             if (empty_class(base))
@@ -319,7 +318,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
          declared_defaulted(e)) ||
-        entity_table[c].union_)
+        class_of(c).is_union())
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
            union shall not have virtual functions": not analysed (a
@@ -686,7 +685,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 subobjects.append(base_class_of(base));
         EntityIndex chosen = {}, first = {};
         for (EntityIndex v : virtual_order) {
-            if (!entity_table[v].details().dynamic ||
+            if (!class_of(v).is_dynamic() ||
                 entity_table[v].details().nv_size != pointer_size())
                 continue;
             if (!first)
@@ -748,13 +747,13 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    EntityIndex written = entity_table[c].details().destructor;
+    EntityIndex written = class_of(c).destructor();
     if (!written ||
         (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
         for (EntityIndex base_index : bases_of(x)) {
             EntityIndex b = base_class_of(base_index);
-            EntityIndex bd = entity_table[b].details().destructor;
+            EntityIndex bd = class_of(b).destructor();
             if (bd && entity_table[bd].virtual_)
                 virtual_destructor = true;
         }
@@ -780,11 +779,11 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         c, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes) {
-        EntityIndex kd = entity_table[k].details().destructor;
+        EntityIndex kd = class_of(k).destructor();
         if (!(subobject_destructor_inaccessible(c, k) ||
               (kd && entity_table[kd].deleted)))
             continue;
-        EntityIndex own = entity_table[c].details().destructor;
+        EntityIndex own = class_of(c).destructor();
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
         if (own && !entity_table[own].implicit && !declared_defaulted(own))
@@ -851,7 +850,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
         break;
     }
-    EntityIndex destructor = entity_table[c].details().destructor;
+    EntityIndex destructor = class_of(c).destructor();
     DynamicClass d;
     d.primary_base = primary;
     d.primary_is_virtual = primary_virtual;
@@ -1281,7 +1280,7 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
 SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
                                                      TokenIndex at)
 {
-    if (!entity_table[c].details().dynamic)
+    if (!class_of(c).is_dynamic())
         return {};
     ExpressionMeaning self;
     if (this_pointer(at, self) != AnalysisResult::WellFormed)
