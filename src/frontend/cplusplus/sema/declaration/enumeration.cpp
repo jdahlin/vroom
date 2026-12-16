@@ -423,14 +423,16 @@ SemanticAnalysis::find_prior_declaration(EntityIndex scope, uint32_t name)
     return found;
 }
 
-/* [class.access]: a member named from outside its class is an error unless
-   it is accessible */
+/* [class.access]: a member named from outside its class (through an object of
+   class through, or in that class, 0: neither) is an error unless it is
+   accessible */
 AnalysisResult SemanticAnalysis::member_access_allowed(TokenIndex t,
-                                                       EntityIndex e)
+                                                       EntityIndex e,
+                                                       EntityIndex through)
 {
     EntityIndex enclosing = entity_table[e].enclosing;
     if (enclosing && entity_table[enclosing].kind == Entity::Kind::ClassType &&
-        !accessible(e)) {
+        (!accessible(e, through) || !accessible_through(e, through))) {
         VTRY(denied, access_error(t,
                                   "a private or protected member's name can "
                                   "be used only by members and friends of "

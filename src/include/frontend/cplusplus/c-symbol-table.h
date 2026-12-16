@@ -25,7 +25,8 @@ class CSymbolTable : public CTypeTable
                  cc::Context *unit, int target, bool inlines_hidden,
                  int default_visibility)
         : CTypeTable(semantics, token_stream, unit, target),
-          constants(semantics),
+          constants(semantics, vtable_layout, PP_IS_X86_64(target),
+                    token_stream.files.behavior.microsoft_abi),
           visibility(semantics, inlines_hidden, default_visibility)
     {
     }
@@ -34,8 +35,8 @@ class CSymbolTable : public CTypeTable
   protected:
     ~CSymbolTable() = default;
 
-    /* what is constant data, which addresses the linker resolves */
-    codegen::ConstantData constants;
+    /* which variables are constant data, and its bytes */
+    ConstantData constants;
     /* -fvisibility-inlines-hidden, -fvisibility= */
     VisibilityRules visibility;
     /* the unit's emission order: which functions a use made symbols of

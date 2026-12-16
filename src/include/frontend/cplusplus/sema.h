@@ -3201,26 +3201,35 @@ class SemanticAnalysis
     bool constructs_nothing(EntityIndex c) const;
     bool copies_bytes(EntityIndex c) const;
     /* [expr.const]: the value of the integer, enumeration or bool expression
-       n when its evaluation (not manifestly constant-evaluated) is a
-       constant expression; false: it is not one.  Evaluates, so no other
+       n when its evaluation is a constant expression; false: it is not
+       one.  manifest: n is of an initializer that is constant data
+       ([expr.const]/14), where __builtin_is_constant_evaluated is true.  Evaluates, so no other
        thread may use the analysis meanwhile (lowering to VIR asks one at a
        time) */
-    bool integer_constant(SemanticIndex n, uint64_t &value);
-    /* the value of a variable of type t that `init` initializes, as the tree
-       of constants, address trees (an object's address, a reference's
-       binding) and lists that lowering emits as data; false when the
-       evaluation is not constant or has no such tree */
-    bool constant_tree(QualifiedType t, SemanticIndex init,
-                       EntityIndex variable, SemanticIndex &result);
-    /* ... likewise a 128-bit integer expression: its 16 bytes, little-endian,
+    bool integer_constant(SemanticIndex n, uint64_t &value,
+                          bool manifest = false);
+    /* whether a value found since `asked` was cleared depends on that mode */
+    bool &asked_constant_evaluated()
+    {
+        return evaluation_trace.asked_constant_evaluated;
+    }
+    /* whether `init` is a constant initializer of a variable of type t, and
+       its value as the tree of constants, address trees (an object's
+       address, a reference's binding) and lists that lowering emits as data
+       (0: there is none) */
+    Constness constant_tree(QualifiedType t, SemanticIndex init,
+                            EntityIndex variable, SemanticIndex &result);
+    /* ... of constant data, a 128-bit integer expression: its 16 bytes, little-endian,
        written at `bytes` */
-    bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);
-    /* [ext:clang_vla] node's value as clang folds an array bound that is no
-       constant expression and reads nothing ((long)(char *)0 + 1) */
-    Constness fold_constant(SemanticIndex node, ConstantValue &v);
-    /* ... likewise a float or double expression: the value as a double's
+    bool wide_integer_constant(SemanticIndex n, uint8_t *bytes, bool manifest);
+    /* [ext:clang_vla] node's value as clang folds an array bound or static
+       initializer that is no constant expression and reads nothing
+       ((long)(char *)0 + 1) */
+    Constness fold_constant(SemanticIndex node, ConstantValue &v,
+                            bool manifest = true);
+    /* ... of constant data, a float or double expression: the value as a double's
        bits, as a Constant node holds it */
-    bool floating_constant(SemanticIndex n, uint64_t &bits);
+    bool floating_constant(SemanticIndex n, uint64_t &bits, bool manifest);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructor_deleted(EntityIndex c) const;
@@ -3246,6 +3255,8 @@ class SemanticAnalysis
         return destructor_of(c) && !accessible(destructor_of(c), c);
     }
     bool temporary_destructor_unusable(EntityIndex c) const;
+    AnalysisResult temporary_destroyed(TokenIndex at,
+                                       const ExpressionMeaning &m);
     bool trivial_special_members(EntityIndex c) const;
     EntityIndex class_or_reference_to(QualifiedType t) const;
     bool copy_or_move_constructor(EntityIndex c, EntityIndex k) const;
@@ -3468,6 +3479,9 @@ class SemanticAnalysis
         bool not_constant_certain{};
         /* the message of the rule the last certain answer applied */
         const char *rule_note = "";
+        /* __builtin_is_constant_evaluated or `if consteval` was asked since
+           the reader last cleared it: the value depends on the mode */
+        bool asked_constant_evaluated{};
         /* a new evaluation: nothing refuted yet */
         void forget_refusal()
         {
@@ -3718,21 +3732,38 @@ class SemanticAnalysis
     AnalysisResult init_declarators(SyntaxRef declaration, SyntaxRef specifiers,
                                     bool definition);
 
+    /* [ext:gnu_attributes] the GNU attributes written in one place: before a
+       declaration and among its decl-specifiers (Specified), on a
+       declarator (DeclaratorMeaning), or both (join_gnu_attributes) */
+    struct GnuAttributeSet {
+        /* aligned's strongest alignment, 0: none */
+        uint64_t aligned = 0;
+        GnuFlags gnu_flags;
+        TokenIndex section = 0, abi_tag = 0;
+        uint32_t gnu_priority = 0;
+        EntityIndex gnu_cleanup = 0;
+        uint64_t nonnull_mask = 0;
+        /* enable_if's conditions (enable_if_chains, plus one) */
+        uint32_t enable_if = 0;
+        /* mode (gnu_mode): the mode's identifier */
+        TokenIndex mode = 0;
+        /* vector_size's N, in bytes (gnu_vector_size), 0: none */
+        uint64_t vector_bytes = 0;
+        /* [ext:clang_ext_vector_type] taken where allowed: ext_vector_type(N)'s
+           N, or the entity of the non-type template-parameter N names */
+        ExtVectorAttribute ext_vector;
+    };
     /* [dcl.spec]: what a decl-specifier-seq says */
-    struct Specified {
+    struct Specified : GnuAttributeSet {
         QualifiedType type;
         /* [dcl.type]/3: a defining-type-specifier that is not a
            cv-qualifier was there */
         bool has_type = false;
         bool typedef_ = false, static_ = false, extern_ = false,
              inline_ = false, constexpr_ = false, virtual_ = false;
-        /* [ext:clang_ext_vector_type] ext_vector_type(N) among the specifiers
-           (only where the declaration applies it: ext_vector_allowed) */
-        ExtVectorAttribute ext_vector;
         /* [ext:gnu_vector_size] vector_size within the
            decl-specifier-seq: of the type it names (decl_specifier_seq,
            which says it takes one) */
-        uint64_t vector_bytes = 0;
         bool vector_size_allowed = false;
         /* [dcl.constexpr]/2: consteval (constexpr_ too) */
         bool consteval_ = false;
@@ -3763,18 +3794,9 @@ class SemanticAnalysis
         bool declares_class = false;
         /* ... and it was an enum-specifier */
         bool declares_enumeration = false;
-        /* [ext:gnu_attributes] the GNU attributes among the
-           decl-specifiers and before them */
-        GnuFlags gnu_flags;
-        TokenIndex section = 0, abi_tag = 0;
-        uint32_t gnu_priority = 0;
-        EntityIndex gnu_cleanup = 0;
-        uint64_t nonnull_mask = 0;
-        uint32_t enable_if = 0;
         /* [dcl.align]/5: the strongest alignas before the
            decl-specifier-seq, 0 if none */
         uint64_t alignas_lead = 0;
-        uint64_t aligned = 0;
         /* [ext:gnu_attributes] the alignment a typedef-name among the
            type-specifiers was declared with (aligned), 0 if none: a
            declared object or member of that type, not a pointer to it,
@@ -3841,7 +3863,7 @@ class SemanticAnalysis
                                 unsigned keywords, TypeIndex &type);
 
     /* [dcl.meaning]: the type a declarator gives its declarator-id */
-    struct DeclaratorMeaning {
+    struct DeclaratorMeaning : GnuAttributeSet {
         bool has_id = false;
         TokenIndex id = 0;
         /* a reference the declarator made, rather than a typedef-name's
@@ -3854,11 +3876,6 @@ class SemanticAnalysis
            declared again outside it ([namespace.memdef]/2) */
         bool qualified_namespace = false;
         EntityIndex namespace_qualifier = 0;
-        /* [ext:gnu_attributes] the alignment an aligned attribute of the
-           declarator asks for, 0 if none; the other GNU attributes of the
-           declarator (gnu_attribute_flag) and a section attribute's
-           string-literal */
-        uint64_t aligned = 0;
         /* [dcl.align]/1: an alignas after the declarator-id appertains to
            the entity; declare_with_initializer allows it (alignas_allowed)
            and checks what it appertains to (alignas_suffix) */
@@ -3868,19 +3885,6 @@ class SemanticAnalysis
            the declared entity must be a function */
         TokenIndex noreturn_suffix = 0;
         uint64_t alignas_suffix_value = 0;
-        GnuFlags gnu_flags;
-        TokenIndex section = 0, abi_tag = 0;
-        uint32_t gnu_priority = 0;
-        EntityIndex gnu_cleanup = 0;
-        uint64_t nonnull_mask = 0;
-        uint32_t enable_if = 0;
-        /* mode (gnu_mode): the mode's identifier */
-        TokenIndex mode = 0;
-        /* vector_size's N, in bytes (gnu_vector_size), 0: none */
-        uint64_t vector_bytes = 0;
-        /* [ext:clang_ext_vector_type] a typedef's ext_vector_type(N): N, or
-           the template parameter */
-        ExtVectorAttribute ext_vector;
         /* [ext:gnu_asm_labels] the asm label's string-literal, 0 if none */
         TokenIndex asm_label = 0;
         /* the declarator-id is ~ class-name: a destructor ([class.dtor]/1) */
@@ -4254,11 +4258,11 @@ class SemanticAnalysis
     /* [basic.link]/7: a function declared in a block, or a variable
        declared there with extern: the member of the innermost enclosing
        namespace it declares */
-    AnalysisResult
-    declare_in_block_with_linkage(SyntaxRef declaration, TokenIndex id,
-                                  Entity::Kind kind, QualifiedType type,
-                                  const Specified &s, bool initialized,
-                                  EntityIndex &declared_entity);
+    AnalysisResult declare_in_block_with_linkage(
+        SyntaxRef declaration, TokenIndex id, Entity::Kind kind,
+        QualifiedType type, const Specified &s,
+        const ExceptionSpecification &exceptions, bool initialized,
+        EntityIndex &declared_entity);
     /* [basic.link]/7: the functions and variables declared only in
        blocks: members of their namespaces whose names are not bound
        there */
@@ -4378,6 +4382,38 @@ class SemanticAnalysis
     /* [class.local]: the block scope around class c, 0 if it is not a
        local class or nested in one */
     EntityIndex local_scope_of(EntityIndex c) const;
+    /* the last function of the set from first on, of those of the class or
+       namespace of, if given (a base's follow a class's own); 0 is the
+       global namespace, so any_scope is none */
+    static constexpr EntityIndex any_scope{UINT32_MAX};
+    EntityIndex last_overload(EntityIndex first,
+                              EntityIndex of = any_scope) const;
+    /* f is a function with the parameter-type-list of type */
+    bool same_signature(EntityIndex f, QualifiedType type) const;
+    /* class c's constructor with type's parameters, 0 if none */
+    EntityIndex constructor_with_parameters(EntityIndex c,
+                                            QualifiedType type) const;
+    bool in_inline_namespace_set(EntityIndex space, EntityIndex scope) const;
+    /* the non-template function with type's parameters of the name that
+       function templates hold ([temp.over]/1), 0 if none */
+    EntityIndex function_beside_template(EntityIndex name, QualifiedType type,
+                                         EntityIndex scope = any_scope) const;
+    EntityIndex linked_function(EntityIndex first, EntityIndex space,
+                                uint32_t name, QualifiedType type,
+                                bool enable_if) const;
+    void declare_name(SyntaxRef declaration, EntityIndex entity, TokenIndex id,
+                      QualifiedType type, bool claimable,
+                      SyntaxRef outermost = {});
+    AnalysisResult redeclares(SyntaxRef declaration, TokenIndex id,
+                              EntityIndex prior, Entity::Kind kind,
+                              QualifiedType &type,
+                              const ExceptionSpecification &exceptions,
+                              bool constexpr_specified);
+    AnalysisResult defines_member(SyntaxRef declaration, TokenIndex id,
+                                  EntityIndex e,
+                                  ExceptionSpecification exceptions,
+                                  bool constexpr_specified,
+                                  bool inline_specified);
     EntityIndex overload_with_parameters(EntityIndex first,
                                          QualifiedType type) const;
     AnalysisResult befriend_function(EntityIndex c, SyntaxRef n, EntityIndex f,
@@ -4550,7 +4586,7 @@ class SemanticAnalysis
     bool qualified_declarator = false;
     /* the declarator being declared has dllimport (gnu_dllimport): the
        decl-specifiers' flag is in specified::gnu_flags */
-    bool declarator_dllimport = false;
+    GnuFlags declarator_flags;
     /* the declarator being declared has require_constant_initialization
        (gnu_require_constant_initialization) */
     bool declarator_constinit = false;
@@ -4838,32 +4874,22 @@ class SemanticAnalysis
     AnalysisResult function(SyntaxRef parameters, QualifiedType &type);
     AnalysisResult
     misplaced_function_qualifiers(SyntaxRef n, QualifiedType type, bool member);
-    /* [ext:gnu_attributes] the attributes of a gnu-attribute-specifier
-       (or a gnu-attribute-specifier-seq) analysis has rules for */
-    struct GnuAttributeSet {
-        uint64_t aligned = 0;
-        GnuFlags flags;
-        TokenIndex section = 0, abi_tag = 0;
-        uint32_t priority = 0;
-        EntityIndex cleanup = 0;
-        uint64_t nonnull_mask = 0;
-        /* enable_if's conditions (enable_if_chains, plus one) */
-        uint32_t enable_if = 0;
-        /* mode (gnu_mode): the mode's identifier */
-        TokenIndex mode = 0;
-        /* vector_size's N, in bytes (gnu_vector_size), 0: none */
-        uint64_t vector_bytes = 0;
-        /* [ext:clang_ext_vector_type] taken where allowed (an
-           alias-declaration): ext_vector_type(N)'s N, or the entity of the
-           non-type template-parameter N names */
-        ExtVectorAttribute ext_vector;
-    };
     AnalysisResult gnu_attribute_specifier(SyntaxRef n, GnuAttributeSet &g);
+    /* ... of each of those before a declaration (leading_gnu_attributes) */
+    AnalysisResult leading_gnu_attribute_set(SyntaxRef declaration,
+                                             GnuAttributeSet &g);
+    /* a declarator's attributes with its declaration's, whose section,
+       abi_tag and the like give way */
+    void join_gnu_attributes(GnuAttributeSet &declarator,
+                             const GnuAttributeSet &declaration);
+    /* what of g describes the entity e, of the flags those in kept */
+    void set_gnu_attributes(EntityIndex e, const GnuAttributeSet &g,
+                            GnuFlags kept);
     /* a declaration that takes no attributes of the symbol or its layout
        (a friend, a special member, a lambda): one among flags, or a
        section, is refused rather than left out */
-    AnalysisResult refuse_unapplied_attributes(SyntaxRef at, GnuFlags flags,
-                                               TokenIndex section);
+    AnalysisResult refuse_unapplied_attributes(SyntaxRef at,
+                                               const GnuAttributeSet &g);
     /* the same for the GNU attributes before a declaration */
     AnalysisResult refuse_unapplied_leading_attributes(SyntaxRef declaration);
     /* [impl.clang] enable_if's condition kept for the symbol: appended to
@@ -4887,7 +4913,6 @@ class SemanticAnalysis
     StatementAttribute statement_attribute_at(TokenIndex t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
-    AnalysisResult gnu_attribute_specifier(SyntaxRef n, DeclaratorMeaning &m);
     AnalysisResult gnu_attribute_specifier(SyntaxRef n, Specified &s);
     /* [expr.const]: why an evaluation could not tell, when a function it
        calls was refused (its reason), else the evaluation's own; cleared
@@ -5492,7 +5517,7 @@ class SemanticAnalysis
                                                  EntityIndex c,
                                                  ExpressionMeaning &m);
     AnalysisResult class_member_value(SyntaxRef n, TokenIndex t, EntityIndex e,
-                                      ExpressionMeaning &m);
+                                      EntityIndex naming, ExpressionMeaning &m);
     /* [expr.prim.id]: the expression that names the entity e, found by
        lookup of the identifier t */
     AnalysisResult address_parameter(TokenIndex t, EntityIndex parameter,
@@ -7094,6 +7119,8 @@ class SemanticAnalysis
                                 uint32_t b, bool relational, int &order);
     Constness evaluate_condition(ConstantEvaluation &state, SemanticIndex node,
                                  ConstantValue &v);
+    Constness evaluate_own_initializer(ConstantEvaluation &state,
+                                       const Entity &e, uint32_t object);
     /* the object of type t at place initialized by init (0: none, its
        value indeterminate), arrays and class objects with their elements
        in state.elements.  The evaluator's own values: a pointer is
@@ -7471,7 +7498,8 @@ class SemanticAnalysis
     sema::PriorDeclaration find_prior_declaration(EntityIndex scope,
                                                   uint32_t name);
     /* [class.access]: an error for a member named without access */
-    AnalysisResult member_access_allowed(TokenIndex t, EntityIndex e);
+    AnalysisResult member_access_allowed(TokenIndex t, EntityIndex e,
+                                         EntityIndex through = {});
     /* [dcl.type.elab]: the enumeration type (or a typedef-name's) e names */
     AnalysisResult elaborated_enum_type(SyntaxRef n, EntityIndex e,
                                         TypeIndex &type);
@@ -7597,8 +7625,7 @@ class SemanticAnalysis
                                                 const DeclaratorMeaning &m,
                                                 GnuFlags allowed,
                                                 const char *subclause,
-                                                GnuFlags &gnu_flags,
-                                                TokenIndex &abi_tag);
+                                                GnuAttributeSet &g);
     bool nested_class_awaits(EntityIndex c, SyntaxRef declaration,
                              Access access);
     AnalysisResult member_declaration(EntityIndex c, MemberDeclaration m,
@@ -7663,7 +7690,6 @@ class SemanticAnalysis
     Access access_as_member_of(EntityIndex naming, EntityIndex declared,
                                Access access, uint32_t name = 0) const;
     bool accessible_at_here(EntityIndex naming, Access access) const;
-    EntityIndex qualified_naming_class(SyntaxRef n);
     AnalysisResult base_member_type_access(TokenIndex t, EntityIndex e,
                                            const LookupResult &found);
     /* [temp.spec]/6: set while the names of the declaration of an explicit
@@ -9490,6 +9516,27 @@ class SemanticAnalysis
                                uint32_t words) const;
     void grow_argument_scopes();
     bool explicitly_specialized_class(EntityIndex c) const;
+    bool renames_parameters(const FunctionTemplate &f, uint32_t first) const;
+    void bind_renamed_parameters(const FunctionTemplate &f, uint32_t first);
+    AnalysisResult extraneous_template_header(SyntaxRef n);
+    /* whether declaration's decl-specifier-seq has static */
+    bool declared_static(SyntaxRef declaration) const;
+    /* the specifiers, declarator and type of a declaration whose entity is
+       found by them (declarator_apart) */
+    struct DeclaratorApart {
+        struct Of {
+            bool placeholder = false, specialization = false, friend_ = false;
+        };
+        Specified specified;
+        DeclaratorMeaning m;
+        QualifiedType type;
+        Qualifiers cv = cv_none;
+        RefQualifier ref = RefQualifier::None;
+        bool has_specifiers = false, defaults = false;
+    };
+    AnalysisResult declarator_apart(SyntaxRef declaration, uint32_t lead,
+                                    DeclaratorApart::Of of,
+                                    DeclaratorApart &apart);
     /* whether c is a class template's implicit instantiation (not an
        explicit specialization) */
     bool implicitly_instantiated_class(EntityIndex c) const;
@@ -9932,7 +9979,6 @@ class SemanticAnalysis
                                OwnedArray<QualifiedType> &out);
     bool function_type_at_least_as_specialized(TemplateRef f, TemplateRef g,
                                                OrderingDeduction &found);
-    bool sole_function_template(TemplateRef ft) const;
     /* [temp.deduct.decl]: the one of a name's templates that a declaration
        (an explicit specialization or instantiation) of function type type
        in scope owner refers to; id the declarator-id's template-id with

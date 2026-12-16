@@ -121,14 +121,14 @@ tests of `src/test/common` and `src/test/port` there (`src/scripts/msvc-unit-tes
   x86_64-w64-mingw32 under Wine.  Found and fixed: new/delete mangling (`??2`, `??_U`, `??3`, `??_V`), non-trivial class
   by address on Win64, `__cxa_atexit` and the type_info vtables in libvccrt (Itanium object model on this target for now).
 - Native result (compiled by `vxx-self.exe` in the VM, expected exit codes from clang for x86_64-w64-mingw32 under Wine,
-  `--on-windows`): 2165 of 2272 pass, 0 unexpected failures; `src/scripts/msvc-run-known.txt` lists the 13 oracle differences and the 3 known
-  gaps (a listed test that passes is an error).  Before the list: 2160 pass, 17 fail, 3 do not link.  Fixed on the way: constructor/destructor priorities
+  `--on-windows`): 2165 of 2272 pass, 0 unexpected failures, 13 oracle differences and 3 known
+  gaps (the list of them is gone since 2026-12-16: every program must pass, see CI below).  Before the list: 2160 pass, 17 fail, 3 do not link.  Fixed on the way: constructor/destructor priorities
   (`.CRT$XCT`/`XTV`), a class prvalue built in place on the MS ABI, static destructors (`__cxa_atexit` through the CRT's
   exit table), a data member pointer is a 4-byte int in the lowering as in the layout.  The rest: tests that assume LP64
   or the Itanium layout (the oracle's), and what only the direct lowering to VIR does and Windows x64 still declines
   (`lower/definitions.cpp` `direct_declined`): arithmetic on `_Complex` (now an error, it added the pair's addresses),
   a temporary asm operand's destructor (`vir-direct-asm-temporary-operand`), and tail calls with by-address vector
-  arguments (`sibling-calls` overflows the stack).  The direct lowering is now tried first for Windows x64 (vcc built by itself with it passes the native `cxx/run` suite compiled on Windows: 2169 of 2274, the rest the known list; the one crash it exposed was the direct builder's Linux TLS model, now `_tls_index`).  The harness now reports a source that did not compile on Windows (`COMPILE`): those are front end refusals for this target, each listed as a gap in `src/scripts/msvc-run-known.txt`.  A class with virtual bases now keeps the Itanium layout on this target (cl.exe's vbptr/vtordisp layout is not written, so it does not interoperate with MSVC-built code), which turned 26 of them into passes (the figures of that run: 2215 pass, 0 unexpected, 11 oracle differences, 51 gaps, of 2277 (2026-12-14, EW1 to EW3: 2261 pass, 0 unexpected, 16 oracle differences, 5 gaps (of 2282) (of 2281; layouts of repeated empty types done, 2026-12-13); `thread_local` with dynamic initialization then passed natively too through the lazy wrappers (`__tls_init`, a guard per thread, as on Linux): code of cl.exe that reads such a variable of vcc's directly, without the wrapper, would see it uninitialized until a TLS callback (`.CRT$XLD`, `_tls_used`) runs `__tls_init` on thread start; that callback is not written)).  What is left: 16 exceptions (`try`/`throw`), the rest single refusals (friend classes, thread_local dynamic initialization, computed goto, `__float128`, ...) (it declines
+  arguments (`sibling-calls` overflows the stack).  The direct lowering is now tried first for Windows x64 (vcc built by itself with it passes the native `cxx/run` suite compiled on Windows: 2169 of 2274, the rest the known list; the one crash it exposed was the direct builder's Linux TLS model, now `_tls_index`).  The harness now reports a source that did not compile on Windows (`COMPILE`): those are front end refusals for this target, each then listed as a gap.  A class with virtual bases now keeps the Itanium layout on this target (cl.exe's vbptr/vtordisp layout is not written, so it does not interoperate with MSVC-built code), which turned 26 of them into passes (the figures of that run: 2215 pass, 0 unexpected, 11 oracle differences, 51 gaps, of 2277 (2026-12-14, EW1 to EW3: 2261 pass, 0 unexpected, 16 oracle differences, 5 gaps (of 2282) (of 2281; layouts of repeated empty types done, 2026-12-13); `thread_local` with dynamic initialization then passed natively too through the lazy wrappers (`__tls_init`, a guard per thread, as on Linux): code of cl.exe that reads such a variable of vcc's directly, without the wrapper, would see it uninitialized until a TLS callback (`.CRT$XLD`, `_tls_used`) runs `__tls_init` on thread start; that callback is not written)).  What is left: 16 exceptions (`try`/`throw`), the rest single refusals (friend classes, thread_local dynamic initialization, computed goto, `__float128`, ...) (it declines
   variadic definitions, `va_arg`, `setjmp`, data member pointers, 128-bit and wide floats, exceptions).
   `__cpu_model` is in libvccrt (`src/runtime/cpu-model.c`).
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
@@ -149,14 +149,15 @@ Three jobs in `premerge.yml` (and `gate`'s needs), the same scripts as the local
    cxx/run programs (`vtest msvc-run emit`, `-n 150`).
 3. `windows` (windows-2025): `link.exe` links `vxx-self.exe` and it runs (`msvc-link-self.ps1`, `msvc-run-self.ps1`); the
    unit tests of `src/test/common` and `src/test/port` link and run (`msvc-unit-tests.ps1`); `vxx-self.exe` compiles the
-   selected programs, link.exe links them and they run, against the exit codes of `clang++ -O2 --target=x86_64-pc-windows-msvc`
-   on the runner (`msvc-run-tests.ps1 -Compile -Oracle`, judged by a Linux job, `vtest msvc-run judge`, against
-   `src/scripts/msvc-run-known.txt`; the `cross` job ships its vtest in the archive).
+   selected programs, link.exe links them and they run, against the exit status of each test's own `.expect` file
+   (`msvc-run-tests.ps1 -Compile`, judged by a Linux job, `vtest msvc-run judge`; the `cross` job ships its vtest in the archive).
 
 The scripts take `-Work/-Archive/-Root/-Self` (defaults: the VM's paths) and find vcvars with vswhere
-(`src/scripts/msvc-common.ps1`).  With clang for the MSVC target as the oracle, the `oracle` rows of the known list (written for
-clang for MinGW under Wine) do not apply: CI reads only `gap` and `cioracle` rows, and a source the oracle does not build is
-`SKIP`.  Rows for what the new oracle shows are added by the first runs (kind `cioracle`, with the reason).
+(`src/scripts/msvc-common.ps1`).
+
+There is no list of known failures: any result but `PASS` fails the job.  The selection is the `cxx-run` suite's: a program whose values
+are the Microsoft ABI's has a twin in `src/test/cxx/run-msvc`, one the target has no form of says `cxx-run-requires: os!=windows`.
+On 2026-12-16 all 2504 selectable programs passed under Wine, compiled with the job's flags and linked with lld-link.
 
 Not covered by CI: `-n 150` of the 2350 programs (the VM runs all), the EH/interop tests that need cl.exe-built
 objects (`src/scripts/vcc-msvc-throw.py`, `src/scripts/vcc-msvc-interop.py`: cl.exe is on the runner, not yet driven), the diagnostics
@@ -174,8 +175,7 @@ of both compilers and the MSVC STL's `std::exception` hierarchy works:
 `FuncInfo`, magic `0x19930522`, uncompressed; vcruntime140 exports it, and
 `__CxxFrameHandler4`'s compressed format is not needed), `_CxxThrowException`
 with a `ThrowInfo`, and MS RTTI type descriptors (`??_R0`) for what is thrown
-or caught.  The 16 gaps behind it are the `try`/`throw` tests of
-`src/scripts/msvc-run-known.txt` ("exceptions on the MSVC ABI").  The VIR side
+or caught.  The 16 gaps behind it were `cxx/run`'s `try`/`throw` tests.  The VIR side
 (`invoke`, landing pads: `PLAN-vir-eh.md`) exists; this plan reuses it:
 
 - EW0 (this text): the shape.  Cleanups and catch bodies become *funclets*,

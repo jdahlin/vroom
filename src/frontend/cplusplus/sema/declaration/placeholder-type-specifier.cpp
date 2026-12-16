@@ -246,22 +246,13 @@ bool SemanticAnalysis::other_function_of_placeholder(EntityIndex prior,
     if (first.kind == Entity::Kind::Function) {
         for (EntityIndex overload : overloads_of(prior))
             if (entity_table[overload].kind != Entity::Kind::Function ||
-                same_parameters(type_table,
-                                entity_table[overload].type.unqualified(),
-                                type.unqualified()))
+                same_signature(overload, type))
                 return false;
         return true;
     }
     if (first.kind == Entity::Kind::None && first.held_by_template &&
-        first.enclosing == scope) {
-        for (const TemplateNameFunction &x : template_name_functions)
-            if (x.name == prior &&
-                same_parameters(type_table,
-                                entity_table[x.function].type.unqualified(),
-                                type.unqualified()))
-                return false;
-        return true;
-    }
+        first.enclosing == scope)
+        return !function_beside_template(prior, type);
     return false;
 }
 
@@ -358,15 +349,11 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
             /* (another parameter-type-list: an overload, not a
                redeclaration: LLVM's m_Value(Value *&) beside auto
                m_Value()) */
-            if (kind == Entity::Kind::Function &&
-                !same_parameters(type_table, entity_table[f].type.unqualified(),
-                                 type.unqualified()) &&
+            if (kind == Entity::Kind::Function && !same_signature(f, type) &&
                 !depends_on_template_parameter(type) &&
                 !depends_on_template_parameter(entity_table[f].type))
                 continue;
-            if (kind == Entity::Kind::Function &&
-                same_parameters(type_table, entity_table[f].type.unqualified(),
-                                type.unqualified()))
+            if (kind == Entity::Kind::Function && same_signature(f, type))
                 return ill_formed_at_token(
                     m.id,
                     "redeclarations of a function with a declared return "

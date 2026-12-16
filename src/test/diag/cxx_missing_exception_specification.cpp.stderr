@@ -1,0 +1,13 @@
+cxx_missing_exception_specification.cpp:5:5: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+    5 | int f(int);
+      |     ^
+cxx_missing_exception_specification.cpp:9:9: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+    9 |     int h(int);
+      |         ^
+cxx_missing_exception_specification.cpp:20:17: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+   20 | extern "C" void c_function(int);
+      |                 ^
+cxx_missing_exception_specification.cpp:24:10: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+   24 |     void c_hidden(int);
+      |          ^
+4 errors generated.

@@ -791,16 +791,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
 {
     EntityIndex c = type_table[m.type.unqualified()].entity;
     const QualifiedType to = conversion_function_result(f).type;
-    if (!accessible(f, c))
-    /* [class.access]/4 */
-    {
-        VTRY(denied,
-             access_error(at,
-                          "a private or protected member's name can be used "
-                          "only by members and friends of the class in which "
-                          "it is declared",
-                          "class.access"));
-    }
+    VTRY(allowed, member_access_allowed(at.first_token(), f, c));
     TokenIndex t = at.first_token();
     VTRY(r, deleted_use(t, f));
     VTRY_SET(r, need_specialization_definition(at, f));
@@ -824,13 +815,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
     }
     /* (a captureless lambda's closure object has no members: its
        temporary is the call's object argument, as for its call operator) */
-    if (aggregate_prvalue(m) && !unevaluated &&
-        temporary_destructor_unusable(c))
-        return ill_formed(at,
-                          "the destructor of a temporary object is "
-                          "potentially invoked and it is deleted or "
-                          "inaccessible",
-                          "class.temporary");
+    VTRY(destroyed, temporary_destroyed(t, m));
     /* [class.dtor]/14, [class.temporary]/4: the result object of a
        conversion function returning a class by value is destroyed at the
        end of the full-expression; its destructor is potentially invoked
