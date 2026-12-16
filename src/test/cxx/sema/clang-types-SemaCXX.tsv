@@ -48462,9 +48462,9 @@ E	173:12-173:16	-
 E	209:13-209:14	-
 E	209:16-209:17	prvalue	int	1
 E	209:19-209:20	prvalue	int	2
-E	211:21-211:24	prvalue	int[2]
-E	212:19-212:22	prvalue	int[2]
-E	213:19-213:22	prvalue	int[2]
+E	211:21-211:24	lvalue	int[2]
+E	212:19-212:22	lvalue	int[2]
+E	213:19-213:22	lvalue	int[2]
 E	215:5-215:8	lvalue	int[2]
 E	215:5-215:11	lvalue	int
 E	215:5-215:15	lvalue	int
@@ -48553,9 +48553,9 @@ E	173:12-173:16	-
 E	209:13-209:14	-
 E	209:16-209:17	prvalue	int	1
 E	209:19-209:20	prvalue	int	2
-E	211:21-211:24	prvalue	int[2]
-E	212:19-212:22	prvalue	int[2]
-E	213:19-213:22	prvalue	int[2]
+E	211:21-211:24	lvalue	int[2]
+E	212:19-212:22	lvalue	int[2]
+E	213:19-213:22	lvalue	int[2]
 E	215:5-215:8	lvalue	int[2]
 E	215:5-215:11	lvalue	int
 E	215:5-215:15	lvalue	int
@@ -49112,7 +49112,7 @@ E	171:13-171:14	prvalue	int	0
 E	176:13-176:14	prvalue	int	0
 E	183:13-183:14	prvalue	int	0
 E	201:13-201:14	-
-E	203:20-203:23	prvalue	int[1]
+E	203:20-203:23	lvalue	int[1]
 E	204:9-206:13	prvalue	void
 @	SemaCXX/cxx20-default-compare.cpp	-std=c++23 -Wfloat-equal
 D	32:16	bool ()
@@ -53184,7 +53184,7 @@ E	18:19-18:20	prvalue	int	0
 E	18:22-18:23	prvalue	int	1
 E	18:25-18:26	prvalue	int	2
 E	18:28-18:29	prvalue	int	3
-E	24:29-24:32	prvalue	int[4]
+E	24:29-24:32	lvalue	int[4]
 E	39:9-39:10	-
 E	39:15-39:16	prvalue	int	0
 E	39:18-39:19	prvalue	int	1
@@ -134250,7 +134250,7 @@ E	64:5-64:6	prvalue	int	7
 E	64:10-64:11	prvalue	int	4
 E	68:15-68:16	prvalue	int	1
 E	68:18-68:19	prvalue	int	2
-E	69:17-69:18	prvalue	int[2]
+E	69:17-69:18	lvalue	int[2]
 E	70:3-70:4	lvalue	int
 E	70:3-70:8	lvalue	int
 E	70:7-70:8	prvalue	int	9
@@ -134926,7 +134926,7 @@ E	193:17-193:18	prvalue	int	1
 E	198:11-198:12	-
 E	198:17-198:18	lvalue	int *
 E	198:20-198:21	lvalue	int *
-E	199:17-199:18	prvalue	int *[2]
+E	199:17-199:18	lvalue	int *[2]
 E	201:3-201:11	lvalue	int
 E	201:3-201:15	lvalue	int
 E	201:4-201:11	prvalue	int *
@@ -148318,7 +148318,7 @@ E	675:5-675:8	lvalue	int
 E	675:5-675:14	prvalue	int
 E	675:7-675:8	lvalue	int
 E	675:11-675:14	lvalue	int
-E	681:19-681:20	prvalue	int[2]
+E	681:19-681:20	lvalue	int[2]
 E	682:5-682:8	lvalue	int
 E	682:5-682:14	prvalue	int
 E	682:7-682:8	lvalue	int

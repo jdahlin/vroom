@@ -38127,7 +38127,7 @@ D	32:7	int
 E	5:20-5:21	prvalue	int	0
 E	19:24-19:25	prvalue	int	1
 E	19:27-19:28	prvalue	int	2
-E	20:17-20:29	prvalue	int[2]
+E	20:17-20:29	lvalue	int[2]
 E	30:15-30:53	prvalue	int
 E	32:11-32:12	lvalue	int (int)
 E	32:11-32:14	prvalue	int

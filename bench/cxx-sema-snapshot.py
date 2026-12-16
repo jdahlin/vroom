@@ -526,7 +526,7 @@ def place_key(p):
 # the nodes that stand for the expression they wrap: an implicit conversion, a temporary, an implicit copy
 # construction, the constant a context evaluated; the written expression is the first node of a range that is none
 WRAPPERS = ('ImplicitCastExpr', 'ConstantExpr', 'ExprWithCleanups', 'MaterializeTemporaryExpr', 'CXXBindTemporaryExpr',
-            'CXXConstructExpr', 'CXXDefaultArgExpr', 'SubstNonTypeTemplateParmExpr')
+            'CXXConstructExpr', 'CXXDefaultArgExpr', 'SubstNonTypeTemplateParmExpr', 'ArrayInitLoopExpr')
 
 
 def unparenthesized_kind(node):
@@ -743,7 +743,7 @@ def clang_types(job):
     if 'error' in got:
         return ['!libclang']
     wanted = sorted(k for k, _ in exprs)
-    cats = cxxparse.cached('claim-categories-4:' + hashlib.sha256('\n'.join(wanted).encode()).hexdigest(), clang,
+    cats = cxxparse.cached('claim-categories-5:' + hashlib.sha256('\n'.join(wanted).encode()).hexdigest(), clang,
                            test, opts, lambda: categories(test, opts, set(wanted)))
     if cats is None:
         return ['!json']

@@ -694,7 +694,12 @@ static void expressions_check(const Block &b, const char *name,
         free(c);
         /* an expression -ast-dump=json has no node for (an array bound, a template argument) has no recorded
            category: its type is compared alone */
-        if (same && strcmp(r->f[0], "?") && strcmp(category, r->f[0]))
+        /* C++98 has no xvalues: clang calls a member of a prvalue a prvalue there */
+        bool no_xvalues = b.opts && strstr(b.opts, "++98") &&
+                          !strcmp(category, "xvalue") &&
+                          !strcmp(r->f[0], "prvalue");
+        if (same && !no_xvalues && strcmp(r->f[0], "?") &&
+            strcmp(category, r->f[0]))
             same = false;
         if (same) {
             counts->verified++;
