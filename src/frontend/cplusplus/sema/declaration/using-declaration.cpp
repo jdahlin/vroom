@@ -566,6 +566,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            simple-template-id's template-name in the last component of the
            nested-name-specifier, the name is instead considered to name
            the constructor of class C." */
+        /* (before C++11 such a name is the member of that name: clang) */
+        bool later =
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus11;
         uint32_t last_name = 0;
         for (auto part : n.nested_name_specifier().parts()) {
             if (part.name.is_identifier()) {
@@ -580,10 +583,11 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 last_name = 0;
             }
         }
-        if (last_name == name)
+        if (later && last_name == name)
             return inheriting_using(n, t, q.entity);
         EntityIndex alias = entity_table.find(defining_class, name);
-        if (alias && entity_table[alias].kind == Entity::Kind::TypedefName &&
+        if (later && alias &&
+            entity_table[alias].kind == Entity::Kind::TypedefName &&
             entity_table[alias].type.unqualified() ==
                 entity_table[q.entity].type.unqualified())
             return inheriting_using(n, t, q.entity);
