@@ -547,7 +547,7 @@ CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
         f = AST_TYPE(c, cc::canon(c, y->ty));
         if ((f->flags & cc::AstTypeFlagNoPrototype) ||
             AST_TYPE_KIND(c, cc::canon(c, f->base)) != cc::AstTypeInt ||
-            f->n != entry.fi + (entry.first ? 0 : 1) ||
+            f->n != static_cast<uint32_t>(entry.fi + (entry.first ? 0 : 1)) ||
             !(f->flags & cc::AstTypeFlagVariadic) != !entry.first)
             return 0;
         /* the format: const char * */

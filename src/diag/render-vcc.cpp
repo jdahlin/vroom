@@ -563,7 +563,7 @@ static void diag_vcc_record_render(pp::Context *p, common::Buffer *b,
                                    pp::DiagRecord *top)
 {
     const pp::FileEntry *e;
-    std::array<pp::DiagRecord *, pp::DiagMarksMax> fold;
+    std::array<pp::DiagRecord *, pp::DiagMarksMax> fold{};
     const pp::DiagRecord *run_first = nullptr, *run_last = nullptr;
     int nfold = 0;
 

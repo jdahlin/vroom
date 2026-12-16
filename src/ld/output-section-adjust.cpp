@@ -52,7 +52,9 @@ VPRIV void output_sections_adjust(ld::Context *ctx)
             flags = os->flags;
         if (empty)
             os->flags =
-                flags & ((os->not_allocated ? 0 : ld::ShfAlloc) | ld::ShfWrite);
+                flags &
+                ((os->not_allocated ? 0 : static_cast<uint32_t>(ld::ShfAlloc)) |
+                 ld::ShfWrite);
         os->live = !discardable;
     }
 }

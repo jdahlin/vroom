@@ -491,8 +491,8 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
         if (overflow) {
             uint32_t loc = t->loc;
 
-            if (!(t->flags &
-                  (lex::LexTokenFlagSpliced | pp::PpTokenFlagFromMacro)))
+            if (!(t->flags & (static_cast<unsigned>(lex::LexTokenFlagSpliced) |
+                              static_cast<unsigned>(pp::PpTokenFlagFromMacro))))
                 loc += static_cast<uint32_t>(*ps - (e + 1 - t->len)) +
                        (t->kind == lex::LexTokenUtf8Character && t->s[0] == '\''
                             ? 2
@@ -529,8 +529,8 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
             uint32_t loc = t->loc;
 
             /* Spliced or expanded spelling has no direct byte offset in the source. */
-            if (!(t->flags &
-                  (lex::LexTokenFlagSpliced | pp::PpTokenFlagFromMacro)))
+            if (!(t->flags & (static_cast<unsigned>(lex::LexTokenFlagSpliced) |
+                              static_cast<unsigned>(pp::PpTokenFlagFromMacro))))
                 loc += static_cast<uint32_t>(*ps - t->s);
             cc::report_warning(c, "unknown-escape-sequence", true, nullptr, loc,
                                nullptr, 0, nullptr, 0,

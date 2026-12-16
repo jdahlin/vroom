@@ -597,8 +597,9 @@ static int section_is_code(as::Context *a)
     return (obj::elf_sec(a->object,
                          obj::elf_frag(a->object, a->fragment_current)->sec)
                 ->flags &
-            (a->object->format == obj::ObjCoff ? obj::CoffScnCode
-                                               : obj::ShfExecinstr)) != 0;
+            (a->object->format == obj::ObjCoff
+                 ? static_cast<uint32_t>(obj::CoffScnCode)
+                 : static_cast<uint32_t>(obj::ShfExecinstr))) != 0;
 }
 
 /* .align/.p2align (p2 = 1) or .balign (p2 = 0); .balignw/.p2alignl..: a
@@ -977,7 +978,7 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
     if (fd < 0)
         return as::error_report(a, "Could not find incbin file '%s'",
                                 path.data());
-    port::FileStat st;
+    port::FileStat st{};
     port::file_stat(fd, &st);
     auto sz = static_cast<size_t>(st.st_size);
     if (static_cast<uint64_t>(skip) > sz)

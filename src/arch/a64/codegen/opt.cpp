@@ -1746,15 +1746,16 @@ static bool fold1(CodegenContext *e, uint32_t k)
                     continue;
                 if (di->opcode != A64OpMadd && i->opcode == A64OpSub)
                     continue;
-                *i =
-                    VCC_LITERAL(A64Record,
-                                .opcode = (uint8_t)(di->opcode == A64OpMadd
-                                                        ? (i->opcode == A64OpAdd
-                                                               ? A64OpMadd
-                                                               : A64OpMsub)
-                                                        : di->opcode),
-                                .size = i->size, .rd = i->rd, .rn = di->rn,
-                                .rm = di->rm, .ra = (uint8_t)a);
+                *i = VCC_LITERAL(
+                    A64Record,
+                    .opcode =
+                        (uint8_t)(di->opcode == A64OpMadd
+                                      ? (i->opcode == A64OpAdd
+                                             ? static_cast<uint8_t>(A64OpMadd)
+                                             : static_cast<uint8_t>(A64OpMsub))
+                                      : di->opcode),
+                    .size = i->size, .rd = i->rd, .rn = di->rn, .rm = di->rm,
+                    .ra = (uint8_t)a);
                 fdone(e, static_cast<uint32_t>(d), k);
                 return true;
             }

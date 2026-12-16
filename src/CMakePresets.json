@@ -36,9 +36,7 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "gcc",
         "CMAKE_CXX_COMPILER": "g++",
-        "CMAKE_ASM_COMPILER": "gcc",
-        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON",
-        "VCC_WERROR": "OFF"
+        "CMAKE_ASM_COMPILER": "gcc"
       }
     },
     {

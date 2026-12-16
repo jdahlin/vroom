@@ -1175,7 +1175,8 @@ VPRIV void dyn_write(ld::Context *ctx)
         }
         d->st_info = static_cast<uint8_t>(
             s->binding << 4 |
-            (s->type == 10 /* STT_GNU_IFUNC */ ? ld::SttFunc : s->type));
+            (s->type == 10 /* STT_GNU_IFUNC */ ? static_cast<int>(ld::SttFunc)
+                                               : s->type));
         d->st_value = ld::symbol_table_value(ctx, s->type,
                                              ld::global_symbol_address(ctx, g));
         if (s->dso1 && s->canon)

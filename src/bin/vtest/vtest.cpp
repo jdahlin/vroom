@@ -1256,7 +1256,7 @@ int build_main(const char *manifest, int nthr)
 {
     if (const char *kb = getenv("VTEST_KEEP_KB"))
         port::job_region_keep_bytes =
-            (static_cast<size_t>(atoi(kb)) << 10) + 4095 & ~size_t{4095};
+            ((static_cast<size_t>(atoi(kb)) << 10) + 4095) & ~size_t{4095};
     std::array<char, 4096> stale{};
     snprintf(stale.data(), stale.size(), "%s/results.tsv", out_directory);
     unlink(

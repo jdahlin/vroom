@@ -680,7 +680,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
                     *xr[64];
 
-    memset(&E, 0, sizeof(E));
+    memset(static_cast<void *>(&E), 0, sizeof(E));
     static std::atomic<uint64_t> codegen_round_serial;
     E.borrow_serial = std::atomic_fetch_add(&codegen_round_serial, 1) + 1;
     E.compile_context = c;

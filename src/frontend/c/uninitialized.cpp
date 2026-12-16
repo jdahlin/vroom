@@ -799,8 +799,9 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                         w->dcn[static_cast<size_t>(v)] = 0;
                     w->dcm |= 1ull << v,
                         w->dcif[static_cast<size_t>(v)] = n,
-                        w->dcf[static_cast<size_t>(v)] = static_cast<uint8_t>(
-                            !tb.live | (a->u >> v & 1 ? 0 : 2));
+                        w->dcf[static_cast<size_t>(v)] =
+                            static_cast<uint8_t>(static_cast<int>(!tb.live) |
+                                                 (a->u >> v & 1 ? 0 : 2));
                     if (w->dcn[static_cast<size_t>(v)] < 8)
                         w->dcl[static_cast<size_t>(v)][w->dcn[v]] = n,
                         w->dclf[static_cast<size_t>(v)][w->dcn[v]] = w->dcf[v];

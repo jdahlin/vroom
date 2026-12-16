@@ -127,8 +127,11 @@ const char *token_name(int kind)
 #else
 #define LEX_TABLE VHIDDEN
 #endif
+/* a definition of a table declared below: the declaration gives C linkage */
+#define LEX_TABLE_ZEROED VHIDDEN
 #else
 #define LEX_TABLE static
+#define LEX_TABLE_ZEROED static
 #endif
 #ifdef LEX_X86_SIMD
 /* x86-simd.S reads these */
@@ -164,7 +167,7 @@ LEX_TABLE const uint8_t lex_high_nibble_table[16] = {
  *            '%' or '.', bit 7 '+' or '-'
  * Masks whose property is in bit 7 go to lex_mask_pack() as they are.
  */
-LEX_TABLE uint8_t lex_structure_table[128] = {0}, lex_group_table[64] = {0};
+LEX_TABLE_ZEROED uint8_t lex_structure_table[128], lex_group_table[64];
 static uint8_t class_table[128]; /* cltab: the byte classes above */
 
 static void structure_tables_init()
@@ -2171,7 +2174,7 @@ static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
         if (!mine) {
             mine = static_cast<lex::CacheEntry *>(
                 lex::region_allocate(sizeof(*mine) + len + 1));
-            memset(mine, 0, sizeof(*mine));
+            memset(static_cast<void *>(mine), 0, sizeof(*mine));
             mine->hash = h;
             mine->len = static_cast<uint32_t>(len);
             memcpy((reinterpret_cast<char *>(mine + 1)), path, len);

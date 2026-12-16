@@ -380,10 +380,10 @@ VPRIV void cfi_frame_emit(as::Context *a)
         sec = obj::coff_section(o, ".eh_frame", 9,
                                 obj::CoffScnInitData | obj::CoffScnRead, 0, 0);
     } else {
-        sec = obj::elf_section(
-            o, ".eh_frame", 9,
-            x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : obj::ShtProgbits,
-            obj::ShfAlloc, 0, 0);
+        sec = obj::elf_section(o, ".eh_frame", 9,
+                               x86 ? 0x70000001u /* SHT_X86_64_UNWIND */
+                                   : static_cast<uint32_t>(obj::ShtProgbits),
+                               obj::ShfAlloc, 0, 0);
     }
     uint32_t fr = sec;
     if (obj::elf_sec(o, sec)->align < 3)
@@ -738,15 +738,19 @@ VPRIV void cfi_frame_emit(as::Context *a)
         for (uint32_t i = 0; i < a->frame_description_count; i++) {
             as::FrameDescription *f = &a->frame_descriptions[i];
             fix[n].off = pcbs[i],
-            fix[n].type = x86 ? RX8664Pc32 : RAarch64Prel32,
+            fix[n].type = x86 ? static_cast<uint32_t>(RX8664Pc32)
+                              : static_cast<uint32_t>(RAarch64Prel32),
             fix[n++].v = VCC_LITERAL(as::Value, f->start, 0, 0);
             fix[n].off = pcbs[i] + 4,
-            fix[n].type = x86 ? RX866432 : RAarch64Abs32,
+            fix[n].type = x86 ? static_cast<uint32_t>(RX866432)
+                              : static_cast<uint32_t>(RAarch64Abs32),
             fix[n++].v = VCC_LITERAL(as::Value, f->end, f->start, 0);
         }
         for (const auto &ptr : common::vspan(ptrs, nptrs))
             fix[n].off = ptr.off,
-            fix[n].type = x86 ? RX8664Pc32 : RAarch64Prel32, fix[n++].v = ptr.v;
+            fix[n].type = x86 ? static_cast<uint32_t>(RX8664Pc32)
+                              : static_cast<uint32_t>(RAarch64Prel32),
+            fix[n++].v = ptr.v;
         for (uint32_t i = 1; i < n; i++) {
             uint32_t k = i;
             t = fix[i];

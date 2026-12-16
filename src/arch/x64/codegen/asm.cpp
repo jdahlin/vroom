@@ -158,9 +158,11 @@ static void x64_asm_memory_append(cc::Context *c, common::Tbuf *b,
     if (l->kind == CodegenLvalueFrame && l->offset < 0)
         common::vtext_char_append(b, 0);
     else
-        x64_asm_register_append(
-            b, l->kind == CodegenLvalueFrame ? Rbp : l->register_number, 8,
-            false);
+        x64_asm_register_append(b,
+                                l->kind == CodegenLvalueFrame
+                                    ? static_cast<int>(Rbp)
+                                    : l->register_number,
+                                8, false);
     common::vtext_char_append(b, ')');
 }
 

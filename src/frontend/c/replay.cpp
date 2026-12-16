@@ -2828,7 +2828,9 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         n = sym_fd(&item.u.s, f);
         for (int k = 0; k < n; k++)
             if (item.mask & (1u << k))
-                tr(&x, f[k].kind == cc::KShadow ? cc::KBad : f[k].kind,
+                tr(&x,
+                   f[k].kind == cc::KShadow ? static_cast<uint32_t>(cc::KBad)
+                                            : f[k].kind,
                    rd(&item.u.s, f[k]));
     }
     for (auto &item : common::vspan(xt.v, xt.n)) {
@@ -2861,7 +2863,9 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         n = ty_fd(&item.u.y, f);
         for (int k = 0; k < n; k++)
             if (item.mask & (1u << k))
-                tr(&x, f[k].kind == cc::KSelf ? cc::KBad : f[k].kind,
+                tr(&x,
+                   f[k].kind == cc::KSelf ? static_cast<uint32_t>(cc::KBad)
+                                          : f[k].kind,
                    rd(&item.u.y, f[k]));
     }
     for (auto &item : common::vspan(xa.v, xa.n)) {

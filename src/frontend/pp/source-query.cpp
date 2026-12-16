@@ -163,17 +163,18 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
         const char *q = s + off;
         auto ch = static_cast<unsigned char>(*q);
 
-        if (ch == '_' || ch == '$' || ch >= 0x80 || (ch | 0x20) - 'a' < 26u ||
-            ch - '0' < 10u) {
+        if (ch == '_' || ch == '$' || ch >= 0x80 ||
+            static_cast<unsigned>((ch | 0x20) - 'a') < 26u ||
+            static_cast<unsigned>(ch - '0') < 10u) {
             /* identifier or pp-number (1e+5, 0x1p-3) */
-            bool num = ch - '0' < 10u;
+            bool num = static_cast<unsigned>(ch - '0') < 10u;
 
             for (q++; q < end; q++) {
                 auto d = static_cast<unsigned char>(*q);
 
                 if (d == '_' || d == '$' || d >= 0x80 ||
-                    (d | 0x20) - 'a' < 26u || d - '0' < 10u ||
-                    (num && d == '.'))
+                    static_cast<unsigned>((d | 0x20) - 'a') < 26u ||
+                    static_cast<unsigned>(d - '0') < 10u || (num && d == '.'))
                     continue;
                 if (num && (d == '+' || d == '-') && strchr("eEpP", q[-1]))
                     continue;

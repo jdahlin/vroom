@@ -375,7 +375,8 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             if (ds->inline_)
                 y->flags |= cc::AstSymbolFlagInline |
                             (ds->sc != cc::AstStorageExtern
-                                 ? cc::AstSymbolFlagInlineWithoutExtern
+                                 ? static_cast<uint32_t>(
+                                       cc::AstSymbolFlagInlineWithoutExtern)
                                  : 0);
             msvc_inline_comdat(c, y, ds);
             if (ds->noreturn)
@@ -459,7 +460,8 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             if (ds->inline_)
                 y->flags |= cc::AstSymbolFlagInline |
                             (ds->sc != cc::AstStorageExtern
-                                 ? cc::AstSymbolFlagInlineWithoutExtern
+                                 ? static_cast<uint32_t>(
+                                       cc::AstSymbolFlagInlineWithoutExtern)
                                  : 0);
             msvc_inline_comdat(c, y, ds);
             if (kind == cc::AstSymbolFunction && file &&
@@ -496,7 +498,8 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         if (ds->inline_)
             y->flags |= cc::AstSymbolFlagInline |
                         (ds->sc != cc::AstStorageExtern
-                             ? cc::AstSymbolFlagInlineWithoutExtern
+                             ? static_cast<uint32_t>(
+                                   cc::AstSymbolFlagInlineWithoutExtern)
                              : 0);
         if (kind == cc::AstSymbolFunction)
             msvc_inline_comdat(c, y, ds);

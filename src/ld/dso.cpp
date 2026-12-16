@@ -235,7 +235,7 @@ VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
 {
     auto *d = static_cast<ld::Dso *>(ld::region_alloc(sizeof(ld::Dso)));
 
-    memset(d, 0, sizeof *d);
+    memset(static_cast<void *>(d), 0, sizeof *d);
     d->path = path;
     d->buf = buf;
     d->size = size;

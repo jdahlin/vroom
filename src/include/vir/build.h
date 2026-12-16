@@ -194,7 +194,7 @@ template <typename A, uint8_t Kind> constexpr bool operand_fits()
 template <vir::Op O, typename... A, size_t... I>
 constexpr bool operands_fit(std::index_sequence<I...>)
 {
-    constexpr OperandShape s = operand_shape(O);
+    [[maybe_unused]] constexpr OperandShape s = operand_shape(O);
     return (
         (operand_fits<A, vir::opcode_info(O).operand_kinds[s.field[I]]>()) &&
         ...);
@@ -275,7 +275,7 @@ vir::TypedValue emit_checked(vir::Function *f, vir::Op op, vir::Type t,
         return {0, t};
     VCHECK(row.type_mask & vir::type_bit(t));
     VCHECK((flags & ~uint32_t{row.flags_mask}) == 0);
-    OperandShape s = operand_shape(op);
+    [[maybe_unused]] OperandShape s = operand_shape(op);
     std::array<uint32_t, 3> w = {};
     uint32_t i = 0;
     ((operand_check(row.operand_kinds[s.field[i]], t, operands),
