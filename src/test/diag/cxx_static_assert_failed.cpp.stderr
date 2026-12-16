@@ -1,1 +1,4 @@
 cxx_static_assert_failed.cpp:3:15: error: static assertion failed: int is two bytes ([dcl.pre])
+    3 | static_assert(sizeof(int) == 2, "int is two bytes");
+      |               ^
+1 error generated.

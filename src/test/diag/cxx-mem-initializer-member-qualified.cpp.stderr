@@ -1,1 +1,4 @@
 cxx-mem-initializer-member-qualified.cpp:6:12: error: a class-or-decltype shall denote a class type ([class.derived])
+    6 |   A() : A::m(17) { }
+      |            ^
+1 error generated.

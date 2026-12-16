@@ -1,3 +1,10 @@
 cxx-pointer-exception-superset.cpp:5:1: error: target exception specification is not superset of source ([except.spec])
+    5 | void (*p)() throw() = &f;
+      | ^
 cxx-pointer-exception-superset.cpp:8:1: error: target exception specification is not superset of source ([except.spec])
+    8 | void (A::*pm)() throw() = &A::m;
+      | ^
 cxx-pointer-exception-superset.cpp:9:19: error: target exception specification is not superset of source ([except.spec])
+    9 | void h() { q = f; p = f; }
+      |                   ^
+3 errors generated.

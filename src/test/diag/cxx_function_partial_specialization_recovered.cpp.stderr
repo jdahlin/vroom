@@ -1,2 +1,7 @@
 cxx_function_partial_specialization_recovered.cpp:5:27: error: a template-id shall not be the name of a primary function template's declaration ([temp.decls])
+    5 | template<typename T> void f<T*>() {}
+      |                           ^
 cxx_function_partial_specialization_recovered.cpp:7:9: error: use of an undeclared identifier ([basic.lookup.unqual])
+    7 | int x = undeclared;
+      |         ^
+2 errors generated.

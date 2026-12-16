@@ -1,1 +1,4 @@
 cxx_cxx98_throw_later_member.cpp:11:9: error: use of an undeclared identifier ([basic.lookup.unqual])
+   11 | int x = undeclared;
+      |         ^
+1 error generated.

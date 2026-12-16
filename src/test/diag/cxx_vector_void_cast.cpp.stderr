@@ -1,1 +1,4 @@
 cxx_vector_void_cast.cpp:11:9: error: a static_cast between ext vector types of different types is not allowed ([ext.clang])
+   11 |   (void)static_cast<c16e>(e);
+      |         ^
+1 error generated.

@@ -1,2 +1,7 @@
 cxx_typedef_qualified_anon_union.cpp:6:16: error: a typedef declarator cannot be qualified ([dcl.meaning])
+    6 | typedef int N::type;
+      |                ^
 cxx_typedef_qualified_anon_union.cpp:7:1: error: an anonymous union declared in a namespace shall be declared static ([class.union.anon])
+    7 | union { int a; };
+      | ^
+2 errors generated.

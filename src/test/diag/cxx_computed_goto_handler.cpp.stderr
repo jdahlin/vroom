@@ -1,2 +1,7 @@
 cxx_computed_goto_handler.cpp:13:9: error: a computed goto shall not leave or enter a try block or a handler ([ext.gnu])
+   13 |         goto *t;
+      |         ^
 cxx_computed_goto_handler.cpp:22:9: error: a computed goto shall not leave or enter a try block or a handler ([ext.gnu])
+   22 |         goto *t;
+      |         ^
+2 errors generated.

@@ -1,1 +1,4 @@
 cxx-reference-value-init.cpp:4:9: error: a reference cannot be value-initialized ([expr.type.conv])
+    4 | int n = IR();
+      |         ^
+1 error generated.

@@ -247,6 +247,26 @@ enum {
     DiagLevelError,
     DiagLevelFatal
 };
+/*
+ * For a front end with a source map of its own (C++): its messages rendered
+ * by this engine.  diag_source_add registers a copy of text as a source file
+ * and returns its location base (a location in it: base + offset);
+ * diag_source_line_mark is a #line there: from offset, physical line
+ * physical_line (from 1) is line, the file named name (null: unchanged).
+ * diag_record_text_begin is diag_record_begin for a finished message of any
+ * length; flag is a warning group (null or "": none).
+ */
+struct DiagRecord;
+uint32_t diag_source_add(pp::Context *p, const char *name, const char *text,
+                         size_t size);
+void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
+                           uint32_t physical_line, uint32_t line,
+                           const char *name);
+pp::DiagRecord *diag_record_text_begin(pp::Context *p, int level, uint32_t loc,
+                                       const char *text, size_t length,
+                                       const char *flag);
+/* a fatal error reported from here on returns instead of ending the job */
+void diag_fatal_returns(pp::Context *p);
 /* a suggestion's applicability (rustc): safe to apply, maybe, has placeholders */
 enum {
     DiagApplicabilityUnspecified,

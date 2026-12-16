@@ -1,3 +1,10 @@
 cxx_defaulted_destructor_private.cpp:8:17: error: the destructor of the object is potentially invoked and it is private or protected ([class.access])
+    8 | void object() { P x; }
+      |                 ^
 cxx_defaulted_destructor_private.cpp:9:19: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+    9 | void call(P *p) { p->~P(); }
+      |                   ^
 cxx_defaulted_destructor_private.cpp:10:22: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   10 | void destroy(P *p) { delete p; }
+      |                      ^
+3 errors generated.

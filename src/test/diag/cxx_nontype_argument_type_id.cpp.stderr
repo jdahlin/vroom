@@ -1,4 +1,13 @@
 cxx_nontype_argument_type_id.cpp:7:1: error: the template argument of a non-type template parameter shall be an expression, not a type-id ([temp.arg])
+    7 | A<int()> *a1;
+      | ^
 cxx_nontype_argument_type_id.cpp:8:1: error: the template argument of a non-type template parameter shall be an expression, not a type-id ([temp.arg])
+    8 | A<int> *a2;
+      | ^
 cxx_nontype_argument_type_id.cpp:9:1: error: the template argument of a non-type template parameter shall be an expression, not a type-id ([temp.arg])
+    9 | A<E> *a5;
+      | ^
 cxx_nontype_argument_type_id.cpp:11:9: error: use of an undeclared identifier ([basic.lookup.unqual])
+   11 | E bad = undeclared;
+      |         ^
+4 errors generated.

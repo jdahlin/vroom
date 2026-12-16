@@ -1,1 +1,4 @@
 cxx_cxx98_move_members.cpp:12:13: error: use of an undeclared identifier ([basic.lookup.unqual])
+   12 | int error = undeclared;
+      |             ^
+1 error generated.

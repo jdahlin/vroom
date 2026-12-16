@@ -172,74 +172,143 @@ static const char *under_src(const char *path, SourceName &name)
     return name.text.data();
 }
 
-static void report_failure(int fd, TokenStream &tokens,
+/* the unit's messages in the toolchain's own diagnostic engine (diag/), which
+   quotes the source line under each in the style and colours asked for */
+class Reporter
+{
+  public:
+    Reporter(pp::Context *p, const SourceFiles &files) : p(p), files(files)
+    {
+        pp::diag_fatal_returns(p);
+    }
+
+    void report(int level, SourceLocation location, const char *text,
+                size_t length, const char *flag = "")
+    {
+        pp::diag_record_emit(p, pp::diag_record_text_begin(p, level,
+                                                           place(location),
+                                                           text, length, flag));
+    }
+
+    template <class... Parts> void print_note(SourceLocation at, Parts... parts)
+    {
+        OwnedBuffer text;
+        print(text.get(), parts...);
+        report(pp::DiagLevelNote, at, text.data(), text.size());
+    }
+
+    void messages(const DiagnosticConsumer &diagnostics)
+    {
+        for (const DiagnosticMessage &m : diagnostics.messages) {
+            int level = pp::DiagLevelError;
+            switch (m.severity) {
+            case DiagnosticSeverity::Ignored:
+                continue;
+            case DiagnosticSeverity::Note:
+                level = pp::DiagLevelNote;
+                break;
+            case DiagnosticSeverity::Remark:
+                level = pp::DiagLevelRemark;
+                break;
+            case DiagnosticSeverity::Warning:
+                level = pp::DiagLevelWarning;
+                break;
+            case DiagnosticSeverity::Error:
+                break;
+            case DiagnosticSeverity::Fatal:
+                level = pp::DiagLevelFatal;
+                break;
+            }
+            OwnedBuffer text;
+            diagnostic_text(m, text.get());
+            report(level, m.location, text.data(), text.size(),
+                   diagnostic_group(m.id));
+        }
+    }
+
+  private:
+    /* the location in the engine's source map, the file added when first
+       reported in (0, its start, for one the front end has no file for) */
+    uint32_t place(SourceLocation location)
+    {
+        Optional<const SourceFiles::Entry &> e = files.find(location);
+        if (!e)
+            return 0;
+        for (const Added &a : added)
+            if (a.index == e->index)
+                return a.base + (location - e->base);
+        const SourceFile &file = e->file;
+        uint32_t base = pp::diag_source_add(
+            p, file.name, chars_of(file.physical_characters), file.size);
+        for (size_t i = 0; i < file.line_directive_count(); i++) {
+            SourceFile::LineDirective d = file.line_directive(i);
+            pp::diag_source_line_mark(p, base, d.offset, d.physical_line + 1,
+                                      d.line, d.name);
+        }
+        added.append({.index = e->index, .base = base});
+        return base + (location - e->base);
+    }
+
+    struct Added {
+        uint32_t index, base;
+    };
+    pp::Context *p;
+    const SourceFiles &files;
+    OwnedArray<Added> added;
+};
+
+static void report_failure(pp::Context *p, TokenStream &tokens,
                            const LoweringFailure &why)
 {
-    SourcePosition at = tokens.position(why.at);
-    if (*why.subclause && *why.detail)
-        dprintf(fd,
-                "%s:%u:%u: error: the rules of [%s] are not implemented "
-                "yet: %s\n",
-                at.file_name, at.line, at.column, why.subclause, why.detail);
-    else if (*why.subclause)
-        dprintf(fd,
-                "%s:%u:%u: error: the rules of [%s] are not implemented "
-                "yet\n",
-                at.file_name, at.line, at.column, why.subclause);
-    else if (why.front_end)
-        dprintf(fd,
-                "%s:%u:%u: error: the C++ front end does not handle %s "
-                "yet\n",
-                at.file_name, at.line, at.column, why.what);
-    else if (why.entity_text[0])
+    Reporter reporter(p, tokens.files);
+    SourceLocation at = tokens.location(why.at);
+    OwnedBuffer error;
+    if (*why.subclause) {
+        print(error.get(), "the rules of [", why.subclause,
+              "] are not implemented yet");
+        if (*why.detail)
+            print(error.get(), ": ", why.detail);
+    } else if (why.front_end)
+        print(error.get(), "the C++ front end does not handle ", why.what,
+              " yet");
+    else {
+        print(error.get(), "C++ code generation does not handle ", why.what,
+              " yet");
         /* (which entity, and the first construct its symbol or definition
            needs that has no rule yet) */
-        dprintf(fd,
-                "%s:%u:%u: error: C++ code generation does not handle %s "
-                "yet: %s\n",
-                at.file_name, at.line, at.column, why.what,
-                why.entity_text.data());
-    else
-        dprintf(fd,
-                "%s:%u:%u: error: C++ code generation does not handle %s "
-                "yet\n",
-                at.file_name, at.line, at.column, why.what);
-    if (why.entity_at) {
-        SourcePosition declared = tokens.position(why.entity_at);
-        dprintf(fd, "%s:%u:%u: note: declared here\n", declared.file_name,
-                declared.line, declared.column);
+        if (why.entity_text[0])
+            print(error.get(), ": ", why.entity_text.data());
     }
+    reporter.report(pp::DiagLevelError, at, error.data(), error.size());
+    if (why.entity_at)
+        reporter.print_note(tokens.location(why.entity_at), "declared here");
     if (*why.file) {
         SourceName name;
-        const char *file = under_src(why.file, name);
-        dprintf(fd, "%s:%u:%u: note: refused by vcc's %s:%u (%s)\n",
-                at.file_name, at.line, at.column, file, why.line, why.function);
+        reporter.print_note(at, "refused by vcc's ", under_src(why.file, name),
+                            ":", why.line, " (", why.function, ")");
     }
     if (*why.cause_subclause) {
-        SourcePosition cause = tokens.position(why.cause_at);
         SourceName cause_name;
-        dprintf(fd,
-                "%s:%u:%u: note: caused by [%s], refused by vcc's %s:%u: %s\n",
-                cause.file_name, cause.line, cause.column, why.cause_subclause,
-                under_src(why.cause_file, cause_name), why.cause_line,
-                why.cause_detail);
+        reporter.print_note(tokens.location(why.cause_at), "caused by [",
+                            why.cause_subclause, "], refused by vcc's ",
+                            under_src(why.cause_file, cause_name), ":",
+                            why.cause_line, ": ", why.cause_detail);
     }
     if (*why.expected) {
         /* where the parse of a declaration kept as tokens stopped: the
            grammar a later step parses, or tokens it could not read */
-        SourcePosition stop = tokens.position(why.parse_at);
-        OwnedBuffer spelling;
+        OwnedBuffer spelling, note;
         tokens.spelling(why.parse_at, spelling.get());
-        dprintf(fd, "%s:%u:%u: note: the parser stopped at '%.*s': ",
-                stop.file_name, stop.line, stop.column,
-                static_cast<int>(spelling.size()), spelling.data());
+        print(note.get(), "the parser stopped at '");
+        common::buffer_append(note.get(), spelling.data(), spelling.size());
         if (why.later_step)
-            dprintf(fd, "grammar it does not parse yet");
+            print(note.get(), "': grammar it does not parse yet");
         else
-            dprintf(fd, "expected %s", why.expected);
+            print(note.get(), "': expected ", why.expected);
         if (*why.parse_subclause)
-            dprintf(fd, " ([%s])", why.parse_subclause);
-        dprintf(fd, "\n");
+            print(note.get(), " ([", why.parse_subclause, "])");
+        reporter.report(pp::DiagLevelNote, tokens.location(why.parse_at),
+                        note.data(), note.size());
     }
 }
 
@@ -332,10 +401,7 @@ static int pass_sema_resume_after_prefix(UnitFrame &f, const UnitProcess &here,
                  common::vspan(d.arguments, d.argument_count))
                 changed.parse(argument);
             if (diagnostics.error_count || diagnostics.fatal_count) {
-                OwnedBuffer text;
-                for (const DiagnosticMessage &m : diagnostics.messages)
-                    diagnostics.render(m, text.get());
-                compile_write(o->errfd, text);
+                Reporter(here.p, tokens.files).messages(diagnostics);
                 return 1;
             }
             settings = std::move(changed);
@@ -395,7 +461,7 @@ static int pass_lower(const CplusplusCompileOptions *o, pp::Context *p,
     if (!emit_translation_unit(analysis, tokens, c, co->target, why, path,
                                co->rtti != 0, co->inlines_hidden != 0,
                                co->default_visibility)) {
-        report_failure(o->errfd, tokens, why);
+        report_failure(p, tokens, why);
         cc::ast_builder_close(c);
         return 1;
     }
@@ -429,7 +495,7 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
         request.phase() == DumpPhase::None) {
         LoweringFailure why;
         if (!analysis_complete(analysis, why)) {
-            report_failure(o->errfd, tokens, why);
+            report_failure(here.p, tokens, why);
             status = 1;
         }
     }
@@ -801,10 +867,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         if (!pass_codegen_and_emit(lowered))
             status = 1;
     }
-    for (const DiagnosticMessage &m : diagnostics.messages)
-        diagnostics.render(m, messages.get());
-    if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||
-        diagnostics.error_count)
+    Reporter(p, files).messages(diagnostics);
+    if (!compile_write(co->outfd, out) || diagnostics.error_count)
         status = 1;
     return status;
 }
@@ -840,10 +904,8 @@ static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
     DiagnosticConsumer &diagnostics = *f.diagnostics;
     if (!pass_codegen_and_emit(lowered))
         status = 1;
-    for (const DiagnosticMessage &m : diagnostics.messages)
-        diagnostics.render(m, messages.get());
-    if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||
-        diagnostics.error_count)
+    Reporter(p, f.tokens->pp.files).messages(diagnostics);
+    if (!compile_write(co->outfd, out) || diagnostics.error_count)
         status = 1;
     return status;
 }

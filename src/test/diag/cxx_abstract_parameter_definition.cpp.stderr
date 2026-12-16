@@ -1,3 +1,10 @@
 cxx_abstract_parameter_definition.cpp:6:8: error: the type of a parameter of a function definition shall not be an abstract class ([dcl.fct.def.general])
+    6 | void e(Abs) {}
+      |        ^
 cxx_abstract_parameter_definition.cpp:7:27: error: the type of a parameter of a function definition shall not be an abstract class ([dcl.fct.def.general])
+    7 | struct C { C(Abs); void m(Abs) {} };
+      |                           ^
 cxx_abstract_parameter_definition.cpp:8:24: error: the return type of a function definition shall not be an abstract class ([dcl.fct.def.general])
+    8 | struct Q { operator Abs() { __builtin_unreachable(); } };
+      |                        ^
+3 errors generated.
