@@ -893,11 +893,10 @@ bool SemanticAnalysis::ordering_constrained(TemplateRef f)
     if (constructor.is(SyntaxKind::TemplateDeclaration))
         return template_head_constrained(ft.guide_constructor) ||
                trailing_constraint(ft.guide_constructor);
-    bool clause = false;
+    bool requires_clause = false;
     for (SyntaxElement c : constructor.elements())
-        if (c.is(SyntaxKind::RequiresClause))
-            clause = true;
-    return clause;
+        requires_clause = requires_clause || c.is(SyntaxKind::RequiresClause);
+    return requires_clause;
 }
 
 /*
@@ -938,8 +937,8 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
     EntityIndex scope = entity_table[f].enclosing;
-    constraint_atoms_truncated = false;
     disjunctions_expanded = 0;
+    constraint_atoms_truncated = false;
     constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
     constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
     /* (a disjunction kept as one atom: no order is claimed) */

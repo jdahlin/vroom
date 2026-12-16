@@ -10028,11 +10028,11 @@ class SemanticAnalysis
         uint32_t name = 0;
         uint64_t value = 0;
     };
-    /* constraint_atoms kept a large disjunction as one atom */
-    bool constraint_atoms_truncated = false;
     /* the disjunctions constraint_atoms has split into clauses, bounded
        because each doubles them */
     uint32_t disjunctions_expanded = 0;
+    /* constraint_atoms kept a large disjunction as one atom */
+    bool constraint_atoms_truncated = false;
     void constraint_atoms(SyntaxElement e, EntityIndex scope,
                           const OwnedArray<ConstraintBinding> &env,
                           OwnedArray<uint64_t> &atoms, unsigned depth);
