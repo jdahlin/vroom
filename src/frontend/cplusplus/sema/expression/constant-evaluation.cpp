@@ -7806,6 +7806,27 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
     }
     case SemanticNode::Kind::Binary: {
         auto binary_node = x.as<SemanticNode::Kind::Binary>();
+        /* [ext:clang_vla] folded: the distance between two members reached
+           through a null pointer, the old offsetof's */
+        if (state.folding &&
+            x.operator_token() == PreprocessingOpOrPunc::Minus &&
+            evaluated_type(x.type) != FundamentalType::None) {
+            const Type &l =
+                type_table[semantics[binary_node.left()].type.unqualified()];
+            uint64_t from = 0, to = 0;
+            if (l.kind == Type::Kind::Pointer &&
+                null_based_address(state, binary_node.left(), from, false) &&
+                null_based_address(state, binary_node.right(), to, false)) {
+                uint64_t element = size_of_type(l.operand);
+                if (!element)
+                    return CONST_UNKNOWN;
+                int64_t distance = static_cast<int64_t>(from - to) /
+                                   static_cast<int64_t>(element);
+                v = value_of(evaluated_type(x.type),
+                             static_cast<uint64_t>(distance));
+                return Constness::Constant;
+            }
+        }
         if (x.operator_token() == PreprocessingOpOrPunc::Spaceship &&
             type_table[x.type.unqualified()].kind == Type::Kind::ClassType) {
             if (type_table[semantics[binary_node.left()].type.unqualified()]
@@ -9355,7 +9376,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         x.as<SemanticNode::Kind::Call>().object()) {
         /* [class.virtual]/16: the final overrider in the object's dynamic
            class, called on its own subobject */
-        Constness c = virtual_target(state, self, function, function, self);
+        Constness c = virtual_target(state, self, called, function, self);
         if (c != Constness::Constant)
             return c;
     }
@@ -9386,6 +9407,47 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         result.kind != ConstantValue::Kind::Pointer &&
         result.kind != ConstantValue::Kind::Array)
         return CONST_UNKNOWN;
+    /* [class.virtual]/8: a covariant overrider's result converted to the
+       class the function called returns */
+    EntityIndex expected = returned_class(called);
+    EntityIndex got = returned_class(function);
+    if (function != called && expected && got != expected &&
+        result.kind == ConstantValue::Kind::Pointer) {
+        /* a class two overrides up may be twice in the final overrider's:
+           converted as the thunk does, by way of the class its slot
+           expects */
+        EntityIndex through = expected;
+        Optional<const DynamicClass &> d =
+            dynamic_of(entity_table[function].enclosing);
+        if (d && !single_nonvirtual_path(got, expected))
+            for (uint32_t k = 0; k < d->slot_count; k++) {
+                uint32_t slot = d->first_slot + k;
+                EntityIndex held = vtable_returns[slot];
+                if (vtable_slots[slot] == function && held &&
+                    single_nonvirtual_path(got, held) &&
+                    derives_from(held, expected))
+                    through = held;
+            }
+        OwnedArray<EntityIndex> steps, rest;
+        if (!nonvirtual_path(got, through, steps) ||
+            (through != expected && !nonvirtual_path(through, expected, rest)))
+            return CONST_UNKNOWN;
+        for (EntityIndex step : rest)
+            steps.append(step);
+        /* (a covariant reference is carried as an address) */
+        QualifiedType pointer = x.type;
+        if (!steps.empty() && !is_pointer(pointer))
+            pointer =
+                QualifiedType::make(type_table.pointer_to(x.type), cv_none);
+        for (EntityIndex step : steps) {
+            ConstantValue base;
+            c = convert_base_pointer(state, true, step, result, base, pointer,
+                                     x.at);
+            if (c != Constness::Constant)
+                return c;
+            result = base;
+        }
+    }
     v = result;
     return Constness::Constant;
 }

@@ -1018,6 +1018,11 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                               "expr.sub");
         }
         QualifiedType element = type_table[base->type.unqualified()].operand;
+        /* [expr.sub]/1: a pointer to object type (a function's is none:
+           harfbuzz's hb_get tries f[v]) */
+        if (type_table[element.unqualified()].kind == Type::Kind::Function)
+            return ill_formed(n, "the subscripted pointer points to a function",
+                              "expr.sub");
         /* ([ext:clang_vla] a variable length array's size is read at run
            time) */
         if (!is_object_pointer(base->type) ||

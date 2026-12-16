@@ -576,6 +576,13 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     entity_table[e].kind != Entity::Kind::Function &&
                     declaring_token(e) > lookup_horizon)
                     e = EntityIndex();
+                /* [temp.res]: nor are functions it declares after the
+                   template, when the name is declared without them */
+                if (e && lookup_horizon && all_past_horizon(e) &&
+                    (r.entity || declared_around(s, name))) {
+                    horizon_hidden++;
+                    e = EntityIndex();
+                }
                 if (e && collected_names)
                     collected_names->append(e);
                 if (e)

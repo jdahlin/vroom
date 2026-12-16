@@ -2995,6 +2995,15 @@ class SemanticAnalysis
     OwnedArray<DynamicClass> dynamic_classes;
     OwnedArray<EntityIndex> vtable_slots;
     OwnedArray<int64_t> vtable_adjustments;
+    /* per slot, for a function returning a pointer or reference to a
+       class: the class its callers through this slot expect (0: another
+       return type), and what a return-adjusting thunk adds to the
+       overrider's result to make that ([class.virtual]/8, set by
+       dynamic_class_offsets) */
+    OwnedArray<EntityIndex> vtable_returns;
+    OwnedArray<int64_t> vtable_return_adjustments;
+    EntityIndex returned_class(EntityIndex f) const;
+    uint64_t base_path_offset(EntityIndex c, EntityIndex base) const;
     OwnedArray<VtableGroup> vtable_groups;
     /* while a class's group is made: per slot, whether the class itself
        overrides it (its thunk's adjustment is the group's offset, known
@@ -3206,6 +3215,9 @@ class SemanticAnalysis
     /* ... likewise a 128-bit integer expression: its 16 bytes, little-endian,
        written at `bytes` */
     bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);
+    /* [ext:clang_vla] node's value as clang folds an array bound that is no
+       constant expression and reads nothing ((long)(char *)0 + 1) */
+    Constness fold_constant(SemanticIndex node, ConstantValue &v);
     /* ... likewise a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits);
@@ -5364,6 +5376,11 @@ class SemanticAnalysis
         SyntaxRef declaration = 0;
     };
     OwnedArray<DeclaredVirtual> declared_virtuals;
+    /* whether base class subobject base of class k is at offset 0, k's
+       layout not needed when k is c, whose primary base is primary; no
+       value: not known before c's layout */
+    Optional<bool> returned_at_start(EntityIndex k, EntityIndex base,
+                                     EntityIndex c, EntityIndex primary) const;
     AnalysisResult dynamic_class_record(EntityIndex c, SyntaxRef n);
     bool primary_base_choice(EntityIndex c, EntityIndex &primary) const;
     EntityIndex virtual_base_overrider(EntityIndex c, EntityIndex v,
@@ -6518,9 +6535,6 @@ class SemanticAnalysis
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
     Constness evaluate_effects(SemanticIndex node);
-    /* [ext:clang_vla] node's value as clang folds an array bound that is no
-       constant expression and reads nothing ((long)(char *)0 + 1) */
-    Constness fold_constant(SemanticIndex node, ConstantValue &v);
     void fold_reinterpreted_integer(ExpressionMeaning &m, bool &constant);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
@@ -8103,6 +8117,7 @@ class SemanticAnalysis
        types */
     ClassHeadContext friend_function_head;
     ClassHeadContext declarator_function_name(SyntaxRef declaration);
+    ClassHeadContext declarator_template_qualifier(SyntaxRef declaration) const;
     bool friend_names_class(const FriendRecord &f, EntityIndex scope,
                             uint32_t name) const;
     EntityIndex declarator_access_class(SyntaxRef declaration) const;
@@ -11927,10 +11942,12 @@ bool itanium_guard_variable_name(const SemanticAnalysis &analysis,
    constructor's or destructor's variant as itanium_symbol_name's), by
    adjustment and, for a virtual one, the vcall offset's offset (0: none):
    _ZTh <adjustment> _ or _ZTv <adjustment> _ <vcall> _, then f's
-   encoding */
+   encoding; a covariant one (result: what it adds to f's result) _ZTc,
+   the this call offset and h <result> _ */
 bool itanium_thunk_name(const SemanticAnalysis &analysis,
                         const Preprocessor &pp, EntityIndex f, int variant,
-                        int64_t adjustment, int64_t vcall, common::Buffer *out);
+                        int64_t adjustment, int64_t vcall, int64_t result,
+                        common::Buffer *out);
 /* [abi:rtti-layout]: the virtual table of the run-time library's
    std::type_info class __cxxabiv1::NAME (_ZTVN10__cxxabiv1 ... E) */
 void itanium_runtime_vtable_name(const SemanticAnalysis &analysis,
@@ -11967,7 +11984,7 @@ struct AbiNames {
                              common::Buffer *out) const;
     bool guard_variable(EntityIndex e, common::Buffer *out) const;
     bool thunk(EntityIndex f, int variant, int64_t adjustment, int64_t vcall,
-               common::Buffer *out) const;
+               int64_t result, common::Buffer *out) const;
     /* the virtual table of the run-time library's class NAME */
     void runtime_vtable(const char *name, common::Buffer *out) const;
 };

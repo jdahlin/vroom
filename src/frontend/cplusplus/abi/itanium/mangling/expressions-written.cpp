@@ -262,7 +262,47 @@ bool ItaniumMangler::type_operand_of_written(SyntaxElement a)
         return builtin_type(keyword_type);
     if (analysis.type_depends_on_template_parameter(t))
         operand_dependent = true;
+    /* [abi:mangle.array-type]: a bound the structure does not spell
+       (T::value ? -1 : +1) is the written expression */
+    if (SyntaxElement bound = written_array_bound(a, t))
+        return array_type_of_written(t, bound);
     return type(t);
+}
+
+/* the bound of the type-id T[bound] whose array type t has an
+   instantiation-dependent expression for a bound, else none */
+SyntaxElement ItaniumMangler::written_array_bound(SyntaxElement a,
+                                                  QualifiedType t) const
+{
+    const struct Type &r = record(t);
+    if (r.kind != Type::Kind::Array || !r.entity || !r.bound ||
+        !a.is(SyntaxKind::TypeId))
+        return {};
+    for (SyntaxElement part : a.elements()) {
+        if (!part.is(SyntaxKind::NoptrAbstractDeclarator))
+            continue;
+        OwnedArray<SyntaxElement> children;
+        for (SyntaxElement child : part.elements())
+            children.append(child);
+        if (children.size() == 3 &&
+            children[0].is(PreprocessingOpOrPunc::LeftBracket))
+            return children[1];
+    }
+    return {};
+}
+
+bool ItaniumMangler::array_type_of_written(QualifiedType t, SyntaxElement bound)
+{
+    if (substitution(t, EntityIndex()))
+        return true;
+    enc.write(Terminal::AArrayType);
+    if (!expression_of_written(bound))
+        return false;
+    enc.write(Terminal::Underscore);
+    if (!type(record(t).operand))
+        return false;
+    add_candidate(t, EntityIndex());
+    return true;
 }
 
 /* [impl.clang] a cast's <type> is its result's: a cast to a reference
@@ -780,9 +820,12 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         /* (with no argument that depends on a template parameter the
            specialization is known, and clang names it, L _Z <encoding> E:
            not mangled yet) */
+        /* (the flag is this callee's alone: not its arguments') */
+        const bool callee = callee_of_dependent_call;
+        ScopedValue<bool> nested(callee_of_dependent_call, false);
         if (!template_args_of_written(expression, dependent))
             return written_form(false);
-        if (!dependent)
+        if (!dependent && !callee)
             return written_form(
                 refuse("a call of a specialization its arguments "
                        "resolve (clang's L _Z <encoding> E)"));
@@ -1150,6 +1193,18 @@ ItaniumMangler::operator_of_written(SyntaxElement expression)
         return written_form(expression_of_written(comma.left()) &&
                             expression_of_written(comma.right()));
     }
+    /* [abi:expressions] a = b, a += b: aS, pL, ... */
+    if (expression.is(SyntaxKind::AssignmentExpression) &&
+        SyntaxRef(expression).size() == 3) {
+        SyntaxRef n = expression;
+        ItaniumOperator op = operator_written(first_element(n.elements(1)), 2);
+        if (op == ItaniumOperator::None)
+            return written_form(false);
+        enc.write(op);
+        return written_form(
+            expression_of_written(first_element(n.elements())) &&
+            expression_of_written(first_element(n.elements(2))));
+    }
     BinaryParts binary = binary_of(expression);
     if (binary && (expression.is(SyntaxKind::ConstraintLogicalOrExpression,
                                  SyntaxKind::ConstraintLogicalAndExpression) ||
@@ -1423,6 +1478,63 @@ bool ItaniumMangler::template_param_of_written(EntityIndex parameter)
     return template_param_of_constraint(encoding_template, parameter);
 }
 
+/* whether a type-id written in a cast names anything: (int)t does not, and
+   is not type-dependent whatever t is */
+bool ItaniumMangler::mentions_identifier(SyntaxElement e) const
+{
+    if (!e.is_node())
+        return e.is_identifier();
+    bool found = false;
+    for (SyntaxElement part : SyntaxRef(e).elements())
+        found = found || mentions_identifier(part);
+    return found;
+}
+
+/* whether e names a function parameter of a dependent type */
+bool ItaniumMangler::names_dependent_parameter(SyntaxElement e) const
+{
+    if (e.is_node()) {
+        /* (sizeof x and alignof x are never type-dependent,
+           [temp.dep.expr]/4) */
+        SyntaxElement head = first_element(SyntaxRef(e).elements());
+        if (head.is(StandardKeyword::Sizeof) ||
+            head.is(StandardKeyword::Alignof))
+            return false;
+        /* a cast depends on its type alone, [temp.dep.expr]/3 */
+        const bool cast = e.is(SyntaxKind::CastExpression) ||
+                          head.is(StandardKeyword::StaticCast) ||
+                          head.is(StandardKeyword::ReinterpretCast) ||
+                          head.is(StandardKeyword::ConstCast) ||
+                          head.is(StandardKeyword::DynamicCast);
+        bool found = false;
+        for (SyntaxElement part : SyntaxRef(e).elements()) {
+            if (cast && part.is(PreprocessingOpOrPunc::RightParenthesis))
+                break;
+            if (cast && part.is(PreprocessingOpOrPunc::Greater))
+                break;
+            if (cast)
+                found = found || mentions_identifier(part);
+            else
+                found = found || names_dependent_parameter(part);
+        }
+        return found;
+    }
+    if (!e.is_identifier())
+        return false;
+    uint32_t position =
+        analysis.function_parameter_position(encoding_template, e.token());
+    if (!position)
+        return false;
+    QualifiedType f = analysis.entity_table[encoding_template].type;
+    /* (an enclosing class's expanded pack puts more or fewer entries in
+       the list than the parameters written) */
+    if (record(f).kind != Type::Kind::Function ||
+        position > record(f).parameter_count)
+        return false;
+    return analysis.type_depends_on_template_parameter(
+        analysis.type_table.parameters(f.unqualified())[position - 1]);
+}
+
 /* [abi:expressions] a call, a subscript and a member access */
 ItaniumMangler::Form
 ItaniumMangler::postfix_of_written(SyntaxElement expression)
@@ -1470,8 +1582,16 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
             }
             if (!source_name(unresolved_name))
                 return written_form(false);
-        } else if (!expression_of_written(base))
-            return written_form(false);
+        } else {
+            /* (with dependent arguments the call is unresolved, and its
+               callee is named as written, [impl.clang]) */
+            ScopedValue<bool> open(
+                callee_of_dependent_call,
+                call.arguments && names_dependent_parameter(call.arguments));
+            if (!expression_of_written(base))
+                return written_form(false);
+        }
+        ScopedValue<bool> nested(callee_of_dependent_call, false);
         if (call.arguments && !expression_list_of_written(call.arguments))
             return written_form(false);
         enc.write(Terminal::EEnd);
@@ -1484,8 +1604,10 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
         if (!subscript.index())
             return Form::None;
         enc.write(ItaniumOperator::IxSubscript);
-        return written_form(expression_of_written(subscript.operand()) &&
-                            expression_of_written(subscript.index()));
+        if (!expression_of_written(subscript.operand()))
+            return written_form(false);
+        ScopedValue<bool> nested(callee_of_dependent_call, false);
+        return written_form(expression_of_written(subscript.index()));
     }
     PostfixOperationMemberAccess access = operation.member_access();
     if (!access)
@@ -1547,6 +1669,13 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
 {
     if (!expression.is_token())
         return written_form(false);
+    /* [abi:expressions] this: fpT.  Not in the "Tn" type before a
+       template argument: [impl.clang] clang writes no Tn for a lambda's
+       decltype(TT()(this)) parameter (PR45881) */
+    if (expression.is(StandardKeyword::This) && !in_argument_parameter_type) {
+        enc.write(Terminal::FpTThisParameter);
+        return written_form(true);
+    }
     if (requirement_parameters && expression.is_identifier()) {
         uint32_t id = analysis.token_identifier(expression.token());
         for (uint32_t i = 0; i < requirement_parameters->size(); i++) {
