@@ -6519,6 +6519,7 @@ class SemanticAnalysis
     /* [ext:clang_vla] node's value as clang folds an array bound that is no
        constant expression and reads nothing ((long)(char *)0 + 1) */
     Constness fold_constant(SemanticIndex node, ConstantValue &v);
+    void fold_reinterpreted_integer(ExpressionMeaning &m, bool &constant);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
     Constness evaluate_reference_binding(SemanticIndex node,
