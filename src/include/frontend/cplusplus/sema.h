@@ -11469,6 +11469,10 @@ class SemanticAnalysis
                         Optional<const ExpressionMeaning &> known = {});
     int compare_standard_conversions(const ConversionSequence &a,
                                      const ConversionSequence &b) const;
+    bool exact_constructor(
+        const OwnedArray<OverloadCandidate> &candidates,
+        const OwnedArray<ExpressionMeaning> &arguments,
+        Optional<const OwnedArray<SyntaxElement> &> written) const;
     /* [over.match.viable], [over.match.best]: the best viable function of
        the candidates for the arguments (and the object expression of a
        member function call, or none): its index; ill-formed when there is

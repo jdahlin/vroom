@@ -78652,6 +78652,9 @@ E	54:16-54:19	lvalue	int
 E	55:16-55:31	lvalue	const int
 E	55:28-55:31	lvalue	int
 E	63:19-63:20	prvalue	int	0
+E	73:15-73:60	prvalue	bool	1
+E	80:15-80:80	prvalue	bool	1
+E	89:15-89:53	prvalue	bool	1
 E	133:15-133:37	prvalue	int	2
 E	133:15-133:42	prvalue	bool	1
 E	133:27-133:28	-
@@ -78719,6 +78722,9 @@ E	54:16-54:19	lvalue	int
 E	55:16-55:31	lvalue	const int
 E	55:28-55:31	lvalue	int
 E	63:19-63:20	prvalue	int	0
+E	73:15-73:60	prvalue	bool	1
+E	80:15-80:80	prvalue	bool	1
+E	89:15-89:53	prvalue	bool	1
 E	133:15-133:37	prvalue	int	2
 E	133:15-133:42	prvalue	bool	1
 E	133:27-133:28	-
@@ -79799,6 +79805,7 @@ D	19:6	void ()
 E	20:6-20:10	prvalue	bool	1
 @	SemaCXX/pr98102.cpp	-std=c++20
 D	31:6	void ()
+E	32:17-32:45	lvalue	const bool
 @	SemaCXX/pragma-init_seg.cpp	-std=gnu++17 -fms-extensions
 D	21:13	int (void (*)())
 D	24:5	int (int)

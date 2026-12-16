@@ -1853,6 +1853,36 @@ SemanticIndex SemanticAnalysis::mark_value_initialization(SemanticIndex node)
     return node;
 }
 
+/* [over.match.best]/2.4: whether a constructor among the candidates, none of
+   them a template's specialization, takes the arguments exactly: X() of none,
+   or a reference to the one's own type.  No specialization's conversions are
+   better, so none is deduced ([impl.clang] as clang's "perfect match") */
+bool SemanticAnalysis::exact_constructor(
+    const OwnedArray<OverloadCandidate> &candidates,
+    const OwnedArray<ExpressionMeaning> &arguments,
+    Optional<const OwnedArray<SyntaxElement> &> written) const
+{
+    if (arguments.size() > 1 || (written && !written.value().empty()))
+        return false;
+    for (const OverloadCandidate &one : candidates) {
+        const struct Type &f = type_table[one.type.unqualified()];
+        if (f.variadic || f.parameter_count != arguments.size() ||
+            entity_table[one.function].gnu_flags.has(GnuFlag::EnableIf))
+            continue;
+        if (arguments.empty())
+            return true;
+        const struct Type &p =
+            type_table[type_table.parameters(one.type.unqualified())[0]
+                           .unqualified()];
+        Type::Kind binds = Type::Kind::RvalueReference;
+        if (arguments[0].category == ValueCategory::Lvalue)
+            binds = Type::Kind::LvalueReference;
+        if (p.kind == binds && p.operand == arguments[0].type)
+            return true;
+    }
+    return false;
+}
+
 /*
  * [expr.const]/13: an invocation of an immediate constructor outside an
  * immediate function context "shall be a constant expression": its value
@@ -1978,7 +2008,8 @@ AnalysisResult SemanticAnalysis::construct(
     size_t templates = candidates.size();
     OwnedArray<uint32_t> first_arguments;
     OwnedArray<TemplateArgument> deduced;
-    if (x.details().constructor_templates) {
+    if (x.details().constructor_templates &&
+        !exact_constructor(candidates, arguments, written_arguments)) {
         /* [temp.deduct.call]/1: a braced-init-list argument deduces from
            its elements */
         OwnedArray<ExpressionMeaning> deducing;
