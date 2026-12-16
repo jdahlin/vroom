@@ -72105,6 +72105,11 @@ E	15:21-15:41	prvalue	int
 E	15:22-15:40	prvalue	int
 E	20:20-20:38	prvalue	int
 E	22:20-22:44	prvalue	unsigned long	1
+E	26:15-26:36	prvalue	int (*)()
+E	26:15-26:61	prvalue	bool	1
+E	26:16-26:36	lvalue	int ()
+E	26:40-26:61	prvalue	int (*)()
+E	26:41-26:61	lvalue	int ()
 E	30:12-30:13	prvalue	int	0
 E	175:39-175:40	prvalue	int	0
 E	205:10-205:37	prvalue	bool	1
@@ -72140,6 +72145,11 @@ E	15:21-15:41	prvalue	int
 E	15:22-15:40	prvalue	int
 E	20:20-20:38	prvalue	int
 E	22:20-22:44	prvalue	unsigned long	1
+E	26:15-26:36	prvalue	int (*)()
+E	26:15-26:61	prvalue	bool	1
+E	26:16-26:36	lvalue	int ()
+E	26:40-26:61	prvalue	int (*)()
+E	26:41-26:61	lvalue	int ()
 E	30:12-30:13	prvalue	int	0
 E	175:39-175:40	prvalue	int	0
 E	205:10-205:37	prvalue	bool	1
