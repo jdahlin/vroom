@@ -9201,26 +9201,37 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         x.as<SemanticNode::Kind::Call>().arguments_count() >= 2 &&
         named(called, "__builtin_assume_aligned")) {
         auto call = x.as<SemanticNode::Kind::Call>();
-        ConstantValue offset;
-        for (uint32_t i = 1; i < call.arguments_count(); i++) {
-            Constness c = evaluate_node(
-                state, semantics.nodes(call.arguments_first())[i], offset);
-            if (c != Constness::Constant)
-                return c;
-            /* (clang refuses an alignment that is no power of 2) */
-            if (i == 1 &&
-                (offset.kind != ConstantValue::Kind::Integer ||
-                 !offset.integer || (offset.integer & (offset.integer - 1))))
-                return CONST_NOT_CONSTANT_RULE;
-        }
-        if (call.arguments_count() == 2)
-            offset = ConstantValue();
-        Constness c =
-            evaluate_node(state, semantics.nodes(call.arguments_first())[0], v);
+        if (call.arguments_count() > 3)
+            return CONST_NOT_CONSTANT_RULE;
+        ConstantValue alignment, offset;
+        Constness c = evaluate_node(
+            state, semantics.nodes(call.arguments_first())[1], alignment);
         if (c != Constness::Constant)
             return c;
-        if (v.kind != ConstantValue::Kind::Pointer || v.count || offset.integer)
+        /* (clang refuses an alignment that is no power of 2) */
+        if (alignment.kind != ConstantValue::Kind::Integer ||
+            !alignment.integer || (alignment.integer & (alignment.integer - 1)))
+            return CONST_NOT_CONSTANT_RULE;
+        uint64_t distance = 0;
+        if (call.arguments_count() == 3) {
+            c = evaluate_node(state, semantics.nodes(call.arguments_first())[2],
+                              offset);
+            if (c != Constness::Constant)
+                return c;
+            distance = static_cast<uint64_t>(offset.integer);
+            /* (the offset is a size_t: a floating one truncates) */
+            if (offset.kind == ConstantValue::Kind::Floating)
+                distance = static_cast<uint64_t>(
+                    static_cast<int64_t>(offset.floating));
+        }
+        c = evaluate_node(state, semantics.nodes(call.arguments_first())[0], v);
+        if (c != Constness::Constant)
+            return c;
+        if (v.kind != ConstantValue::Kind::Pointer || v.count)
             return CONST_UNKNOWN;
+        /* (null less the offset is to be aligned) */
+        if (distance & (static_cast<uint64_t>(alignment.integer) - 1))
+            return CONST_NOT_CONSTANT_RULE;
         return Constness::Constant;
     }
     /* [ext:gnu_library_builtins] clang evaluates the bit counts */
