@@ -2831,6 +2831,9 @@ SemaCXX/cxx2a-explicit-bool.cpp:35 -std=c++17 -Wno-c++2a-extensions
 SemaCXX/cxx2a-explicit-bool.cpp:35 -std=c++2a
 SemaCXX/cxx2a-explicit-bool.cpp:75 -std=c++17 -Wno-c++2a-extensions
 SemaCXX/cxx2a-explicit-bool.cpp:75 -std=c++2a
+SemaCXX/cxx2a-initializer-aggregates.cpp:113 -std=c++17 -Wno-c++20-designator -pedantic-errors
+SemaCXX/cxx2a-initializer-aggregates.cpp:113 -std=c++20 -Werror=c99-designator -Wno-reorder-init-list -Wno-initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:113 -std=c++20 -pedantic-errors
 SemaCXX/cxx2a-initializer-aggregates.cpp:242 -std=c++17 -Wno-c++20-designator -pedantic-errors
 SemaCXX/cxx2a-initializer-aggregates.cpp:242 -std=c++20 -Wno-c99-designator -Werror=reorder-init-list -Wno-initializer-overrides
 SemaCXX/cxx2a-initializer-aggregates.cpp:242 -std=c++20 -pedantic-errors
