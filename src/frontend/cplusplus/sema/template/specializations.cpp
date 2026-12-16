@@ -2130,6 +2130,18 @@ AnalysisResult SemanticAnalysis::named_specialization(
                                     friend_declarator || friend_of);
         r = declarator(declaration, tail[has_spec], type, m);
         declarator_template_id = false;
+        /* (in a class, a member's qualifiers, which the type holds) */
+        const struct Type &f = type_table[type.unqualified()];
+        if (r == AnalysisResult::WellFormed && !friend_of && !s.static_ &&
+            defining_class && f.kind == Type::Kind::Function &&
+            (f.function_cv || f.function_ref != RefQualifier::None)) {
+            function_cv = f.function_cv;
+            function_ref = f.function_ref;
+            type = QualifiedType::make(
+                type_table.function_qualified(type.unqualified(), cv_none,
+                                              RefQualifier::None),
+                type.cv());
+        }
         cv = function_cv;
         ref = function_ref;
         if (r == AnalysisResult::WellFormed)
@@ -2156,8 +2168,9 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [dcl.meaning]/1: an explicit instantiation may name the template by
        a namespace-qualified declarator-id */
     if (!m.has_id || m.literal_operator ||
-        (!m.qualifier && (cv || ref != RefQualifier::None)) || defaults ||
-        type_table[type.unqualified()].kind != Type::Kind::Function)
+        (!m.qualifier && !defining_class &&
+         (cv || ref != RefQualifier::None)) ||
+        defaults || type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, rule, "not a function with a named declarator-id");
     if (m.qualifier &&
