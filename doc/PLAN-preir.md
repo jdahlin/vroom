@@ -190,6 +190,18 @@ and more through helpers) reads `vir::Insn` instead.
 The largest step; split by slots, `-g`, asm, exceptions only if each half
 builds alone.
 
+Started 2026-12-16: `preir-check.cpp` is deleted.  Looked at, not done:
+
+- The walker appends strictly in order.  The only appends to a finished block
+  are the join stores (8,433 over the suites' files and SQLite), so they need
+  inserting by rebuilding those blocks (`vir/edit.h`) or another design.
+- Nothing rewrites an emitted instruction except the slot and alias tags set
+  at creation, and five places set a block's terminator.
+- What stays in some form when `to-vir` goes: branch targets patched from
+  walker block ids, block order and unreachable blocks (`cfg.cpp`'s threading
+  and reverse postorder), and the debug-value code, most of `to-vir.cpp`.  The
+  -1,500 to -1,900 above is too high; a guess from reading is -400 to -900.
+
 ### PI4 One implementation per feature in `gen` (negative per PR)
 With C writing VIR directly, a walker operation can wrap the current function
 in a `FunctionBuilder` (add an attaching constructor and `Place`'s alias
