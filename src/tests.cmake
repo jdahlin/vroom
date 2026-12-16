@@ -108,6 +108,8 @@ if(vtest_dep)
     # here natively with all the I/O, only the images run by Wine
     if(vcc_msvc_root)
       vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} --msvc-root "${vcc_msvc_root}" -d ${OUT}/vtest-out/cxx-run-windows-O${level})
+      # (one at a time: they share one wineserver, which hung under several)
+      set_tests_properties(cxx-run-windows-O${level} PROPERTIES RESOURCE_LOCK wine)
     endif()
     if(NOT MSVC) # (Windows has no mincore: the check queries the working set of 8 GB per region, a hang there)
       set_tests_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")

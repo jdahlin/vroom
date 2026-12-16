@@ -124,8 +124,11 @@ bool CEmitter::source_location(const SemanticNode &n)
     OwnedBuffer text;
     if (which == SourceLocationBuiltin::Function) {
         /* (__FUNCTION__'s text: a destructor is "~C") */
-        if (function && !analysis.predefined_name_text(
-                            function, PredefinedNameForm::Function, text, n.at))
+        if (function &&
+            (analysis.entity_table[function].special !=
+                 Entity::SpecialMember::Destructor ||
+             !analysis.predefined_name_text(
+                 function, PredefinedNameForm::Function, text, n.at)))
             spelling(function, text);
     } else {
         const char *name = p.file_name;

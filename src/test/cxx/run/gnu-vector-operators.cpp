@@ -104,5 +104,6 @@ int main()
     CHECK(lane<v4sf, float>(kf, 2) == 5.25f);
     v4si kk = (k += 1);
     CHECK(lane<v4si, int>(kk, 0) == 43);
-    return failures;
+    /* (the mask itself would lose its bits past 8 in an exit status) */
+    return failures != 0;
 }

@@ -662,13 +662,47 @@ static void bases_in_layout_order(const SemanticAnalysis &analysis,
         }
 }
 
+/* whether a class holds no byte before the one a complete object is given:
+   empty, or of zero-length arrays and such classes alone */
+static bool holds_no_bytes(const SemanticAnalysis &analysis, EntityIndex c,
+                           unsigned depth)
+{
+    if (empty_record(analysis, c))
+        return true;
+    const Entity &x = analysis.entity_table[c];
+    if (depth >= 256 || x.details().dynamic)
+        return false;
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        if (member.bit_field)
+            return false;
+        QualifiedType t = member.type;
+        bool no_elements = false;
+        while (analysis.type_table[t.unqualified()].kind == Type::Kind::Array) {
+            SizeAlign whole;
+            if (type_layout(analysis, t, whole, depth + 1) && !whole.size)
+                no_elements = true;
+            t = analysis.type_table[t.unqualified()].operand;
+        }
+        if (no_elements && !member.base_subobject)
+            continue;
+        EntityIndex of = analysis.type_table[t.unqualified()].entity;
+        if (!of ||
+            analysis.type_table[t.unqualified()].kind !=
+                Type::Kind::ClassType ||
+            !holds_no_bytes(analysis, of, depth + 1))
+            return false;
+    }
+    return true;
+}
+
 /* [msvc.layout.base] clang's EndsWithZeroSizedObject: true for an empty
    class; else the last base's, overwritten by each member of class type (or
    array of one); members of other types leave it */
 static bool ends_with_zero_sized(const SemanticAnalysis &analysis,
                                  EntityIndex c, unsigned depth)
 {
-    if (empty_record(analysis, c))
+    if (holds_no_bytes(analysis, c, depth))
         return true;
     if (depth >= 256)
         return false;

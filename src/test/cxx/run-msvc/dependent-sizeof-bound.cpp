@@ -44,7 +44,7 @@ int main()
     char b[16] = {5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7};
     char e[8] = {1};
     int one[1] = {0};
-    printf("%ld %d %d\n", read<long long>(b), pointer_bound<long long>(b),
+    printf("%lld %d %d\n", read<long long>(b), pointer_bound<long long>(b),
            of_parameter(1LL, e));
     printf("%d %d\n", referred<long long>(e), aligned<int>(nullptr));
     printf("%d %d\n", eight<long long>(one), eight<char>(one));
