@@ -384,8 +384,8 @@ void setup_pch_image(int &argc, char **&argv)
     static std::array<char, 4096> image_path;
     std::array<char, 4096> here;
     bool found = false;
-    for (int i = 1; i + 1 < argc &&
-                    port::path_current_directory(here.data(), here.size());
+    for (int i = 1;
+         i + 1 < argc && port::path_current_directory(here.data(), here.size());
          i++) {
         if (strcmp(argv[i], "-include-pch"))
             continue;

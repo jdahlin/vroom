@@ -28,7 +28,7 @@ enum class ArgKind : uint8_t {
     Equals,           /* -std=VALUE (spelling ends with '=') */
     EqualsOrSeparate, /* --sysroot=DIR or --sysroot DIR */
     Prefix,           /* prefix match, full arg passed to handler */
-    HelpOnly,         /* documentation-only entry (e.g. link driver / summary) */
+    HelpOnly, /* documentation-only entry (e.g. link driver / summary) */
 };
 
 enum class StoreKind : uint8_t {
@@ -64,80 +64,101 @@ struct OptionDef {
 constexpr OptionDef opt_flag(OptionGroup g, const char *s, const char *desc,
                              int Job::*f, int v, bool hidden = false)
 {
-    return {g, s, nullptr, desc, hidden, ArgKind::Flag, StoreKind::SetInt,
-            f, nullptr, v, nullptr};
+    return {
+        g, s,       nullptr, desc,   hidden, ArgKind::Flag, StoreKind::SetInt,
+        f, nullptr, v,       nullptr};
 }
 
 constexpr OptionDef opt_bitor(OptionGroup g, const char *s, const char *desc,
                               int Job::*f, int mask, bool hidden = false)
 {
-    return {g, s, nullptr, desc, hidden, ArgKind::Flag, StoreKind::BitOr,
-            f, nullptr, mask, nullptr};
+    return {
+        g, s,       nullptr, desc,   hidden, ArgKind::Flag, StoreKind::BitOr,
+        f, nullptr, mask,    nullptr};
 }
 
 constexpr OptionDef opt_bitclr(OptionGroup g, const char *s, const char *desc,
                                int Job::*f, int mask, bool hidden = false)
 {
-    return {g, s, nullptr, desc, hidden, ArgKind::Flag, StoreKind::BitClear,
-            f, nullptr, mask, nullptr};
+    return {
+        g, s,       nullptr, desc,   hidden, ArgKind::Flag, StoreKind::BitClear,
+        f, nullptr, mask,    nullptr};
 }
 
 constexpr OptionDef opt_str(OptionGroup g, const char *s, const char *mv,
-                            const char *desc, ArgKind ak,
-                            const char *Job::*f, bool hidden = false)
+                            const char *desc, ArgKind ak, const char *Job::*f,
+                            bool hidden = false)
 {
-    return {g, s, mv, desc, hidden, ak, StoreKind::SetStr,
-            nullptr, f, 0, nullptr};
+    return {g,       s, mv, desc,   hidden, ak, StoreKind::SetStr,
+            nullptr, f, 0,  nullptr};
 }
 
 constexpr OptionDef opt_atoi(OptionGroup g, const char *s, const char *mv,
-                             const char *desc, int Job::*f,
-                             bool hidden = false)
+                             const char *desc, int Job::*f, bool hidden = false)
 {
-    return {g, s, mv, desc, hidden, ArgKind::Equals, StoreKind::SetAtoi,
-            f, nullptr, 0, nullptr};
+    return {g, s,       mv, desc,   hidden, ArgKind::Equals, StoreKind::SetAtoi,
+            f, nullptr, 0,  nullptr};
 }
 
 constexpr OptionDef opt_limit(OptionGroup g, const char *s, const char *mv,
                               const char *desc, int Job::*f,
                               bool hidden = false)
 {
-    return {g, s, mv, desc, hidden, ArgKind::Equals, StoreKind::SetLimit,
-            f, nullptr, 0, nullptr};
+    return {
+        g, s,       mv, desc,   hidden, ArgKind::Equals, StoreKind::SetLimit,
+        f, nullptr, 0,  nullptr};
 }
 
 constexpr OptionDef opt_fn(OptionGroup g, const char *s, const char *mv,
                            const char *desc, ArgKind ak, OptionHandler fn,
                            bool hidden = false)
 {
-    return {g, s, mv, desc, hidden, ak, StoreKind::Handler,
-            nullptr, nullptr, 0, fn};
+    return {g,       s,       mv, desc, hidden, ak, StoreKind::Handler,
+            nullptr, nullptr, 0,  fn};
 }
 
 constexpr OptionDef opt_ignore(OptionGroup g, const char *s,
                                ArgKind ak = ArgKind::Flag)
 {
-    return {g, s, nullptr, nullptr, true, ak, StoreKind::None,
-            nullptr, nullptr, 0, nullptr};
+    return {g,       s,       nullptr, nullptr, true, ak, StoreKind::None,
+            nullptr, nullptr, 0,       nullptr};
 }
 
 constexpr OptionDef opt_unsupported(const char *s)
 {
-    return {OptionGroup::Preprocessor, s, nullptr, nullptr, true, ArgKind::Flag,
-            StoreKind::Unsupported, nullptr, nullptr, 0, nullptr};
+    return {OptionGroup::Preprocessor,
+            s,
+            nullptr,
+            nullptr,
+            true,
+            ArgKind::Flag,
+            StoreKind::Unsupported,
+            nullptr,
+            nullptr,
+            0,
+            nullptr};
 }
 
 constexpr OptionDef opt_gcc_only(const char *s, ArgKind ak = ArgKind::Flag)
 {
-    return {OptionGroup::Target, s, nullptr, nullptr, true, ak,
-            StoreKind::RejectedGcc, nullptr, nullptr, 0, nullptr};
+    return {OptionGroup::Target,    s,       nullptr, nullptr, true,   ak,
+            StoreKind::RejectedGcc, nullptr, nullptr, 0,       nullptr};
 }
 
 constexpr OptionDef opt_help(OptionGroup g, const char *s, const char *mv,
                              const char *desc, bool hidden = false)
 {
-    return {g, s, mv, desc, hidden, ArgKind::HelpOnly, StoreKind::None,
-            nullptr, nullptr, 0, nullptr};
+    return {g,
+            s,
+            mv,
+            desc,
+            hidden,
+            ArgKind::HelpOnly,
+            StoreKind::None,
+            nullptr,
+            nullptr,
+            0,
+            nullptr};
 }
 
 /* -------------------------------------------------------------------------
@@ -507,9 +528,9 @@ bool handle_target(Job *job, const char *, const char *triple)
     }
     job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
     job->target_x64 = !job->darwin && strstr(triple, "x86_64");
-    job->target_win64 = job->target_x64 && (strstr(triple, "mingw32") ||
-                                            strstr(triple, "windows") ||
-                                            strstr(triple, "win32"));
+    job->target_win64 = job->target_x64 &&
+                        (strstr(triple, "mingw32") ||
+                         strstr(triple, "windows") || strstr(triple, "win32"));
     if (strstr(triple, "msvc") && !job->target_win64) {
         dprintf(job->errfd, "vcc: error: unsupported target '%s'\n", triple);
         job->status = 1;
@@ -768,17 +789,17 @@ constexpr OptionDef option_defs[] = {
            "Enable exception handling.", ArgKind::Flag, handle_exceptions),
     opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
            "Disable exception handling.", ArgKind::Flag, handle_exceptions),
-    opt_flag(OptionGroup::Language, "-ftrigraphs",
-             "Enable trigraph sequences.", &Job::trigraphs, 1),
+    opt_flag(OptionGroup::Language, "-ftrigraphs", "Enable trigraph sequences.",
+             &Job::trigraphs, 1),
     opt_flag(OptionGroup::Language, "-trigraphs", nullptr, &Job::trigraphs, 1),
     opt_flag(OptionGroup::Language, "-fno-trigraphs",
              "Disable trigraph sequences.", &Job::trigraphs, 0),
-    opt_flag(OptionGroup::Language, "-fsigned-char",
-             "Make 'char' signed.", &Job::unsigned_char, 0),
+    opt_flag(OptionGroup::Language, "-fsigned-char", "Make 'char' signed.",
+             &Job::unsigned_char, 0),
     opt_flag(OptionGroup::Language, "-fno-unsigned-char", nullptr,
              &Job::unsigned_char, 0),
-    opt_flag(OptionGroup::Language, "-funsigned-char",
-             "Make 'char' unsigned.", &Job::unsigned_char, 1),
+    opt_flag(OptionGroup::Language, "-funsigned-char", "Make 'char' unsigned.",
+             &Job::unsigned_char, 1),
     opt_flag(OptionGroup::Language, "-fno-signed-char", nullptr,
              &Job::unsigned_char, 1),
     opt_flag(OptionGroup::Language, "-fshort-wchar",
@@ -794,10 +815,10 @@ constexpr OptionDef option_defs[] = {
     /* C-specific options */
     opt_fn(OptionGroup::C, "-ansi", nullptr, "Equivalent to -std=c89 for C.",
            ArgKind::Flag, handle_ansi),
-    opt_flag(OptionGroup::C, "-fgnu89-inline",
-             "Use GNU89 inline semantics.", &Job::gnu89_inline, 1),
-    opt_flag(OptionGroup::C, "-fno-gnu89-inline",
-             "Use C99 inline semantics.", &Job::gnu89_inline, 0),
+    opt_flag(OptionGroup::C, "-fgnu89-inline", "Use GNU89 inline semantics.",
+             &Job::gnu89_inline, 1),
+    opt_flag(OptionGroup::C, "-fno-gnu89-inline", "Use C99 inline semantics.",
+             &Job::gnu89_inline, 0),
     opt_fn(OptionGroup::C, "-fstrict-flex-arrays=", "N",
            "Control flexible array member bounds (0..3).", ArgKind::Equals,
            handle_strict_flex_arrays),
@@ -814,8 +835,8 @@ constexpr OptionDef option_defs[] = {
     opt_flag(OptionGroup::Cxx, "-nostdinc++",
              "Do not search standard C++ include directories.",
              &Job::no_standard_cxx_includes, 1),
-    opt_flag(OptionGroup::Cxx, "-frtti",
-             "Enable run-time type information.", &Job::no_rtti, 0),
+    opt_flag(OptionGroup::Cxx, "-frtti", "Enable run-time type information.",
+             &Job::no_rtti, 0),
     opt_flag(OptionGroup::Cxx, "-fno-rtti",
              "Disable run-time type information.", &Job::no_rtti, 1),
     opt_fn(OptionGroup::Cxx, "-fcxx-exceptions", nullptr, nullptr,
@@ -1358,9 +1379,9 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
 
 bool has_cxx_suffix(const char *path)
 {
-    static constexpr auto cxx_sfx = std::to_array<const char *const>(
-        {".cpp", ".cp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
-         ".ii"});
+    static constexpr auto cxx_sfx =
+        std::to_array<const char *const>({".cpp", ".cp", ".cc", ".cxx", ".c++",
+                                          ".C", ".hpp", ".hh", ".hxx", ".ii"});
     size_t l = strlen(path);
     for (const auto *entry : cxx_sfx) {
         size_t n = strlen(entry);
@@ -1423,9 +1444,9 @@ bool handle_warning_option(Job *job, const char *a, int argc)
         return false;
 
     if (!job->warning_arguments)
-        job->warning_arguments = static_cast<const char **>(
-            calloc(static_cast<size_t>(argc) * 2 + 1,
-                   sizeof(*job->warning_arguments)));
+        job->warning_arguments =
+            static_cast<const char **>(calloc(static_cast<size_t>(argc) * 2 + 1,
+                                              sizeof(*job->warning_arguments)));
     if (!strcmp(a, "-pedantic") || !strcmp(a, "--pedantic")) {
         job->warning_arguments[job->warning_argument_count++] = "-Wpedantic";
     } else if (!strcmp(a, "-pedantic-errors") ||
@@ -1717,11 +1738,10 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         return 1;
     }
     if (job->version || (!job->main_file && job->verbose)) {
-        const char *selected = job->target_name ? job->target_name
-                               : job->target_x64
-                                   ? "x86_64-unknown-linux-gnu"
-                               : job->darwin ? "arm64-apple-darwin"
-                                             : "aarch64-unknown-linux-gnu";
+        const char *selected = job->target_name  ? job->target_name
+                               : job->target_x64 ? "x86_64-unknown-linux-gnu"
+                               : job->darwin     ? "arm64-apple-darwin"
+                                                 : "aarch64-unknown-linux-gnu";
         if (job->version)
             dprintf(outfd,
                     "vcc clang version 23.1.6 (vcc 1.0)\nTarget: %s\nThread "
