@@ -431,7 +431,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.delta = driver::cxx_delta;
         o.delta_context = &boundary;
     }
-    int failed = cplusplus_compile(&o, p, co) || pp::error_count(p);
+    int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     driver::cxx_delta_release(&boundary);
     return failed;
 #else
