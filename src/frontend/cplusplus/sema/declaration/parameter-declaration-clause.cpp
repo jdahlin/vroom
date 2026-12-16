@@ -568,8 +568,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         }
         if (!has_this)
             continue;
-        if (k || !may_qualify ||
-            tokens.files.behavior.edition < StandardEdition::Cplusplus23)
+        /* (before C++23 clang declares the function all the same) */
+        if (!k && may_qualify &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus23) {
+            VTRY(before, recovered_error_at(declarations2[k].first_token(),
+                                            "an explicit object parameter "
+                                            "before C++23",
+                                            "dcl.fct"));
+        }
+        if (k || !may_qualify)
             return ill_formed(declarations2[k],
                               "an explicit object parameter that "
                               "is not the first of a member "
