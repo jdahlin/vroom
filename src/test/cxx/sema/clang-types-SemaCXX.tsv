@@ -7156,36 +7156,6 @@ E	178:17-178:49	prvalue	bool	?
 E	178:41-178:47	lvalue	int
 E	201:16-201:32	prvalue	<builtin fn type>
 E	201:16-201:50	prvalue	bool	1
-E	224:17-224:33	prvalue	<builtin fn type>
-E	224:43-224:44	-
-E	224:46-224:50	prvalue	int	18
-E	224:64-224:65	-
-E	224:67-224:71	prvalue	int	18
-E	225:17-225:33	prvalue	<builtin fn type>
-E	225:43-225:45	-
-E	225:47-225:53	prvalue	int	4660
-E	225:67-225:69	-
-E	225:71-225:77	prvalue	int	13330
-E	226:17-226:33	prvalue	<builtin fn type>
-E	226:43-226:45	-
-E	226:47-226:57	prvalue	int	4660
-E	226:71-226:73	-
-E	226:75-226:85	prvalue	int	873594880
-E	227:17-227:33	prvalue	<builtin fn type>
-E	227:43-227:45	-
-E	227:47-227:65	prvalue	int	4660
-E	227:79-227:81	-
-E	227:83-227:101	prvalue	long	3752061439553044480
-E	228:44-228:47	-
-E	228:49-228:50	prvalue	int	0
-E	229:17-229:33	prvalue	<builtin fn type>
-E	229:43-229:45	-
-E	229:47-229:53	prvalue	int	4660
-E	229:67-229:69	-
-E	229:71-229:77	prvalue	int	13330
-E	231:17-231:33	prvalue	<builtin fn type>
-E	231:43-231:44	-
-E	231:46-231:49	prvalue	int	7
 @	SemaCXX/builtin-classify-type.cpp	-std=gnu++17 -fblocks
 D	23:5	int
 D	25:6	void ()
@@ -60500,9 +60470,7 @@ E	423:5-423:12	prvalue	void
 E	491:3-491:9	prvalue	<bound member function type>
 E	491:3-491:11	prvalue	void
 E	525:33-525:42	prvalue	void
-E	533:18-533:25	prvalue	void
 E	540:18-540:25	prvalue	void
-E	546:18-546:25	prvalue	void
 @	SemaCXX/destructor.cpp	-std=c++11 -DMSABI -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -pedantic
 D	160:8	void ()
 D	258:6	void ()
@@ -60567,9 +60535,7 @@ E	423:5-423:12	prvalue	void
 E	491:3-491:9	prvalue	<bound member function type>
 E	491:3-491:11	prvalue	void
 E	525:33-525:42	prvalue	void
-E	533:18-533:25	prvalue	void
 E	540:18-540:25	prvalue	void
-E	546:18-546:25	prvalue	void
 @	SemaCXX/devirtualize-vtable-marking.cpp	-std=c++11
 D	24:6	void ()
 E	28:3-28:7	prvalue	<bound member function type>

@@ -18174,6 +18174,9 @@ E	164:17-164:18	prvalue	int	2
 E	214:22-214:23	prvalue	int	1
 E	214:25-214:26	prvalue	int	2
 E	227:17-227:18	prvalue	int	1
+E	233:21-233:22	lvalue	const int
+E	234:15-234:16	lvalue	int
+E	235:15-235:16	lvalue	int
 E	267:29-267:30	prvalue	int	1
 E	267:32-267:33	prvalue	int	2
 E	268:29-268:30	prvalue	int	1
@@ -18188,6 +18191,7 @@ E	272:26-272:27	prvalue	int	1
 E	272:29-272:30	prvalue	int	2
 E	296:19-296:20	prvalue	int	0
 E	317:22-317:23	prvalue	int	0
+E	376:22-376:27	lvalue	int
 E	395:21-395:23	prvalue	int	42
 E	396:26-396:29	lvalue	const int
 E	434:10-434:11	-
@@ -18341,6 +18345,9 @@ E	164:17-164:18	prvalue	int	2
 E	214:22-214:23	prvalue	int	1
 E	214:25-214:26	prvalue	int	2
 E	227:17-227:18	prvalue	int	1
+E	233:21-233:22	lvalue	const int
+E	234:15-234:16	lvalue	int
+E	235:15-235:16	lvalue	int
 E	267:29-267:30	prvalue	int	1
 E	267:32-267:33	prvalue	int	2
 E	268:29-268:30	prvalue	int	1
@@ -18355,6 +18362,7 @@ E	272:26-272:27	prvalue	int	1
 E	272:29-272:30	prvalue	int	2
 E	296:19-296:20	prvalue	int	0
 E	317:22-317:23	prvalue	int	0
+E	376:22-376:27	lvalue	int
 E	395:21-395:23	prvalue	int	42
 E	396:26-396:29	lvalue	const int
 E	434:10-434:11	-
@@ -18508,6 +18516,9 @@ E	164:17-164:18	prvalue	int	2
 E	214:22-214:23	prvalue	int	1
 E	214:25-214:26	prvalue	int	2
 E	227:17-227:18	prvalue	int	1
+E	233:21-233:22	lvalue	const int
+E	234:15-234:16	lvalue	int
+E	235:15-235:16	lvalue	int
 E	267:29-267:30	prvalue	int	1
 E	267:32-267:33	prvalue	int	2
 E	268:29-268:30	prvalue	int	1
@@ -18522,6 +18533,7 @@ E	272:26-272:27	prvalue	int	1
 E	272:29-272:30	prvalue	int	2
 E	296:19-296:20	prvalue	int	0
 E	317:22-317:23	prvalue	int	0
+E	376:22-376:27	lvalue	int
 E	395:21-395:23	prvalue	int	42
 E	396:26-396:29	lvalue	const int
 E	434:10-434:11	-
@@ -18675,6 +18687,9 @@ E	164:17-164:18	prvalue	int	2
 E	214:22-214:23	prvalue	int	1
 E	214:25-214:26	prvalue	int	2
 E	227:17-227:18	prvalue	int	1
+E	233:21-233:22	lvalue	const int
+E	234:15-234:16	lvalue	int
+E	235:15-235:16	lvalue	int
 E	267:29-267:30	prvalue	int	1
 E	267:32-267:33	prvalue	int	2
 E	268:29-268:30	prvalue	int	1
@@ -18689,6 +18704,7 @@ E	272:26-272:27	prvalue	int	1
 E	272:29-272:30	prvalue	int	2
 E	296:19-296:20	prvalue	int	0
 E	317:22-317:23	prvalue	int	0
+E	376:22-376:27	lvalue	int
 E	395:21-395:23	prvalue	int	42
 E	396:26-396:29	lvalue	const int
 E	434:10-434:11	-
@@ -18842,6 +18858,9 @@ E	164:17-164:18	prvalue	int	2
 E	214:22-214:23	prvalue	int	1
 E	214:25-214:26	prvalue	int	2
 E	227:17-227:18	prvalue	int	1
+E	233:21-233:22	lvalue	const int
+E	234:15-234:16	lvalue	int
+E	235:15-235:16	lvalue	int
 E	267:29-267:30	prvalue	int	1
 E	267:32-267:33	prvalue	int	2
 E	268:29-268:30	prvalue	int	1
@@ -18856,6 +18875,7 @@ E	272:26-272:27	prvalue	int	1
 E	272:29-272:30	prvalue	int	2
 E	296:19-296:20	prvalue	int	0
 E	317:22-317:23	prvalue	int	0
+E	376:22-376:27	lvalue	int
 E	395:21-395:23	prvalue	int	42
 E	396:26-396:29	lvalue	const int
 E	434:10-434:11	-
@@ -19009,6 +19029,9 @@ E	164:17-164:18	prvalue	int	2
 E	214:22-214:23	prvalue	int	1
 E	214:25-214:26	prvalue	int	2
 E	227:17-227:18	prvalue	int	1
+E	233:21-233:22	lvalue	const int
+E	234:15-234:16	lvalue	int
+E	235:15-235:16	lvalue	int
 E	267:29-267:30	prvalue	int	1
 E	267:32-267:33	prvalue	int	2
 E	268:29-268:30	prvalue	int	1
@@ -19023,6 +19046,7 @@ E	272:26-272:27	prvalue	int	1
 E	272:29-272:30	prvalue	int	2
 E	296:19-296:20	prvalue	int	0
 E	317:22-317:23	prvalue	int	0
+E	376:22-376:27	lvalue	int
 E	395:21-395:23	prvalue	int	42
 E	396:26-396:29	lvalue	const int
 E	434:10-434:11	-
@@ -19153,6 +19177,7 @@ E	47:11-47:23	prvalue	int
 E	47:11-47:38	prvalue	int
 E	47:26-47:36	prvalue	<bound member function type>
 E	47:26-47:38	prvalue	int
+E	72:14-72:15	lvalue	int
 E	88:18-88:19	-
 E	90:17-90:40	prvalue	bool	?
 E	91:17-91:40	prvalue	bool	?
@@ -19234,6 +19259,7 @@ E	47:11-47:23	prvalue	int
 E	47:11-47:38	prvalue	int
 E	47:26-47:36	prvalue	<bound member function type>
 E	47:26-47:38	prvalue	int
+E	72:14-72:15	lvalue	int
 E	88:18-88:19	-
 E	90:17-90:40	prvalue	bool	?
 E	91:17-91:40	prvalue	bool	?
@@ -19315,6 +19341,7 @@ E	47:11-47:23	prvalue	int
 E	47:11-47:38	prvalue	int
 E	47:26-47:36	prvalue	<bound member function type>
 E	47:26-47:38	prvalue	int
+E	72:14-72:15	lvalue	int
 E	88:18-88:19	-
 E	90:17-90:40	prvalue	bool	?
 E	91:17-91:40	prvalue	bool	?
@@ -19396,6 +19423,7 @@ E	47:11-47:23	prvalue	int
 E	47:11-47:38	prvalue	int
 E	47:26-47:36	prvalue	<bound member function type>
 E	47:26-47:38	prvalue	int
+E	72:14-72:15	lvalue	int
 E	88:18-88:19	-
 E	90:17-90:40	prvalue	bool	?
 E	91:17-91:40	prvalue	bool	?
@@ -19477,6 +19505,7 @@ E	47:11-47:23	prvalue	int
 E	47:11-47:38	prvalue	int
 E	47:26-47:36	prvalue	<bound member function type>
 E	47:26-47:38	prvalue	int
+E	72:14-72:15	lvalue	int
 E	88:18-88:19	-
 E	90:17-90:40	prvalue	bool	?
 E	91:17-91:40	prvalue	bool	?
@@ -19558,6 +19587,7 @@ E	47:11-47:23	prvalue	int
 E	47:11-47:38	prvalue	int
 E	47:26-47:36	prvalue	<bound member function type>
 E	47:26-47:38	prvalue	int
+E	72:14-72:15	lvalue	int
 E	88:18-88:19	-
 E	90:17-90:40	prvalue	bool	?
 E	91:17-91:40	prvalue	bool	?
