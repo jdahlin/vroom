@@ -2662,7 +2662,6 @@ E	34:20-34:22	-
 D	64:5	int (int)
 D	81:5	int
 E	45:15-45:57	prvalue	bool	1
-E	60:15-60:57	prvalue	bool	1
 E	65:15-65:17	lvalue	int
 E	81:9-81:16	prvalue	int
 E	81:13-81:15	prvalue	int	42
@@ -3475,6 +3474,13 @@ E	74:15-74:35	prvalue	bool	1
 E	74:16-74:28	prvalue	void
 E	74:16-74:34	prvalue	bool	1
 E	74:30-74:34	prvalue	bool	1
+E	83:15-83:60	prvalue	bool	1
+E	83:16-83:36	prvalue	void
+E	83:16-83:53	prvalue	void
+E	83:16-83:59	prvalue	bool	1
+E	83:38-83:51	prvalue	<bound member function type>
+E	83:38-83:53	prvalue	void
+E	83:55-83:59	prvalue	bool	1
 @	SemaTemplate/instantiate-requires-expr.cpp	-std=c++2a -Wno-unused-value
 D	278:8	int ()
 D	296:24	const int
