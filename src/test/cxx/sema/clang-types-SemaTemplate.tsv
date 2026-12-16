@@ -4786,6 +4786,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_arg_type.cpp	-std=c++20
 D	11:8	void ()
 D	21:8	void ()
@@ -4802,6 +4804,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_arg_type.cpp	-std=c++2c
 D	11:8	void ()
 D	21:8	void ()
@@ -4818,6 +4822,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_cxx11.cpp	-std=c++11
 D	6:8	void ()
 D	44:6	void ()
