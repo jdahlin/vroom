@@ -175,10 +175,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                               "a default argument cannot be redefined by a "
                               "later declaration, not even to the same value",
                               "dcl.fct.default");
-        /* /9: "Parameters of a function declared before a default argument
-           are in scope and can hide namespace and class member names": not
-           so here, so a default argument that may name one is not
-           analysed */
+        /* /8: "The keyword this shall not be used in a default argument of
+           a member function" */
         SyntaxRef clause = node_of(p.default_argument);
         TokenIndex first = clause.first_token();
         TokenIndex end = clause.end_token();
@@ -186,8 +184,6 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             first = p.default_argument.token();
             end = first + 1;
         }
-        /* /8: "The keyword this shall not be used in a default argument of
-           a member function" */
         for (TokenIndex t = first; t < end && member; t++)
             if (tokens[t].kind == TokenKind::Keyword &&
                 this->syntax_parser.keyword_of(tokens[t]) ==
@@ -196,254 +192,21 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                                   "the keyword this shall not be used in a "
                                   "default argument of a member function",
                                   "dcl.fct.default");
-        /* /9: "A non-static member shall not appear in a default argument
-           unless it appears as the id-expression of a class member access
-           expression or unless it is used to form a pointer to member":
-           a name that may be one is not analysed, except in an unevaluated
-           operand ([expr.prim.id]/3: sizeof(m) is no use of the member) */
-        auto unevaluated_operand = [&](TokenIndex k) {
-            if (tokens[k].kind != TokenKind::Keyword)
-                return false;
-            StandardKeyword kw = this->syntax_parser.keyword_of(tokens[k]);
-            return kw == StandardKeyword::Sizeof ||
-                   kw == StandardKeyword::Alignof ||
-                   kw == StandardKeyword::Decltype ||
-                   kw == StandardKeyword::Noexcept;
-        };
-        /* [basic.lookup.qual]/1: the lookup of a name followed by ::
-           considers only namespaces, types and templates whose
-           specializations are types, so it names no non-static member and
-           no parameter (base::T beside a member function base) */
-        auto before_scope_operator = [&](TokenIndex k) {
-            return k + 1 < end &&
-                   is_operator(tokens[k + 1],
-                               PreprocessingOpOrPunc::ColonColon);
-        };
-        /* (a lambda-expression may declare names of its own: the scan
-           below is not made for one) */
-        /* [expr.prim.lambda.capture]/3 example g4: [=]{ return 0; } in a
-           default argument is OK, a capture-default whose body names
-           nothing captures nothing */
-        auto lambda_body_names_something = [&](TokenIndex from) {
-            int depth = 0;
-            for (TokenIndex k = from; k < end; k++) {
-                if (is_operator(tokens[k], PreprocessingOpOrPunc::LeftBrace))
-                    depth++;
-                else if (is_operator(tokens[k],
-                                     PreprocessingOpOrPunc::RightBrace)) {
-                    if (--depth <= 0)
-                        return false;
-                } else if (depth > 0 && tokens[k].kind == TokenKind::Identifier)
-                    return true;
-            }
-            return false;
-        };
-        bool declares_names = false;
-        int braces = 0;
-        for (TokenIndex t = first; t < end; t++) {
-            if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace))
-                braces++;
-            else if (is_operator(tokens[t], PreprocessingOpOrPunc::RightBrace))
-                braces--;
-            if (!is_operator(tokens[t], PreprocessingOpOrPunc::LeftBracket))
-                continue;
-            declares_names = true;
-            /* [expr.prim.lambda.capture]/3: a lambda-introducer [=] or
-               [&] (no subscript's operand) outside any lambda's body: its
-               innermost enclosing scope is the parameter scope, no block
-               scope, so it has no capture-default */
-            if (braces == 0 && t + 2 < end &&
-                (is_operator(tokens[t + 1], PreprocessingOpOrPunc::Equal) ||
-                 is_operator(tokens[t + 1],
-                             PreprocessingOpOrPunc::Ampersand)) &&
-                (is_operator(tokens[t + 2],
-                             PreprocessingOpOrPunc::RightBracket) ||
-                 is_operator(tokens[t + 2], PreprocessingOpOrPunc::Comma)) &&
-                lambda_body_names_something(t + 2))
-                return ill_formed_at_token(
-                    t + 1,
-                    "a lambda-expression shall not have a capture-default "
-                    "unless its innermost enclosing scope is a block scope",
-                    "expr.prim.lambda.capture");
-        }
-        /* the names a lambda-declarator's parameter-declaration-clause
-           declares: the identifiers of the parenthesized group after a
-           lambda-introducer's ] */
-        auto lambda_parameter_name = [&](uint32_t name) {
-            for (TokenIndex k = first; k + 1 < end; k++) {
-                if (!is_operator(tokens[k],
-                                 PreprocessingOpOrPunc::RightBracket) ||
-                    !is_operator(tokens[k + 1],
-                                 PreprocessingOpOrPunc::LeftParenthesis))
-                    continue;
-                int level = 0;
-                for (TokenIndex j = k + 1; j < end; j++) {
-                    if (is_operator(tokens[j],
-                                    PreprocessingOpOrPunc::LeftParenthesis))
-                        level++;
-                    else if (is_operator(
-                                 tokens[j],
-                                 PreprocessingOpOrPunc::RightParenthesis)) {
-                        if (--level == 0)
-                            break;
-                    } else if (tokens[j].kind == TokenKind::Identifier &&
-                               tokens.identifier(j) == name && j + 1 < end &&
-                               (is_operator(tokens[j + 1],
-                                            PreprocessingOpOrPunc::Comma) ||
-                                is_operator(
-                                    tokens[j + 1],
-                                    PreprocessingOpOrPunc::RightParenthesis)))
-                        return true;
-                }
-            }
-            return false;
-        };
-        int depth = 0;
-        int unevaluated_depth = -1;
-        bool names_parameter = false;
-        for (TokenIndex t = first; t < end; t++) {
-            /* a local class in a lambda's body: its member-specification
-               declares names of its own, and what it uses is analysed
-               with the lambda ([class.local]/1: no non-static member of an
-               enclosing class is usable there) */
-            if (declares_names && tokens[t].kind == TokenKind::Keyword &&
-                (syntax_parser.keyword_of(tokens[t]) ==
-                     StandardKeyword::Struct ||
-                 syntax_parser.keyword_of(tokens[t]) ==
-                     StandardKeyword::Class ||
-                 syntax_parser.keyword_of(tokens[t]) ==
-                     StandardKeyword::Union)) {
-                TokenIndex body = t + 1;
-                if (body < end && tokens[body].kind == TokenKind::Identifier)
-                    body++;
-                if (body < end &&
-                    is_operator(tokens[body],
-                                PreprocessingOpOrPunc::LeftBrace)) {
-                    int level = 0;
-                    for (t = body; t < end; t++) {
-                        if (is_operator(tokens[t],
-                                        PreprocessingOpOrPunc::LeftBrace))
-                            level++;
-                        else if (is_operator(
-                                     tokens[t],
-                                     PreprocessingOpOrPunc::RightBrace) &&
-                                 --level == 0)
-                            break;
-                    }
-                    continue;
-                }
-            }
-            if (is_operator(tokens[t],
-                            PreprocessingOpOrPunc::LeftParenthesis)) {
-                if (unevaluated_depth < 0 && t > first &&
-                    unevaluated_operand(t - 1))
-                    unevaluated_depth = depth;
-                depth++;
-                continue;
-            }
-            if (is_operator(tokens[t],
-                            PreprocessingOpOrPunc::RightParenthesis)) {
-                depth--;
-                if (depth == unevaluated_depth)
-                    unevaluated_depth = -1;
-                continue;
-            }
-            if (tokens[t].kind != TokenKind::Identifier ||
-                before_scope_operator(t))
-                continue;
-            if (t > first &&
-                (is_operator(tokens[t - 1],
-                             PreprocessingOpOrPunc::ColonColon) ||
-                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::Dot) ||
-                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::Arrow)))
-                continue;
-            /* /9: "Parameters of a function declared before a default
-               argument are in scope and can hide namespace and class member
-               names": "A parameter shall not appear as a
-               potentially-evaluated expression in a default argument"
-               (the scope of a parameter's name begins after its
-               declarator) */
-            for (size_t q = 0; q <= i; q++) {
-                const ParameterMeaning &prior = function_parameters[q];
-                if (!prior.id ||
-                    tokens.identifier(t) != tokens.identifier(prior.id))
-                    continue;
-                /* [expr.prim.lambda.closure]: a lambda's own parameter of
-                   the same name hides the function's in its body (LLVM's
-                   MachineCFGPrinter: [](raw_string_ostream &OS, const
-                   MachineBasicBlock &Node) beside a parameter Node) */
-                if (declares_names &&
-                    lambda_parameter_name(tokens.identifier(t)))
-                    break;
-                if (declares_names)
-                    return not_supported_because(
-                        p.declaration, "dcl.fct.default",
-                        "a default argument naming a parameter");
-                if (unevaluated_depth >= 0) {
-                    names_parameter = true;
-                    break;
-                }
-                return ill_formed_at_token(t,
-                                           "a parameter shall not appear as "
-                                           "a potentially-evaluated "
-                                           "expression in a default argument",
-                                           "dcl.fct.default");
-            }
-            if (unevaluated_depth >= 0)
-                continue;
-            if (in_block) {
-                /* /9 (a block-scope declaration in a member function:
-                   this is used by the name of a non-static member) */
-                LookupResult local =
-                    lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-                if (local.entity && !local.ambiguous && !local.unknown &&
-                    entity_table[local.entity].nonstatic_member)
-                    return ill_formed_at_token(
-                        t,
-                        "a non-static member shall not appear in a default "
-                        "argument",
-                        "dcl.fct.default");
-                continue;
-            }
-            if (!member)
-                continue;
-            /* (the class: a friend's is not its enclosing scope) */
-            LookupResult found = lookup_qualified(
-                current_scope, tokens.identifier(t), LookupFilter::Any);
-            if (found.unknown || found.ambiguous)
-                return not_supported_because(
-                    p.declaration, "dcl.fct.default",
-                    "a default argument naming a non-static or unknown class "
-                    "member");
-            if (found.entity && entity_table[found.entity].nonstatic_member) {
-                if (declares_names)
-                    return not_supported_because(
-                        p.declaration, "dcl.fct.default",
-                        "a default argument naming a non-static or unknown "
-                        "class member");
-                return ill_formed_at_token(
-                    t,
-                    "a non-static member shall not appear in a default "
-                    "argument unless it is the id-expression of a class "
-                    "member access or forms a pointer to member",
-                    "dcl.fct.default");
-            }
-        }
         /* /9: "Parameters of a function declared before a default argument
-           are in scope": named in an unevaluated operand (CWG2082) */
+           are in scope and can hide namespace and class member names" */
         ScopedValue outer_scope(current_scope);
-        if (names_parameter) {
-            EntityIndex scope = open_scope({}, true);
-            for (size_t q = 0; q < i; q++) {
-                const ParameterMeaning &prior = function_parameters[q];
-                if (!prior.id || prior.pack_name)
-                    continue;
-                uint32_t name = tokens.identifier(prior.id);
-                EntityIndex e =
-                    make_automatic_variable(scope, name, prior.type);
-                entity_table.bind(scope, name, e);
-            }
+        EntityIndex param_scope = open_scope({}, true);
+        for (size_t q = 0; q <= i; q++) {
+            const ParameterMeaning &prior = function_parameters[q];
+            if (!prior.id || prior.pack_name)
+                continue;
+            uint32_t name = tokens.identifier(prior.id);
+            EntityIndex e =
+                make_automatic_variable(param_scope, name, prior.type);
+            entity_table.bind(param_scope, name, e);
         }
+        ScopedValue<EntityIndex> default_params(default_argument_param_scope,
+                                                param_scope);
         QualifiedType type =
             type_table.parameters(entity_table[f].type.unqualified())[i];
         InitializedValue value;
@@ -474,15 +237,9 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             /* (a function declarator analysed meanwhile, in a partial
                specialization the conversion matches, makes the parameters
                its own: the last declarator to finish is the function's) */
-            OwnedArray<ParameterMeaning> declared;
-            for (const ParameterMeaning &parameter : function_parameters)
-                declared.append(parameter);
-            AnalysisResult initialized = initialize_from(
-                p.declaration, p.default_argument, type, InitForm::Copy, value);
-            function_parameters.clear();
-            for (const ParameterMeaning &parameter : declared)
-                function_parameters.append(parameter);
-            return initialized;
+            FunctionParameterGuard guard(*this, false);
+            return initialize_from(p.declaration, p.default_argument, type,
+                                   InitForm::Copy, value);
         });
         if (r != AnalysisResult::WellFormed)
             return r;

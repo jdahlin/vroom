@@ -2443,6 +2443,8 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
     }
     if (access == Access::Public)
         return true;
+    if (unrelated_access_context)
+        return false;
     /* [impl.clang] a class whose access clang does not check (access_unchecked) */
     const Entity &k = entity_table[naming_class];
     if (k.kind == Entity::Kind::ClassType &&
@@ -2739,6 +2741,8 @@ bool SemanticAnalysis::accessible_at_here(EntityIndex naming,
 {
     if (access == Access::Public)
         return true;
+    if (unrelated_access_context)
+        return false;
     if (access == Access::Inaccessible)
         return false;
     if (in_friend_of(naming))

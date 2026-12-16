@@ -154,6 +154,8 @@ bool SemanticAnalysis::grants(EntityIndex k, EntityIndex e) const
    [class.local]/1 gives a local class its function's access. */
 bool SemanticAnalysis::in_friend_of(EntityIndex k) const
 {
+    if (unrelated_access_context)
+        return false;
     std::array<EntityIndex, 4> starts = {0, defining_class, 0, access_class};
     if (function_state.active)
         starts[0] = function_state.function;

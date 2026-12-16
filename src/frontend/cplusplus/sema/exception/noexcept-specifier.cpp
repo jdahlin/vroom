@@ -297,13 +297,8 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
         if (!non_throwing || !tokens.files.behavior.has(
                                  LanguageFeature::ExceptionSpecificationInType))
             continue;
-        const struct Type old = type_table[f.type.unqualified()];
-        OwnedArray<QualifiedType> parameters;
-        for (uint32_t i = 0; i < old.parameter_count; i++)
-            parameters.append(type_table.parameters(f.type.unqualified())[i]);
-        TypeIndex changed = type_table.function(
-            old.operand, {parameters.data(), parameters.size()}, old.variadic,
-            true, old.function_cv, old.function_ref);
+        TypeIndex changed =
+            type_table.function_non_throwing(f.type.unqualified(), true);
         entity_table[p.function].type =
             QualifiedType::make(changed, f.type.cv());
     }
@@ -583,7 +578,6 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
        complete by then ([temp.inst]/4) */
     if (member && n.size() == 4 && in_member_template_declarator == 1) {
         non_throwing = false;
-        dependent_exception_specifications.append(n);
         value_dependent = true;
         return AnalysisResult::WellFormed;
     }
@@ -648,7 +642,6 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
            throwing */
     {
         non_throwing = false;
-        dependent_exception_specifications.append(n);
         value_dependent = true;
     } else
         r = noexcept_specifier(n, member, non_throwing);

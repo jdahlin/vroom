@@ -3110,7 +3110,7 @@ bool SemanticAnalysis::member_definition_written(TokenIndex name,
         [&](const TemplateMemberDefinition &o) {
             if (o.template_entity != pattern)
                 return false;
-            TokenIndex written = member_definition_name(o);
+            TokenIndex written = o.name;
             return !written || tokens[written].kind != TokenKind::Identifier ||
                    tokens.identifier(written) == tokens.identifier(name);
         });

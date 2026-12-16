@@ -199,6 +199,10 @@ struct Type {
        exception specification is part of the type since C++17
        ([except.spec]/2, [diff.cpp14.except]/1) */
     bool non_throwing = false;
+    /* function: value-dependent noexcept-specifier; entity is the lone
+       non-type template parameter when noexcept(B) ([temp.deduct.type]/8),
+       or 0 for a general dependent expression */
+    bool dependent_noexcept = false;
     /* function: [dcl.fct]/6 the cv-qualifier-seq (cv_const, cv_volatile)
        and the ref-qualifier of a function type that
        is not a member function declaration's own (whose cv-qualifier-seq
@@ -272,10 +276,16 @@ class Types
                        CheckedSpan<const QualifiedType> parameters,
                        bool variadic, bool non_throwing = false,
                        Qualifiers function_cv = cv_none,
-                       RefQualifier function_ref = RefQualifier::None);
+                       RefQualifier function_ref = RefQualifier::None,
+                       bool dependent_noexcept = false,
+                       EntityIndex noexcept_param = 0);
     /* the function type f with the qualifiers of [dcl.fct]/6 */
     TypeIndex function_qualified(TypeIndex f, Qualifiers function_cv,
                                  RefQualifier function_ref);
+    /* the function type f with a new return type */
+    TypeIndex function_returning(TypeIndex f, QualifiedType result);
+    /* the function type f with a concrete non_throwing specification */
+    TypeIndex function_non_throwing(TypeIndex f, bool non_throwing);
     TypeIndex of_entity(Type::Kind kind, EntityIndex entity);
     TypeIndex pointer_to_member(EntityIndex class_entity, QualifiedType member);
     TypeIndex dependent_pointer_to_member(TypeIndex class_type,
@@ -4346,6 +4356,9 @@ class SemanticAnalysis
            member-declaration */
         SyntaxElement member;
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* written function-parameter identifier names (into
+           written_parameter_names), 0 for anonymous parameters */
+        uint32_t first_written_param = 0, written_param_count = 0;
         uint32_t first_pattern = 0, pattern_count = 0;
     };
     OwnedArray<MemberFriend> member_friends;
@@ -5061,6 +5074,7 @@ class SemanticAnalysis
     /* the entities made before the default argument was analysed are
        below this */
     EntityIndex default_argument_entities_from;
+    EntityIndex default_argument_param_scope;
     /* an init-capture's initializer in a default argument is analysed */
     bool init_capture_in_default = false;
     AnalysisResult member_default_arguments(EntityIndex c);
@@ -5386,6 +5400,13 @@ class SemanticAnalysis
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
+    bool unrelated_access_context = false;
+    EntityIndex access_enclosing_class() const
+    {
+        if (unrelated_access_context)
+            return {};
+        return current_class();
+    }
     /* an implicit special member calls that of a base class subobject, which
        is of its own class ([class.protected]/1) */
     bool special_member_of_base = false;
@@ -5960,7 +5981,7 @@ class SemanticAnalysis
     AnalysisResult clang_type_trait(SyntaxRef n, ExpressionMeaning &m);
     /* [meta.rel] is_convertible; known false when analysis cannot tell */
     bool convertible_types(SyntaxRef n, QualifiedType from, QualifiedType to,
-                           bool &known);
+                           SemanticIndex &node, bool &known);
     /* what a constructibility trait asks of T t(a...) */
     enum class ConstructionTrait : uint8_t { Possible, Nothrow, Trivial };
     /* [meta.unary.prop] is_constructible and is_nothrow_constructible
@@ -5978,10 +5999,6 @@ class SemanticAnalysis
     bool class_destructible(EntityIndex c, bool &throws) const;
     bool default_initializer_pending(EntityIndex c) const;
     bool same_or_derived_class(const ExpressionMeaning &a, EntityIndex c);
-    AnalysisResult
-    aggregate_paren_initialization(SyntaxRef n, EntityIndex c,
-                                   OwnedArray<ExpressionMeaning> &arguments,
-                                   bool nothrow, bool &value);
     /* [except.spec]/8-9 of the implicit constructor f; known is false
        when it cannot be told */
     bool implicit_constructor_throws(EntityIndex f, bool &known);
@@ -6543,8 +6560,7 @@ class SemanticAnalysis
     bool awaits_definition(QualifiedType t, unsigned depth = 0) const;
     /* the noexcept-specifiers left value-dependent in templates' own
        declarations */
-    OwnedArray<SyntaxRef> dependent_exception_specifications;
-    bool value_dependent_noexcept_in(SyntaxRef n, SyntaxRef definition) const;
+
     /* [expr.const]/5: the evaluation of the semantic tree node as a core
        constant expression (expression/constant-evaluation.cpp): well_formed
        with its value in v and constant true; constant false if it is not one;
@@ -8467,6 +8483,9 @@ class SemanticAnalysis
            children are its decl-specifier-seq and declarator */
         SyntaxRef declarator = 0;
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* written function-parameter identifier names (into
+           written_parameter_names), 0 for anonymous parameters */
+        uint32_t first_written_param = 0, written_param_count = 0;
         /* the declaration's template parameters (index + 1, 0: none) when
            the definition renamed them ([temp.local]/1) */
         uint32_t declarator_first_parameter = 0;
@@ -8542,6 +8561,21 @@ class SemanticAnalysis
     };
     EntityIndex template_lexical_outer(const FunctionTemplate &ft) const;
     RecordTable<FunctionTemplate, TemplateRef> function_templates;
+    OwnedArray<uint32_t> written_parameter_names;
+    void
+    record_written_parameter_names(FunctionTemplate &record,
+                                   const OwnedArray<ParameterMeaning> &params)
+    {
+        record.first_written_param =
+            static_cast<uint32_t>(written_parameter_names.size());
+        record.written_param_count = static_cast<uint32_t>(params.size());
+        for (const ParameterMeaning &p : params) {
+            uint32_t id = 0;
+            if (p.id)
+                id = tokens.identifier(p.id);
+            written_parameter_names.append(id);
+        }
+    }
     /* function_templates by the held entity (name) and by its identifier,
        instantiations by template_entity: made as they are asked for */
     mutable RecordChains templates_by_held, templates_by_identifier,
@@ -8994,6 +9028,9 @@ class SemanticAnalysis
     struct KeptAliasArguments {
         SyntaxRef template_id;
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* written function-parameter identifier names (into
+           written_parameter_names), 0 for anonymous parameters */
+        uint32_t first_written_param = 0, written_param_count = 0;
     };
     KeptAliasArguments alias_arguments_kept;
     /* whether written, an argument of alias_arguments_kept's template-id,
@@ -9720,6 +9757,10 @@ class SemanticAnalysis
         /* the definition's own template-parameters (template_parameter_
            entities' index) */
         uint32_t first_parameter = 0;
+        /* cached member name token and lookup identifier (computed once in
+           record_template_member) */
+        TokenIndex name = {};
+        uint32_t lookup_id = 0;
         /* [temp.mem]/1: a member of a member class template, defined
            outside both (template<class T> template<class U> R
            X<T>::Y<U>::f(P) {...}): the record of X (member_class), which
@@ -9911,7 +9952,8 @@ class SemanticAnalysis
                                  QualifiedType to, uint64_t &out) const;
     bool deduce_bound(EntityIndex parameter, uint64_t bound,
                       OwnedArray<TemplateArgument> &deduced,
-                      OwnedArray<bool> &set);
+                      OwnedArray<bool> &set,
+                      FundamentalType source_type = FundamentalType::None);
     EntityIndex pack_pattern_parameter(QualifiedType pattern) const;
     bool deduce_type(QualifiedType p, QualifiedType a,
                      OwnedArray<TemplateArgument> &deduced,
@@ -10100,7 +10142,7 @@ class SemanticAnalysis
     bool template_parameter_entity_is_pack(EntityIndex p) const;
     /* by entity: its place plus one in template_parameter_entities, 0 not
        looked up yet */
-    mutable OwnedArray<uint32_t> template_parameter_position;
+
     bool names_template_parameter_pack(QualifiedType t) const;
     /* [temp.variadic]/1: an instantiation's packs (entity::Kind::pack, the
        elements pack_elements[value .. + member_count)), and the element
@@ -10259,6 +10301,9 @@ class SemanticAnalysis
         bool free_function = false;
         /* its parameters (postponed_parameters), from its declarator */
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* written function-parameter identifier names (into
+           written_parameter_names), 0 for anonymous parameters */
+        uint32_t first_written_param = 0, written_param_count = 0;
     };
     OwnedArray<ParameterMeaning> postponed_parameters;
     /* emitted_functions_needed's functions and variables not yet needed,
@@ -10455,16 +10500,24 @@ class SemanticAnalysis
         uint32_t empty_pack;
         ExceptionSpecification exceptions;
         bool member_declarator;
-        explicit FunctionParameterGuard(SemanticAnalysis &s)
-            : self(s), parameters(static_cast<OwnedArray<ParameterMeaning> &&>(
-                           s.function_parameters)),
-              cv(s.function_cv), ref(s.function_ref),
+        explicit FunctionParameterGuard(SemanticAnalysis &s, bool clear = true)
+            : self(s), cv(s.function_cv), ref(s.function_ref),
               empty_pack(s.function_empty_pack),
               exceptions(s.function_exceptions),
               member_declarator(s.in_member_declarator)
         {
-            s.function_parameters.clear();
+            if (clear) {
+                parameters = static_cast<OwnedArray<ParameterMeaning> &&>(
+                    s.function_parameters);
+                s.function_parameters.clear();
+            } else {
+                for (const ParameterMeaning &p : s.function_parameters)
+                    parameters.append(p);
+            }
         }
+        FunctionParameterGuard(const FunctionParameterGuard &) = delete;
+        FunctionParameterGuard &
+        operator=(const FunctionParameterGuard &) = delete;
         ~FunctionParameterGuard()
         {
             self.function_cv = cv;
@@ -10792,6 +10845,17 @@ class SemanticAnalysis
     {
         return specialization_template_argument(e, i, element).type;
     }
+    bool specialization_type_argument(EntityIndex e, uint32_t i,
+                                      QualifiedType &t,
+                                      uint32_t element = 0) const
+    {
+        const TemplateArgument &a =
+            specialization_template_argument(e, i, element);
+        if (a.kind != TemplateArgument::KindT::Type)
+            return false;
+        t = a.type;
+        return true;
+    }
     /* what argument i (or element of its pack) is: a type, a value or
        neither; and a value */
     bool specialization_argument_is_type(EntityIndex e, uint32_t i,
@@ -11066,6 +11130,24 @@ class SemanticAnalysis
     SubstitutionMark mark_substitution() const;
     /* false (nothing undone) when the failure is not the substitution's */
     bool undo_substitution(const SubstitutionMark &m);
+    /* run fn in an unevaluated substitution context: rolls back an immediate
+       IllFormed result (setting ok = false, returning WellFormed), while
+       propagating hard errors (undo_substitution returning false) and
+       NotSupported */
+    template <typename F> AnalysisResult try_unevaluated(F &&fn, bool &ok)
+    {
+        ok = false;
+        SubstitutionMark mark = mark_substitution();
+        substituting++;
+        unevaluated++;
+        AnalysisResult r = fn();
+        unevaluated--;
+        substituting--;
+        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+            return AnalysisResult::WellFormed;
+        ok = r == AnalysisResult::WellFormed;
+        return r;
+    }
     void remove_hidden_assignments(EntityIndex c,
                                    OwnedArray<EntityIndex> &members) const;
     /* [over.match.oper] (P2468R2): whether c's operator== is a rewrite
@@ -11449,6 +11531,9 @@ class SemanticAnalysis
         bool error = false;
         EntityIndex function = 0;
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* written function-parameter identifier names (into
+           written_parameter_names), 0 for anonymous parameters */
+        uint32_t first_written_param = 0, written_param_count = 0;
     };
     OwnedArray<DiagnoseIfCondition> pending_diagnose_ifs;
     OwnedArray<DiagnoseIfCondition> diagnose_ifs;

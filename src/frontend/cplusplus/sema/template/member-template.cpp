@@ -366,6 +366,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     if (defines)
         record.definition = definition;
     record.declarator = definition;
+    record_written_parameter_names(record, function_parameters);
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;

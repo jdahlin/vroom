@@ -837,16 +837,12 @@ SemanticAnalysis::constraint_member_alias_type_id(EntityIndex members,
    each call made the mangling quadratic in a large translation unit */
 bool SemanticAnalysis::template_parameter_entity_is_pack(EntityIndex p) const
 {
-    while (template_parameter_position.size() <= p.index())
-        template_parameter_position.append(0);
-    uint32_t at = template_parameter_position[p.index()];
-    if (!at || template_parameter_entities[at - 1] != p) {
-        at = template_parameter_entities.size();
-        while (at && template_parameter_entities[at - 1] != p)
-            at--;
-        template_parameter_position[p.index()] = at;
-    }
-    return at && template_parameter_is_pack(at - 1);
+    uint32_t last = 0;
+    for (uint32_t k = first_parameter_slot(p); k;
+         k = parameter_slot_next[k - 1])
+        if (template_parameter_entities[k - 1] == p && k > last)
+            last = k;
+    return last && template_parameter_is_pack(last - 1);
 }
 
 bool SemanticAnalysis::outer_parameter_clashes(EntityIndex t,
@@ -1205,8 +1201,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
 }
 
 /* the function parameter of function template t's declarator whose name
-   token i spells: its position plus one (0: none); the parameters of the
-   first parameters-and-qualifiers outside the trailing-return-type */
+   token i spells: its position plus one (0: none) */
 uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
                                                        TokenIndex i) const
 {
@@ -1214,47 +1209,10 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
     uint32_t name = tokens.identifier(i);
     if (!ft || !name)
         return 0;
-    SyntaxRef d = function_templates[ft].declarator;
-    SyntaxRef lambda = function_templates[ft].declaration;
-    OwnedArray<SyntaxElement> work;
-    if (lambda && lambda.is(SyntaxKind::LambdaExpression)) {
-        /* a generic lambda's are its lambda-declarator's */
-        for (SyntaxElement part : lambda.elements(1))
-            if (part.is(SyntaxKind::LambdaDeclarator))
-                work.append(part);
-    } else {
-        work.append(first_element(d.elements(leading_gnu_attributes(d) + 1)));
-    }
-    uint32_t position = 0;
-    bool inside = false;
-    /* (depth first, children in order: the parameters in theirs) */
-    OwnedArray<SyntaxElement> children;
-    while (!work.empty()) {
-        SyntaxElement c = work[work.size() - 1];
-        work.resize(work.size() - 1);
-        if (c.is_token() || c.is(SyntaxKind::TrailingReturnType))
-            continue;
-        if (c.is(SyntaxKind::ParameterDeclaration)) {
-            position++;
-            for (auto child : c.elements(1)) {
-                TokenIndex id = declarator_id(child);
-                if (id && tokens.identifier(id) == name)
-                    return position;
-            }
-            continue;
-        }
-        bool clause = c.is(SyntaxKind::ParametersAndQualifiers);
-        if (clause && inside)
-            continue;
-        inside |= clause;
-        children.resize(0);
-        for (SyntaxElement child : c.elements())
-            children.append(child);
-        while (!children.empty()) {
-            work.append(children[children.size() - 1]);
-            children.resize(children.size() - 1);
-        }
-    }
+    const FunctionTemplate &rec = function_templates[ft];
+    for (uint32_t k = 0; k < rec.written_param_count; k++)
+        if (written_parameter_names[rec.first_written_param + k] == name)
+            return k + 1;
     return 0;
 }
 

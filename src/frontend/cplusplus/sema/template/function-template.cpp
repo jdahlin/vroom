@@ -601,6 +601,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             record.declaration = n;
             record.definition = definition;
             record.declarator = definition;
+            record_written_parameter_names(record, function_parameters);
             if (renamed) {
                 /* [temp.explicit]/10: an explicit instantiation
                    declaration (extern template) before the definition made
@@ -755,6 +756,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             if (other.name == held)
                 other.unusable = true;
     }
+    record_written_parameter_names(record, function_parameters);
     function_templates.append(record);
     last_function_template = TemplateRef::at(function_templates.size() - 1);
     if (defaults)

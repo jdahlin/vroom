@@ -1562,7 +1562,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
        an explicitly specialized static data member is never instantiated from
        the template */
     if (!now && o.definition.is(SyntaxKind::SimpleDeclaration)) {
-        TokenIndex name = member_definition_name(o);
+        TokenIndex name = o.name;
         EntityIndex v = 0;
         if (name)
             v = entity_table.find(instantiations.at_index(index).specialization,
@@ -1716,7 +1716,7 @@ void SemanticAnalysis::complete_static_member_array(EntityIndex e)
             template_member_definitions[b.member_definition - 1];
         if (!o.definition.is(SyntaxKind::SimpleDeclaration))
             continue;
-        TokenIndex name = member_definition_name(o);
+        TokenIndex name = o.name;
         if (!name || tokens.identifier(name) != entity_table[e].name)
             continue;
         postponed_bodies[i].c = {};
@@ -1869,8 +1869,8 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
 {
     const TemplateMemberDefinition o =
         template_member_definitions[b.member_definition - 1];
-    TokenIndex name = member_definition_name(o);
-    uint32_t lookup_id = member_definition_lookup_id(o, name);
+    TokenIndex name = o.name;
+    uint32_t lookup_id = o.lookup_id;
     if (!lookup_id)
         return true;
     EntityIndex scope = instantiations.at_index(b.instantiation).specialization;

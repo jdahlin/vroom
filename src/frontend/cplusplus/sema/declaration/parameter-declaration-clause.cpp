@@ -956,8 +956,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             exceptions, "temp.inst",
             "an exception specification that needs itself through its own "
             "template");
+    bool value_dependent = false;
     if (exceptions && !guide) {
-        bool value_dependent = false;
         /* [temp.inst]/15: a specialization's noexcept-specifier is
            instantiated only when needed, so in a substitution one that is
            ill-formed for the arguments leaves the specification unknown and
@@ -975,19 +975,12 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* (the expression may name a function type, whose declarator
            takes function_parameters for its own: libc++'s equal_to<void>
            over optionals, through a nested instantiation) */
-        OwnedArray<ParameterMeaning> own_parameters;
-        for (const ParameterMeaning &p : function_parameters)
-            own_parameters.append(p);
-        Qualifiers own_cv = function_cv;
-        RefQualifier own_ref = function_ref;
-        uint32_t own_empty_pack = function_empty_pack;
-        AnalysisResult specified = parameter_scope_noexcept(
-            exceptions, may_qualify, non_throwing, value_dependent);
-        function_parameters =
-            static_cast<OwnedArray<ParameterMeaning> &&>(own_parameters);
-        function_cv = own_cv;
-        function_ref = own_ref;
-        function_empty_pack = own_empty_pack;
+        AnalysisResult specified;
+        {
+            FunctionParameterGuard guard(*this, false);
+            specified = parameter_scope_noexcept(exceptions, may_qualify,
+                                                 non_throwing, value_dependent);
+        }
         bool failed = false;
         if (specified != AnalysisResult::WellFormed) {
             if (!tentative)
@@ -1029,12 +1022,33 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     }
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
+    bool dependent_noexcept = false;
+    EntityIndex noexcept_param = 0;
     if (!tokens.files.behavior.has(
-            LanguageFeature::ExceptionSpecificationInType))
+            LanguageFeature::ExceptionSpecificationInType)) {
         non_throwing = false;
+    } else if (value_dependent && exceptions) {
+        dependent_noexcept = true;
+        TokenIndex first = exceptions.first_token() + 2;
+        TokenIndex end = exceptions.end_token() - 1;
+        while (first + 1 < end &&
+               tokens[first].kind == TokenKind::OperatorOrPunctuator &&
+               preprocessing_op_or_punc_primary(tokens[first].op_or_punc) ==
+                   PreprocessingOpOrPunc::LeftParenthesis &&
+               tokens[end - 1].kind == TokenKind::OperatorOrPunctuator &&
+               preprocessing_op_or_punc_primary(tokens[end - 1].op_or_punc) ==
+                   PreprocessingOpOrPunc::RightParenthesis) {
+            first++;
+            end--;
+        }
+        if (first + 1 == end && tokens[first].kind == TokenKind::Identifier)
+            noexcept_param =
+                value_parameter_named(SyntaxElement::from_token(first));
+    }
     type = QualifiedType::make(
         type_table.function(type, {list.data(), list.size()}, variadic,
-                            non_throwing, type_cv, type_ref),
+                            non_throwing, type_cv, type_ref, dependent_noexcept,
+                            noexcept_param),
         cv_none);
     return AnalysisResult::WellFormed;
 }

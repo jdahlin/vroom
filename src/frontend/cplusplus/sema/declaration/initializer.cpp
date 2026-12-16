@@ -2762,6 +2762,13 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
                          .into(one));
             } else {
                 VTRY(r, omitted_element_checks(at, element, false));
+                if (unevaluated) {
+                    VTRY(r2, omitted_element_value(at, element, {}, c, one));
+                }
+            }
+            if (unevaluated) {
+                elements.append(one.node);
+                continue;
             }
             EntityIndex base = type_table[element.unqualified()].entity;
             if ((i < arguments.size() && !makes_no_effect(one.node)) ||

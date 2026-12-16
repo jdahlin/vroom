@@ -1026,8 +1026,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
         }
         step = nonvirtual_step(c, base);
         if (check_access && entity_table[step].access != Access::Public &&
-            current_class() != c && !in_friend_of(c)) {
-            EntityIndex cur = current_class();
+            access_enclosing_class() != c && !in_friend_of(c)) {
+            EntityIndex cur = access_enclosing_class();
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
                same access rights as any other member. */
@@ -1248,13 +1248,13 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
                                                      EntityIndex c,
                                                      EntityIndex step)
 {
-    if (entity_table[step].access == Access::Public || current_class() == c ||
-        in_friend_of(c))
+    if (entity_table[step].access == Access::Public ||
+        access_enclosing_class() == c || in_friend_of(c))
         return AnalysisResult::WellFormed;
     /* [class.access.base]/5: "an invented public member of B" accessible
        as a member of c here (a member or friend of c, a class nested in
        it, or of a class derived from it for a protected base) */
-    if (current_class() &&
+    if (access_enclosing_class() &&
         accessible_named_in(
             c, type_table[entity_table[step].type.unqualified()].entity,
             Access::Public))
@@ -1453,7 +1453,7 @@ bool SemanticAnalysis::virtual_base_accessible(EntityIndex c,
                     bool friend_of_derived) -> bool {
         bool inside = in_friend_of(cur_class);
         bool derived = inside || friend_of_derived;
-        for (EntityIndex enc = current_class(); enc;
+        for (EntityIndex enc = access_enclosing_class(); enc;
              enc = entity_table[enc].enclosing) {
             if (entity_table[enc].kind != Entity::Kind::ClassType)
                 continue;

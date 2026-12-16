@@ -127,7 +127,11 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        member_default_in_aggregate) */
     bool in_member_default =
         !function_state.active && function_state.this_class;
-    if ((!function_state.active && !is_namespace(current_scope) &&
+    EntityIndex lambda_context = current_scope;
+    if (default_argument_param_scope &&
+        lambda_context == default_argument_param_scope)
+        lambda_context = entity_table[lambda_context].enclosing;
+    if ((!function_state.active && !is_namespace(lambda_context) &&
          !in_default && !in_member_default) ||
         (substituting && !function_state.active && !in_member_default &&
          !closure_reuse) ||
@@ -997,6 +1001,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     record.definition = n;
     record.declarator = n;
     record.default_arguments = defaults;
+    record_written_parameter_names(record, call_parameters);
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = true;

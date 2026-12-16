@@ -1537,7 +1537,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
        name) */
     if (!o.inner && o.definition.is(SyntaxKind::FunctionDefinition) &&
         x.specialization) {
-        TokenIndex function_name = member_definition_name(o);
+        TokenIndex function_name = o.name;
         EntityIndex home = member_definition_owner(o, x.specialization);
         if (home) {
             EntityIndex mf;
@@ -1671,7 +1671,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         /* (a constructor's or destructor's also where the definition
            comes after the specialization, record_template_member) */
         bool special = false;
-        TokenIndex declared_name = member_definition_name(o);
+        TokenIndex declared_name = o.name;
         if (declared_name && x.specialization)
             special = tokens.identifier(declared_name) ==
                       entity_table[x.specialization].name;
@@ -1757,7 +1757,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         }
         defined = defined_special_member(owner, o, name);
         if (!defined) {
-            uint32_t lookup_id = member_definition_lookup_id(o, name);
+            uint32_t lookup_id = o.lookup_id;
             /* (the overload this definition is the member's) */
             EntityIndex first2 = 0;
             if (lookup_id)
@@ -1997,7 +1997,12 @@ AnalysisResult
 SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
 {
     auto member = template_member_definitions.size();
-    template_member_definitions.append(m);
+    TemplateMemberDefinition recorded = m;
+    recorded.name = member_definition_name(recorded);
+    if (recorded.name)
+        recorded.lookup_id =
+            member_definition_lookup_id(recorded, recorded.name);
+    template_member_definitions.append(recorded);
     AnalysisResult result = AnalysisResult::WellFormed;
     /* (by the index of instantiations by template, brought up to date at
        each step: the loop's own instantiations are visited too, as by the
@@ -2017,7 +2022,7 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
            use the existing path: their explicit specializations are not
            tracked by the postponed-name lookup.  Explicit instantiations
            likewise retain their point-of-instantiation handling. */
-        TokenIndex name = member_definition_name(m);
+        TokenIndex name = recorded.name;
         bool special = name && tokens.identifier(name) ==
                                    entity_table[y.specialization].name;
         AnalysisResult one{};

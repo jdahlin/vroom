@@ -620,6 +620,9 @@ bool ItaniumMangler::template_arg(EntityIndex c, uint32_t i, uint32_t element)
 bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
                                      uint32_t element)
 {
+    QualifiedType arg_type;
+    if (analysis.specialization_type_argument(c, i, arg_type, element))
+        return type(arg_type);
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;

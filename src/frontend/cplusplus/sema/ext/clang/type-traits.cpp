@@ -576,8 +576,10 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
    (no object to return), is false.  declval<From>() is From&&: an xvalue,
    a function's lvalue.  unknown when the analysis cannot tell. */
 bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
-                                         QualifiedType to, bool &known)
+                                         QualifiedType to, SemanticIndex &node,
+                                         bool &known)
 {
+    node = {};
     known = true;
     const struct Type f = type_table[from.unqualified()];
     const struct Type t = type_table[to.unqualified()];
@@ -591,44 +593,6 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
         return false;
     if (abstract_class(to))
         return false;
-    ExpressionMeaning value;
-    value.type = from;
-    value.category = ValueCategory::Xvalue;
-    if (f.kind == Type::Kind::Function)
-        value.category = ValueCategory::Lvalue;
-    /* a reference From: declval<From&>() is an lvalue, From&& an xvalue */
-    if (f.kind == Type::Kind::LvalueReference ||
-        f.kind == Type::Kind::RvalueReference) {
-        value.type = f.operand;
-        value.category = ValueCategory::Lvalue;
-        if (f.kind == Type::Kind::RvalueReference &&
-            type_table[f.operand.unqualified()].kind != Type::Kind::Function)
-            value.category = ValueCategory::Xvalue;
-    }
-    ConversionSequence s = implicit_conversion_sequence(value, to, true);
-    if (s.kind == ConversionSequence::Form::Unknown)
-        known = false;
-    if (!known)
-        return false;
-    if (s.kind == ConversionSequence::Form::Bad || s.ambiguous)
-        return false;
-    /* [over.match]/4: a deleted function selected makes the
-       initialization ill-formed; [class.access.base]/6: so does an
-       inaccessible base ([conv.ptr]/3, [conv.mem]/2) */
-    if (s.function && entity_table[s.function].deleted)
-        return false;
-    /* [meta.rel]/5: "Access checking is performed in a context unrelated
-       to To and From": a converting function that is not public */
-    if (s.function && entity_table[s.function].access != Access::Public)
-        return false;
-    if (s.base_from && s.base_to) {
-        OwnedArray<EntityIndex> steps;
-        if (nonvirtual_path(s.base_from, s.base_to, steps)) {
-            for (auto step : steps)
-                if (entity_table[step].access != Access::Public)
-                    return false;
-        }
-    }
     /* [stmt.return]/3: the returned object's destructor is potentially
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
@@ -638,28 +602,20 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
                   entity_table[d].access != Access::Public))
             return false;
     }
-    /* [dcl.init]/17.6.2: an object of the class or of a class derived from
-       it is copied by the class's constructors */
-    if (!s.function && t.kind == Type::Kind::ClassType &&
-        type_table[value.type.unqualified()].kind == Type::Kind::ClassType &&
-        same_or_derived_class(value, t.entity)) {
-        /* [dcl.init]/17.6.2: copy-initialization from the class's own type
-           considers all its constructors, [temp.mem]/1: the specializations
-           of its constructor templates too, which a template taking the
-           argument by forwarding reference can win over the copy
-           constructor ([over.match.best]/2.5, [over.ics.rank]/3.2.3) */
-        InitializedValue made;
-        bool ok = false;
-        known = try_initialization(n, value, to, InitForm::Copy, made, ok) ==
-                AnalysisResult::WellFormed;
-        /* (a friend is in no unrelated context) */
-        if (ok && made.node &&
-            semantics[made.node].kind == SemanticNode::Kind::Construct)
-            ok = entity_table[semantics[made.node].entity_b()].access ==
-                 Access::Public;
-        return ok;
+    ExpressionMeaning value = declval_meaning(from);
+    value.node =
+        expression_node(SemanticNode::Kind::Constant, value, n.first_token());
+    InitializedValue made;
+    bool ok = false;
+    AnalysisResult r = with_value(unrelated_access_context, true, [&]() {
+        return try_initialization(n, value, to, InitForm::Copy, made, ok);
+    });
+    if (r != AnalysisResult::WellFormed) {
+        known = false;
+        return false;
     }
-    return true;
+    node = made.node;
+    return ok;
 }
 
 /* [ext:clang_type_traits] a trait of a class's properties (from
@@ -1078,8 +1034,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             n, "ext.clang", "a binary type trait of a variable length array");
     bool answer = t == u;
     if (convertible) {
+        SemanticIndex init_node;
         bool known = true;
-        answer = convertible_types(n, t, u, known);
+        answer = convertible_types(n, t, u, init_node, known);
         if (!known)
             return not_supported_because(
                 n, "over.best.ics",
@@ -1090,20 +1047,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
            calls, are analysed for it ([except.spec]) */
         if (nothrow_convertible && answer &&
             (class_or_referenced_class(t) || class_or_referenced_class(u))) {
-            ExpressionMeaning value = declval_meaning(t);
-            value.node = expression_node(SemanticNode::Kind::Constant, value,
-                                         n.first_token());
-            InitializedValue made;
-            bool ok = false;
-            VTRY(r_init,
-                 try_initialization(n, value, u, InitForm::Copy, made, ok));
-            if (!ok)
-                return not_supported_because(
-                    n, "over.best.ics",
-                    "a nothrow-convertibility trait whose initialization "
-                    "analysis does not form");
             bool throwing = false;
-            VTRY(r_throw, potentially_throwing(n, made.node, throwing));
+            VTRY(r_throw, potentially_throwing(n, init_node, throwing));
             const struct Type &to = type_table[u.unqualified()];
             if (!throwing && to.kind == Type::Kind::ClassType) {
                 /* [impl.clang] the converted object is destroyed in the
@@ -1118,8 +1063,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                    from (P0135R1 made it the result object) */
                 const struct Type &from =
                     type_table[referenced_type(t).unqualified()];
-                bool same_class = from.kind == Type::Kind::ClassType &&
-                                  same_or_derived_class(value, to.entity);
+                bool same_class =
+                    from.kind == Type::Kind::ClassType &&
+                    same_or_derived_class(declval_meaning(t), to.entity);
                 if (!throwing && !same_class &&
                     !tokens.files.behavior.has(
                         LanguageFeature::GuaranteedCopyElision)) {

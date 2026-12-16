@@ -141,108 +141,8 @@ SemanticAnalysis::try_initialization(SyntaxRef n, ExpressionMeaning &a,
                                      QualifiedType type, InitForm form,
                                      InitializedValue &made, bool &ok)
 {
-    ok = false;
-    SubstitutionMark mark = mark_substitution();
-    substituting++;
-    unevaluated++;
-    AnalysisResult r = initialize_with(n, a, type, form).into(made);
-    unevaluated--;
-    substituting--;
-    if (r == AnalysisResult::IllFormed && undo_substitution(mark))
-        return AnalysisResult::WellFormed;
-    ok = r == AnalysisResult::WellFormed;
-    return r;
-}
-
-/* [dcl.init]/17.6.2.2 (C++20): an aggregate initialized by
-   ( expression-list ): its elements, in order, copy-initialized from the
-   arguments, without narrowing checks, the rest from a default member
-   initializer or value-initialized; too many arguments is ill-formed.  Elements the
-   analysis has no rule for (bases, bit-fields, arrays, class types left
-   value-initialized) are unsupported. */
-AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
-    SyntaxRef n, EntityIndex c, OwnedArray<ExpressionMeaning> &arguments,
-    bool nothrow, bool &value)
-{
-    value = false;
-    const Entity x = entity_table[c];
-    if (x.details().virtual_base_count)
-        /* [dcl.init.aggr]/1: no aggregate */
-        return AnalysisResult::WellFormed;
-    OwnedArray<EntityIndex> elements;
-    /* [dcl.init.aggr]/2: the direct base classes first, in order */
-    for (EntityIndex base_index : bases_of(x))
-        elements.append(base_index);
-    for (EntityIndex e : members_of(x)) {
-        const Entity &m = entity_table[e];
-        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
-            m.base_subobject)
-            continue;
-        if (m.bit_field || !m.name)
-            return not_supported_because(n, "dcl.init.aggr",
-                                         "a constructibility trait: aggregate "
-                                         "with a bit-field or unnamed member");
-        elements.append(e);
-        /* a union initializes its first member */
-        if (x.union_)
-            break;
-    }
-    if (arguments.size() > elements.size())
-        return AnalysisResult::WellFormed;
-    OwnedArray<SemanticIndex> nodes;
-    /* an element left to value-initialization that cannot be, or throws */
-    bool rest = true;
-    for (size_t i = 0; i < elements.size(); i++) {
-        const Entity &m = entity_table[elements[i]];
-        if (i >= arguments.size()) {
-            if (x.union_)
-                break;
-            Type::Kind kind = type_table[m.type.unqualified()].kind;
-            if (kind == Type::Kind::LvalueReference ||
-                kind == Type::Kind::RvalueReference)
-                return AnalysisResult::WellFormed;
-            if ((kind == Type::Kind::ClassType || kind == Type::Kind::Array) &&
-                !m.details().default_initializer) {
-                bool one = false;
-                ConstructionTrait asked = ConstructionTrait::Possible;
-                if (nothrow)
-                    asked = ConstructionTrait::Nothrow;
-                VTRY(r, constructible_types(n, m.type, {}, asked, one));
-                if (!one)
-                    rest = false;
-                continue;
-            }
-            if (kind == Type::Kind::ClassType || kind == Type::Kind::Array ||
-                (m.details().default_initializer && nothrow))
-                return not_supported_because(
-                    n, "dcl.init.aggr",
-                    "a constructibility trait: aggregate member left to "
-                    "value-initialization");
-            continue;
-        }
-        /* [dcl.init]/17.5: an array is not initialized by an expression
-           (a declval is no string literal), and a parenthesized list
-           elides no braces ([dcl.init]/17.6.2.2) */
-        if (type_table[m.type.unqualified()].kind == Type::Kind::Array)
-            return AnalysisResult::WellFormed;
-        InitializedValue made;
-        bool ok = false;
-        VTRY(r, try_initialization(n, arguments[i], m.type, InitForm::Copy,
-                                   made, ok));
-        if (!ok)
-            return AnalysisResult::WellFormed;
-        nodes.append(made.node);
-    }
-    value = rest;
-    if (!value || !nothrow)
-        return AnalysisResult::WellFormed;
-    for (SemanticIndex node : nodes) {
-        bool throwing = false;
-        VTRY(r, potentially_throwing(n, node, throwing));
-        if (throwing)
-            value = false;
-    }
-    return AnalysisResult::WellFormed;
+    return try_unevaluated(
+        [&]() { return initialize_with(n, a, type, form).into(made); }, ok);
 }
 
 /* the declaration T t(a...), whether it can throw or whether it calls a
@@ -341,10 +241,25 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
             (count != 1 || !is_class_type(arguments[0].type))) {
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
                 return AnalysisResult::WellFormed;
-            VTRY(listed, aggregate_paren_initialization(n, c, arguments,
-                                                        nothrow, value));
-            value = value && asked != ConstructionTrait::Trivial;
-            return listed;
+            InitializedValue made;
+            bool ok = false;
+            VTRY(listed, with_value(unrelated_access_context, true, [&]() {
+                     return try_unevaluated(
+                         [&]() {
+                             return parenthesized_aggregate_initialization(
+                                 n, t, arguments, made);
+                         },
+                         ok);
+                 }));
+            if (!ok || asked == ConstructionTrait::Trivial)
+                return AnalysisResult::WellFormed;
+            value = true;
+            if (!nothrow)
+                return AnalysisResult::WellFormed;
+            bool throwing = false;
+            VTRY(t_r, potentially_throwing(n, made.node, throwing));
+            value = !throwing;
+            return AnalysisResult::WellFormed;
         }
     } else if (!count && !reference) {
         /* a scalar: value-initialized */
@@ -358,17 +273,18 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     bool ok = false;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (is_class) {
-        SubstitutionMark mark = mark_substitution();
-        substituting++;
-        unevaluated++;
-        r = class_direct_initialization(n, c, arguments, m);
-        unevaluated--;
-        substituting--;
-        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
-            return AnalysisResult::WellFormed;
-        ok = r == AnalysisResult::WellFormed;
+        r = with_value(unrelated_access_context, true, [&]() {
+            return try_unevaluated(
+                [&]() {
+                    return class_direct_initialization(n, c, arguments, m);
+                },
+                ok);
+        });
     } else {
-        r = try_initialization(n, arguments[0], t, InitForm::Direct, made, ok);
+        r = with_value(unrelated_access_context, true, [&]() {
+            return try_initialization(n, arguments[0], t, InitForm::Direct,
+                                      made, ok);
+        });
     }
     if (!ok)
         return r;

@@ -198,17 +198,8 @@ QualifiedType SemanticAnalysis::placeholder_part_of(QualifiedType p,
 QualifiedType SemanticAnalysis::function_returning(QualifiedType f,
                                                    QualifiedType returns)
 {
-    const struct Type r = type_table[f.unqualified()];
-    OwnedArray<QualifiedType> parameters;
-    CheckedSpan<const QualifiedType> list =
-        type_table.parameters(f.unqualified());
-    for (uint32_t i = 0; i < r.parameter_count; i++)
-        parameters.append(list[i]);
     return QualifiedType::make(
-        type_table.function(returns, {parameters.data(), parameters.size()},
-                            r.variadic, r.non_throwing, r.function_cv,
-                            r.function_ref),
-        f.cv());
+        type_table.function_returning(f.unqualified(), returns), f.cv());
 }
 
 /* a type deduced as an array, a function or void: what the declaration
@@ -1014,8 +1005,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                operator function's is its operator) */
             const TemplateMemberDefinition &d =
                 template_member_definitions[b.member_definition - 1];
-            uint32_t id =
-                member_definition_lookup_id(d, member_definition_name(d));
+            uint32_t id = d.lookup_id;
             if (b.c != entity_table[e].enclosing || !id ||
                 id != entity_table[e].name)
                 continue;

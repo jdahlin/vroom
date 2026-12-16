@@ -501,6 +501,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                     "enable_if condition cannot be taken",
                     "ext.clang");
     }
+    if (x.nonstatic_member && default_argument_function &&
+        unevaluated == default_argument_unevaluated && !current_lambda())
+        return ill_formed_at_token(
+            t,
+            "a non-static member shall not appear in a default argument "
+            "unless it is the id-expression of a class member access or "
+            "forms a pointer to member",
+            "dcl.fct.default");
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m);
     /* [class.access]/4: of an overload set called, the function selected
@@ -540,6 +548,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         unevaluated == default_argument_unevaluated && !current_lambda();
     if (init_capture_in_default)
         evaluated_in_default = unevaluated == 0;
+    if (default_argument_param_scope &&
+        x.enclosing == default_argument_param_scope &&
+        unevaluated == default_argument_unevaluated && !current_lambda())
+        return ill_formed_at_token(t,
+                                   "a parameter shall not appear as a "
+                                   "potentially-evaluated expression in a "
+                                   "default argument",
+                                   "dcl.fct.default");
     if (x.automatic && default_argument_function &&
         default_argument_unevaluated && evaluated_in_default &&
         e < default_argument_entities_from && !x.type.cv() &&
@@ -1187,6 +1203,14 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     }
     if (x.nonstatic_member && n == member_pointer_operand)
         return member_pointer_constant(t, e, m, naming);
+    if (x.nonstatic_member && default_argument_function &&
+        unevaluated == default_argument_unevaluated && !current_lambda())
+        return ill_formed_at_token(
+            t,
+            "a non-static member shall not appear in a default argument "
+            "unless it is the id-expression of a class member access or "
+            "forms a pointer to member",
+            "dcl.fct.default");
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m, naming);
     /* [impl.clang]: -fms-compatibility takes a dependent type name without

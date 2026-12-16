@@ -1385,18 +1385,10 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
         semantics[node].as<SemanticNode::Kind::BindReference>().operand();
     if (!root)
         return Constness::Unknown;
-    /* [class.temporary]/6: a temporary the binding materializes lives as
-       long as the reference: one of static storage duration is a permitted
-       result ([expr.const]/13), one of an automatic reference is not */
-    if (semantics[root].category == ValueCategory::Prvalue) {
-        if (automatic)
-            return CONST_NOT_CONSTANT_RULE;
-        /* [impl.clang] a lifetime-extended temporary with a non-trivial
-           destructor is not a constant expression */
-        QualifiedType destroyed;
-        if (element_destructor(semantics[root].type, destroyed))
-            return CONST_NOT_CONSTANT_RULE;
+    auto evaluate_bound = [&](EntityIndex init_var,
+                              bool check_heap) -> Constness {
         ConstantEvaluation state;
+        state.initialized_variable = init_var;
         evaluation_trace.forget_refusal();
         ConstantValue v;
         Constness c = evaluate_node(state, node, v);
@@ -1404,12 +1396,27 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
             return c;
         /* [expr.const]/5.18: an allocation not deallocated (the temporary
            holds new int(1)) */
-        if (state.heap_live)
+        if (check_heap && state.heap_live)
             return CONST_NOT_CONSTANT_RULE;
         if (v.kind != ConstantValue::Kind::Pointer || !v.count)
             return Constness::Unknown;
         return Constness::Constant;
-    }
+    };
+    auto evaluate_temporary = [&](SemanticIndex temp_root) -> Constness {
+        if (automatic)
+            return CONST_NOT_CONSTANT_RULE;
+        /* [impl.clang] a lifetime-extended temporary with a non-trivial
+           destructor is not a constant expression */
+        QualifiedType destroyed;
+        if (element_destructor(semantics[temp_root].type, destroyed))
+            return CONST_NOT_CONSTANT_RULE;
+        return evaluate_bound({}, true);
+    };
+    /* [class.temporary]/6: a temporary the binding materializes lives as
+       long as the reference: one of static storage duration is a permitted
+       result ([expr.const]/13), one of an automatic reference is not */
+    if (semantics[root].category == ValueCategory::Prvalue)
+        return evaluate_temporary(root);
     /* the entity itself, of static storage duration (a variable, a
        function): [expr.const]/4 */
     /* [basic.life]/1: the reference bound to itself is bound to nothing
@@ -1507,24 +1514,8 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
     if (!through_pointer &&
         semantics[root].category == ValueCategory::Prvalue &&
         root !=
-            semantics[node].as<SemanticNode::Kind::BindReference>().operand()) {
-        if (automatic)
-            return CONST_NOT_CONSTANT_RULE;
-        /* [impl.clang] (as the whole temporary's: one with a non-trivial
-           destructor is not a constant expression) */
-        QualifiedType destroyed;
-        if (element_destructor(semantics[root].type, destroyed))
-            return CONST_NOT_CONSTANT_RULE;
-        ConstantEvaluation state;
-        evaluation_trace.forget_refusal();
-        ConstantValue v;
-        Constness c = evaluate_node(state, node, v);
-        if (c != Constness::Constant)
-            return c;
-        if (v.kind != ConstantValue::Kind::Pointer || !v.count)
-            return Constness::Unknown;
-        return Constness::Constant;
-    }
+            semantics[node].as<SemanticNode::Kind::BindReference>().operand())
+        return evaluate_temporary(root);
     const SemanticNode &r = semantics[root];
     if (!through_pointer &&
         (r.kind != SemanticNode::Kind::Entity ||
@@ -1542,16 +1533,7 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
         return CONST_NOT_CONSTANT_RULE;
     /* the evaluation: a glvalue designating an object of static storage
        duration, a constant ([expr.const]/13) */
-    ConstantEvaluation state;
-    state.initialized_variable = variable;
-    evaluation_trace.forget_refusal();
-    ConstantValue v;
-    Constness c = evaluate_node(state, node, v);
-    if (c != Constness::Constant)
-        return c;
-    if (v.kind != ConstantValue::Kind::Pointer || !v.count)
-        return Constness::Unknown;
-    return Constness::Constant;
+    return evaluate_bound(variable, false);
 }
 
 AnalysisResult SemanticAnalysis::evaluate_constant(SyntaxRef at,
