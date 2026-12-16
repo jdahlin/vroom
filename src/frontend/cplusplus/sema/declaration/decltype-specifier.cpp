@@ -292,8 +292,8 @@ bool SemanticAnalysis::names_nothing_dependent(SyntaxRef x)
 
 bool SemanticAnalysis::ends_in_ellipsis(SyntaxElement a) const
 {
-    return a.is_node() && is_operator(tokens[a.end_token() - 1],
-                                      PreprocessingOpOrPunc::Ellipsis);
+    return a.is_node() &&
+           last_element(a.elements()).is(PreprocessingOpOrPunc::Ellipsis);
 }
 
 /* a pack of values an instantiation bound (empty: any bound pack that
@@ -379,6 +379,35 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
             }
         }
     }
+    /* C<args>::name of a class known once the enclosing class template's
+       arguments are (fp<R>::value in a member of D<long>), a static data
+       member */
+    if (x.is(SyntaxKind::QualifiedId) &&
+        !names_dependent_entity(x.first_token(), x.end_token())) {
+        QualifiedIdWritten id = x.qualified_id().written();
+        QualifierSegments path(id.qualifier());
+        size_t unsupported_before = unsupported.size();
+        NominatedScope scope;
+        LookupResult member;
+        if (id.name().is_identifier() && !path.names.empty() &&
+            path.names.back().is(SyntaxKind::SimpleTemplateId) &&
+            nested_name_specifier(id.qualifier()).into(scope) ==
+                AnalysisResult::WellFormed &&
+            scope.entity)
+            member = lookup_qualified(scope.entity,
+                                      tokens.identifier(id.name().token()),
+                                      LookupFilter::Any);
+        unsupported.resize(unsupported_before);
+        if (member.entity &&
+            entity_table[member.entity].kind == Entity::Kind::Variable &&
+            !entity_table[member.entity].nonstatic_member) {
+            WrittenBinding b;
+            b.cast = SyntaxRef(x).index().index();
+            b.element = element;
+            b.specialization = member.entity;
+            found.append(b);
+        }
+    }
     for (SyntaxElement c : x.elements())
         collect_written_calls(c, element, found);
 }
@@ -411,8 +440,14 @@ bool SemanticAnalysis::collect_written_expansion(
     for (EntityIndex p : packs)
         if (entity_table[p].member_count != count)
             return false;
-    if (!count)
-        return false;
+    if (!count) {
+        /* (empty: its node alone) */
+        WrittenBinding b;
+        b.cast = SyntaxRef(a).index().index();
+        b.element = UINT32_MAX - 1;
+        found.append(b);
+        return true;
+    }
     OwnedArray<Entity> saved;
     for (EntityIndex p : packs)
         saved.append(entity_table[p]);
@@ -687,7 +722,9 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     if (x.is(SyntaxKind::TypeId) && x.size() == 1 &&
         head.is(SyntaxKind::TypeSpecifierSeq) && head.size() == 1)
         sole_specifier = first_element(head.elements());
-    if (sole_specifier && sole_specifier.is(SyntaxKind::SimpleTypeSpecifier)) {
+    if (sole_specifier &&
+        (sole_specifier.is_identifier() ||
+         sole_specifier.is(SyntaxKind::SimpleTypeSpecifier))) {
         if (EntityIndex ct = placeholder_template_named(sole_specifier, true)) {
             WrittenBinding b;
             SyntaxRef ar = x;
@@ -961,10 +998,18 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
                 continue;
             size_t unsupported_before = unsupported.size();
             QualifiedType t;
-            AnalysisResult r = type_id(a).into(t);
+            bool expansion = ends_in_ellipsis(a);
+            AnalysisResult r = AnalysisResult::WellFormed;
+            {
+                ExpansionScope expanding_pattern(*this, expansion, 0, true);
+                r = type_id(a).into(t);
+            }
             unsupported.resize(unsupported_before);
             if (r != AnalysisResult::WellFormed)
                 continue;
+            if (expansion)
+                t = QualifiedType::make(type_table.pack_expansion_of(t),
+                                        cv_none);
             WrittenBinding b;
             SyntaxRef ar = a;
             b.cast = ar.index().index();
@@ -1320,9 +1365,8 @@ bool SemanticAnalysis::written_types_correspond(
                 Entity::Kind::DependentValue &&
             entity_table[b.specialization].kind == Entity::Kind::DependentValue;
         if (values && a.specialization != b.specialization) {
-            if (!structured_dependent_value(a.specialization) ||
-                !structured_dependent_value(b.specialization) ||
-                !same_dependent_structure(a.specialization, b.specialization))
+            if (entity_table[a.specialization].name !=
+                entity_table[b.specialization].name)
                 return false;
         } else if (a.specialization != b.specialization) {
             if (!a.specialization || !b.specialization ||

@@ -349,98 +349,6 @@ class Enum;
 struct PriorDeclaration;
 } // namespace sema
 
-/*
- * What [abi:mangle.template-arg] spells of a value-dependent argument
- * (entity::Kind::dependent_value), in the entity's value: the form in the
- * low byte (dependent_value_negated set in it for one written with !), the
- * number of namespaces written before a qualifier in bits 8-15
- * (dependent_value_namespaces), dependent_value_alias, and an identifier plus
- * one in the upper half (dependent_value_identifier).  One entity for the
- * same value, type, name and enclosing ([temp.over.link]).
- */
-enum class DependentValueForm : uint8_t {
-    None = 0,
-    /* [!] Q<args>::name: type the dependent Q<args>, name the member's
-       identifier, enclosing the namespace written before Q; with
-       dependent_value_alias, Q an alias template's specialization as
-       written (the alias's identifier in the upper half, its arguments
-       dependent_value_arguments', type the class it denotes); else the
-       upper half a member class's between Q<args> and name */
-    Member = 1,
-    NegatedMember = 3,
-    /* [!] [ns::] v<args>, a variable template's specialization: type it,
-       enclosing ns */
-    VariableSpecialization = 4,
-    NegatedVariableSpecialization = 6,
-    /* a binary operator (dependent_value_operators): its operands
-       enclosing and name */
-    LogicalAnd = 8,
-    LogicalOr = 9,
-    Greater = 10,
-    /* sizeof(type): type it */
-    SizeofType = 11,
-    /* a decimal integer-literal: name its value */
-    IntegerLiteral = 12,
-    /* Q::f(): type Q, name f */
-    MemberCall = 13,
-    /* ! of enclosing */
-    LogicalNot = 14,
-    Less = 15,
-    LessEqual = 16,
-    GreaterEqual = 17,
-    Equal = 18,
-    NotEqual = 19,
-    /* a static data member no longer dependent: name the member */
-    StaticMember = 20,
-    /* Q::template f<args>(): type Q, name f, the arguments
-       dependent_value_arguments' */
-    MemberTemplateCall = 21,
-};
-constexpr uint64_t dependent_value_negated = 2;
-constexpr uint64_t dependent_value_alias = 0x10000;
-
-constexpr uint64_t dependent_value_code(DependentValueForm f)
-{
-    return static_cast<uint64_t>(f);
-}
-
-constexpr DependentValueForm dependent_value_form_of(uint64_t value)
-{
-    return static_cast<DependentValueForm>(value & 0xff);
-}
-
-constexpr uint32_t dependent_value_namespaces(uint64_t value)
-{
-    return static_cast<uint32_t>((value >> 8) & 0xff);
-}
-
-/* the identifier in the upper half, plus one (0: none) */
-constexpr uint32_t dependent_value_identifier(uint64_t value)
-{
-    return static_cast<uint32_t>(value >> 32);
-}
-
-/* the binary operator forms and the operator each is written with */
-inline constexpr struct {
-    DependentValueForm form;
-    PreprocessingOpOrPunc op;
-} dependent_value_operators[] = {
-    {.form = DependentValueForm::LogicalAnd,
-     .op = PreprocessingOpOrPunc::AmpersandAmpersand},
-    {.form = DependentValueForm::LogicalOr,
-     .op = PreprocessingOpOrPunc::BarBar},
-    {.form = DependentValueForm::Greater, .op = PreprocessingOpOrPunc::Greater},
-    {.form = DependentValueForm::Less, .op = PreprocessingOpOrPunc::Less},
-    {.form = DependentValueForm::LessEqual,
-     .op = PreprocessingOpOrPunc::LessEqual},
-    {.form = DependentValueForm::GreaterEqual,
-     .op = PreprocessingOpOrPunc::GreaterEqual},
-    {.form = DependentValueForm::Equal,
-     .op = PreprocessingOpOrPunc::EqualEqual},
-    {.form = DependentValueForm::NotEqual,
-     .op = PreprocessingOpOrPunc::ExclamationEqual},
-};
-
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
    value analysis knows, is not one, or analysis cannot tell */
 enum class Constness : uint8_t { Constant, NotConstant, Unknown };
@@ -2961,15 +2869,6 @@ class SemanticAnalysis
     /* the closure types made, in increasing order: numbering one among
        its context's looks at these, not at every entity */
     OwnedArray<EntityIndex> closure_entities;
-    /* a dependent value's written template arguments (types): those of an
-       alias template's specialization as the qualifier, Q<args>::name
-       (dependent_alias_value), and of a member function template called,
-       Q::template f<args>() (dependent_value_call_value); the entity's
-       first_member and member_count */
-    OwnedArray<QualifiedType> dependent_value_arguments;
-    /* beside each: the class or alias template a template template
-       argument names (no type: its qualified_type is empty), else 0 */
-    OwnedArray<EntityIndex> dependent_value_template_names;
     /* [expr.const]/4: the values of the variables marked wide_value */
     struct WideVariable {
         EntityIndex entity = 0;
@@ -6289,8 +6188,6 @@ class SemanticAnalysis
     struct StructureNode {
         uint64_t word;
         uint32_t tag, a, b;
-        /* the dependent_value whose structure it is (0: none yet) */
-        EntityIndex dependent_value;
     };
     OwnedArray<StructureNode> expression_nodes;
     OwnedArray<uint32_t> expression_node_slots;
@@ -9451,60 +9348,13 @@ class SemanticAnalysis
                           uint32_t pack_element = 0);
     /* [temp.param]/4: a non-type parameter's dependent type
        (typename enable_if<B, int>::type) with the arguments before it */
-    EntityIndex dependent_value_structure(SyntaxElement written);
     EntityIndex dependent_value_entity(SyntaxElement written);
-    EntityIndex static_member_value_entity(EntityIndex c, uint32_t name,
-                                           EntityIndex e, bool negated);
-    EntityIndex dependent_variable_specialization(SyntaxRef id, EntityIndex e,
-                                                  bool negated,
-                                                  EntityIndex scope = 0);
+    /* those with a structure (expression_structure, their name), chained by
+       it */
     OwnedArray<EntityIndex> dependent_values;
-    /* those of dependent_values whose value and name are these (and maybe
-       others of the hash's bucket), in order.  Neither changes once an
-       entity is among them */
-    RecordChains dependent_values_by_key;
-    struct DependentValueRange {
-        const RecordChains &chains;
-        const OwnedArray<EntityIndex> &values;
-        uint32_t head;
-        struct Iterator {
-            const DependentValueRange &range;
-            uint32_t at;
-            EntityIndex operator*() const
-            {
-                return range.values[at - 1];
-            }
-            void operator++()
-            {
-                at = range.chains.after(at);
-            }
-            bool operator!=(const Iterator &o) const
-            {
-                return at != o.at;
-            }
-        };
-        Iterator begin() const
-        {
-            return {.range = *this, .at = head};
-        }
-        Iterator end() const
-        {
-            return {.range = *this, .at = 0};
-        }
-    };
-    DependentValueRange dependent_values_like(uint64_t value, uint32_t name);
-    /* the same with the type too: Q<args>::member's thousands of Qs share
-       one value and name.  An entity's type changes after it is among
-       dependent_values only while its value is 0 (dependent_value_entity),
-       so this is for values other than 0 */
-    RecordChains dependent_values_by_type;
-    DependentValueRange dependent_values_typed(uint64_t value, uint32_t name,
-                                               QualifiedType type);
-    bool same_dependent_structure(EntityIndex e, EntityIndex f) const;
-    bool structured_dependent_value(EntityIndex e);
-    bool written_type_arguments(
-        SyntaxElement id, OwnedArray<QualifiedType> &out,
-        Optional<OwnedArray<EntityIndex> &> template_names = {});
+    RecordChains dependent_values_by_structure;
+    bool dependent_value_rebound(EntityIndex e) const;
+    bool distinct_dependent_structures(EntityIndex e, EntityIndex f) const;
     AnalysisResult substituted_parameter_type(TemplateRef template_index,
                                               uint32_t position,
                                               const TemplateArgument *before,

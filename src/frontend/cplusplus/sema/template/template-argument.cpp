@@ -349,627 +349,94 @@ EntityIndex SemanticAnalysis::argument_scope(
     return scope;
 }
 
-/* a dependent_value's code for a relational or equality operator
-   (dependent_value_entity, dependent_value_operators); 0 for another */
-static uint64_t dependent_comparison_value(SyntaxElement op)
-{
-    for (const auto &x : dependent_value_operators)
-        if (x.form != DependentValueForm::LogicalAnd &&
-            x.form != DependentValueForm::LogicalOr && op.is(x.op))
-            return dependent_value_code(x.form);
-    return 0;
-}
-
-/* whether dependent value e is the one of an expression's structure
-   (dependent_value_entity: expression_structure, one entity per structure,
-   [temp.over.link]/5), not one of the forms keyed otherwise (sizeof(T) by
-   its type) nor one made fresh for an expression kept only as written */
-bool SemanticAnalysis::structured_dependent_value(EntityIndex e)
-{
-    if (entity_table[e].value)
-        return false;
-    for (EntityIndex d : dependent_values_like(0, entity_table[e].name))
-        if (d == e)
-            return true;
-    return false;
-}
-
-static size_t dependent_value_bucket(uint64_t value, uint32_t name)
-{
-    uint64_t h = (value ^ (static_cast<uint64_t>(name) << 40) ^ name) *
-                 0x9E3779B97F4A7C15u;
-    return h >> 48;
-}
-
-SemanticAnalysis::DependentValueRange
-SemanticAnalysis::dependent_values_like(uint64_t value, uint32_t name)
-{
-    dependent_values_by_key.update(dependent_values, [&](EntityIndex e) {
-        return dependent_value_bucket(entity_table[e].value,
-                                      entity_table[e].name);
-    });
-    return {.chains = dependent_values_by_key,
-            .values = dependent_values,
-            .head = dependent_values_by_key.first(
-                dependent_value_bucket(value, name))};
-}
-
-static size_t dependent_value_typed_bucket(uint64_t value, uint32_t name,
-                                           QualifiedType type)
-{
-    uint64_t h = (value ^ (static_cast<uint64_t>(name) << 40) ^ name ^
-                  (static_cast<uint64_t>(type.bits) << 20)) *
-                 0x9E3779B97F4A7C15u;
-    return h >> 48;
-}
-
-SemanticAnalysis::DependentValueRange
-SemanticAnalysis::dependent_values_typed(uint64_t value, uint32_t name,
-                                         QualifiedType type)
-{
-    dependent_values_by_type.update(dependent_values, [&](EntityIndex e) {
-        return dependent_value_typed_bucket(
-            entity_table[e].value, entity_table[e].name, entity_table[e].type);
-    });
-    return {.chains = dependent_values_by_type,
-            .values = dependent_values,
-            .head = dependent_values_by_type.first(
-                dependent_value_typed_bucket(value, name, type))};
-}
-
-/* what [abi:mangle.template-arg] spells of a value-dependent argument
-   (entity::Kind::dependent_value): [!] Q<args>::name, Q unqualified as
-   written (clang mangles the qualifier as written) */
+/* a value-dependent template-argument (Entity::Kind::DependentValue): the
+   expression as written, with the names an alias template's instantiation
+   bound in it, a DependentWritten type the entity's type, which mangling
+   spells; one entity for equivalent expressions */
 EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
-{
-    EntityIndex e = dependent_value_structure(written);
-    /* (no structure above: the expression as written, with the names an
-       alias template's instantiation bound in it, which mangling spells
-       ([abi:expressions]): a dependent_written type the entity's) */
-    if (!entity_table[e].value && !entity_table[e].type.unqualified() &&
-        !written.is_token())
-        entity_table[e].type =
-            QualifiedType::make(dependent_written_type(written, true), cv_none);
-    /* [temp.over.link]/5: an expression naming a non-type template
-       parameter that has no structure above (I + 1) is equivalent to
-       another of the same structure (expression_structure): one entity */
-    if (entity_table[e].value || entity_table[e].details().expression ||
-        written.is_token())
-        return e;
-    /* (... and one naming a type parameter alone, C::is_const: two
-       spellings of ref<C, C::is_const> are one type, as clang's canonical
-       types are ([impl.clang]), which mangling substitutes and deduction takes as one;
-       not marked as an expression of a non-type parameter, which a
-       partial specialization cannot deduce) */
-    bool of_value = value_parameter_in(written) != EntityIndex();
-    if (!of_value &&
-        !names_dependent_entity(first_token(written), written.end_token()))
-        return e;
-    uint32_t structure = expression_structure(written);
-    /* (one of a type parameter's: one entity per structure and spelling,
-       for the spelling is what mangling writes, the type parameter by its
-       name in the template being mangled (sizeof...(Args) of one template
-       and sizeof...(_Tp) of another are one structure); entities of one
-       structure are equivalent all the same (same_dependent_structure)) */
-    EntityIndex d = expression_nodes[structure].dependent_value;
-    if (d && (of_value || entity_table[d].type == entity_table[e].type))
-        return d;
-    if (d) {
-        for (EntityIndex o : dependent_values_like(0, structure))
-            if (!entity_table[o].value && entity_table[o].name == structure &&
-                entity_table[o].type == entity_table[e].type)
-                return o;
-    }
-    if (of_value)
-        entity_table.set(entity_table[e], &EntityDetails::expression,
-                         structure);
-    entity_table[e].name = structure;
-    if (!d)
-        expression_nodes[structure].dependent_value = e;
-    dependent_values.append(e);
-    return e;
-}
-
-/* whether dependent values e and f, of expression structures
-   (structured_dependent_value), are of one structure ([temp.over.link]/5:
-   equivalent) */
-bool SemanticAnalysis::same_dependent_structure(EntityIndex e,
-                                                EntityIndex f) const
-{
-    return entity_table[e].name == entity_table[f].name;
-}
-
-EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
 {
     while (SyntaxElement inner =
                written.parenthesized_or_this().parenthesized().expression())
         written = inner;
-    /* [expr.prim.fold]/2: ( pattern && ... ) over a pack an alias
-       template's instantiation bound: pattern(e0) && (pattern(e1) && ...),
-       the elements' own value-dependent expressions (likewise ||) */
-    FoldExpressionUnaryRightFold fold =
-        written.fold_expression().unary_right_fold();
-    if (fold && (fold.op().is(PreprocessingOpOrPunc::AmpersandAmpersand) ||
-                 fold.op().is(PreprocessingOpOrPunc::BarBar))) {
-        uint64_t code = dependent_value_code(DependentValueForm::LogicalAnd);
-        if (fold.op().is(PreprocessingOpOrPunc::BarBar))
-            code = dependent_value_code(DependentValueForm::LogicalOr);
-        SyntaxElement pattern = fold.pattern();
-        uint32_t times = 0;
-        bool own = false;
-        EntityIndex none =
-            entity_table.make(Entity::Kind::DependentValue, 0, 0);
-        if (!expansion_count(first_token(pattern), pattern.end_token(), times,
-                             own) ||
-            own || times < 2)
-            return none;
-        OwnedArray<EntityIndex> parts;
-        for (uint32_t k = 0; k < times; k++) {
-            ExpansionScope scope(*this, true, k);
-            EntityIndex part = dependent_value_entity(pattern);
-            if (!entity_table[part].value)
-                return none;
-            parts.append(part);
+    if (written.is_token()) {
+        /* an alias template's parameter bound to such an argument: that
+           argument */
+        if (written.is_identifier())
+            if (EntityIndex bound =
+                    lookup_unqualified(tokens.identifier(written.token()),
+                                       LookupFilter::Any)
+                        .entity;
+                bound &&
+                entity_table[bound].kind == Entity::Kind::DependentValue)
+                return bound;
+        return entity_table.make(Entity::Kind::DependentValue, 0, 0);
+    }
+    QualifiedType type =
+        QualifiedType::make(dependent_written_type(written, true), cv_none);
+    /* (one naming a non-type parameter is marked: a partial
+       specialization cannot deduce it) */
+    bool of_value = value_parameter_in(written) != EntityIndex();
+    uint32_t structure = 0;
+    if (of_value ||
+        names_dependent_entity(first_token(written), written.end_token()))
+        structure = expression_structure(written);
+    /* [temp.over.link]/5: an expression naming a non-type template
+       parameter (I + 1) is equivalent to another of the same structure
+       (expression_structure): one entity.  One of a type parameter's has
+       an entity per structure and spelling, for the spelling is what
+       mangling writes, the type parameter by its name in the template
+       being mangled (sizeof...(Args) of one template and sizeof...(_Tp) of
+       another are one structure); entities of one structure are equivalent
+       all the same (distinct_dependent_structures) */
+    if (structure) {
+        dependent_values_by_structure.update(
+            dependent_values,
+            [&](EntityIndex e) { return entity_table[e].name & 0xffff; });
+        for (uint32_t k =
+                 dependent_values_by_structure.first(structure & 0xffff);
+             k; k = dependent_values_by_structure.after(k)) {
+            EntityIndex d = dependent_values[k - 1];
+            if (entity_table[d].name == structure &&
+                (of_value || entity_table[d].type == type))
+                return d;
         }
-        EntityIndex acc = parts[times - 1];
-        for (uint32_t k = times - 1; k-- > 0;) {
-            EntityIndex found = 0;
-            for (EntityIndex d : dependent_values_like(code, acc.index()))
-                if (entity_table[d].value == code &&
-                    entity_table[d].enclosing == parts[k] &&
-                    entity_table[d].name == acc.index())
-                    found = d;
-            if (!found) {
-                found = entity_table.make(Entity::Kind::DependentValue, 0, 0);
-                entity_table[found].enclosing = parts[k];
-                entity_table[found].name = acc.index();
-                entity_table[found].value = code;
-                dependent_values.append(found);
-            }
-            acc = found;
-        }
-        return acc;
     }
     EntityIndex e = entity_table.make(Entity::Kind::DependentValue, 0, 0);
-    uint64_t binary = 0;
-    if (written.size() == 3) {
-        if (written.is(SyntaxKind::LogicalAndExpression))
-            binary = dependent_value_code(DependentValueForm::LogicalAnd);
-        else if (written.is(SyntaxKind::LogicalOrExpression))
-            binary = dependent_value_code(DependentValueForm::LogicalOr);
-        else if (written.is(SyntaxKind::RelationalExpression) ||
-                 written.is(SyntaxKind::EqualityExpression))
-            binary =
-                dependent_comparison_value(cplusplus::binary_of(written).op);
-    }
-    if (binary) {
-        BinaryParts operands = cplusplus::binary_of(written);
-        EntityIndex lhs = dependent_value_entity(operands.left);
-        EntityIndex rhs = dependent_value_entity(operands.right);
-        if (!entity_table[lhs].value || !entity_table[rhs].value)
-            return e;
-        for (EntityIndex d : dependent_values_like(binary, rhs.index()))
-            if (entity_table[d].value == binary &&
-                entity_table[d].enclosing == lhs &&
-                entity_table[d].name == rhs.index())
-                return d;
-        entity_table[e].enclosing = lhs;
-        entity_table[e].name = rhs.index();
-        entity_table[e].value = binary;
-        dependent_values.append(e);
-        return e;
-    }
-    UnaryOperationOfType measured = written.unary_operation().of_type();
-    if (measured && measured.keyword().is(StandardKeyword::Sizeof)) {
-        size_t unsupported_before = unsupported.size();
-        QualifiedType t;
-        AnalysisResult r = type_id(measured.type()).into(t);
-        unsupported.resize(unsupported_before);
-        if (r != AnalysisResult::WellFormed)
-            return e;
-        for (EntityIndex d : dependent_values_like(
-                 dependent_value_code(DependentValueForm::SizeofType), 0))
-            if (entity_table[d].value ==
-                    dependent_value_code(DependentValueForm::SizeofType) &&
-                entity_table[d].type == t)
-                return d;
-        entity_table[e].type = t;
-        entity_table[e].value =
-            dependent_value_code(DependentValueForm::SizeofType);
-        dependent_values.append(e);
-        return e;
-    }
-    if (written.is_token()) {
-        OwnedBuffer sp;
-        token_spelling(written.token(), sp.get());
-        uint64_t n = 0;
-        bool ok = sp.size() > 0 && sp.size() <= 9;
-        for (size_t i = 0; i < sp.size() && ok; i++) {
-            if (sp.data()[i] < '0' || sp.data()[i] > '9')
-                ok = false;
-            else
-                n = n * 10 + static_cast<uint64_t>(sp.data()[i] - '0');
-        }
-        if (ok) {
-            auto v = static_cast<uint32_t>(n);
-            for (EntityIndex d : dependent_values_like(
-                     dependent_value_code(DependentValueForm::IntegerLiteral),
-                     v))
-                if (entity_table[d].value ==
-                        dependent_value_code(
-                            DependentValueForm::IntegerLiteral) &&
-                    entity_table[d].name == v)
-                    return d;
-            entity_table[e].name = v;
-            entity_table[e].value =
-                dependent_value_code(DependentValueForm::IntegerLiteral);
-            dependent_values.append(e);
-            return e;
-        }
-    }
-    PostfixOperationCall call = written.postfix_operation().call();
-    if (call && !call.arguments() &&
-        call.callee().is(SyntaxKind::QualifiedId)) {
-        SyntaxElement qid = call.callee();
-        QualifierSegments path(qid.qualified_id().nested_name_specifier());
-        SyntaxElement last = last_element(qid.elements());
-        if (qid.size() == 2 && path.single() && path.names[0].is_identifier() &&
-            last.is_identifier()) {
-            LookupResult lx = lookup_unqualified(
-                tokens.identifier(path.names[0].token()), LookupFilter::Any);
-            if (lx.entity &&
-                entity_table[lx.entity].kind == Entity::Kind::TypedefName) {
-                QualifiedType t = entity_table[lx.entity].type;
-                uint32_t name = tokens.identifier(last.token());
-                for (EntityIndex d : dependent_values_like(
-                         dependent_value_code(DependentValueForm::MemberCall),
-                         name))
-                    if (entity_table[d].value ==
-                            dependent_value_code(
-                                DependentValueForm::MemberCall) &&
-                        entity_table[d].type == t &&
-                        entity_table[d].name == name)
-                        return d;
-                entity_table[e].type = t;
-                entity_table[e].name = name;
-                entity_table[e].value =
-                    dependent_value_code(DependentValueForm::MemberCall);
-                dependent_values.append(e);
-                return e;
-            }
-        }
-    }
-    /* Q<args>::template f<args>(): [abi:expressions]' call of an
-       <unresolved-name>, Q the qualifier's class (libc++'s
-       __check_pair_construction<_T1, _T2>::template
-       __is_pair_constructible<_U1, _U2>()) */
-    PostfixOperationCall nullary = written.postfix_operation().call();
-    if (nullary && !nullary.arguments() &&
-        nullary.callee().is(SyntaxKind::QualifiedId)) {
-        SyntaxElement qid = nullary.callee();
-        SyntaxElement member = last_element(qid.elements());
-        QualifiedIdWritten parts = qid.qualified_id().written();
-        QualifierSegments path(qid.qualified_id().nested_name_specifier());
-        if (parts && path.single() &&
-            path.names[0].is(SyntaxKind::SimpleTemplateId) &&
-            member.is(SyntaxKind::SimpleTemplateId) &&
-            first_element(member.elements()).is_identifier()) {
-            size_t unsupported_before = unsupported.size();
-            TypeIndex q = 0;
-            AnalysisResult r = template_type(path.names[0], 0, false, q);
-            unsupported.resize(unsupported_before);
-            OwnedArray<QualifiedType> arguments;
-            if (r != AnalysisResult::WellFormed ||
-                (type_table[q].kind != Type::Kind::ClassType &&
-                 type_table[q].kind != Type::Kind::Dependent) ||
-                !written_type_arguments(member, arguments))
-                return e;
-            /* [impl.clang] an alias template as Q is mangled by its name
-               and arguments as written: the expression is kept as written */
-            EntityIndex named = type_table[q].entity;
-            if (!named || entity_table[named].name !=
-                              tokens.identifier(path.names[0].first_token()))
-                return e;
-            QualifiedType type = QualifiedType::make(q, cv_none);
-            uint32_t name = tokens.identifier(member.first_token());
-            for (EntityIndex d : dependent_values_like(
-                     dependent_value_code(
-                         DependentValueForm::MemberTemplateCall),
-                     name)) {
-                const Entity &x = entity_table[d];
-                if (x.value != dependent_value_code(
-                                   DependentValueForm::MemberTemplateCall) ||
-                    x.type != type || x.name != name ||
-                    x.member_count != arguments.size())
-                    continue;
-                bool same = true;
-                for (auto [i, argument] :
-                     enumerate(dependent_value_arguments.run(x.first_member,
-                                                             x.member_count)))
-                    if (!(argument == arguments[i]))
-                        same = false;
-                if (same)
-                    return d;
-            }
-            entity_table[e].type = type;
-            entity_table[e].name = name;
-            entity_table[e].value =
-                dependent_value_code(DependentValueForm::MemberTemplateCall);
-            entity_table[e].first_member = dependent_value_arguments.size();
-            entity_table[e].member_count = arguments.size();
-            for (QualifiedType a : arguments) {
-                dependent_value_arguments.append(a);
-                dependent_value_template_names.append(EntityIndex{});
-            }
-            dependent_values.append(e);
-            return e;
-        }
-    }
-    bool negated = false;
-    UnaryOperationPrefix inverted = written.unary_operation().prefix();
-    if (inverted && inverted.op().is(PreprocessingOpOrPunc::Exclamation)) {
-        negated = true;
-        written = inverted.operand();
-    }
-    /* an alias template's parameter bound to such an argument: that
-       argument */
-    if (!negated && written.is_token() && written.is_identifier()) {
-        LookupResult x = lookup_unqualified(tokens.identifier(written.token()),
-                                            LookupFilter::Any);
-        if (x.entity &&
-            entity_table[x.entity].kind == Entity::Kind::DependentValue)
-            return x.entity;
-    }
-    if (written.is(SyntaxKind::SimpleTemplateId))
-        return dependent_variable_specialization(written, e, negated);
-    if (!written.is(SyntaxKind::QualifiedId) || written.size() != 2)
-        return e;
-    SyntaxElement qualifier = written.qualified_id().nested_name_specifier();
-    SyntaxElement member = last_element(written.elements());
-    if (!qualifier)
-        return e;
-    /* ns::v<args> */
-    QualifierSegments path(qualifier.nested_name_specifier());
-    if (path.single() && path.names[0].is_identifier() &&
-        member.is(SyntaxKind::SimpleTemplateId)) {
-        LookupResult ns = lookup_unqualified(
-            tokens.identifier(path.names[0].token()), LookupFilter::Any);
-        if (ns.entity &&
-            entity_table[ns.entity].kind == Entity::Kind::NamespaceEntity)
-            return dependent_variable_specialization(member, e, negated,
-                                                     ns.entity);
-        return e;
-    }
-    EntityIndex ns_scope = 0;
-    uint32_t ns_depth = 0;
-    SyntaxElement spec_node;
-    /* the template-id's position in the qualifier, and the name of one
-       member class (C<args>::type::name) between it and the member */
-    size_t spec_at = 0;
-    uint32_t level = 0;
-    size_t count = path.names.size();
-    if (count)
-        spec_at = count - 1;
-    if (count >= 2 && path.names[spec_at].is_identifier() &&
-        path.names[spec_at - 1].is(SyntaxKind::SimpleTemplateId)) {
-        level = tokens.identifier(path.names[spec_at].token()) + 1;
-        spec_at--;
-    }
-    if (count && path.names[spec_at].is(SyntaxKind::SimpleTemplateId)) {
-        bool qualified = path.global;
-        EntityIndex scope = 0;
-        for (size_t i = 0; i < spec_at; i++) {
-            if (!path.names[i].is_identifier())
-                return e;
-            uint32_t name = tokens.identifier(path.names[i].token());
-            LookupResult ns;
-            if (qualified)
-                ns = lookup_qualified(scope, name, LookupFilter::Any);
-            else
-                ns = lookup_unqualified(name, LookupFilter::Any);
-            if (!ns.entity ||
-                entity_table[ns.entity].kind != Entity::Kind::NamespaceEntity)
-                return e;
-            scope = ns.entity;
-            qualified = true;
-            ns_depth++;
-        }
-        ns_scope = scope;
-        spec_node = path.names[spec_at];
-    } else {
-        return e;
-    }
-    if (!member.is_token() ||
-        tokens[member.token()].kind != TokenKind::Identifier)
-        return e;
-    /* (its own unsupported records: the argument stays value-dependent) */
-    size_t unsupported_before = unsupported.size();
-    TypeIndex q = 0;
-    AnalysisResult r = template_type(spec_node, ns_scope, ns_scope != 0, q);
-    unsupported.resize(unsupported_before);
-    /* (an alias template's specialization: clang mangles the qualifier
-       as written, the alias's name and arguments) */
-    uint32_t alias = 0;
-    OwnedArray<QualifiedType> alias_arguments;
-    OwnedArray<EntityIndex> alias_template_names;
-    if (r == AnalysisResult::WellFormed && !level &&
-        first_element(spec_node.elements()).is_identifier()) {
-        LookupResult found;
-        uint32_t id = tokens.identifier(spec_node.first_token());
-        if (ns_scope)
-            found = lookup_qualified(ns_scope, id, LookupFilter::Any);
-        else
-            found = lookup_unqualified(id, LookupFilter::Any);
-        EntityIndex held = found.entity;
-        if (!held)
-            held = found.unknown_entity;
-        if (held && alias_template_of(held) &&
-            written_type_arguments(spec_node, alias_arguments,
-                                   alias_template_names))
-            alias = id + 1;
-    }
-    if (r == AnalysisResult::WellFormed && alias &&
-        (type_table[q].kind == Type::Kind::Dependent ||
-         type_table[q].kind == Type::Kind::ClassType)) {
-        QualifiedType type = QualifiedType::make(q, cv_none);
-        uint32_t name = tokens.identifier(member.token());
-        uint64_t value = dependent_value_alias |
-                         dependent_value_code(DependentValueForm::Member);
-        if (negated)
-            value |= dependent_value_negated;
-        if (ns_depth > 1)
-            value |= static_cast<uint64_t>(ns_depth) << 8;
-        value |= static_cast<uint64_t>(alias) << 32;
-        for (EntityIndex d : dependent_values_typed(value, name, type))
-            if (entity_table[d].type == type && entity_table[d].name == name &&
-                entity_table[d].value == value &&
-                entity_table[d].enclosing == ns_scope)
-                return d;
-        entity_table[e].type = type;
-        entity_table[e].name = name;
-        entity_table[e].value = value;
-        entity_table[e].enclosing = ns_scope;
-        entity_table[e].first_member = dependent_value_arguments.size();
-        entity_table[e].member_count = alias_arguments.size();
-        for (size_t i = 0; i < alias_arguments.size(); i++) {
-            dependent_value_arguments.append(alias_arguments[i]);
-            dependent_value_template_names.append(alias_template_names[i]);
-        }
-        dependent_values.append(e);
-        return e;
-    }
-    if (r == AnalysisResult::WellFormed &&
-        type_table[q].kind == Type::Kind::ClassType && !level)
-        return static_member_value_entity(type_table[q].entity,
-                                          tokens.identifier(member.token()), e,
-                                          negated);
-    if (r != AnalysisResult::WellFormed ||
-        type_table[q].kind != Type::Kind::Dependent ||
-        entity_table[type_table[q].entity].kind !=
-            Entity::Kind::TemplateSpecialization)
-        return e;
-    QualifiedType type = QualifiedType::make(q, cv_none);
-    uint32_t name = tokens.identifier(member.token());
-    uint64_t value = dependent_value_code(DependentValueForm::Member);
-    if (negated)
-        value |= dependent_value_negated;
-    if (ns_depth > 1)
-        value |= static_cast<uint64_t>(ns_depth) << 8;
-    /* (the member class's name, plus one, in the upper half) */
-    value |= static_cast<uint64_t>(level) << 32;
-    /* [impl.clang] the unresolved name has the template arguments written,
-       not the specialization's defaulted ones: their number, in
-       member_count */
-    OwnedArray<SyntaxElement> spec_arguments;
-    template_arguments_written(spec_node, spec_arguments);
-    uint32_t written_count = spec_arguments.size();
-    for (EntityIndex d : dependent_values_typed(value, name, type))
-        if (entity_table[d].type == type && entity_table[d].name == name &&
-            entity_table[d].value == value &&
-            entity_table[d].enclosing == ns_scope &&
-            entity_table[d].member_count == written_count)
-            return d;
-    entity_table[e].member_count = written_count;
     entity_table[e].type = type;
-    entity_table[e].name = name;
-    entity_table[e].value = value;
-    entity_table[e].enclosing = ns_scope;
+    if (!structure)
+        return e;
+    if (of_value)
+        entity_table.set(entity_table[e], &EntityDetails::expression,
+                         structure);
+    entity_table[e].name = structure;
     dependent_values.append(e);
     return e;
 }
 
-/* the written template arguments of template-id id, each a type-id
-   (its own unsupported records left out); false if one is not */
-bool SemanticAnalysis::written_type_arguments(
-    SyntaxElement id, OwnedArray<QualifiedType> &out,
-    Optional<OwnedArray<EntityIndex> &> template_names)
+/* whether dependent value e names a parameter an alias template's
+   instantiation bound to a type that depends on a template parameter:
+   another spelling of the expression it stands for */
+bool SemanticAnalysis::dependent_value_rebound(EntityIndex e) const
 {
-    OwnedArray<SyntaxElement> written;
-    template_arguments_written(id, written);
-    for (SyntaxElement a : written) {
-        if (a.is(PreprocessingOpOrPunc::Comma))
-            continue;
-        if (!a.is(SyntaxKind::TypeId))
-            return false;
-        size_t unsupported_before = unsupported.size();
-        QualifiedType t;
-        AnalysisResult r = type_id(a).into(t);
-        unsupported.resize(unsupported_before);
-        if (r != AnalysisResult::WellFormed) {
-            /* [temp.arg.template]/1: a class or alias template's name
-               alone (LLVM's is_detected<HasByteSwapT, T>), not a template
-               template-parameter */
-            EntityIndex named{};
-            SyntaxElement only = first_element(a.elements());
-            if (template_names && a.size() == 1 && only.is_node() &&
-                only.size() == 1 &&
-                first_element(only.elements()).is_identifier()) {
-                LookupResult found = lookup_unqualified(
-                    tokens.identifier(only.first_token()), LookupFilter::Any);
-                named = found.entity;
-                if (!named)
-                    named = found.unknown_entity;
-            }
-            if (!named || entity_table[named].argument_bound ||
-                (!alias_template_of(named) && !class_template_of(named)))
-                return false;
-            out.append(QualifiedType());
-            template_names->append(named);
-            continue;
-        }
-        out.append(t);
-        if (template_names)
-            template_names->append(EntityIndex{});
-    }
-    return true;
+    const Entity &w =
+        entity_table[type_table[entity_table[e].type.unqualified()].entity];
+    for (const WrittenBinding &b :
+         written_bindings.run(w.first_member, w.member_count))
+        if (b.identifier && depends_on_template_parameter(b.type) &&
+            type_table[b.type.unqualified()].kind !=
+                Type::Kind::TemplateParameter)
+            return true;
+    return false;
 }
 
-/* an operand of a value-dependent argument that is not dependent itself:
-   C<args>::name of a class known once the enclosing class template's
-   arguments are (fp<R>::value in a member of D<long>), a static data
-   member, which [abi:mangle.template-arg] spells as an external name,
-   L_Z <encoding> E (dependent_value_form::static_member, logical_not
-   around it for [!]); e if it is not one */
-EntityIndex SemanticAnalysis::static_member_value_entity(EntityIndex c,
-                                                         uint32_t name,
-                                                         EntityIndex e,
-                                                         bool negated)
+/* [temp.over.link]/5: whether dependent values e and f are known not to be
+   equivalent: two structures, neither or both with rebound names */
+bool SemanticAnalysis::distinct_dependent_structures(EntityIndex e,
+                                                     EntityIndex f) const
 {
-    size_t unsupported_before = unsupported.size();
-    LookupResult x = lookup_qualified(c, name, LookupFilter::Any);
-    unsupported.resize(unsupported_before);
-    if (!x.entity || entity_table[x.entity].kind != Entity::Kind::Variable ||
-        entity_table[x.entity].nonstatic_member)
-        return e;
-    EntityIndex member = 0;
-    for (EntityIndex d : dependent_values_like(
-             dependent_value_code(DependentValueForm::StaticMember),
-             x.entity.index()))
-        if (entity_table[d].value ==
-                dependent_value_code(DependentValueForm::StaticMember) &&
-            entity_table[d].name == x.entity.index())
-            member = d;
-    if (!member) {
-        member = e;
-        entity_table[member].name = x.entity.index();
-        entity_table[member].value =
-            dependent_value_code(DependentValueForm::StaticMember);
-        dependent_values.append(member);
-    }
-    if (!negated)
-        return member;
-    for (EntityIndex d : dependent_values_like(
-             dependent_value_code(DependentValueForm::LogicalNot), 0))
-        if (entity_table[d].value ==
-                dependent_value_code(DependentValueForm::LogicalNot) &&
-            entity_table[d].enclosing == member)
-            return d;
-    EntityIndex n = entity_table.make(Entity::Kind::DependentValue, 0, 0);
-    entity_table[n].enclosing = member;
-    entity_table[n].value =
-        dependent_value_code(DependentValueForm::LogicalNot);
-    dependent_values.append(n);
-    return n;
+    return entity_table[e].name && entity_table[f].name &&
+           entity_table[e].name != entity_table[f].name &&
+           dependent_value_rebound(e) == dependent_value_rebound(f);
 }
 
 /* [temp.dep.constexpr]/2: the entity the identifier at t of the expression
@@ -1016,91 +483,6 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
         depends_on_template_parameter(named.type))
         return e;
     return 0;
-}
-
-/* [temp.dep.constexpr]/2: a variable template's specialization v<args>
-   with a dependent argument, as a value-dependent template-argument
-   (enable_if_t<is_fp<T>, bool>): a dependent specialization of the
-   variable template (one per arguments), which [abi:mangle.template-arg]
-   spells X <source-name> <template-args> E (variable_specialization);
-   e if it is not one */
-EntityIndex SemanticAnalysis::dependent_variable_specialization(
-    SyntaxRef id, EntityIndex e, bool negated, EntityIndex scope)
-{
-    if (id.size() < 3 || !first_element(id.elements()).is_identifier())
-        return e;
-    LookupResult x;
-    if (scope)
-        x = lookup_qualified(scope, tokens.identifier(id.first_token()),
-                             LookupFilter::Any);
-    else
-        x = lookup_unqualified(tokens.identifier(id.first_token()),
-                               LookupFilter::Any);
-    EntityIndex named = x.entity;
-    if (!named)
-        named = x.unknown_entity;
-    TemplateRef vt = variable_template_of(named);
-    if (!vt)
-        return e;
-    size_t unsupported_before = unsupported.size();
-    OwnedArray<TemplateArgument> arguments;
-    AnalysisResult r = template_id_arguments(id, vt, arguments);
-    unsupported.resize(unsupported_before);
-    if (r != AnalysisResult::WellFormed)
-        return e;
-    bool dependent = false;
-    for (const TemplateArgument &a : arguments)
-        if (a.kind == TemplateArgument::KindT::Pack ||
-            depends_on_template_parameter(a.type) || a.template_entity)
-            dependent = true;
-    if (!dependent)
-        return e;
-    EntityIndex v = function_templates[vt].entity;
-    EntityIndex s = 0;
-    const RecordChains &chains = instantiations_of_templates();
-    for (uint32_t n = chains.first(v); n; n = chains.after(n)) {
-        const InstantiationRecord &i =
-            instantiations[InstantiationRef::from_number(n)];
-        if (i.argument_count != arguments.size() || !i.specialization ||
-            entity_table[i.specialization].kind !=
-                Entity::Kind::TemplateSpecialization)
-            continue;
-        bool same = true;
-        for (uint32_t k = 0; k < i.argument_count && same; k++)
-            same = template_arguments[i.first_argument + k] == arguments[k];
-        if (same)
-            s = i.specialization;
-    }
-    if (!s) {
-        InstantiationRecord record;
-        record.template_entity = v;
-        record.first_argument = template_arguments.size();
-        record.argument_count = arguments.size();
-        for (const TemplateArgument &a : arguments)
-            template_arguments.append(a);
-        s = entity_table.make(Entity::Kind::TemplateSpecialization,
-                              entity_table[v].name, entity_table[v].enclosing);
-        entity_table[s].type = QualifiedType::make(
-            type_table.of_entity(Type::Kind::Dependent, s), cv_none);
-        entity_table[s].instantiation =
-            InstantiationRef::at(instantiations.size());
-        record.specialization = s;
-        instantiations.append(record);
-    }
-    QualifiedType type = entity_table[s].type;
-    uint64_t value =
-        dependent_value_code(DependentValueForm::VariableSpecialization);
-    if (negated)
-        value |= dependent_value_negated;
-    for (EntityIndex d : dependent_values_like(value, 0))
-        if (entity_table[d].type == type && entity_table[d].value == value &&
-            entity_table[d].enclosing == scope)
-            return d;
-    entity_table[e].type = type;
-    entity_table[e].value = value;
-    entity_table[e].enclosing = scope;
-    dependent_values.append(e);
-    return e;
 }
 
 /* the scope around a template's own parameters: [temp.friend]/2, a friend

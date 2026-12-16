@@ -495,13 +495,10 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 if (exact && !ordering && !matching_partial &&
                     y.kind == TemplateArgument::KindT::Value &&
                     y.template_entity &&
-                    y.template_entity != x.template_entity &&
                     entity_table[y.template_entity].kind ==
                         Entity::Kind::DependentValue &&
-                    structured_dependent_value(x.template_entity) &&
-                    structured_dependent_value(y.template_entity) &&
-                    !same_dependent_structure(x.template_entity,
-                                              y.template_entity))
+                    distinct_dependent_structures(x.template_entity,
+                                                  y.template_entity))
                     return false;
                 continue;
             }

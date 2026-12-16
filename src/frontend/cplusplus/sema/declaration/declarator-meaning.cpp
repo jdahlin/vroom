@@ -407,8 +407,8 @@ uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
                                                 uint32_t a, uint32_t b)
 {
     if (expression_nodes.empty()) {
-        expression_nodes.append(StructureNode{
-            .word = 0, .tag = 0, .a = 0, .b = 0, .dependent_value = 0});
+        expression_nodes.append(
+            StructureNode{.word = 0, .tag = 0, .a = 0, .b = 0});
         expression_node_slots.resize(64);
         for (size_t i = 0; i < 64; i++)
             expression_node_slots[i] = 0;
@@ -427,8 +427,8 @@ uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
             return k;
     }
     auto made = expression_nodes.size();
-    expression_nodes.append(StructureNode{
-        .word = word, .tag = tag, .a = a, .b = b, .dependent_value = 0});
+    expression_nodes.append(
+        StructureNode{.word = word, .tag = tag, .a = a, .b = b});
     expression_node_slots[i] = made;
     if (expression_nodes.size() * 2 > expression_node_slots.size()) {
         size_t grown = expression_node_slots.size() * 2;

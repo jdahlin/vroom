@@ -142,6 +142,22 @@ ItaniumMangler::written_binding(SyntaxElement name) const
     return none_value;
 }
 
+/* the type the analysis recorded with node a (collect_written_casts) */
+bool ItaniumMangler::recorded_type(SyntaxElement a, QualifiedType &t) const
+{
+    if (!a.is_node())
+        return false;
+    for (const auto &b :
+         analysis.written_bindings.run(written_first, written_count))
+        /* (a called specialization's binding is no type written) */
+        if (!b.identifier && !b.specialization && !b.placeholder &&
+            b.cast == SyntaxRef(a).index().index()) {
+            t = b.type;
+            return true;
+        }
+    return false;
+}
+
 /* the <type> of a type-id written in a dependent expression: a name an
    alias template bound, one of the template's type parameters, or another
    type-id the analysis recorded with its node (collect_written_casts) */
@@ -159,6 +175,10 @@ bool ItaniumMangler::type_of_written_operand(
             t = b->type;
             return true;
         }
+    }
+    if (recorded_type(a, t))
+        return true;
+    if (inner.is_token()) {
         /* a simple-type-specifier keyword alone (unsigned(4), int()) */
         keyword_type = simple_type_keyword_alone(inner.keyword());
         if (keyword_type != FundamentalType::None && !in_constraint())
@@ -214,18 +234,6 @@ bool ItaniumMangler::type_of_written_operand(
             break;
         }
         /* another name: the type recorded with the type-id's node */
-    }
-    if (!a.is_node())
-        return false;
-    SyntaxRef ar = a;
-    for (uint32_t i = 0; i < written_count; i++) {
-        const auto &w = analysis.written_bindings[written_first + i];
-        /* (a called specialization's binding is no type written) */
-        if (!w.identifier && !w.specialization && !w.placeholder &&
-            w.cast == ar.index().index()) {
-            t = w.type;
-            return true;
-        }
     }
     /* in a requires-clause, whose names the template's declaration binds, no
        type is recorded */
@@ -353,6 +361,8 @@ bool ItaniumMangler::expansion_of_written(SyntaxElement a, bool &expanded)
             w.cast != ar.index().index())
             continue;
         expanded = true;
+        if (w.element == UINT32_MAX - 1)
+            continue;
         QualifiedType t = w.type;
         if (analysis.type_depends_on_template_parameter(t))
             operand_dependent = true;
@@ -458,16 +468,7 @@ ItaniumMangler::unresolved_qualifier_form(SyntaxElement q,
 {
     FundamentalType keyword_type = FundamentalType::None;
     if (q.is(SyntaxKind::SimpleTemplateId)) {
-        SyntaxRef qr = q;
-        bool found = false;
-        for (uint32_t i = 0; i < written_count && !found; i++) {
-            const auto &w = analysis.written_bindings[written_first + i];
-            if (!w.identifier && w.cast == qr.index().index()) {
-                t = w.type;
-                found = true;
-            }
-        }
-        if (!found)
+        if (!recorded_type(q, t))
             return QualifierLevel::None;
     } else if (!q.is_token() || !q.is_identifier() ||
                !type_of_written_operand(q, t, keyword_type)) {
@@ -479,12 +480,19 @@ ItaniumMangler::unresolved_qualifier_form(SyntaxElement q,
     if (r.kind == Type::Kind::TemplateParameter && !t.cv() &&
         !q.is(SyntaxKind::SimpleTemplateId))
         return QualifierLevel::TemplateParam;
+    SimpleTemplateIdTemplateId id = template_id_written(q);
     if (r.kind == Type::Kind::Dependent && !t.cv() &&
         analysis.entity_table[r.entity].kind ==
             Entity::Kind::TemplateSpecialization &&
-        analysis.entity_table[r.entity].instantiation)
-        return QualifierLevel::Specialization;
-    if (template_id_written(q) && template_id_written(q).name().is_identifier())
+        analysis.entity_table[r.entity].instantiation) {
+        if (analysis.template_template_parameter(
+                analysis.specialized_template(r.entity)))
+            return QualifierLevel::TemplateParam;
+        if (!id || analysis.token_identifier(id.name().token()) ==
+                       analysis.entity_table[r.entity].name)
+            return QualifierLevel::Specialization;
+    }
+    if (id && id.name().is_identifier())
         return QualifierLevel::AliasTemplateId;
     return QualifierLevel::None;
 }
@@ -497,9 +505,16 @@ bool ItaniumMangler::unresolved_qualifier_level(SyntaxElement q,
     if (level == QualifierLevel::TemplateParam)
         return type(t);
     if (level == QualifierLevel::Specialization) {
+        /* [impl.clang] the arguments written, not the defaulted ones */
+        OwnedArray<SyntaxElement> written;
+        if (q.is(SyntaxKind::SimpleTemplateId))
+            template_arguments_written(q, written);
+        uint32_t count = UINT32_MAX;
+        if (!written.empty())
+            count = written.size();
         EntityIndex s = record(t).entity;
         return source_name(analysis.entity_table[s].name) &&
-               template_args(s, 0, false);
+               template_args(s, 0, false, count);
     }
     bool dependent = false;
     return source_name(analysis.token_identifier(
@@ -1263,6 +1278,11 @@ ItaniumMangler::Form ItaniumMangler::unresolved_name_as_written(
 ItaniumMangler::Form
 ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
 {
+    /* a member whose qualifier does not depend (collect_written_calls):
+       L _Z <encoding> E */
+    if (expression.is(SyntaxKind::QualifiedId))
+        if (EntityIndex member = written_call(expression))
+            return written_form(expr_primary_external(member));
     /* (Q::template f<args>: the template keyword changes nothing mangled) */
     QualifiedIdWritten qualified;
     if (expression.is(SyntaxKind::QualifiedId))
@@ -1551,8 +1571,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             if (b.identifier == id && b.specialization &&
                 analysis.entity_table[b.specialization].kind ==
                     Entity::Kind::DependentValue)
-                return written_form(
-                    expression_of_bound_value(b.specialization));
+                return written_form(dependent_value(b.specialization, false));
         }
     }
     /* an element of the class's index pack: its value */

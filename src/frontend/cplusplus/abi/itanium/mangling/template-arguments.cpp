@@ -354,13 +354,13 @@ bool ItaniumMangler::template_template_arg(EntityIndex t, uint32_t parameter)
     return true;
 }
 
-/* the <expression> of a dependent value an alias template's parameter is
-   bound to: its structure, or the expression as written with the names
-   bound in it */
-bool ItaniumMangler::expression_of_bound_value(EntityIndex d)
+/* a value-dependent expression (dependent_value_entity), as written with the
+   names bound in it: the <expression>, or [abi:mangle.template-arg] as an
+   argument, X <expression> E */
+bool ItaniumMangler::dependent_value(EntityIndex d, bool argument)
 {
-    if (analysis.entity_table[d].value)
-        return expression_of_dependent_value(d);
+    ScopedValue<uint32_t> in_value(dependent_value_depth,
+                                   dependent_value_depth + argument);
     const struct Type &w = record(analysis.entity_table[d].type);
     if (w.kind != Type::Kind::Dependent ||
         analysis.entity_table[w.entity].kind != Entity::Kind::DependentWritten)
@@ -371,52 +371,19 @@ bool ItaniumMangler::expression_of_bound_value(EntityIndex d)
                                 analysis.entity_table[w.entity].first_member);
     ScopedValue<uint32_t> count(written_count,
                                 analysis.entity_table[w.entity].member_count);
-    return expression_of_written(n);
-}
-
-bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
-{
-    ScopedValue<uint32_t> in_value(dependent_value_depth,
-                                   dependent_value_depth + 1);
-    if (!analysis.entity_table[d].value) {
-        /* an expression kept as written (dependent_value_entity): X
-           <expression> E, the names an alias template bound in it as
-           their types */
-        const struct Type &w = record(analysis.entity_table[d].type);
-        if (w.kind != Type::Kind::Dependent ||
-            analysis.entity_table[w.entity].kind !=
-                Entity::Kind::DependentWritten)
-            return false;
-        auto n = SyntaxRef(NodeIndex(
-            static_cast<uint32_t>(analysis.entity_table[w.entity].value)));
-        ScopedValue<uint32_t> first(
-            written_first, analysis.entity_table[w.entity].first_member);
-        ScopedValue<uint32_t> count(
-            written_count, analysis.entity_table[w.entity].member_count);
-        bool done = false;
-        bool pattern = false;
-        /* a pack expansion whose pattern is a type: <type>, Dp */
-        if (n.is(SyntaxKind::TypeId))
-            for (uint32_t i = 0; i < written_count && !pattern; i++) {
-                const auto &b = analysis.written_bindings[written_first + i];
-                if (b.identifier || b.cast != SyntaxRef(n).index().index() ||
-                    record(b.type).kind != Type::Kind::PackExpansion)
-                    continue;
-                pattern = true;
-                done = type(b.type);
-            }
-        if (!pattern) {
-            enc.write(Terminal::XTemplateArgExpression);
-            done = expression_of_written(n);
-            enc.write(Terminal::EEnd);
-        }
-        return done;
+    /* a pack expansion whose pattern is a type: <type>, Dp */
+    if (argument && n.is(SyntaxKind::TypeId)) {
+        QualifiedType pattern;
+        if (recorded_type(n, pattern) &&
+            record(pattern).kind == Type::Kind::PackExpansion)
+            return type(pattern);
     }
+    if (!argument)
+        return expression_of_written(n);
     enc.write(Terminal::XTemplateArgExpression);
-    if (!expression_of_dependent_value(d))
-        return false;
+    bool done = expression_of_written(n);
     enc.write(Terminal::EEnd);
-    return true;
+    return done;
 }
 
 /* [temp.type]/2: whether a canonical initializer is its type's zero
@@ -715,8 +682,8 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     if (analysis.specialization_parameter_object(c, i, named, element))
         return parameter_object_arg(named);
     if (analysis.specialization_dependent_value(c, i, element))
-        return template_arg_of_dependent_value(
-            analysis.specialization_entity(c, i, element));
+        return dependent_value(analysis.specialization_entity(c, i, element),
+                               true);
     if (!analysis.specialization_value(c, i, v, negative, parameter, element))
         return type(analysis.specialization_argument(c, i, element));
     if (parameter) {

@@ -387,7 +387,7 @@ class ItaniumMangler
     bool in_result_type = false;
     /* (set by type_operand_of_written when a type it mangled is dependent) */
     bool operand_dependent = false;
-    /* (the dependent values being mangled, template_arg_of_dependent_value) */
+    /* (the dependent values being mangled, dependent_value) */
     uint32_t dependent_value_depth = 0;
     /* (the <template-param>s written so far; an alias template's
        specialization in a value-dependent argument was refused, and is to
@@ -535,7 +535,7 @@ class ItaniumMangler
     bool constrained_parameter_decl(EntityIndex t, SyntaxRef q);
     bool non_type_parameter_type(EntityIndex c, uint32_t i,
                                  QualifiedType declared);
-    bool template_arg_of_dependent_value(EntityIndex d);
+    bool dependent_value(EntityIndex d, bool argument);
     /* [abi:mangle.template-arg] a template parameter object's value, and
        the object's own name, _ZTA <template-arg> */
     bool parameter_object_arg(EntityIndex object);
@@ -625,6 +625,7 @@ class ItaniumMangler
     written_binding(SyntaxElement name) const;
     Optional<const SemanticAnalysis::WrittenBinding &>
     written_object_binding(SyntaxElement name) const;
+    bool recorded_type(SyntaxElement a, QualifiedType &t) const;
     bool type_of_written_operand(SyntaxElement a, QualifiedType &t,
                                  FundamentalType &keyword_type) const;
     bool type_operand_of_written(SyntaxElement a);
@@ -643,11 +644,7 @@ class ItaniumMangler
     bool unresolved_qualifier_level(SyntaxElement q, QualifierLevel level,
                                     QualifiedType t);
 
-    /* ---- expressions-dependent-value.cpp, expressions-structure.cpp ---- */
-    bool expression_of_dependent_value(EntityIndex d);
-    bool expression_of_bound_value(EntityIndex d);
-    bool namespace_levels(EntityIndex s, uint64_t value);
-    bool namespace_levels_of(EntityIndex s, uint32_t depth);
+    /* ---- expressions-structure.cpp ---- */
     bool expression_of_structure(uint32_t s);
 
     /* ---- compression.cpp: [abi:mangling-compression], the builder's side ---- */
