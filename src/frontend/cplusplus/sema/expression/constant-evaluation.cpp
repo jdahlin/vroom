@@ -1160,18 +1160,6 @@ bool SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
     return result.index() != 0;
 }
 
-bool SemanticAnalysis::pointer_constant(SemanticIndex n, EntityIndex &entity,
-                                        int64_t &offset)
-{
-    ConstantValue v;
-    if (evaluate_value(n, v, false) != Constness::Constant ||
-        v.kind != ConstantValue::Kind::Pointer)
-        return false;
-    entity = v.designator;
-    offset = static_cast<int64_t>(v.offset);
-    return true;
-}
-
 bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits)
 {
     ConstantValue v;
