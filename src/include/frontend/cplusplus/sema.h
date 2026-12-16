@@ -9942,6 +9942,12 @@ class SemanticAnalysis
     EntityIndex most_constrained_of_type(EntityIndex first, EntityIndex match,
                                          QualifiedType type, Qualifiers cv,
                                          RefQualifier ref);
+    /* a constraint's atoms in disjunctive normal form: the clauses of
+       conjoined atoms, clause_end between them; none is one empty clause */
+    static constexpr uint64_t clause_end = ~uint64_t{0};
+    static void conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom);
+    static bool atoms_subsume(const OwnedArray<uint64_t> &p,
+                              const OwnedArray<uint64_t> &q);
     void function_template_atoms(TemplateRef f, OwnedArray<uint64_t> &atoms);
     struct ConstraintBinding {
         uint32_t name = 0;

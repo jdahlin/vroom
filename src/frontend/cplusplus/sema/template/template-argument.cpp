@@ -2220,13 +2220,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
         TemplateRef wanted_ref = entity_table[parameter].template_record;
         function_template_atoms(wanted_ref, mine);
         function_template_atoms(a, theirs);
-        bool subsumed = true;
-        for (uint64_t atom : theirs) {
-            bool found = false;
-            for (uint64_t y : mine)
-                found = found || atom == y;
-            subsumed = subsumed && found;
-        }
+        bool subsumed = atoms_subsume(mine, theirs);
         /* (clang compares only when the parameter is constrained too) */
         if (!mine.empty() && !subsumed)
             return ill_formed(at,
