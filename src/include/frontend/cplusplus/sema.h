@@ -6385,7 +6385,7 @@ class SemanticAnalysis
        function) converts to type to (pointer to function) */
     bool noexcept_function_pair(QualifiedType a, QualifiedType b) const;
     bool member_function_pointer_convertible(QualifiedType from,
-                                             QualifiedType to);
+                                             QualifiedType to) const;
     bool function_pointer_convertible(QualifiedType from,
                                       QualifiedType to) const;
     /* whether the function types a and b differ in their exception
