@@ -11,6 +11,12 @@ struct S {
         __builtin_va_end(ap);
         return t;
     }
+    // [dcl.fct]/21: after a declarator-id the ... is C's, no pack
+    int first(this auto self...) { return self.base; }
     int base;
 };
-int main() { S s{10}; return s.sum(3, 1, 2, 3) == 16 && S{1}.sum(0) == 1 ? 0 : 1; }
+int second(auto x...) { return x + 1; }
+int main() { S s{10}; return s.sum(3, 1, 2, 3) == 16 && S{1}.sum(0) == 1 && s.first(1, 2) == 10 &&
+                   second(2, 3) == 3
+               ? 0
+               : 1; }

@@ -1259,8 +1259,14 @@ bool SemanticAnalysis::abbreviated_clause(
                    is not decided here */
                 bool named = false, plain = true;
                 for (auto d : c.elements()) {
-                    if (d.decl_specifier_seq() || d.is_token())
+                    if (d.decl_specifier_seq())
                         continue;
+                    if (d.is_token()) {
+                        /* (a declarator that is just its declarator-id) */
+                        if (!d.is(PreprocessingOpOrPunc::Equal))
+                            named = true;
+                        continue;
+                    }
                     if (!d.is(SyntaxKind::PtrAbstractDeclarator))
                         named = true;
                     for (auto q : d.elements())
