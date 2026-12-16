@@ -37,6 +37,39 @@ struct Fields {
    ([expr.const]/5.15) */
 int *cast = reinterpret_cast<int *>(4096ul * f());
 
+/* one mode for the whole initializer: no constant expression, so nothing
+   in it is manifestly constant-evaluated */
+constexpr double real()
+{
+    return f();
+}
+struct Mixed {
+    int whole;
+    int bits : 4;
+    double real;
+    int *place;
+    int *pointer;
+} mixed = {f(), f(), real(), &elements[f()],
+           reinterpret_cast<int *>(4096ul * f())};
+struct Address {
+    int whole;
+    unsigned long address;
+} address = {f(), reinterpret_cast<unsigned long>(&elements[f()])};
+struct Null {
+    int whole;
+    int *member;
+} null_based = {f(), &static_cast<S *>(nullptr)->member};
+struct Two {
+    int first, second;
+};
+long distance = reinterpret_cast<char *>(&static_cast<Two *>(nullptr)->second) -
+                reinterpret_cast<char *>(static_cast<Two *>(nullptr)) + f();
+/* a constant one beside it */
+struct Pair {
+    int whole;
+    int *place;
+} pair = {f(), &elements[f()]};
+
 /* nor is the address of what a reference is not bound to yet */
 struct Self {
     const void *self;
@@ -72,5 +105,18 @@ int main()
         return 6;
     if (itself.self || itself.value != 3)
         return 7;
+    if (mixed.whole != 2 || mixed.bits != 2 || mixed.real != 2 ||
+        mixed.place != elements + 2 ||
+        mixed.pointer != reinterpret_cast<int *>(8192))
+        return 8;
+    if (address.whole != 2 ||
+        address.address != reinterpret_cast<unsigned long>(elements + 2))
+        return 9;
+    if (null_based.whole != 2 || null_based.member)
+        return 10;
+    if (distance != 6)
+        return 12;
+    if (pair.whole != 1 || pair.place != elements + 1)
+        return 11;
     return 0;
 }

@@ -1,5 +1,6 @@
 _GLOBAL__sub_I_basic.start.static_evaluated_as_constant.cpp local
 _Z11at_run_timev global
+_Z1fv weak comdat
 _Z4nullv global
 _ZGR1a_ local
 _ZGR1b_ local
@@ -8,18 +9,24 @@ __cxx_global_var_init local
 __cxx_global_var_init.1 local
 __cxx_global_var_init.2 local
 __cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
 a global
+address global
 b global
 bound global
 calls global
 cast global
 chosen global
+distance global
 elements global
 equal global
 fields global
 itself global
 main global
+mixed global
+null_based global
 offset global
 one global
+pair global
 second global
 two global

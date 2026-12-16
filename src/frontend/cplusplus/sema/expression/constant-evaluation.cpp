@@ -1134,11 +1134,13 @@ bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value,
     return true;
 }
 
-bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes)
+bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes,
+                                             bool manifest)
 {
     /* (evaluate_value answers "unknown" for a 128-bit value the node's 64
        bits do not hold: this asks for all of it) */
     ConstantEvaluation state;
+    state.not_manifest = !manifest;
     evaluation_trace.forget_refusal();
     ConstantValue v;
     if (evaluate_node(state, n, v) != Constness::Constant || state.heap_live ||
@@ -1149,21 +1151,18 @@ bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes)
     return true;
 }
 
-bool SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
-                                     EntityIndex variable,
-                                     SemanticIndex &result)
+Constness SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
+                                          EntityIndex variable,
+                                          SemanticIndex &result)
 {
-    result = {};
-    if (evaluate_variable(t, init, semantics[init].at, result, variable) !=
-        Constness::Constant)
-        return false;
-    return result.index() != 0;
+    return evaluate_variable(t, init, semantics[init].at, result, variable);
 }
 
-bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits)
+bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits,
+                                         bool manifest)
 {
     ConstantValue v;
-    if (evaluate_value(n, v, true) != Constness::Constant ||
+    if (evaluate_value(n, v, manifest) != Constness::Constant ||
         v.kind != ConstantValue::Kind::Floating)
         return false;
     bits = std::bit_cast<uint64_t>(v.floating);
@@ -1298,10 +1297,12 @@ bool SemanticAnalysis::null_based_address(ConstantEvaluation &state,
     return false;
 }
 
-Constness SemanticAnalysis::fold_constant(SemanticIndex node, ConstantValue &v)
+Constness SemanticAnalysis::fold_constant(SemanticIndex node, ConstantValue &v,
+                                          bool manifest)
 {
     ConstantEvaluation state;
     state.folding = true;
+    state.not_manifest = !manifest;
     evaluation_trace.forget_refusal();
     Constness c = evaluate_node(state, node, v);
     if (c == Constness::Constant &&
@@ -9187,6 +9188,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Integer;
         v.integer = 1;
+        evaluation_trace.asked_constant_evaluated = true;
         if (state.not_manifest)
             v.integer = 0;
         return Constness::Constant;
@@ -11969,6 +11971,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
             c = Constness::Constant;
             value.kind = ConstantValue::Kind::Integer;
             value.integer = 1;
+            evaluation_trace.asked_constant_evaluated = true;
             if (state.not_manifest)
                 value.integer = 0;
         } else {

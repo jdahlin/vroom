@@ -131,8 +131,8 @@ static bool text_write(const char *path, const char *text)
     FILE *f = fopen(path, "w");
     if (!f)
         return false;
-    fputs(text, f);
-    return !fclose(f);
+    const bool written = fputs(text, f) >= 0;
+    return !fclose(f) && written;
 }
 
 int msvc_run_main(int argc, char **argv)

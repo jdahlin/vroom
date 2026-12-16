@@ -245,7 +245,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
         return address_bytes(index, base, bytes, relocations);
     /* a 128-bit integer: all of its bits from the evaluator */
     if (size == 16 && integral_type(r)) {
-        return evaluator.wide_integer_constant(index, &bytes[base]);
+        return evaluator.wide_integer_constant(index, &bytes[base], manifest);
     }
     /* std::nullptr_t has one value, zero bits (a call's effects happen when
        the program runs) */
@@ -301,12 +301,13 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                 return true;
         }
         if (floating) {
-            if (!evaluator.floating_constant(index, value))
+            if (!evaluator.floating_constant(index, value, manifest))
                 return false;
-        } else if (!evaluator.integer_constant(index, value, true)) {
+        } else if (!evaluator.integer_constant(index, value, manifest)) {
             /* (the old offsetof's distance, which only a fold evaluates) */
             ConstantValue folded;
-            if (evaluator.fold_constant(index, folded) != Constness::Constant ||
+            if (evaluator.fold_constant(index, folded, manifest) !=
+                    Constness::Constant ||
                 folded.kind != ConstantValue::Kind::Integer)
                 return false;
             value = static_cast<uint64_t>(folded.integer);
@@ -385,7 +386,7 @@ bool ConstantData::bit_field(SemanticIndex index, const Entity &m,
         n.evaluation != Constness::Constant) {
         /* an expression the analysis evaluates (a conversion, an operator) */
         if (n.kind == SemanticNode::Kind::Constant ||
-            !evaluator.integer_constant(index, value, true))
+            !evaluator.integer_constant(index, value, manifest))
             return false;
     }
     for (uint64_t i = 0; i < width; i++)
@@ -584,7 +585,7 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
             if (record(node(pointer).type).kind != Type::Kind::Pointer)
                 std::swap(pointer, count);
             uint64_t moved = 0;
-            if (!address_constant(count, moved))
+            if (!evaluator.integer_constant(count, moved, manifest))
                 return false;
             moved *= analysis.size_of_type(element);
             if (minus)
@@ -597,7 +598,8 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
         case SemanticNode::Kind::Conditional: {
             auto chosen = x.as<SemanticNode::Kind::Conditional>();
             uint64_t condition = 0;
-            if (!address_constant(chosen.condition(), condition))
+            if (!evaluator.integer_constant(chosen.condition(), condition,
+                                            manifest))
                 return false;
             place = chosen.when_false();
             if (condition)
@@ -618,7 +620,7 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
             uint64_t bits = 0;
             if (x.conversion() == ConversionKind::IntegralToPointer) {
                 /* (no constant expression, [expr.const]/5.15) */
-                if (!evaluator.integer_constant(of, bits))
+                if (!evaluator.integer_constant(of, bits, manifest))
                     return false;
             } else if (node(of).evaluation != Constness::Constant) {
                 /* a call's effects happen when the program runs */
@@ -737,34 +739,41 @@ bool ConstantData::as_written(QualifiedType object, SemanticIndex definition,
     return true;
 }
 
-bool ConstantData::address_constant(SemanticIndex n, uint64_t &value)
-{
-    uint64_t later = 0;
-    if (!evaluator.integer_constant(n, value, true))
-        return false;
-    if (!evaluator.integer_constant(n, later) || later != value)
-        differs_at_run_time = true;
-    return true;
-}
-
 ConstantData::Verdict ConstantData::built(QualifiedType object,
                                           SemanticIndex definition,
                                           EntityIndex variable, RawObject &out)
 {
-    /* (a reference's referent is read again at run time: AsWritten only if
-       it is the same then) */
-    const bool outer = differs_at_run_time;
-    differs_at_run_time = false;
+    const bool outer_asked = evaluator.asked_constant_evaluated();
+    evaluator.asked_constant_evaluated() = false;
+    const bool outer_mode = manifest;
+    manifest = true;
     const bool written = as_written(object, definition, out);
-    const bool differs = differs_at_run_time;
-    differs_at_run_time = outer;
-    if (written && differs)
-        return Verdict::Evaluated;
-    if (written)
+    manifest = outer_mode;
+    const bool asked = evaluator.asked_constant_evaluated();
+    evaluator.asked_constant_evaluated() = outer_asked;
+    if (written && !asked)
         return Verdict::AsWritten;
-    out = RawObject();
     SemanticIndex tree;
-    if (evaluator.constant_tree(object, definition, variable, tree) &&
+    const Constness constant =
+        evaluator.constant_tree(object, definition, variable, tree);
+    evaluator.asked_constant_evaluated() = outer_asked;
+    /* (a reference's referent is read again at run time: not AsWritten when
+       it may be another one then) */
+    if (written && constant == Constness::Constant)
+        return Verdict::Evaluated;
+    out = RawObject();
+    if (written) {
+        /* constant data, but no constant expression (a cast of an integer
+           to a pointer): all of it is evaluated as at run time */
+        manifest = false;
+        const bool again = as_written(object, definition, out);
+        manifest = outer_mode;
+        if (again)
+            return Verdict::Evaluated;
+        out = RawObject();
+        return Verdict::RunTime;
+    }
+    if (tree && constant == Constness::Constant &&
         as_written(object, tree, out))
         return Verdict::Evaluated;
     return Verdict::RunTime;

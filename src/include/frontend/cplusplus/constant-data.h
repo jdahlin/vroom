@@ -74,9 +74,9 @@ class ConstantData
     /* each variable's initializer, and the temporary its reference extends */
     OwnedArray<Verdict, EntityIndex> initializers;
     OwnedArray<Verdict, EntityIndex> temporaries;
-    /* a part of the address asked for depends on
-       __builtin_is_constant_evaluated */
-    bool differs_at_run_time = false;
+    /* whether __builtin_is_constant_evaluated is true in the initializer
+       being written: in all of it or in none ([expr.const]/14) */
+    bool manifest = true;
 
     const struct Type &record(QualifiedType t) const
     {
@@ -97,8 +97,6 @@ class ConstantData
                    QualifiedType object, SemanticIndex definition);
     Verdict built(QualifiedType object, SemanticIndex definition,
                   EntityIndex variable, RawObject &out);
-    /* the value of a condition or offset in an address */
-    bool address_constant(SemanticIndex n, uint64_t &value);
     bool as_written(QualifiedType object, SemanticIndex definition,
                     RawObject &out);
     bool bytes_of(SemanticIndex index, QualifiedType object, uint64_t base,

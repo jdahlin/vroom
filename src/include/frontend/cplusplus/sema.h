@@ -3208,22 +3208,28 @@ class SemanticAnalysis
        time) */
     bool integer_constant(SemanticIndex n, uint64_t &value,
                           bool manifest = false);
-    /* the value of a variable of type t that `init` initializes, as the tree
-       of constants, address trees (an object's address, a reference's
-       binding) and lists that lowering emits as data; false when the
-       evaluation is not constant or has no such tree */
-    bool constant_tree(QualifiedType t, SemanticIndex init,
-                       EntityIndex variable, SemanticIndex &result);
+    /* whether a value found since `asked` was cleared depends on that mode */
+    bool &asked_constant_evaluated()
+    {
+        return evaluation_trace.asked_constant_evaluated;
+    }
+    /* whether `init` is a constant initializer of a variable of type t, and
+       its value as the tree of constants, address trees (an object's
+       address, a reference's binding) and lists that lowering emits as data
+       (0: there is none) */
+    Constness constant_tree(QualifiedType t, SemanticIndex init,
+                            EntityIndex variable, SemanticIndex &result);
     /* ... of constant data, a 128-bit integer expression: its 16 bytes, little-endian,
        written at `bytes` */
-    bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);
+    bool wide_integer_constant(SemanticIndex n, uint8_t *bytes, bool manifest);
     /* [ext:clang_vla] node's value as clang folds an array bound or static
        initializer that is no constant expression and reads nothing
        ((long)(char *)0 + 1) */
-    Constness fold_constant(SemanticIndex node, ConstantValue &v);
+    Constness fold_constant(SemanticIndex node, ConstantValue &v,
+                            bool manifest = true);
     /* ... of constant data, a float or double expression: the value as a double's
        bits, as a Constant node holds it */
-    bool floating_constant(SemanticIndex n, uint64_t &bits);
+    bool floating_constant(SemanticIndex n, uint64_t &bits, bool manifest);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructor_deleted(EntityIndex c) const;
@@ -3466,6 +3472,9 @@ class SemanticAnalysis
         bool not_constant_certain{};
         /* the message of the rule the last certain answer applied */
         const char *rule_note = "";
+        /* __builtin_is_constant_evaluated or `if consteval` was asked since
+           the reader last cleared it: the value depends on the mode */
+        bool asked_constant_evaluated{};
         /* a new evaluation: nothing refuted yet */
         void forget_refusal()
         {
