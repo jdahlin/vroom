@@ -6,9 +6,9 @@
  * amount each round (`for (...) s += 3;`), as clang's indvars.
  *
  * A loop here has one back edge and no cycle inside (an inner loop goes first, then the outer
- * one).  That it ends is proven, not assumed (VIR does not say whether the source's language
- * lets a loop be taken to end): a branch of the header or the latch leaves the loop on a
- * header parameter the latch advances by a constant, compared with a value from outside.
+ * one).  It ends: either an exit is a test marked finite (the source's language lets a loop
+ * without effects be taken to end, C11 6.8.5p6), or a test every round passes is on a header
+ * parameter the latch advances by a constant, compared with a value from outside.
  */
 #include <array>
 #include "../vir-internal.h"
@@ -454,6 +454,22 @@ void finals_emit(vir::Editor &ed, const Loop *L, const vir::Block &header,
     }
 }
 
+/* whether a test that leaves the loop is one the language lets be taken to do so: the loop,
+   having no effect, ends */
+bool assumed_to_end(const vir::Function *f, const Loop *L)
+{
+    for (uint32_t i = 0; i < L->count; i++) {
+        const vir::Insn &branch =
+            f->insns[vir::block_terminator(f, L->list[i])];
+
+        if (branch.op == vir::Op::Brif &&
+            (branch.flags & vir::VirInsnFlagFinite) &&
+            (L->mark[branch.b] == OUTSIDE) != (L->mark[branch.c] == OUTSIDE))
+            return true;
+    }
+    return false;
+}
+
 /* the header passes nothing on and branches to the exit */
 bool loop_delete(vir::Function *f, const Loop *L)
 {
@@ -513,7 +529,8 @@ bool delete_one(vir::Function *f)
         for (uint32_t b = 0; b < f->block_count; b++)
             L.mark[b] = OUTSIDE;
         loop_collect(f, &L);
-        if (L.count > LOOP_BLOCKS || !effect_free(f, &L) || !loop_ends(f, &L) ||
+        if (L.count > LOOP_BLOCKS || !effect_free(f, &L) ||
+            (!assumed_to_end(f, &L) && !loop_ends(f, &L)) ||
             has_inner_cycle(f, &L, L.header) || !values_read_outside(f, &L) ||
             !finals_computable(f, &L))
             continue;

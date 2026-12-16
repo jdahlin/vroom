@@ -605,8 +605,12 @@ VPRIV void virbuild_branch_if(CodegenContext *e, uint32_t c, uint32_t lbl,
     } else {
         selected_2 = t;
     }
+    uint16_t flags = 0;
+
+    if (e->finite_condition)
+        flags = vir::VirInsnFlagFinite;
     V->blocks[V->current_block].terminator =
-        virbuild_preir_insn_add(e, vir::Op::Brif, vir::Type::Void, 0, c,
+        virbuild_preir_insn_add(e, vir::Op::Brif, vir::Type::Void, flags, c,
                                 selected, selected_2, V->current_block);
     V->current_block = f;
     /* (the fallthrough's only predecessor is this block: the store table stays valid) */

@@ -313,6 +313,9 @@ enum {
     VirInsnFlagCallMusttail = 8, /* lowered as a jump out of the function */
     VirInsnFlagLikely = 1,
     VirInsnFlagUnlikely = 2, /* brif */
+    /* brif: the test of a source loop whose condition is not constant, in a language that lets
+       such a loop be taken to end if it has no effect (C11 6.8.5p6, C++ [intro.progress]) */
+    VirInsnFlagFinite = 4,
     VirInsnFlagNegp = 1,
     VirInsnFlagNegc = 2 /* fma: the product, the addend negated */
 };

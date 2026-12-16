@@ -460,6 +460,15 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
 #endif
 }
 
+/* whether a loop that does nothing may be taken to end: -f[no-]finite-loops, else C11 and
+   later and C++, as clang */
+static int job_finite_loops(const driver::Job *job)
+{
+    if (job->finite_loops)
+        return job->finite_loops > 0;
+    return job->cxx || (job->standard != 89 && job->standard != 99);
+}
+
 /* -fsyntax-only, -S, -c of C and C++: the front end and code generator,
    then the output files */
 static void job_compile(driver::Job *job, pp::Context *p,
@@ -519,6 +528,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         /* (Windows: no GOT; PE images are relocated) */ .vir_aid =
             job->vir_aid,
         .wrapv = job->wrapv,
+        .finite_loops = job_finite_loops(job),
         .sections = job->function_data_sections,
         .debug = job->debug,
         .dbg_version = job->dwarf_version,

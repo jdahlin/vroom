@@ -950,6 +950,10 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             job->wrapv = 1;
         else if (!strcmp(a, "-fno-wrapv") || !strcmp(a, "-fstrict-overflow"))
             job->wrapv = 0;
+        else if (!strcmp(a, "-ffinite-loops"))
+            job->finite_loops = 1;
+        else if (!strcmp(a, "-fno-finite-loops"))
+            job->finite_loops = -1;
         else if (!strcmp(a, "-mgeneral-regs-only"))
             job->general_regs_only = 1;
         else if (!strcmp(a, "-mno-red-zone"))

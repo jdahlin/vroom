@@ -334,7 +334,9 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Br, "br", vir::VirFormBr, vir::VirTypeMaskV, Blk,
                    None, Ext, 0, vir::VirEffectT),
     VIR_OPCODE_ROW(vir::Op::Brif, "brif", vir::VirFormStd, vir::VirTypeMaskV, I,
-                   Blk, Blk, vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely,
+                   Blk, Blk,
+                   vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely |
+                       vir::VirInsnFlagFinite,
                    vir::VirEffectT),
     VIR_OPCODE_ROW(vir::Op::Switch, "switch", vir::VirFormSwitch,
                    vir::VirTypeMaskV, I, Blk, Ext, 0, vir::VirEffectT),

@@ -10,6 +10,12 @@
 // CHECK-NOT: dead_sum: brif
 // CHECK-NOT: dead_load: brif
 // CHECK-NOT: dead_nest: brif
+// (not proven to end; C11 lets a loop with a condition that is not constant be taken to)
+// CHECK-NOT: assumed_unsigned_wrap: brif
+// CHECK-NOT: assumed_stride: brif
+// CHECK-NOT: assumed_inclusive: brif
+// CHECK-NOT: assumed_string: brif
+// CHECK-NOT: assumed_list: brif
 // CHECK-NOT: final_count: br b\d+\(v
 // CHECK-NOT: final_sum: br b\d+\(v
 // CHECK: final_sum: mul
@@ -30,9 +36,6 @@
 // CHECK: keep_constant_condition: brif
 // CHECK: keep_asm: brif
 // CHECK: keep_store: brif
-// CHECK: keep_unsigned_wrap: brif
-// CHECK: keep_stride: brif
-// CHECK: keep_inclusive: brif
 extern volatile int vg;
 extern int g;
 void empty_constant(void)
@@ -178,19 +181,33 @@ int keep_gauss(int n)
         s += i;
     return s;
 }
+struct node {
+    struct node *next;
+};
+void assumed_string(const char *s)
+{
+    int i = 0;
+    while (s[i])
+        ++i;
+}
+void assumed_list(struct node *p)
+{
+    while (p)
+        p = p->next;
+}
 /* i != n in steps of 2 may never hold */
-void keep_unsigned_wrap(unsigned n)
+void assumed_unsigned_wrap(unsigned n)
 {
     for (unsigned i = 0; i != n; i += 2)
         ;
 }
-void keep_stride(unsigned i, unsigned n)
+void assumed_stride(unsigned i, unsigned n)
 {
     while (i != n)
         i += 4;
 }
 /* n may be UINT_MAX */
-void keep_inclusive(unsigned n)
+void assumed_inclusive(unsigned n)
 {
     for (unsigned i = 0; i <= n; ++i)
         ;

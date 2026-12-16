@@ -1347,6 +1347,18 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
 
 /* ---------------- statements ---------------- */
 
+/* a loop's condition: its branches say the loop may be taken to end, unless the condition is
+   constant (`for (;;)`, `while (1)`) */
+template <class Target>
+static void walk_loop_condition_emit_t(CodegenContext *e, uint32_t n,
+                                       bool jump_if, uint32_t label)
+{
+    e->finite_condition = e->compile_context->o->finite_loops &&
+                          walk_condition_fold_t<Target>(e, n) < 0;
+    walk_condition_emit_t<Target>(e, n, jump_if, label);
+    e->finite_condition = false;
+}
+
 template <class Target>
 static void walk_loop_push_t(CodegenContext *e, uint32_t brk, uint32_t cont)
 {
@@ -1721,7 +1733,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                  lbrk = walk_label_new_t<Target>(e);
 
         walk_label_place_t<Target>(e, lhead);
-        walk_condition_emit_t<Target>(e, x->a, false, lbrk);
+        walk_loop_condition_emit_t<Target>(e, x->a, false, lbrk);
         walk_loop_push_t<Target>(e, lbrk, lhead);
         walk_statement_emit_t<Target>(e, x->b);
         W->loop_count--;
@@ -1739,7 +1751,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         walk_statement_emit_t<Target>(e, x->b);
         W->loop_count--;
         walk_label_place_t<Target>(e, lcont);
-        walk_condition_emit_t<Target>(e, x->a, true, lhead);
+        walk_loop_condition_emit_t<Target>(e, x->a, true, lhead);
         walk_label_place_t<Target>(e, lbrk);
         return;
     }
@@ -1760,7 +1772,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             walk_statement_emit_t<Target>(e, x->a);
         walk_label_place_t<Target>(e, lhead);
         if (x->b)
-            walk_condition_emit_t<Target>(e, x->b, false, lbrk);
+            walk_loop_condition_emit_t<Target>(e, x->b, false, lbrk);
         walk_loop_push_t<Target>(e, lbrk, lcont);
         walk_statement_emit_t<Target>(e, body);
         W->loop_count--;

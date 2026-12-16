@@ -491,6 +491,8 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, " likely");
         if (fl & vir::VirInsnFlagUnlikely)
             vir::print_append(p, " unlikely");
+        if (fl & vir::VirInsnFlagFinite)
+            vir::print_append(p, " finite");
         break;
     default:
         break;
