@@ -12,14 +12,17 @@ Nothing here is implemented.
 - The C header cache, which costs a single compile instructions: about -3,400.
 - Generated tables that repeat each other: about -5,600, of data and not of logic.
 
-In the C++ front end, the largest candidate is "what does this declarator declare"
-(8,048 lines in question, the net a guess).
+The C++ front end's candidates (7 to 11a) are small. Read block by block they come to about
+-1,250 lines together, where the first version of this document guessed -1,950 to -4,450:
+the paths are long because each context has its own rules, not because they repeat.
 
 ## Ranking
 
 In the recommended order. "Counted" is from file or function boundaries; "guess" is a
 guess, and step D (-1,000 to -2,000 estimated, -202 achieved) shows how far one can be
-off. "Counted" covers the lines that go, not the new code. Do not add the nets up.
+off. "Read" means that I listed the blocks a shared function replaces, counted them, and
+estimated the new code. "Counted" covers the lines that go, not the new code. Do not add
+the nets up.
 
 | | Question or code | Lines today | Net lines | Basis | Evidence | Risk |
 |---|---|---|---|---|---|---|
@@ -29,11 +32,12 @@ off. "Counted" covers the lines that go, not the new code. Do not add the nets u
 | 4 | C header cache and declaration snapshots | 3,426 | **-3,426**, hooks ~-400 | counted; hooks guess | one compile: 27-31 % fewer instructions without it | `--batch` slower; needs the owner's yes |
 | 5 | One `__has_*` answer, stored per target | ~7,300 rows | **-3,856**, up to ~-3,800 more | counted; the rest guess | 0 conflicting values; C++ has two more sets, which disagree | low; generated data |
 | 6 | VEX encodings that follow from the SSE rows | 132 rows | **-792** | counted | 99 of 132 rows derivable | low-medium |
-| 7 | May the selected function or member be used here | 24 access checks, 243 lines | -200 to -500 | guess | 13 of 458 programs: a check is forgotten | low-medium |
-| 8 | Which attributes apply to what is declared | 864 lines in 191 functions | -250 to -450 | guess | 164 of 726 programs | medium |
-| 9 | What does this declarator declare or redeclare (step E) | 8,048 | -800 to -2,000 | old side counted, net guess | 39 of 306 and 53 of 855 programs | medium-high |
-| 10 | Explicit specialization and instantiation | 2,095 | -200 to -500 | old side counted, net guess | 47 of 338 programs | medium |
-| 11 | Is it constant, and what are its bytes (rest of D) | 1,699 | -500 to -1,000 | old side counted, net guess | 13 of 192 programs | high |
+| 7 | May the selected function or member be used here | 24 access checks, 243 lines | **about -150** | read | 13 of 458 programs: a check is forgotten | low-medium |
+| 8 | Which attributes apply to what is declared | ~950 in declaration paths | **about -200** | read | 164 of 726 programs | medium |
+| 9 | What does this declarator declare or redeclare (step E) | 8,048, of which ~930 repeat | **about -450** | read | 39 of 306 and 53 of 855 programs | medium-high |
+| 10 | Explicit specialization and instantiation | 2,095, of which ~300 repeat | **about -200** | read | 47 of 338 programs | medium |
+| 11a | Is it constant: ask the byte writer | ~320 | **about -250** | read | 33 of ~367,000 initializers differ | low-medium |
+| 11b | Bytes from the value, without a tree between | 1,291 | -300 to -600 | guess | none needed: same answer, two forms | high |
 | 12 | Refusals no test reaches | 965 of 1,740 sites, 2,842 lines | 0 to -1,500 | sites counted, net guess | coverage | medium: a refusal may hide a miscompile |
 | 13 | C through the shared VIR library (CV9) | 24,000-27,000 | -13,000 to -18,000 | old side counted, new side guess | `PLAN-cxx-vir.md` | high; a project |
 
@@ -62,7 +66,14 @@ repeated per VIR pass (-150 to -200), `ld/objcopy.cpp`'s own string table (-130)
 
 ## 1. C optimizations on the AST that change no object
 
-The C path optimized the AST before VIR existed. VIR now does the same work.
+The C path optimized the AST before VIR existed. VIR now does the same work. C++ never
+runs these passes: only the C walker calls them.
+
+**How far the evidence goes.** For the sibling calls and `em_mulconst` the reason is in the
+code: nothing reads the one's result, nothing calls the other. The dead records act only on
+`e->discarded_scalar`, which only the C walker sets. Value reuse and constant control rest
+on the comparison alone, and that covers sqlite, zlib and small tests. Compare the kernel
+and FFmpeg as well before deleting those two.
 
 | Pass | Where | Lines | Effect of switching it off |
 |---|---|---:|---|
@@ -151,19 +162,17 @@ already does it for others): -792 counted by the subagent. The bytes were not co
 ## 7. May the selected function be used here
 
 - **Question.** A function or member has been chosen: is it accessible ([class.access]/4),
-  deleted ([dcl.fct.def.delete]/2), is its definition needed, is it an immediate
-  invocation, is a temporary's destructor usable ([class.temporary])?
-- **Today.** Each way to choose one asks by hand: calls, operators, conversions,
-  constructors, members, `new`, `delete`. The access rule's text is written out in 17
-  functions, and there are 24 access checks of about 10 lines.
+  deleted ([dcl.fct.def.delete]/2), is a temporary's destructor usable ([class.temporary])?
+- **Today.** Of 24 access checks, 16 are the same test and the same text, 7 to 13 lines
+  each. `member_access_allowed` (`sema/declaration/enumeration.cpp`) already is the shared
+  function, and only two callers use it.
 - **Against clang**, 458 programs (kinds of use times properties). vcc accepts a private or
   protected `operator new` or `operator delete` (4), a temporary argument whose destructor is
   private, protected or deleted (3), and a conversion function whose `enable_if` is false (5,
-  one more refused). The other differences have one cause each and are no evidence:
-  `requires` outside a template is an error in clang, and the test used a spelling of
-  `unavailable` clang ignores.
-- **Change.** One function, `use_selected(at, function, object_class)`, called everywhere.
-  Small, but it fixes the omissions and prepares 9.
+  one more refused).
+- **Change.** Give it the naming class as an argument and call it from the 16 places: about
+  -150. Five checks follow other rules and stay (base clauses, two in `decl-specifier` and
+  `id-expression`, one in `simple-declaration`). The omissions need new calls, a few lines.
 
 ### Repeated errors, refusals and rules
 
@@ -186,47 +195,91 @@ already does it for others): -792 counted by the subagent. The bytes were not co
 
 ## 8. Attributes
 
-One table (attribute, what it may apply to) and one function that applies it. Today
-`declare_with_initializer`, `member_declarator`, `function_template_definition`, parameters
-and five more each apply their own subset, and three structures hold the same set
-(`GnuAttributeSet`, `DeclaratorMeaning`, `Specified`). 22 attributes on 33 kinds of
-declaration: 164 of 726 differ from clang, 139 as "not implemented" and 25 wrongly
-accepted. It should come before 9, which it makes smaller.
+22 attributes on 33 kinds of declaration: 164 of 726 differ from clang, 139 as "not
+implemented" and 25 wrongly accepted. Variable templates (13), bit-fields (10) and
+specializations (8) lead by kind, `constructor` (29), `aligned` (24) and `weak` (22) by
+attribute.
+
+About 330 lines can go: two functions that copy one attribute structure into another (71),
+the per-kind lists of what is allowed (`declare_with_initializer`, `member_declarator`,
+`class_definition_body`, `special_member_declarator`, two specialization functions), and the
+per-kind writes to the entity. One table (attribute, what it may apply to) and one function
+that applies it are about 110 lines. Net about -200. Do it before 9.
 
 ## 9. What does this declarator declare (step E, wider)
 
-Twenty functions, 8,048 lines, decide what a declarator introduces or redeclares, one per
-context. The largest are `declare_with_initializer` (1,474), `declare` (1,092),
-`member_declarator` (984), `member_definition_of_template` (633),
-`function_template_definition` (561) and `friend_function` (435). Each checks specifiers,
-linkage, earlier declarations and the merge.
+`declare` (1,092 lines) already finds the earlier declaration, checks that the two agree,
+merges them or makes the entity. The other paths do parts of that again:
+
+| Repeated | Where | Lines | Net |
+|---|---|---:|---:|
+| Agreement with the earlier declaration: type, return type, `constexpr`, exceptions, one definition | `declare_in_block_with_linkage`, `member_redeclaration`, `static_member_definition`, `special_member_definition` | 181 | -110 |
+| Finding, checking and making a friend function | `friend_function`, 935-1096 | 162 | -100 |
+| The `DeclaredName` record, field by field | 13 copies in 12 functions | 121 | -75 |
+| Finding a block function's earlier declaration | `declare_in_block_with_linkage` | 138 | -60 |
+| A definition that renames the template parameters | `function_template_definition`, `define_member_template_of` | 157 | -60 |
+| A loop for the overload with the same parameters, though `overload_with_parameters` exists | ~25 loops, about half of them in declarators | 172 | -50 |
+
+Against clang:
 
 - 39 of 306 redeclaration pairs are wrongly accepted (`RESEARCH-one-path.md`).
 - 53 of 855 specifier and declaration combinations differ, 43 wrongly accepted; 23 of those
   are members of class templates defined outside the class, unchecked until instantiated.
 - A bug found on the way: `template<class T> struct X{int f(int)&& {return 0;}};
   int g(X<int> x){return x.f(1);}` is accepted.
-- First step: one `merge_declaration(previous, new)` for functions, used by the namespace,
-  friend and member paths. Stop if that does not remove lines.
+
+The rest of the 8,048 lines does not repeat: checks of the syntactic form, templates (their
+own equivalence rules, [temp.over.link]/6), using-declarations, and members of templates.
+
+First steps, each a commit that stands alone: the `DeclaredName` function, the loops, then
+`merge_declaration(previous, new)` moved out of `declare` and called from the four functions
+of the first row. Friends last. Stop when a step does not remove lines.
 
 ## 10. Explicit specialization and instantiation
 
-Nine functions, 2,095 lines, `explicit_specialization` (675) and `named_specialization`
-(660) largest. Of 338 programs 47 differ: 25 not implemented (mostly the visibility
-attribute, so 8 helps), 15 wrongly accepted, 7 refused. Do it after 9.
+Nine functions, 2,095 lines. Of 338 programs 47 differ: 25 not implemented (mostly the
+visibility attribute, so 8 helps), 15 wrongly accepted, 7 refused.
+
+- `explicit_specialization`, `named_specialization` and `member_explicit_instantiation`
+  each analyse the declarator in place: save the state, read specifiers and declarator,
+  look for default arguments, restore (64 + 64 + 53 lines). One function: about -100.
+- `explicit_specialization` searches the specialized member itself (51 lines) beside
+  `explicit_instantiation_target` (31): about -40. They differ: one compares a constructor's
+  parameters, the other its whole type.
+- The "extraneous `template<>`" check is written five times in one function, the loop over
+  leading attributes five times in four, and `class_explicit_instantiation` searches by hand what
+  `explicit_specialization(template, arguments)` finds: about -60.
+
+It depends on 8 for the attributes, but not on 9.
 
 ## 11. Is it constant, and what are its bytes
 
-The evaluator decides; then code emission walks the tree to decide again
-(`constant_initializer`, `address_constant`, `needs_run_time`: 408 lines), a value is turned
-back into a tree (627), and the tree into bytes (664). [basic.start.static]/2 has one answer.
+**11a, the verdict.** The emitter walks the initializer to decide whether it is constant
+(`constant_initializer`, `address_constant`, `static_lvalue`), walks it again to see whether
+it needs run-time code (`needs_run_time`), and then builds the bytes, which can fail too.
+[basic.start.static]/2 has one answer: the bytes can be built, or they cannot.
 
-Of 192 initializers 13 differ, and 11 of those are valid programs that code generation
-refuses, such as `bool x = &object != nullptr;` and `&array[3] - &array[1]`. Four forms are
-initialized at run time where clang does it statically.
+A temporary probe compared the walk with the builder (first on the initializer, then on the
+evaluator's value, as `raw_object` does) at each variable definition:
 
-Writing the bytes from the evaluator's value removes the other two walks. It is last among
-the front-end steps because D, its first half, gave a tenth of its estimate.
+| Input | Initializers | Walk and builder disagree |
+|---|---:|---:|
+| clang's C++ tests, the standard's examples, our tests | ~20,600 | 30 |
+| OpenTTD, 66 of 525 files | ~347,000 | 3 |
+
+- In 32 of the 33 the builder has the bytes and the walk says "run time" or refuses. The
+  last one is the other way round (`SemaCXX/warn-global-constructors.cpp`).
+- `constant_initializer` with its helpers and `needs_run_time` are about 320 lines. A
+  remembered result per variable is about 50, as eight places ask. Net about -250.
+- 8 initializers were refused by walk and builder alike. These stay refused; the evaluator
+  has to learn them (`bool x = &object != nullptr;`, `&array[3] - &array[1]`).
+- Check the thread wrappers: they ask before the variable is emitted.
+
+**11b, the tree between.** The evaluator's value becomes a tree (627 lines) and the tree
+bytes (664). This is less removable than it looks. A variable's `definition` is that tree,
+and the evaluator reads it when another expression uses the variable. In about 90 cases the
+builder has bytes and the evaluator no value. Guess -300 to -600, after the value itself is
+stored with the variable, which costs memory on header tables. Not recommended now.
 
 ## 12. Refusals no test reaches
 
@@ -287,5 +340,6 @@ the tools (57,000 lines). Clang comparisons were C++20 only.
 2. Step 4's first half: the header cache off outside `--batch`.
 3. The owner decides on 3 and on the rest of 4: -7,900 together.
 4. Steps 5 and 6, independent of everything else.
-5. Steps 7, 8, 9, 10 in the front end, in that order: each makes the next smaller.
-6. Step 11, then 13 as its own project.
+5. In the front end, 11a first: the best measured, and independent. Then 7, 8, 10, and 9 in
+   the steps listed there.
+6. Step 13 as its own project. 11b only if the variable's value is stored for another reason.
