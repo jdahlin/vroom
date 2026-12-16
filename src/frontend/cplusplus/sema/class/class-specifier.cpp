@@ -2484,7 +2484,9 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
        class template belongs to the befriended entity */
     if (friend_head.name)
         for (const FriendRecord &f : friends)
-            if (friend_names_class(f, friend_head.scope, friend_head.name) &&
+            if ((friend_names_class(f, friend_head.scope, friend_head.name) ||
+                 friend_names(f, entity_table.find(friend_head.scope,
+                                                   friend_head.name))) &&
                 as_member_of(f.granting))
                 return true;
     /* [class.access]/6: so do the types of a friend function's declaration

@@ -8106,6 +8106,7 @@ class SemanticAnalysis
        types */
     ClassHeadContext friend_function_head;
     ClassHeadContext declarator_function_name(SyntaxRef declaration);
+    ClassHeadContext declarator_template_qualifier(SyntaxRef declaration) const;
     bool friend_names_class(const FriendRecord &f, EntityIndex scope,
                             uint32_t name) const;
     EntityIndex declarator_access_class(SyntaxRef declaration) const;
