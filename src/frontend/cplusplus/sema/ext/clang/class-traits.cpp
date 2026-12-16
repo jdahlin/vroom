@@ -1763,15 +1763,14 @@ bool SemanticAnalysis::holds_data_member_pointer(QualifiedType t) const
         return type_table[r.operand.unqualified()].kind != Type::Kind::Function;
     if (r.kind != Type::Kind::ClassType)
         return false;
-    const Entity &x = entity_table[r.entity];
-    for (EntityIndex member_index : members_of(x))
+    Optional<sema::Class> cls = as_class(r.entity);
+    if (!cls)
+        return false;
+    for (EntityIndex member_index : cls->members())
         if (holds_data_member_pointer(entity_table[member_index].type))
             return true;
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        if (holds_data_member_pointer(
-                entity_table
-                    [class_virtual_bases[x.details().first_virtual_base + i]]
-                        .type))
+    for (EntityIndex vbase : cls->virtual_bases())
+        if (holds_data_member_pointer(entity_table[vbase].type))
             return true;
     return false;
 }

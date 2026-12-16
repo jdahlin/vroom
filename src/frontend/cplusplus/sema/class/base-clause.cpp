@@ -19,6 +19,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -387,10 +388,10 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
     const Entity &x = entity_table[c];
     for (EntityIndex b : bases_of(x)) {
         EntityIndex of = base_class_of(b);
-        const Entity &bx = entity_table[of];
-        for (uint32_t k = 0; k < bx.details().virtual_base_count; k++) {
-            EntityIndex v =
-                class_virtual_bases[bx.details().first_virtual_base + k];
+        Optional<sema::Class> bx = as_class(of);
+        if (!bx)
+            continue;
+        for (EntityIndex v : bx->virtual_bases()) {
             EntityIndex vc = base_class_of(v);
             bool seen = false;
             for (EntityIndex o : order)
@@ -438,12 +439,12 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
 EntityIndex SemanticAnalysis::virtual_base_of(EntityIndex c,
                                               EntityIndex v) const
 {
-    const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        EntityIndex b = class_virtual_bases[x.details().first_virtual_base + i];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return 0;
+    for (EntityIndex b : cls->virtual_bases())
         if (base_class_of(b) == v)
             return b;
-    }
     return 0;
 }
 

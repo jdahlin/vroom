@@ -36,6 +36,7 @@
 
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -3286,15 +3287,17 @@ AnalysisResult SemanticAnalysis::subobject(TokenIndex at, EntityIndex e,
 void SemanticAnalysis::construction_order(EntityIndex c,
                                           OwnedArray<EntityIndex> &order) const
 {
-    const Entity &x = entity_table[c];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return;
     /* [class.base.init]/13.1: "First, and only for the constructor of the
        most derived class, virtual base classes are initialized" */
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        order.append(class_virtual_bases[x.details().first_virtual_base + i]);
-    for (EntityIndex base_index : bases_of(x))
+    for (EntityIndex vbase : cls->virtual_bases())
+        order.append(vbase);
+    for (EntityIndex base_index : cls->bases())
         if (!entity_table[base_index].virtual_base)
             order.append(base_index);
-    for (EntityIndex member_index : members_of(x))
+    for (EntityIndex member_index : cls->members())
         if (!entity_table[member_index].base_subobject)
             order.append(member_index);
 }
