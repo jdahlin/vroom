@@ -1305,7 +1305,9 @@ SemanticAnalysis::closure_object(LambdaContext &l,
             VTRY_SET(r, initialize_with(l.at, e, member_type, InitForm::Direct)
                             .into(value));
         }
-        elements.append(value.node);
+        /* (none for a capture that was refused) */
+        if (value.node)
+            elements.append(value.node);
     }
     m = ExpressionMeaning();
     m.type = entity_table[l.closure].type;
