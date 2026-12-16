@@ -679,15 +679,15 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
-    /* -O0, -O1, x86-64, again: what the simplifier shared (a scaled index two accesses read)
+    /* -O1, x86-64, again (-O0 runs no simplifier): what the simplifier shared (a scaled index two accesses read)
        is computed at each access, so each folds into its addressing mode */
     {.name = "address-sink-late",
      .run = nullptr,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagBelowO2 |
-              VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagFromO1 |
+              VirbuildPassFlagBelowO2 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("address-sink", 12)}, /* vir/pass/address-sink.cpp */
     {.name = "increment-sink",
      .run = nullptr,
