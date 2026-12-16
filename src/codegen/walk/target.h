@@ -1,5 +1,5 @@
 /*
- * The walker's two targets (doc/PLAN-walker-template.md): what a walker
+ * The walker's two targets: what a walker
  * template calls through its `Target` parameter: the VIR builder.  Included by walk.h.
  */
 #ifndef VCC_CODEGEN_WALK_TARGET_H

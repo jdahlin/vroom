@@ -48,7 +48,7 @@ jobs:
           pre-commit run clang-format --from-ref "$base" --to-ref HEAD --show-diff-on-failure
           # every file they cover, not only the changed ones: they are text scans
           pre-commit run no-raw-allocation --all-files
-  # the jobs' container (ci/Dockerfile), built only when its inputs change
+  # the jobs' container (.github/ci/Dockerfile), built only when its inputs change
   image:
     permissions:
       contents: read
@@ -71,10 +71,10 @@ jobs:
     uses: ./.github/workflows/x86.yml
     with:
       image: ${{ needs.image.outputs.tag }}
-  # musl libc as vcc's host (Alpine, ci/alpine.Dockerfile)
+  # musl libc as vcc's host (Alpine, .github/ci/alpine.Dockerfile)
   musl:
     uses: ./.github/workflows/musl.yml
-  # macOS/arm64, no container (ci/setup-macos.sh installs Homebrew llvm)
+  # macOS/arm64, no container (.github/ci/setup-macos.sh installs Homebrew llvm)
   macos:
     uses: ./.github/workflows/macos.yml
   # Windows x64 as vcc's host: cl builds and tests it, the same three commands as the other hosts

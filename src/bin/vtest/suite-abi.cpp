@@ -1,7 +1,7 @@
 /*
  * The abi suite: src/test/abi/NAME (caller.c with main and the checks, callee.c with the functions it calls and
  * the callbacks into the caller), both halves built by vcc for this host and run.  The cross-compiler runs of the
- * old bench/vcc-abi.py (each half by clang and by vcc, four combinations, compared with clang x clang) were
+ * old src/scripts/vcc-abi.py (each half by clang and by vcc, four combinations, compared with clang x clang) were
  * checked once: every combination printed what clang x clang printed, and that output is the checked-in
  * caller.expect.  Comments steer a half: `vcc-flags: F`, `vcc-xfail: ITEM` (or `vcc-xfail-x86: ITEM`) in
  * caller.c; a test named avx512* needs AVX-512, avx* AVX, in /proc/cpuinfo.

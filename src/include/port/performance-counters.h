@@ -5,7 +5,7 @@
  * ~500 cycles, so use it per job or per phase, never per token.
  *
  * Instruction counts barely depend on machine load (~0.5 % noise from
- * interrupts), which is what bench/vbench.py compares; cycles do.
+ * interrupts), which is what src/scripts/vbench.py compares; cycles do.
  */
 #ifndef VCC_PORT_PERFORMANCE_COUNTERS_H
 #define VCC_PORT_PERFORMANCE_COUNTERS_H

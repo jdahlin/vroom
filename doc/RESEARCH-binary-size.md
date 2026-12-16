@@ -129,7 +129,7 @@ functions keep eight vector arguments live across calls that clang inlines
 general registers (`vpblendd` chains).
 
 x86 verification: vtest suite gcc -j 8` (all suites, 2 236 tests) and
-`bench/vcc-ctests.py` pass; the new tests are `src/test/vcc/vector-integer-planned.c`,
+`src/scripts/vcc-ctests.py` pass; the new tests are `src/test/vcc/vector-integer-planned.c`,
 `vector-float-scalar-operand.c`, `vector-wide-integer-scalar.c`,
 `vector-negate-divide.c`, `vector-convert-int-float.c`, `convert-u64-float.c`,
 `avx512-select-blend.c`, `avx-extract-half.c`, `avx-gather.c`.  Note that

@@ -1,9 +1,9 @@
 # The style's checks (doc/PLAN-cxx-style.md), run by vtest check lint
-# against bench/cxx-lint-baseline.json: a count per check and file may only
+# against src/scripts/cxx-lint-baseline.json: a count per check and file may only
 # fall.  A migration adds its checks to the list below in the commit that
 # applies it, so what it fixed stays fixed and what it left is counted.
 #
-# The modernize checks are doc/PLAN-modernize.md's.  Left out on purpose:
+# Left out on purpose:
 #   modernize-avoid-setjmp-longjmp       vjob_fail's failure path is a longjmp
 #   modernize-avoid-variadic-functions   printf-style formatting (format.h, diag)
 #   modernize-pass-by-value              assumes cheap moves; vcc passes arena handles

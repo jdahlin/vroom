@@ -1,5 +1,5 @@
 /*
- * The eh-lsda suite: the C++ tests of src/test/eh (cxx_NAME.cpp), the old `bench/vcc-eh.py --lsda` and the
+ * The eh-lsda suite: the C++ tests of src/test/eh (cxx_NAME.cpp), the old `src/scripts/vcc-eh.py --lsda` and the
  * -fvir-report marker checks of vcc-eh.py.
  *
  *   - exception tables: each test is compiled at -O0 (-fexceptions) and the .gcc_except_table of the object is

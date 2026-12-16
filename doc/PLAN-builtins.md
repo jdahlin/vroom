@@ -288,14 +288,14 @@ against a pre-migration build.
 With a built v++ and Clang on PATH, run:
 
 ```sh
-bench/vcc-builtins.py --all-targets --language c --language c++ --json
-bench/vcc-builtins.py --target x86_64-linux-gnu --flag=-mavx2 --language c++
+src/scripts/vcc-builtins.py --all-targets --language c --language c++ --json
+src/scripts/vcc-builtins.py --target x86_64-linux-gnu --flag=-mavx2 --language c++
 make -C src -j 6 clang-builtin-reader
-bench/vcc-builtins.py --clang-vendored --all-targets --language c --language c++ --json
-bench/vcc-builtins.py --llvm-source /path/to/llvm-project --all-targets --language c --language c++ --json
+src/scripts/vcc-builtins.py --clang-vendored --all-targets --language c --language c++ --json
+src/scripts/vcc-builtins.py --llvm-source /path/to/llvm-project --all-targets --language c --language c++ --json
 ```
 
-With the [vendored inputs](../contrib/clang-builtins/README.md) or a compatible
+With the [vendored inputs](../src/third_party/clang-builtins/README.md) or a compatible
 LLVM checkout, the vroom reader extracts
 the common, x86, x86-64, AArch64, NEON, FP16, SVE and SME builtin enumerators.
 The JSON preserves membership in each upstream table. The checked-in snapshots
@@ -314,12 +314,12 @@ undeclared. Neither measure establishes that a valid call lowers correctly.
 Run the typed sample probes and the execution tests separately.
 
 ```sh
-bench/vcc-builtins.py --clang-vendored --sample-calls
-bench/vcc-ctests.py -j 6 --suite vcc 'builtin-'
+src/scripts/vcc-builtins.py --clang-vendored --sample-calls
+src/scripts/vcc-ctests.py -j 6 --suite vcc 'builtin-'
 vtest suite gcc -j 6 --suite vcc 'builtin-popcount-abi|builtin-x86-addcarry|x86_crc32|x86_sse_builtins'
 vtest suite cxx-run -j 6 gnu-builtin-constexpr-integers
 vtest suite cxx-run -j 6 shared-integer-builtins
-bench/vcc-builtins.py --check-integer-arity
+src/scripts/vcc-builtins.py --check-integer-arity
 ```
 
 The sample probe builds two typed C calls per upstream table at each
@@ -341,7 +341,7 @@ raw builtins, streaming ABI and ZA state remain open.
 Export the per-spelling coverage ledger as JSON Lines.
 
 ```sh
-bench/vcc-builtins.py --clang-vendored --all-targets --language c --language c++ \
+src/scripts/vcc-builtins.py --clang-vendored --all-targets --language c --language c++ \
     --coverage-ledger --spelling __builtin_popcountl --spelling __builtin_sme_svcntsb
 ```
 
@@ -358,7 +358,7 @@ release gate.
 For GCC source provenance and GCC's live feature queries on x86-64 Linux:
 
 ```sh
-bench/vcc-builtins.py --gcc-source /path/to/gcc --gcc gcc --target x86_64-linux-gnu --language c --language c++ --json
+src/scripts/vcc-builtins.py --gcc-source /path/to/gcc --gcc gcc --target x86_64-linux-gnu --language c --language c++ --json
 ```
 
 The source mode preprocesses GCC's common builtin definitions with GCC's
@@ -378,8 +378,8 @@ helpers. Keep this evidence separate from primitive feature queries and use
 it to build a public wrapper ledger.
 
 ```sh
-bench/vcc-builtins.py --target x86_64-linux-gnu --header immintrin.h --no-calls
-bench/vcc-builtins.py --target aarch64-linux-gnu --header arm_neon.h --header arm_sve.h --header arm_sme.h --no-calls
+src/scripts/vcc-builtins.py --target x86_64-linux-gnu --header immintrin.h --no-calls
+src/scripts/vcc-builtins.py --target aarch64-linux-gnu --header arm_neon.h --header arm_sve.h --header arm_sme.h --no-calls
 ```
 
 [GCC builtin definitions at the pinned test revision](https://github.com/gcc-mirror/gcc/blob/917da9c6e019407c9d469455ad4c50c062470d6c/gcc/builtins.def)
@@ -442,7 +442,7 @@ to) and the `body` flag on the spelling's row in the builtin table.
   measured on sqlite3.c (`v++ -O2 -w -c`, user instructions, three runs each):
   3.9651 / 3.9654 / 3.9665 G before, 3.9680 / 3.9644 / 3.9643 G after (noise
   +-0.05 %); best-of-five wall time 453 ms both ways at -O2, 127 / 125 ms at
-  -O0.  `bench/cxx-fe-bench.py` over the 764 common programs: -0.39 % (budget
+  -O0.  `src/scripts/cxx-fe-bench.py` over the 764 common programs: -0.39 % (budget
   +0.5 %).
 - **Moved so far.**  `__builtin_addc{,b,s,l,ll}` and `__builtin_subc*` (statement
   expression with an out-parameter; arm64 keeps its adds/adcs lowering),
@@ -476,7 +476,7 @@ not a body.
 - B0 in progress. Portable C/C++ feature-query matrix and C name recognition
   probe implemented. Clang source extraction covers the eight tables above.
   The pinned inputs and their transitive includes are checked in under
-  `contrib/clang-builtins` and can be used without an LLVM checkout.
+  `src/third_party/clang-builtins` and can be used without an LLVM checkout.
   Vroom's offline reader matches the exact spelling sets for all eight
   tables without LLVM tools. The coverage ledger records query and sample
   object-emission evidence per spelling. All eight tables contribute
@@ -545,7 +545,7 @@ so they never hid a refusal.
 
 ### Demand
 
-`bench/vcc-builtins-demand.py` counts the builtins and intrinsics that real
+`src/scripts/vcc-builtins-demand.py` counts the builtins and intrinsics that real
 code references (the kernel tree, PostgreSQL, SQLite, zlib, FFmpeg, Skia,
 nlohmann/json, TSVC and libc++'s headers; a comment- and string-skipping
 scan, with `_mm*`/NEON intrinsics mapped to the builtins clang's own headers

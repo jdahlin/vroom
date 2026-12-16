@@ -284,15 +284,15 @@ no fallback in VIR).  `-fvir-cxx=off|on|only` (developer option, one of the `-fv
 selects, and CI runs `only` for the constructs already moved to catch
 silent fallback; `-fvir-report` prints each function not prebuilt with the reason.
 
-Each step's gate: vtest suite cxx-run -j 2 -O 0123`, `bench/vcc-abi.py`
-(cxx cases), `vtest suite cxx-mangle-unit`, `bench/vcc-eh.py -O 0123` (both
+Each step's gate: vtest suite cxx-run -j 2 -O 0123`, `src/scripts/vcc-abi.py`
+(cxx cases), `vtest suite cxx-mangle-unit`, `src/scripts/vcc-eh.py -O 0123` (both
 targets) and `--lsda`, `vtest suite cxx-run`, `vtest suite cxx-debug-lines`,
-`bench/stockfish/run.py` (node count = clang's, and its compile CPU
+`src/scripts/stockfish/run.py` (node count = clang's, and its compile CPU
 time), user-mode instructions of full `v++ -c` compiles of
 `src/test/cxx/run` against a run saved before the step
-(`bench/cxx-fe-bench.py --compile 2 --vflags -fvir-cxx=on --save F`, then
+(`src/scripts/cxx-fe-bench.py --compile 2 --vflags -fvir-cxx=on --save F`, then
 `--against F`; budget +0.5% per step, net negative at CV8), V8 d8 TUs
-(`bench/v8/run.py` on a sample, `link.py` smoke) at CV5 and CV8.
+(`src/scripts/v8/run.py` on a sample, `link.py` smoke) at CV5 and CV8.
 
 ### CV0 Plan and baseline
 This document, and where a C++ compile's time goes today.  Status: done
@@ -322,7 +322,7 @@ above: +0.5% instructions per step on full compiles, net negative at CV8.
 locations, the target calling-convention classification from
 `lower-call.cpp` as `classify(layout)` with an ABI table per target, and
 `copy/zero`.  The C walker still uses the pre-IR; the library is tested
-by `virtest`-style unit tests and by `bench/vcc-abi.py`'s C cases through
+by `virtest`-style unit tests and by `src/scripts/vcc-abi.py`'s C cases through
 a tiny test client.  Status: in progress.  Done (2026-12-08):
 `include/codegen/gen.h`, `codegen/gen/function-builder.cpp` (module
 `mod_gen`): values, places, labels, scalar signatures (one register piece
@@ -463,8 +463,8 @@ network-reading function (a loop's index spilled where `off` keeps it), and
 small differences across `transform`, the accumulator updates and search.
 Gate: Stockfish's nodes/s and cycles with `on` no worse than with `off`.
 
-Measuring: `-g` declines every function, so `bench/stockfish/run.py -g`
-and `bench/perf-diff.py` compare two identical builds.  Compare non-`-g`
+Measuring: `-g` declines every function, so `src/scripts/stockfish/run.py -g`
+and `src/scripts/perf-diff.py` compare two identical builds.  Compare non-`-g`
 builds by symbol (`perf report`) until CV8.
 
 ## Decisions (owner, 2026-12-08: all six recommendations accepted)

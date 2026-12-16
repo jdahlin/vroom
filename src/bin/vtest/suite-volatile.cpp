@@ -1,6 +1,6 @@
 /*
  * The volatile suite: volatile accesses survive one for one (src/test/volatile, the old
- * bench/vcc-volatile.py).  Each function of a test file has an "ld N st M" comment before it;
+ * src/scripts/vcc-volatile.py).  Each function of a test file has an "ld N st M" comment before it;
  * the loads and stores in its arm64 -S output (callee-save traffic aside) must be those counts at -O1,
  * -O2 and -O3 (-O1 is the direct emitter, the others VIR).  Counts are clang's at -O2: a bit-field
  * store reads its unit first.

@@ -3,7 +3,7 @@
  * (src/test/embed-search).  Each sub/NAME.c is preprocessed (-E -P) and its -M dependencies
  * listed for both Linux targets, with --embed-dir=first --embed-dir=second -Iinclude-only, from
  * the tree's root; the tokens are sub/NAME.expect's, which are clang's (checked when made; the
- * generator and comparison were bench/vcc-embed-search.py).  The two -reject cases must fail
+ * generator and comparison were src/scripts/vcc-embed-search.py).  The two -reject cases must fail
  * with "file not found".
  */
 #include "collect.h"

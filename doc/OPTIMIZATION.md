@@ -95,7 +95,7 @@ The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
 - **Records** (`arch/a64/codegen/opt.c`, `func.c`): the clean-up passes over
   each function's machine records: liveness, copies, slots, extensions, dead
   records, folds, flags, unreachable code and fall-throughs, a frame only when
-  needed, branch relaxation (`bench/record-passes.py` counts what each
+  needed, branch relaxation (`src/scripts/record-passes.py` counts what each
   changes).
 - **x86-64**: the frame pointer is omitted in leaves (`-fno-omit-frame-pointer`
   keeps it).
@@ -104,7 +104,7 @@ The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
 
 Every function goes through VIR (`codegen/vir/build-attempt.cpp`).  A
 function VIR cannot build or lower is an error; the reasons are in
-`codegen/vir/failure.h`, and `bench/vir-failures.py` counts them over the
+`codegen/vir/failure.h`, and `src/scripts/vir-failures.py` counts them over the
 suites, a kernel sample, PostgreSQL and SQLite.  `-g` changes no
 code: both lowerings write a line-table row at each block and wherever the
 source location of VIR's instructions changes (`vir_loc`, SPEC-vir.md 22.7;
@@ -273,18 +273,18 @@ kbuild's probes do not see them.  They work at every level.
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest suite vir-dump` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest suite vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
 | `-fno-vir-check` | without the allocation checker, which runs on every function at every level (`-fvir-check`, the default); a failure is an internal error (status 70) naming the function |
-| `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`bench/vir-failures.py`) |
+| `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`src/scripts/vir-failures.py`) |
 | `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes (at `-O1` only its required rows run, whatever the items); `codegen/vir/pass-table.c` |
 | `-fvir-bisect-limit=N`, `-f[no-]vir-bisect-print`, `-fvir-bisect-function=NAME` | clang's `-opt-bisect-limit` for wrong code: a pass that offers items (slot promotion: each slot) transforms only the first N of a function, `-fvir-bisect-print` names each (`BISECT: running #k pass=P ...`), `-fvir-bisect-function` limits the count to one function; binary search N for the first bad item |
 | `-fvir-vectorize-report` | a line per innermost loop the vectorizer looked at: vectorized, or why not |
 | `-fvir-ccmp=select\|all\|none` | which compare pairs the condition merge joins: where if-conversion follows (default), every pair, none |
 | `-fvir-probe=MASK` | a `nop` after each allocator edit of the kinds in MASK (bits 0-7 on both targets; x86-64 adds 8 definition store, 9 lowering, 10 edge exchange), to count them by instructions retired (`arch/a64/vir/moves.c`, `arch/x64/vir/moves.c`) |
-| `-fvir-map` | x86-64: each allocator edit between `# vl-site` and `# vl-end` comments in the assembly, and the allocator's decisions (`vl-function`, `vl-entry`, `vl-slot`) on stderr (`bench/sqlite/vir-edits.py`) |
+| `-fvir-map` | x86-64: each allocator edit between `# vl-site` and `# vl-end` comments in the assembly, and the allocator's decisions (`vl-function`, `vl-entry`, `vl-slot`) on stderr (`src/scripts/sqlite/vir-edits.py`) |
 | `-fvir-map-function=NAME` | x86-64: `-fvir-map` and `-fvir-probe` in function NAME alone; never changes another function's code |
 
-The harnesses take the level as an option: `bench/vcc-ctests.py -O1|-O2|-O3`
+The harnesses take the level as an option: `src/scripts/vcc-ctests.py -O1|-O2|-O3`
 (vcc's level; clang's reference stays at `-O2`) and `--vflags` for vcc-only
-flags, `bench/vir-failures.py --level`, `bench/sched-measure.py emit -O`.
+flags, `src/scripts/vir-failures.py --level`, `src/scripts/sched-measure.py emit -O`.
 The code-shape checks of `vtest suite asm-contracts` were written for the
 direct emitter and are off (it compiles and runs every level); VIR's gaps
 against their rules are in TODO.md.
@@ -300,11 +300,11 @@ against their rules are in TODO.md.
 | sqlite3.c `__text` bytes | 1 216 396 | 933 500 | 1 252 108 | 1 253 268 |
 
 `-O2` code is larger than `-O1`'s because of the inliner.  Compile cost of
-the switch, `bench/vbench.py gate` against the commit before it (the kernel
+the switch, `src/scripts/vbench.py gate` against the commit before it (the kernel
 corpus, `-c -O2`, one thread, instructions retired): the front end and the
 assembler unchanged, code generation +90 % (708 to 1348 M instructions),
 the whole compile +9.5 % (+18 % cycles).  PLAN-vir.md's V7 proposes at most
 +15 % for `-O2` compilation in total.  The arm64 kernel
-(`bench/vccd-kbuild.sh`, `-O2`, now through VIR) builds in 17.1 s at `-j 6`
-on the loaded machine and boots Debian (`bench/boot-test.py`); VIR lowers
+(`src/scripts/vccd-kbuild.sh`, `-O2`, now through VIR) builds in 17.1 s at `-j 6`
+on the loaded machine and boots Debian (`src/scripts/boot-test.py`); VIR lowers
 about half of its functions (inline assembly is most of the rest).

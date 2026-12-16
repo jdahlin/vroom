@@ -68,13 +68,13 @@ Each step is one PR.  Proof for every step unless it says otherwise:
 ```
 nice -n 10 make -C src -j 3 OUT=$PWD/build/w vcc                      # unity
 nice -n 10 make -C src -j 3 VCC_UNITY= OUT=$PWD/build/w-parts vcc      # file by file
-VCC_BIN=$PWD/build/w bench/vcc-same.py --base DIR -j 3   # DIR: bench/vbench.py mkbase <branch point>
-bench/vcc-sema.py batch -j 3 --bin-dir build/w           # 878/879
-bench/vcc-ctests.py -j 3 --suite vcc                     # VCC_BIN=$PWD/build/w
-bench/vcc-builtins.py                                    # builtins unknown to vcc, __has_builtin
-bench/vcc-diag.py -j 3 --bin-dir build/w
+VCC_BIN=$PWD/build/w src/scripts/vcc-same.py --base DIR -j 3   # DIR: src/scripts/vbench.py mkbase <branch point>
+src/scripts/vcc-sema.py batch -j 3 --bin-dir build/w           # 878/879
+src/scripts/vcc-ctests.py -j 3 --suite vcc                     # VCC_BIN=$PWD/build/w
+src/scripts/vcc-builtins.py                                    # builtins unknown to vcc, __has_builtin
+src/scripts/vcc-diag.py -j 3 --bin-dir build/w
 ```
-`bench/vbench.py gate` where a step says so: it needs a quiet machine; the
+`src/scripts/vbench.py gate` where a step says so: it needs a quiet machine; the
 PR says "Proof not run: needs a quiet machine" and the integrator runs it.
 
 ### 1. Split `builtin.c` (moves only; Q-cc-cache-15, -23)
@@ -105,7 +105,7 @@ in emit (builtin.c)": say `arch/*/codegen`), and `ccimpl.h:143` files the
 "replay.c" heading, which edits the header, not `replay.c`.
 
 Proof adds: `git diff -M --stat` shows the rename and cut files only;
-`bench/quality.py --clones 999` reports no new clone.
+`src/scripts/quality.py --clones 999` reports no new clone.
 
 ### 2. Rename (scripted)
 
@@ -176,7 +176,7 @@ After WORK-cc-expr step 5 (its `lowering.c` helpers).
   flags (`"s."`, `"vc"`, `"si"`, 1057-1082) becomes flags.
 - The `*N$` parse in `oslog_layout` (1963-1980, twice) once.
 
-Proof adds: `bench/vcc-ctests.py -j 3 --cpu cortex-a53`, `bench/vcc-x86.py
+Proof adds: `src/scripts/vcc-ctests.py -j 3 --cpu cortex-a53`, `src/scripts/vcc-x86.py
 -j 3` (x86-64 host: else "Proof not run: needs an x86-64 host"),
 `src/test/vcc/builtin_os_log.c` in the suite.
 
@@ -188,9 +188,9 @@ handlers indexed by id class in `builtin-call.c`; each handler is one of
 the functions of step 1's files.  The table rows and the `BI_*` enum stay
 separate until the AST split order generates both from a `builtins.def`.
 
-Proof adds: `bench/vcc-ctests.py -j 3 --suite vcc` and `--cpu cortex-a53`,
-`bench/vcc-wasm.py -j 3` (wasm64 builtins; "Proof not run" with the reason
-if emsdk is missing), `bench/vbench.py gate` (quiet machine).
+Proof adds: `src/scripts/vcc-ctests.py -j 3 --suite vcc` and `--cpu cortex-a53`,
+`src/scripts/vcc-wasm.py -j 3` (wasm64 builtins; "Proof not run" with the reason
+if emsdk is missing), `src/scripts/vbench.py gate` (quiet machine).
 
 ### 6. One signature encoding (identical output; Q-cc-cache-11)
 
@@ -204,9 +204,9 @@ the PR lists any that differ (each a separate bug PR first, if clang
 disagrees with vcc's row).  `wlib_type` (`arch/wasm/codegen/wcall.c:30`)
 is the wasm order's to switch to the front end's decoder.
 
-Proof adds: `bench/vcc-builtins.py`, `src/test/vcc/lib_builtins.c` in the
-suite, `bench/vcc-diag.py -j 3` (implicit declaration notes),
-`bench/vcc-wasm.py -j 3` or "Proof not run".
+Proof adds: `src/scripts/vcc-builtins.py`, `src/test/vcc/lib_builtins.c` in the
+suite, `src/scripts/vcc-diag.py -j 3` (implicit declaration notes),
+`src/scripts/vcc-wasm.py -j 3` or "Proof not run".
 
 ### 7. Out of memory (failure paths only)
 
@@ -215,7 +215,7 @@ suite, `bench/vcc-diag.py -j 3` (implicit declaration notes),
 becomes `vintern_cstr` (`common/intern.h:77`: no padding needed, names
 under 64 bytes; the PR checks the longest name in `builtins[]`).
 
-Proof adds: `make -C src vcc-asan` and `bench/vcc-sema.py batch -j 3
+Proof adds: `make -C src vcc-asan` and `src/scripts/vcc-sema.py batch -j 3
 --bin-dir build/src-asan`.
 
 ## Not in this order
@@ -276,7 +276,7 @@ this order got wrong.  The designer checks the result against STYLE.md and
 ## Adoption of common/ facilities
 
 Only after WORK-common step 5 has merged; one PR, identical output (common
-proof plus `bench/vcc-builtins.py`).  Old file names and lines; find them
+proof plus `src/scripts/vcc-builtins.py`).  Old file names and lines; find them
 in the step 1 files.  `replay.c`'s sites (21 allocations, `VGROW`/`VPUSH`,
 eight hash tables, two FNV-1a, a private clock, quality-lib Q-lib-01/-04)
 wait with the file.
@@ -313,4 +313,4 @@ No LEB128, byte load/store, buffers or file mapping in these files.
 - Stale comments fixed: "lowered ... in emit (builtin.c)" now says
   `arch/<cpu>/codegen`; the `dr_*` prototypes in `ccimpl.h` sit under a
   "replay.c" heading.
-- Proof not run: `bench/vbench.py gate` and `bench/quality.py --clones 999`.
+- Proof not run: `src/scripts/vbench.py gate` and `src/scripts/quality.py --clones 999`.

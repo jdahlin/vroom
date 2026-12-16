@@ -1,6 +1,6 @@
 /*
  * gcc-dg: GCC's gcc.dg run tests and gcc.dg/torture C files (work/testsuites/gcc, fetched by
- * bench/fetch-testsuites.sh gcc: the suite is not collected without it), built for and run on this
+ * src/scripts/fetch-testsuites.sh gcc: the suite is not collected without it), built for and run on this
  * host.  The dg- directives are read by gcc-directives.cpp; what it does not understand is dropped
  * with its reason.  A dg-do run test must exit 0 (its output is not checked).  The torture files
  * run in the configuration of -O L (-O3: GCC's 3-loop options); skip.tsv (src/test/gcc-dg) lists
@@ -25,7 +25,7 @@ namespace
 {
 
 const char *absent_reason =
-    "needs work/testsuites/gcc (bench/fetch-testsuites.sh gcc)";
+    "needs work/testsuites/gcc (src/scripts/fetch-testsuites.sh gcc)";
 
 void level_extras(const Options &o, bool torture, Array<char *> *flags)
 {

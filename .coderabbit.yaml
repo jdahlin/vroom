@@ -56,7 +56,7 @@ reviews:
       instructions: |
         Check statuses and claims against the code in the PR; flag claims the
         change makes untrue. Do not rephrase prose for style.
-    - path: "bench/**"
+    - path: "src/scripts/**"
       instructions: |
         Harnesses: flag ways a check can pass when the thing it tests fails
         (swallowed errors, empty input counted as pass, wrong exit status).

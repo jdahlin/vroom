@@ -24,7 +24,7 @@ which way they point:
    CPUs' relocation tables.
 
 A layer table with 11 violations today (section 3.3) and a check for it in
-`bench/quality.py` would keep the direction once it is fixed.
+`src/scripts/quality.py` would keep the direction once it is fixed.
 
 ## 2. Inventory
 
@@ -73,7 +73,7 @@ both.  Data shared by the files of a unity module is `extern` (Q-BND-15).
 
 ### 3.1 As it is
 
-Module of a file as `bench/quality.py` has it (`arch/<cpu>/<comp>/` belongs to
+Module of a file as `src/scripts/quality.py` has it (`arch/<cpu>/<comp>/` belongs to
 `<comp>`).  118 include lines cross a module (116 + the two of `src/include/protocol.h`).
 
 | Module | Includes (number of include lines) |
@@ -150,8 +150,8 @@ Violations today:
 Not violations but inverted through data or a hook: `include/frontend/lex/lex.h:64-65` (fields for
 pp and vccd in `vlex_file`); `include/frontend/pp/pp.h:104` (`pp_builtin_known`, Q-BND-14).
 
-**The check.**  `bench/quality.py` already computes `module_edges`.  Add a table
-in the script (or `bench/quality-layers.json`): `layers`: an ordered list of
+**The check.**  `src/scripts/quality.py` already computes `module_edges`.  Add a table
+in the script (or `src/scripts/quality-layers.json`): `layers`: an ordered list of
 `{name, dirs}` as above; `allow`: extra pairs (`codegen -> pp` restricted to the
 diag header by file name); `internal`: the regexp of internal headers and, per
 internal header, the directories that may include it (`emitimpl.h`: `codegen/**`,
@@ -302,7 +302,7 @@ Global and unused outside their file: `pp_vdiagx`, `pp_diag_records`,
 (`as/as.c:2537`); `a64_cond` (`arch/a64/as/enc.c:89`); `was_sig_intern`
 (`arch/wasm/as/as.c:145`); `cc_builtin_plain` (`frontend/c/builtin.c:289`);
 `vir_print_group`, `vir_print_sig` (`vir/print.c:101,117`).
-None is named in `src/test/fuzz`, `contrib/wasm` or `bench/` (grep).  VPRIV and file-local,
+None is named in `src/test/fuzz`, `contrib/wasm` or `src/scripts/` (grep).  VPRIV and file-local,
 the notable ones: `at_swp`, `at_ldop`, `ld_cast`, `run_cleanups`, `dbg_row`
 (arm64), `wcompare`, `wto_ptr` (wasm), `em_sdivconst32/64`, `em_udivconst32/64`,
 `em_slot_access`, `em_slot_detail`, `vw_emit`, `inl_cand`; `cast_expr`,
@@ -422,4 +422,4 @@ with no module prefix (Q-BND-15): cc `basic` (`type.c:4`), `kwclass`, `kwmap`,
 - `ld/` beyond its headers and include lines; the reorganised tree was read for
   its include directory and relative includes only (PR #134).
 - Users outside `src` were checked by grep in `src/test/fuzz`, `contrib/wasm`,
-  `contrib/phase1`, `bench/` only for the functions listed as unused.
+  `contrib/phase1`, `src/scripts/` only for the functions listed as unused.

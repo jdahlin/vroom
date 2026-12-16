@@ -1,5 +1,5 @@
 // The cxx-sema suite's claim checks: v++'s -fcxx-dump=declaration-claims and type-claims against clang's canonical types
-// recorded in src/test/cxx/sema/clang-types-SUITE.tsv (bench/cxx-sema-snapshot.py).  No clang runs.
+// recorded in src/test/cxx/sema/clang-types-SUITE.tsv (src/scripts/cxx-sema-snapshot.py).  No clang runs.
 #ifndef VCC_BIN_VTEST_SEMA_CLAIMS_H
 #define VCC_BIN_VTEST_SEMA_CLAIMS_H
 

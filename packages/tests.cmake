@@ -1,7 +1,8 @@
 # Real projects built by vcpkg with v++ (the *-vcc triplets) and with clang (the stock triplet), then
 # compared.  Included by src/tests.cmake; the tests exist when a vcpkg checkout is found (VCPKG_ROOT, or
 # work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh`)
-# and are labelled `packages`: `ctest --preset vcc -L packages`.  The registry commit is pinned by
+# and are labelled `packages`.  They are slow and `ctest --preset vcc` leaves them out;
+# run them with `ctest --test-dir ../build/cmake/vcc -L packages` from src/.  The registry commit is pinned by
 # packages/vcpkg.json's builtin-baseline; the overlay ports, triplets and patches are in this directory.
 find_program(VCPKG vcpkg HINTS "$ENV{VCPKG_ROOT}" "${SRC}/../work/vcpkg" "${SRC}/../../../../work/vcpkg" NO_DEFAULT_PATH)
 if(VCPKG AND NOT MSVC)

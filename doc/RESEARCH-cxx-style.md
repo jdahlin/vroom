@@ -27,7 +27,7 @@ What checks a rule today:
 | hook `no-conditional-operator` (a small tokenizer in Python) | C++: no `?:` | pre-commit only |
 | `vtest check spec-refs` | C++: citations, quoted grammar, extension tags | CI |
 | `v++ --lint` (`src/frontend/c/naming-lint.cpp`) | C dialect: module prefix of file-scope names | its tests only; not run over the tree |
-| `bench/quality.py --check` | duplication, private copies of `common/`, threads, state | not in CI |
+| `src/scripts/quality.py --check` | duplication, private copies of `common/`, threads, state | not in CI |
 | `make vcc-cxx-check` | C dialect compiles as both languages, `-Wpedantic -Werror` | not in CI |
 | `make VCC_UNITY=` | every file compiles alone | not in CI |
 | `-Wall -Wextra -Wimplicit-fallthrough` | compiler warnings | not errors: 432 in a build, all in the C dialect, none in the C++ front end |
@@ -269,7 +269,7 @@ or matcher that reports the same thing, for section 6.4.
 | 11 | A class with a destructor deletes copying (and defines moving if it moves) | 28 classes copy implicitly | S | `cppcoreguidelines-special-member-functions` with `AllowMissingMoveFunctionsWhenCopyIsDeleted` |
 | 12 | `struct`: data, all public, no invariant.  `class`: private data behind member functions | 329 public members in classes | S | `misc-non-private-member-variables-in-classes` |
 | 13 | One way to give a name internal linkage | 66 `static`, 57 unnamed namespaces | S | `llvm-prefer-static-over-anonymous-namespace` or `misc-use-anonymous-namespace` |
-| 14 | `auto` for a lambda, in a range-`for`, and for a syntax view (`auto body = n.function_definition().function_body();`: the initializer names the view's type); a type's name elsewhere | 50 of 51 before the views; about 290 `auto x =` now, nearly all views | S | none (`modernize-use-auto` is the opposite rule). Superseded 2026-12-06: `modernize-use-auto` is on (doc/PLAN-modernize.md) |
+| 14 | `auto` for a lambda, in a range-`for`, and for a syntax view (`auto body = n.function_definition().function_body();`: the initializer names the view's type); a type's name elsewhere | 50 of 51 before the views; about 290 `auto x =` now, nearly all views | S | none (`modernize-use-auto` is the opposite rule). Superseded 2026-12-06: `modernize-use-auto` is on |
 | 15 | A lambda that captures by reference does not outlive its scope | holds: 257 reference captures (254 `[&]`), none escapes (2026-11-29) | T | `vtest check lambda-escape` (CI) |
 | 16 | Templates for owners, containers and parse helpers; no computation in types | 10 | S (count) | none |
 | 17 | Macros: include guards and X-macro tables; code is a `constexpr` or `inline` function | 36 `#define` | T | `cppcoreguidelines-macro-usage` |
@@ -397,10 +397,10 @@ the build's flags (macOS, 5 jobs):
   The tree has the same habit for tests: an `xfail` that passes is an XPASS
   error.
 - **Adoption by ratchet.**  A rule the tree does not satisfy yet gates on a
-  baseline that may only shrink, as `bench/quality.py --check` does with
+  baseline that may only shrink, as `src/scripts/quality.py --check` does with
   `quality-baseline.json`.
 - **Every rule has a page**: what it reports, why, a wrong example and the
-  fixed one.  `vcc --explain ID` and `bench/vcc-explain.py` do this for
+  fixed one.  `vcc --explain ID` and `src/scripts/vcc-explain.py` do this for
   diagnostics already.
 
 ### 6.3 Shape
@@ -445,7 +445,7 @@ both and compares the sets of `file:line:column`:
 - on the tree itself, where the two must agree on every finding, and on
   zero;
 - on mutants: a violation injected into a clean file must be reported, as
-  `bench/vcc-mutate.py` does for errors.
+  `src/scripts/vcc-mutate.py` does for errors.
 
 clang-tidy needs no plugin for the reference side.  Since 22.1.0 a
 `.clang-tidy` file can declare checks as `clang-query` matchers (section

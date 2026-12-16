@@ -5,7 +5,7 @@
  *
  * Each returns X64_NEXT for a mnemonic that is not theirs; the order in which asm.c tries the
  * families is in x64as.h.  Segment registers are carried as their prefix bytes (0x26 ... 0x65), not
- * as architectural indices.  The bytes equal LLVM MC's (bench/vas-enc.py); a bad operand shape
+ * as architectural indices.  The bytes equal LLVM MC's (src/scripts/vas-enc.py); a bad operand shape
  * fails the assembly through as_error_report. */
 #include <array>
 #include "x64as.h"

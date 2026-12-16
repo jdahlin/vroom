@@ -807,7 +807,7 @@ together at most 60 ns per VIR instruction, twice the builder's budget
 (22.1); zero allocator calls to `malloc`.
 
 **What to measure, with which harness:**
-- *Compile time:* `bench/vbench.py ab emit` at `-O2` (VIR), and
+- *Compile time:* `src/scripts/vbench.py ab emit` at `-O2` (VIR), and
   `-fvir-stats` for time per sweep; `vbench.py gate` without VIR (`-O1`)
   stays within 0.1 % (22.8).
 - *Static quality:* instructions on the fixed TU set of V4 against today's
@@ -824,8 +824,8 @@ together at most 60 ns per VIR instruction, twice the builder's budget
   bounds what allocator quality alone can buy, and tells whether the fallback
   in 7.10 is worth building.
 - *Run time:* the stage-2 self-build (`PLAN-vir.md` V7), PostgreSQL's
-  `meson test` wall time (`bench/pg/build.sh vcc`), and the C suites as
-  correctness at `-O2` (`bench/vcc-ctests.py`, VIR by default).
+  `meson test` wall time (`src/scripts/pg/build.sh vcc`), and the C suites as
+  correctness at `-O2` (`src/scripts/vcc-ctests.py`, VIR by default).
 - *Lower bound:* V2's lowering with every value in a slot is the A side of
   every A/B.
 

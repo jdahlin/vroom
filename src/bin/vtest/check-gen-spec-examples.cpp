@@ -3,7 +3,7 @@
  * conformance tests (doc/PLAN-spec-examples.md): the part of src/tools/gen-spec-examples.py that
  * CI runs, `--render`, without clang.
  *
- * Reads the Markdown that bench/cxx-spec.py generated (work/spec/cxx-spec) and
+ * Reads the Markdown that src/scripts/cxx-spec.py generated (work/spec/cxx-spec) and
  * src/test/cxx/spec/DRAFT/manifest.tsv (per test: the rule that made it self-contained, written
  * once by gen-spec-examples.py with clang's answers), and writes, outside the tree (the
  * standard's text may not be redistributed), one test per example with code in
@@ -600,7 +600,7 @@ int run_spec_examples(Context &c)
         spec = vtest_suite::text_format("%s/cxx-spec-%s", spec_dir, draft);
     struct stat st = {};
     if (stat(spec, &st) != 0 || !S_ISDIR(st.st_mode)) {
-        c.print("no %s: bench/fetch-testsuites.sh spec", spec);
+        c.print("no %s: src/scripts/fetch-testsuites.sh spec", spec);
         return 1;
     }
     const char *std = "c++20";

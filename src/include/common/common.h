@@ -28,7 +28,7 @@
  * one job to the next), file.h (mapping, reading, writing, path joins),
  * clock.h, performance-counters.h, stack-guard.h, crc32c.h, x86native.h,
  * task.h (the thread pool and CPU budget), darwin/.  `common/` is
- * meant to include nothing from `port/`; bench/quality.py counts the includes
+ * meant to include nothing from `port/`; src/scripts/quality.py counts the includes
  * that still do (intern.c and intern.h for the CRC and the job regions,
  * text-buffer.h for a job region).
  *
@@ -48,7 +48,7 @@
  * - A header-only facility is `static inline`; a name is `v` + facility
  *   (doc/STYLE.md), macros are `V*`.
  *
- * The unit tests are src/test/common/ (bench/common-test.py).
+ * The unit tests are src/test/common/ (src/scripts/common-test.py).
  */
 #ifndef VCC_COMMON_COMMON_H
 #define VCC_COMMON_COMMON_H

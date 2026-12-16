@@ -2,7 +2,7 @@
 
 Status: decisions taken 2026-11-28 (section 5); C0 done 2026-12-10 (STYLE.md has
 the C++ rules).  Since
-2026-12-06 doc/PLAN-modernize.md's clang-tidy modernize checks hold too;
+2026-12-06 `.clang-tidy`'s modernize checks hold too;
 where a rule here disagrees with one of them (rule 14's `auto`), the check
 wins.  Background and the rule candidates are in
 `RESEARCH-cxx-style.md`; the file, name and comment rules today are
@@ -138,9 +138,9 @@ written.  Counts are rough (`grep` over `src/` without `test/`, 2026-11-28).
 | C casts, `NULL`, `typedef`, plain `enum` | | 2.3 | C2, C3 |
 
 Each row is a step of C7 below, landed per module like the others, checked
-by `bench/refactor.py check` (byte-identical outputs: none of these may
+by `src/scripts/refactor.py check` (byte-identical outputs: none of these may
 change what vcc emits).  Performance is the constraint: a C++ form must
-compile to the same code or better (`bench/vbench.py gate`), and a hot
+compile to the same code or better (`src/scripts/vbench.py gate`), and a hot
 path keeps the C form with a comment when it does not.
 
 ## 3. Tools
@@ -157,10 +157,10 @@ path keeps the C form with a comment when it does not.
 Coccinelle was considered: good on C, weak on C++, and the tree is C++ now.
 
 **Every rewrite is checked by vcc's output**: a commit that changes no
-behaviour must leave `bench/vcc-same.py --base` byte-identical (arm64,
+behaviour must leave `src/scripts/vcc-same.py --base` byte-identical (arm64,
 Darwin and x86-64 modes), with `make vcc`, `make cplusplus-check`,
 `vcc-ctests.py` and `vcc-diff.py cmp` green.  The perf gate
-(`bench/vbench.py gate`) runs on the renames, which touch inlining-sensitive
+(`src/scripts/vbench.py gate`) runs on the renames, which touch inlining-sensitive
 headers.  A rewrite commit is the tool's output plus the tool's command
 line in the message, so it can be redone on a rebased branch instead of
 merged.
@@ -171,7 +171,7 @@ merged.
 
 The migrations are a replayable list, `src/tools/refactor/migrate.sh`:
 each step is one commit with its reason and its checks, made by
-`bench/refactor.py` (rewrite, format, check against HEAD's build,
+`src/scripts/refactor.py` (rewrite, format, check against HEAD's build,
 enforce, commit) or a hand patch in `src/tools/refactor/patches/`.  After a
 rebase it is rerun from main, not merged.
 
@@ -196,7 +196,7 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | Plan step | Status |
 |---|---|
 | struct spelling | enforced by `cxx-lint.py`'s `vcc-struct-spelling` (the rewrite rule's edits as findings; 0 on the migrated tree) |
-| C1 check | `.clang-tidy` (11 checks), `vtest check lint`, `bench/cxx-lint-baseline.json` (7,761 findings) on main; in `cmake --workflow --preset generic` |
+| C1 check | `.clang-tidy` (11 checks), `vtest check lint`, `src/scripts/cxx-lint-baseline.json` (7,761 findings) on main; in `cmake --workflow --preset generic` |
 | C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
 | C3 typedefs / enum class | typedefs done; `enum class` started (vir: Target, Carry, SymbolKind, BarrierKind, X87Op); `cppcoreguidelines-use-enum-class` in the lint: 276 left in 99 files, none may be added |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
@@ -239,7 +239,7 @@ while; a rewrite branch lives a day, not a week.
 - **C1. The check without the fixes.**  `.clang-tidy` with the rules of
   section 2, `vtest check lint` with a baseline per check and file (a
   count that may only fall; `--bless` rewrites it), in `src/ci-tests.cmake`
-  and `ci/setup-debian.sh`.  From here no new finding lands.
+  and `.github/ci/setup-debian.sh`.  From here no new finding lands.
 - **C2. Casts and null pointers.**  `google-readability-casting`,
   `modernize-use-nullptr` with `-fix`; the C casts it cannot classify by
   hand, most are `void *` to a context and want `static_cast`.

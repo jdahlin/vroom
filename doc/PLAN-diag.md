@@ -14,7 +14,7 @@ Background and sources: `RESEARCH-diagnostics.md`.
 - **Clang as the measuring point:** the same error must be found at the same place (or a
   better one, with a justification); every deviation in text is a deliberate choice that
   shows in a snapshot.
-- No cost without an error: `bench/vbench.py gate` (1 %) on every step.  Records are
+- No cost without an error: `src/scripts/vbench.py gate` (1 %) on every step.  Records are
   built only on the error path.
 - Data from clang is fetched once and lives in generated files (like `ppdata*.inc`).
 - Each step has a validation line; a step is done only when it is green.
@@ -24,9 +24,9 @@ Background and sources: `RESEARCH-diagnostics.md`.
 | | |
 |---|---|
 | clang 23 diagnostic ids in total | ~7 300 (3 916 err, 1 770 warn, 1 120 note, 461 ext/compat) |
-| of which C (heuristic, `bench/clangdiag.py stats`) | 2 985 (1 468 err, 876 warn, 245 ext, 385 note); ~15 % is C++ leaking in, so ~2 500 |
+| of which C (heuristic, `src/scripts/clangdiag.py stats`) | 2 985 (1 468 err, 876 warn, 245 ext, 385 note); ~15 % is C++ leaking in, so ~2 500 |
 | vcc | 295 diagnostic calls, 245 distinct formats, 7 `-W` flags |
-| coverage (`bench/vcc-diagcov.py`) | 105 clang diagnostics (70 err, 11 warn, 5 ext, 16 note in C); 47 vcc formats say less than clang's (the type or the detail is missing); 78 exist only in vcc (limits, "unsupported", internal errors) |
+| coverage (`src/scripts/vcc-diagcov.py`) | 105 clang diagnostics (70 err, 11 warn, 5 ext, 16 note in C); 47 vcc formats say less than clang's (the type or the detail is missing); 78 exist only in vcc (limits, "unsupported", internal errors) |
 | `test/diag/` | 66 cases, exactly equal to clang (become snapshots of vcc's own text, D1.2) |
 | error recovery | every `expect()` miss and 46 `fatal()` end the TU |
 | output | `frontend/diag/diag.c` formats with printf and writes straight to the fd; no record is kept |
@@ -40,10 +40,10 @@ Ten layers; each step below says which ones it touches.
    the text is not compared.  Deliberate deviations (better location, fewer follow-on
    errors) are listed in the case with a justification
    (`/* diag-differs: ... */`).
-2. **Coverage** — `bench/vcc-diagcov.py` (D0.1): clang's C-relevant ids against vcc's;
+2. **Coverage** — `src/scripts/vcc-diagcov.py` (D0.1): clang's C-relevant ids against vcc's;
    lists what is missing, per area, and which ones we have that clang never gives on
    the same case.
-3. **Mutation corpus** — `bench/vcc-mutate.py` (D0.2): take valid TUs (`test/vcc`,
+3. **Mutation corpus** — `src/scripts/vcc-mutate.py` (D0.2): take valid TUs (`test/vcc`,
    PostgreSQL, the kernel), inject an error (remove a token, swap `;`/`,`, rename an
    identifier, change a type, remove `}`), run vcc and clang.  Measures per mutant:
    - no crash/timeout, exit 1, at least one error;
@@ -57,12 +57,12 @@ Ten layers; each step below says which ones it touches.
    `--bless` to rewrite; normalized paths.  Inline expectations
    (`// expect-error: REGEX`, `@+N`, rustc/Swift style) for cases where only the content
    matters — the same format as T4 `reject` in TODO.md, so the two are merged.
-5. **Round trip** — (a) a Python renderer in `bench/` that builds text output from JSON
+5. **Round trip** — (a) a Python renderer in `src/scripts/` that builds text output from JSON
    must give exactly the same text as vcc (GCC's `sarif-replay` idea: the record
    contains everything); (b) fix-its: apply, compare with `*.fixed`, recompile without
    that error.
 6. **No false positives** — `vcc-sema.py warn` 879/879 on the kernel, the PostgreSQL
-   build (`bench/pg/`) with no new warnings against clang; later SQLite and Lua as
+   build (`src/scripts/pg/`) with no new warnings against clang; later SQLite and Lua as
    third/fourth projects so that the warnings do not become kernel-shaped.
 7. **Performance** — `vbench.py gate`; plus an error-rich case (10 000 errors in one TU
    with `-ferror-limit=0`) that must not become quadratic.
@@ -72,7 +72,7 @@ Ten layers; each step below says which ones it touches.
    errors.
 9. **Sanitizers** — the diag, mutation and snapshot suites also with
    `--bin-dir build/src-asan`.
-10. **Human review** — `bench/vcc-diag-catalog.py`: an HTML page with every case in
+10. **Human review** — `src/scripts/vcc-diag-catalog.py`: an HTML page with every case in
     clang's and vcc's text and JSON side by side (Elm's error-message-catalog).
     Changed messages are reviewed there before commit; vcc must win or tie on every
     row.
@@ -81,10 +81,10 @@ Ten layers; each step below says which ones it touches.
 
 ### D0. Measurement and corpus (nothing visible changes)
 
-- **D0.1 clang's table as data.**  *Done 2026-11-09.*  `bench/clangdiag.py fetch` fetches
+- **D0.1 clang's table as data.**  *Done 2026-11-09.*  `src/scripts/clangdiag.py fetch` fetches
   `Diagnostic*.td` for Homebrew clang's version into `work/clang-td/23.1.4/` (17 files,
-  1.2 MB); `bench/clangdiag.py` parses them (name, class, default level, `-W` group,
-  component, category, template, language bucket) in 0.5 s.  `bench/vcc-diagcov.py`
+  1.2 MB); `src/scripts/clangdiag.py` parses them (name, class, default level, `-W` group,
+  component, category, template, language bucket) in 0.5 s.  `src/scripts/vcc-diagcov.py`
   (1.2 s) matches vcc's formats against the templates in both directions and gives
   coverage, vcc-only and "says less than clang"; `--missing [REGEX]` lists what is
   missing per `-W` group, `-v` everything.  The numbers are in Starting point.  The
@@ -93,7 +93,7 @@ Ten layers; each step below says which ones it touches.
   starting point; once the diagnostics have ids (D1.3) the coverage reads them.
   `diagids.inc` for vcc itself is generated in D1.1.
   *Validated:* 7 297 diagnostics (diagtool: 7 298), 830 groups, 20 substitutions.
-- **D0.2 mutation corpus** per layer 3.  *Done 2026-11-09.*  `bench/vcc-mutate.py`:
+- **D0.2 mutation corpus** per layer 3.  *Done 2026-11-09.*  `src/scripts/vcc-mutate.py`:
   TUs that both clang and vcc accept (gcc-torture, tcc-tests2, `test/vcc` with
   vcc-ctests' flags, and kernel TUs), one error injected into the main file by eleven
   mutators (`del-semi`, `del-close`, `del-open`, `del-token`, `dup-token`,
@@ -399,13 +399,13 @@ Ten layers; each step below says which ones it touches.
 - **D3.3 OSC 8 links** on `[-Wflag]` and id to the documentation (D6) when color is
   on.
   *Validate:* layer 4 (snapshots), 5a; SARIF is validated against the official schema
-  (vendored in `bench/`); `vcc-driver.py` for the new flags.
+  (vendored in `src/scripts/`); `vcc-driver.py` for the new flags.
   *Done 2026-11-09.*  `frontend/diag/diagout.c`.  **JSON** (`-fdiagnostics-format=json`): one
   record per line when it is complete (at the next record or the end of the TU), with
   id, level, flag, `werror`, message, location, label, spans, fix-its with
   applicability, include stack, children and `rendered` (the text with its include
   stack).  A location has what the text shows (file, line, byte column) and what is
-  needed to recreate it (physical path, byte offset), so `bench/diag-render.py` builds
+  needed to recreate it (physical path, byte offset), so `src/scripts/diag-render.py` builds
   vcc's text from the records and the source, without `rendered`.  **SARIF**
   (`-fdiagnostics-format=sarif` instead of text, `-fdiagnostics-add-output=
   sarif:file=F` in addition): rules, results with `ruleIndex`, columns in code points,
@@ -415,10 +415,10 @@ Ten layers; each step below says which ones it touches.
   `-fdiagnostics-show-id`) to `$VCC_DIAG_DOCS/ID.md` (D6).  vccd takes the diagnostic
   flags (`caps.c`).
   The schema: the network is not used unless the user says so, so
-  `bench/sarif-check.py` does the structure check (what SARIF readers rely on: rule
+  `src/scripts/sarif-check.py` does the structure check (what SARIF readers rely on: rule
   index, regions, unique location ids, relation targets, fix-its) and validates
   against the official schema (a subset validator) when it has been vendored with
-  `bench/sarif-check.py fetch`.
+  `src/scripts/sarif-check.py fetch`.
   *Validated:* `vcc-diag.py` 78/78 with layer 5a and SARIF check for every case and
   JSON/SARIF snapshots for four cases (`/* diag-formats */`); `vcc-mutate.py
   --formats`: 1970/1970 mutants where JSON builds exactly the same text and SARIF is
@@ -461,10 +461,10 @@ folded in.  JSON's "rendered" follows the chosen style, JSON/SARIF carry `help`.
 Deviation from the plan: narrated is a flag, not automatic under `NO_COLOR` (NO_COLOR
 only means no colors; screen reader users choose).
 Validation: vcc-diag 82/82 (also ASan), 80 cases text-identical with clang in the clang
-style, JSON recreates both the vcc and clang styles (`bench/diag-render.py --style`),
+style, JSON recreates both the vcc and clang styles (`src/scripts/diag-render.py --style`),
 diag-formats cases have `.narrated` snapshots; mutate `--formats` 1970/1970; layer 8:
 `fuzz-diag` (random records over random text through all styles/outputs, ASan) 85 k runs
-without findings, `test/fuzz/regress/diag`; layer 10: `bench/vcc-diag-catalog.py` (HTML:
+without findings, `test/fuzz/regress/diag`; layer 10: `src/scripts/vcc-diag-catalog.py` (HTML:
 source, clang, vcc, narrated, JSON).
 Performance: the gate fe +0.03 %, cc +0.08 %.
 
@@ -538,7 +538,7 @@ layer 6 green.
    **Correction:** the earlier lines "PostgreSQL 0 warnings" were read from the wrong log
    (the compiler's output ends up in `work/build-pg-vcc.build.log`).  In the right log
    `-Wtautological-constant-out-of-range-compare` (d9e360e) gave two false warnings (an
-   `int` against an unsigned comparison is not a range), now fixed; `bench/pg/build.sh`
+   `int` against an unsigned comparison is not a range), now fixed; `src/scripts/pg/build.sh`
    now prints vcc's warnings that clang does not give: 0.  The kernel 879/879, the gate
    ok (fe +0.66 %).
    `-Wunused-*` (done): `-Wunused-variable` and `-Wunused-but-set-variable` when a block
@@ -959,5 +959,5 @@ baseline.
   clang does) replaced the branch's; main's multi-line snippets (clang's maybeAddRange, at
   most 16 lines) were moved to the branch's `vdiag`, but only for ranges without a label
   (the branch's labels are not clang ranges), and the same logic is now in
-  `bench/diag-render.py`.  `sometimes_uninit_do2.c` and `uninit_jump.c` got `diag-flags`
+  `src/scripts/diag-render.py`.  `sometimes_uninit_do2.c` and `uninit_jump.c` got `diag-flags`
   (without them neither compiler warned); 182/182, 162 text-identical with clang.

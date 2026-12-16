@@ -8,7 +8,7 @@
  *     argument that is the format) pass,
  *   - the ids the sources set themselves (`d->id = "name"`),
  *   - clang's names, classes, -W groups and templates, recorded in src/diag/clang-diagnostic-names.tsv
- *     by `vtest snapshot diagids` (bench/clangdiag.py names; the one place clang's .td files are read),
+ *     by `vtest snapshot diagids` (src/scripts/clangdiag.py names; the one place clang's .td files are read),
  *   - the table as it stands: a format already in it keeps its id (the match of a vcc format to a
  *     clang diagnostic is a judgement made once, by hand or by the earlier matcher); a format new to it
  *     gets the clang diagnostic whose template reads the same, else `vcc_` and its words.

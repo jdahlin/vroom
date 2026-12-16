@@ -1,9 +1,9 @@
 // The llvm-test-suite suite: generated-code speed against clang.  Ten programs of llvm-test-suite's
-// SingleSource/Benchmarks (work/testsuites/llvm-test-suite, bench/fetch-testsuites.sh llvm-test-suite;
+// SingleSource/Benchmarks (work/testsuites/llvm-test-suite, src/scripts/fetch-testsuites.sh llvm-test-suite;
 // VROOM_WORK names another work directory) are compiled by v++ at the level of -O, linked by clang
 // (so only the generated code differs), run under `perf stat`, and judged twice: the output is the
 // suite's reference output, and the instructions retired (user mode) are at most LIMIT times what clang
-// -O1/-O2 retired, kept in bench/llvm-test-suite/clang-OL.json (measured once on a quiet machine).
+// -O1/-O2 retired, kept in src/scripts/llvm-test-suite/clang-OL.json (measured once on a quiet machine).
 // The limits are in src/test/llvm-test-suite/limits-OL.tsv, one `PROGRAM RATIO [MD5]` per line (MD5: the
 // clang build's output of a Polybench program, whose own reference is a hash made another way): a gap that
 // closes gets its line lowered in the same change, so the suite is a ratchet.  Without perf, a
@@ -237,12 +237,14 @@ int run_speed(const Host &h, const Options &o)
         "%s/testsuites/llvm-test-suite/SingleSource/Benchmarks", root);
     struct stat st = {};
     if (stat(speed.sources, &st)) {
-        fprintf(stderr, "no %s: bench/fetch-testsuites.sh llvm-test-suite\n",
+        fprintf(stderr,
+                "no %s: src/scripts/fetch-testsuites.sh llvm-test-suite\n",
                 speed.sources);
         return 1;
     }
-    speed.clang_json = file_read(text_format(
-        "%s/bench/llvm-test-suite/clang-O%d.json", h.source_root, speed.level));
+    speed.clang_json =
+        file_read(text_format("%s/src/scripts/llvm-test-suite/clang-O%d.json",
+                              h.source_root, speed.level));
     speed.limits =
         file_read(text_format("%s/src/test/llvm-test-suite/limits-O%d.tsv",
                               h.source_root, speed.level));

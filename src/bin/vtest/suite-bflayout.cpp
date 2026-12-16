@@ -3,7 +3,7 @@
  * (bf.c, bfms.c with ms_struct and gcc_struct records, bf32ms.c for LLP64) and, for each target,
  * the size, alignment and member offsets v++ --vcc-layout-checks claims (NAME.expect).  The claims
  * were checked by clang -fsyntax-only for the same targets when they were made (the generator was
- * bench/vcc-bflayout.py: random structs, a seed); a change that moves a layout shows as a diff.
+ * src/scripts/vcc-bflayout.py: random structs, a seed); a change that moves a layout shows as a diff.
  */
 #include "collect.h"
 #include <array>

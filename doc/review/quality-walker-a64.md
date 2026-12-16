@@ -2,7 +2,7 @@
 
 Paths relative to `src/`.  a64 = `arch/a64/codegen/`, wk = `codegen/walk/`.  Read in full: a64 `expr stmt call
 arith builtin lval value cond fp abi bind label asm` and the six recipe files, `a64impl.h`, `ins.h`; wk `walk.h
-proto.h expr.c stmt.c` and its four recipe files.  Nothing was built or run except `bench/quality.py` and grep.
+proto.h expr.c stmt.c` and its four recipe files.  Nothing was built or run except `src/scripts/quality.py` and grep.
 
 ## 1. Summary
 

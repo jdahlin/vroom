@@ -1,7 +1,7 @@
 /*
  * The debug-coverage suite: how much of its function each variable has a location for, at -g -O2
  * (doc/PLAN-debuginfo.md D5e; src/test/debug-coverage, the unit-test half of the old
- * bench/debug-coverage.py).  No debugger: llvm-dwarfdump reads the objects.  A test says in
+ * src/scripts/debug-coverage.py).  No debugger: llvm-dwarfdump reads the objects.  A test says in
  * "// COVER arch: name=percent ..." lines the least part of the function f's bytes each variable
  * is located for; a variable with less, or missing, fails (name=missing: a known gap, which fails
  * once it is described).  Raise a floor when vcc gets better.

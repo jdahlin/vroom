@@ -14,7 +14,7 @@ version=run([a.clang,'--version']).splitlines()[0]
 with tempfile.TemporaryDirectory() as td:
  exe=str(pathlib.Path(td)/'probe')
  flags=shlex.split(run([a.llvm_config,'--cxxflags','--ldflags','--libs','targetparser','support','--system-libs']))
- run([a.cxx or str(pathlib.Path(run([a.llvm_config,'--bindir']).strip())/'clang++'),str(ROOT/'bench/data/x86features-probe.cpp'),*flags,'-o',exe])
+ run([a.cxx or str(pathlib.Path(run([a.llvm_config,'--bindir']).strip())/'clang++'),str(ROOT/'src/scripts/data/x86features-probe.cpp'),*flags,'-o',exe])
  raw=run([exe])
 cpus={};deps={};names=set()
 for line in raw.splitlines():
@@ -93,5 +93,5 @@ for cpu,s in snapshots.items():
 mo+='};\n'
 (ROOT/'src/include/arch/x64/x86features-data.inc').write_text(out)
 (ROOT/'src/driver/x86macros-data.inc').write_text(mo)
-(ROOT/'bench/data/x86features-oracle.json').write_text(json.dumps({'version':version,'cli_features':sorted(cli_names),'attr_features':sorted(attr_names),'source_sha256':hashlib.sha256(source.encode()).hexdigest(),'cpus':list(snapshots),'feature_macros':{m:sorted(fs) for m,fs in macros.items()},'cpu_macro_names':sorted(identity)},indent=2,sort_keys=True)+'\n')
+(ROOT/'src/scripts/data/x86features-oracle.json').write_text(json.dumps({'version':version,'cli_features':sorted(cli_names),'attr_features':sorted(attr_names),'source_sha256':hashlib.sha256(source.encode()).hexdigest(),'cpus':list(snapshots),'feature_macros':{m:sorted(fs) for m,fs in macros.items()},'cpu_macro_names':sorted(identity)},indent=2,sort_keys=True)+'\n')
 print(f'{len(cpus)} CPUs, {len(names)} features, {len(macros)} feature macros, {len(identity)} CPU macro names')

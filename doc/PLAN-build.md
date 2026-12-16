@@ -1,8 +1,8 @@
 # vbuild: a Ninja replacement that knows it is compiling
 
-Note: `doc/PLAN-header-units.md`, `bench/build/` and
-`bench/stockfish/gen-ninja.py`, which sections below refer to, are not in
-the tree yet (the B5 exploration, PR #849).
+Note: the header-units record, `src/scripts/build/` and
+`src/scripts/stockfish/gen-ninja.py`, which sections below refer to, are not in
+the tree (the B5 exploration, PR #849).
 
 **Goal:** `vbuild`, a drop-in `ninja` binary that reads `build.ninja` (from
 CMake, GN, Meson or our own generator) and builds it faster than
@@ -53,7 +53,7 @@ not targets until the C++ front end compiles them).
 ## Starting point (2026-11-30)
 
 - vcc compiles C fully and C++ partly (`src/frontend/cplusplus/`).
-  `bench/stockfish/run.py` builds Stockfish 17.1 TU by TU with `v++ -x c++
+  `src/scripts/stockfish/run.py` builds Stockfish 17.1 TU by TU with `v++ -x c++
   -c`; whether every TU compiles today is measured in B0.
 - vccd runs the kernel build behind make: in-process compiles, shared header
   state, vlink in-process, fixdep, ar, nm and objcopy inline, vsh for kbuild's
@@ -149,16 +149,16 @@ On Stockfish and Skia, with clang and with vcc (`v++`) per TU:
 Then the same numbers for a sample of V8 TUs, to extrapolate the memory design
 to V8 and Chromium scale.
 Also: how much preprocessing and parsing two TUs have in common, and how
-much of that can be shared with certainty (`bench/build/tu-overlap.py`,
+much of that can be shared with certainty (`src/scripts/build/tu-overlap.py`,
 below).
 **Validation:** a report in this file (Measurements); the scripts in
-`bench/build/`.  **Status:** started 2026-11-30: the overlap tool with the header-unit
+`src/scripts/build/`.  **Status:** started 2026-11-30: the overlap tool with the header-unit
 check, the baseline cold build of Stockfish, peak memory per edge (`-d
 report=`); numbers below.  Not yet: the memory of a parsed state per unit,
 V8's per-TU memory, why "expands otherwise".
 
 ### B1: Stockfish's build.ninja and the manifest reader
-- `bench/stockfish/gen-ninja.py`: build.ninja from Stockfish's sources and
+- `src/scripts/stockfish/gen-ninja.py`: build.ninja from Stockfish's sources and
   flags (compile edges, link edge), checked against `make`'s commands.
 - vbuild reads build.ninja (Stockfish's, Skia's GN output, OpenTTD's CMake
   output), builds the graph and prints what it understood (`-t graph`-like
@@ -257,7 +257,7 @@ fully and the build is parallel as far as its graph allows.  Designed in:
 - **No serialization:** shared caches read without a lock (published
   once, immutable after), so wall time follows CPU time.  Today with 6
   threads on Skia the units' one mutex makes wall time worse
-  (doc/PLAN-header-units.md, Skia).
+  (the header-units exploration, Skia).
 - **Measured, not assumed:** every run reports CPU utilization over time
   (busy threads per interval), the critical path against the wall time, and
   idle time by cause (waiting for a dependency, for memory, for I/O); the
@@ -278,7 +278,7 @@ started.
 The user chose real header units (2026-11-30) over PLAN-cxx-snapshot's
 prefix fork: each header analysed once per build and composed into each TU
 that includes it, keeping the TU's own include structure; the plan is
-`doc/PLAN-header-units.md` (HU0-HU7, decisions D1-D4 open).  Within a cold
+The header-units exploration (HU0-HU7, decisions D1-D4 open).  Within a cold
 build, where a unit's header list must be learned, the first TU of each key
 compiles normally and its dependencies say what the others can share.
 Header units and instantiations shared within a run under B0's keys;
@@ -307,7 +307,7 @@ prefix; the objects were not linked or run.  Open: the batch runs before
 other edges, one group at a time; one command per file is not reported with
 its time or memory; the prefix files stay in the build directory.
 
-**QA against ninja** (`bench/vbuild-test.py`, 2026-12-01).  Fixed: a macro a
+**QA against ninja** (`src/scripts/vbuild-test.py`, 2026-12-01).  Fixed: a macro a
 source defines before an include did not reach a shared header (such a source
 now compiles without the prefix: 58 of Skia's 529, where a name the shared
 headers mention is defined first); every compile depended on every shared
@@ -360,7 +360,7 @@ clang (all 23 TUs and the link) 2.96 s.  In-process alone wins nothing yet,
 as expected: process start is not where the time goes; what it gives is
 the place where B5 shares header units between the jobs.
 
-## Measuring what TUs share: `bench/build/tu-overlap.py`
+## Measuring what TUs share: `src/scripts/build/tu-overlap.py`
 
 Each TU is preprocessed with `-E -dD` (clang, or `--pp v++`): the output
 has every token the parser sees, every `#define`/`#undef` in order and the
@@ -453,7 +453,7 @@ OpenTTD's shell edges are mostly its language files (`cd DIR && cmake -E
 generators and `gn` itself.
 
 ## Harness and CI
-`bench/build/`: cold build of a project by `ninja` + clang and by vbuild,
+`src/scripts/build/`: cold build of a project by `ninja` + clang and by vbuild,
 times and peak memory, output comparison; a fast test of manifests and edge
 cases that needs only the checkout goes into `src/ci-tests.cmake` (B2).  The
 project builds need `work/` and stay local.

@@ -353,7 +353,7 @@ void line_words(const char *source, const char *name, Array<char *> *flags)
 /* src/test/eh: exceptions through vcc's code, hosted (the system's libstdc++ unwinder).  cxx_NAME.cpp is a C++
    program; NAME.c is the C half (with NAME.cpp, the C++ half with main, when there is one), both built by vcc with
    -fexceptions.  `// eh-std: F` and `// eh-vflags: F` steer a C++ file.  The clang builds of the old
-   bench/vcc-eh.py are gone; `eh-lsda` has the -fvir-report markers and the exception tables. */
+   src/scripts/vcc-eh.py are gone; `eh-lsda` has the -fvir-report markers and the exception tables. */
 void collect_eh(const Host &h, const Options &o, Collected *out)
 {
     const char *cxx_library = cxx_library_find(h);
@@ -434,7 +434,7 @@ Suite eh_suite = {.name = "eh",
 SuiteRegistration eh_registration(&eh_suite);
 
 /* src/test/cxx/abi/NAME (caller.cpp, callee.cpp, both by vcc) of the tests that say `abi-cxx-x86_64`: the
-   cross-compiler runs of the old bench/vcc-abi.py were checked once, caller.expect is what clang++ printed */
+   cross-compiler runs of the old src/scripts/vcc-abi.py were checked once, caller.expect is what clang++ printed */
 void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/cxx/abi", h.source_root);

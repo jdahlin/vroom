@@ -1,7 +1,7 @@
 /*
  * depfile.c: the make rule of -MD/-MMD/-M/-MM, and the name and target it is written under.
  *
- * driver_depfile_write reproduces clang's DependencyFileGenerator byte for byte (bench/vcc-diff.py deps checks
+ * driver_depfile_write reproduces clang's DependencyFileGenerator byte for byte (src/scripts/vcc-diff.py deps checks
  * it): names from pp_file_names wrapped at 75 columns, `./` dropped, `<stdin>` left out, -MMD/-MM
  * without system headers, -MP phony targets for every file but the main one.  `first` is a file that
  * comes before the rest (Darwin's SDKSettings.json, which clang reads).  driver_depfile_names sets

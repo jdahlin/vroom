@@ -3,15 +3,15 @@
 
   src/tools/gen-spec-examples.py [--draft n4861] [-j N] [--check]
 
-Reads the Markdown that bench/cxx-spec.py generated (work/spec/cxx-spec,
-bench/paths.py SPEC) and writes, in the tree, src/test/cxx/spec/DRAFT/
+Reads the Markdown that src/scripts/cxx-spec.py generated (work/spec/cxx-spec,
+src/scripts/paths.py SPEC) and writes, in the tree, src/test/cxx/spec/DRAFT/
 manifest.tsv (per test: the rule that made it self-contained and the
 expected verdict per line) and UNEXTRACTED.md (examples no rule makes
 self-contained, with clang's first complaint).  The tests themselves, one per
 example with code (work/spec/conformance-examples/DRAFT/CLAUSE/STABLE.NAME.K.cpp,
 K the example's position in its subclause, outside the tree: the standard's
 text may not be redistributed), are written from the manifest, without clang,
-by `vtest gen spec-examples` (bench/fetch-testsuites.sh spec, CI).  Never edit
+by `vtest gen spec-examples` (src/scripts/fetch-testsuites.sh spec, CI).  Never edit
 the output by hand.
 
 The verdicts come from the standard's comments only.  clang only chooses the
@@ -33,7 +33,7 @@ or UNEXTRACTED.md differ.  Needs clang++-23 and libc++ (the harness compiles aga
 import argparse, concurrent.futures, filecmp, hashlib, os, re, shutil, subprocess, sys, tempfile
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(R, 'bench'))
+sys.path.insert(0, os.path.join(R, 'src', 'scripts'))
 from work_dir import work_dir
 WORK = work_dir()
 SPEC = os.environ.get('VCC_SPEC') or f'{WORK}/spec'
@@ -259,7 +259,7 @@ def main():
     spec = a.spec or f'{SPEC}/cxx-spec' + ('' if a.draft == 'n4861' else '-' + a.draft)
     meta = f'{R}/src/test/cxx/spec/{a.draft}'
     if not os.path.isdir(spec):
-        sys.exit(f'no {spec}: bench/fetch-testsuites.sh spec')
+        sys.exit(f'no {spec}: src/scripts/fetch-testsuites.sh spec')
     if a.check:
         t = tempfile.mkdtemp()
         choose(spec, a.draft, t, a.j)

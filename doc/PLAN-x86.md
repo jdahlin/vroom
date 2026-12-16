@@ -16,7 +16,7 @@ generic files").
 (`--target=x86_64-linux-gnu`), nothing from clang/LLVM at run time; tables are
 taken from clang once (predefines, `__has_*`, capability tables). arm64
 output must not be changed by any step: every commit is verified with
-`bench/vcc-same.py` against a base built before the step, and `bench/vbench.py
+`src/scripts/vcc-same.py` against a base built before the step, and `src/scripts/vbench.py
 gate`.  x86_64-apple-darwin is not included.
 
 ## Starting point (2026-11-10)
@@ -222,7 +222,7 @@ Until arm64 is moved, the folding, inlining and `constant_p` rules exist both
 in `arch/a64/codegen/` and in `codegen/walk/`. That they do not drift apart is
 checked by `VCC_WALKLOG=1`. It writes, per function, what the generator decided: inlined
 calls, folded conditions, remaining error() calls, the value of
-`__builtin_constant_p` per call. A new harness, `bench/vcc-walkcmp.py`, compares
+`__builtin_constant_p` per call. A new harness, `src/scripts/vcc-walkcmp.py`, compares
 x86-64 with arm64 on the C suites (gcc-torture, tcc, vcc tests). Differences are
 accepted only where the data model explains them (`char`, `wchar_t`, `long
 double`), and they are listed in the harness's exceptions file.
@@ -251,7 +251,7 @@ of:
   conversions with clang's sequences. `long double` in x87 via memory slots
   (`fldt`/`fstpt`), without register allocation for the x87 stack; `__float128`
   via compiler-rt (`__addtf3` ...). `-mno-sse`/`-mgeneral-regs-only`: no SSE
-  instructions (`bench/vcc-fpcheck.py`).
+  instructions (`src/scripts/vcc-fpcheck.py`).
 - **ABI (System V):** classification per eightbyte (INTEGER/SSE/SSEUP/X87/
   X87UP/MEMORY), aggregates <= 16 bytes in up to two registers (also mixed),
   larger ones via memory; sret in `rdi`, returned in `rax`; `long double` in
@@ -282,15 +282,15 @@ of:
 | # | Deliverable | Criterion |
 |---|----------|-----------|
 | X0 | **vcc builds and runs on x86-64 Linux** (still aarch64 as the target). Scalar lexer via `VLEX_SCALAR`, CRC32C with SSE4.2, host `#ifdef`s in `ldhash.c`, Makefile per host CPU. SSE/AVX2 lexer afterwards as a performance step | `make -C src vcc` and `fuzz-regress` green; `vcc-same.py` against output made on the Mac (arm64 output from an x86 host byte-identical); parity `vcc-diff.py cmp`; closes TODO "x86-64 host build" |
-| X1 | **Target selection and front end.** `PP_LINUX_X86_64`, predefines from clang, layout (the table above), `lib/f80.h` for x87 constants, `__float128` | `v++ -dM -E` = `clang -dM -E` (also `-march` deltas, `bench/vcc-predef.py`); `vcc-sema.py layout` with x86-64 as the target; `vcc-ldconst.py` for x87; `vcc-bflayout.py` for x86-64; arm64/wasm byte-identical |
+| X1 | **Target selection and front end.** `PP_LINUX_X86_64`, predefines from clang, layout (the table above), `lib/f80.h` for x87 constants, `__float128` | `v++ -dM -E` = `clang -dM -E` (also `-march` deltas, `src/scripts/vcc-predef.py`); `vcc-sema.py layout` with x86-64 as the target; `vcc-ldconst.py` for x87; `vcc-bflayout.py` for x86-64; arm64/wasm byte-identical |
 | X2 | **The layers in place, integer `-S`.** `codegen/rec/rec.h` and x86's op table; `codegen/walk/` with `lower.h` and `LO()`; x86-64 in the target table (`codegen/tu.c` picks the walker for x86-64); `arch/x64/codegen/` for integers, locals in stack slots, parameters, direct calls, `if`/loops/`break`/`continue`/`switch` (chain), `return`; prologue/epilogue with `rbp`; `twoaddr.c` (needed at all levels: the records are three-address), `print.c`. Only `-O0`, no optimization passes | `-S` is assembled by `clang -c`, linked against glibc and run natively with the same result as clang's; new `vtest suite gcc` (like `vcc-wasm.py`: the test headers against glibc, native run, cache); arm64/wasm byte-identical (`vcc-same.py`) |
-| X3 | **All of C in the walker and the lowering.** Aggregates and initializers, SysV classification (`abi.c`), varargs, jump tables, floating point (SSE, x87), `__int128`, `__float128` via `FN_*`, bit-fields, VLA/`alloca`, atomics, TLS, PIC/PIE, builtins, inlining and `need_fold`, known values, spill; `VCC_WALKLOG` | gcc-torture and tcc-tests2 at `-O0`: the same passes as clang; `vcc-abi.py --target x86_64` (clang/vcc x caller/callee, gcc as a third party); `vcc-pic.py`, `vcc-fpcheck.py` for x86-64; `bench/vcc-walkcmp.py` against arm64 green |
-| X4 | **Hooking up the common optimizer and `-O1`.** x86 fills in the op/effect tables and connects `codegen/rec/`, local registers and target operations. SIB/LEA, SSE2, target features, prologue and two-address remain x86. No separate copy of generic optimization policy. | C regressions on all three backends, x86 code requirements and ABI at O0-O3; pure extraction byte-identical on arm64. Measure the compiler's cost and the generated code with `bench/vbench.py`; confirm x86 support before `vbench.py` is named as the x86 gate. |
+| X3 | **All of C in the walker and the lowering.** Aggregates and initializers, SysV classification (`abi.c`), varargs, jump tables, floating point (SSE, x87), `__int128`, `__float128` via `FN_*`, bit-fields, VLA/`alloca`, atomics, TLS, PIC/PIE, builtins, inlining and `need_fold`, known values, spill; `VCC_WALKLOG` | gcc-torture and tcc-tests2 at `-O0`: the same passes as clang; `vcc-abi.py --target x86_64` (clang/vcc x caller/callee, gcc as a third party); `vcc-pic.py`, `vcc-fpcheck.py` for x86-64; `src/scripts/vcc-walkcmp.py` against arm64 green |
+| X4 | **Hooking up the common optimizer and `-O1`.** x86 fills in the op/effect tables and connects `codegen/rec/`, local registers and target operations. SIB/LEA, SSE2, target features, prologue and two-address remain x86. No separate copy of generic optimization policy. | C regressions on all three backends, x86 code requirements and ABI at O0-O3; pure extraction byte-identical on arm64. Measure the compiler's cost and the generated code with `src/scripts/vbench.py`; confirm x86 support before `vbench.py` is named as the x86 gate. |
 | X5 | **Object files.** Encoder for what the generator writes, fixups, ELF machine 62, jump relaxation; `-c` directly from the records without text; CFI and DWARF with x86 register numbers | `vas-obj.py`: vcc's `-c` byte-identical to `clang -c` of the same `.s`; `vas-enc.py` against llvm-mc; X4's suites with `-c`; `vcc-cfi.py` and `vcc-dwarf.py` for x86-64 |
 | X6 | **Inline asm and `vas` for x86-64.** AT&T parser, constraints and modifiers, flag outputs, `asm goto`; the whole ISA including SSE/AVX/AVX-512 (the kernel's crypto `.S`) | `vas-corpus.py` for x86-64 (`clang -S` of the test files, `clang -c` against `vas`); the kernel's `.S` byte-identical to clang's objects |
 | X7 | **vlink for x86-64.** Relocations, GOT/PLT, TLS relaxation (GD/IE->LE), GOTPCRELX relaxation | `vtest suite gcc` with vlink: loaded image byte-identical to lld's; `vlink-opts.py` |
 | X8 | **The kernel.** `-mcmodel=kernel`, `-mno-red-zone`, `-mno-sse -mno-mmx -mno-80387`, `-mstack-alignment=8`, `-mfentry -mrecord-mcount`, retpoline/rethunk (`-mretpoline-external-thunk`, `-mfunction-return=thunk-extern`, `-mindirect-branch-cs-prefix`), IBT (`-fcf-protection=branch`, `endbr64`), `-mharden-sls=all`, `-fpatchable-function-entry`, stack protector via `%gs` (`-mstack-protector-guard-*`) | objtool without warnings on all objects; `vcc-diff.py`/`vcc-sema.py` on the x86-64 tree; boots Debian in `qemu-system-x86_64 -enable-kvm`; vccd build with timings |
-| X9 | **Intrinsics.** `__builtin_ia32_*` with vector types for clang's `immintrin.h` (SSE4.2 CRC, `popcnt`, AVX2) | `vcc-builtins.py` for x86-64; PostgreSQL built and tested on x86-64 Linux (`bench/pg/`) |
+| X9 | **Intrinsics.** `__builtin_ia32_*` with vector types for clang's `immintrin.h` (SSE4.2 CRC, `popcnt`, AVX2) | `vcc-builtins.py` for x86-64; PostgreSQL built and tested on x86-64 Linux (`src/scripts/pg/`) |
 
 The order makes each step visible: X2 gives runnable programs via clang's
 assembler and all three layers in minimal form, X4 optimized code, X5 our own
@@ -312,7 +312,7 @@ is not needed for the kernel and can wait.
   mkbase` in every commit (the x86-64 code sits alongside, but `codegen/tu.c`,
   `codegen/data.c`, `frontend/c/` and `obj/` are shared); `vbench.py gate`.
   The arm64 runs (ctests with qemu-aarch64, `vcc-abi.py`) are done on the Mac or
-  in the `env/linux/` container until qemu-user is available here.
+  in the `src/scripts/env/linux/` container until qemu-user is available here.
 - **Performance:** x86-64 output should cost about the same as arm64 per
   function. Measured with `vbench.py` on the x86-64 kernel's TUs when X5 is done;
   the encoder is what can cost (variable length, relaxation).
@@ -394,7 +394,7 @@ kernel's TUs (`vcc -c` against `vcc -S | vasm`: the same object), time per TU
   ALTERNATIVE (.skip/.fill as the layout decides), the x86 assembler (SSE4, AES,
   SHA, CRC32, AVX/AVX2 via VEX, system and CET instructions, control
   registers, register aliases), the x86 assembler split per instruction family.
-- Boots Debian 13 (2026-11-11): `bench/boot-test.py --arch x86_64` BOOT OK,
+- Boots Debian 13 (2026-11-11): `src/scripts/boot-test.py --arch x86_64` BOOT OK,
   running, 0 broken units, done in 4.9 s (KVM; 44 s with TCG). Linked with
   vroom-ld (5 stubs), 25 objects still via clang (`work/vcc-x86-fallback.txt`).
   Found by bisecting per object from a whole clang build that boots, and a gdb
@@ -511,9 +511,9 @@ is not reached.
 
 ### X4 (2026-11-11): reproducible level matrix and test probes
 
-`bench/vcc-optaudit.py` compares 29 functions in
-`bench/optaudit/probe.c` at O0/O1/O2/O3, baseline x86-64 and Ryzen-native.
-Run: `PATH=/usr/lib/llvm-23/bin:$PATH python3 bench/vcc-optaudit.py --native`.
+`src/scripts/vcc-optaudit.py` compares 29 functions in
+`src/scripts/optaudit/probe.c` at O0/O1/O2/O3, baseline x86-64 and Ryzen-native.
+Run: `PATH=/usr/lib/llvm-23/bin:$PATH python3 src/scripts/vcc-optaudit.py --native`.
 Separate worktree `audit/x86-optimizations`, vcc built from `52261ef`,
 clang 23.1.6 and GCC 15.2.0 on a Ryzen 7 9700X. The main worktree's
 uncommitted changes are not included. No compiler code changed.
@@ -863,7 +863,7 @@ the change; the nine earlier functional gaps remain.
   `__float128` as its own type (`TY_FLOAT128`, suffix `q`). `char` signed,
   `wchar_t` int. glibc's header files pass hosted.
 - Verified: `-dM` = clang for 29 flag sets, `-dD` order for 17;
-  `vcc-bflayout` 6604 claims without rejection; `bench/vcc-f80.sh` (x87 folding
+  `vcc-bflayout` 6604 claims without rejection; `src/scripts/vcc-f80.sh` (x87 folding
   against the host's FPU) 16.3M checks without failure; `long double`/
   `__float128` folding and `va_list` diagnostics as clang's; `-fsyntax-only` over
   1903 test files as clang except where aarch64 deviates in the same way. arm64
@@ -1231,7 +1231,7 @@ inline failures; ARM/QEMU 47/47, ASan/UBSan and file-by-file build green. TSVC
 
 ### 2026-11-13: measure the small functions' remaining whole-program contribution
 
-New `bench/sqlite/vir-x86-swap.py` measures clang's assembly for RecordCompareInt,
+New `src/scripts/sqlite/vir-x86-swap.py` measures clang's assembly for RecordCompareInt,
 btreeParseCellPtr, getCellInfo and pcache1Fetch in temporary VIR hybrids.
 2048-byte text slots and a check of all 1478 text symbol addresses keep
 other code at the same address. All verification hashes match. The first
@@ -1356,7 +1356,7 @@ checkout reflects the unrelated VIR regression kept out of this PR.
 
 ### X6 (2026-11-13) — FFmpeg 8.1.3 på Linux x86-64
 
-`CLANG=clang-23 bench/ffmpeg/linux-x86.sh` bygger den oförändrade
+`CLANG=clang-23 src/scripts/ffmpeg/linux-x86.sh` bygger den oförändrade
 utgåvan i två träd och kör FATE utan externa testdata. I det första
 bygger NASM de fristående assemblerfilerna och v++ hanterar inline asm.
 Det andra använder `--disable-asm` för att köra DSP-kodens C-varianter.

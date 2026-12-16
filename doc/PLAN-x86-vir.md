@@ -1,7 +1,7 @@
 # x86 intrinsics through VIR
 
 Status: partly implemented (see the later sections).  The direct emitter it
-mentions was removed on 2026-12-03.  Follows `PLAN-x86-simd.md`, whose
+mentions was removed on 2026-12-03.  Follows the x86 SIMD plan (XS steps), whose
 stencils (XS2b) it replaces.
 
 ## Why
@@ -72,7 +72,7 @@ the "one" may need a constant.)
 Each step keeps `vtest suite x86-intrinsics` green; a builtin's stencil is
 deleted in the commit that gives it a table row or a generic operation.
 
-- **XV0** Baseline: add `--arch avx2` to `bench/stockfish/run.py`; get it to
+- **XV0** Baseline: add `--arch avx2` to `src/scripts/stockfish/run.py`; get it to
   compile; record nodes/second and compile time against clang for SSE2 and
   AVX2.  Done.  It took two C++ front-end fixes (`array()` mem-initializers,
   constant array prvalues) and, from XV3, the System V rules for 256-bit
@@ -87,8 +87,8 @@ deleted in the commit that gives it a table row or a generic operation.
 
 - **XV1** 128-bit vector values from source in VIR, x86-64: `i8x16`, `i16x8`,
   locals, parameters, results, loads and stores of any alignment.  Gate: the
-  vector tests at -O2 and -O3 stay in VIR (`bench/vir-failures.py`); arm64
-  output unchanged (`bench/vcc-same.py`).
+  vector tests at -O2 and -O3 stay in VIR (`src/scripts/vir-failures.py`); arm64
+  output unchanged (`src/scripts/vcc-same.py`).
   - XV1a (done): VIR builds `+ - * / & | ^` of two vectors of 4 lanes of
     `int` or `float` or 2 of `long long` or `double` as vector load,
     operation and store, so such a function stays in VIR (-O2, -O3).  The

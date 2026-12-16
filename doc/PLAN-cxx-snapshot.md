@@ -41,7 +41,7 @@ never use the conditional operator.
    Reaching 30x on a cold build needs, on top of this plan, a backend about 3x
    faster or reuse of generated code.  30x *is* within reach for other
    metrics: `-fsyntax-only` CPU (21x predicted), a rebuild after an edit in a
-   warm server, and anything the result cache (`bench/stockfish/cache.py`)
+   warm server, and anything the result cache (`src/scripts/stockfish/cache.py`)
    answers.
 5. **Largest risks.**  (a) The forced prefix changes what a TU sees; for
    project headers it changes objects today [M 8].  (b) The front end parses
@@ -56,7 +56,7 @@ x86-64 Linux, 16 hardware threads, load average 12-20 during the session, so
 instruction counts (`perf stat -e instructions:u`) are the numbers to trust;
 seconds are `task-clock` of the same runs.  v++ is `build/linux/src/v++`,
 which `make -C src -j 6 vcc` reported up to date at 122c00874.  Flags, as
-`bench/stockfish/threads.py`:
+`src/scripts/stockfish/threads.py`:
 
 ```
 F="-x c++ -std=c++17 -fPIE -nostdinc++ -isystem /usr/lib/llvm-23/include/c++/v1 \
@@ -314,7 +314,7 @@ itself.  v++ makes no threads for a `-c` [M 13], so a fork is safe there.
 Costs: a process protocol; vccd is threaded and must not fork itself, so the
 worker is a process it starts (it already starts programs,
 [V server/spawn.cpp:1-10]); a child cannot give anything back to other TUs.
-The removed first front end had this (`cxx_fork_tus`, `bench/cxx-fork.py`):
+The removed first front end had this (`cxx_fork_tus`, `src/scripts/cxx-fork.py`):
 json's 70 TUs went from 31.5 s to 12.4 s CPU with it (the first C++ plan, Status
 40 and 133).
 
@@ -492,9 +492,9 @@ exit.
 ## 7. Steps
 
 Each step is one or a few commits, verified as stated.  "Suites" means
-vtest suite cxx-run -j 6`, `bench/cxx-sema.py --check`, `bench/cxx-pp.py -j 6`,
-vtest suite diag -j 6`, `vtest suite cxx-depfile`, `bench/stockfish/run.py`,
-and `bench/cxx-fe-bench.py --against` (budget +0.5 %).
+vtest suite cxx-run -j 6`, `src/scripts/cxx-sema.py --check`, `src/scripts/cxx-pp.py -j 6`,
+vtest suite diag -j 6`, `vtest suite cxx-depfile`, `src/scripts/stockfish/run.py`,
+and `src/scripts/cxx-fe-bench.py --against` (budget +0.5 %).
 
 ### CS0. Measurements as a harness.  Status: measured by hand (section 1).
 vtest suite cxx-prefix measure [--project stockfish|json]`: builds the prefix
@@ -510,7 +510,7 @@ Risk: none.
 V frontend/c/ast-builder.cpp:383]: set it when a function with a landing pad
 is emitted.  Files: `src/frontend/c/ast-builder.cpp`, `src/frontend/cplusplus/lower/exceptions.cpp`.
 Verify: memory.cpp.o and movegen.cpp.o have the same symbols with and without
-`-include prefix.h`; suites; `bench/vcc-eh.py`.  Independent of everything
+`-include prefix.h`; suites; `src/scripts/vcc-eh.py`.  Independent of everything
 else and right in itself.  Fallback: leave it, an unused undefined symbol.
 
 ### CS2. A stop between the prefix and the TU.  Status: done (2026-11-27).
@@ -525,7 +525,7 @@ The largest front-end change, split so each part is byte-identical to before:
 - CS2a. `preprocessor::start` in two: the main file is opened and placed after
   the command line's includes.  Files: `preprocessor/preprocessing-file.cpp`,
   `include/frontend/cplusplus/cplusplus.h`.  Verify: suites; objects of
-  Stockfish byte-identical to before (`bench/stockfish/threads.py`), also for
+  Stockfish byte-identical to before (`src/scripts/stockfish/threads.py`), also for
   a TU with `-include`.  Risk: something compares locations with the main
   file's range, or assumes the main file is `inclusions[0]` from the start:
   `warn_unused_macros` runs when `main_file` is left
@@ -559,13 +559,13 @@ The largest front-end change, split so each part is byte-identical to before:
   off by default.
 
 ### CS3. The meaning of the prefix against clang.  Status: partly (2026-11-27).
-`bench/stockfish/prefix.py`: the 23 objects byte-identical to `-include`, and
+`src/scripts/stockfish/prefix.py`: the 23 objects byte-identical to `-include`, and
 the defined symbols of the TU with its own includes at -O2 (at -O0
 position.cpp's and uci.cpp's differ; not looked into).  Not done: clang's
 depfile with a prefix, the node count of a linked binary.
 `-fcxx-prefix=P` accepted by the driver and the harnesses: vtest suite cxx-run
 --prefix`, vtest suite cxx-depfile --prefix` (the depfile of 6.6 against
-`clang++ -include P -MD`), `bench/stockfish/run.py --prefix` (the `bench` node
+`clang++ -include P -MD`), `src/scripts/stockfish/run.py --prefix` (the `bench` node
 count equals clang++'s).  Files: `driver/cmdline.cpp`, `driver/compile.cpp`,
 the three scripts.  No sharing yet: every TU still analyses the prefix.  After
 this step the meaning is fixed and tested, and everything later must be
@@ -591,7 +591,7 @@ below.
 boundary, then forks a child per job, N at a time; the child retargets the
 job (6.3) and finishes.  Files: `src/bin/vbuild/server.cpp`, `src/driver/job.cpp`
 (`driver_job_retarget`), `driver/compile.cpp` (a boundary callback),
-`bench/stockfish/prefix.py`.  About 200 lines.
+`src/scripts/stockfish/prefix.py`.  About 200 lines.
 Verify: every object byte-identical to CS3's (`cmp`); under ASan.
 Measure and record here: instructions and CPU for the 23 TUs (prediction:
 32.4G, 3.1 s + restores), `Private_Dirty` of a child at exit, fork to first
@@ -633,14 +633,14 @@ time, errors, open state).  Files: `preprocessor/include-directive.cpp`,
 Verify: vtest suite cxx-prefix invalidate`: a prefix header edited, replaced
 (new inode), touched; a new header placed earlier on the search path; a `-D`
 changed; the compiler rebuilt: each time the next compile equals a compile
-without a worker.  The cases come from `bench/stockfish/cache.py`'s list of
+without a worker.  The cases come from `src/scripts/stockfish/cache.py`'s list of
 what it does not cover.
 
 ### CS6. The worker in vccd.  Status: done, Linux (2026-11-27).
 `src/server/cxx-prefix-worker.cpp`; opt-in per command line (-fcxx-prefix=).
 Eligible: -c of one .cpp/.cc/.cxx with -o, with or without -MD/-MMD, -MF,
 -MT; not -g, -MQ, -S, stdin.  Anything else, and any failure, is compiled as
-before.  `bench/stockfish/vccd-prefix.py`: objects, depfiles and diagnostics
+before.  `src/scripts/stockfish/vccd-prefix.py`: objects, depfiles and diagnostics
 as one v++'s; header edited, shadowed, -D, errors, workers killed; also with
 vccd under ASan and TSan.  Not done: idle timeout and memory budget (at most
 4 workers), vccd's diagnostics store for a worker's warnings, a cancelled
@@ -650,11 +650,11 @@ vccd starts a worker per key, sends jobs, waits in a blocking region
 generation whose validation fails, falls back per 6.4.  Files:
 `src/server/compile.cpp`, a new `src/server/cxx-prefix-worker.cpp`,
 `src/server/spawn.cpp` (start without the request's stdio),
-`src/server/build-generation.cpp`.  Verify: `bench/stockfish/vccd.py` with the
+`src/server/build-generation.cpp`.  Verify: `src/scripts/stockfish/vccd.py` with the
 prefix: objects byte-identical to CS3's over three builds;
-`bench/vccd-test.py` gains: worker killed mid-build, a job cancelled, budget
+`src/scripts/vccd-test.py` gains: worker killed mid-build, a job cancelled, budget
 of one worker with two keys, the server restarted; vccd under TSan
-(`bench/vccd-cc.py`) since the server side is threaded.  Risk: descriptors of
+(`src/scripts/vccd-cc.py`) since the server side is threaded.  Risk: descriptors of
 other requests leaking into workers (spawn.cpp passes only 0-2 for that
 reason); a child outliving a cancelled request.
 
@@ -674,7 +674,7 @@ Symbols declared when first used, not for every declared name
 a flag.  Worth 0.8G on the system prefix and 3.7G with project headers
 [M 5].  Verify: objects byte-identical before and after on the suites and
 Stockfish, or, if the order of symbol creation changes labels, equal by
-symbols and sizes with `bench/stockfish/run.py`'s node count.  Independent of
+symbols and sizes with `src/scripts/stockfish/run.py`'s node count.  Independent of
 the prefix; can be done first.
 
 ### CS9. Transparency: detect and fall back.  Status: not started; D3.
@@ -702,7 +702,7 @@ instantiations at the end of the TU are checked against the TU's whole reach.
 
 ### CS10. Project headers.  Status: explicit mode measured (2026-11-27); CS9
 and the must-emit filter not built.
-`bench/stockfish/prefix.py --project [--run]`.  Early instantiation at the
+`src/scripts/stockfish/prefix.py --project [--run]`.  Early instantiation at the
 stop first broke movegen.cpp (a header's template calls generate<T>, the file
 then specializes generate<LEGAL>): now only system headers' templates are
 instantiated early (`src/test/cxx/prefix/late-specialization`).  Forked -O2:
@@ -729,7 +729,7 @@ parameters' state re-derived; templates' bodies are analysed for
 [temp.res]/8's diagnostics.  Neither is worth it for the forked build.
 
 ### CS11. Record the result.  Status: not started.
-`bench/stockfish/prefix.py` in `AGENTS.md`'s list, the numbers of CS4, CS8 and
+`src/scripts/stockfish/prefix.py` in `AGENTS.md`'s list, the numbers of CS4, CS8 and
 CS10 in this file; `src/ci-tests.cmake` gets
 vtest suite cxx-prefix stop` on `src/test/cxx/run` (needs only the checkout).
 

@@ -1,7 +1,7 @@
 /*
  * syntax.cpp: the developer outputs of the parser (dump.h): syntax,
  * expression-claims, declarator-claims, declarations and parser-stats,
- * which bench/cxx-parse.py checks with clang; and the parser's selftest.
+ * which src/scripts/cxx-parse.py checks with clang; and the parser's selftest.
  */
 #include <array>
 #include <string.h>

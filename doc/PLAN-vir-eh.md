@@ -13,7 +13,7 @@ status sections); the text still names the direct emitter, removed
 | Exceptions: unwind edges, landing pads, `.gcc_except_table`, personality in `.eh_frame` | **This plan** | VIR format, builder, both lowerings, the direct emitter, the object writer |
 | RTTI (`_ZTI`/`_ZTS`, `typeid`, `dynamic_cast`) | None: data objects and calls | `PLAN-cxx-sema.md` S7 (`abi/itanium/rtti.cpp`); the LSDA's type table only refers to `_ZTI` symbols |
 | Modules | None: a front end matter (BMIs) | Not planned |
-| Vector extensions | Already in VIR (`SPEC-vir.md` 7.5); C++ lowers to C's AST | Gaps show up in `bench/vir-failures.py`, not here |
+| Vector extensions | Already in VIR (`SPEC-vir.md` 7.5); C++ lowers to C's AST | Gaps show up in `src/scripts/vir-failures.py`, not here |
 
 Not in scope: Windows x64 (MinGW's SEH unwinding, `.xdata` handler data;
 a later WIN step reuses E1-E3), wasm, `-fnon-call-exceptions` (only calls
@@ -60,7 +60,7 @@ the back end without it:
    a forced unwind (`_Unwind_ForcedUnwind`, as `pthread_cancel`), so it needs
    no C++ run time.  `src/test/eh/` holds the tests, each `NAME.c` built by
    vcc and by clang, with an optional `NAME.cpp` built by clang++ (throws,
-   catches, `main`); `bench/vcc-eh.py` links them against glibc and
+   catches, `main`); `src/scripts/vcc-eh.py` links them against glibc and
    libstdc++ and runs them natively on x86-64 and under qemu-aarch64 for
    arm64, at -O0 to -O3 (the bare-metal suites have no unwinder).  When the C++ front end produces the
    flags and nodes above, `src/test/cxx/run` gains `try`/`catch` cases.
@@ -148,7 +148,7 @@ the back end without it:
 |---|---|---|
 | E0 | This plan reviewed; clang's output studied on 20 small cases (`-fexceptions` C cleanups, C++ try/catch/cleanup, `noexcept`), notes in `RESEARCH-eh.md` | Plan merged |
 | E1 | `-fexceptions` for C as clang (`__EXCEPTIONS`, unwind tables forced on); `ast_builder_exceptions_ready`; C's cleanup variables run on unwind through x86-64's direct emitter; VIR refuses such functions (`exceptions`) so they fall back | `cleanup_unwind.c` at -O1/-O2/-O3 in `vcc-x86.py`; suites unchanged |
-| E2 | Direct emitter, arm64: calls bracketed with call-site records, pads, resume; `.gcc_except_table`; personality in `.eh_frame` (cleanups; try/catch with E3) | `bench/vcc-eh.py` passes at `-O1` under qemu; LSDA byte-identical to clang -O0's on the cases where call sites match; `vcc-cfi.py` unchanged without `-fexceptions` |
+| E2 | Direct emitter, arm64: calls bracketed with call-site records, pads, resume; `.gcc_except_table`; personality in `.eh_frame` (cleanups; try/catch with E3) | `src/scripts/vcc-eh.py` passes at `-O1` under qemu; LSDA byte-identical to clang -O0's on the cases where call sites match; `vcc-cfi.py` unchanged without `-fexceptions` |
 | E3 | Direct emitter, both targets, and VIR: try/catch (catch scopes on the cleanup tree, `ast_builder_try`) and the type table | `vcc-eh.py` at `-O0`..`-O3`, both targets |
 | E4 | VIR format: `invoke`, `VB_LPAD`/`landingpad`, `resume`, `ehtypeid`, `VF_EH`, personality; text form, verifier rules (no interpreter: VIR has none yet) | `vtest suite vir` with the new cases and bad units; mutation run clean |
 | E5 | VIR builder (the walker's second instantiation) and the passes' rules above; the allocator's rule for values live into a pad | VIR builds every `vcc-eh.py` function (`-fvir-stats`: no `eh` refusals); `-fvir-verify -fvir-check` clean |
@@ -205,7 +205,7 @@ at E2 (needs clang++ and qemu, which CI has).
   A cleanup running on the normal path is no longer covered by its own pad
   (its call would run it again: clang gives such a call the pads below
   it); the same was wrong on x86-64 and is fixed there
-  (`eh_cleanup_limit`).  `bench/vcc-eh.py` with `src/test/eh/`
+  (`eh_cleanup_limit`).  `src/scripts/vcc-eh.py` with `src/test/eh/`
   (`forced_unwind.c` moved there from `src/test/vcc/`, `catch_through_c`
   with a C++ half): 16/16 (two tests, two targets, -O0..-O3); in
   `src/ci-tests.cmake` arm64 and x86 jobs.  Checked: vcc-ctests -O1/-O2/-O3
@@ -377,7 +377,7 @@ at E2 (needs clang++ and qemu, which CI has).
   and `cxx_exceptions.cpp` (by value, reference, pointer, base class,
   `catch (...)`, rethrow, destructors while unwinding, nested try, a handler
   that throws, a handler that continues a loop), built whole by vcc and
-  clang++ and run by `bench/vcc-eh.py`: 56/56 (both targets, -O0..3).
+  clang++ and run by `src/scripts/vcc-eh.py`: 56/56 (both targets, -O0..3).
   Not done: function-try-blocks, `noexcept` terminate, exception
   specifications, `std::uncaught_exceptions`-style bookkeeping, constructors
   that throw (members and bases destroyed), temporaries on unwind.
@@ -447,7 +447,7 @@ at E2 (needs clang++ and qemu, which CI has).
   already so through the guarded array destruction, pinned by
   `cxx_static_array_dtor.cpp` (exit called through a pointer in a
   try-block, the only way to see it).  The LSDA comparison:
-  `bench/vcc-eh.py --lsda` (parser `bench/lsda.py`, in CI for both
+  `src/scripts/vcc-eh.py --lsda` (parser `src/scripts/lsda.py`, in CI for both
   targets) reads both compilers' `.gcc_except_table` per function at -O0
   through `.eh_frame` and the relocations, and requires the same handlers
   per function (catch types, catch (...), filters as sets); call-site

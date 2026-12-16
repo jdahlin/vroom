@@ -16,7 +16,7 @@ the shared walker already delegates through `LO()`.  The three things that matte
    ILP32), stages arguments in frame slots and expresses all control as labels (26 `wk_newlabel`
    sites).  Moving wasm onto it changes every output byte.  What can be shared without that is the
    C-level layer: rules, initialiser walks, builtin decoding, predicates.
-2. **No harness proves a wasm refactor byte for byte** (Q-wasm-02): `bench/vcc-same.py` has only
+2. **No harness proves a wasm refactor byte for byte** (Q-wasm-02): `src/scripts/vcc-same.py` has only
    arm64 modes.  Every sharing step below needs a wasm mode first.
 3. **The function body is walked more often than needed** (Q-wasm-04, -05, -13): a goto pre-scan
    of every function including its expressions, label and termination proofs re-walked per
@@ -122,7 +122,7 @@ already calls it through `LO()`; **W**/**K** only in wasm / only in the walker.
 | Id | Lens | Class | Evidence | What it costs | Proposed home or fix | Size | Risk | Proof |
 |---|---|---|---|---|---|---|---|---|
 | Q-wasm-01 | L1, L7 | pattern | `walk/proto.h:71-173`; `LO(treg)(e)` has no type; 74 `LO(bin)(e, .., 8, ..)` in `walk/expr.c`; `wk_argslot` expr.c:2040; 26 `wk_newlabel`; `val.r` is `uint8_t` (`codegen/emitimpl.h:229`) | the shared walker cannot serve a stack machine or an ILP32 target, so a third walker exists | decision 1; share the C level now (Q-03, -06..-09) | L | high | none byte for byte: output changes |
-| Q-wasm-02 | L1 | pattern | `bench/vcc-same.py:30-33`: modes `c0 c1 c2 s2 e d2 ds`, all arm64 | no wasm refactor can be shown to change nothing; `vcc-wasm.py` only runs programs | add modes `-S` wasm64 and wasm32 at -O0 and -O2 | S | low | the harness itself |
+| Q-wasm-02 | L1 | pattern | `src/scripts/vcc-same.py:30-33`: modes `c0 c1 c2 s2 e d2 ds`, all arm64 | no wasm refactor can be shown to change nothing; `vcc-wasm.py` only runs programs | add modes `-S` wasm64 and wasm32 at -O0 and -O2 | S | low | the harness itself |
 | Q-wasm-03 | L1 | near-duplicate | wexpr.c:1289-1348 / `walk/expr.c:989-1055` | a new `em_` rule is wired into each walker's order by hand; wasm's order and subset already differ | `codegen/opt/`: one `em_bin_plan(c, ty, op, rhs, accepts)` returning a tagged recipe; per target a renderer | M | medium | vcc-same (arm64 unaffected), new wasm modes |
 | Q-wasm-04 | L4 | redundant walk | `reachability.c:5-52`, calls at wstmt.c:206, 217, 808, 1412, 1464 / `codegen/prepass.c:636, 668-704`, `walk/stmt.c:930` | subtrees re-walked per dead statement and per `if`; two definitions of "holds a label" | read `nflags & NA_LABEL`; give the prepass wasm's stop at an inner switch or accept the superset | S | low | wasm modes (dead switches may differ) |
 | Q-wasm-05 | L4 | redundant walk | `wasm.c:595`, wstmt.c:385-513, 538-588 | every function pays a statement and expression walk plus three sorts for goto support | a prepass flag per function (user label, nested case, setjmp call, statement expression); skip the scan without it | S | low | wasm modes |

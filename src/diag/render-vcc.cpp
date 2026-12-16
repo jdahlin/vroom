@@ -22,7 +22,7 @@
  *  - tabs and wide characters at their display width (diag_columns_width).
  *
  * A record is rendered when the next one starts, or at the end (diag_vcc_flush):
- * its notes are reported after it.  bench/diag-render.py rebuilds this text from
+ * its notes are reported after it.  src/scripts/diag-render.py rebuilds this text from
  * the JSON records byte for byte (test layer 5a): change both together.
  *
  * -fdiagnostics-style=narrated says the same in words, one fact per line

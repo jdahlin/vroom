@@ -1,6 +1,6 @@
 /*
  * The gcc-directives suite: the DejaGnu subset the GCC suites are collected with (gcc-directives.cpp),
- * one case per rule of the old bench/test-torture-directives.py, which tested the Python copy of it.
+ * one case per rule of the old src/scripts/test-torture-directives.py, which tested the Python copy of it.
  * A case is a directive text and what `dg_configure` makes of it ("ACTION FLAGS", or "refused"); the
  * legacy `.x` scripts and the default-options rule are cases too.  Selectors name x86-64 triples, so
  * the cases that depend on the target are dropped on another host at collection.

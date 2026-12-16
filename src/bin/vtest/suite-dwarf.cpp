@@ -1,5 +1,5 @@
 /*
- * The dwarf suite: -g line tables (TODO.md DWARF), the old bench/vcc-dwarf.py.  Every C file of
+ * The dwarf suite: -g line tables (TODO.md DWARF), the old src/scripts/vcc-dwarf.py.  Every C file of
  * src/test/vcc and src/test/gcc-torture/execute that compiles alone is compiled with -g for
  * aarch64 and x86-64 Linux, and
  *   - the DWARF is well formed (object-check.cpp, in this process);

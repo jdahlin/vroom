@@ -323,7 +323,7 @@ N names, Y types and layout); B the benchmark gate; R review only.
 
 | # | Rule | Today | Check |
 |---|---|---|---|
-| P15 | The benchmark gate covers the C++ front end: instructions per token at start-up, on headers and on source; heap calls and bytes requested per token; bytes at peak per token | `bench/vbench.py` has no C++ mode | B: recorded per commit now; a 1 % budget, as for C, once tuning starts |
+| P15 | The benchmark gate covers the C++ front end: instructions per token at start-up, on headers and on source; heap calls and bytes requested per token; bytes at peak per token | `src/scripts/vbench.py` has no C++ mode | B: recorded per commit now; a 1 % budget, as for C, once tuning starts |
 
 ## 6. A lint for speed
 
@@ -341,7 +341,7 @@ carry these rules; three things are particular to them.
   check exists.  What validates the rule is the benchmark: a rule
   that reports nothing while heap calls per token rise is a broken rule.
   Instructions retired are stable to about 0.5 % on a loaded machine
-  (`bench/vbench.py`), and heap calls are exact.
+  (`src/scripts/vbench.py`), and heap calls are exact.
 - **Layout rules are dogfood for class layout.**  P2 and P12 need sizes and
   offsets of our own types, which is the layout the front end computes for
   lowering (`PLAN-cxx-sema.md` S4): the lint running on the front end
@@ -378,7 +378,7 @@ the test suite compiles.
    mark the lexer's and preprocessor's per-token functions
    `[[clang::nonallocating]]` as each is cleaned, so that the compiler
    keeps it so.
-3. Add a C++ mode to `bench/vbench.py` that records and does not gate
+3. Add a C++ mode to `src/scripts/vbench.py` that records and does not gate
    (P15)?  Recommended: yes.
 4. Size assertions (P1) on `preprocessing_token`, `token`, `syntax_node`,
    `type` and `entity` now?  They cost a line each and make growth visible.

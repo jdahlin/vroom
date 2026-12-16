@@ -341,7 +341,7 @@ When the checks run:
 | every PR and push to main | x86-64 Linux `checks`: the verifier after every pass, C and C++ suites, `eh`, 48 fixed `asm-random` programs, `-O0` to `-O3`; `arm64`: the C suites and `asm-random` the same way |
 | every PR and push to main | x86-64 Linux `passes`: IV9, both targets, `-O0` to `-O2` |
 | nightly (`nightly.yml`) | `asm-random` with new seeds, 20000 programs a level on x86-64 and as many on arm64 |
-| by hand, before a release | Windows: `gh workflow run msvc.yml --ref main -f image=$(ci/image-tag.sh)` and `gh workflow run windows.yml --ref main` |
+| by hand, before a release | Windows: `gh workflow run msvc.yml --ref main -f image=$(.github/ci/image-tag.sh)` and `gh workflow run windows.yml --ref main` |
 
 The Windows runs have the allocation checker, as every compile does, but not the
 verifier; the C suites, `eh` and `asm-random` are not ported to that target.

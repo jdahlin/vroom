@@ -129,11 +129,11 @@ and compared `objdump -d` of `obj/unity/codegen.o` function by function
   Embedded first, `ty`, `params`, `tags`, `syms`, `nsym`, `nodes`, `nnode`,
   `lists`, `ipool` (16-112) become disp8; `fpool` (128) and the rest stay disp32.
   That is a code-size gain, not a cost.  Not measured: no x86-64 host here; this
-  is read off the encoding rule, and `bench/vcc-x86.py` is the gate for it.
+  is read off the encoding rule, and `src/scripts/vcc-x86.py` is the gate for it.
 
 ### Instructions retired
 
-`bench/vbench.py gate` (instructions, base `build/base` against `build/ast`):
+`src/scripts/vbench.py gate` (instructions, base `build/base` against `build/ast`):
 section 4.
 
 ## 3. Conclusion
@@ -149,15 +149,15 @@ section 4.
    lists strs ipool` together at the start, and `o` next to `ty`.  The six rarely read
    fields (`t_size t_valist toplevel ... ntlasm`) gain from moving into the AST.
 3. The split PR must prove: both builds (unity and `VCC_UNITY=`);
-   `bench/vcc-same.py --base` (identical output); `objdump` of `codegen.o` before and
+   `src/scripts/vcc-same.py --base` (identical output); `objdump` of `codegen.o` before and
    after showing only displacement and `ldp` changes (the comparison script of this
-   measurement, `offsetof` table in the PR); `bench/vbench.py gate` within the 1 %
-   budget; `bench/vcc-x86.py` for the disp8 change; `static_assert(offsetof(struct cc, ast) == 0)`
+   measurement, `offsetof` table in the PR); `src/scripts/vbench.py gate` within the 1 %
+   budget; `src/scripts/vcc-x86.py` for the disp8 change; `static_assert(offsetof(struct cc, ast) == 0)`
    and `sizeof(struct ast) < 504` so the placement cannot drift.
 
 ## 4. Instruction counts
 
-`nice -n 10 python3 bench/vbench.py gate --base build/base --bin build/ast`
+`nice -n 10 python3 src/scripts/vbench.py gate --base build/base --bin build/ast`
 (base = main at 6d603396, new = the same plus the throwaway embedding; budget 1 %).
 Load: 1-minute average 5 when the wait ended, but a load of 26 at the start of the
 run (other agents), 19 at its end; the instruction counts are insensitive to

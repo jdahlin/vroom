@@ -309,7 +309,7 @@ space in `vreserve`/`reserve()`; ensure capacity in `out_reserve`,
   `quality-diag.md` and `quality-scheduling.md`.
 - `frontend/c/bigint.c` and `frontend/c/bigfloat.c` were not compared with `bigint.h` and
   `f128.h`'s `qbig`.
-- Nothing was built or run except `bench/quality.py`; no speed claim here is
+- Nothing was built or run except `src/scripts/quality.py`; no speed claim here is
   measured.  PR #134 was checked on its branch for `intern.c`, `defer.h`,
   `tbuf.h` and the file list only.
 - Whether `lextest.c:207`'s and `ppdriver.c`'s token hashes must agree with

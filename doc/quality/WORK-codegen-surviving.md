@@ -40,7 +40,7 @@ file (see "Owns").
   `cond.c`, `stmt.c`, `lval.c`, `arith.c`, `value.c`, `label.c`: step 1
   removes the functions it lists from them, and nothing else in those
   files changes;
-- `bench/vcc-rec-effects.py`, and in `AGENTS.md` only the bullets that name
+- `src/scripts/vcc-rec-effects.py`, and in `AGENTS.md` only the bullets that name
   the files above.
 
 Not owned, and not edited: `src/codegen/vir/`, `src/vir/`,
@@ -98,15 +98,15 @@ steps but 10 keep the output identical):
 ```
 nice -n 10 make -C src -j 3 vcc OUT=$PWD/build/u                     # unity
 nice -n 10 make -C src -j 3 vcc VCC_UNITY= OUT=$PWD/build/p          # file by file: each file compiles alone
-bench/vbench.py mkbase REV                                           # base from the branch point
-bench/vcc-same.py --base DIR -j 3                   (VCC_BIN=$PWD/build/u)
+src/scripts/vbench.py mkbase REV                                           # base from the branch point
+src/scripts/vcc-same.py --base DIR -j 3                   (VCC_BIN=$PWD/build/u)
                                                     # its c2/s2/d2 modes are VIR (-O2), c1 the direct emitter: both go through the same tail
-bench/vcc-ctests.py -j 3 --suite vcc --no-cache --bin-dir build/u
-python3 bench/vcc-x86.py -j 3 --suite vcc           # x86-64 (CI's x86-64 job); and CI's wasm job
+src/scripts/vcc-ctests.py -j 3 --suite vcc --no-cache --bin-dir build/u
+python3 src/scripts/vcc-x86.py -j 3 --suite vcc           # x86-64 (CI's x86-64 job); and CI's wasm job
 ```
 
 `vcc-same.py`'s known 8 differences (mode `e`, the base tree's path in line
-markers) are not differences.  `bench/vbench.py gate` (within 1 %) needs a
+markers) are not differences.  `src/scripts/vbench.py gate` (within 1 %) needs a
 quiet machine: the PR lists it under "Proof not run" and the integrator
 runs it.
 
@@ -151,7 +151,7 @@ will be deleted with the walker (moves only; names unchanged):
 | `value.c` | `slot`, `slot_tag`, `addr_of_ref`, `lbase`, `log2sz`, `ref_align`, `load_n`, `store_n` | `memory-access.c` | called by `codegen/vir/a64.c`; `value.c` goes with the walker |
 | `label.c` | `newlabel`, `kv_edge`, `deflabel_forced`, `jump`, `bcond`, `cbz`, `tbz` | `branches.c` | same; `jump`, `bcond`, `cbz`, `tbz` call `kv_edge` |
 
-`label.c` and `value.c` keep everything else.  Proof adds `bench/vcc-dwarf.py
+`label.c` and `value.c` keep everything else.  Proof adds `src/scripts/vcc-dwarf.py
 -j 3` (debug rows moved).
 
 ### 2. Split `emitimpl.h` (moves only; Q-CGS-02, Q-CGS-20, Q-BR-11)
@@ -211,8 +211,8 @@ three functions in `print.c` (Q-BR-21; a move of blocks, no logic change).
 
 The pool is moved, not redesigned: the shared scheduler (Q-CGS-25,
 `quality-scheduling.md`) replaces it later.  Proof for 3a and 3c adds
-`bench/vcc-dwarf.py -j 3`, `bench/vcc-cfi.py -j 3`, `bench/vas-obj.py`,
-`bench/vccd-test.py`; 3b adds `bench/vcc-x86.py -j 3` (all suites).
+`src/scripts/vcc-dwarf.py -j 3`, `src/scripts/vcc-cfi.py -j 3`, `src/scripts/vas-obj.py`,
+`src/scripts/vccd-test.py`; 3b adds `src/scripts/vcc-x86.py -j 3` (all suites).
 
 ### 4. One record type (Q-BR-01, Q-CGS-26)
 
@@ -259,9 +259,9 @@ unknown opcode in printer or encoder fails (`efatal` now, `VBUG` after
 WORK-common step 3; Q-BR-14), it no longer prints `// ?` or emits nothing:
 this is the one behaviour change and changes no output on the suites.
 `I_MOVSP` (never emitted, Q-BR-16) is deleted with its rows.  Proof adds
-`bench/vcc-rec-effects.py` (extended to compare the table with the old
-switches on every opcode before they are deleted), `bench/vas-obj.py`,
-`bench/vcc-darwin-s.py -j 3`.
+`src/scripts/vcc-rec-effects.py` (extended to compare the table with the old
+switches on every opcode before they are deleted), `src/scripts/vas-obj.py`,
+`src/scripts/vcc-darwin-s.py -j 3`.
 
 ### 6. One plan per expanding record (Q-BR-04, Q-BR-06, Q-BR-18)
 
@@ -277,8 +277,8 @@ markers (removes the copies in `finish_direct`, the two string versions
 and the CFI restore rows).  `obj.c`'s use of `logimm_ok` and the encode of
 `a64_logimm` (`as/enc.c`, not owned) must agree: `encode.c` checks the
 `-1` case and fails; merging the two tests is `as/`'s order.  Proof adds
-`bench/vcc-cfi.py -j 3`, `bench/vcc-dwarf.py -j 3`, `bench/vas-obj.py`,
-`bench/vcc-darwin-s.py -j 3`, `bench/vas-corpus.py -j 3 -O2` (if time).
+`src/scripts/vcc-cfi.py -j 3`, `src/scripts/vcc-dwarf.py -j 3`, `src/scripts/vas-obj.py`,
+`src/scripts/vcc-darwin-s.py -j 3`, `src/scripts/vas-corpus.py -j 3 -O2` (if time).
 
 ### 7. x86-64's op table and forms (Q-BR-02, Q-BR-05, Q-BR-19)
 
@@ -289,7 +289,7 @@ Replaces `effects.c`'s two tables (`x64_effects`, `x64_flow_table`),
 `x64_tied`, the duplicated tables `print.c`/`obj.c` (Q-BR-05's list), and
 `x64_asmlabel` = `x64_lbl` and the second register-name table (Q-BR-19).
 Runs in parallel with 5 and 6 (no shared file).  Proof adds
-`bench/vcc-x86.py -j 3` (all suites, `--objcmp`), `bench/vas-obj.py`.
+`src/scripts/vcc-x86.py -j 3` (all suites, `--objcmp`), `src/scripts/vas-obj.py`.
 
 ### 8. ABI classification as an interface for VIR (WORK-vir 3.2)
 
@@ -300,8 +300,8 @@ half (`spill_live`, `unspill`, `call_fixed`) for the walker.  Split
 `classify` into `a64_classify_type` (pure, in new `abi-classify.c`) and its
 caller if they are one function today.  x86-64: `abi-classify.c` (step 3b)
 exposes `x64_classify` the same way.  Nothing in `codegen/vir/` changes
-here: WORK-vir 3.2 starts calling it.  Proof adds `bench/vcc-abi.py`,
-`bench/vcc-abi.py --host`.
+here: WORK-vir 3.2 starts calling it.  Proof adds `src/scripts/vcc-abi.py`,
+`src/scripts/vcc-abi.py --host`.
 
 ### 9. One inline-asm template scanner (Q-BR-12, Q-WA64-09)
 
@@ -315,8 +315,8 @@ a later PR with a test each).  `gen_asm` and `x64_asm` themselves are
 split by phase (Q-BR-21: select alternative, place operands, template,
 store outputs) in the same files.  WORK-vir 3.1 lowers `VO_ASM` through the
 arm64 operand callback.  Proof adds the `asm*` tests of `test/vcc`
-(`bench/vcc-ctests.py -j 3 --suite vcc asm`), `bench/vcc-x86.py -j 3`, the
-kernel with `bench/vccd-kbuild.sh work/build-X -j 3` when `work/` exists
+(`src/scripts/vcc-ctests.py -j 3 --suite vcc asm`), `src/scripts/vcc-x86.py -j 3`, the
+kernel with `src/scripts/vccd-kbuild.sh work/build-X -j 3` when `work/` exists
 (1 686 inline-asm functions in the sample).
 
 ### 10. The tail of `finish_function` (changes behaviour on limits only)
@@ -330,8 +330,8 @@ kernel with `bench/vccd-kbuild.sh work/build-X -j 3` when `work/` exists
 | two compactions back to back (`finish_function`, `x64_finish`) | one | Q-BR-09 |
 
 Proof: as above (identical output), plus `vtest suite stress --vccd`
-(limits fail the job, the server survives), `bench/vcc-cfi.py -j 3`;
-instructions per TU should go down (`bench/vbench.py gate`, integrator).
+(limits fail the job, the server survives), `src/scripts/vcc-cfi.py -j 3`;
+instructions per TU should go down (`src/scripts/vbench.py gate`, integrator).
 
 ### 11. Comments, dead code, private names
 
@@ -391,7 +391,7 @@ Proof: as above; `AGENTS.md`'s bullets for these files updated.
 
 Only after `WORK-common.md` step 5 has merged; one PR per facility, each
 proved like step 1 (identical output) plus the ASan suite
-(`bench/vcc-ctests.py -j 3 --suite vcc --bin-dir build/ccs-asan`) where an
+(`src/scripts/vcc-ctests.py -j 3 --suite vcc --bin-dir build/ccs-asan`) where an
 allocation changes.  Counts are from main at d602dfa2 (grep), before steps
 1-3 moved code: find the sites by the old names.
 
@@ -428,5 +428,5 @@ is a stop-and-report), and what this order got wrong.
   `imm_fits` became `VPRIV` and `ctor_entry` got a prototype, all three in
   `emitimpl.h`; `value.c` keeps a duplicate prototype of `sym_needs_got` (left,
   it is the walker's file).  Nothing was needed in `src/codegen/vir/` or
-  `tu.c`.  Note: `bench/gen-walkprefix.py` is `src/tools/gen-walkprefix.py`
+  `tu.c`.  Note: `src/scripts/gen-walkprefix.py` is `src/tools/gen-walkprefix.py`
   now, and `vcc-ctests.py` takes the binaries from `VCC_BIN`, not `--bin-dir`.

@@ -1,5 +1,7 @@
 # Quality reviews (PLAN-quality.md, stage P1)
 
+A record of the review stage.  `quality.py`, `vbench.py` and `vcc-same.py`, which the text below names, are no longer in the tree.
+
 One review per area, each written by a reviewer who read every file of the
 area in full.  The reviews are the evidence the quality plan (P3) is built
 from; they change no code.
@@ -42,7 +44,7 @@ from; they change no code.
    to keep in step, an extra walk, a name that misleads, a lock that
    serializes, a file nobody can find things in.
 4. The duplicate scan knows your area:
-   `bench/quality.py --clones 999 --only DIR/ [DIR/...]` (add
+   `src/scripts/quality.py --clones 999 --only DIR/ [DIR/...]` (add
    `--min-tokens 40` for shorter runs).  Triage its runs: a real second copy,
    an inherent table shape, or a pattern that wants a helper.  It cannot see
    the same algorithm written differently; reading must find that.
