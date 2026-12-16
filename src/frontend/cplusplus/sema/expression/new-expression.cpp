@@ -14,6 +14,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -154,7 +155,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
     uint32_t name = allocation_function_name(kind);
     in_class = false;
     require_complete(c);
-    if (c && !class_complete && !entity_table[c].details().size &&
+    if (c && !class_complete && !class_of(c).size() &&
         allocation_names_spelled() != allocation_declarations_analysed)
         /* Before its layout, the class may declare one analysis has not
            followed. A class with a size has had its members and bases

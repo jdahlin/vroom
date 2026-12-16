@@ -23,6 +23,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -1513,7 +1514,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 object_class &&
                 entity_table[object_class].kind == Entity::Kind::ClassType &&
                 entity_table[object_class].defined &&
-                entity_table[object_class].details().size;
+                class_of(object_class).size();
             if (!qualified && !r.unknown &&
                 (!instantiation_depth || object_complete) && !defining_class &&
                 !unparsed_may_declare_visible(name, {}))
@@ -1570,7 +1571,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         if (entity_table[e].kind == Entity::Kind::ClassType)
             require_complete(e);
         if (entity_table[e].kind == Entity::Kind::ClassType &&
-            !entity_table[e].details().size && entity_table[e].instantiation &&
+            !class_of(e).size() && entity_table[e].instantiation &&
             e != defining_class && !entity_table[e].defined) {
             uint32_t k = entity_table[e].instantiation.index();
             EntityIndex t_ent = instantiations.at_index(k).template_entity;
@@ -1598,8 +1599,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                member-specification: its members are needed now, [impl.clang] clang
                instantiates it here) */
             uint32_t record = entity_table[e].instantiation.number();
-            if (record && !entity_table[e].defined &&
-                !entity_table[e].details().size &&
+            if (record && !entity_table[e].defined && !class_of(e).size() &&
                 !instantiations[InstantiationRef::from_number(record)]
                      .defining &&
                 instantiations[InstantiationRef::from_number(record)]
@@ -1610,7 +1610,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             /* (a member class of a specialization naming the class being
                defined, base<D>::result in D: deferred with it, needed
                here) */
-            if (!entity_table[e].defined && !entity_table[e].details().size)
+            if (!entity_table[e].defined && !class_of(e).size())
                 define_deferred_member_class(e, true);
         }
         const Entity &x = entity_table[e];

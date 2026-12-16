@@ -9,6 +9,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "../../parser/template/declared-templates.h"
 
 namespace cplusplus
@@ -1344,7 +1345,7 @@ EntityIndex SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
         return 0;
     if (!scope.entity ||
         entity_table[scope.entity].kind != Entity::Kind::ClassType ||
-        !entity_table[scope.entity].details().size)
+        !class_of(scope.entity).size())
         return 0;
     return scope.entity;
 }
@@ -1376,7 +1377,7 @@ SemanticAnalysis::defined_special_member(EntityIndex specialization,
 {
     if (tokens.identifier(name) != entity_table[specialization].name)
         return 0;
-    EntityIndex d = entity_table[specialization].details().destructor;
+    EntityIndex d = class_of(specialization).destructor();
     if (d && (declared_by(d, o.definition) || declared_by(d, o.declaration)))
         return d;
     for (EntityIndex k : constructors_of(specialization))

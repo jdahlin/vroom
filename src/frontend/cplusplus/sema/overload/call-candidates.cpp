@@ -22,6 +22,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -298,7 +299,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         object_class && object_class != x.enclosing &&
         entity_table[object_class].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
-        if (entity_table[object_class].details().size &&
+        if (class_of(object_class).size() &&
             base_step(object_class, x.enclosing, ambiguous) && ambiguous)
             return ill_formed(n,
                               "the implicit object argument converts to the "

@@ -824,8 +824,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
             for (EntityIndex base : bases_of(c)) {
-                EntityIndex bd =
-                    entity_table[base_class_of(base)].details().destructor;
+                EntityIndex bd = class_of(base_class_of(base)).destructor();
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
                 if (bd && entity_table[bd].virtual_ &&

@@ -39,6 +39,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
 #include <math.h>
@@ -2081,7 +2082,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     }
     /* [dcl.init.aggr]/4: the elements the list covers: an unnamed
        bit-field has no initializer and is zero */
-    if (c_entity && entity_table[c_entity].union_)
+    if (c_entity && class_of(c_entity).is_union())
         return evaluate_union_initialization(state, init, zero, given, items,
                                              read_only, place, c_entity);
     uint32_t listed = count;
@@ -5919,7 +5920,7 @@ bool SemanticAnalysis::place_in_object(const ConstantEvaluation &state,
             if (first_element.kind != ConstantValue::Kind::ClassObject)
                 return false;
             offset += static_cast<uint64_t>(element - held.first) *
-                      entity_table[first_element.designator].details().size;
+                      class_of(first_element.designator).size();
             place = parent;
             continue;
         }
@@ -6652,7 +6653,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
     if (!ma.base_subobject && !mb.base_subobject && ma.nonstatic_member &&
         mb.nonstatic_member && ma.enclosing == mb.enclosing && !ma.bit_field &&
         !mb.bit_field && is_class_entity(ma.enclosing) &&
-        !entity_table[ma.enclosing].union_) {
+        !class_of(ma.enclosing).is_union()) {
         for (EntityIndex m : members_of(ma.enclosing)) {
             if (m == EntityIndex(ka)) {
                 order = -1;
@@ -11417,8 +11418,7 @@ bool SemanticAnalysis::zero_data(SemanticIndex node) const
     while (type_table[t.unqualified()].kind == Type::Kind::Array)
         t = type_table[t.unqualified()].operand;
     /* a dynamic class's vptr is no element of its list: lowering adds it */
-    if (EntityIndex c = evaluated_class(t);
-        c && entity_table[c].details().dynamic)
+    if (EntityIndex c = evaluated_class(t); c && class_of(c).is_dynamic())
         return false;
     if (n.kind == SemanticNode::Kind::Zero)
         return true;

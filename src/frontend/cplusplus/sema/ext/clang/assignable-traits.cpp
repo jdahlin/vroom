@@ -17,6 +17,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -106,7 +107,7 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
     if (!void_operand && !unassignable) {
         if (lk.kind == Type::Kind::ClassType) {
             require_complete(lk.entity);
-            if (!entity_table[lk.entity].details().size)
+            if (!class_of(lk.entity).size())
                 return not_supported_because(n, "expr.ass",
                                              "an assignability trait whose "
                                              "left operand class has no size");
@@ -189,7 +190,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             type_table[from.type.unqualified()].kind == Type::Kind::ClassType) {
             require_complete(type_table[from.type.unqualified()].entity);
             EntityIndex uc = type_table[from.type.unqualified()].entity;
-            if (!entity_table[uc].details().size)
+            if (!class_of(uc).size())
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
                                              "a class that has no size");

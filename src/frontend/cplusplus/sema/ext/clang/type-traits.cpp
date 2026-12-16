@@ -36,6 +36,7 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -351,7 +352,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     bool reference = kind == Type::Kind::LvalueReference ||
                      kind == Type::Kind::RvalueReference;
     bool is_union =
-        kind == Type::Kind::ClassType && entity_table[record->entity].union_;
+        kind == Type::Kind::ClassType && class_of(record->entity).is_union();
     bool member_pointer = kind == Type::Kind::PointerToMember;
     /* [basic.fundamental]/15: void, std::nullptr_t, the arithmetic types */
     bool fundamental = kind == Type::Kind::Fundamental;
@@ -386,7 +387,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         answer = !is_void && ek.kind != Type::Kind::Array;
         if (ek.kind == Type::Kind::ClassType) {
             require_complete(ek.entity);
-            answer = entity_table[ek.entity].details().size != 0;
+            answer = class_of(ek.entity).size() != 0;
         }
         break;
     }
@@ -538,7 +539,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             /* [dcl.fct.def.default]/5: user-provided is user-declared and
                not defaulted or deleted on its first declaration */
             EntityIndex c = type_table[t.unqualified()].entity;
-            EntityIndex d = entity_table[c].details().destructor;
+            EntityIndex d = class_of(c).destructor();
             answer = !d || entity_table[d].implicit || declared_defaulted(d) ||
                      declared_deleted(d);
             break;
@@ -959,8 +960,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                               "unqualified class type",
                               "ext.clang");
         complete_for_trait(k.entity);
-        if (!entity_table[k.entity].defined &&
-            !entity_table[k.entity].details().size)
+        if (!entity_table[k.entity].defined && !class_of(k.entity).size())
             return ill_formed(n, "a type trait of an incomplete class",
                               "ext.clang");
         m = integer_constant(FundamentalType::Bool,

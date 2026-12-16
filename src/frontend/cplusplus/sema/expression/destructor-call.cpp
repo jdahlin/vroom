@@ -12,6 +12,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -145,7 +146,7 @@ AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, EntityIndex c,
                                   "the class in which it is declared",
                                   "class.access"));
     }
-    destructor = entity_table[c].details().destructor;
+    destructor = class_of(c).destructor();
     if (!destructor)
         return AnalysisResult::WellFormed;
     return deleted_use(at, destructor);
@@ -223,7 +224,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             return not_supported_because(n, "class.pre",
                                          "a destructor call on a class type "
                                          "whose entity is not a class");
-        if (!entity_table[c].details().size)
+        if (!class_of(c).size())
             return ill_formed(n,
                               "the class type shall be complete unless the "
                               "class member access appears in the "

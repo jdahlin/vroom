@@ -9,6 +9,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -399,12 +400,12 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
                                        EntityIndex inherited)
 {
     /* (copies: a trial may make entities, which moves the table) */
-    const bool union_ = entity_table[c].union_;
+    const bool union_ = class_of(c).is_union();
     const bool defaults = kind == ImplicitMember::DefaultConstructor;
     SpecialMemberJudgement judged;
     /* "class X has no virtual functions and no virtual base classes" */
-    judged.trivial = !entity_table[c].details().dynamic &&
-                     !entity_table[c].details().virtual_base_count;
+    judged.trivial =
+        !class_of(c).is_dynamic() && !class_of(c).virtual_base_count();
     OwnedArray<EntityIndex> order;
     if (assigns(kind))
         assignment_order(c, order);

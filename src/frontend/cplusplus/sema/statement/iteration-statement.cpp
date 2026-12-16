@@ -23,6 +23,7 @@
  * for-range-initializer passes its operand on.
  */
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "../../parser/statement/ambiguity-resolution.h"
 
@@ -465,7 +466,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             EntityIndex c = record.entity;
             require_complete(c);
             if (entity_table[c].kind != Entity::Kind::ClassType ||
-                !entity_table[c].details().size)
+                !class_of(c).size())
                 return not_supported_because(
                     n, "stmt.ranged",
                     "a range of an incomplete or unanalysed class");

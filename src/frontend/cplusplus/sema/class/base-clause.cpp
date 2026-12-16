@@ -270,7 +270,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
            an argument of that is being defined: a base requires it here,
            V8's struct SavedData : TemporaryRegisterScopeBase<Self>::SavedData)
          */
-        if (base && !entity_table[base].details().size)
+        if (base && !class_of(base).size())
             define_deferred_member_class(base, true);
         named_bases.append(base);
         named_ids.append(id);
@@ -463,7 +463,7 @@ void SemanticAnalysis::virtual_bases_in_graph_order(
             if (!seen)
                 out.append(of);
         }
-        if (entity_table[of].details().virtual_base_count)
+        if (class_of(of).virtual_base_count())
             virtual_bases_in_graph_order(of, out);
     }
 }
@@ -989,8 +989,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
         if (!step && !ambiguous &&
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[base].kind == Entity::Kind::ClassType &&
-            entity_table[c].defined && entity_table[c].details().size &&
-            entity_table[base].defined && entity_table[base].details().size &&
+            entity_table[c].defined && class_of(c).size() &&
+            entity_table[base].defined && class_of(base).size() &&
             !base_subobjects(c, base))
             return ill_formed_at_token(at,
                                        "the member named is a member of "
@@ -1106,8 +1106,7 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                xvalue's object, or a prvalue's temporary materialized by
                [conv.rval]) */
             if (m.category == ValueCategory::Prvalue &&
-                (aggregate_prvalue(m) ||
-                 entity_table[c].details().destructor)) {
+                (aggregate_prvalue(m) || class_of(c).destructor())) {
                 /* [basic.lval]/7, [class.temporary]/4: an aggregate's
                    prvalue or one with a destructor is held in a temporary
                    as a reference bound to it holds it: the glvalue the

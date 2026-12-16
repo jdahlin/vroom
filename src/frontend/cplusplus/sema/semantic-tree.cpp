@@ -11,6 +11,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -69,7 +70,7 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     const auto &object = type_table[type.unqualified()];
     if (object.kind != Type::Kind::ClassType)
         return;
-    EntityIndex destructor = entity_table[object.entity].details().destructor;
+    EntityIndex destructor = class_of(object.entity).destructor();
     /* (a requirement deferred with an unused implicit member's definition,
        mark_needed, is no first use yet: the error stays for the use) */
     for (size_t i = 0;
@@ -295,9 +296,9 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                 require_complete(object);
             const struct Type &record = type_table[object.unqualified()];
             if (record.kind == Type::Kind::ClassType &&
-                entity_table[record.entity].details().destructor)
+                class_of(record.entity).destructor())
                 default_argument_needed.append(
-                    entity_table[record.entity].details().destructor);
+                    class_of(record.entity).destructor());
         }
     }
     SemanticNode n;

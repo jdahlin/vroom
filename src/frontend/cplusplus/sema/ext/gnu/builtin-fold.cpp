@@ -15,6 +15,7 @@
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include <math.h>
 
 namespace cplusplus
@@ -470,7 +471,7 @@ SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
         break;
     case Type::Kind::ClassType:
         number = 12;
-        if (entity_table[r.entity].union_)
+        if (class_of(r.entity).is_union())
             number = 13;
         break;
     default:

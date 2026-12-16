@@ -12,6 +12,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -63,7 +64,7 @@ bool SemanticAnalysis::copies_bytes(EntityIndex c) const
  */
 bool SemanticAnalysis::destroys(EntityIndex c) const
 {
-    return static_cast<bool>(entity_table[c].details().destructor);
+    return static_cast<bool>(class_of(c).destructor());
 }
 
 /* [class.temporary]/3: a class with a copy or move constructor that is not
@@ -99,7 +100,7 @@ bool SemanticAnalysis::trivial_special_members(EntityIndex c) const
           ImplicitMember::MoveConstructor, ImplicitMember::CopyAssignment,
           ImplicitMember::MoveAssignment})
         special_members(c, kind, members);
-    bool trivial = !entity_table[c].details().dynamic && !destroys(c);
+    bool trivial = !class_of(c).is_dynamic() && !destroys(c);
     for (EntityIndex f : members)
         trivial &= entity_table[f].trivial;
     return trivial;

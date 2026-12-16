@@ -42,6 +42,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -442,7 +443,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         const struct Type &record = type_table[named];
         if (record.kind != Type::Kind::ClassType ||
             entity_table[record.entity].kind != Entity::Kind::ClassType ||
-            entity_table[record.entity].union_ !=
+            class_of(record.entity).is_union() !=
                 (key == StandardKeyword::Union))
             return not_supported_because(
                 n, "class.friend",
@@ -473,7 +474,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     EntityIndex later = entity_table.find(space, name);
     bool being_defined = later &&
                          entity_table[later].kind == Entity::Kind::ClassType &&
-                         !entity_table[later].details().size;
+                         !class_of(later).size();
     if (found.unknown && !found.ambiguous && instantiation_depth && !local &&
         !found.entity) {
         /* (one whose base-clause makes this specialization is the friend

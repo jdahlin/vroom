@@ -6,6 +6,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -586,7 +587,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return entity_table[s].details().destructor;
+        return class_of(s).destructor();
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return overload_of_type(own_conversion_functions(s), type, cv, ref);

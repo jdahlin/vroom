@@ -11,6 +11,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 #include <math.h>
@@ -827,7 +828,7 @@ bool SemanticAnalysis::destroyed_temporary(const ExpressionMeaning &m) const
     return m.category == ValueCategory::Prvalue &&
            t.kind == Type::Kind::ClassType &&
            entity_table[t.entity].kind == Entity::Kind::ClassType &&
-           entity_table[t.entity].details().destructor;
+           class_of(t.entity).destructor();
 }
 
 bool SemanticAnalysis::differ_in_exceptions(QualifiedType a,
@@ -1217,7 +1218,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             require_complete(fp.entity);
             if (fp.kind == Type::Kind::ClassType &&
                 tp.kind == Type::Kind::ClassType &&
-                entity_table[fp.entity].details().size &&
+                class_of(fp.entity).size() &&
                 !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
                 base_step(fp.entity, tp.entity, ambiguous))
                 return pointer_to_base(at.first_token(), fp.entity, tp.entity,
@@ -1233,7 +1234,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].kind == Entity::Kind::ClassType &&
                 entity_table[tp.entity].kind == Entity::Kind::ClassType &&
-                (!entity_table[fp.entity].details().size ||
+                (!class_of(fp.entity).size() ||
                  !base_step(fp.entity, tp.entity, ambiguous)))
                 return ill_formed(at, rule, "dcl.init");
             /* a function pointer conversion: not analysed yet.  Between other object types (int* to a class

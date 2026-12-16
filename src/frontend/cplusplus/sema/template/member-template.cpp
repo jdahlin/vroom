@@ -21,6 +21,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -903,7 +904,7 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
        selected by overload resolution" */
     VTRY(allowed, member_access_allowed(at, f, named_in));
     if (object && object.value().category == ValueCategory::Prvalue &&
-        entity_table[object_class].details().destructor)
+        class_of(object_class).destructor())
         /* the temporary's destruction ([class.temporary]/4) */
         return not_supported_because(
             n, "class.temporary",

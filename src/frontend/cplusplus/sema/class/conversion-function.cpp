@@ -589,7 +589,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 EntityIndex owner = entity_table[ft.entity].enclosing;
                 if (defaulted && instantiation_depth &&
                     entity_table[owner].kind == Entity::Kind::ClassType &&
-                    !entity_table[owner].details().size)
+                    !class_of(owner).size())
                     continue;
             }
             EntityIndex spec = 0;
@@ -706,7 +706,7 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     const struct Type &x = type_table[t.unqualified()];
     if (x.kind != Type::Kind::ClassType)
         return true;
-    EntityIndex d = entity_table[x.entity].details().destructor;
+    EntityIndex d = class_of(x.entity).destructor();
     return !d || (accessible(d, x.entity) && !entity_table[d].deleted);
 }
 

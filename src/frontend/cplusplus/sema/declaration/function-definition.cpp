@@ -17,6 +17,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -526,7 +527,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            reports it at the class */
         OwnedArray<EntityIndex> subobjects;
         EntityIndex owner = entity_table[f].enclosing;
-        if (!entity_table[owner].union_)
+        if (!class_of(owner).is_union())
             subobject_classes(owner, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&

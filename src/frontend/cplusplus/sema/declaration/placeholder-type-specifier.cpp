@@ -19,6 +19,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -795,8 +796,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
     VTRY(made, instantiate_class(current_declaration, list_template, &argument,
                                  1, c));
     require_complete(c);
-    if (entity_table[c].kind != Entity::Kind::ClassType ||
-        !entity_table[c].details().size)
+    if (entity_table[c].kind != Entity::Kind::ClassType || !class_of(c).size())
         return AnalysisResult::WellFormed;
     QualifiedType replacement =
         QualifiedType::make(entity_table[c].type.unqualified(), cv_none);

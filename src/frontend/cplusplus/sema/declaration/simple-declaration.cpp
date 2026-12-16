@@ -10,6 +10,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -1398,7 +1399,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
             Constness c = Constness::Unknown;
             /* [class.default.ctor]/4: a constructor of a class with
                virtual bases is not constexpr */
-            if (!entity_table[record].details().virtual_base_count)
+            if (!class_of(record).virtual_base_count())
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
@@ -1466,8 +1467,7 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     const EntityIndex record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
        is not constexpr */
-    if (!is_class_entity(record) ||
-        entity_table[record].details().virtual_base_count)
+    if (!is_class_entity(record) || class_of(record).virtual_base_count())
         return;
     SemanticIndex data = {};
     if (evaluate_variable(type, value.node, semantics[value.node].at, data,
@@ -2432,7 +2432,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (r == AnalysisResult::WellFormed && function_state.active &&
         entity_table[declared_entity].automatic) {
         EntityIndex k = element_class(entity_table[declared_entity].type);
-        if (is_class_entity(k) && entity_table[k].details().destructor) {
+        if (is_class_entity(k) && class_of(k).destructor()) {
             JumpPoint point;
             point.scope = current_scope;
             point.at = m.id;

@@ -27,6 +27,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -317,8 +318,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         operand = record.operand;
     const struct Type shape = type_table[operand.unqualified()];
     require_complete(shape.entity);
-    if (shape.kind == Type::Kind::ClassType &&
-        !entity_table[shape.entity].details().size)
+    if (shape.kind == Type::Kind::ClassType && !class_of(shape.entity).size())
         return ill_formed(n, "typeid of an incomplete class", "expr.typeid");
     EntityIndex std_ =
         entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
@@ -991,7 +991,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             return ct.kind == Type::Kind::ClassType &&
                    entity_table[ct.entity].kind == Entity::Kind::ClassType &&
                    entity_table[ct.entity].defined &&
-                   entity_table[ct.entity].details().size;
+                   class_of(ct.entity).size();
         };
         bool no_builtin =
             inconvertible(base->type) || inconvertible(index->type);

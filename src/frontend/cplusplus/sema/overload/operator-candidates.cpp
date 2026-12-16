@@ -19,6 +19,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -211,7 +212,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             require_complete(c);
             /* (incomplete and not being defined: no member candidates) */
             if (entity_table[c].kind == Entity::Kind::ClassType &&
-                !entity_table[c].defined && !entity_table[c].details().size)
+                !entity_table[c].defined && !class_of(c).size())
                 members_looked_up = false;
         }
         if (members_looked_up) {
@@ -227,7 +228,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                   "ill-formed",
                                   "temp.inst");
             if (entity_table[c].kind != Entity::Kind::ClassType ||
-                !entity_table[c].details().size)
+                !class_of(c).size())
                 return not_supported_because(
                     n, "over.match.oper",
                     "an operator on a left operand class that is incomplete or "

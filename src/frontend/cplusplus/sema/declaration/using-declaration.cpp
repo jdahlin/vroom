@@ -18,6 +18,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -443,7 +444,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
             definite = true;
         } else if (q.entity &&
                    entity_table[q.entity].kind == Entity::Kind::ClassType &&
-                   entity_table[q.entity].details().size &&
+                   class_of(q.entity).size() &&
                    !depends_on_template_parameter(
                        entity_table[q.entity].type)) {
             found = lookup_qualified(q.entity, name, LookupFilter::Any);

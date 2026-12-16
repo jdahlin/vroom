@@ -11,6 +11,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -57,7 +58,7 @@ bool SemanticAnalysis::destructor_deleted_in(
 {
     /* (only a class with virtual bases is met again: one of them is a
        base of several of its subobjects) */
-    if (entity_table[c].details().virtual_base_count) {
+    if (class_of(c).virtual_base_count()) {
         for (EntityIndex s : seen)
             if (s == c)
                 return false;
@@ -89,7 +90,7 @@ bool SemanticAnalysis::destructor_deleted_in(
         const struct Type &t = type_table[m.type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
             entity_table[t.entity].details().anonymous_object &&
-            entity_table[t.entity].union_)
+            class_of(t.entity).is_union())
             owner = t.entity;
         if (owner == c && !x.union_)
             continue;

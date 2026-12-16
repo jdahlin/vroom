@@ -11,6 +11,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -385,7 +386,7 @@ bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
         const struct Type &own = type_table[m.type.unqualified()];
         if (!x.union_ && own.kind == Type::Kind::ClassType &&
             entity_table[own.entity].details().anonymous_object == member &&
-            entity_table[own.entity].union_) {
+            class_of(own.entity).is_union()) {
             /* (7.6): an anonymous union member has an initialized member */
             if (variant_initialized(member))
                 continue;
@@ -924,7 +925,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         }
         if (record.kind == Type::Kind::ClassType) {
             require_complete(record.entity);
-            if (definition && !entity_table[record.entity].details().size &&
+            if (definition && !class_of(record.entity).size() &&
                 entity_table[record.entity].instantiation &&
                 !entity_table[record.entity].defined) {
                 /* [temp.inst]/2: a class template specialization named before

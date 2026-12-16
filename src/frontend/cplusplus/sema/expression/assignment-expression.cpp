@@ -14,6 +14,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -343,7 +344,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
             n, "class.pre",
             "an assignment to a class type whose entity is not a class");
     require_complete(c);
-    if (!entity_table[c].details().size)
+    if (!class_of(c).size())
         return ill_formed(n,
                           "if the left operand is of class type, the class "
                           "shall be complete",

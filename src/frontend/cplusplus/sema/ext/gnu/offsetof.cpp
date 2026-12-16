@@ -18,6 +18,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -123,7 +124,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         }
         require_complete(record.entity);
         if (record.kind != Type::Kind::ClassType ||
-            !entity_table[record.entity].details().size)
+            !class_of(record.entity).size())
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");
         OwnedArray<EntityIndex> found;
