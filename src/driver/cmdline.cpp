@@ -9,6 +9,7 @@
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
+#include <unistd.h>
 #include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "driver/options-help.h"
@@ -1177,17 +1178,14 @@ constexpr OptionDef option_defs[] = {
     opt_help(OptionGroup::Pch, "-fpch-image", nullptr,
              "Use or write a mapped memory image beside a PCH recipe."),
 
-    /* Link driver (documentation) */
+    /* Linker forwarding (parsed by vlink) */
+    opt_help(OptionGroup::Link, "-Wl,ARG,...", nullptr,
+             "Forward comma-separated arguments to the linker (vlink)."),
+    opt_help(OptionGroup::Link, "-Xlinker", "ARG",
+             "Forward ARG to the linker (vlink)."),
     opt_help(OptionGroup::Link, "-L", "DIR",
-             "Add DIR to library search path."),
+             "Add DIR to the linker library search path."),
     opt_help(OptionGroup::Link, "-l", "NAME", "Link with library NAME."),
-    opt_help(OptionGroup::Link, "-Wl,", "ARG,...",
-             "Pass comma-separated arguments to the linker."),
-    opt_help(OptionGroup::Link, "-Xlinker", "ARG", "Pass ARG to the linker."),
-    opt_help(OptionGroup::Link, "-shared / -static", nullptr,
-             "Build a shared library or link statically."),
-    opt_help(OptionGroup::Link, "-nostdlib / -nodefaultlibs / -nostartfiles",
-             nullptr, "Omit standard libraries or startup files when linking."),
 
     /* Developer and IR inspection (hidden; shown with --help-hidden) */
     opt_str(OptionGroup::Developer, "--cmp", "PATH",
@@ -1521,22 +1519,49 @@ constexpr GroupInfo option_groups[] = {
     {OptionGroup::Developer, "Developer and IR inspection", true},
 };
 
-void print_option_line(FILE *out, const OptionHelp &opt)
+bool help_use_color(FILE *out)
 {
-    char left[64];
+    int fd = fileno(out);
+    if (fd < 0 || !isatty(fd))
+        return false;
+    const char *no_color = getenv("NO_COLOR");
+    if (no_color && *no_color)
+        return false;
+    const char *term = getenv("TERM");
+    return !term || strcmp(term, "dumb") != 0;
+}
+
+void print_option_line(FILE *out, const OptionHelp &opt, bool color)
+{
+    constexpr const char *c_flag = "\033[1;32m";
+    constexpr const char *c_meta = "\033[33m";
+    constexpr const char *c_reset = "\033[0m";
+
+    size_t visible = 2 + strlen(opt.spelling);
+    const char *sep = "";
     if (opt.metavar) {
         size_t len = strlen(opt.spelling);
         char last = len > 0 ? opt.spelling[len - 1] : '\0';
-        const char *sep = (last == '=' || last == ',') ? "" : " ";
-        snprintf(left, sizeof(left), "  %s%s%s", opt.spelling, sep,
-                 opt.metavar);
-    } else {
-        snprintf(left, sizeof(left), "  %s", opt.spelling);
+        sep = (last == '=' || last == ',') ? "" : " ";
+        visible += strlen(sep) + strlen(opt.metavar);
     }
-    if (strlen(left) < 34)
-        fprintf(out, "%-34s %s\n", left, opt.description);
-    else
-        fprintf(out, "%s\n%34s %s\n", left, "", opt.description);
+
+    if (color) {
+        fprintf(out, "  %s%s%s", c_flag, opt.spelling, c_reset);
+        if (opt.metavar)
+            fprintf(out, "%s%s%s%s", sep, c_meta, opt.metavar, c_reset);
+    } else {
+        fprintf(out, "  %s", opt.spelling);
+        if (opt.metavar)
+            fprintf(out, "%s%s", sep, opt.metavar);
+    }
+
+    if (visible < 34) {
+        fprintf(out, "%*s %s\n", static_cast<int>(34 - visible), "",
+                opt.description);
+    } else {
+        fprintf(out, "\n%34s %s\n", "", opt.description);
+    }
 }
 
 struct HelpTable {
@@ -1573,23 +1598,38 @@ void compiler_options_print(bool show_hidden, FILE *out)
 {
     if (!out)
         out = stdout;
+    bool color = help_use_color(out);
+    constexpr const char *c_group = "\033[1;36m";
+    constexpr const char *c_dim = "\033[2m";
+    constexpr const char *c_reset = "\033[0m";
+
     for (const auto &grp : option_groups) {
         if (grp.hidden && !show_hidden)
             continue;
-        fprintf(out, "\n%s:\n", grp.title);
+        if (color)
+            fprintf(out, "\n%s%s:%s\n", c_group, grp.title, c_reset);
+        else
+            fprintf(out, "\n%s:\n", grp.title);
         for (size_t i = 0; i < help_entries.count; i++) {
             const auto &opt = help_entries.entries[i];
             if (opt.group != grp.group)
                 continue;
             if (opt.hidden && !show_hidden)
                 continue;
-            print_option_line(out, opt);
+            print_option_line(out, opt, color);
         }
     }
-    if (!show_hidden)
-        fputs("\nUse --help-hidden to also show developer and IR inspection "
-              "options.\n",
-              out);
+    if (!show_hidden) {
+        if (color)
+            fprintf(out,
+                    "\n%sUse --help-hidden to also show developer and IR "
+                    "inspection options.%s\n",
+                    c_dim, c_reset);
+        else
+            fputs("\nUse --help-hidden to also show developer and IR "
+                  "inspection options.\n",
+                  out);
+    }
 }
 
 /* 0 to continue; 1 to end the job (job->status is set). */
