@@ -495,7 +495,9 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             return not_supported_because(n, "namespace.udecl",
                                          "a function template equivalent to "
                                          "one from a using-declaration");
-        if (same)
+        /* [temp.over.link]/5: two lambda-expressions are never
+           equivalent */
+        if (same && !(f.definition && defines && writes_lambda(n)))
             earlier = g;
     }
     if (m.qualified_namespace && !earlier)
@@ -894,6 +896,27 @@ uint32_t SemanticAnalysis::hold_template_defaults(uint32_t template_index)
         if (d.template_index == template_index)
             count++;
     return count;
+}
+
+/* whether a lambda-expression ("[]" before '{' or '(') is written in d
+   before its function body */
+bool SemanticAnalysis::writes_lambda(SyntaxRef d)
+{
+    SyntaxElement declaration = last_element(d.elements());
+    TokenIndex end = d.end_token();
+    if (declaration.is(SyntaxKind::FunctionDefinition))
+        end = last_element(declaration.elements()).first_token();
+    auto is = [&](TokenIndex t, PreprocessingOpOrPunc op) {
+        return tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+               preprocessing_op_or_punc_primary(tokens[t].op_or_punc) == op;
+    };
+    for (TokenIndex t = d.first_token(); t + 2 < end; t++)
+        if (is(t, PreprocessingOpOrPunc::LeftBracket) &&
+            is(t + 1, PreprocessingOpOrPunc::RightBracket) &&
+            (is(t + 2, PreprocessingOpOrPunc::LeftBrace) ||
+             is(t + 2, PreprocessingOpOrPunc::LeftParenthesis)))
+            return true;
+    return false;
 }
 
 /*
