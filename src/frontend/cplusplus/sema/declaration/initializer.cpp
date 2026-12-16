@@ -3133,8 +3133,17 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         OwnedArray<SyntaxElement> no_clauses;
         return element_list_initialization(list, no_clauses, element, one);
     }
+    /* (an aggregate's defaulted private default constructor is not
+       named) */
+    OwnedArray<EntityIndex> defaults;
+    if (of_element.kind == Type::Kind::ClassType)
+        special_members(of_element.entity, ImplicitMember::DefaultConstructor,
+                        defaults);
+    bool hidden = !defaults.empty() && !entity_table[defaults[0]].deleted &&
+                  entity_table[defaults[0]].access != Access::Public;
     if (of_element.kind == Type::Kind::ClassType &&
-        empty_list_runs_code(element) && is_aggregate(of_element.entity)) {
+        is_aggregate(of_element.entity) &&
+        (empty_list_runs_code(element) || hidden)) {
         OwnedArray<SyntaxElement> no_clauses;
         return class_list_initialization(list, no_clauses, element, false, one);
     }
