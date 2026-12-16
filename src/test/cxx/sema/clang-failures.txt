@@ -147,7 +147,6 @@ verdict CXX/over/over.match/over.match.best/p2.cpp -std=c++2a: ill-formed for us
 verdict CXX/special/class.copy/p12-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 56 (4 declarations)
 verdict CXX/special/class.copy/p25-0x.cpp -std=c++11 -Wno-deprecated-builtins -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 87 (5 declarations)
 verdict CXX/special/class.ctor/p5-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: ill-formed for us, accepted by clang: line 47 (1 declarations)
-verdict CXX/special/class.ctor/p6-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 16 (1 declarations)
 verdict CXX/special/class.inhctor/elsewhere.cpp -std=c++11: ill-formed for us, accepted by clang: line 64 (2 declarations)
 verdict CXX/special/class.init/class.inhctor.init/p1.cpp -std=c++11: ill-formed for us, accepted by clang: line 47 (4 declarations)
 verdict CXX/special/class.init/class.inhctor.init/p2.cpp -std=c++11: ill-formed for us, accepted by clang: line 24 (1 declarations)

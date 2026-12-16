@@ -60594,6 +60594,8 @@
 73:34	71:33
 77:28	40:6
 @	SemaCXX/crash-GH67914.cpp	-std=c++23
+!none
+@	SemaCXX/crash-GH67914.cpp	-std=c++2c
 34:8	34:8	34:8	34:8
 41:6	49:19	62:19
 41:12	40:32	40:32	40:32
@@ -60604,8 +60606,6 @@
 66:8	66:8
 73:34	71:33
 77:28	40:6
-@	SemaCXX/crash-GH67914.cpp	-std=c++2c
-!none
 @	SemaCXX/crash-GH76228.cpp	-std=c++20
 @	SemaCXX/crash-GH78388.cpp	-std=c++98
 @	SemaCXX/crash-GH78388.cpp	-std=c++11
