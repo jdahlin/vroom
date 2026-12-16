@@ -4274,6 +4274,17 @@ E	93:5-93:27	xvalue	int
 E	93:13-93:14	prvalue	int	1
 E	93:16-93:23	prvalue	std::nullptr_t
 E	93:25-93:26	prvalue	int	3
+E	99:5-99:18	xvalue	int
+E	99:13-99:14	prvalue	int	1
+E	99:16-99:17	prvalue	int	2
+E	103:5-103:21	xvalue	int
+E	103:13-103:14	prvalue	int	1
+E	103:16-103:17	prvalue	int	2
+E	103:19-103:20	prvalue	int	3
+E	107:5-107:27	xvalue	int
+E	107:13-107:14	prvalue	int	1
+E	107:16-107:23	prvalue	std::nullptr_t
+E	107:25-107:26	prvalue	int	3
 @	SemaCXX/attr-sentinel.cpp	-std=c++23
 D	4:6	void (int, ...)
 D	6:6	void ()
