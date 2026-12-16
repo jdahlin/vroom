@@ -748,6 +748,17 @@ AnalysisResult SemanticAnalysis::template_argument_for(
          (type_table[to.unqualified()].kind == Type::Kind::Pointer &&
           contains_placeholder(to))) &&
         !to.cv();
+    /* [temp.arg.nontype]: a parenthesized name is the name's argument
+       (en<(Sorted)>), except to decltype(auto), which the parentheses give
+       a reference */
+    if (!placeholder_to) {
+        SyntaxElement name = written;
+        while (SyntaxElement inner =
+                   name.parenthesized_or_this().parenthesized().expression())
+            name = inner;
+        if (name.is_token() && name.is_identifier())
+            written = name;
+    }
     /* [temp.param]/4: a parameter whose type is an earlier type parameter
        of the template (template <class T, T v>): that argument's type, the
        cv-qualifiers ignored (/6) */

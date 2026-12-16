@@ -8,9 +8,12 @@
  * primary base's slots, each replaced by the class's overrider, then the
  * class's new virtual functions in declaration order, then a secondary
  * table per other dynamic base ([abi:vtable-general]), whose slots the
- * class overrides call through non-virtual thunks.  What is analysed: no
+ * class overrides call through non-virtual thunks.  An overrider with a
+ * covariant return whose class has the overridden function's at a nonzero
+ * offset gets a new slot, the old one a return-adjusting thunk.  What is
+ * analysed: no
  * virtual bases ([class.mi]), the primary base the first base;
- * overriders with the overridden function's type (no covariant returns);
+ * no covariant returns through virtual bases;
  * virtual destructors in the primary virtual table only (two slots, the
  * complete object and the deleting destructor, [abi:vtable-components]),
  * not pure ones; no virtual operator functions, no virtual functions in
@@ -107,8 +110,7 @@ bool SemanticAnalysis::base_step_accessible(EntityIndex step)
  * and accessible direct or indirect base class of the class in D::f's",
  * and "the cv-qualification of the return type of D::f is the same or less
  * than that of B::f".  Analysed here: a base reached by non-virtual bases
- * all at offset 0, where the returned address needs no adjustment (the
- * other paths are not analysed); the rest of the function type is
+ * (a path through a virtual base is not); the rest of the function type is
  * identical.
  */
 bool SemanticAnalysis::covariant_override(TypeIndex base_function,
@@ -162,10 +164,74 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
     for (EntityIndex step : steps) {
         /* "unambiguous and accessible": a private or protected base is not
            analysed */
-        accessible = accessible && !entity_table[step].details().offset &&
-                     base_step_accessible(step);
+        accessible = accessible && base_step_accessible(step);
     }
     return accessible;
+}
+
+/* the class of the pointer or reference virtual function f returns, 0 for
+   another return type */
+EntityIndex SemanticAnalysis::returned_class(EntityIndex f) const
+{
+    const struct Type &ft = type_table[entity_table[f].type.unqualified()];
+    if (ft.kind != Type::Kind::Function)
+        return 0;
+    const struct Type &r = type_table[ft.operand.unqualified()];
+    if (r.kind != Type::Kind::Pointer &&
+        r.kind != Type::Kind::LvalueReference &&
+        r.kind != Type::Kind::RvalueReference)
+        return 0;
+    const struct Type &k = type_table[r.operand.unqualified()];
+    if (k.kind != Type::Kind::ClassType)
+        return 0;
+    return k.entity;
+}
+
+/* the offset in class c, laid out, of its base class base, reached by
+   non-virtual bases */
+uint64_t SemanticAnalysis::base_path_offset(EntityIndex c,
+                                            EntityIndex base) const
+{
+    uint64_t at = 0;
+    while (c != base) {
+        EntityIndex step = nonvirtual_step(c, base);
+        at += entity_table[step].details().offset;
+        c = type_table[entity_table[step].type.unqualified()].entity;
+    }
+    return at;
+}
+
+/* A dynamic base is at offset 0 exactly when it is on the primary base
+   chain ([abi:class-types] I); another one's offset is in the layout */
+Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
+                                                   EntityIndex base,
+                                                   EntityIndex c,
+                                                   EntityIndex primary) const
+{
+    if (k == base)
+        return true;
+    if (!entity_table[base].details().dynamic) {
+        if (k == c) {
+            /* (an empty base of a dynamic class shares its offset 0) */
+            if (empty_class(base))
+                return true;
+            return none_value;
+        }
+        return base_path_offset(k, base) == 0;
+    }
+    while (k != base) {
+        EntityIndex step = primary;
+        if (k != c) {
+            Optional<const DynamicClass &> d = dynamic_of(k);
+            if (!d || d->primary_is_virtual)
+                return false;
+            step = d->primary_base;
+        }
+        if (!step || entity_table[step].virtual_base)
+            return false;
+        k = type_table[entity_table[step].type.unqualified()].entity;
+    }
+    return true;
 }
 
 /*
@@ -220,6 +286,16 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             }
             if (!overrides_function(e, g))
                 continue;
+            /* (the slot's class, maybe two overrides up, may be twice
+               in the overrider's though the one between is once: its
+               thunk would not know which) */
+            EntityIndex returned = returned_class(e);
+            if (returned && vtable_returns[k] &&
+                base_subobjects(returned, vtable_returns[k]) > 1)
+                return not_supported_because(
+                    declaration, "class.virtual",
+                    "a covariant return whose class has an overridden "
+                    "function's twice");
             if (declared_deleted(g))
                 overrides_deleted = true;
             else
@@ -288,7 +364,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         const Entity &g = entity_table[overridden];
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden
-           function or covariant": covariant returns are not analysed */
+           function or covariant" */
         /* [except.spec]/8: the overrider may add noexcept, which is no
            part of the return type */
         bool stricter =
@@ -382,6 +458,14 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                     }
                 }
             }
+            EntityIndex base_returned = returned_class(overridden);
+            EntityIndex returned = returned_class(e);
+            if (base_returned && returned && base_returned != returned &&
+                derives_from(returned, base_returned) &&
+                !nonvirtual_subobjects(returned, base_returned))
+                return not_supported_because(
+                    declaration, "class.virtual",
+                    "a covariant return through a virtual base");
             /* [class.virtual]/8: a return type that is neither identical
                nor covariant, of known types, is an error */
             if (gt.kind == Type::Kind::Function &&
@@ -789,6 +873,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     auto copy = [&](uint32_t from) {
         vtable_slots.append(vtable_slots[from]);
         vtable_adjustments.append(vtable_adjustments[from]);
+        vtable_returns.append(vtable_returns[from]);
+        vtable_return_adjustments.append(0);
         vtable_own.append(false);
     };
     /* [abi:vtable-components]: the primary virtual table: the primary
@@ -806,7 +892,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     for (const DeclaredVirtual &v : declared_virtuals) {
         if (v.c != c)
             continue;
-        bool replaced = false;
+        /* the slot calls of v.f use, and the last one it overrides, the
+           nearest overridden function's (a covariant one appended) */
+        uint32_t first = ~0u, last = ~0u;
         for (uint32_t k = 0; k < d.slot_count; k++) {
             uint32_t s = d.first_slot + k;
             if (!overrides_function(v.f, vtable_slots[s]))
@@ -814,13 +902,33 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             vtable_slots[s] = v.f;
             vtable_adjustments[s] = 0;
             vtable_own[s] = true;
-            if (!replaced)
-                entity_table.set(entity_table[v.f], &EntityDetails::vtable_slot,
-                                 k);
-            replaced = true;
+            if (first == ~0u)
+                first = k;
+            last = k;
         }
-        if (replaced)
-            continue;
+        EntityIndex returned = returned_class(v.f);
+        if (last != ~0u) {
+            uint32_t use = first;
+            if (entity_table[v.f].special != Entity::SpecialMember::Destructor)
+                use = last;
+            EntityIndex expected = vtable_returns[d.first_slot + use];
+            Optional<bool> unchanged = true;
+            if (returned && expected)
+                unchanged = returned_at_start(returned, expected, c, primary);
+            if (!unchanged)
+                return not_supported_because(
+                    v.declaration, "class.virtual",
+                    "a covariant return of the class itself to a base "
+                    "without virtual functions");
+            /* [abi:vtable-components]: a result that needs adjusting:
+               "a new slot", the overridden one keeping its return type */
+            if (unchanged.value()) {
+                vtable_returns[d.first_slot + use] = returned;
+                entity_table.set(entity_table[v.f], &EntityDetails::vtable_slot,
+                                 use);
+                continue;
+            }
+        }
         entity_table.set(entity_table[v.f], &EntityDetails::vtable_slot,
                          d.slot_count);
         /* [abi:vtable-components]: "The entries for virtual destructors
@@ -835,6 +943,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         for (uint32_t k = 0; k < entries; k++) {
             vtable_slots.append(v.f);
             vtable_adjustments.append(0);
+            vtable_returns.append(returned);
+            vtable_return_adjustments.append(0);
             vtable_own.append(true);
             d.slot_count++;
         }
@@ -1134,7 +1244,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
  * After class c's layout: each secondary virtual table's subobject offset
  * (its base subobject's offset plus the table's offset in that base) and
  * the adjustment of each slot the class overrides there ([abi:mangling-special-thunks]: a
- * non-virtual thunk subtracts the subobject's offset from this).
+ * non-virtual thunk subtracts the subobject's offset from this) and to the
+ * result of a covariant overrider.
  */
 void SemanticAnalysis::dynamic_class_offsets(EntityIndex c)
 {
@@ -1148,10 +1259,17 @@ void SemanticAnalysis::dynamic_class_offsets(EntityIndex c)
         if (source.base)
             group.offset =
                 entity_table[source.base].details().offset + source.offset;
-        for (uint32_t k = 0; k < group.slot_count; k++)
-            if (vtable_own[group.first_slot + k])
-                vtable_adjustments[group.first_slot + k] =
-                    -static_cast<int64_t>(group.offset);
+        for (uint32_t k = 0; k < group.slot_count; k++) {
+            uint32_t slot = group.first_slot + k;
+            if (vtable_own[slot])
+                vtable_adjustments[slot] = -static_cast<int64_t>(group.offset);
+            EntityIndex expected = vtable_returns[slot];
+            if (!expected)
+                continue;
+            EntityIndex returned = returned_class(vtable_slots[slot]);
+            vtable_return_adjustments[slot] =
+                static_cast<int64_t>(base_path_offset(returned, expected));
+        }
     }
 }
 

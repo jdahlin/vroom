@@ -765,6 +765,53 @@ EntityIndex SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
     return scope;
 }
 
+/* [class.access]/6: the class template S of a declarator-id S<R::Inline>::f
+   (a member of its explicit specialization), whose friendship R grants
+   while the declarator, qualifier included, is analysed */
+SemanticAnalysis::ClassHeadContext
+SemanticAnalysis::declarator_template_qualifier(SyntaxRef declaration) const
+{
+    ClassHeadContext named;
+    if (at_block_scope() || function_state.active || defining_class)
+        return named;
+    DeclaratorParts first = DeclaratorParts::of_declaration(declaration);
+    if (!first.qualifier())
+        return named;
+    auto nested = first.id.qualified_id().nested_name_specifier();
+    if (!nested)
+        return named;
+    /* (the qualifier's last template-id alone: S<R::Inline>::f, and not
+       A<T>::B<U>::f, a member of a member) */
+    size_t templates = 0;
+    for (auto part : nested.parts())
+        templates += part.name.is(SyntaxKind::SimpleTemplateId);
+    if (templates != 1)
+        return named;
+    for (auto part : nested.parts()) {
+        if (!part.name.is(SyntaxKind::SimpleTemplateId))
+            continue;
+        SyntaxElement id = first_element(part.name.elements());
+        if (!id.is_identifier())
+            break;
+        /* (a template named without qualification: a qualified one is left,
+           its name looked up here may be another's) */
+        if (id.token() > 0 &&
+            tokens[id.token() - 1].kind == TokenKind::OperatorOrPunctuator &&
+            preprocessing_op_or_punc_primary(
+                tokens[id.token() - 1].op_or_punc) ==
+                PreprocessingOpOrPunc::ColonColon)
+            break;
+        uint32_t name = tokens.identifier(id.token());
+        LookupResult r = lookup_unqualified(name, LookupFilter::Scopes);
+        named.scope = current_scope;
+        if (!r.ambiguous && !r.unknown && r.entity)
+            named.scope = entity_table[r.entity].enclosing;
+        named.name = name;
+        break;
+    }
+    return named;
+}
+
 /* The scope and name of an unqualified declarator-id at namespace scope
    (friend_function_head), empty elsewhere. */
 SemanticAnalysis::ClassHeadContext
@@ -878,6 +925,17 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     ScopedValue<EntityIndex> member_context(access_class, declarator_context);
     ScopedValue<ClassHeadContext> function_context(
         friend_function_head, declarator_function_name(declaration));
+    ClassHeadContext template_qualifier =
+        declarator_template_qualifier(declaration);
+    /* (one declarator alone: a later one is no member of its class) */
+    size_t declarators = 0;
+    for (SyntaxElement c : declaration.elements())
+        if (c.is(PreprocessingOpOrPunc::Comma))
+            declarators++;
+    if (!template_qualifier.name || declarators)
+        template_qualifier = friend_head;
+    ScopedValue<ClassHeadContext> qualifier_context(friend_head,
+                                                    template_qualifier);
     /* [dcl.type.class.deduct]/1: a placeholder for a deduced class type
        (C b(args); or O::C b(args);) */
     AnalysisResult r = AnalysisResult::WellFormed;
