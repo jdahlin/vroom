@@ -20745,6 +20745,13 @@ D	183:8	void (*)()
 D	184:8	void (*)() noexcept
 D	192:8	void (*)() noexcept
 E	116:43-116:51	prvalue	bool
+E	131:43-131:51	prvalue	bool
+E	145:14-145:24	prvalue	int
+E	145:20-145:24	lvalue	int *
+E	146:14-146:24	prvalue	int
+E	146:20-146:24	lvalue	int *
+E	158:12-158:17	prvalue	int
+E	158:16-158:17	prvalue	int	1
 E	169:3-169:9	prvalue	<bound member function type>
 E	169:3-169:11	prvalue	void
 E	169:4-169:8	prvalue	<bound member function type>
@@ -20764,6 +20771,13 @@ D	184:8	void (*)() noexcept
 D	192:8	void (*)() noexcept
 E	98:3-98:4	-
 E	116:43-116:51	prvalue	bool
+E	131:43-131:51	prvalue	bool
+E	145:14-145:24	prvalue	int
+E	145:20-145:24	lvalue	int *
+E	146:14-146:24	prvalue	int
+E	146:20-146:24	lvalue	int *
+E	158:12-158:17	prvalue	int
+E	158:16-158:17	prvalue	int	1
 E	169:3-169:9	prvalue	<bound member function type>
 E	169:3-169:11	prvalue	void
 E	169:4-169:8	prvalue	<bound member function type>
@@ -20783,6 +20797,13 @@ D	184:8	void (*)() noexcept
 D	192:8	void (*)() noexcept
 E	98:3-98:4	-
 E	116:43-116:51	prvalue	bool
+E	131:43-131:51	prvalue	bool
+E	145:14-145:24	prvalue	int
+E	145:20-145:24	lvalue	int *
+E	146:14-146:24	prvalue	int
+E	146:20-146:24	lvalue	int *
+E	158:12-158:17	prvalue	int
+E	158:16-158:17	prvalue	int	1
 E	169:3-169:9	prvalue	<bound member function type>
 E	169:3-169:11	prvalue	void
 E	169:4-169:8	prvalue	<bound member function type>
