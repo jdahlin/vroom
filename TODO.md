@@ -1589,3 +1589,6 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - C++ mangling: `names_dependent_parameter` maps a parameter by its written
   position, wrong where an enclosing class pack expands to other than one
   parameter before it (CodeRabbit on #1416).
+- C++ covariant returns in constant evaluation: the return path is found by
+  scanning the class's primary table, which may pick the wrong one of a
+  repeated base (CodeRabbit on #1416).

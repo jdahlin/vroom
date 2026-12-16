@@ -896,7 +896,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         friend_function_head, declarator_function_name(declaration));
     ClassHeadContext template_qualifier =
         declarator_template_qualifier(declaration);
-    if (!template_qualifier.name)
+    /* (one declarator alone: a later one is no member of its class) */
+    size_t declarators = 0;
+    for (SyntaxElement c : declaration.elements())
+        if (c.is(PreprocessingOpOrPunc::Comma))
+            declarators++;
+    if (!template_qualifier.name || declarators)
         template_qualifier = friend_head;
     ScopedValue<ClassHeadContext> qualifier_context(friend_head,
                                                     template_qualifier);

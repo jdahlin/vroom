@@ -211,8 +211,12 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
     if (k == base)
         return true;
     if (!entity_table[base].details().dynamic) {
-        if (k == c)
+        if (k == c) {
+            /* (an empty base of a dynamic class shares its offset 0) */
+            if (empty_class(base))
+                return true;
             return none_value;
+        }
         return base_path_offset(k, base) == 0;
     }
     while (k != base) {

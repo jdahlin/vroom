@@ -780,9 +780,12 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         /* (with no argument that depends on a template parameter the
            specialization is known, and clang names it, L _Z <encoding> E:
            not mangled yet) */
+        /* (the flag is this callee's alone: not its arguments') */
+        const bool callee = callee_of_dependent_call;
+        ScopedValue<bool> nested(callee_of_dependent_call, false);
         if (!template_args_of_written(expression, dependent))
             return written_form(false);
-        if (!dependent && !callee_of_dependent_call)
+        if (!dependent && !callee)
             return written_form(
                 refuse("a call of a specialization its arguments "
                        "resolve (clang's L _Z <encoding> E)"));
@@ -1435,6 +1438,18 @@ bool ItaniumMangler::template_param_of_written(EntityIndex parameter)
     return template_param_of_constraint(encoding_template, parameter);
 }
 
+/* whether a type-id written in a cast names anything: (int)t does not, and
+   is not type-dependent whatever t is */
+bool ItaniumMangler::mentions_identifier(SyntaxElement e) const
+{
+    if (!e.is_node())
+        return e.is_identifier();
+    bool found = false;
+    for (SyntaxElement part : SyntaxRef(e).elements())
+        found = found || mentions_identifier(part);
+    return found;
+}
+
 /* whether e names a function parameter of a dependent type */
 bool ItaniumMangler::names_dependent_parameter(SyntaxElement e) const
 {
@@ -1445,9 +1460,23 @@ bool ItaniumMangler::names_dependent_parameter(SyntaxElement e) const
         if (head.is(StandardKeyword::Sizeof) ||
             head.is(StandardKeyword::Alignof))
             return false;
+        /* a cast depends on its type alone, [temp.dep.expr]/3 */
+        const bool cast = e.is(SyntaxKind::CastExpression) ||
+                          head.is(StandardKeyword::StaticCast) ||
+                          head.is(StandardKeyword::ReinterpretCast) ||
+                          head.is(StandardKeyword::ConstCast) ||
+                          head.is(StandardKeyword::DynamicCast);
         bool found = false;
-        for (SyntaxElement part : SyntaxRef(e).elements())
-            found = found || names_dependent_parameter(part);
+        for (SyntaxElement part : SyntaxRef(e).elements()) {
+            if (cast && part.is(PreprocessingOpOrPunc::RightParenthesis))
+                break;
+            if (cast && part.is(PreprocessingOpOrPunc::Greater))
+                break;
+            if (cast)
+                found = found || mentions_identifier(part);
+            else
+                found = found || names_dependent_parameter(part);
+        }
         return found;
     }
     if (!e.is_identifier())
@@ -1522,6 +1551,7 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
             if (!expression_of_written(base))
                 return written_form(false);
         }
+        ScopedValue<bool> nested(callee_of_dependent_call, false);
         if (call.arguments && !expression_list_of_written(call.arguments))
             return written_form(false);
         enc.write(Terminal::EEnd);
@@ -1534,8 +1564,10 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
         if (!subscript.index())
             return Form::None;
         enc.write(ItaniumOperator::IxSubscript);
-        return written_form(expression_of_written(subscript.operand()) &&
-                            expression_of_written(subscript.index()));
+        if (!expression_of_written(subscript.operand()))
+            return written_form(false);
+        ScopedValue<bool> nested(callee_of_dependent_call, false);
+        return written_form(expression_of_written(subscript.index()));
     }
     PostfixOperationMemberAccess access = operation.member_access();
     if (!access)

@@ -5666,6 +5666,9 @@ bool Emitter::asm_statement(const SemanticNode &n)
                     if (::codegen::gen::scalar_is_signed(from))
                         from = static_cast<::codegen::gen::Scalar>(
                             static_cast<uint8_t>(from) + 1);
+                    /* (the bits above a char's or short's width cleared
+                       first) */
+                    made.value = b->convert(made.value, made.scalar, from);
                     made.value = b->convert(made.value, from, out.scalar);
                     made.scalar = out.scalar;
                     made.type = out.type;

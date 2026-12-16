@@ -621,6 +621,7 @@ class ItaniumMangler
     Form prefix_operator_of_written(SyntaxElement expression);
     Form operator_of_written(SyntaxElement expression);
     Form unresolved_name_of_written(SyntaxElement expression);
+    bool mentions_identifier(SyntaxElement e) const;
     bool names_dependent_parameter(SyntaxElement e) const;
     Form postfix_of_written(SyntaxElement expression);
     Form primary_of_written(SyntaxElement expression);
