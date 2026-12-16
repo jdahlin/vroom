@@ -170,7 +170,8 @@ relative to it); `TODO.md` stays at the top.
   `--check` in CI).
 - `src/test/cxx/run-msvc/`: the programs of `cxx/run` whose expected values are the Microsoft ABI's (class layouts, `long`, `long double`, `wchar_t`); the Windows target runs them in place of the run program of the same name, no other target collects them; a test is one ABI or the other, no `#ifdef _WIN32` inside.
 - `src/`: the toolchain; `src/CMakeLists.txt` (CMake + Ninja, through
-  `bench/cmake`) builds into `build/linux/src/` (`build/src/` on macOS).  The tree
+  `bench/cmake`; it includes `src/cmake/*.cmake`, one per concern, in the
+  order they depend on each other) builds into `build/linux/src/` (`build/src/` on macOS).  The tree
   follows PostgreSQL's: generic code in the component
   directories, code for one target CPU in `arch/<cpu>/<component>/`, code for
   one target OS in `platform/<os>/` (target, not host: host-specific code is

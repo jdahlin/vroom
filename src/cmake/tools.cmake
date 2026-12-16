@@ -1,0 +1,97 @@
+# The programs: v++, vtest, vlink, vasm, virtest, viralloc, lextest, the unit tests.
+# ---- the tools (make vcc) ----
+set(vxx_sources bin/v++/v++.cpp)
+# malloc from the image zone while there is one (the C side's tables too)
+if(VCC_HOST_GLIBC AND NOT san_flags AND NOT VCC_HOST_FILC)
+  list(APPEND vxx_sources port/image-malloc.cpp)
+endif()
+vcc_objects(vxx_main SOURCES ${vxx_sources})
+# v++ at a fixed address: an image of the front end's memory (doc/PLAN-pch.md
+# P3) holds pointers to the binary's own data, valid in the next process
+set(vxx_ld ${vcc_ldflags} ${pthread_flag})
+if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
+  list(APPEND vxx_ld -no-pie)
+endif()
+vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vxx_ld})
+vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
+# vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
+set(vtest_dep "")
+if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))
+file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
+file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
+list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
+set(vtest_files bin/vtest/vtest.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/host-cpu.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
+  ${vtest_suite_files} ${vtest_check_files})
+if(MSVC)
+  # (vtest reads ELF objects and images through include/host-windows/elf.h; the suites of Linux's process model are left out)
+  set(vtest_windows_files ${vtest_files})
+  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64)
+  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv)\\.cpp$")
+  set(vtest_files ${vtest_windows_files} bin/vtest/check-forked-windows.cpp bin/vtest/image-windows.cpp)
+  set(vtest_link "")
+else()
+  if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    list(APPEND vtest_files bin/vtest/macho-run.cpp)
+  endif()
+  list(APPEND vtest_files bin/vtest/check-forked-posix.cpp)
+  set(vtest_link -pthread -ldl -lm)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    list(APPEND vtest_link -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
+  endif()
+endif()
+vcc_objects(vtest_main SOURCES ${vtest_files})
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${vtest_link})
+  set(vtest_dep vtest)
+endif()
+vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
+vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
+  LINK_FLAGS ${vcc_ldflags})
+vcc_objects(virtest_main SOURCES bin/virtest/virtest-main.cpp)
+vcc_tool(virtest HOST_LIBS OBJECTS virtest_main virtest_files lib mod_vir mod_gen
+  LINK_FLAGS ${vcc_ldflags})
+vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
+vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
+vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir
+  LINK_FLAGS ${vcc_ldflags})
+vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
+if(NOT MSVC)
+  add_custom_command(TARGET vlink POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vobjcopy"
+    COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vnm")
+endif()
+if(NOT MSVC) # (the PMC counters are Apple's and Linux's)
+# lextest: -mno-outline on arm64 (stable code layout for PMC runs), no LTO;
+# x86 has no machine outliner, so a build without LTO reuses the objects
+set(lextest_SRC bin/lextest/lextest.cpp port/darwin/pmc.cpp)
+if(host_arch STREQUAL "x86_64" AND NOT lto)
+  vcc_objects(lextest_main SOURCES ${lextest_SRC})
+  vcc_tool(lextest OBJECTS lextest_main lex lib ${LEX_OBJECT}
+    LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
+else()
+  set(no_outline "")
+  if(NOT host_arch STREQUAL "x86_64")
+    set(no_outline -mno-outline)
+  endif()
+  set(lextest_lex_SRC ${LEX_SRC} ${LIB_SRC})
+  add_library(lextest_objs OBJECT ${lextest_SRC} ${lextest_lex_SRC})
+  target_include_directories(lextest_objs PRIVATE ${vcc_includes})
+  target_compile_options(lextest_objs PRIVATE ${cxx_dialect} ${vcc_fast} ${no_outline})
+  set(lextest_objects lextest_objs)
+  list(APPEND lextest_objects ${LEX_OBJECT})
+  vcc_tool(lextest OBJECTS ${lextest_objects}
+    LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
+endif()
+endif()
+# task-test: the unit test of port/task.cpp
+set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
+vcc_objects(task_test_main SOURCES test/port/task-test.c)
+vcc_objects(task_port SOURCES port/task.cpp)
+vcc_objects(task_fail SOURCES common/fail.cpp)
+vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
+# process-test: port::process_run keeps argument boundaries and the exit code (ctest process-test)
+vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
+vcc_tool(process-test OBJECTS process_test_main)
+# vcc: every tool, the default target
