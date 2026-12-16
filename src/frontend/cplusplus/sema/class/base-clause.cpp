@@ -1098,7 +1098,9 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
         if (m.category == ValueCategory::Lvalue)
             result.category = ValueCategory::Lvalue;
         result.evaluation = m.evaluation;
-        if (result.evaluation == Constness::Constant)
+        /* a subobject of an aggregate's prvalue: as a member of it
+           (member_access), the evaluator's to say */
+        if (result.evaluation == Constness::Constant || aggregate_prvalue(m))
             result.evaluation = Constness::Unknown;
         if (entity_table[step].field != UINT32_MAX) {
             result.node = expression_node(SemanticNode::Kind::Member, result,

@@ -1596,3 +1596,11 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
   accepted; clang rejects the second ("class member cannot be
   redeclared").  Compare the conditions in `class-specifier.cpp`'s
   redeclaration check.  Validate: the two-line case against clang.
+- Two function template definitions with one `enable_if` condition that
+  differ only in a parameter's name (`x`, `y`) are accepted; clang rejects
+  the second (`template/function-template.cpp`,
+  `template_parameters_renamed`).  Validate: the two-line case.
+- `__func__` in a function's second and later blocks lacks clang's number
+  (`f_block_invoke_2`; `sema/expression/lambda-expression.cpp`,
+  `block_functions`).  Validate: two blocks in one function against clang
+  `-fblocks`.

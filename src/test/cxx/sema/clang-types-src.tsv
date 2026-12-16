@@ -3784,12 +3784,12 @@ E	14:29-14:30	lvalue	int
 E	14:29-14:34	lvalue	int
 E	14:33-14:34	lvalue	int
 E	229:24-229:25	prvalue	int	2
-E	286:9-286:14	-
-E	287:9-287:14	-
-E	288:15-288:28	prvalue	unsigned long	?
-E	288:15-288:43	prvalue	bool	?
-E	288:21-288:28	-
-E	288:22-288:27	-
+E	286:9-286:14	prvalue	int
+E	287:9-287:14	prvalue	int
+E	288:15-288:28	prvalue	unsigned long	4
+E	288:15-288:43	prvalue	bool	1
+E	288:21-288:28	prvalue	int
+E	288:22-288:27	prvalue	int
 E	288:32-288:43	prvalue	unsigned long	4
 @	src/test/cxx/sema/gram/class.mem-error-keeps-class.cpp	-std=c++98
 E	9:28-9:29	lvalue	int
@@ -5469,8 +5469,8 @@ D	3:13	const float
 E	3:17-3:48	prvalue	<builtin fn type>
 E	3:17-3:50	prvalue	bool
 E	4:15-4:35	prvalue	<builtin fn type>
-E	4:15-4:46	prvalue	int
-E	4:15-4:74	prvalue	bool
+E	4:15-4:46	prvalue	int	1
+E	4:15-4:74	prvalue	bool	1
 E	4:36-4:37	lvalue	const float
 E	4:36-4:45	prvalue	bool
 E	4:41-4:45	prvalue	float	f0x1.0000000000000p+0
@@ -8898,6 +8898,8 @@ E	16:6-16:7	prvalue	int	0
 E	16:9-16:10	prvalue	int	0
 E	17:6-17:7	prvalue	int	0
 E	17:9-17:10	prvalue	int	0
+@	src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20
+E	24:19-24:51	prvalue	bool	?
 @	src/test/cxx/sema/gram/over.match.copy-class-to-other-extended-vector.cpp	-std=c++98
 E	4:58-4:60	-
 E	5:67-5:68	-

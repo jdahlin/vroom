@@ -4290,6 +4290,7 @@ src/test/cxx/sema/gram/class.copy.ctor-template-own-class-by-value.cpp	-std=c++1
 src/test/cxx/sema/gram/class.copy.ctor-volatile-source.cpp	-std=c++98	err=13	syn=
 src/test/cxx/sema/gram/class.copy.elision-instantiated-reference-result-lvalue.cpp	-std=c++98 -Wno-c++11-extensions	err=6,8	syn=	inst=8
 src/test/cxx/sema/gram/class.copy.elision-ref-qualified-conversion-cxx98.cpp	-std=c++98 -Wno-c++11-extensions	err=19	syn=
+src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	-std=c++20	err=4	syn=
 src/test/cxx/sema/gram/class.ctor-specialization-template-id-name.cpp	-std=c++98	err=	syn=8
 src/test/cxx/sema/gram/class.ctor-template-id.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/class.ctor-template-id.cpp	-std=c++17	err=	syn=
@@ -4756,6 +4757,7 @@ src/test/cxx/sema/gram/over.match.best-conversion-template-builtin-ambiguous.cpp
 src/test/cxx/sema/gram/over.match.best-template-specializations-unordered-ambiguous.cpp	-std=c++98	err=9	syn=
 src/test/cxx/sema/gram/over.match.call-address-of-overload-set.cpp	-std=c++98	err=13,20	syn=
 src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	-std=c++20	err=18	syn=
+src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/over.match.conv-ambiguous-reference-results.cpp	-std=c++98	err=14	syn=
 src/test/cxx/sema/gram/over.match.copy-class-to-other-extended-vector.cpp	-std=c++98	err=10	syn=
 src/test/cxx/sema/gram/over.match.copy-constructor-and-conversion-function-ambiguous.cpp	-std=c++98	err=14	syn=
@@ -4915,6 +4917,8 @@ src/test/cxx/sema/gram/temp.names-template-keyword-without-arguments.cpp	-std=c+
 src/test/cxx/sema/gram/temp.over-member-template-deduction-conflict.cpp	-std=c++98	err=11,13	syn=
 src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	-std=c++20	err=8	syn=
 src/test/cxx/sema/gram/temp.param-function-type-parameter-adjusted.cpp	-std=c++17	err=	syn=
 src/test/cxx/sema/gram/temp.param-member-definition-default.cpp	-std=c++98	err=4,7	syn=
 src/test/cxx/sema/gram/temp.param-vector-type-before-cxx20.cpp	-std=c++98	err=6,7	syn=

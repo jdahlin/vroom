@@ -3862,6 +3862,9 @@ class SemanticAnalysis
     AnalysisResult complex_type(SyntaxRef seq, const SimpleTypeKeywords &k,
                                 unsigned keywords, TypeIndex &type);
 
+    /* std::type_info as the first typeid expression found it */
+    EntityIndex typeid_class = 0;
+
     /* [dcl.meaning]: the type a declarator gives its declarator-id */
     struct DeclaratorMeaning : GnuAttributeSet {
         bool has_id = false;
@@ -7468,6 +7471,7 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> classes_defined_with_errors;
     bool class_defined_with_errors(EntityIndex c) const;
     bool is_local_class(EntityIndex c) const;
+    bool names_local_class(SyntaxRef qualifier);
     /* [class.static.data]: the definition of a static data member */
     AnalysisResult static_member_definition(SyntaxRef declaration,
                                             TokenIndex id,
@@ -10536,6 +10540,14 @@ class SemanticAnalysis
        (no NUL) of the name `form` of function f, as clang spells it; false
        when it cannot be (a typedef-name clang prints is lost); a raw
        literal's (PredefinedNameForm::raw_literal) from token at */
+    /* [ext.clang] blocks: a block literal's call operator and the function around
+       the block, whose name __func__ in the block is built from */
+    struct BlockFunction {
+        EntityIndex call, outer;
+    };
+    OwnedArray<BlockFunction> block_functions;
+    /* the function around the blocks f is in; no entity when f is none */
+    EntityIndex function_around_block(EntityIndex f) const;
     bool predefined_name_text(EntityIndex f, PredefinedNameForm form,
                               OwnedBuffer &out, TokenIndex at) const;
     /* set when a type's class template specialization was spelled in a

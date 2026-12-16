@@ -932,6 +932,7 @@ bool SemanticAnalysis::function_specifiers_only(
     constexpr_specified = false;
     bool virtual_seen = false, explicit_seen = false, inline_seen = false;
     bool constexpr_seen = false, consteval_seen = false;
+    bool convention_seen = false;
     /* (explicit(...) with another explicit is an error, a repeated keyword
        a warning) */
     bool explicit_conditional = false;
@@ -965,6 +966,20 @@ bool SemanticAnalysis::function_specifiers_only(
         }
         if (!c.is_token())
             return false;
+        /* [ext.ms] a calling convention, which a special member ignores
+           (clang warns) */
+        /* (the parser keeps them with the nullability qualifiers, which
+           qualify no special member's missing return type) */
+        OwnedBuffer word;
+        token_spelling(c.token(), word.get());
+        bool nullability =
+            word.size() > 1 && word.data()[0] == '_' && word.data()[1] == 'N';
+        if (syntax_parser.extension_keyword_of(tokens[c.token()]) ==
+                ExtensionKeyword::Nullability &&
+            !nullability) {
+            convention_seen = true;
+            continue;
+        }
         switch (c.keyword()) {
         case StandardKeyword::Constexpr:
         case StandardKeyword::Consteval:
@@ -1005,7 +1020,8 @@ bool SemanticAnalysis::function_specifiers_only(
             return false;
         }
     }
-    return constexpr_specified || virtual_seen || explicit_seen || inline_seen;
+    return constexpr_specified || virtual_seen || explicit_seen ||
+           inline_seen || convention_seen;
 }
 
 /* the class t is, or refers to, else 0 */
