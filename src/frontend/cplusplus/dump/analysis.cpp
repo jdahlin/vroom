@@ -553,6 +553,15 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
         }
         SourcePosition at = tokens.position(u.at);
         SourcePosition declared = tokens.position(declared_at);
+        /* an operator or conversion function applied implicitly is
+           recorded at an operand's name, which does not name it */
+        if (tokens[u.at].kind == TokenKind::Identifier) {
+            spelling.clear();
+            tokens.spelling(declared_at, spelling.get());
+            if (spelling.size() == 8 &&
+                !memcmp(spelling.data(), "operator", spelling.size()))
+                continue;
+        }
         spelling.clear();
         tokens.spelling(u.at, spelling.get());
         print(out, at.file_name, "\t", at.line, ":", at.column, "\t");
