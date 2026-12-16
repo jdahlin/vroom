@@ -345,6 +345,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
     const SemanticIndex named = f.node;
     f.node = semantics.with(named, [&](SemanticNode &selected) {
         selected.type = x.type;
+        if (bound && !x.nonstatic_member)
+            selected.category = ValueCategory::Lvalue;
         if (implicit_this && !static_with_object) {
             selected.kind = SemanticNode::Kind::BoundMemberFunction;
             selected.edit<SemanticNode::Kind::BoundMemberFunction>().set_object(
@@ -370,6 +372,9 @@ AnalysisResult SemanticAnalysis::resolve_call(
         ExpressionMeaning &meaning = expressions[i].meaning;
         meaning.node = f.node;
         meaning.type = x.type;
+        /* [expr.ref]/6.3: a static member function is an lvalue */
+        if (bound && !x.nonstatic_member)
+            meaning.category = ValueCategory::Lvalue;
         if (!bound && !(implicit_this && !static_with_object))
             meaning.entity = c;
     }
