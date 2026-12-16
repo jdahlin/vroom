@@ -8,7 +8,6 @@ robocopy Z:\src\test\vas-obj C:\vroom\src\test\vas-obj /MIR /NFL /NDL /NJH /NP |
 robocopy Z:\src\test\cxx\run C:\vroom\src\test\cxx\run /MIR /NFL /NDL /NJH /NP /MT:16 | Out-Null
 robocopy Z:\src\test\rt C:\vroom\src\test\rt /MIR /NFL /NDL /NJH /NP | Out-Null
 robocopy Z:\src\test\diag C:\vroom\src\test\diag /MIR /NFL /NDL /NJH /NP | Out-Null
-robocopy Z:\bench C:\vroom\bench /MIR /NFL /NDL /NJH /NP | Out-Null
 if (Test-Path Z:\build\msvc-sysroot) { robocopy Z:\build\msvc-sysroot C:\vroom\build\msvc-sysroot /MIR /NFL /NDL /NJH /NP /MT:16 | Out-Null }
 Get-ChildItem Z:\build\msvc-same*-ref.json | ForEach-Object { Copy-Item $_.FullName C:\vroom\build\ -Force }
 Set-Location C:\vroom
