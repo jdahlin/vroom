@@ -222,7 +222,14 @@ to have no duplicate worth removing: one instruction each).  The walker makes
 a `gen::Passing` from its own classification and calls
 `FunctionBuilder::next_argument` in a block of its own (the attaching
 constructor, `finish_fragment`); C's AAPCS64 and System V copies are gone
-(-230 lines in src without tests).  Classification is still C's own.
+(-230 lines in src without tests).
+
+Classification: tried for AAPCS64 records, not taken.  `gen::classify` takes
+a flat list of fields, so C needs a walk of its types that is about as long
+as the one it replaces (`a64_abi_hfa_scan`; `x64_abi_classes_find` stays for
+result registers and wide records).  Estimated, not built in full: about -50
+lines for AArch64 and about none for System V, against ABI risk.  It pays
+only if C's types are ever flattened for another reason.
 
 CV9's full rewrite of the walker is then a separate, optional decision; this
 plan does not need it.
