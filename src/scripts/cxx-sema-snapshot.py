@@ -727,7 +727,8 @@ def clang_types(job):
     decls, exprs = places
     cwd, name = os.path.dirname(test), os.path.basename(test)
     args = ['-x', 'c++', '--target=aarch64-unknown-linux-gnu', '-fno-signed-char', '-fexceptions',
-            '-Wno-everything'] + without_warnings(opts)
+            # (past the default error limit libclang answers int for types it then never forms)
+            '-Wno-everything', '-ferror-limit=0'] + without_warnings(opts)
     request = json.dumps({'file': name, 'args': args, 'decls': decls, 'exprs': exprs})
 
     def ask_libclang():
