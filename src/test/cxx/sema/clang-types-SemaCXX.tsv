@@ -79915,6 +79915,7 @@ D	10:6	void ()
 D	21:6	void ()
 @	SemaCXX/pr28050.cpp	-std=c++11
 D	11:5	int ()
+E	11:18-11:22	lvalue	const char[3]
 @	SemaCXX/pr30559.cpp	-std=c++11
 D	10:5	int ()
 D	21:6	void ()
