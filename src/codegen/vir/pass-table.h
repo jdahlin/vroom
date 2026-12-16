@@ -91,7 +91,6 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *E);
 #define VIRBUILD_PASS_ROW_LOWER(n) ((n) + 1)
 
 /* pipeline.c */
-VPRIV void virbuild_blocks_seal(CodegenContext *e);
 VPRIV bool virbuild_function_to_vir(CodegenContext *e);
 
 /* preir-check.c: the pre-IR's invariants (preir.h, quality-vir-build.md section 2) as far as

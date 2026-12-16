@@ -14,7 +14,6 @@ static uint32_t virbuild_to_vir_value(CodegenContext *e, uint32_t v)
     VirbuildContext *V = e->vir_builder;
     VirbuildPreirInsn *q = nullptr;
 
-    v = virbuild_value_resolve(V, v);
     if (V->value_map[v])
         return V->value_map[v];
     q = &V->insns[v];
@@ -128,31 +127,10 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
         w[2] = o;
         break;
     }
-    case vir::Op::Br: {
-        uint32_t t = in.a, n = 0, j = 0, o = 0;
-
-        while (j < V->blocks[t].predecessor_count &&
-               V->predecessors[V->blocks[t].predecessor_first + j] != b)
-            j++;
-        for (uint32_t p = V->blocks[t].first_parameter; p; p = V->insns[p].next)
-            if (V->forward[p] == p) {
-                uint32_t a =
-                    virbuild_to_vir_value(e, V->extra[V->insns[p].insn.b + j]);
-
-                if (!n)
-                    o = vir::extra_add(f, &a, 1);
-                else
-                    vir::extra_add(f, &a, 1);
-                n++;
-            }
-        w[0] = virbuild_to_vir_block(V, t);
-        if (n) {
-            w[2] = o;
-        } else {
-            w[2] = 0;
-        }
+    case vir::Op::Br:
+        w[0] = virbuild_to_vir_block(V, in.a);
+        w[2] = 0;
         break;
-    }
     case vir::Op::Brif:
         w[1] = virbuild_to_vir_block(V, in.b),
         w[2] = virbuild_to_vir_block(V, in.c);

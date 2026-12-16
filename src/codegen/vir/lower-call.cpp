@@ -2070,8 +2070,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     if (V->label_high) /* (only the labels the last function used) */
         memset(V->labels, 0xff, V->label_high * sizeof *V->labels);
     V->label_high = 0;
-    V->sealing = false;
-    V->dominator_ssa_active = false;
+    V->join_count = 0;
     V->failure_reason =
         nullptr; /* (one function's reason is not the next one's) */
     V->result_type = vir::Type::Void;
@@ -2142,10 +2141,10 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     if (!V)
         return;
     common::vscratch_destroy(&V->pass_scratch);
-    virbuild_dominator_ssa_free(V);
+    free(V->joins);
     free(V->indirect_targets);
     free(V->insns), free(V->blocks), free(V->extra), free(V->variable_entries),
-        free(V->local_hash), free(V->forward), free(V->labels), free(V->slots),
+        free(V->local_hash), free(V->labels), free(V->slots),
         free(V->active_slots);
     free(V->debug_values);
     free(V->debug_memory_records);

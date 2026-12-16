@@ -218,6 +218,15 @@ static uint32_t virbuild_slot_new(CodegenContext *e, int64_t off, uint64_t size,
     return V->slot_count++;
 }
 
+/* a slot the walker does not see, at an offset of its own far below the walker's: its index */
+VPRIV uint32_t virbuild_slot_private(CodegenContext *e, uint32_t bytes)
+{
+    int64_t off =
+        INT64_MIN / 2 + 64 * static_cast<int64_t>(e->vir_builder->slot_count);
+
+    return virbuild_slot_new(e, off, bytes, bytes);
+}
+
 VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
                          uint32_t align, int kind)
 {
@@ -353,35 +362,14 @@ VPRIV uint32_t virbuild_memory_flags_make(int size, uint32_t align, bool sgn)
     return w | (sgn ? vir::VirInsnFlagMs : 0) | a << 4;
 }
 
-/* the address of the slot of the local of a CODEGEN_LVALUE_VARIABLE, and its size */
-static uint32_t virbuild_local_address(CodegenContext *e,
-                                       const CodegenLvalue *l, uint32_t *slot)
-{
-    *slot =
-        e->vir_builder->locations[l->reference - VIRBUILD_LOCAL_VARIABLE_FIRST]
-            .slot;
-    return virbuild_constant_make(e, vir::Op::Slotaddr, vir::Type::Ptr, *slot,
-                                  0, 0);
-}
-
-static uint32_t virbuild_type_bytes(vir::Type ty)
-{
-    if (ty == vir::Type::I32 || ty == vir::Type::F32)
-        return 4;
-    return 8;
-}
-
 static void virbuild_local_write(CodegenContext *e, const CodegenLvalue *l,
                                  uint32_t v)
 {
-    VirbuildContext *V = e->vir_builder;
-    uint32_t slot = 0, a = virbuild_local_address(e, l, &slot);
-    auto bytes = static_cast<uint32_t>(V->slots[slot].size);
-    uint32_t s = virbuild_insn_append(
-        e, vir::Op::Store, vir::Type::Void,
-        virbuild_memory_flags_make(static_cast<int>(bytes), bytes, false), a, v,
-        0);
-    V->insns[s].slot_plus_one = slot + 1;
+    virbuild_slot_store(
+        e, e->vir_builder->current_block,
+        e->vir_builder->locations[l->reference - VIRBUILD_LOCAL_VARIABLE_FIRST]
+            .slot,
+        v);
 }
 
 /* the variable of a local (CODEGEN_LVALUE_VARIABLE): its type */
@@ -403,15 +391,11 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
     if (l->is_bitfield)
         virbuild_fail(e, VIRBUILD_FAILURE(bit_field_lvalue));
     if (l->kind == CodegenLvalueVariable) {
-        uint32_t at = 0;
-        a = virbuild_local_address(e, l, &at);
         ty = virbuild_lvalue_type(e, l);
-        v = virbuild_insn_append(e, vir::Op::Load, ty,
-                                 virbuild_memory_flags_make(
-                                     static_cast<int>(virbuild_type_bytes(ty)),
-                                     virbuild_type_bytes(ty), false),
-                                 a, 0, 0);
-        V->insns[v].slot_plus_one = at + 1;
+        v = virbuild_slot_load(
+            e, V->current_block,
+            V->locations[l->reference - VIRBUILD_LOCAL_VARIABLE_FIRST].slot,
+            ty);
         if (f && size == 2) /* a half: an i32 (SPEC-vir.md 7.6) */
             v = virbuild_value_convert(e, v, vir::Type::I32);
         else if (f)
@@ -1153,13 +1137,9 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
                         V->variable_type_capacity, 1);
     VIRBUILD_ARRAY_GROW(V->variable_is_signed, V->location_count,
                         V->variable_is_signed_capacity, 1);
-    uint32_t bytes = virbuild_type_bytes(ty);
-    /* (an offset of its own, far below the walker's: no slot shares its bytes) */
-    V->locations[V->location_count] = VCC_LITERAL(
-        VirbuildLocation, s, inst,
-        virbuild_slot_new(
-            e, INT64_MIN / 2 + 16 * static_cast<int64_t>(V->location_count),
-            bytes, bytes));
+    uint32_t slot = virbuild_slot_private(e, virbuild_type_bytes(ty));
+    V->locations[V->location_count] =
+        VCC_LITERAL(VirbuildLocation, s, inst, slot);
     /* -g: the function's own local is described where it is first given its variable (its
        declaration, or a parameter's first use) */
     if (!inst && e->unit->options->debug) {

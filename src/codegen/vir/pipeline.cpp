@@ -7,26 +7,6 @@
 namespace codegen
 {
 
-/* seal: every placeholder gets its operands, then trivial ones go */
-VPRIV void virbuild_blocks_seal(CodegenContext *e)
-{
-    VirbuildContext *V = e->vir_builder;
-
-    V->sealing = true;
-    VIRBUILD_ARRAY_GROW(V->forward, 0, V->forward_capacity, V->insn_count + 1);
-    for (uint32_t i = 0; i < V->insn_count; i++)
-        V->forward[i] = i;
-    virbuild_dominator_ssa_begin(e);
-    for (auto entry : V->block_order_range()) {
-        uint32_t b = entry;
-
-        for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
-            if (V->insns[p].insn.b == VIRBUILD_BLOCK_NONE)
-                virbuild_parameter_operands_fill(e, p, b);
-    }
-    virbuild_dominator_ssa_end(e);
-}
-
 /* emission */
 VPRIV bool virbuild_function_to_vir(CodegenContext *e)
 {
@@ -76,27 +56,8 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
 
         if (vir::block_add(f, 0) == VIR_BLOCK_NONE)
             return false;
-        if (V->blocks[b].is_landing_pad) {
-            /* (a pad takes no parameters: 8.8; values reach it through
-               slots.  One the SSA construction placed and found trivial
-               is forwarded: it is none) */
-            bool live = false;
-            for (uint32_t p = V->blocks[b].first_parameter; p;
-                 p = V->insns[p].next)
-                live = live || V->forward[p] == p;
-            if (live) {
-                V->failure_reason = VIRBUILD_FAILURE(exceptions);
-                snprintf(V->failure_detail, sizeof V->failure_detail,
-                         "a landing pad takes parameters");
-                return false;
-            }
+        if (V->blocks[b].is_landing_pad)
             f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
-        }
-        for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
-            if (V->forward[p] == p &&
-                !(V->value_map[p] = vir::insn_add(
-                      f, vir::Op::Bparam, V->insns[p].insn.type, 0, 0, 0, 0)))
-                return false;
         if (V->debug_value_count) { /* (the block's noted values: sorted by block) */
             uint32_t lo = 0, hi = V->debug_value_count;
 
@@ -114,8 +75,6 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
             VirbuildPreirInsn *x = &V->insns[q];
 
             codegen::debug_values_emit(e, b, &debug_next, q);
-            if (virbuild_value_resolve(V, q) != q)
-                continue;
             if (x->insn.op == vir::Op::Memset &&
                 (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG))
                 continue; /* (a lifetime marker) */

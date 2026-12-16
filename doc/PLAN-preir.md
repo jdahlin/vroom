@@ -166,6 +166,17 @@ a slot that `promote` removes.  Delete `ssa-construction.cpp`,
 and `trivial` rows and `-fvir-ssa-dominators`.
 `-O0` has no `promote`: a join is then a store and a load, as clang's.
 
+Done 2026-12-16.  Not by changing each join site: `variables.cpp` turns
+any read in another block than the writer's into a load of a slot of its own
+and stores into it from the nearest writing predecessors after the walk (row
+`joins`).  SSA construction, sealing, the dominator path, both block-parameter
+passes, the value forwarding array, critical edge splitting and
+`-fvir-ssa-dominators` are gone.  Costs, both against PI1: SQLite `.text` at
+`-O0` +1.6% (join values go through memory there); the files of the suites
+plus SQLite at `-O2` are 0.7% smaller.  Against main, SQLite `-O2` compiles
+with 2.1% more instructions (PI1 and PI2 together; expected to come back with
+PI3, not measured).
+
 ### PI3 Write VIR directly (-1,500 to -1,900)
 `virbuild_insn_append` and friends call `vir::insn_add`; labels map to blocks
 at the end, as `FunctionBuilder::finish` does (share that code).  SPEC-vir

@@ -6,20 +6,12 @@
  * knows to be valid allow:
  *   value 0 is none: no live instruction's operand (a list ends at 0, so it is in none);
  *   a constant has blk == VIRBUILD_BLOCK_NONE and is in no list (a list member has its block's
- *   number: a parameter in the parameter list, the terminator is one);
+ *   number; the terminator is one);
  *   VIRBUILD_FACT_ORDER: V->order holds blocks reachable from block 0 only, each once, and each
- *   has a terminator;
+ *   has a terminator; every operand is a constant or a value of a block in V->order;
  *   VIRBUILD_FACT_PREDS: a block's predecessors are distinct, in V->order, and are exactly the
- *   blocks of V->order that name it as a successor;
- *   from V->sealing on: every value has a fwd entry, forwarding ends (no cycle), and
- *   every operand of a live instruction is, after virbuild_value_resolve, a constant or a live value
- *   of a block in V->order; a live block parameter has its operand list (one per
- *   predecessor: npred words at in.b; the list's length is not stored, so this checks
- *   that it was made and lies inside V->x).
- *   with the order and the predecessors valid, from V->sealing on: every use is dominated by
- *   its definition (in the same block: after it; a parameter's operand at the end of its
- *   predecessor), on dominators the check computes itself (doc/PLAN-vir-passes.md V0: a
- *   promotion that broke it went unseen until to-vir's "used before its definition").
+ *   blocks of V->order that name it as a successor; every use is dominated by its definition,
+ *   on dominators the check computes itself.
  * What it does not check because nothing writes it down: types, that every reachable block
  * is in V->order.
  */
@@ -56,26 +48,10 @@ static void virbuild_preir_check_fail(VirbuildPreirChecker *k, const char *fmt,
     k->bad = k->buf;
 }
 
-/* v forwarded to its end without changing fwd (virbuild_value_resolve compresses paths); 0 on a cycle */
-static uint32_t virbuild_preir_check_value_find(const VirbuildContext *V,
-                                                uint32_t v)
-{
-    for (uint32_t steps = 0; steps <= V->insn_count; steps++) {
-        if (V->forward[v] >= V->insn_count)
-            return 0;
-        if (V->forward[v] == v)
-            return v;
-        v = V->forward[v];
-    }
-    return 0;
-}
-
 static void virbuild_preir_check_operand(VirbuildPreirChecker *k, uint32_t q,
                                          uint32_t o)
 {
     VirbuildContext *V = k->context;
-    uint32_t r = 0;
-
     if (o == 0 || o >= V->insn_count) {
         const char *selected = nullptr;
         if (o) {
@@ -88,38 +64,18 @@ static void virbuild_preir_check_operand(VirbuildPreirChecker *k, uint32_t q,
                                   selected);
         return;
     }
-    r = virbuild_preir_check_value_find(V, o);
-    if (!r) {
+    if (V->insns[o].block != VIRBUILD_BLOCK_NONE && !k->is_live[o])
         virbuild_preir_check_fail(
-            k, "v%u (%s): its operand v%u forwards in a cycle or out of range",
-            q, vir::opcode_info(V->insns[q].insn.op).name, o);
-        return;
-    }
-    if (V->insns[r].block != VIRBUILD_BLOCK_NONE && !k->is_live[r])
-        virbuild_preir_check_fail(
-            k,
-            "v%u (%s) reads v%u (forwarded from v%u, %s in b%u), which is not "
-            "live",
-            q, vir::opcode_info(V->insns[q].insn.op).name, r, o,
-            vir::opcode_info(V->insns[r].insn.op).name, V->insns[r].block);
+            k, "v%u (%s) reads v%u (%s in b%u), which is not live", q,
+            vir::opcode_info(V->insns[q].insn.op).name, o,
+            vir::opcode_info(V->insns[o].insn.op).name, V->insns[o].block);
 }
 
-/* the operands of live instruction q (VIRBUILD_FOR_EACH_OPERAND's: a parameter's need the predecessors) */
+/* the operands of live instruction q */
 static void virbuild_preir_check_operands(VirbuildPreirChecker *k, uint32_t q)
 {
     VirbuildContext *V = k->context;
 
-    if (V->insns[q].insn.op == vir::Op::Bparam &&
-        V->insns[q].insn.b != VIRBUILD_BLOCK_NONE &&
-        static_cast<uint64_t>(V->insns[q].insn.b) +
-                V->blocks[V->insns[q].block].predecessor_count >
-            V->extra_count) {
-        virbuild_preir_check_fail(k,
-                                  "parameter v%u of b%u: its operand list lies "
-                                  "outside the extra words",
-                                  q, V->insns[q].block);
-        return;
-    }
     VIRBUILD_FOR_EACH_OPERAND(V, q, o, virbuild_preir_check_operand(k, q, *o));
 }
 
@@ -131,44 +87,22 @@ static void virbuild_preir_check_lists(VirbuildPreirChecker *k, uint32_t b,
     const VirbuildPreirBlock *B = &V->blocks[b];
     uint32_t steps = 0;
 
-    for (int list = 0; list < 2; list++)
-        for (uint32_t q = list ? B->first_parameter : B->first_insn;
-             q && !k->bad; q = V->insns[q].next) {
-            if (q >= V->insn_count) {
-                const char *selected = nullptr;
-                if (list) {
-                    selected = "parameter";
-                } else {
-                    selected = "instruction";
-                }
-                virbuild_preir_check_fail(
-                    k, "b%u: its %s list holds v%u, past the last value", b,
-                    selected, q);
-                return;
-            }
-            if (seen[q]++ || ++steps > V->insn_count) {
-                virbuild_preir_check_fail(
-                    k, "b%u: v%u is in a block list twice", b, q);
-                return;
-            }
-            if (V->insns[q].block != b)
-                virbuild_preir_check_fail(
-                    k,
-                    "b%u: its %s list holds v%u (%s), which says it is in %s%u",
-                    b, list ? "parameter" : "instruction", q,
-                    vir::opcode_info(V->insns[q].insn.op).name,
-                    V->insns[q].block == VIRBUILD_BLOCK_NONE
-                        ? "no block, a constant,"
-                        : "b",
-                    V->insns[q].block == VIRBUILD_BLOCK_NONE
-                        ? 0
-                        : V->insns[q].block);
-            else if ((V->insns[q].insn.op == vir::Op::Bparam) != (list == 1))
-                virbuild_preir_check_fail(
-                    k, "b%u: v%u (%s) is in its %s list", b, q,
-                    vir::opcode_info(V->insns[q].insn.op).name,
-                    list ? "parameter" : "instruction");
+    for (uint32_t q = B->first_insn; q && !k->bad; q = V->insns[q].next) {
+        if (q >= V->insn_count) {
+            virbuild_preir_check_fail(
+                k, "b%u: its list holds v%u, past the last value", b, q);
+            return;
         }
+        if (seen[q]++ || ++steps > V->insn_count) {
+            virbuild_preir_check_fail(k, "b%u: v%u is in a block list twice", b,
+                                      q);
+            return;
+        }
+        if (V->insns[q].block != b)
+            virbuild_preir_check_fail(
+                k, "b%u: its list holds v%u (%s), which says it is elsewhere",
+                b, q, vir::opcode_info(V->insns[q].insn.op).name);
+    }
     if (B->terminator && !k->bad) {
         if (B->terminator >= V->insn_count)
             virbuild_preir_check_fail(
@@ -308,53 +242,24 @@ static void virbuild_preir_check_predecessors(VirbuildPreirChecker *k)
 }
 
 /* the live values of the blocks in V->order, then the operands of each */
-static void virbuild_preir_check_values(VirbuildPreirChecker *k, uint32_t valid)
+static void virbuild_preir_check_values(VirbuildPreirChecker *k)
 {
     VirbuildContext *V = k->context;
 
-    if (V->forward_capacity < V->insn_count) {
-        virbuild_preir_check_fail(
-            k, "%u values but %u forwarding entries after sealing",
-            V->insn_count, V->forward_capacity);
-        return;
-    }
-    for (uint32_t i = 0; i < V->insn_count && !k->bad; i++)
-        if (V->forward[i] >= V->insn_count)
-            virbuild_preir_check_fail(
-                k, "v%u forwards to v%u, past the last value", i,
-                V->forward[i]);
-    if (k->bad)
-        return;
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
 
-        for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
-            k->is_live[p] = V->forward[p] == p;
         for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next)
-            k->is_live[q] = virbuild_preir_check_value_find(V, q) == q;
+            k->is_live[q] = 1;
         if (V->blocks[b].terminator)
             k->is_live[V->blocks[b].terminator] = 1;
     }
     for (uint32_t i = 0; i < V->block_order_count && !k->bad; i++) {
         uint32_t b = V->block_order[i];
 
-        if (valid &
-            VirbuildFactPreds) /* (a parameter's operands are counted by the predecessors) */
-            for (uint32_t p = V->blocks[b].first_parameter; p && !k->bad;
-                 p = V->insns[p].next)
-                if (k->is_live[p]) {
-                    if (V->insns[p].insn.b == VIRBUILD_BLOCK_NONE)
-                        virbuild_preir_check_fail(k,
-                                                  "parameter v%u of b%u has no "
-                                                  "operands after sealing",
-                                                  p, b);
-                    else
-                        virbuild_preir_check_operands(k, p);
-                }
         for (uint32_t q = V->blocks[b].first_insn; q && !k->bad;
              q = V->insns[q].next)
-            if (k->is_live[q])
-                virbuild_preir_check_operands(k, q);
+            virbuild_preir_check_operands(k, q);
         if (V->blocks[b].terminator && !k->bad)
             virbuild_preir_check_operands(k, V->blocks[b].terminator);
     }
@@ -429,8 +334,6 @@ static void virbuild_preir_dominance_compute(const VirbuildContext *V,
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i], n = 1;
 
-        for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
-            d->place[p] = 0;
         for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next)
             d->place[q] = n++;
         if (V->blocks[b].terminator)
@@ -438,20 +341,18 @@ static void virbuild_preir_dominance_compute(const VirbuildContext *V,
     }
 }
 
-/* operand o of live value q in block b, used at the end of block `at` (a parameter's) or at q */
+/* operand o of value q in block `at` */
 static void virbuild_preir_check_use(VirbuildPreirChecker *k,
                                      const VirbuildPreirDominance *d,
-                                     uint32_t q, uint32_t o, uint32_t at,
-                                     bool at_end)
+                                     uint32_t q, uint32_t o, uint32_t at)
 {
     VirbuildContext *V = k->context;
-    uint32_t r = virbuild_preir_check_value_find(V, o), rb = 0;
+    uint32_t rb = V->insns[o].block;
 
-    if (!r || V->insns[r].block == VIRBUILD_BLOCK_NONE)
+    if (!o || rb == VIRBUILD_BLOCK_NONE)
         return;
-    rb = V->insns[r].block;
     if (rb == at) {
-        if (at_end || d->place[r] < d->place[q])
+        if (d->place[o] < d->place[q])
             return;
     } else if (d->idom[at] != VIRBUILD_BLOCK_NONE &&
                d->idom[rb] != VIRBUILD_BLOCK_NONE &&
@@ -459,8 +360,8 @@ static void virbuild_preir_check_use(VirbuildPreirChecker *k,
         return;
     virbuild_preir_check_fail(
         k, "v%u (%s) in b%u uses v%u (%s in b%u), which does not dominate it",
-        q, vir::opcode_info(V->insns[q].insn.op).name, V->insns[q].block, r,
-        vir::opcode_info(V->insns[r].insn.op).name, rb);
+        q, vir::opcode_info(V->insns[q].insn.op).name, V->insns[q].block, o,
+        vir::opcode_info(V->insns[o].insn.op).name, rb);
 }
 
 static void virbuild_preir_check_dominance(VirbuildPreirChecker *k)
@@ -483,21 +384,13 @@ static void virbuild_preir_check_dominance(VirbuildPreirChecker *k)
         uint32_t b = V->block_order[i];
         const VirbuildPreirBlock *B = &V->blocks[b];
 
-        for (uint32_t p = B->first_parameter; p && !k->bad;
-             p = V->insns[p].next)
-            if (k->is_live[p] && V->insns[p].insn.b != VIRBUILD_BLOCK_NONE)
-                for (uint32_t j = 0; j < B->predecessor_count; j++)
-                    virbuild_preir_check_use(
-                        k, &d, p, V->extra[V->insns[p].insn.b + j],
-                        V->predecessors[B->predecessor_first + j], true);
         for (uint32_t q = B->first_insn; q && !k->bad; q = V->insns[q].next)
-            if (k->is_live[q])
-                VIRBUILD_FOR_EACH_OPERAND(
-                    V, q, o, virbuild_preir_check_use(k, &d, q, *o, b, false));
+            VIRBUILD_FOR_EACH_OPERAND(
+                V, q, o, virbuild_preir_check_use(k, &d, q, *o, b));
         if (B->terminator && !k->bad)
             VIRBUILD_FOR_EACH_OPERAND(
                 V, B->terminator, o,
-                virbuild_preir_check_use(k, &d, B->terminator, *o, b, false));
+                virbuild_preir_check_use(k, &d, B->terminator, *o, b));
     }
     free(d.rpo), free(d.idom), free(d.place);
 }
@@ -538,10 +431,9 @@ VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
             virbuild_preir_check_lists(&k, b, seen);
     if (!k.bad && (valid & VirbuildFactOrder) && (valid & VirbuildFactPreds))
         virbuild_preir_check_predecessors(&k);
-    if (!k.bad && (valid & VirbuildFactOrder) && V->sealing)
-        virbuild_preir_check_values(&k, valid);
-    if (!k.bad && (valid & VirbuildFactOrder) && (valid & VirbuildFactPreds) &&
-        V->sealing)
+    if (!k.bad && (valid & VirbuildFactOrder))
+        virbuild_preir_check_values(&k);
+    if (!k.bad && (valid & VirbuildFactOrder) && (valid & VirbuildFactPreds))
         codegen::virbuild_preir_check_dominance(&k);
 out:
     free(k.is_live), free(k.in_order), free(seen);

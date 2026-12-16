@@ -55,9 +55,9 @@ static bool virbuild_pass_preds(CodegenContext *e)
     virbuild_block_predecessors_compute(e);
     return false;
 }
-static bool virbuild_pass_seal(CodegenContext *e)
+static bool virbuild_pass_joins(CodegenContext *e)
 {
-    virbuild_blocks_seal(e);
+    virbuild_joins_store(e);
     return false;
 }
 
@@ -82,9 +82,6 @@ static bool virbuild_pass_to_vir(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
 
-    /* VIR's block parameters take no critical edges: an edge into a block with parameters
-       from a block that does not end in br gets a block of its own */
-    virbuild_critical_edges_split(e);
     if (!virbuild_function_to_vir(e))
         virbuild_fail(e, V->failure_reason ? V->failure_reason
                                            : VIRBUILD_FAILURE(build_failed));
@@ -187,20 +184,13 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = U | VirbuildPassFlagRequired,
      .vir = nullptr}, /* cfg.c */
-    {.name = "seal",
-     .run = virbuild_pass_seal,
+    {.name = "joins",
+     .run = virbuild_pass_joins,
      .needs = O | P,
      .makes = 0,
      .keeps = O | P | D,
      .flags = U | VirbuildPassFlagRequired,
-     .vir = nullptr}, /* pipeline.c */
-    {.name = "trivial",
-     .run = virbuild_parameters_trivial_remove,
-     .needs = P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = VirbuildPassFlagFixedPoint | VirbuildPassFlagFromO1,
-     .vir = nullptr}, /* block-parameters.c */
+     .vir = nullptr}, /* variables.cpp */
     {.name = "to-vir",
      .run = virbuild_pass_to_vir,
      .needs = O | P,

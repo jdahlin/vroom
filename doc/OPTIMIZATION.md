@@ -119,13 +119,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    `inline` or is a C++ template or in-class function. An external
    function of the unit is a candidate too, as in clang, unless it is `weak`
    or `noinline` (`-O1` inlines only `static` and `inline` ones).
-2. **CFG clean-up** (`thread`, `rpo`, `preds`, `seal`; `cfg.c`): jumps to
-   jumps threaded, unreachable blocks dropped, SSA construction completed.
-3. **Block parameters** (`trivial`; `block-parameters.cpp`): trivial
-   parameters forwarded.  Unused ones are dropped on VIR after `canon`
-   (`dead-params`, `vir/pass/dead-params.cpp`).
-4. **Conversion to VIR** and its canonical form (`to-vir`, `canon`; `to-vir` first splits
-   the edges into blocks with parameters).
+2. **CFG clean-up** (`thread`, `rpo`, `preds`; `cfg.c`): jumps to
+   jumps threaded, unreachable blocks dropped.
+3. **Joins** (`joins`; `variables.cpp`): a walker register read in another
+   block than its writer goes through a slot, which `promote` turns into a
+   block parameter from `-O1`.
+4. **Conversion to VIR** and its canonical form (`to-vir`, `canon`).
 5. **Promotion and slot memory** on VIR, in this order: `promote`
    (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
    values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
@@ -267,7 +266,6 @@ kbuild's probes do not see them.  They work at every level.
 
 | Option | What it does |
 |---|---|
-| `-fvir-ssa-dominators` | every function's SSA parameters are placed by the dominance frontiers (`codegen/vir/ssa-dominators.cpp`), not only those of 1024 blocks or more: for testing that path |
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest suite vir-dump` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest suite vir-equiv`) |
