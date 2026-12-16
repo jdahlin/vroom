@@ -1123,15 +1123,16 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     OwnedArray<EntityIndex> chain;
     for (EntityIndex e = f; e; e = a.entity_table[e].enclosing) {
         const Entity &y = a.entity_table[e];
+        /* (a lambda's in a function template's specialization has the
+           enclosing classes' bindings, not the function's) */
+        bool bound_function =
+            y.kind == Entity::Kind::Function &&
+            !(lambda_call && function_templated && !x.instantiation);
         if (y.instantiation &&
-            (y.kind == Entity::Kind::ClassType ||
-             y.kind == Entity::Kind::Function) &&
+            (y.kind == Entity::Kind::ClassType || bound_function) &&
             a.specialized_template(e))
             chain.append(e);
     }
-    /* (but none for a lambda's in a function template's specialization) */
-    if (lambda_call && function_templated && !x.instantiation)
-        chain.clear();
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;)
         spell_bindings(a, a.specialized_template(chain[i]), chain[i], any, out,

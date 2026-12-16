@@ -919,6 +919,20 @@ bool SemanticAnalysis::writes_lambda(SyntaxRef d)
             in_default = true;
             continue;
         }
+        /* (a lambda in an exception specification makes no other
+           signature) */
+        if (SyntaxElement::from_token(t).is(StandardKeyword::Noexcept) &&
+            is(t + 1, PreprocessingOpOrPunc::LeftParenthesis)) {
+            unsigned open = 0;
+            for (t++; t + 2 < end; t++) {
+                if (is(t, PreprocessingOpOrPunc::LeftParenthesis))
+                    open++;
+                else if (is(t, PreprocessingOpOrPunc::RightParenthesis) &&
+                         !--open)
+                    break;
+            }
+            continue;
+        }
         if (is(t, PreprocessingOpOrPunc::LeftBracket) &&
             is(t + 1, PreprocessingOpOrPunc::RightBracket) &&
             (is(t + 2, PreprocessingOpOrPunc::LeftBrace) ||

@@ -1488,6 +1488,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             classes.append(type_table[arguments[0].type.unqualified()].entity);
             for (size_t i = 0; i < classes.size() && !copy_list; i++) {
                 copy_list = class_template_of(classes[i]) == ct;
+                require_complete(classes[i]);
                 /* (a virtual diamond names a base many times: once each) */
                 for (EntityIndex b : bases_of(entity_table[classes[i]])) {
                     EntityIndex base =

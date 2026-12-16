@@ -968,9 +968,15 @@ bool SemanticAnalysis::function_specifiers_only(
             return false;
         /* [ext.ms] a calling convention, which a special member ignores
            (clang warns) */
-        /* (the parser keeps them with the nullability qualifiers) */
+        /* (the parser keeps them with the nullability qualifiers, which
+           qualify no special member's missing return type) */
+        OwnedBuffer word;
+        token_spelling(c.token(), word.get());
+        bool nullability =
+            word.size() > 1 && word.data()[0] == '_' && word.data()[1] == 'N';
         if (syntax_parser.extension_keyword_of(tokens[c.token()]) ==
-            ExtensionKeyword::Nullability) {
+                ExtensionKeyword::Nullability &&
+            !nullability) {
             convention_seen = true;
             continue;
         }
