@@ -2,7 +2,7 @@
 #include <algorithm>
 
 #include "frontend/cplusplus/c-headers.h"
-#include "frontend/cplusplus/raw-object.h"
+#include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/string-literal-data.h"
 
 namespace cplusplus
@@ -41,10 +41,10 @@ static bool integral_type(const Type &r)
             fundamental_type_is_integral(r.fundamental));
 }
 
-bool RawObjectBuilder::bytes_of(
-    SemanticIndex index, QualifiedType object, uint64_t base,
-    EntityIndex complete, uint64_t at, OwnedArray<uint8_t> &bytes,
-    OwnedArray<RawObjectRelocation> &relocations) const
+bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
+                            uint64_t base, EntityIndex complete, uint64_t at,
+                            OwnedArray<uint8_t> &bytes,
+                            OwnedArray<RawObjectRelocation> &relocations)
 {
     const SemanticNode &n = node(index);
     const struct Type &r = record(object);
@@ -99,8 +99,7 @@ bool RawObjectBuilder::bytes_of(
             uint64_t stride = analysis.size_of_type(element);
             uint32_t element_count =
                 n.as<SemanticNode::Kind::InitializerList>().elements_count();
-            if (element_count &&
-                (!stride || (element.cv().has(cv_const) && !reads_folded)))
+            if (element_count && !stride)
                 return false;
             for (uint32_t i = 0;
                  i <
@@ -140,9 +139,7 @@ bool RawObjectBuilder::bytes_of(
             const Entity &m = analysis.entity_table[active];
             /* (the active member's own null pointers to data members: the
                zeroing took the first member's) */
-            return !m.bit_field &&
-                   (reads_folded || !m.type.cv().has(cv_const)) &&
-                   null_member_pointers(m.type, base, bytes) &&
+            return !m.bit_field && null_member_pointers(m.type, base, bytes) &&
                    bytes_of(items[0], m.type, base, {}, 0, bytes, relocations);
         }
         if (n.as<SemanticNode::Kind::InitializerList>().union_member())
@@ -250,10 +247,11 @@ bool RawObjectBuilder::bytes_of(
     if (size == 16 && integral_type(r)) {
         return evaluator.wide_integer_constant(index, &bytes[base]);
     }
-    /* std::nullptr_t has one value: zero bits */
+    /* std::nullptr_t has one value, zero bits (a call's effects happen when
+       the program runs) */
     if (r.kind == Type::Kind::Fundamental &&
         r.fundamental == FundamentalType::StdNullptrT)
-        return size == 8;
+        return size == 8 && n.evaluation == Constness::Constant;
     bool constant = n.kind == SemanticNode::Kind::Constant &&
                     n.evaluation == Constness::Constant &&
                     n.type.unqualified() == object.unqualified();
@@ -281,8 +279,7 @@ bool RawObjectBuilder::bytes_of(
             common::F128U q =
                 (static_cast<common::F128U>(literal.wide_bits_high) << 64) |
                 literal.wide_bits_low;
-            if (x87_long_double &&
-                r.fundamental == FundamentalType::LongDouble) {
+            if (x86_64 && r.fundamental == FundamentalType::LongDouble) {
                 std::array<uint8_t, 10> x87{};
                 common::softfloat_to_x87(q, x87.data());
                 for (uint32_t i = 0; i < 10; i++)
@@ -311,9 +308,7 @@ bool RawObjectBuilder::bytes_of(
         }
     }
     /* a null pointer: zero bits, as the walker's null pointer constant */
-    if (r.kind == Type::Kind::Pointer ||
-        (r.kind == Type::Kind::Fundamental &&
-         r.fundamental == FundamentalType::StdNullptrT))
+    if (r.kind == Type::Kind::Pointer)
         return constant && !n.value && size == 8;
     bool scalar = r.kind == Type::Kind::Enumeration;
     if (r.kind == Type::Kind::Fundamental) {
@@ -346,8 +341,7 @@ bool RawObjectBuilder::bytes_of(
             common::F128U q = common::softfloat_of_double(d);
             if (common::softfloat_is_nan(q))
                 return false;
-            if (x87_long_double &&
-                r.fundamental == FundamentalType::LongDouble) {
+            if (x86_64 && r.fundamental == FundamentalType::LongDouble) {
                 std::array<uint8_t, 10> x87{};
                 common::softfloat_to_x87(q, x87.data());
                 for (uint32_t i = 0; i < 10; i++)
@@ -368,9 +362,8 @@ bool RawObjectBuilder::bytes_of(
 
 /* a bit-field's constant, its width in bits written at the field's bit
    offset in the class at byte `base` (the bytes are zero already) */
-bool RawObjectBuilder::bit_field(SemanticIndex index, const Entity &m,
-                                 uint64_t base,
-                                 OwnedArray<uint8_t> &bytes) const
+bool ConstantData::bit_field(SemanticIndex index, const Entity &m,
+                             uint64_t base, OwnedArray<uint8_t> &bytes) const
 {
     const SemanticNode &n = node(index);
     const Type &r = analysis.type_table[m.type.unqualified()];
@@ -403,14 +396,14 @@ bool RawObjectBuilder::bit_field(SemanticIndex index, const Entity &m,
  * function's address, or a virtual one's v-table offset plus one (ARM:
  * the offset, the virtual flag in adj's low bit), a null one zero.
  */
-bool RawObjectBuilder::member_pointer_bytes(
+bool ConstantData::member_pointer_bytes(
     SemanticIndex index, QualifiedType object, uint64_t base,
     OwnedArray<uint8_t> &bytes,
     OwnedArray<RawObjectRelocation> &relocations) const
 {
     EntityIndex member;
     int64_t adjustment = 0;
-    if (!constants.member_pointer_value(index, member, adjustment))
+    if (!member_pointer_value(index, member, adjustment))
         return false;
     uint64_t size = analysis.size_of_type(object);
     auto store = [&](uint64_t at, uint64_t width, uint64_t value) {
@@ -452,6 +445,11 @@ bool RawObjectBuilder::member_pointer_bytes(
     }
     if (size != 2 * pointer)
         return false;
+    /* [abi:member-function-pointers]: the virtual flag is in ptr (the vtable
+       offset plus one); on arm64 in the low bit of adj, as 32-bit ARM */
+    int adj_shift = 1;
+    if (x86_64)
+        adj_shift = 0;
     int64_t adj = adjustment * (1 << adj_shift);
     if (f.virtual_) {
         store(0, pointer,
@@ -475,9 +473,9 @@ bool RawObjectBuilder::member_pointer_bytes(
 /* the static object a pointer expression or a glvalue designates and the
    offset in it ([expr.const]/11): a relocation, or for a null pointer or an
    integer cast to a pointer those bits; false for anything else */
-bool RawObjectBuilder::address_bytes(
-    SemanticIndex index, uint64_t base, OwnedArray<uint8_t> &bytes,
-    OwnedArray<RawObjectRelocation> &relocations) const
+bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
+                                 OwnedArray<uint8_t> &bytes,
+                                 OwnedArray<RawObjectRelocation> &relocations)
 {
     using Target = RawObjectTarget::Kind;
     TokenIndex at = node(index).at;
@@ -507,12 +505,16 @@ bool RawObjectBuilder::address_bytes(
             return relocation(Target::StringLiteral, {}, place);
         case SemanticNode::Kind::Address:
             place = x.as<SemanticNode::Kind::Address>().operand();
+            if (!is_glvalue(node(place)))
+                return false;
             continue;
         case SemanticNode::Kind::Indirection:
             place = x.as<SemanticNode::Kind::Indirection>().operand();
             continue;
         case SemanticNode::Kind::BindReference:
             place = x.as<SemanticNode::Kind::BindReference>().operand();
+            if (!is_glvalue(node(place)))
+                return false;
             continue;
         case SemanticNode::Kind::Entity: {
             EntityIndex e = x.entity_a();
@@ -530,8 +532,7 @@ bool RawObjectBuilder::address_bytes(
                temporary, of static storage duration: that object's address */
             if (!v.definition)
                 return false;
-            if (!v.automatic &&
-                constants.constant_extended_temporary(v.definition))
+            if (!v.automatic && constant_extended_temporary(e))
                 return relocation(Target::ExtendedTemporary, e, {});
             /* else the address of the object it is bound to */
             if (node(v.definition).kind != SemanticNode::Kind::BindReference ||
@@ -587,6 +588,17 @@ bool RawObjectBuilder::address_bytes(
             place = pointer;
             continue;
         }
+        /* [expr.cond]/4: a constant condition's chosen operand */
+        case SemanticNode::Kind::Conditional: {
+            auto chosen = x.as<SemanticNode::Kind::Conditional>();
+            uint64_t condition = 0;
+            if (!evaluator.integer_constant(chosen.condition(), condition))
+                return false;
+            place = chosen.when_false();
+            if (condition)
+                place = chosen.when_true();
+            continue;
+        }
         case SemanticNode::Kind::Conversion:
             break;
         default:
@@ -599,9 +611,13 @@ bool RawObjectBuilder::address_bytes(
         case ConversionKind::NullPointer:
         case ConversionKind::IntegralToPointer: {
             uint64_t bits = 0;
-            if (x.conversion() == ConversionKind::IntegralToPointer &&
-                !evaluator.integer_constant(of, bits))
+            if (x.conversion() == ConversionKind::IntegralToPointer) {
+                if (!evaluator.integer_constant(of, bits))
+                    return false;
+            } else if (node(of).evaluation != Constness::Constant) {
+                /* a call's effects happen when the program runs */
                 return false;
+            }
             bits += static_cast<uint64_t>(addend);
             for (uint64_t i = 0; i < 8; i++)
                 bytes[base + i] = static_cast<uint8_t>(bits >> (8 * i));
@@ -640,8 +656,8 @@ bool RawObjectBuilder::address_bytes(
    written at each of its data member pointers first, the initializer
    overwrites.  False for a union holding one (which member is null depends
    on the active one) */
-bool RawObjectBuilder::null_member_pointers(QualifiedType t, uint64_t base,
-                                            OwnedArray<uint8_t> &bytes) const
+bool ConstantData::null_member_pointers(QualifiedType t, uint64_t base,
+                                        OwnedArray<uint8_t> &bytes) const
 {
     const struct Type &r = record(t);
     if (!analysis.holds_data_member_pointer(t))
@@ -682,10 +698,10 @@ bool RawObjectBuilder::null_member_pointers(QualifiedType t, uint64_t base,
     return true;
 }
 
-bool RawObjectBuilder::null_object(QualifiedType object, RawObject &out) const
+bool ConstantData::null_object(QualifiedType object, RawObject &out) const
 {
     uint64_t size = analysis.size_of_type(object);
-    if (!size || size > (1u << 30))
+    if (size > (1u << 30))
         return false;
     out.bytes.resize(size);
     for (uint8_t &b : out.bytes)
@@ -693,33 +709,19 @@ bool RawObjectBuilder::null_object(QualifiedType object, RawObject &out) const
     return null_member_pointers(object, 0, out.bytes);
 }
 
-bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
-                             bool folds_reads, RawObject &out) const
+bool ConstantData::as_written(QualifiedType object, SemanticIndex definition,
+                              RawObject &out)
 {
-    reads_folded = folds_reads;
-    Type::Kind kind = record(object).kind;
-    if (kind == Type::Kind::LvalueReference ||
-        kind == Type::Kind::RvalueReference) {
+    if (reference_type(object)) {
         out.bytes.resize(analysis.pointer_size());
         for (uint8_t &b : out.bytes)
             b = 0;
         return address_bytes(definition, 0, out.bytes, out.relocations);
     }
-    if (!folds_reads && object.cv().has(cv_const) &&
-        record(object).kind != Type::Kind::Array &&
-        !analysis.is_class_type(object))
+    if (!null_object(object, out) ||
+        !bytes_of(definition, object, 0, {}, 0, out.bytes, out.relocations))
         return false;
-    uint64_t size = analysis.size_of_type(object);
-    if (size > (1u << 30))
-        return false;
-    out.bytes.resize(size);
-    for (uint8_t &b : out.bytes)
-        b = 0;
-    if (!null_member_pointers(object, 0, out.bytes))
-        return false;
-    if (!bytes_of(definition, object, 0, {}, 0, out.bytes, out.relocations))
-        return false;
-    if (size > 4096) {
+    if (out.bytes.size() > 4096) {
         /* all zero bits: the symbol holds no bytes (.bss) */
         out.zero = out.relocations.empty();
         for (const uint8_t &b : out.bytes)
@@ -727,6 +729,34 @@ bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
                 out.zero = false;
     }
     return true;
+}
+
+ConstantData::Verdict ConstantData::built(QualifiedType object,
+                                          SemanticIndex definition,
+                                          EntityIndex variable, RawObject &out)
+{
+    if (as_written(object, definition, out))
+        return Verdict::AsWritten;
+    out = RawObject();
+    SemanticIndex tree;
+    if (evaluator.constant_tree(object, definition, variable, tree) &&
+        as_written(object, tree, out))
+        return Verdict::Evaluated;
+    return Verdict::RunTime;
+}
+
+bool ConstantData::build(QualifiedType object, SemanticIndex definition,
+                         EntityIndex variable, RawObject &out)
+{
+    if (definition != analysis.entity_table[variable].definition)
+        return built(object, definition, variable, out) != Verdict::RunTime;
+    const Verdict known = remembered(initializers, variable);
+    if (known == Verdict::AsWritten)
+        return as_written(object, definition, out);
+    if (known != Verdict::RunTime)
+        remembered(initializers, variable) =
+            built(object, definition, variable, out);
+    return remembered(initializers, variable) != Verdict::RunTime;
 }
 
 } // namespace cplusplus

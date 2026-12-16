@@ -326,7 +326,7 @@ class Emitter
 {
   public:
     Emitter(const FunctionRequest &request, bool with_flags)
-        : r(request), a(request.analysis), constants(a),
+        : r(request), a(request.analysis), constants(request.constants),
           clears_flags(with_flags)
     {
     }
@@ -370,7 +370,7 @@ class Emitter
     const SemanticAnalysis &a;
     /* which initializers are constant data, which references name objects
        of static storage */
-    ConstantData constants;
+    ConstantData &constants;
     bool clears_flags;
     /* -ftrivial-auto-var-init=zero applies to the local x */
     bool auto_zeroed(const Entity &x) const
@@ -6865,8 +6865,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
     const Entity &x = a.entity_table[n.entity_a()];
     QualifiedType element, referee;
     EntityIndex destructor = a.element_destructor(x.type, element);
-    bool constant = !declared.initializer() ||
-                    constants.static_initialized(declared.initializer());
+    bool constant =
+        constants.static_initialized(n.entity_a(), declared.initializer());
     Type::Kind k = record(x.type).kind;
     Scalar s = Scalar::I64;
     bool reference = referee_of(x.type, referee);
@@ -6972,8 +6972,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         QualifiedType element;
         bool needs_code =
             a.element_destructor(x.type, element) ||
-            (declared.initializer() &&
-             !constants.static_initialized(declared.initializer()));
+            !constants.static_initialized(n.entity_a(), declared.initializer());
         /* (one no path reaches has no guard, as clang makes none) */
         return !needs_code || b->is_terminated() || guarded_static(n);
     }
@@ -8836,23 +8835,13 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             return true;
         }
         if (!v.automatic && v.linkage_of_name != Entity::Linkage::External &&
-            v.type.cv().has(cv_const) && v.definition &&
-            constants.static_initialized(v.definition)) {
+            v.type.cv().has(cv_const) && v.definition) {
             /* (a half's value is the analysis's exactly) */
             const SemanticNode &d = node(v.definition);
             if ((w == Wide::Half || w == Wide::Bfloat) &&
                 d.category == ValueCategory::Prvalue &&
                 d.evaluation == Constness::Constant && wide_kind(d.type) == w)
                 return wide_constant(x, w, d);
-            /* a long double or __float128 initialized by a literal a double
-               does not hold: its data is the literal's bits, read as any
-               object */
-            if ((w == Wide::X87 || w == Wide::Quad) &&
-                d.kind == SemanticNode::Kind::Constant &&
-                d.evaluation != Constness::Constant)
-                break;
-            return refuse("a read of a constant object of static storage "
-                          "duration");
         }
         break;
     }
@@ -11600,16 +11589,13 @@ Value Emitter::conversion(const SemanticNode &n)
                    element is loaded by both) */
                 if (!x.automatic &&
                     x.linkage_of_name != Entity::Linkage::External &&
-                    x.type.cv().has(cv_const) && !address && x.definition &&
-                    constants.static_initialized(x.definition)) {
+                    x.type.cv().has(cv_const) && !address && x.definition) {
                     const SemanticNode &d = node(x.definition);
                     Scalar held = Scalar::I64;
                     if (d.category == ValueCategory::Prvalue &&
                         d.evaluation == Constness::Constant &&
                         scalar_of(d.type, held) && held == to)
                         return constant(to, d.value);
-                    return refused("a read of a constant object of static "
-                                   "storage duration");
                 }
             }
         }

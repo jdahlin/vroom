@@ -17,6 +17,7 @@
 
 #include "codegen/x86-stencil.h"
 #include "codegen/gen.h"
+#include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -280,6 +281,8 @@ class UnitServices
 
 struct FunctionRequest {
     const SemanticAnalysis &analysis;
+    /* which variables hold constant data */
+    ConstantData &constants;
     const ImplementationDefinedBehavior &behavior;
     /* the labels the built function names, filled in with it */
     ::codegen::gen::NamedBlocks &named_blocks;
