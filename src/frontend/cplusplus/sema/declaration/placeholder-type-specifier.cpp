@@ -971,21 +971,14 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
             if (!body || !declared_by(e, body))
                 continue;
             (*defining_bodies)[i] = {};
-            ScopedValue declaration(current_declaration);
-            FunctionContext outer_function = std::move(function_state);
-            function_state = FunctionContext();
-            OwnedArray<EntityIndex> outer_variables =
-                static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-            block_variables = OwnedArray<EntityIndex>();
-            ScopedValue in_scope(current_scope);
-            /* [basic.def.odr]/4: the body is not the unevaluated operand
-               that needs its type: what it names is odr-used */
-            ScopedValue<unsigned> evaluated(unevaluated, 0);
-            /* the outcome is kept on the member (defined, unsupported_body) */
-            (void)instantiated_member_body(x.enclosing, body);
-            function_state = std::move(outer_function);
-            block_variables =
-                static_cast<OwnedArray<EntityIndex> &&>(outer_variables);
+            {
+                FunctionScope function(*this);
+                /* [basic.def.odr]/4: the body is not the unevaluated operand
+                   that needs its type: what it names is odr-used */
+                ScopedValue<unsigned> evaluated(unevaluated, 0);
+                /* the outcome is kept on the member (defined, unsupported_body) */
+                (void)instantiated_member_body(x.enclosing, body);
+            }
             return !contains_placeholder(entity_table[e].type);
         }
     }

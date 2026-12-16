@@ -10481,6 +10481,35 @@ class SemanticAnalysis
     AnalysisResult case_label(SyntaxRef n, SyntaxElement low,
                               SyntaxElement high, size_t innermost,
                               uint64_t &lo, uint64_t &hi);
+    /* RAII guard for nested function analysis (saves/restores function_state,
+       block_variables, current_scope, and current_declaration) */
+    struct FunctionScope {
+        SemanticAnalysis &self;
+        FunctionContext enclosing_function;
+        OwnedArray<EntityIndex> enclosing_block_variables;
+        EntityIndex enclosing_scope;
+        SyntaxRef enclosing_declaration;
+        explicit FunctionScope(SemanticAnalysis &s)
+            : self(s), enclosing_function(std::move(s.function_state)),
+              enclosing_block_variables(
+                  static_cast<OwnedArray<EntityIndex> &&>(s.block_variables)),
+              enclosing_scope(s.current_scope),
+              enclosing_declaration(s.current_declaration)
+        {
+            s.function_state = FunctionContext();
+            s.block_variables = OwnedArray<EntityIndex>();
+        }
+        FunctionScope(const FunctionScope &) = delete;
+        FunctionScope &operator=(const FunctionScope &) = delete;
+        ~FunctionScope()
+        {
+            self.function_state = std::move(enclosing_function);
+            self.block_variables = static_cast<OwnedArray<EntityIndex> &&>(
+                enclosing_block_variables);
+            self.current_scope = enclosing_scope;
+            self.current_declaration = enclosing_declaration;
+        }
+    };
     /* RAII guard for temporary function-parameter list parsing (e.g.
        requires-expressions and trailing requires-clauses) */
     struct FunctionParameterGuard {

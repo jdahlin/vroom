@@ -45,13 +45,7 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
     VTRY(r, implicit_special_members(c, n));
     /* the definitions are analysed as functions of their own: the
        enclosing function's state aside meanwhile (class_definition) */
-    FunctionContext enclosing_function = std::move(function_state);
-    function_state = FunctionContext();
-    OwnedArray<EntityIndex> enclosing_block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-    block_variables = OwnedArray<EntityIndex>();
-    ScopedValue in_scope(current_scope);
-    ScopedValue in_declaration(current_declaration);
+    FunctionScope function(*this);
     /* (a generic lambda's conversion function template is not
        declared) */
     EntityIndex call = entity_table[c].details().call_operator;
@@ -59,9 +53,6 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
         r = closure_conversion(c, call, n);
     if (r == AnalysisResult::WellFormed)
         r = implicit_definitions(c, n);
-    function_state = std::move(enclosing_function);
-    block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
     return r;
 }
 
@@ -359,21 +350,13 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
             return not_supported_because(at, "expr.prim.lambda.closure",
                                          "an instantiated lambda call operator "
                                          "with other parameter types");
-    FunctionContext enclosing_function = std::move(function_state);
-    function_state = FunctionContext();
-    OwnedArray<EntityIndex> enclosing_block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-    block_variables = OwnedArray<EntityIndex>();
-    EntityIndex enclosing_scope = current_scope;
-    SyntaxRef declaration = current_declaration;
     EntityIndex conversion = 0;
     size_t refusals_before = unsupported.size();
-    AnalysisResult r = closure_conversion(c, call, at, conversion);
-    function_state = std::move(enclosing_function);
-    block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
-    current_scope = enclosing_scope;
-    current_declaration = declaration;
+    AnalysisResult r;
+    {
+        FunctionScope function(*this);
+        r = closure_conversion(c, call, at, conversion);
+    }
     if (r != AnalysisResult::WellFormed || !conversion)
         return not_supported_since(
             at, "expr.prim.lambda.closure",

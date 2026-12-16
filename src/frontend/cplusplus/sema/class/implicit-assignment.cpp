@@ -298,18 +298,8 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
         !entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal)))
         implicit_assignments(c, true);
     /* the enclosing function's state kept aside, as for a lambda's body */
-    FunctionContext enclosing_function = std::move(function_state);
-    function_state = FunctionContext();
-    OwnedArray<EntityIndex> enclosing_block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-    block_variables = OwnedArray<EntityIndex>();
-    ScopedValue in_scope(current_scope);
-    ScopedValue in_declaration(current_declaration);
-    AnalysisResult r = implicit_assignment_definitions(c, at, true);
-    function_state = std::move(enclosing_function);
-    block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
-    return r;
+    FunctionScope function(*this);
+    return implicit_assignment_definitions(c, at, true);
 }
 
 /*
