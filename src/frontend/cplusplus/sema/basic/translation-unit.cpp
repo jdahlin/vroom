@@ -1538,14 +1538,16 @@ AnalysisResult SemanticAnalysis::redeclares(
                ... shall have a compatible exception specification."
                [impl.clang] a redeclaration without a
                noexcept-specifier of a C library function, one a system
-               header declares, keeps the first one's */
+               header declares or a builtin, keeps the first one's */
             bool missing = type_table[e.type.unqualified()].non_throwing &&
                            !exceptions.written;
             if (missing) {
-                if (!e.c_language_linkage || !e.first_declaration ||
-                    !in_system_header(
+                bool library = e.details().gnu_builtin_row != 0;
+                if (!library && e.first_declaration)
+                    library = in_system_header(
                         tree[entity_table.declaration(e.first_declaration).node]
-                            .first_token)) {
+                            .first_token);
+                if (!e.c_language_linkage || !library) {
                     VTRY(r, mismatched_exceptions(id));
                 }
                 type = e.type;

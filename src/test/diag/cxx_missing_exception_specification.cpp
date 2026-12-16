@@ -23,3 +23,7 @@ void in_block()
 {
     void c_hidden(int);
 }
+
+/* nor of a builtin, which the compiler declares */
+extern "C" int __builtin_abs(int);
+extern "C" int __builtin_abs(int);
