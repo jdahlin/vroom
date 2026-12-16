@@ -55073,6 +55073,9 @@ E	81:22-81:23	-
 E	81:35-81:40	prvalue	<string literal initializing an array>
 E	130:7-130:23	prvalue	<bound member function type>
 E	130:7-130:25	prvalue	void
+E	163:15-163:32	prvalue	int	0
+E	163:15-163:37	prvalue	bool	1
+E	163:36-163:37	prvalue	int	0
 @	SemaCXX/decltype.cpp	-std=c++17 -Wno-c99-designator
 D	5:11	const int ()
 D	6:6	void ()
@@ -55113,6 +55116,9 @@ E	81:22-81:23	-
 E	81:35-81:40	prvalue	<string literal initializing an array>
 E	130:7-130:23	prvalue	<bound member function type>
 E	130:7-130:25	prvalue	void
+E	163:15-163:32	prvalue	int	0
+E	163:15-163:37	prvalue	bool	1
+E	163:36-163:37	prvalue	int	0
 E	238:20-238:38	lvalue	int
 E	240:7-240:9	prvalue	int	42
 E	260:15-260:35	prvalue	void
