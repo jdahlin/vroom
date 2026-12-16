@@ -1488,13 +1488,14 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             classes.append(type_table[arguments[0].type.unqualified()].entity);
             for (size_t i = 0; i < classes.size() && !copy_list; i++) {
                 copy_list = class_template_of(classes[i]) == ct;
+                /* (a virtual diamond names a base many times: once each) */
                 for (EntityIndex b : bases_of(entity_table[classes[i]])) {
                     EntityIndex base =
                         type_table[entity_table[b].type.unqualified()].entity;
-                    size_t at = 0;
-                    while (at < classes.size() && classes[at] != base)
-                        at++;
-                    if (at == classes.size())
+                    bool seen = false;
+                    for (size_t j = 0; j < classes.size() && !seen; j++)
+                        seen = classes[j] == base;
+                    if (!seen)
                         classes.append(base);
                 }
             }
@@ -3731,10 +3732,16 @@ AnalysisResult SemanticAnalysis::template_call(
             given_written = written;
             given_expansion = written_expansion;
         }
-        VTRY(added,
-             template_candidates(n, group, meanings, candidates,
-                                 first_arguments, all, given_written,
-                                 written_at, none_value, given_expansion));
+        /* [temp.over]/1 [impl.clang] (CWG2369): where a non-template
+           function takes every argument exactly, no specialization can be
+           better, and none is deduced (its constraints and default
+           arguments are not instantiated) */
+        if (template_id || !exact_function(candidates, meanings)) {
+            VTRY(added,
+                 template_candidates(n, group, meanings, candidates,
+                                     first_arguments, all, given_written,
+                                     written_at, none_value, given_expansion));
+        }
         if (candidates.empty()) {
             /* [temp.deduct]/8: no viable candidate in an immediate context
                is a substitution failure */

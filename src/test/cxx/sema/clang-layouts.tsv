@@ -61463,6 +61463,12 @@ X	1,1,1
 @	src/test/cxx/sema/gram/temp.names-template-keyword-without-arguments.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.over-member-template-deduction-conflict.cpp	-std=c++98
 X	1,1,1
+@	src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20
+(lambda at temp.over-unsatisfied-exact-and-this.cpp:32:18)	1,0,1
+A<int>	1,1,1
+Box<int>	1,1,1
+Good	1,1,1
+S	1,1,1
 @	src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.param-function-type-parameter-adjusted.cpp	-std=c++17
 (anonymous namespace)::I	1,1,1
