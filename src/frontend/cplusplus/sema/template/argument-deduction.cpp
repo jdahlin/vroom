@@ -1027,6 +1027,8 @@ bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
         return false;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     FundamentalType f = fundamental_of(to);
+    if (source_type == FundamentalType::Bool && f != FundamentalType::Bool)
+        return false;
     uint32_t width = fundamental_type_width(b, f);
     if (fundamental_type_is_signed(b, f))
         width--;

@@ -3786,7 +3786,9 @@ AnalysisResult SemanticAnalysis::member_declarator(
        parameter" is not static ([class.static.mfct] "static member
        function" excludes it) but has no `this`: kept as a member whose
        object is its first argument */
-    bool explicit_object = function_explicit_object;
+    bool explicit_object =
+        function_explicit_object &&
+        type_table[type.unqualified()].kind == Type::Kind::Function;
     function_explicit_object = false;
     if (explicit_object) {
         VTRY(checked,

@@ -8429,8 +8429,10 @@ class SemanticAnalysis
         d.explicit_object = function_explicit_object;
         d.exceptions = function_exceptions;
         d.member_declarator = in_member_declarator;
-        if (clear)
+        if (clear) {
             function_empty_pack = 0;
+            function_explicit_object = false;
+        }
         return d;
     }
     void restore_function_declarator(FunctionDeclarator &&d)
