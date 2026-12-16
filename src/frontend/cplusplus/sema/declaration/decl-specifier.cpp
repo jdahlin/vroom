@@ -175,6 +175,25 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                  SyntaxKind::ClangPackIndexSpecifier,
                  SyntaxKind::PlaceholderTypeSpecifier))
             continue;
+        /* [dcl.fct.spec]/2: explicit ( constant-expression ), a conversion
+           function's (a constructor's are read in constructor.cpp) */
+        if (c.is(SyntaxKind::ExplicitSpecifier) && explicit_allowed) {
+            if (names_dependent_entity(c.first_token(), c.end_token()))
+                continue;
+            bool constant = false, value = false;
+            VTRY(er, bool_constant_expression(c, first_element(c.elements(2)),
+                                              constant, value));
+            if (!constant)
+                return ill_formed(c,
+                                  "the constant-expression of an "
+                                  "explicit-specifier shall be a "
+                                  "contextually converted constant "
+                                  "expression of type bool",
+                                  "dcl.fct.spec");
+            if (value)
+                count(explicit_, c.first_token(), "explicit");
+            continue;
+        }
         /* [ext:clang_ext_vector_type] [[clang::ext_vector_type(N)]] after
            the type-specifier: the type is a vector (applied below) */
         if (c.is(SyntaxKind::AttributeSpecifier)) {
@@ -451,7 +470,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 continue;
-            } else if (vector_given && c.is(SyntaxKind::AttributeSpecifier)) {
+            } else if ((vector_given && c.is(SyntaxKind::AttributeSpecifier)) ||
+                       (explicit_allowed &&
+                        c.is(SyntaxKind::ExplicitSpecifier))) {
                 /* (analysed above) */
                 continue;
             } else
