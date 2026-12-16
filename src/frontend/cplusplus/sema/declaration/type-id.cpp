@@ -139,8 +139,10 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     if (m.has_id)
         return not_supported_because(
             n, "dcl.name", "an abstract declarator that declares a name");
+    const uint32_t through = typedef_alignment_of(s, type);
+    VTRY(checked, array_element_alignment(n, type, through));
     if (typedef_alignment)
-        typedef_alignment.value() = typedef_alignment_of(s, type);
+        typedef_alignment.value() = through;
     return type;
 }
 
