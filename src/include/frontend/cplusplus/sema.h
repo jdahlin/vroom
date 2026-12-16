@@ -1555,6 +1555,9 @@ class Entities
     /* another declaration of the entity ([basic.link]/1: "A name ... can
        be introduced by declarations in more than one place) */
     void add_declaration(EntityIndex e, SyntaxRef node);
+    /* changes when a name that is no class member is declared or a class is
+       complete: what a later use's lookups or constraints may find anew */
+    uint32_t visible_changes = 0;
 
     Entity &operator[](EntityIndex e)
     {
@@ -11328,6 +11331,21 @@ class SemanticAnalysis
     ConversionSequence reference_sequence(const ExpressionMeaning &a,
                                           QualifiedType reference,
                                           bool user_defined);
+    /* a class whose constructor templates take no argument of the class type
+       `from` and that value category, in a lookup from that horizon */
+    struct RefusedConversion {
+        EntityIndex to;
+        QualifiedType from;
+        ValueCategory category;
+        TokenIndex horizon;
+        bool operator==(const RefusedConversion &) const = default;
+    };
+    /* ... as judged since entity_table.visible_changes was that */
+    OwnedArray<RefusedConversion> refused_conversions;
+    uint32_t refused_conversions_at = 0;
+    AnalysisResult
+    converting_specializations(const ExpressionMeaning &a, EntityIndex to,
+                               OwnedArray<OverloadCandidate> &specializations);
     ConversionSequence class_sequence(const ExpressionMeaning &a,
                                       QualifiedType to, bool user_defined);
     /* [over.match.funcs]/4-5: the object expression to the implicit object

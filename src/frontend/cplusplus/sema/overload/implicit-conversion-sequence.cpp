@@ -563,6 +563,41 @@ bool SemanticAnalysis::conversion_function_to_class(const ExpressionMeaning &a,
     return true;
 }
 
+/* the specializations of class to's converting constructor templates for the
+   argument a.  The candidates of one operator ask the same of the same
+   classes: that there is none is remembered for an argument of a complete
+   class, whose type and category are all that deduction sees, until a
+   declaration may change it */
+AnalysisResult SemanticAnalysis::converting_specializations(
+    const ExpressionMeaning &a, EntityIndex to,
+    OwnedArray<OverloadCandidate> &specializations)
+{
+    const struct Type &from = type_table[a.type.unqualified()];
+    const bool remembers = from.kind == Type::Kind::ClassType &&
+                           entity_table[from.entity].details().size &&
+                           entity_table[to].details().size;
+    const RefusedConversion asked = {.to = to,
+                                     .from = a.type,
+                                     .category = a.category,
+                                     .horizon = lookup_horizon};
+    if (refused_conversions_at != entity_table.visible_changes) {
+        refused_conversions.clear();
+        refused_conversions_at = entity_table.visible_changes;
+    }
+    bool refused = false;
+    for (const RefusedConversion &one : refused_conversions)
+        refused |= one == asked;
+    if (remembers && refused)
+        return AnalysisResult::WellFormed;
+    VTRY(r, constructor_template_candidates(SyntaxRef(), to, {&a, 1}, true,
+                                            specializations));
+    /* (deducing may have completed a class) */
+    if (remembers && specializations.empty() &&
+        refused_conversions_at == entity_table.visible_changes)
+        refused_conversions.append(asked);
+    return AnalysisResult::WellFormed;
+}
+
 SemanticAnalysis::ConversionSequence
 SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
                                  bool user_defined)
@@ -630,8 +665,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
     }
     if (entity_table[c1].details().constructor_templates) {
         OwnedArray<OverloadCandidate> specializations;
-        if (constructor_template_candidates(SyntaxRef(), c1, {&a, 1}, true,
-                                            specializations) !=
+        if (converting_specializations(a, c1, specializations) !=
             AnalysisResult::WellFormed) {
             Sequence cannot_tell = of_form(Sequence::Form::Unknown);
             cannot_tell.user_defined_if_viable = true;

@@ -3542,6 +3542,7 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(EntityIndex c, SyntaxRef n)
 AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                                                           SyntaxRef n)
 {
+    entity_table.visible_changes++;
     AnalysisResult result = AnalysisResult::WellFormed;
     /* (a copy: a probe below may make entities, which moves the table) */
     const Entity x = entity_table[c];
