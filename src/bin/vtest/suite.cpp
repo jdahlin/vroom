@@ -90,9 +90,10 @@ int wait_for(port::ChildProcess child)
     return how.code;
 }
 
-/* vtest run -d DIR --timeout MS --shard K/N [--resume] [--isolate] */
+/* vtest run -d DIR --timeout MS --shard K/N [--wine PROG] [--resume] [--isolate] */
 port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
-                               int shards, bool resume, bool isolate)
+                               int shards, bool resume, bool isolate,
+                               const char *wine)
 {
     Array<char *> args;
     args.add() = text_dup("vtest");
@@ -103,6 +104,10 @@ port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
     args.add() = text_dup(timeout);
     args.add() = text_dup("--shard");
     args.add() = text_format("%d/%d", k, shards);
+    if (wine) {
+        args.add() = text_dup("--wine");
+        args.add() = text_dup(wine);
+    }
     if (resume)
         args.add() = text_dup("--resume");
     if (isolate)
@@ -280,6 +285,8 @@ void usage()
         "                         [--junit FILE] [--bless] [--keep] [--full] "
         "[--isolate] [--coverage FILE] [-q] "
         "[--pie|--pic]\n"
+        "                         [--msvc-root DIR]  the Windows target, run "
+        "by Wine\n"
         "                         [-x] [--failed]    -x: report the first "
         "failure only;\n"
         "                         --failed: only the cases that failed "
@@ -549,6 +556,8 @@ int suite_main(int argc, char **argv)
             o.why = true;
         else if (!strcmp(argv[i], "--bless"))
             o.bless = true;
+        else if (!strcmp(argv[i], "--msvc-root") && i + 1 < argc)
+            o.msvc_root = argv[++i];
         else if (!strcmp(argv[i], "--keep"))
             o.keep = true;
         else if (!strcmp(argv[i], "--full"))
@@ -581,7 +590,7 @@ int suite_main(int argc, char **argv)
                 o.failed_names.add() = text;
     }
     Host host = {};
-    host_probe(&host, argv[0]);
+    host_probe(&host, argv[0], o.msvc_root);
     /* a suite's scratch directory, also for the suites that run themselves: they write into it */
     if (!o.out_directory) {
         /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
@@ -781,14 +790,14 @@ int suite_main(int argc, char **argv)
     char *timeout = text_format("%d", o.timeout_milliseconds);
     Array<port::ChildProcess> children;
     for (int k = 0; k < shards; k++)
-        children.add() =
-            shard_spawn(out_dir, timeout, k, shards, false, o.isolate);
+        children.add() = shard_spawn(out_dir, timeout, k, shards, false,
+                                     o.isolate, host.wine);
     for (int k = 0; k < shards; k++) {
         int code = wait_for(children[k]);
         /* 3: a test damaged stdout or stderr; the shard saved its results and goes on */
         while (code == 3)
-            code = wait_for(
-                shard_spawn(out_dir, timeout, k, shards, true, o.isolate));
+            code = wait_for(shard_spawn(out_dir, timeout, k, shards, true,
+                                        o.isolate, host.wine));
         if (code)
             fprintf(stderr, "vtest: shard %d/%d ended with %d\n", k, shards,
                     code);

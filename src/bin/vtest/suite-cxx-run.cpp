@@ -178,6 +178,14 @@ void add_program(const Host &h, const Options &o, Collected *out,
             return;
         }
     }
+    /* (the headers of intrinsics are a system's, found on Linux alone: a
+       Windows host has none under -nostdinc) */
+    if (!h.intrinsics_include && !strcmp(h.os, "windows") &&
+        strstr(source, "intrin.h>")) {
+        case_drop(out, name, "no intrinsics headers on this host");
+        free(source);
+        return;
+    }
     if (char *needs = directive_text(source, "cxx-run-requires")) {
         /* cpu=NAME: a program of one CPU's assembly, or layout */
         bool met = true;

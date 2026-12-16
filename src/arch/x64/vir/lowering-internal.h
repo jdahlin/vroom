@@ -135,6 +135,9 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
                                            int reg);
 VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
                                          const vir::Insn *i);
+VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
+                                              int vector_size, bool ms,
+                                              vir::TargetRegisters *regs);
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx);
 VPRIV void x64_vir_text_append(X64VirContext *L, const char *s);

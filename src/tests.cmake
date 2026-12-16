@@ -77,11 +77,21 @@ function(vtest_suite name labels)
   endif()
 endfunction()
 
-set(vcc_wine OFF)
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64" AND DEFINED ENV{LIB} AND DEFINED ENV{INCLUDE})
+# the Windows target's programs, built on x86-64 Linux and run by Wine, when an msvc-wine install is here
+set(VCC_MSVC_ROOT "" CACHE PATH "msvc-wine install for the Windows target's tests (empty: found by its msvcenv.sh on PATH)")
+set(vcc_msvc_root "")
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   find_program(vcc_wine_program NAMES wine64 wine)
-  if(vcc_wine_program)
-    set(vcc_wine ON)
+  set(vcc_msvc_root "${VCC_MSVC_ROOT}")
+  if(NOT vcc_msvc_root)
+    # ROOT/bin/x64/msvcenv.sh
+    find_file(vcc_msvcenv msvcenv.sh PATHS ENV PATH NO_DEFAULT_PATH)
+    if(vcc_msvcenv)
+      get_filename_component(vcc_msvc_root "${vcc_msvcenv}/../../.." ABSOLUTE)
+    endif()
+  endif()
+  if(NOT vcc_wine_program)
+    set(vcc_msvc_root "")
   endif()
 endif()
 if(vtest_dep)
@@ -94,13 +104,10 @@ if(vtest_dep)
     # the C++ front end's programs (src/test/cxx/run), expectations next to them; VCC_VMREG_CHECK: regions
     # handed back to the pool are filled with 0xa5 (the compiles share one process)
     vtest_suite(cxx-run-O${level} "x86;vtest" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-O${level})
-    # the same programs for the Windows target (COFF objects linked by vlink against the MSVC libraries of INCLUDE and LIB,
-    # msvc-wine's: ~/.config/msvc-env.sh), built here natively with all the I/O, only the images run by Wine
-    if(vcc_wine)
-      vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-windows-O${level})
-      string(REPLACE ";" "\\;" msvc_lib "$ENV{LIB}")
-      string(REPLACE ";" "\\;" msvc_include "$ENV{INCLUDE}")
-      set_property(TEST cxx-run-windows-O${level} APPEND PROPERTY ENVIRONMENT "VTEST_WINE=1" "LIB=${msvc_lib}" "INCLUDE=${msvc_include}")
+    # the same programs for the Windows target (COFF objects linked by vlink against the MSVC libraries), built
+    # here natively with all the I/O, only the images run by Wine
+    if(vcc_msvc_root)
+      vtest_suite(cxx-run-windows-O${level} "x86;vtest;windows" cxx-run -O ${level} --msvc-root "${vcc_msvc_root}" -d ${OUT}/vtest-out/cxx-run-windows-O${level})
     endif()
     if(NOT MSVC) # (Windows has no mincore: the check queries the working set of 8 GB per region, a hang there)
       set_tests_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")

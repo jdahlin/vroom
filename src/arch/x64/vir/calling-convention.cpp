@@ -145,6 +145,29 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     return Rax;
 }
 
+/* Microsoft x64 keeps only the low 128 bits of xmm6-xmm15 across a call: a
+   256- or 512-bit value in one of them would come back with its upper half
+   undefined.  A function with such values and a call is not offered them (a
+   128-bit one still is; the call's clobbers are below) */
+VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
+                                              int vector_size, bool ms,
+                                              vir::TargetRegisters *regs)
+{
+    if (vector_size <= 16)
+        return;
+    bool calls = false, ms_calls = false;
+    for (const auto &insn : common::vspan(f->insns, f->insn_count)) {
+        calls |= vir::op_is_call(insn.op) || insn.op == vir::Op::Memcpy ||
+                 insn.op == vir::Op::Memset;
+        if (insn.op == vir::Op::Call || insn.op == vir::Op::Invoke)
+            ms_calls |= vir::signature_is_ms(f->extra[insn.b]);
+    }
+    if (calls && (ms || ms_calls)) {
+        regs->alloc[1] &= (1u << 6) - 1;
+        regs->callee[1] = 0;
+    }
+}
+
 /* what does not have its value at the call any more in a landing pad: the unwinder
    brings back the callee-saved registers of the target's own convention, rsi and rdi
    too on Windows.  Not xmm6-xmm15 there: a cleanup pad runs inside the unwinder

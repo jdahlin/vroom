@@ -5,16 +5,16 @@ description: Run Microsoft's C/C++ compiler (MSVC cl.exe, 19.52 / VS 14.52) loca
 
 # MSVC as a reference compiler
 
-MSVC is installed through msvc-wine at `/opt/msvc` (MSVC 14.52.37025,
+MSVC is installed through msvc-wine at `~/dev/msvc` (MSVC 14.52.37025,
 cl.exe 19.52.37029, `_MSC_VER` 1952).  The wrappers in
-`/opt/msvc/bin/x64/` (`cl`, `link`, `lib`, `dumpbin`, ...) run the
+`~/dev/msvc/bin/x64/` (`cl`, `link`, `lib`, `dumpbin`, ...) run the
 Windows tools under Wine with the include and library paths set; no
-environment setup is needed.  Sources: `/opt/msvc-wine-src`.
+environment setup is needed.  Sources: `~/dev/msvc-wine-src`.
 
 ## Commands
 
 ```bash
-CL=/opt/msvc/bin/x64/cl
+CL=~/dev/msvc/bin/x64/cl
 $CL /nologo /std:c++20 /permissive- /Zs t.cpp     # syntax and semantics only (as -fsyntax-only), ~0.7 s
 $CL /nologo /std:c++latest /permissive- /Zs t.cpp # C++23 and later
 $CL /nologo /std:c++20 /EHsc t.cpp && wine t.exe  # compile, link and run (x64)

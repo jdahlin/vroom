@@ -555,7 +555,7 @@ if(TARGET vtest AND TARGET libvcc)
 endif()
 
 # vccrt.lib for x86_64-pc-windows-msvc: the helpers generated code calls, compiled by v++, archived by lib.exe,
-# found by vlink beside itself.  Also on Linux (a host that builds the Windows target's programs for Wine, VTEST_WINE=1),
+# found by vlink beside itself.  Also on Linux (a host that builds the Windows target's programs for Wine),
 # where the archive is ar's
 set(vccrt_msvc_dep "")
 if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
