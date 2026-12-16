@@ -262,7 +262,47 @@ bool ItaniumMangler::type_operand_of_written(SyntaxElement a)
         return builtin_type(keyword_type);
     if (analysis.type_depends_on_template_parameter(t))
         operand_dependent = true;
+    /* [abi:mangle.array-type]: a bound the structure does not spell
+       (T::value ? -1 : +1) is the written expression */
+    if (SyntaxElement bound = written_array_bound(a, t))
+        return array_type_of_written(t, bound);
     return type(t);
+}
+
+/* the bound of the type-id T[bound] whose array type t has an
+   instantiation-dependent expression for a bound, else none */
+SyntaxElement ItaniumMangler::written_array_bound(SyntaxElement a,
+                                                  QualifiedType t) const
+{
+    const struct Type &r = record(t);
+    if (r.kind != Type::Kind::Array || !r.entity || !r.bound ||
+        !a.is(SyntaxKind::TypeId))
+        return {};
+    for (SyntaxElement part : a.elements()) {
+        if (!part.is(SyntaxKind::NoptrAbstractDeclarator))
+            continue;
+        OwnedArray<SyntaxElement> children;
+        for (SyntaxElement child : part.elements())
+            children.append(child);
+        if (children.size() == 3 &&
+            children[0].is(PreprocessingOpOrPunc::LeftBracket))
+            return children[1];
+    }
+    return {};
+}
+
+bool ItaniumMangler::array_type_of_written(QualifiedType t, SyntaxElement bound)
+{
+    if (substitution(t, EntityIndex()))
+        return true;
+    enc.write(Terminal::AArrayType);
+    if (!expression_of_written(bound))
+        return false;
+    enc.write(Terminal::Underscore);
+    if (!type(record(t).operand))
+        return false;
+    add_candidate(t, EntityIndex());
+    return true;
 }
 
 /* [impl.clang] a cast's <type> is its result's: a cast to a reference

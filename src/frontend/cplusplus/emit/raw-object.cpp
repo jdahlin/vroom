@@ -304,7 +304,12 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             if (!evaluator.floating_constant(index, value))
                 return false;
         } else if (!evaluator.integer_constant(index, value, true)) {
-            return false;
+            /* (the old offsetof's distance, which only a fold evaluates) */
+            ConstantValue folded;
+            if (evaluator.fold_constant(index, folded) != Constness::Constant ||
+                folded.kind != ConstantValue::Kind::Integer)
+                return false;
+            value = static_cast<uint64_t>(folded.integer);
         }
     }
     /* a null pointer: zero bits, as the walker's null pointer constant */
