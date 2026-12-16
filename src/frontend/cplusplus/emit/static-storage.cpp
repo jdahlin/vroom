@@ -15,12 +15,13 @@ namespace cplusplus::emission
  * pointer to data member without an initializer gets it; one inside a
  * class or array that is not constant-initialized is not lowered.
  */
-bool CEmitter::static_zero_initialization(const Entity &x, uint32_t s,
+bool CEmitter::static_zero_initialization(EntityIndex e, uint32_t s,
                                           TokenIndex at)
 {
+    const Entity &x = analysis.entity_table[e];
     if (!analysis.holds_data_member_pointer(x.type))
         return true;
-    if (x.definition && constants.constant_initializer(x.definition))
+    if (x.definition && constants.static_initialized(e, x.definition))
         return true;
     /* (the zero value; a dynamic initializer overwrites it) */
     return null_object_data(x.type, s, at);
@@ -32,11 +33,7 @@ bool CEmitter::static_zero_initialization(const Entity &x, uint32_t s,
 bool CEmitter::null_object_data(QualifiedType t, uint32_t s, TokenIndex at)
 {
     RawObject raw;
-    RawObjectBuilder builder(analysis, constants, vtable_layout,
-                             member_function_adj_shift(), evaluator,
-                             PP_IS_X86_64(target_id),
-                             tokens.files.behavior.microsoft_abi);
-    if (!builder.null_object(t, raw))
+    if (!constants.null_object(t, raw))
         return fail("a pointer to data member zero-initialized as part of an "
                     "object",
                     at);
@@ -326,7 +323,7 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
                             .constant = only_destroy});
 }
 
-bool CEmitter::needs_thread_wrapper(EntityIndex e) const
+bool CEmitter::needs_thread_wrapper(EntityIndex e)
 {
     /* (Microsoft ABI) no _ZTH/_ZTW: a thread-local another translation unit
        defines is reached directly, through the TLS directory */
@@ -398,7 +395,7 @@ void CEmitter::mark_used(const OwnedArray<uint32_t> &callees)
    units may name through _ZTW: its wrapper only returns the object.  Not an
    inline variable's (clang emits none; an implicit instantiation's it
    does), nor on Darwin */
-bool CEmitter::exports_thread_wrapper(EntityIndex e) const
+bool CEmitter::exports_thread_wrapper(EntityIndex e)
 {
     return constants.exports_thread_wrapper(e, target_id == pp::PpDarwin);
 }
@@ -488,8 +485,7 @@ bool CEmitter::thread_initializer(EntityIndex e)
     if (!direct_function(
             e, f, at, 0,
             {.kind = codegen::Synthesis::Kind::Initialize,
-             .constant =
-                 !x.definition || constants.constant_initializer(x.definition),
+             .constant = constants.static_initialized(e, x.definition),
              .model = thread_model(true),
              .per_thread = true}))
         return false;

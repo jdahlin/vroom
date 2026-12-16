@@ -188,14 +188,11 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
         free(include);
     }
     if (arm64 &&
-        hosted) { /* the system's glibc headers: the cross sysroot's, else the multiarch directory */
+        hosted) { /* the target's glibc headers (host.cpp: the sysroot's, else this system's) */
         flags->add() = text_dup("-isystem");
-        if (h.sysroot)
-            flags->add() = text_format("%s/include", h.sysroot);
-        else
-            flags->add() = text_dup("/usr/include/aarch64-linux-gnu");
+        flags->add() = text_dup(h.arch_include);
         flags->add() = text_dup("-isystem");
-        flags->add() = text_dup("/usr/include");
+        flags->add() = text_dup(h.system_include);
     }
     flags->add() = text_dup(o.pic);
     flags->add() = text_dup(o.level);

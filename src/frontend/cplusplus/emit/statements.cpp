@@ -15,7 +15,8 @@ bool CEmitter::unreached_static(const SemanticNode &n)
     const Entity &x = analysis.entity_table[n.entity_a()];
     if (x.automatic ||
         !n.as<SemanticNode::Kind::DeclarationStatement>().initializer() ||
-        constants.constant_initializer(
+        constants.static_initialized(
+            n.entity_a(),
             n.as<SemanticNode::Kind::DeclarationStatement>().initializer()))
         return false;
     uint32_t s = symbol(n.entity_a(), n.at);
@@ -24,75 +25,6 @@ bool CEmitter::unreached_static(const SemanticNode &n)
         cc::ast_builder_symbol_keep(c, s);
     }
     return true;
-}
-
-/* whether evaluating n reads or does something only the running program
-   has: a call, a constructor, an assignment, a variable's value.  An
-   initializer without any that analysis could not fold (clang folds an
-   out-of-range shift, say) is not lowered as dynamic initialization */
-bool CEmitter::needs_run_time(SemanticIndex n) const
-{
-    if (!n)
-        return false;
-    const SemanticNode &x = node(n);
-    switch (x.kind) {
-    case SemanticNode::Kind::Call:
-    case SemanticNode::Kind::Construct:
-    case SemanticNode::Kind::Assignment:
-    case SemanticNode::Kind::Increment:
-        return true;
-    case SemanticNode::Kind::BindReference:
-        /* [class.temporary]/6: a temporary of static storage, made and
-           its destructor registered when the program starts */
-        if (!is_glvalue(
-                node(x.as<SemanticNode::Kind::BindReference>().operand())))
-            return true;
-        /* [basic.start.dynamic]: a reference variable whose object is not
-           known statically (it is bound by a call) is read when the
-           initialization runs */
-        if (node(x.as<SemanticNode::Kind::BindReference>().operand()).kind ==
-                SemanticNode::Kind::Entity &&
-            is_reference(
-                analysis
-                    .entity_table[node(x.as<SemanticNode::Kind::BindReference>()
-                                           .operand())
-                                      .entity_a()]
-                    .type) &&
-            !constants.static_lvalue(
-                x.as<SemanticNode::Kind::BindReference>().operand()))
-            return true;
-        break;
-    case SemanticNode::Kind::Conversion:
-        if (x.conversion() == ConversionKind::LvalueToRvalue &&
-            !constants.constant_initializer(n))
-            return true;
-        break;
-    default:
-        break;
-    }
-    if (x.kind == SemanticNode::Kind::Address ||
-        x.kind == SemanticNode::Kind::BindReference) {
-        /* [basic.stc.thread]: a thread's object (or a member of it) has its
-           address at run time */
-        SemanticIndex object = x.children()[0];
-        while (node(object).kind == SemanticNode::Kind::Member)
-            object = node(object).as<SemanticNode::Kind::Member>().object();
-        if (node(object).kind == SemanticNode::Kind::Entity &&
-            analysis.entity_table[node(object).entity_a()].c11_thread_local)
-            return true;
-    }
-    if (x.kind == SemanticNode::Kind::Entity ||
-        x.kind == SemanticNode::Kind::Member ||
-        x.kind == SemanticNode::Kind::MemberPointer)
-        return false;
-    if (needs_run_time(x.children()[0]) || needs_run_time(x.children()[1]) ||
-        needs_run_time(x.children()[2]) || needs_run_time(x.children()[3]))
-        return true;
-    NodeList items = analysis.semantics.nodes(x.list_first());
-    for (uint32_t i = 0; i < x.list_count(); i++)
-        if (needs_run_time(items[i]))
-            return true;
-    return false;
 }
 
 uint32_t CEmitter::label(uint32_t identifier)

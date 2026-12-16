@@ -591,18 +591,12 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
         /* the conversion function of that type and cv-qualifiers */
         return overload_of_type(own_conversion_functions(s), type, cv, ref);
     EntityIndex member = 0;
-    if (no_type) {
-        for (EntityIndex o : constructors_of(s))
-            if (same_parameters(type_table, entity_table[o].type.unqualified(),
-                                type.unqualified()))
-                member = o;
-        return member;
-    }
+    if (no_type)
+        return constructor_with_parameters(s, type);
     for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)
-        if (same_parameters(type_table, entity_table[o].type.unqualified(),
-                            type.unqualified()) &&
+        if (same_signature(o, type) &&
             entity_table[o].has_qualifiers(cv, ref) &&
             type_table[entity_table[o].type.unqualified()].operand ==
                 type_table[type.unqualified()].operand)

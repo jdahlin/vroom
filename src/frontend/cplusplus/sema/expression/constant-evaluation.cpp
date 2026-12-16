@@ -1123,22 +1123,24 @@ bool SemanticAnalysis::immediate_function_address(
            entity_table[e].immediate;
 }
 
-bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value)
+bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value,
+                                        bool manifest)
 {
     ConstantValue v;
-    if (evaluate_value(n, v, false) != Constness::Constant ||
+    if (evaluate_value(n, v, manifest) != Constness::Constant ||
         v.kind != ConstantValue::Kind::Integer)
         return false;
     value = static_cast<uint64_t>(v.integer);
     return true;
 }
 
-bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes)
+bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes,
+                                             bool manifest)
 {
     /* (evaluate_value answers "unknown" for a 128-bit value the node's 64
        bits do not hold: this asks for all of it) */
     ConstantEvaluation state;
-    state.not_manifest = true;
+    state.not_manifest = !manifest;
     evaluation_trace.forget_refusal();
     ConstantValue v;
     if (evaluate_node(state, n, v) != Constness::Constant || state.heap_live ||
@@ -1149,21 +1151,18 @@ bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes)
     return true;
 }
 
-bool SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
-                                     EntityIndex variable,
-                                     SemanticIndex &result)
+Constness SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
+                                          EntityIndex variable,
+                                          SemanticIndex &result)
 {
-    result = {};
-    if (evaluate_variable(t, init, semantics[init].at, result, variable) !=
-        Constness::Constant)
-        return false;
-    return result.index() != 0;
+    return evaluate_variable(t, init, semantics[init].at, result, variable);
 }
 
-bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits)
+bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits,
+                                         bool manifest)
 {
     ConstantValue v;
-    if (evaluate_value(n, v, false) != Constness::Constant ||
+    if (evaluate_value(n, v, manifest) != Constness::Constant ||
         v.kind != ConstantValue::Kind::Floating)
         return false;
     bits = std::bit_cast<uint64_t>(v.floating);
@@ -1298,10 +1297,12 @@ bool SemanticAnalysis::null_based_address(ConstantEvaluation &state,
     return false;
 }
 
-Constness SemanticAnalysis::fold_constant(SemanticIndex node, ConstantValue &v)
+Constness SemanticAnalysis::fold_constant(SemanticIndex node, ConstantValue &v,
+                                          bool manifest)
 {
     ConstantEvaluation state;
     state.folding = true;
+    state.not_manifest = !manifest;
     evaluation_trace.forget_refusal();
     Constness c = evaluate_node(state, node, v);
     if (c == Constness::Constant &&
@@ -1360,6 +1361,18 @@ bool SemanticAnalysis::keep_wide_value(EntityIndex e, SemanticIndex node)
     entity_table[e].wide_value = true;
     entity_table[e].usable = Constness::Unknown;
     return true;
+}
+
+/* the value variable e's own initializer gives the object: it reads nothing
+   for the expression that names e, and of static storage duration or
+   constexpr it is manifestly constant-evaluated ([expr.const]/14) */
+Constness SemanticAnalysis::evaluate_own_initializer(ConstantEvaluation &state,
+                                                     const Entity &e,
+                                                     uint32_t object)
+{
+    ScopedValue<uint32_t> reading(state.reading, 0);
+    ScopedValue<bool> mode(state.not_manifest, e.automatic && !e.constexpr_);
+    return evaluate_initialization(state, e.type, e.definition, false, object);
 }
 
 Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
@@ -2981,11 +2994,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 object = state.objects.size();
                 append_object(state, o);
                 state.objects[object].read_only = false;
-                uint32_t outer_reading = state.reading;
-                state.reading = 0;
-                Constness read = evaluate_initialization(
-                    state, e.type, e.definition, false, object);
-                state.reading = outer_reading;
+                Constness read = evaluate_own_initializer(state, e, object);
                 state.objects[object].read_only = true;
                 if (read == Constness::Constant)
                     pin_objects(state);
@@ -3021,12 +3030,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 /* (another variable's initializer reads nothing of the
                    object the expression reads: its members designated
                    only are designated, designate_static_part) */
-                uint32_t outer_reading = state.reading;
-                state.reading = 0;
                 size_t elements_before = state.elements.size();
-                c = evaluate_initialization(state, e.type, e.definition, false,
-                                            reference);
-                state.reading = outer_reading;
+                c = evaluate_own_initializer(state, e, reference);
                 /* [expr.const]/2: one whose initializer is not a constant
                    expression is not constant-initialized, so not usable
                    (a constexpr one's declaration was ill-formed) */
@@ -3187,11 +3192,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                construction, [expr.const]/5.16) */
             state.objects[object].read_only = false;
             size_t elements = state.elements.size();
-            uint32_t outer_reading = state.reading;
-            state.reading = 0;
-            c = evaluate_initialization(state, e.type, e.definition, false,
-                                        object);
-            state.reading = outer_reading;
+            c = evaluate_own_initializer(state, e, object);
             state.objects[object].read_only = true;
             for (size_t i = elements; i < state.elements.size(); i++)
                 state.element_read_only[i] = 1;
@@ -4373,11 +4374,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             auto object = state.objects.size();
             ConstantEvaluation::Object o;
             append_object(state, o);
-            uint32_t outer_reading = state.reading;
-            state.reading = 0;
-            Constness read = evaluate_initialization(
-                state, e.type, e.definition, false, object);
-            state.reading = outer_reading;
+            Constness read = evaluate_own_initializer(state, e, object);
             if (read != Constness::Constant)
                 return read;
             v = state.objects[object].value;
@@ -7096,6 +7093,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
            same member.  A conversion between a base's and a derived
            class's ([conv.mem]/2) is not followed */
         if (k == ConversionKind::NullMemberPointer) {
+            /* (a prvalue of type std::nullptr_t is evaluated, as below) */
+            if (fundamental_of(semantics[conversion_node.operand()].type) ==
+                FundamentalType::StdNullptrT) {
+                c = evaluate_node(state, conversion_node.operand(), v);
+                if (c != Constness::Constant)
+                    return c;
+            }
             v = ConstantValue();
             v.kind = ConstantValue::Kind::MemberPointer;
             return Constness::Constant;
@@ -9184,6 +9188,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Integer;
         v.integer = 1;
+        evaluation_trace.asked_constant_evaluated = true;
         if (state.not_manifest)
             v.integer = 0;
         return Constness::Constant;
@@ -11966,6 +11971,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
             c = Constness::Constant;
             value.kind = ConstantValue::Kind::Integer;
             value.integer = 1;
+            evaluation_trace.asked_constant_evaluated = true;
             if (state.not_manifest)
                 value.integer = 0;
         } else {

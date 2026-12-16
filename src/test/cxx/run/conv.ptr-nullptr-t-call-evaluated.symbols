@@ -1,8 +1,16 @@
 _GLOBAL__sub_I_conv.ptr_nullptr_t_call_evaluated.cpp local
 _ZL1fRi local
 _ZL1g local
+_ZL4held local
+_ZL4made local
+_ZL4makev local
+_ZL4null local
 _ZL5calls local
 _ZL5resetRi local
+_ZL6member local
 _ZZL1fRiENK3$_0clEv local
 __cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
 main global

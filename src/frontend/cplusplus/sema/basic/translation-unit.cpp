@@ -489,14 +489,16 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         EntityIndex holder = entity_table.find(scope, name);
         if (kind == Entity::Kind::Function && holder &&
             entity_table[holder].kind == Entity::Kind::None &&
-            entity_table[holder].held_by_template)
-            for (const TemplateNameFunction &x : template_name_functions)
-                if (x.name == holder &&
-                    entity_table[x.function].enclosing == scope &&
-                    same_parameters(type_table,
-                                    entity_table[x.function].type.unqualified(),
-                                    type.unqualified()))
-                    beside_template = x.function;
+            entity_table[holder].held_by_template) {
+            beside_template = function_beside_template(holder, type, scope);
+            if (!beside_template && function_beside_template(holder, type))
+                return ill_formed_at_token(
+                    id,
+                    "the member a qualified declarator-id declares again "
+                    "shall not merely have been introduced by a "
+                    "using-declaration",
+                    "dcl.meaning");
+        }
         LookupResult found;
         if (!beside_template)
             found = lookup_in_namespace(scope, name, LookupFilter::Any);
@@ -515,10 +517,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     entity_table[e].name == name) {
                     unbound = true;
                     if (kind == Entity::Kind::Function &&
-                        entity_table[e].kind == Entity::Kind::Function &&
-                        same_parameters(type_table,
-                                        entity_table[e].type.unqualified(),
-                                        type.unqualified())) {
+                        same_signature(e, type)) {
                         block_function = e;
                         for (const FriendRecord &f : friends)
                             if (f.befriended == e)
@@ -586,9 +585,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     entity_table[e].name == name &&
                     (kind != Entity::Kind::Function ||
                      entity_table[e].kind != Entity::Kind::Function ||
-                     same_parameters(type_table,
-                                     entity_table[e].type.unqualified(),
-                                     type.unqualified()))) {
+                     same_signature(e, type))) {
                     /* [dcl.array]/8: a bound given in the block is not
                        this scope's: the entity has this declaration's type
                        (a definition's initializer then completes it) */
@@ -746,9 +743,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                    using-declaration, is redeclared, not conflicted with) */
                 if (x.name == prior &&
                     entity_table[x.function].enclosing != scope &&
-                    same_parameters(type_table,
-                                    entity_table[x.function].type.unqualified(),
-                                    type.unqualified()))
+                    same_signature(x.function, type))
                     join = false;
         /* [namespace.udecl]/1, [over.load]/1: a function of other parameters
            beside the functions a using-declaration introduced into the
@@ -761,8 +756,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             entity_table[scope].kind != Entity::Kind::ClassType && !qualified &&
             entity_table[prior].kind == Entity::Kind::Function &&
             is_namespace(entity_table[prior].enclosing) &&
-            same_parameters(type_table, entity_table[prior].type.unqualified(),
-                            type.unqualified()))
+            same_signature(prior, type))
             prior = {};
         else if (!join && kind == Entity::Kind::Function &&
                  is_namespace(scope) && !c_language && !qualified &&
@@ -845,7 +839,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                              "a block function or extern that "
                                              "hides a class or enum name");
             return declare_in_block_with_linkage(declaration, id, kind, type, s,
-                                                 initialized, declared_entity);
+                                                 exceptions, initialized,
+                                                 declared_entity);
         }
         if (s.extern_)
             return not_supported_because(
@@ -872,7 +867,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [ext:microsoft_declspec] dllimport (ignored on clang's target)
            still makes a declaration without an initializer a
            non-definition */
-        if ((s.gnu_flags.has(GnuFlag::Dllimport) || declarator_dllimport) &&
+        if ((s.gnu_flags | declarator_flags).has(GnuFlag::Dllimport) &&
             !initialized)
             definition = false;
         /* [dcl.link]/7: "A declaration directly contained in a
@@ -1113,12 +1108,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 "a function beside an unusable function template of its name");
         held_name = prior;
         prior = 0;
-        for (const TemplateNameFunction &x : template_name_functions)
-            if (x.name == held_name &&
-                same_parameters(type_table,
-                                entity_table[x.function].type.unqualified(),
-                                type.unqualified()))
-                prior = x.function;
+        prior = function_beside_template(held_name, type);
         if (!prior && !qualified) {
             /* [namespace.memdef]/3: a function a friend declaration
                declared first, its name not bound: it is now one of the
@@ -1139,8 +1129,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         EntityIndex same = 0;
         for (EntityIndex o = prior; o && !same;
              o = entity_table[o].details().next_overload)
-            if (same_parameters(type_table, entity_table[o].type.unqualified(),
-                                type.unqualified()) &&
+            if (same_signature(o, type) &&
                 entity_table[o].gnu_flags.has(GnuFlag::EnableIf) ==
                     s.gnu_flags.has(GnuFlag::EnableIf))
                 same = o;
@@ -1158,9 +1147,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         declaration, "class.friend",
                         "a friend-declared function that cannot join the "
                         "overload set");
-                EntityIndex last = prior;
-                while (entity_table[last].details().next_overload)
-                    last = entity_table[last].details().next_overload;
+                EntityIndex last = last_overload(prior);
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, u);
                 entity_table.set(entity_table[u], &EntityDetails::hidden_type,
@@ -1200,149 +1187,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     }
     if (prior) {
         Entity &e = entity_table[prior];
-        /* declared by a declaration not analysed (hold_names): the
-           detail names the reason, which --why follows to that declaration */
-        /* [basic.scope.declarative]/4: a variable template's name (held)
-           is no variable's or function's of the scope: clang's
-           "redefinition as different kind of symbol" */
-        if (e.kind == Entity::Kind::None && variable_template_of(prior) &&
-            e.enclosing == scope && !entity_table.bound_by_using(scope, name))
-            return ill_formed_at_token(id,
-                                       "declarations of the same name in a "
-                                       "declarative region shall refer to "
-                                       "the same entity: a variable "
-                                       "template's name",
-                                       "basic.scope.declarative");
-        if (e.kind == Entity::Kind::None) {
-            AnalysisResult refused =
-                not_supported(declaration, "basic.scope.declarative");
-            if (e.details().held_by == EntityDetails::HeldCause::Refused)
-                name_unsupported_detail(id, "is declared by a declaration "
-                                            "with no rules yet");
-            else
-                name_held_detail(id, e.details().held_by);
-            last_unsupported_held_by(prior);
-            return refused;
-        }
-        /* [basic.scope.declarative]/4: "Given a set of declarations in a
-           single declarative region, each of which specifies the same
-           unqualified name, they shall all refer to the same entity, or all
-           refer to functions and function templates" */
-        if (e.kind != kind)
-            return ill_formed_at_token(id,
-                                       "declarations of the same name in a "
-                                       "declarative region shall all refer to "
-                                       "the same entity, or all to functions",
-                                       "basic.scope.declarative");
-        if (kind == Entity::Kind::TypedefName) {
-            /* [dcl.typedef]/6: "In a given scope, a typedef specifier shall
-               not be used to redeclare the name of any type declared in
-               that scope to refer to a different type." */
-            if (!(e.type == type)) {
-                /* a specialization whose definition failed (one named
-                   only is defined when used, [temp.inst]/2) is no known
-                   type to compare */
-                const struct Type &was = type_table[e.type.unqualified()];
-                const struct Type &now = type_table[type.unqualified()];
-                if ((was.kind == Type::Kind::ClassType &&
-                     entity_table[was.entity].kind !=
-                         Entity::Kind::ClassType) ||
-                    (now.kind == Type::Kind::ClassType &&
-                     entity_table[now.entity].kind != Entity::Kind::ClassType))
-                    return not_supported_because(
-                        declaration, "temp.inst",
-                        "a typedef redeclared with an unanalysed class "
-                        "specialization");
-                /* decltype of a name no rules hold has a dependent type
-                   of its own, which compares with nothing */
-                if (was.kind == Type::Kind::Dependent ||
-                    now.kind == Type::Kind::Dependent)
-                    return not_supported_because(
-                        declaration, "dcl.typedef",
-                        "a typedef redeclared with a dependent type");
-                return ill_formed_at_token(id,
-                                           "a typedef specifier shall not be "
-                                           "used to redeclare the name of a "
-                                           "type to refer to a different type",
-                                           "dcl.typedef");
-            }
-        } else if (kind == Entity::Kind::Function) {
-            /* (a function of the same parameters: overloads above) */
-            if (e.implicit && e.operator_function &&
-                e.details().implemented == PreprocessingOpOrPunc::EqualEqual)
-                return not_supported_because(
-                    declaration, "class.compare.default",
-                    "a redeclaration of the == a friend defaulted <=> "
-                    "declares");
-            if (!(e.type == type) && differ_in_exceptions(e.type, type)) {
-                /* [except.spec]/4: "If any declaration of a function has an
-                   exception specification that is not a noexcept-
-                   specification allowing all exceptions, all declarations
-                   ... shall have a compatible exception specification."
-                   [impl.clang] a redeclaration without a
-                   noexcept-specifier keeps the first one's
-                   (-Wmissing-exception-spec), as one in a system header or
-                   with Microsoft's extensions does */
-                bool missing = type_table[e.type.unqualified()].non_throwing &&
-                               !exceptions.written;
-                if (missing) {
-                    type = e.type;
-                } else {
-                    /* (a function declared nothrow: its implicit
-                       specification is non-throwing, as noexcept's) */
-                    /* (a defaulted comparison's is deduced, not yet known to
-                       differ: [except.spec]/9) */
-                    bool deduced =
-                        e.exceptions.allows ==
-                            ExceptionSpecification::Allowance::Implicit &&
-                        e.operator_function &&
-                        (e.details().implemented ==
-                             PreprocessingOpOrPunc::Spaceship ||
-                         e.details().implemented ==
-                             PreprocessingOpOrPunc::EqualEqual);
-                    if (!deduced &&
-                        !same_exceptions(e.exceptions, exceptions)) {
-                        VTRY(r, mismatched_exceptions(id));
-                    }
-                    /* the later declaration's, [impl.clang] as clang's */
-                    e.type = type;
-                }
-            }
-            /* [except.spec]/4: the specifications of two declarations are
-               compatible when both allow every exception or both name the
-               same set (a function with none, or a deallocation function,
-               taking the other's: [impl.clang]).  The type compares them
-               where it holds one (above) */
-            VTRY(r, compatible_exceptions(id, prior, exceptions));
-            /* [dcl.spec.auto]/13: a redeclaration of a function whose
-               return type was deduced uses the declared placeholder
-               (placeholder_declaration checked it): it declares the
-               function of the deduced type */
-            if (!(e.type == type) &&
-                e.details().declared_returns.unqualified() &&
-                function_returning(e.type, e.details().declared_returns) ==
-                    type)
-                type = e.type;
-            /* [over.load]/2: "Function declarations that differ only in the
-               return type, the exception specification, or both cannot be
-               overloaded." */
-            if (!(e.type == type))
-                return ill_formed_at_token(id,
-                                           "function declarations that differ "
-                                           "only in the return type cannot be "
-                                           "overloaded",
-                                           "over.load");
-        } else if (!(e.type == type) &&
-                   !differ_in_major_bound(type_table, e.type, type)) {
-            /* [basic.link]/11: "the types specified by all declarations
-               referring to a given variable or function shall be
-               identical" */
-            return ill_formed_at_token(id,
-                                       "the types specified by all "
-                                       "declarations referring to a given "
-                                       "variable shall be identical",
-                                       "basic.link");
-        }
+        VTRY(same_entity, redeclares(declaration, id, prior, kind, type,
+                                     exceptions, s.constexpr_));
         /* [basic.def.odr]/1: "No translation unit shall contain more than
            one definition of any variable, function" ([ext.clang] a
            function's versions, target_version, each defined once) */
@@ -1367,7 +1213,6 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "basic.def.odr");
         if (kind == Entity::Kind::Function &&
             e.kind == Entity::Kind::Function) {
-            VTRY(r, constexpr_redeclaration(id, prior, s.constexpr_));
             /* [dcl.fct.default]/4: a friend declaration that specifies a
                default argument is the function's only declaration */
             for (EntityIndex f : friend_default_functions)
@@ -1459,9 +1304,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         } else if (overloads) {
             /* another function of the set: last in its chain, the name
                still bound to the first */
-            EntityIndex last = overloads;
-            while (entity_table[last].details().next_overload)
-                last = entity_table[last].details().next_overload;
+            EntityIndex last = last_overload(overloads);
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
@@ -1495,17 +1338,10 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         entity_table[declared_entity].constexpr_ = true;
         entity_table[declared_entity].immediate = s.consteval_;
     }
-    DeclaredName d;
-    d.declaration = declaration;
-    d.outermost = current_declaration;
-    d.entity = declared_entity;
-    d.id = id;
-    d.kind = kind;
-    d.type = type;
     /* a qualified name's claim would be looked up where the declaration
        is, not in its namespace */
-    d.claimable = declarations_claimable && !qualified;
-    declared_names.append(d);
+    declare_name(declaration, declared_entity, id, type,
+                 declarations_claimable && !qualified);
     return AnalysisResult::WellFormed;
 }
 
@@ -1588,9 +1424,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     overload_set(prior, introduced);
     for (EntityIndex f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
-            entity_table[f].enclosing != home &&
-            same_parameters(type_table, entity_table[f].type.unqualified(),
-                            type.unqualified()))
+            entity_table[f].enclosing != home && same_signature(f, type))
             return ill_formed_at_token(
                 id,
                 "a function declaration with the same name and "
@@ -1598,6 +1432,173 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
                 "using-declaration, which does not declare the same "
                 "function, is ill-formed",
                 "namespace.udecl");
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * [basic.scope.declarative]/4, [basic.link]/11: whether a declaration of
+ * type, at id, may declare again the entity prior, which its name and, of a
+ * function, its parameters found; type becomes the entity's where the
+ * declarations may differ.
+ */
+AnalysisResult SemanticAnalysis::redeclares(
+    SyntaxRef declaration, TokenIndex id, EntityIndex prior, Entity::Kind kind,
+    QualifiedType &type, const ExceptionSpecification &exceptions,
+    bool constexpr_specified)
+{
+    Entity &e = entity_table[prior];
+    /* declared by a declaration not analysed (hold_names): the
+       detail names the reason, which --why follows to that declaration */
+    /* [basic.scope.declarative]/4: a variable template's name (held)
+       is no variable's or function's of the scope: clang's
+       "redefinition as different kind of symbol" */
+    if (e.kind == Entity::Kind::None && variable_template_of(prior) &&
+        e.enclosing == current_scope &&
+        !entity_table.bound_by_using(current_scope, e.name))
+        return ill_formed_at_token(id,
+                                   "declarations of the same name in a "
+                                   "declarative region shall refer to "
+                                   "the same entity: a variable "
+                                   "template's name",
+                                   "basic.scope.declarative");
+    if (e.kind == Entity::Kind::None) {
+        AnalysisResult refused =
+            not_supported(declaration, "basic.scope.declarative");
+        if (e.details().held_by == EntityDetails::HeldCause::Refused)
+            name_unsupported_detail(id, "is declared by a declaration "
+                                        "with no rules yet");
+        else
+            name_held_detail(id, e.details().held_by);
+        last_unsupported_held_by(prior);
+        return refused;
+    }
+    /* [basic.scope.declarative]/4: "Given a set of declarations in a
+       single declarative region, each of which specifies the same
+       unqualified name, they shall all refer to the same entity, or all
+       refer to functions and function templates" */
+    if (e.kind != kind)
+        return ill_formed_at_token(id,
+                                   "declarations of the same name in a "
+                                   "declarative region shall all refer to "
+                                   "the same entity, or all to functions",
+                                   "basic.scope.declarative");
+    if (kind == Entity::Kind::TypedefName) {
+        /* [dcl.typedef]/6: "In a given scope, a typedef specifier shall
+           not be used to redeclare the name of any type declared in
+           that scope to refer to a different type." */
+        if (!(e.type == type)) {
+            /* a specialization whose definition failed (one named
+               only is defined when used, [temp.inst]/2) is no known
+               type to compare */
+            const struct Type &was = type_table[e.type.unqualified()];
+            const struct Type &now = type_table[type.unqualified()];
+            if ((was.kind == Type::Kind::ClassType &&
+                 entity_table[was.entity].kind != Entity::Kind::ClassType) ||
+                (now.kind == Type::Kind::ClassType &&
+                 entity_table[now.entity].kind != Entity::Kind::ClassType))
+                return not_supported_because(
+                    declaration, "temp.inst",
+                    "a typedef redeclared with an unanalysed class "
+                    "specialization");
+            /* decltype of a name no rules hold has a dependent type
+               of its own, which compares with nothing */
+            if (was.kind == Type::Kind::Dependent ||
+                now.kind == Type::Kind::Dependent)
+                return not_supported_because(
+                    declaration, "dcl.typedef",
+                    "a typedef redeclared with a dependent type");
+            return ill_formed_at_token(id,
+                                       "a typedef specifier shall not be "
+                                       "used to redeclare the name of a "
+                                       "type to refer to a different type",
+                                       "dcl.typedef");
+        }
+    } else if (kind == Entity::Kind::Function) {
+        /* (a function of the same parameters: overloads above) */
+        if (e.implicit && e.operator_function &&
+            e.details().implemented == PreprocessingOpOrPunc::EqualEqual)
+            return not_supported_because(
+                declaration, "class.compare.default",
+                "a redeclaration of the == a friend defaulted <=> "
+                "declares");
+        if (!(e.type == type) && differ_in_exceptions(e.type, type)) {
+            /* [except.spec]/4: "If any declaration of a function has an
+               exception specification that is not a noexcept-
+               specification allowing all exceptions, all declarations
+               ... shall have a compatible exception specification."
+               [impl.clang] a redeclaration without a
+               noexcept-specifier of a C library function, one a system
+               header declares or a builtin, keeps the first one's */
+            bool missing = type_table[e.type.unqualified()].non_throwing &&
+                           !exceptions.written;
+            if (missing) {
+                bool library = e.details().gnu_builtin_row != 0;
+                if (!library && e.first_declaration)
+                    library = in_system_header(
+                        tree[entity_table.declaration(e.first_declaration).node]
+                            .first_token);
+                /* [ext:gnu_attributes] (nothrow says it too) */
+                if ((!e.c_language_linkage || !library) &&
+                    exceptions.allows !=
+                        ExceptionSpecification::Allowance::None) {
+                    VTRY(r, mismatched_exceptions(id));
+                }
+                type = e.type;
+            } else {
+                /* (a function declared nothrow: its implicit
+                   specification is non-throwing, as noexcept's) */
+                /* (a defaulted comparison's is deduced, not yet known to
+                   differ: [except.spec]/9) */
+                bool deduced =
+                    e.exceptions.allows ==
+                        ExceptionSpecification::Allowance::Implicit &&
+                    e.operator_function &&
+                    (e.details().implemented ==
+                         PreprocessingOpOrPunc::Spaceship ||
+                     e.details().implemented ==
+                         PreprocessingOpOrPunc::EqualEqual);
+                if (!deduced && !same_exceptions(e.exceptions, exceptions)) {
+                    VTRY(r, mismatched_exceptions(id));
+                }
+                /* the later declaration's, [impl.clang] as clang's */
+                e.type = type;
+            }
+        }
+        /* [except.spec]/4: the specifications of two declarations are
+           compatible when both allow every exception or both name the
+           same set (a function with none, or a deallocation function,
+           taking the other's: [impl.clang]).  The type compares them
+           where it holds one (above) */
+        VTRY(r, compatible_exceptions(id, prior, exceptions));
+        /* [dcl.spec.auto]/13: a redeclaration of a function whose
+           return type was deduced uses the declared placeholder
+           (placeholder_declaration checked it): it declares the
+           function of the deduced type */
+        if (!(e.type == type) && e.details().declared_returns.unqualified() &&
+            function_returning(e.type, e.details().declared_returns) == type)
+            type = e.type;
+        /* [over.load]/2: "Function declarations that differ only in the
+           return type, the exception specification, or both cannot be
+           overloaded." */
+        if (!(e.type == type))
+            return ill_formed_at_token(id,
+                                       "function declarations that differ "
+                                       "only in the return type cannot be "
+                                       "overloaded",
+                                       "over.load");
+    } else if (!(e.type == type) &&
+               !differ_in_major_bound(type_table, e.type, type)) {
+        /* [basic.link]/11: "the types specified by all declarations
+           referring to a given variable or function shall be
+           identical" */
+        return ill_formed_at_token(id,
+                                   "the types specified by all "
+                                   "declarations referring to a given "
+                                   "variable shall be identical",
+                                   "basic.link");
+    }
+    if (kind == Entity::Kind::Function)
+        return constexpr_redeclaration(id, prior, constexpr_specified);
     return AnalysisResult::WellFormed;
 }
 
@@ -1612,6 +1613,39 @@ AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
                                    "shall contain the constexpr specifier",
                                    "dcl.constexpr");
     return AnalysisResult::WellFormed;
+}
+
+/* the function of type's parameters among those first names and those only
+   blocks or friends have declared, that is the namespace space's */
+EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
+                                              EntityIndex space, uint32_t name,
+                                              QualifiedType type,
+                                              bool enable_if) const
+{
+    OwnedArray<EntityIndex> functions;
+    if (first)
+        overload_set(first, functions);
+    for (EntityIndex f : functions)
+        if (entity_table[f].enclosing == space && same_signature(f, type) &&
+            entity_table[f].gnu_flags.has(GnuFlag::EnableIf) == enable_if)
+            return f;
+    return declared_unbound(space, name, type);
+}
+
+/* declaration declares entity, named at id (0: no name to claim) */
+void SemanticAnalysis::declare_name(SyntaxRef declaration, EntityIndex entity,
+                                    TokenIndex id, QualifiedType type,
+                                    bool claimable, SyntaxRef outermost)
+{
+    if (!outermost)
+        outermost = current_declaration;
+    declared_names.append({.declaration = declaration,
+                           .outermost = outermost,
+                           .entity = entity,
+                           .id = id,
+                           .kind = entity_table[entity].kind,
+                           .type = type,
+                           .claimable = claimable});
 }
 
 /*
@@ -1636,11 +1670,14 @@ AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
  */
 AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     SyntaxRef declaration, TokenIndex id, Entity::Kind kind, QualifiedType type,
-    const Specified &s, bool initialized, EntityIndex &declared_entity)
+    const Specified &s, const ExceptionSpecification &exceptions,
+    bool initialized, EntityIndex &declared_entity)
 {
     uint32_t name = tokens.identifier(id);
     EntityIndex block = current_scope;
     EntityIndex space = enclosing_namespace(block);
+    const bool enable_if =
+        (s.gnu_flags | declarator_flags).has(GnuFlag::EnableIf);
     /* [dcl.stc]/4: "There can be no static function declarations within a
        block" */
     if (kind == Entity::Kind::Function && s.static_)
@@ -1674,69 +1711,6 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 declaration, "basic.types",
                 "a block extern variable of type void");
     }
-    /* the variable redeclared with another major array bound */
-    bool rebound = false;
-    /* whether the entity e is what this declaration would redeclare */
-    auto matches = [&](EntityIndex e, AnalysisResult &r) {
-        const Entity &x = entity_table[e];
-        r = AnalysisResult::WellFormed;
-        if (x.kind != kind) {
-            /* [basic.scope.declarative]/4: "they shall all refer to the
-               same entity, or all refer to functions and function
-               templates" */
-            r = ill_formed_at_token(id,
-                                    "declarations of the same name in a "
-                                    "declarative region shall all refer to "
-                                    "the same entity, or all to functions",
-                                    "basic.scope.declarative");
-            return false;
-        }
-        if (kind == Entity::Kind::Function) {
-            if (!same_parameters(type_table, x.type.unqualified(),
-                                 type.unqualified())) {
-                /* another function of the name: an overload */
-                r = not_supported_because(
-                    declaration, "over",
-                    "a block-scope overload of a function with linkage");
-                return false;
-            }
-            r = constexpr_redeclaration(id, e, s.constexpr_);
-            if (r != AnalysisResult::WellFormed)
-                return false;
-            /* [over.load]/2 */
-            if (!(x.type == type)) {
-                r = ill_formed_at_token(id,
-                                        "function declarations that differ "
-                                        "only in the return type cannot be "
-                                        "overloaded",
-                                        "over.load");
-                return false;
-            }
-            return true;
-        }
-        /* [basic.link]/11: "the types specified by all declarations
-           referring to a given variable or function shall be identical,
-           except that declarations for an array object can specify array
-           types that differ by the presence or absence of a major array
-           bound" */
-        if (!(x.type == type) &&
-            !differ_in_major_bound(type_table, x.type, type)) {
-            r = ill_formed_at_token(id,
-                                    "the types specified by all "
-                                    "declarations referring to a given "
-                                    "variable shall be identical",
-                                    "basic.link");
-            return false;
-        }
-        /* [dcl.array]/8: "if there is a preceding declaration of the
-           entity in the same scope in which the bound was specified, an
-           omitted array bound is taken to be the same as in that earlier
-           declaration": a bound this block's declaration gives or omits is
-           the type the name has in this scope only (block_types) */
-        if (!(x.type == type))
-            rebound = true;
-        return true;
-    };
     EntityIndex target = 0;
     EntityIndex here = entity_table.find(block, name);
     /* [namespace.udecl]/14's "declare the same function": the function of
@@ -1748,11 +1722,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         entity_table[here].kind == Entity::Kind::Function &&
         entity_table[here].enclosing == space &&
         !entity_table[here].details().next_overload &&
-        same_parameters(type_table, entity_table[here].type.unqualified(),
-                        type.unqualified())) {
-        AnalysisResult r = AnalysisResult::WellFormed;
-        if (!matches(here, r))
-            return r;
+        same_signature(here, type)) {
         target = here;
     } else if (here) {
         const Entity &x = entity_table[here];
@@ -1800,48 +1770,20 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 return not_supported_because(declaration, "basic.link",
                                              "a block extern found through a "
                                              "using declaration or directive");
-            AnalysisResult r{};
             /* [over.dcl]/1 ff.: a function of another signature is another
                function of the name, an overload, which hides the outer
-               scope's functions: [basic.scope.block]/2 */
-            EntityIndex same = visible.entity;
+               scope's functions: [basic.scope.block]/2.  [basic.link]/6:
+               one of the namespace's that the block's overloads hide is
+               still what a declaration of its signature would redeclare */
+            target = visible.entity;
             if (kind == Entity::Kind::Function) {
-                OwnedArray<EntityIndex> functions;
-                overload_set(visible.entity, functions);
-                same = {};
-                for (EntityIndex f : functions)
-                    if (entity_table[f].kind == Entity::Kind::Function &&
-                        same_parameters(type_table,
-                                        entity_table[f].type.unqualified(),
-                                        type.unqualified()))
-                        same = f;
+                target = linked_function(visible.entity, space, name, type,
+                                         enable_if);
+                if (!target)
+                    target = linked_function(entity_table.find(space, name),
+                                             space, name, type, enable_if);
             }
-            /* [basic.link]/6: one of the namespace's functions of the name
-               that the block's overloads hide is still what a declaration
-               of its signature would redeclare */
-            if (!same && kind == Entity::Kind::Function) {
-                OwnedArray<EntityIndex> namespace_functions;
-                if (EntityIndex member = entity_table.find(space, name))
-                    overload_set(member, namespace_functions);
-                for (EntityIndex f : block_declared)
-                    if (entity_table[f].enclosing == space &&
-                        entity_table[f].name == name)
-                        namespace_functions.append(f);
-                for (EntityIndex f : namespace_functions)
-                    if (entity_table[f].kind == Entity::Kind::Function &&
-                        entity_table[f].enclosing == space &&
-                        same_parameters(type_table,
-                                        entity_table[f].type.unqualified(),
-                                        type.unqualified()))
-                        same = f;
-            }
-            if (same) {
-                if (!matches(same, r))
-                    return r;
-                target = same;
-            } else {
-                overloading = true;
-            }
+            overloading = !target;
         } else if (visible.found_in == space && has_linkage &&
                    x.enclosing != space && x.kind != kind &&
                    entity_table.bound_by_using(space, name)) {
@@ -1870,61 +1812,54 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     if (!target && !overloading) {
         /* the name is not visible: one a block declared before, or (a
            name hidden by nothing) one of the namespace */
-        bool other_overload = false;
+        /* [basic.link]/7: or one that lookup did not find because the
+           namespace declares it after the inline function whose body this
+           is (libstdc++'s std::__terminate declaring std::terminate before
+           <exception> does) */
+        EntityIndex member = entity_table.find(space, name);
+        if (using_ignored)
+            member = {};
+        bool functions = kind == Entity::Kind::Function && member &&
+                         entity_table[member].kind == Entity::Kind::Function;
         for (EntityIndex e : block_declared)
             if (entity_table[e].enclosing == space &&
                 entity_table[e].name == name) {
-                /* (a function of another signature is an overload) */
                 if (kind == Entity::Kind::Function &&
-                    entity_table[e].kind == Entity::Kind::Function &&
-                    !same_parameters(type_table,
-                                     entity_table[e].type.unqualified(),
-                                     type.unqualified()))
-                    other_overload = true;
+                    entity_table[e].kind == Entity::Kind::Function)
+                    functions = true;
                 else
                     target = e;
             }
-        if (!target && other_overload)
-            overloading = true;
-        EntityIndex member = entity_table.find(space, name);
-        /* [basic.link]/7: the function the block declares is the
-           namespace's, one that lookup did not find because the
-           namespace declares it after the inline function whose body this
-           is (libstdc++'s std::__terminate declaring std::terminate before
-           <exception> does): the one of its signature */
-        if (!target && !overloading && member && !using_ignored &&
-            kind == Entity::Kind::Function &&
-            entity_table[member].kind == Entity::Kind::Function) {
-            OwnedArray<EntityIndex> declared;
-            overload_set(member, declared);
-            for (EntityIndex f : declared)
-                if (entity_table[f].kind == Entity::Kind::Function &&
-                    entity_table[f].enclosing == space &&
-                    same_parameters(type_table,
-                                    entity_table[f].type.unqualified(),
-                                    type.unqualified()))
-                    target = f;
-            if (!target)
-                overloading = true;
+        if (!target && functions) {
+            /* (a function of another signature is an overload) */
+            target = linked_function(member, space, name, type, enable_if);
+            overloading = !target;
         }
         /* the variable the block declares is the namespace's, declared
            after the inline function (visible.declared_late) */
-        if (!target && !overloading && member && !using_ignored &&
+        if (!target && !overloading && member &&
             kind == Entity::Kind::Variable &&
             entity_table[member].kind == Entity::Kind::Variable &&
             entity_table[member].enclosing == space)
             target = member;
-        if (!target && !overloading && member && !using_ignored)
+        if (!target && !overloading && member)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */
             return not_supported_because(declaration, "basic.link",
                                          "a block extern of a namespace member "
                                          "that lookup did not find");
-        if (target) {
-            AnalysisResult r{};
-            if (!matches(target, r))
-                return r;
-        }
+    }
+    /* [dcl.array]/8: "if there is a preceding declaration of the entity in
+       the same scope in which the bound was specified, an omitted array
+       bound is taken to be the same as in that earlier declaration": a
+       bound this block's declaration gives or omits is the type the name
+       has in this scope only (block_types) */
+    bool rebound = false;
+    if (target) {
+        VTRY(same_entity, redeclares(declaration, id, target, kind, type,
+                                     exceptions, s.constexpr_));
+        rebound =
+            kind == Entity::Kind::Variable && entity_table[target].type != type;
     }
     if (!target) {
         target = entity_table.make(kind, name, space);
@@ -1965,9 +1900,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     if (here && overloading) {
         /* another function of the name this block declared: it follows
            them in the block's overload set */
-        EntityIndex last = here;
-        while (entity_table[last].details().next_overload)
-            last = entity_table[last].details().next_overload;
+        EntityIndex last = last_overload(here);
         if (last != target)
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              target);
@@ -1975,15 +1908,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         entity_table.bind(block, name, target);
     }
     declared_entity = target;
-    DeclaredName d;
-    d.declaration = declaration;
-    d.outermost = current_declaration;
-    d.entity = target;
-    d.id = id;
-    d.kind = kind;
-    d.type = type;
-    d.claimable = declarations_claimable;
-    declared_names.append(d);
+    declare_name(declaration, target, id, type, declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 
@@ -2183,15 +2108,8 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     entity_table.add_declaration(e, declaration);
     entity_table.bind(scope, name, e);
     declared_entity = e;
-    DeclaredName d;
-    d.declaration = declaration;
-    d.outermost = current_declaration;
-    d.entity = declared_entity;
-    d.id = id;
-    d.kind = kind;
-    d.type = type;
-    d.claimable = declarations_claimable;
-    declared_names.append(d);
+    declare_name(declaration, declared_entity, id, type,
+                 declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 

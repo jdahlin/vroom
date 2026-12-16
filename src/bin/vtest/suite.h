@@ -74,8 +74,10 @@ struct Host {
     const char *dynamic_linker; /* the program interpreter the images name */
     char *
         qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
-    char *sysroot;    /* its -L: the cross C library */
-    const char *wine; /* runs the Windows images (--msvc-root), else null */
+    char *sysroot;        /* its -L: the cross C library */
+    char *arch_include;   /* arm64: the glibc headers of the target's own */
+    char *system_include; /* arm64: and the common ones */
+    const char *wine;     /* runs the Windows images (--msvc-root), else null */
 };
 
 bool file_exists(const char *path);

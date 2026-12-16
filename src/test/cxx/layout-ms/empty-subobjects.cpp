@@ -1,5 +1,5 @@
 /* the sizes src/test/cxx/run/empty-subobjects.cpp checks as Itanium's, as the Microsoft ABI gives them
-   (B 8, G 4, H 1 by cl.exe and clang for MSVC; bench/msvc-run-known.txt) */
+   (B 8, G 4, H 1 by cl.exe and clang for MSVC) */
 struct E {};
 // LAYOUT: record E 1 1
 struct F : E {};
