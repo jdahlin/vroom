@@ -805,6 +805,13 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
                      pp::Ptok *out, uint32_t sloc);
 VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out);
+/* highlight.cpp: a colour per byte of e's source line [ls, le) (free it), null
+   without colour; before byte i (and at i == n, after the last) the switch */
+VPRIV uint8_t *diag_source_line_colors(const pp::Context *p,
+                                       const pp::FileEntry *e, uint32_t ls,
+                                       uint32_t le);
+VPRIV void diag_source_color_switch(common::Buffer *b, const uint8_t *color,
+                                    uint32_t i, uint32_t n);
 VPRIV bool diag_snippet_is_padded_at(const char *s, uint32_t ls, uint32_t le,
                                      uint32_t x);
 
