@@ -2380,12 +2380,14 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         list_sequence_possible(list, ilist_types[0])) {
         QualifiedType ilist_type = ilist_types[0];
         InitializedValue ilist_val;
-        SubstitutionMark mark = mark_substitution();
-        substituting++;
-        AnalysisResult ir = class_list_initialization(list, clauses, ilist_type,
-                                                      false, ilist_val);
-        substituting--;
-        if (ir == AnalysisResult::WellFormed) {
+        bool ok = false;
+        VTRY(ir, try_substitution(
+                     [&]() {
+                         return class_list_initialization(
+                             list, clauses, ilist_type, false, ilist_val);
+                     },
+                     ok));
+        if (ok) {
             ExpressionMeaning arg;
             arg.type = ilist_type;
             arg.category = ValueCategory::Prvalue;
@@ -2395,8 +2397,6 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             one.append(arg);
             return construct(list, type, one, {}, result, !direct);
         }
-        if (ir != AnalysisResult::IllFormed || !undo_substitution(mark))
-            return ir;
     }
     OwnedArray<ExpressionMeaning> arguments;
     for (size_t i = 0; i < clauses.size(); i++) {

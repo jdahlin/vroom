@@ -189,12 +189,12 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     if (rest == 1 && function_templates[ct].parameter_count == 2) {
         arguments.append(make_pack({}));
     } else if (rest != 1) {
-        SubstitutionMark mark = mark_substitution();
-        AnalysisResult r = template_id_arguments(q, ct, arguments);
-        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+        bool ok = false;
+        VTRY(r, try_substitution(
+                    [&]() { return template_id_arguments(q, ct, arguments); },
+                    ok));
+        if (!ok)
             return AnalysisResult::WellFormed;
-        if (r != AnalysisResult::WellFormed)
-            return r;
     }
     if (dependent_arguments(arguments))
         return not_supported_because(
