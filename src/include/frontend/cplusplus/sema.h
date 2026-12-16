@@ -11198,22 +11198,27 @@ class SemanticAnalysis
     SubstitutionMark mark_substitution() const;
     /* false (nothing undone) when the failure is not the substitution's */
     bool undo_substitution(const SubstitutionMark &m);
-    /* run fn in an unevaluated substitution context: rolls back an immediate
-       IllFormed result (setting ok = false, returning WellFormed), while
-       propagating hard errors (undo_substitution returning false) and
-       NotSupported */
-    template <typename F> AnalysisResult try_unevaluated(F &&fn, bool &ok)
+    /* run fn in a substitution context: rolls back an immediate IllFormed
+       result (setting ok = false, returning WellFormed), while propagating
+       hard errors (undo_substitution returning false) and NotSupported */
+    template <typename F> AnalysisResult try_substitution(F &&fn, bool &ok)
     {
         ok = false;
         SubstitutionMark mark = mark_substitution();
         substituting++;
-        unevaluated++;
         AnalysisResult r = fn();
-        unevaluated--;
         substituting--;
         if (r == AnalysisResult::IllFormed && undo_substitution(mark))
             return AnalysisResult::WellFormed;
         ok = r == AnalysisResult::WellFormed;
+        return r;
+    }
+    /* run fn in an unevaluated substitution context */
+    template <typename F> AnalysisResult try_unevaluated(F &&fn, bool &ok)
+    {
+        unevaluated++;
+        AnalysisResult r = try_substitution(static_cast<F &&>(fn), ok);
+        unevaluated--;
         return r;
     }
     void remove_hidden_assignments(EntityIndex c,

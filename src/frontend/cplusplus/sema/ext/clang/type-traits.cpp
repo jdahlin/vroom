@@ -1585,14 +1585,12 @@ AnalysisResult SemanticAnalysis::common_type_of(SyntaxRef id, EntityIndex base,
     if (count == 1) {
         QualifiedType two[2] = {types[0], types[0]};
         TypeIndex t = 0;
-        SubstitutionMark mark = mark_substitution();
-        substituting++;
-        AnalysisResult r = template_with_types(id, base, two, 2, t);
-        substituting--;
-        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+        bool ok = false;
+        VTRY(r, try_substitution(
+                    [&]() { return template_with_types(id, base, two, 2, t); },
+                    ok));
+        if (!ok)
             return AnalysisResult::WellFormed;
-        if (r != AnalysisResult::WellFormed)
-            return r;
         found = CommonFound::Found;
         out = QualifiedType::make(t, cv_none);
         return AnalysisResult::WellFormed;
@@ -1608,16 +1606,12 @@ AnalysisResult SemanticAnalysis::common_type_of(SyntaxRef id, EntityIndex base,
         if (count == 2)
             return common_type_pair(id, base, two[0], two[1], found, out);
         TypeIndex t = 0;
-        {
-            SubstitutionMark mark = mark_substitution();
-            substituting++;
-            AnalysisResult r = template_with_types(id, base, two, 2, t);
-            substituting--;
-            if (r == AnalysisResult::IllFormed && undo_substitution(mark))
-                return AnalysisResult::WellFormed;
-            if (r != AnalysisResult::WellFormed)
-                return r;
-        }
+        bool ok = false;
+        VTRY(r, try_substitution(
+                    [&]() { return template_with_types(id, base, two, 2, t); },
+                    ok));
+        if (!ok)
+            return AnalysisResult::WellFormed;
         c = QualifiedType::make(t, cv_none);
     }
     found = CommonFound::Found;
@@ -1639,14 +1633,14 @@ SemanticAnalysis::common_type_pair(SyntaxRef id, EntityIndex base,
     if (!(d1 == a) || !(d2 == b)) {
         std::array<QualifiedType, 2> two = {d1, d2};
         TypeIndex t = 0;
-        SubstitutionMark mark = mark_substitution();
-        substituting++;
-        AnalysisResult r = template_with_types(id, base, two.data(), 2, t);
-        substituting--;
-        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+        bool ok = false;
+        VTRY(r, try_substitution(
+                    [&]() {
+                        return template_with_types(id, base, two.data(), 2, t);
+                    },
+                    ok));
+        if (!ok)
             return AnalysisResult::WellFormed;
-        if (r != AnalysisResult::WellFormed)
-            return r;
         found = CommonFound::Found;
         out = QualifiedType::make(t, cv_none);
         return AnalysisResult::WellFormed;
