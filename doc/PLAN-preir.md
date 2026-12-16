@@ -127,6 +127,16 @@ Expected (inferred): `?:`, `&&`, `||`, `switch` results, statement
 expressions, inlined returns.  **Stop here** if names cross joins in ways
 that cannot be put in a slot at a handful of walker sites.
 
+Done 2026-12-16 (instrumented build, not merged): x86-64 `-O2` over
+`src/test/{vcc,gcc-torture,tcc-tests2}` and SQLite: 2789 joins that survive
+trivial-parameter removal, all of names 0-5 (1730) and the result variable
+(1055, plus 4 others).  Writers: values loaded or computed on two arms
+(`walk_lvalue_load_t`, `walk_value_convert_t`, `virbuild_bin`, `_fcmp`, `_cmp`),
+`virbuild_ret`'s shared result, `va_arg` on SysV, atomic loops and
+read-modify-write, switch values, inlined returns.  All are walker or
+target-operation sites with explicit branches, so each can write a slot: go.
+Not measured: arm64, the kernel.
+
 ### PI1 C locals are slots at every level (-150 to -350)
 `virbuild_local` returns false always; delete it, `variable_types`,
 `variable_is_signed`, the local variable limit and its retry
