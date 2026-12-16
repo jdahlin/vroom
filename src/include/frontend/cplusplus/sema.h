@@ -10685,7 +10685,6 @@ class SemanticAnalysis
     EntityIndex constraint_parameter(EntityIndex t, TokenIndex i) const;
     /* whether parameter p is one of t's own (not of an enclosing class
        template's) */
-    EntityIndex constraint_plain_typedef(EntityIndex t, TokenIndex i) const;
     EntityIndex constraint_alias_parameter(EntityIndex t, TokenIndex i,
                                            EntityIndex members = {}) const;
     EntityIndex constraint_own_type_parameter(EntityIndex t,

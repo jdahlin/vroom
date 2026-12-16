@@ -712,34 +712,6 @@ bool SemanticAnalysis::constraint_parameter_is_own(EntityIndex t,
     return false;
 }
 
-/* the typedef-name token i spells where t's constraint is written, when
-   its declaration names only itself and entities of namespaces: clang
-   mangles the type unsubstituted, which is then its type (0: not known) */
-EntityIndex SemanticAnalysis::constraint_plain_typedef(EntityIndex t,
-                                                       TokenIndex i) const
-{
-    EntityIndex e = constraint_name(entity_table[t].enclosing, i);
-    if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
-        !entity_table[e].first_declaration)
-        return 0;
-    SyntaxRef declaration =
-        entity_table.declaration(entity_table[e].first_declaration).node;
-    for (TokenIndex k = declaration.first_token(); k < declaration.end_token();
-         k++) {
-        if (!tokens.identifier(k))
-            continue;
-        if (constraint_parameter(t, k))
-            return 0;
-        EntityIndex named = constraint_name(entity_table[e].enclosing, k);
-        if (!named || named == e)
-            continue;
-        EntityIndex scope = entity_table[named].enclosing;
-        if (scope && entity_table[scope].kind != Entity::Kind::NamespaceEntity)
-            return 0;
-    }
-    return e;
-}
-
 /* the template parameter that the typedef-name token i spells there is
    declared as alone (using element_type = T;): clang mangles the
    parameter (0: another) */

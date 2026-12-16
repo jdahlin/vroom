@@ -239,20 +239,22 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     /* (a member alias of the class the function is a member of, using
        Base = maybe_const<C, V>;: [impl.clang] the type its type-id names in
        the template's parameters) */
+    auto emit_param = [&](EntityIndex pe) {
+        if (!analysis.template_template_parameter(pe) &&
+            record(analysis.entity_table[pe].type).kind !=
+                Type::Kind::TemplateParameter) {
+            enc.write(Terminal::XTemplateArgExpression);
+            if (!template_param_of_constraint(t, pe))
+                return false;
+            enc.write(Terminal::EEnd);
+            return true;
+        }
+        return template_param_of_constraint(t, pe);
+    };
     if (a.is_token()) {
         EntityIndex own_pe = analysis.constraint_parameter(t, a.token());
-        if (own_pe && analysis.constraint_parameter_is_own(t, own_pe)) {
-            if (!analysis.template_template_parameter(own_pe) &&
-                record(analysis.entity_table[own_pe].type).kind !=
-                    Type::Kind::TemplateParameter) {
-                enc.write(Terminal::XTemplateArgExpression);
-                if (!template_param_of_constraint(t, own_pe))
-                    return false;
-                enc.write(Terminal::EEnd);
-                return true;
-            }
-            return template_param_of_constraint(t, own_pe);
-        }
+        if (own_pe && analysis.constraint_parameter_is_own(t, own_pe))
+            return emit_param(own_pe);
     }
     TokenIndex alone{};
     if (a.is_token())
@@ -277,19 +279,8 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (!pe)
         pe = analysis.constraint_alias_parameter(t, a.token(),
                                                  constraint_members);
-    /* [abi:mangle.template-arg] a non-type parameter's name is an
-       expression: X <template-param> E */
-    if (pe && !analysis.template_template_parameter(pe) &&
-        record(analysis.entity_table[pe].type).kind !=
-            Type::Kind::TemplateParameter) {
-        enc.write(Terminal::XTemplateArgExpression);
-        if (!template_param_of_constraint(t, pe))
-            return false;
-        enc.write(Terminal::EEnd);
-        return true;
-    }
     if (pe)
-        return template_param_of_constraint(t, pe);
+        return emit_param(pe);
     /* a fundamental type keyword (int, long, char, ...) */
     FundamentalType ft = simple_type_keyword_alone(a.keyword());
     if (ft != FundamentalType::None)
@@ -302,13 +293,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (EntityIndex ct = analysis.constraint_class_template(
             analysis.entity_table[t].enclosing, a.token()))
         return name(ct);
-    /* a class of the template's scope, or a typedef-name there that no
-       template parameter's argument gave its type */
-    EntityIndex k = analysis.constraint_class(
-        analysis.entity_table[t].enclosing, a.token());
-    if (!k)
-        k = analysis.constraint_plain_typedef(t, a.token());
-    if (k)
+    /* a class of the template's scope */
+    if (EntityIndex k = analysis.constraint_class(
+            analysis.entity_table[t].enclosing, a.token()))
         return type(analysis.entity_table[k].type);
     /* a member alias of a class template's: the type it names in the
        template's parameters */
