@@ -386,13 +386,12 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
     OwnedArray<EntityIndex> direct;
     const Entity &x = entity_table[c];
     for (EntityIndex b : bases_of(x)) {
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
+        EntityIndex of = base_class_of(b);
         const Entity &bx = entity_table[of];
         for (uint32_t k = 0; k < bx.details().virtual_base_count; k++) {
             EntityIndex v =
                 class_virtual_bases[bx.details().first_virtual_base + k];
-            EntityIndex vc =
-                type_table[entity_table[v].type.unqualified()].entity;
+            EntityIndex vc = base_class_of(v);
             bool seen = false;
             for (EntityIndex o : order)
                 seen = seen || o == vc;
@@ -442,7 +441,7 @@ EntityIndex SemanticAnalysis::virtual_base_of(EntityIndex c,
     const Entity &x = entity_table[c];
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
         EntityIndex b = class_virtual_bases[x.details().first_virtual_base + i];
-        if (type_table[entity_table[b].type.unqualified()].entity == v)
+        if (base_class_of(b) == v)
             return b;
     }
     return 0;
@@ -455,7 +454,7 @@ void SemanticAnalysis::virtual_bases_in_graph_order(
 {
     const Entity &x = entity_table[c];
     for (EntityIndex b : bases_of(x)) {
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
+        EntityIndex of = base_class_of(b);
         if (entity_table[b].virtual_base) {
             bool seen = false;
             for (EntityIndex o : out)
@@ -476,7 +475,7 @@ uint32_t SemanticAnalysis::nonvirtual_subobjects(EntityIndex c,
     for (EntityIndex b : bases_of(x)) {
         if (entity_table[b].virtual_base)
             continue;
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
+        EntityIndex of = base_class_of(b);
         if (of == base)
             count++;
         count += nonvirtual_subobjects(of, base);
@@ -892,8 +891,7 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
     EntityIndex found = 0;
     EntityIndex found_of = 0;
     for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex of =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex of = base_class_of(base_index);
         EntityIndex one = class_member_lookup(of, name, ambiguous, filter);
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
@@ -1074,9 +1072,7 @@ AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, EntityIndex e,
     /* (the class's own virtual base, which its constructors and implicit
        members initialize and destroy whatever the path's access) */
     if (entity_table[e].virtual_base)
-        return to_virtual_base(
-            at, c, type_table[entity_table[e].type.unqualified()].entity, m,
-            false);
+        return to_virtual_base(at, c, base_class_of(e), m, false);
     return nonvirtual_base_subobject(at, c, e, m);
 }
 
@@ -1228,7 +1224,7 @@ SemanticAnalysis::direct_base_by_microsoft_extension(EntityIndex from,
         return {};
     const Entity &x = entity_table[from];
     for (EntityIndex b : bases_of(x)) {
-        if (type_table[entity_table[b].type.unqualified()].entity != to)
+        if (base_class_of(b) != to)
             continue;
         /* (only the ambiguity is overlooked: a public base) */
         if (entity_table[b].access != Access::Public)
@@ -1254,9 +1250,7 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
        as a member of c here (a member or friend of c, a class nested in
        it, or of a class derived from it for a protected base) */
     if (access_enclosing_class() &&
-        accessible_named_in(
-            c, type_table[entity_table[step].type.unqualified()].entity,
-            Access::Public))
+        accessible_named_in(c, base_class_of(step), Access::Public))
         return AnalysisResult::WellFormed;
     return ill_formed_at_token(at,
                                "if B is an inaccessible base class of D, a "
@@ -1349,8 +1343,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
             EntityIndex next = steps[shifts[k + 1]];
             EntityIndex reached = entity_table[next].enclosing;
             if (to_derived)
-                reached =
-                    type_table[entity_table[next].type.unqualified()].entity;
+                reached = base_class_of(next);
             m.type = QualifiedType::make(
                 type_table.pointer_to(QualifiedType::make(
                     entity_table[reached].type.unqualified(), cv)),
@@ -1394,7 +1387,7 @@ bool SemanticAnalysis::nonvirtual_path(EntityIndex c, EntityIndex base,
         if (!step)
             return false;
         steps.append(step);
-        c = type_table[entity_table[step].type.unqualified()].entity;
+        c = base_class_of(step);
     }
     return true;
 }
@@ -1417,7 +1410,7 @@ EntityIndex SemanticAnalysis::nonvirtual_step(EntityIndex c,
     for (EntityIndex b : bases_of(x)) {
         if (entity_table[b].virtual_base)
             continue;
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
+        EntityIndex of = base_class_of(b);
         if (of == base || nonvirtual_subobjects(of, base))
             return b;
     }
@@ -1471,8 +1464,7 @@ bool SemanticAnalysis::virtual_base_accessible(EntityIndex c,
                 continue;
             if (acc == Access::Protected && !derived)
                 continue;
-            EntityIndex of =
-                type_table[entity_table[b].type.unqualified()].entity;
+            EntityIndex of = base_class_of(b);
             if (of == v && entity_table[b].virtual_base)
                 return true;
             if (of != v && virtual_base_of(of, v) &&
@@ -1491,7 +1483,7 @@ bool SemanticAnalysis::public_path_to(EntityIndex c, EntityIndex v) const
     for (EntityIndex b : bases_of(x)) {
         if (entity_table[b].access != Access::Public)
             continue;
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
+        EntityIndex of = base_class_of(b);
         if (of == v && entity_table[b].virtual_base)
             return true;
         if (of != v && virtual_base_of(of, v) && public_path_to(of, v))

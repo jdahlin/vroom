@@ -1010,33 +1010,27 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
         b.c = 0;
         if (taken.function)
             entity_table[taken.function].member_body_deferred = false;
-        FunctionContext outer_function = std::move(function_state);
-        function_state = FunctionContext();
-        OwnedArray<EntityIndex> outer_variables =
-            static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-        block_variables = OwnedArray<EntityIndex>();
-        if (taken.member_definition) {
-            /* [temp.inst]/4: a definition written outside the class, needed
-               here for the type its return statements deduce */
-            ScopedValue in_scope(current_scope);
-            entity_table[e].member_definition_needed = true;
-            /* the outcome is kept on the member and its refusals */
-            (void)define_template_member(taken.member_definition - 1,
-                                         taken.instantiation, true);
-        } else {
-            InstantiationContext context;
-            enter_instantiation(context, taken.scope, taken.declaration);
-            /* [temp.inst]/4: a member whose type is needed is used: what
-               its body breaks is an error ([temp.deduct]/8: not in the
-               immediate context of a substitution).  The outcome is kept on
-               the member (defined, unsupported_body) */
-            (void)instantiated_member_body(taken.c, taken.body,
-                                           taken.function != 0);
-            leave_instantiation(context);
+        {
+            FunctionScope function(*this);
+            if (taken.member_definition) {
+                /* [temp.inst]/4: a definition written outside the class, needed
+                   here for the type its return statements deduce */
+                entity_table[e].member_definition_needed = true;
+                /* the outcome is kept on the member and its refusals */
+                (void)define_template_member(taken.member_definition - 1,
+                                             taken.instantiation, true);
+            } else {
+                InstantiationContext context;
+                enter_instantiation(context, taken.scope, taken.declaration);
+                /* [temp.inst]/4: a member whose type is needed is used: what
+                   its body breaks is an error ([temp.deduct]/8: not in the
+                   immediate context of a substitution).  The outcome is kept on
+                   the member (defined, unsupported_body) */
+                (void)instantiated_member_body(taken.c, taken.body,
+                                               taken.function != 0);
+                leave_instantiation(context);
+            }
         }
-        function_state = std::move(outer_function);
-        block_variables =
-            static_cast<OwnedArray<EntityIndex> &&>(outer_variables);
         return !contains_placeholder(
             type_table[entity_table[e].type.unqualified()].operand);
     }

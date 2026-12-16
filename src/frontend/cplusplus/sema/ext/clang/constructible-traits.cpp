@@ -17,6 +17,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "common/span.h"
 
@@ -197,9 +198,10 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     for (QualifiedType type : types)
         arguments.append(declval_meaning(type));
     bool is_class = k.kind == Type::Kind::ClassType;
+    Optional<sema::Class> cls = as_class(t);
     EntityIndex c = 0;
-    if (is_class) {
-        c = k.entity;
+    if (cls) {
+        c = cls->index();
         /* [meta.unary.prop]/1: a member class deferred while an argument
            of its specialization is being defined (CRTP: llvm's
            PostOrderTraversalBase<D>::StackEntry in a SmallVector) is
@@ -209,15 +211,14 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
            required complete here (libc++'s allocator of a container's
            element) */
         uint32_t record = entity_table[c].instantiation.number();
-        if (record && !entity_table[c].defined &&
-            !entity_table[c].details().size &&
+        if (record && !cls->defined() && !cls->complete() &&
             !instantiations[InstantiationRef::from_number(record)].defining &&
             instantiations[InstantiationRef::from_number(record)]
                     .specialization == c) {
             EntityIndex done = c;
             VTRY(defined, define_class_outside(n, record - 1, done));
         }
-        if (!entity_table[c].details().size)
+        if (!cls->complete())
             return not_supported_because(
                 n, "dcl.init",
                 "a constructibility trait of a class that has no size");
@@ -237,7 +238,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
            parenthesized list since C++20 only (P0960R3), where nothing
            converts a lone argument to it */
-        if (is_aggregate(c) && count &&
+        if (cls->is_aggregate() && count &&
             (count != 1 || !is_class_type(arguments[0].type))) {
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
                 return AnalysisResult::WellFormed;

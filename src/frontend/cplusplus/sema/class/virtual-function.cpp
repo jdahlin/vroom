@@ -197,7 +197,7 @@ uint64_t SemanticAnalysis::base_path_offset(EntityIndex c,
     while (c != base) {
         EntityIndex step = nonvirtual_step(c, base);
         at += entity_table[step].details().offset;
-        c = type_table[entity_table[step].type.unqualified()].entity;
+        c = base_class_of(step);
     }
     return at;
 }
@@ -230,7 +230,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
         }
         if (!step || entity_table[step].virtual_base)
             return false;
-        k = type_table[entity_table[step].type.unqualified()].entity;
+        k = base_class_of(step);
     }
     return true;
 }
@@ -259,8 +259,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
     bool overrides_deleted = false, overrides_live = false;
     const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex b =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex b = base_class_of(base_index);
         Optional<const DynamicClass &> d = dynamic_of(b);
         if (!d)
             continue;
@@ -636,8 +635,7 @@ bool SemanticAnalysis::primary_chain_has(EntityIndex k, EntityIndex v) const
         Optional<const DynamicClass &> d = dynamic_of(k);
         if (!d || !d->primary_base)
             return false;
-        EntityIndex b =
-            type_table[entity_table[d->primary_base].type.unqualified()].entity;
+        EntityIndex b = base_class_of(d->primary_base);
         if (d->primary_is_virtual && b == v)
             return true;
         k = b;
@@ -687,8 +685,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             subobjects.append(v);
         for (EntityIndex base : bases_of(x))
             if (!entity_table[base].virtual_base)
-                subobjects.append(
-                    type_table[entity_table[base].type.unqualified()].entity);
+                subobjects.append(base_class_of(base));
         EntityIndex chosen = {}, first = {};
         for (EntityIndex v : virtual_order) {
             if (!entity_table[v].details().dynamic ||
@@ -715,8 +712,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* the virtual bases allocated with the primary base chain */
     EntityIndex primary_class = {};
     if (primary)
-        primary_class =
-            type_table[entity_table[primary].type.unqualified()].entity;
+        primary_class = base_class_of(primary);
     auto allocated_with_primary = [&](EntityIndex v) {
         return primary && ((primary_virtual && primary_class == v) ||
                            primary_chain_has(primary_class, v));
@@ -728,8 +724,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         for (EntityIndex specifier : bases_of(x)) {
             if (entity_table[specifier].virtual_base)
                 continue;
-            EntityIndex k =
-                type_table[entity_table[specifier].type.unqualified()].entity;
+            EntityIndex k = base_class_of(specifier);
             for (Optional<const DynamicClass &> bd = dynamic_of(k);
                  bd && bd->primary_base; bd = dynamic_of(k)) {
                 EntityIndex next = type_table[entity_table[bd->primary_base]
@@ -760,8 +755,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
         for (EntityIndex base_index : bases_of(x)) {
-            EntityIndex b =
-                type_table[entity_table[base_index].type.unqualified()].entity;
+            EntityIndex b = base_class_of(base_index);
             EntityIndex bd = entity_table[b].details().destructor;
             if (bd && entity_table[bd].virtual_)
                 virtual_destructor = true;
@@ -878,8 +872,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        overrides none of the primary base's functions */
     Optional<const DynamicClass &> pd;
     if (primary) {
-        EntityIndex b =
-            type_table[entity_table[primary].type.unqualified()].entity;
+        EntityIndex b = base_class_of(primary);
         pd = dynamic_of(b);
         for (uint32_t k = 0; k < pd->slot_count; k++)
             copy(pd->first_slot + k);
@@ -1034,8 +1027,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     for (EntityIndex base : bases_of(x)) {
         if (base == primary || entity_table[base].virtual_base)
             continue;
-        Optional<const DynamicClass &> bd = dynamic_of(
-            type_table[entity_table[base].type.unqualified()].entity);
+        Optional<const DynamicClass &> bd = dynamic_of(base_class_of(base));
         if (bd)
             secondary(base, {}, *bd, 0);
     }

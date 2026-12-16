@@ -2669,8 +2669,7 @@ bool SemanticAnalysis::friend_of_using_class(EntityIndex naming,
                                              uint32_t name) const
 {
     for (EntityIndex base_index : bases_of(entity_table[naming])) {
-        EntityIndex of =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex of = base_class_of(base_index);
         bool ambiguous = false;
         if (of == declared || !base_step(of, declared, ambiguous))
             continue;

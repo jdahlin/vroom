@@ -3429,8 +3429,7 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
                 .entity);
     for (EntityIndex base : bases_of(x))
         if (!entity_table[base].virtual_base)
-            out.append(
-                type_table[entity_table[base].type.unqualified()].entity);
+            out.append(base_class_of(base));
     for (EntityIndex member : members_of(x)) {
         const Entity &m = entity_table[member];
         if (m.base_subobject)
@@ -3671,10 +3670,8 @@ bool SemanticAnalysis::inherits_trivial_default(EntityIndex c) const
     bool inherits = false;
     for (const InheritingDeclaration &d : inheriting)
         inherits |=
-            d.c == c &&
-            trivial_member(
-                type_table[entity_table[d.base].type.unqualified()].entity,
-                ImplicitMember::DefaultConstructor);
+            d.c == c && trivial_member(base_class_of(d.base),
+                                       ImplicitMember::DefaultConstructor);
     return inherits &&
            !user_declared_member(c, ImplicitMember::DefaultConstructor);
 }
@@ -3977,8 +3974,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
     for (const InheritingDeclaration &d : inheriting) {
         if (d.c != c)
             continue;
-        EntityIndex b =
-            type_table[entity_table[d.base].type.unqualified()].entity;
+        EntityIndex b = base_class_of(d.base);
         if (b == owner) {
             through = b;
             break;
@@ -4282,7 +4278,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                            .parameters = forwarded};
         for (const InheritingDeclaration &d : inheriting)
             if (d.c == c &&
-                type_table[entity_table[d.base].type.unqualified()].entity ==
+                base_class_of(d.base) ==
                     entity_table
                         [entity_table[f].details().inherited_constructor]
                             .enclosing)

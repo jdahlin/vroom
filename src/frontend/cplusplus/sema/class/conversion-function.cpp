@@ -284,8 +284,7 @@ bool SemanticAnalysis::base_has_conversion_functions(EntityIndex c) const
 {
     const Entity &x = entity_table[c];
     return std::ranges::any_of(bases_of(x), [&](EntityIndex base_index) {
-        return has_conversion_functions(
-            type_table[entity_table[base_index].type.unqualified()].entity);
+        return has_conversion_functions(base_class_of(base_index));
     });
 }
 
@@ -376,8 +375,7 @@ bool SemanticAnalysis::visible_conversion_functions(
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(templates.value()[k], own_templates);
     for (EntityIndex base_index : bases_of(c)) {
-        EntityIndex b =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex b = base_class_of(base_index);
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
         OwnedArray<EntityIndex> inherited;
@@ -725,8 +723,7 @@ bool SemanticAnalysis::repeated_base_class(EntityIndex c) const
         if (entity_table[k].kind != Entity::Kind::ClassType)
             return true;
         for (EntityIndex base_index : bases_of(entity_table[k])) {
-            EntityIndex b =
-                type_table[entity_table[base_index].type.unqualified()].entity;
+            EntityIndex b = base_class_of(base_index);
             for (EntityIndex x : seen)
                 if (x == b)
                     return true;
