@@ -508,7 +508,15 @@ AnalysisResult SemanticAnalysis::select_for_target(
            so the specialization's type must be the target's ([over.over]/2:
            V8's Object::ToString as a Maybe<DirectHandle<String>>(*)(...)
            selects nothing) */
-        bool return_type_compared = !placeholder_return;
+        /* (the other parts are deduced; an exception specification takes
+           no part, and only the selected one's is instantiated,
+           [except.spec]/13) */
+        bool return_type_compared =
+            !placeholder_return &&
+            member_of_unknown_specialization(
+                type_table[entity_table[function_templates[t].entity]
+                               .type.unqualified()]
+                    .operand);
         if (return_type_compared) {
             EntityIndex specialization{};
             size_t unsupported_before = unsupported.size();
