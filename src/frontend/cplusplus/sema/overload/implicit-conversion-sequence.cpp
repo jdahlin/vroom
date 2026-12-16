@@ -23,6 +23,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -435,7 +436,7 @@ bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
         base_has_conversion_functions(c))
         return true;
     for (EntityIndex f : overloads_of(own_conversion_functions(c)))
-        if (!entity_table[f].conversion_function || !entity_table[f].explicit_)
+        if (!function_of(f).is_conversion() || !entity_table[f].explicit_)
             return true;
     return false;
 }

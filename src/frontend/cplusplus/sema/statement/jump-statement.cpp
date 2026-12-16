@@ -390,7 +390,7 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
             implicit_conversion_sequence(rvalue, returns, true);
         EntityIndex f = first.function;
         if (first.kind == ConversionSequence::Form::UserDefined && f &&
-            entity_table[f].conversion_function) {
+            function_of(f).is_conversion()) {
             if (entity_table[f].member_ref != RefQualifier::None)
                 m = rvalue;
             return AnalysisResult::WellFormed;

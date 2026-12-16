@@ -19,6 +19,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -45,7 +46,7 @@ bool SemanticAnalysis::converts_to_non_class(EntityIndex c,
         if (converts_to_non_class(base_class_of(base_index), explicit_counts))
             return true;
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
-        if (!entity_table[overload].conversion_function) {
+        if (!function_of(overload).is_conversion()) {
             if (explicit_counts || !member_function_template_of(overload) ||
                 implicit_conversion_template(overload))
                 return true;
@@ -262,7 +263,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 }
             }
             for (EntityIndex overload : overloads_of(found.entity)) {
-                if (entity_table[overload].explicit_object)
+                if (function_of(overload).is_explicit_object())
                     explicit_members = true;
                 else
                     implicit_members = true;
@@ -310,7 +311,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             if (found.entity) {
                 if (entity_table[found.entity].kind != Entity::Kind::Function ||
                     (!entity_table[found.entity].nonstatic_member &&
-                     !entity_table[found.entity].explicit_object &&
+                     !function_of(found.entity).is_explicit_object() &&
                      op != PreprocessingOpOrPunc::LeftParenthesis &&
                      op != PreprocessingOpOrPunc::LeftBracket))
                     return not_supported_because(

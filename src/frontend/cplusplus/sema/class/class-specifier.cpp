@@ -25,6 +25,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -3675,7 +3676,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             !entity_table[e].nonstatic_member)
             return static_member_initializer(d, e, initializer, s);
         if (e && entity_table[e].kind == Entity::Kind::Function &&
-            entity_table[e].pure)
+            method_of(e).is_pure())
             return AnalysisResult::WellFormed;
         if (e && (entity_table[e].kind == Entity::Kind::TypedefName ||
                   entity_table[e].kind == Entity::Kind::Function))
@@ -4289,7 +4290,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                   "function shall not have a default "
                                   "argument",
                                   "basic.stc.dynamic.allocation");
-            if (entity_table[e].operator_function &&
+            if (function_of(e).is_operator() &&
                 entity_table[e].details().allocation ==
                     AllocationFunction::None &&
                 entity_table[e].details().implemented !=
@@ -4917,7 +4918,7 @@ EntityIndex SemanticAnalysis::implicit_member_equality(EntityIndex c,
     entity_table[eq].operator_function = true;
     entity_table.set(entity_table[eq], &EntityDetails::implemented,
                      PreprocessingOpOrPunc::EqualEqual);
-    entity_table[eq].exceptions = entity_table[fn].exceptions;
+    entity_table[eq].exceptions = function_of(fn).exceptions();
     return eq;
 }
 

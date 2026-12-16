@@ -64,6 +64,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
@@ -1171,7 +1172,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
                                          "a conditional operand bound to a "
                                          "reference by a conversion function");
         if (s.function && !s.ambiguous &&
-            entity_table[s.function].conversion_function) {
+            function_of(s.function).is_conversion()) {
             const ExpressionMeaning yields =
                 conversion_function_result(s.function);
             /* ([dcl.init.ref]/5.3.2: an rvalue reference binds directly to a

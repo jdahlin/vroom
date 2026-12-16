@@ -388,7 +388,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
        until it is odr-used; defer instantiating specializations it calls
        until pass_deferred_needs marks them needed */
     if (!deducing && needs_deferred_by &&
-        entity_table[needs_deferred_by].implicit) {
+        function_of(needs_deferred_by).is_implicit()) {
         mark_needed(specialization);
         return AnalysisResult::WellFormed;
     }
@@ -430,7 +430,7 @@ AnalysisResult SemanticAnalysis::need_specialization_definition(SyntaxRef at,
     }
     if (rec.defined || rec.defining || rec.pending)
         return AnalysisResult::WellFormed;
-    if (needs_deferred_by && entity_table[needs_deferred_by].implicit) {
+    if (needs_deferred_by && function_of(needs_deferred_by).is_implicit()) {
         mark_needed(f);
         return AnalysisResult::WellFormed;
     }
@@ -602,8 +602,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
          out_of_class_nested(ft.definition)))
         template_member_scope = instantiations.at_index(index).scope;
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (entity_table[template_entity].special ==
-        Entity::SpecialMember::Constructor) {
+    if (function_of(template_entity).is_constructor()) {
         /* a constructor template's ([temp.mem]/1): its declarator again
            (the parameters), then its function-body */
         auto d_syntax = ft.definition;
@@ -1942,8 +1941,8 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                     .parameter_count != static_cast<uint32_t>(written))
             continue;
         if (entity_table[overload].member_definition_needed ||
-            (method_of(overload).is_virtual() && !entity_table[overload].pure &&
-             !vtable_elsewhere) ||
+            (method_of(overload).is_virtual() &&
+             !method_of(overload).is_pure() && !vtable_elsewhere) ||
             (explicit_definition &&
              explicitly_instantiated(overload) ==
                  EntityDetails::InstantiationKind::Definition))

@@ -8,6 +8,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -864,7 +865,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
     }
     if (!f || entity_table[f].kind != Entity::Kind::Function)
         return AnalysisResult::WellFormed;
-    int no_laxer = exceptions_no_laxer(entity_table[f].exceptions, target);
+    int no_laxer = exceptions_no_laxer(function_of(f).exceptions(), target);
     if (no_laxer == 0)
         return ill_formed(at,
                           "target exception specification is not superset "

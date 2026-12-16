@@ -79,7 +79,7 @@ bool SemanticAnalysis::trivial_class(EntityIndex c) const
     bool available = entity_table[c].bytewise_construction, trivial = true;
     for (EntityIndex f : members) {
         available |= !function_of(f).is_deleted();
-        trivial &= function_of(f).is_deleted() || entity_table[f].trivial;
+        trivial &= function_of(f).is_deleted() || function_of(f).is_trivial();
     }
     return available && trivial && !destroys(c);
 }
@@ -103,7 +103,7 @@ bool SemanticAnalysis::trivial_special_members(EntityIndex c) const
         special_members(c, kind, members);
     bool trivial = !class_of(c).is_dynamic() && !destroys(c);
     for (EntityIndex f : members)
-        trivial &= entity_table[f].trivial;
+        trivial &= function_of(f).is_trivial();
     return trivial;
 }
 

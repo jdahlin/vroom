@@ -11,6 +11,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -350,7 +351,7 @@ bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
 {
     const Entity &x = entity_table[c];
     for (EntityIndex k : constructors_of(x))
-        if (!entity_table[k].implicit &&
+        if (!function_of(k).is_implicit() &&
             type_table[entity_table[k].type.unqualified()].parameter_count ==
                 entity_table[k].details().default_arguments)
             return true;
@@ -1363,7 +1364,7 @@ AnalysisResult
 SemanticAnalysis::compatible_exceptions(TokenIndex id, EntityIndex prior,
                                         ExceptionSpecification now)
 {
-    ExceptionSpecification before = entity_table[prior].exceptions;
+    ExceptionSpecification before = function_of(prior).exceptions();
     /* (an entity whose specification is not recorded: an implicitly
        declared one but a deallocation function) */
     if (before.allows == ExceptionSpecification::Allowance::Implicit ||

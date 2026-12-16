@@ -18,6 +18,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "common/span.h"
 
@@ -525,9 +526,9 @@ bool SemanticAnalysis::function_type_at_least_as_specialized(
        noexcept(noexcept(T())) against template<class T> f(T*) noexcept) */
     ScopedValue<bool> dependent_noexcept(
         ordering_dependent_noexcept,
-        entity_table[ff.entity].exceptions.allows ==
+        function_of(ff.entity).exceptions().allows ==
                 ExceptionSpecification::Allowance::Unknown ||
-            entity_table[gg.entity].exceptions.allows ==
+            function_of(gg.entity).exceptions().allows ==
                 ExceptionSpecification::Allowance::Unknown);
     return deduce_type(entity_table[gg.entity].type,
                        entity_table[ff.entity].type, values, set, true);

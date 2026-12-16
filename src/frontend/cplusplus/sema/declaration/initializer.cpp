@@ -525,7 +525,7 @@ AnalysisResult SemanticAnalysis::converting_reference_binding(
     if (s.ambiguous)
         return ill_formed(at, "an ambiguous user-defined conversion",
                           "over.match.ref");
-    if (entity_table[s.function].conversion_function) {
+    if (function_of(s.function).is_conversion()) {
         VTRY(r, call_conversion_function(at, m, s.function, direct));
         return reference_binding(at, m, reference);
     }
@@ -3058,7 +3058,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     if (class_of(t.entity).is_dynamic() || class_of(t.entity).destructor())
         return true;
     for (EntityIndex k : constructors_of(x))
-        if (!entity_table[k].implicit)
+        if (!function_of(k).is_implicit())
             return true;
     for (EntityIndex member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)

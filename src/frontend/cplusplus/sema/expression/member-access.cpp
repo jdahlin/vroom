@@ -14,6 +14,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -308,7 +309,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         at == overloaded_callee)
         for (EntityIndex overload : overloads_of(next_overload))
             if (entity_table[overload].nonstatic_member ||
-                entity_table[overload].explicit_object)
+                function_of(overload).is_explicit_object())
                 mixed_set = true;
     /* [over.match.funcs]/4 (C++23): the object expression of an explicit
        object member function is its first argument: bound as one's
@@ -350,7 +351,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             for (EntityIndex overload : overloads_of(next_overload))
                 if (entity_table[overload].kind != Entity::Kind::Function ||
                     !entity_table[overload].nonstatic_member ||
-                    entity_table[overload].explicit_object)
+                    function_of(overload).is_explicit_object())
                     all_nonstatic = false;
             if (all_nonstatic)
                 return ill_formed_at_token(

@@ -11,6 +11,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -97,7 +98,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
             return Constness::Unknown;
         bool declared = false;
         for (EntityIndex f : y->constructors()) {
-            if (entity_table[f].implicit)
+            if (function_of(f).is_implicit())
                 continue;
             declared = true;
             if (!type_table[entity_table[f].type.unqualified()]
@@ -163,7 +164,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
        is constexpr only if declared so ([dcl.constexpr]/1) */
     Constness result = Constness::Constant;
     EntityIndex dtor = cls->destructor();
-    if (dtor && !entity_table[dtor].implicit) {
+    if (dtor && !function_of(dtor).is_implicit()) {
         const Entity &d = entity_table[dtor];
         bool provided = d.definition && semantics[d.definition].kind ==
                                             SemanticNode::Kind::FunctionBody;
@@ -181,7 +182,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
            [class.copy.ctor]/12), which analysis does not check */
         Constness constructor = Constness::Unknown;
         for (EntityIndex k : cls->constructors())
-            if (!entity_table[k].implicit)
+            if (!function_of(k).is_implicit())
                 constructor = Constness::NotConstant;
         for (EntityIndex k : cls->constructors())
             if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
@@ -197,7 +198,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
         bool declared =
             x.details().constructor_templates || x.inherits_constructors;
         for (EntityIndex k : cls->constructors())
-            if (!entity_table[k].implicit)
+            if (!function_of(k).is_implicit())
                 declared = true;
         if (!declared && constructor != Constness::Constant)
             constructor = implicit_default_constexpr(c);
@@ -206,7 +207,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
         for (EntityIndex k : cls->constructors())
-            if (declared && entity_table[k].implicit &&
+            if (declared && function_of(k).is_implicit() &&
                 !copy_or_move_constructor(c, k) &&
                 constructor == Constness::NotConstant)
                 constructor = Constness::Unknown;

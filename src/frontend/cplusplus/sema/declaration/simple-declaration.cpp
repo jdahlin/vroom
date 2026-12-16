@@ -10,6 +10,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -624,8 +625,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
     }
     /* [class.base.init]/1: a ctor-initializer is in the definition of a
        constructor ([dcl.fct.def.general]/1's grammar allows it to any) */
-    if (body.any_ctor_initializer() &&
-        entity_table[f].special != Entity::SpecialMember::Constructor)
+    if (body.any_ctor_initializer() && !function_of(f).is_constructor())
         return ill_formed(n, "only a constructor has a ctor-initializer",
                           "class.base.init");
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
@@ -1377,7 +1377,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
         for (EntityIndex k : constructors_of(record))
-            if (!entity_table[k].implicit &&
+            if (!function_of(k).is_implicit() &&
                 type_table[entity_table[k].type.unqualified()]
                         .parameter_count ==
                     entity_table[k].details().default_arguments)
@@ -1777,7 +1777,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         ExceptionSpecification::Allowance member_allows =
             ExceptionSpecification::Allowance::None;
         if (redeclared == AnalysisResult::WellFormed && last_declared)
-            member_allows = entity_table[last_declared].exceptions.allows;
+            member_allows = function_of(last_declared).exceptions().allows;
         if (gnu_flags.has(GnuFlag::Nothrow) &&
             (member_allows == ExceptionSpecification::Allowance::All ||
              member_allows == ExceptionSpecification::Allowance::Types ||

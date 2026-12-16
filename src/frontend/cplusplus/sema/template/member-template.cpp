@@ -21,6 +21,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -329,7 +330,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         function_template_overloads(prior, group);
         for (TemplateRef g : group) {
             const FunctionTemplate f = function_templates[g];
-            if (entity_table[f.entity].explicit_object != explicit_object &&
+            if (function_of(f.entity).is_explicit_object() != explicit_object &&
                 entity_table[f.entity].enclosing == c &&
                 (explicit_object || entity_table[f.entity].nonstatic_member))
                 /* [over.load]/2: the parameter-type-lists compared with
@@ -644,7 +645,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::explicit_object_body(
             continue;
         if (tokens.identifier(t) == own_name || found.unknown ||
             (found.entity && (entity_table[found.entity].nonstatic_member ||
-                              entity_table[found.entity].explicit_object)))
+                              function_of(found.entity).is_explicit_object())))
             return not_supported_because(
                 n, "class.mfct.non.static",
                 "a member of the class named without an object expression in "
@@ -673,7 +674,7 @@ uint32_t SemanticAnalysis::explicit_object_members(EntityIndex held)
         OwnedArray<EntityIndex> functions;
         overload_set(held, functions);
         for (EntityIndex fn : functions) {
-            if (entity_table[fn].explicit_object)
+            if (function_of(fn).is_explicit_object())
                 explicit_object = true;
             else
                 implicit_object = true;
@@ -855,7 +856,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
         deduce_member_body_now(f);
     if (!entity_table[f].nonstatic_member) {
         EntityIndex callee;
-        if (explicit_object_pending && entity_table[f].explicit_object)
+        if (explicit_object_pending && function_of(f).is_explicit_object())
             callee = f;
         ScopedValue<EntityIndex> callee_scope(explicit_object_callee, callee);
         return static_member_call(n, f, object, arguments, early, m, through);

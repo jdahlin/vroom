@@ -541,8 +541,8 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
                not defaulted or deleted on its first declaration */
             EntityIndex c = type_table[t.unqualified()].entity;
             EntityIndex d = class_of(c).destructor();
-            answer = !d || entity_table[d].implicit || declared_defaulted(d) ||
-                     declared_deleted(d);
+            answer = !d || function_of(d).is_implicit() ||
+                     declared_defaulted(d) || declared_deleted(d);
             break;
         }
         if (!destructor)
@@ -554,7 +554,8 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         OwnedArray<EntityIndex> constructors;
         every_constructor(c, constructors);
         for (EntityIndex k : constructors)
-            trivial |= entity_table[k].trivial && !function_of(k).is_deleted();
+            trivial |=
+                function_of(k).is_trivial() && !function_of(k).is_deleted();
         answer = trivial;
         break;
     }

@@ -289,7 +289,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
             result = uses;
     }
     if (result == AnalysisResult::IllFormed && f &&
-        !entity_table[f].immediate &&
+        !function_of(f).is_consteval() &&
         entity_table[f].kind == Entity::Kind::Function &&
         !entity_table[f].placeholder_return &&
         tokens.files.behavior.has(
@@ -472,10 +472,9 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     SemanticIndex members = {};
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
-    if (ctor_init ||
-        entity_table[f].special == Entity::SpecialMember::Constructor)
+    if (ctor_init || function_of(f).is_constructor())
         result = worse(result, ctor_initializer(ctor_init, members));
-    else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
+    else if (function_of(f).is_destructor() &&
              !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
                destructor_vtable_store_unneeded(entity_table[f].enclosing)))
@@ -506,8 +505,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     if (handlers) {
         current_scope = parameters;
         ScopedValue<bool> in_handler(function_state.constructor_handler,
-                                     entity_table[f].special ==
-                                         Entity::SpecialMember::Constructor);
+                                     function_of(f).is_constructor());
         result = worse(result, function_handlers(handlers, handled));
         /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
            constructor shall not be a function-try-block; clang's extension */
@@ -520,7 +518,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     }
     result = finish_return_deduction(definition, result, returns);
     SemanticIndex destructions = {};
-    if (entity_table[f].special == Entity::SpecialMember::Destructor) {
+    if (function_of(f).is_destructor()) {
         /* [class.dtor]/16: "A destructor ... is potentially invoked" for
            each potentially constructed subobject ([class.dtor]/13): an
            inaccessible or deleted destructor makes the definition

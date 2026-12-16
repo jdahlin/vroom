@@ -142,7 +142,7 @@ bool SemanticAnalysis::trivial_or_deleted_destructor(EntityIndex c) const
 {
     EntityIndex d = class_of(c).destructor();
     if (d && (method_of(d).is_virtual() ||
-              (!entity_table[d].implicit && !declared_deleted(d))))
+              (!function_of(d).is_implicit() && !declared_deleted(d))))
         return false;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
@@ -394,7 +394,7 @@ bool SemanticAnalysis::pod_before_cxx11(EntityIndex c, bool &answer)
     answer = false;
     const Entity &x = entity_table[c];
     for (EntityIndex k : constructors_of(c))
-        if (!entity_table[k].implicit)
+        if (!function_of(k).is_implicit())
             return true;
     for (EntityIndex member : members_of(x)) {
         const Entity &m = entity_table[member];
@@ -1563,11 +1563,11 @@ bool SemanticAnalysis::trivial_for_calls(EntityIndex c) const
     if (cls.is_dynamic())
         return false;
     for (EntityIndex k : cls.constructors())
-        if (!entity_table[k].implicit && !function_of(k).is_deleted() &&
+        if (!function_of(k).is_implicit() && !function_of(k).is_deleted() &&
             copy_or_move_constructor(c, k))
             return false;
     EntityIndex destructor = cls.destructor();
-    if (destructor && !entity_table[destructor].implicit &&
+    if (destructor && !function_of(destructor).is_implicit() &&
         !function_of(destructor).is_deleted())
         return false;
     /* [impl.clang] a template's specialization that trivial_abi was
@@ -1838,10 +1838,10 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = class_trivially_copyable(c);
         return known;
     }
-    if (cls.destructor() && !entity_table[cls.destructor()].implicit)
+    if (cls.destructor() && !function_of(cls.destructor()).is_implicit())
         return false;
     for (EntityIndex k : cls.constructors())
-        if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
+        if (!function_of(k).is_implicit() && copy_or_move_constructor(c, k))
             return false;
     /* (a constructor template changes nothing: the class has no
        user-declared copy or move constructor, so its implicit move

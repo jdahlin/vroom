@@ -10,6 +10,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 
 namespace cplusplus
 {
@@ -146,7 +147,7 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::chosen_conversion(
     const struct Type t = type_table[to.unqualified()];
     const bool reference = t.kind == Type::Kind::LvalueReference ||
                            t.kind == Type::Kind::RvalueReference;
-    if (s.ambiguous || !entity_table[s.function].conversion_function) {
+    if (s.ambiguous || !function_of(s.function).is_conversion()) {
         s.target = QualifiedType::make(to.unqualified(), cv_none);
         s.reference = s.binds_rvalue = reference;
         s.rvalue_reference = t.kind == Type::Kind::RvalueReference;

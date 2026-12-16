@@ -14,6 +14,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -301,7 +302,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     if (r == AnalysisResult::WellFormed && op == PreprocessingOpOrPunc::Equal &&
         left.entity && entity_table[left.entity].kind == Entity::Kind::Variable)
         VTRY_SET(r, pointer_exceptions_superset(
-                        n, entity_table[left.entity].exceptions, right.node));
+                        n, function_of(left.entity).exceptions(), right.node));
     SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;

@@ -14,6 +14,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 
 namespace cplusplus
 {
@@ -111,7 +112,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     /* /11: constexpr from C++17 */
     entity_table[conversion].constexpr_ =
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
-    entity_table[conversion].immediate = entity_table[call].immediate;
+    entity_table[conversion].immediate = function_of(call).is_consteval();
     entity_table[conversion].inline_ = true;
     entity_table[conversion].defined = true;
     entity_table.add_declaration(conversion, n);

@@ -77,7 +77,7 @@ bool SemanticAnalysis::destructor_deleted_in(
             return false;
     if (cls.destructor() && function_of(cls.destructor()).is_deleted())
         return true;
-    if (cls.destructor() && !entity_table[cls.destructor()].implicit)
+    if (cls.destructor() && !function_of(cls.destructor()).is_implicit())
         return false;
     /* [class.dtor]/7: a union-like class (a union, or a class with an
        anonymous union) that has a variant member with a non-trivial

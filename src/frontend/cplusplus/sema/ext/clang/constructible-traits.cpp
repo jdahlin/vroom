@@ -17,6 +17,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "common/span.h"
@@ -77,7 +78,7 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
     EntityIndex from;
     if (EntityIndex inherited = x.details().inherited_constructor) {
         bool throws = !declared_non_throwing(inherited);
-        if (entity_table[inherited].implicit)
+        if (function_of(inherited).is_implicit())
             throws = implicit_constructor_throws(inherited, known);
         if (throws || !known)
             return throws;

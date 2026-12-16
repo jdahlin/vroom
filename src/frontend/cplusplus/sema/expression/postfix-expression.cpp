@@ -2562,7 +2562,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     OwnedArray<EntityIndex> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
        conversion function to its type (member_access) */
-    if (named && entity_table[named].conversion_function)
+    if (named && function_of(named).is_conversion())
         set.append(named);
     else if (named)
         overload_set(named, set);
@@ -2590,7 +2590,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             member = set[0];
         }
     }
-    if (object && member && entity_table[member].explicit_object)
+    if (object && member && function_of(member).is_explicit_object())
         return explicit_object_call(n, f, object, set, arguments, early, m);
     /* [ext:gnu_attributes] a lone function with an enable_if condition is
        a candidate only where its condition holds: resolution evaluates it */
@@ -2661,7 +2661,7 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
     OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m)
 {
     for (EntityIndex e : set)
-        if (!entity_table[e].explicit_object)
+        if (!function_of(e).is_explicit_object())
             return not_supported_because(n, "over.match.funcs",
                                          "member functions with and without "
                                          "an explicit object parameter in "
@@ -4042,7 +4042,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         called =
             semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
                 .entity_a();
-    if (called && entity_table[called].explicit_object &&
+    if (called && function_of(called).is_explicit_object() &&
         explicit_object_callee != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
            explicit object member function is called through an object
@@ -4290,7 +4290,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        through an explicitly qualified name; a virtual call needs no
        definition of it */
     bool pure_dispatched =
-        called && member && entity_table[called].pure &&
+        called && member && method_of(called).is_pure() &&
         method_of(called).is_virtual() &&
         class_of(entity_table[called].enclosing).destructor() != called &&
         (operator_expression || !callee_is_qualified(n));
@@ -4332,7 +4332,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
                              callee, object, virtual_call);
     semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
-    if (called && entity_table[called].immediate)
+    if (called && function_of(called).is_consteval())
         return immediate_invocation(n, m);
     return AnalysisResult::WellFormed;
 }
@@ -4600,21 +4600,22 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
     if (!owner && initialized_member)
         owner = dmi_enclosing_function;
     /* an earlier default member initializer made it immediate */
-    if (!function_state.function && owner && entity_table[owner].immediate)
+    if (!function_state.function && owner && function_of(owner).is_consteval())
         return AnalysisResult::WellFormed;
     if (owner && entity_table[owner].enclosing &&
         entity_table[entity_table[owner].enclosing].details().lambda &&
-        !entity_table[owner].immediate) {
+        !function_of(owner).is_consteval()) {
         entity_table[owner].immediate = true;
         return AnalysisResult::WellFormed;
     }
-    if (owner && entity_table[owner].implicit &&
-        !entity_table[owner].immediate) {
+    if (owner && function_of(owner).is_implicit() &&
+        !function_of(owner).is_consteval()) {
         entity_table[owner].immediate = true;
         return AnalysisResult::WellFormed;
     }
     if (owner && entity_table[owner].constexpr_ &&
-        entity_table[owner].instantiation && !entity_table[owner].immediate) {
+        entity_table[owner].instantiation &&
+        !function_of(owner).is_consteval()) {
         /* [impl.clang] one whose definition waited: the use that wanted it
            took it for a function that is not immediate, and is ill-formed
            ("immediate function used before it is defined", there) */

@@ -903,7 +903,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        is ill-formed."  A usual deallocation function with a parameter after
        the first is (void*, std::size_t), matching a placement allocation
        function (std::size_t, std::size_t). */
-    if (in_class && placement && !entity_table[function].implicit &&
+    if (in_class && placement && !function_of(function).is_implicit() &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
         const struct Type &at_type =
             type_table[entity_table[function].type.unqualified()];
@@ -1181,13 +1181,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* (value: NewObject's cookie, with may_return_null in bit 63) */
     constexpr uint64_t may_return_null = uint64_t{1} << 63;
     NodeOperands operands;
-    if (value.node && !entity_table[function].implicit && !reserved)
+    if (value.node && !function_of(function).is_implicit() && !reserved)
         operands.value = may_return_null;
     uint8_t form = 0;
     if (array)
         form = 1;
     if (elements) {
-        if (!entity_table[function].implicit && !reserved)
+        if (!function_of(function).is_implicit() && !reserved)
             operands.value |= may_return_null;
         operands.d = element_count.node;
         operands.value |= cookie;

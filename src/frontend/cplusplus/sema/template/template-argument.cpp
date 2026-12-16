@@ -7,6 +7,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -1999,7 +2000,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
          entity_table[e].kind != Entity::Kind::Function) ||
         (entity_table[e].instantiation &&
          entity_table[e].kind != Entity::Kind::Function) ||
-        entity_table[e].immediate ||
+        function_of(e).is_consteval() ||
         (entity_table[e].kind == Entity::Kind::Function &&
          entity_table[e].constexpr_))
         /* (a consteval member function is not recorded: a constexpr one is

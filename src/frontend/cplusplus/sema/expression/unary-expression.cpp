@@ -23,6 +23,7 @@
 #include <algorithm>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -1361,7 +1362,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                type does not say it */
             if (callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].exceptions.allows ==
+                function_of(callee.entity_a()).exceptions().allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
@@ -1376,7 +1377,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
                 ExceptionSpecification::Allowance allows =
-                    entity_table[callee.entity_a()].exceptions.allows;
+                    function_of(callee.entity_a()).exceptions().allows;
                 if (allows == ExceptionSpecification::Allowance::Unknown)
                     return not_supported_because(
                         n, "expr.unary.noexcept",

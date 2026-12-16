@@ -263,7 +263,7 @@ void SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].implicit && !declared_deleted(f))
+        if (!function_of(f).is_implicit() && !declared_deleted(f))
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
         if (move_assignment_operator(f, c))
@@ -319,8 +319,9 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
-        if (entity_table[f].implicit && !function_of(f).is_deleted() &&
-            !entity_table[f].definition && (named || !entity_table[f].trivial))
+        if (function_of(f).is_implicit() && !function_of(f).is_deleted() &&
+            !entity_table[f].definition &&
+            (named || !function_of(f).is_trivial()))
             operators.append(f);
     QualifiedType self =
         QualifiedType::make(entity_table[c].type.unqualified(), cv_none);

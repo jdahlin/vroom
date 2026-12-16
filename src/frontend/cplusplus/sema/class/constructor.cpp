@@ -2085,7 +2085,7 @@ AnalysisResult SemanticAnalysis::construct(
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
     EntityIndex chosen = candidates[best].function;
-    if (entity_table[chosen].conversion_function) {
+    if (function_of(chosen).is_conversion()) {
         /* /17.6.3: the call's result, or its base class subobject,
            "is then used to direct-initialize" the object */
         VTRY(called, call_conversion_function(at, arguments[0], chosen, !copy));
@@ -2123,7 +2123,7 @@ AnalysisResult SemanticAnalysis::construct(
     VTRY(allowed,
          member_access_allowed(at.first_token(), chosen, object_class));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
-    if (entity_table[chosen].implicit && function_of(chosen).is_deleted() &&
+    if (function_of(chosen).is_implicit() && function_of(chosen).is_deleted() &&
         ((arguments.empty() && cxx03_default_used(c)) ||
          (!arguments.empty() && cxx03_copy_used(c)))) {
         zero_initialized(type, at.first_token(), result);
@@ -2131,14 +2131,14 @@ AnalysisResult SemanticAnalysis::construct(
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY(deleted, deleted_use(at.first_token(), chosen));
-    if (entity_table[chosen].trivial && arguments.empty() &&
+    if (function_of(chosen).is_trivial() && arguments.empty() &&
         entity_table[chosen].access == Access::Public) {
         /* [dcl.init]/8.2: value-initialization of a class with a trivial
            default constructor zero-initializes the object */
         zero_initialized(type, at.first_token(), result);
         return AnalysisResult::WellFormed;
     }
-    if (entity_table[chosen].trivial && !arguments.empty()) {
+    if (function_of(chosen).is_trivial() && !arguments.empty()) {
         /* [class.copy.ctor]/11: a trivial copy or move constructor copies
            the object's bytes */
         if (written_arguments && !written_arguments.value().empty() &&
@@ -2247,7 +2247,7 @@ AnalysisResult SemanticAnalysis::construct(
        evaluator's (S6), and so is an implicit one's: it is constexpr when
        its definition would satisfy [dcl.constexpr]'s rules
        ([class.copy.ctor]/12), which is not decided here */
-    if (entity_table[chosen].constexpr_ || entity_table[chosen].implicit) {
+    if (entity_table[chosen].constexpr_ || function_of(chosen).is_implicit()) {
         made.evaluation = Constness::Unknown;
         result.evaluation = Constness::Unknown;
         constexpr_calls++;
@@ -2257,7 +2257,7 @@ AnalysisResult SemanticAnalysis::construct(
                               nodes.size()));
     /* an immediate construction is a value, not constructed into object:
        only a caller that stores the value can take it */
-    bool immediate = entity_table[chosen].immediate && !unevaluated &&
+    bool immediate = function_of(chosen).is_consteval() && !unevaluated &&
                      !immediate_function_context();
     bool into_object = immediate && object;
     if (into_object) {
@@ -2759,7 +2759,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
                         for (EntityIndex cf : constructors_of(record.entity)) {
-                            if (entity_table[cf].implicit)
+                            if (function_of(cf).is_implicit())
                                 continue;
                             uint32_t np =
                                 type_table[entity_table[cf].type.unqualified()]
@@ -3145,7 +3145,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            __tree_node, union { __node_value_type __value_; }) */
         EntityIndex own = function_state.function;
         bool user_provided =
-            own && !entity_table[own].implicit && !declared_defaulted(own);
+            own && !function_of(own).is_implicit() && !declared_defaulted(own);
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].kind == Entity::Kind::ClassType &&
             !(user_provided &&
@@ -3458,7 +3458,7 @@ bool SemanticAnalysis::implicit_destructor_constexpr(EntityIndex c,
     EntityIndex destructor = class_of(c).destructor();
     if (!destructor || entity_table[destructor].constexpr_)
         return true;
-    if (!entity_table[destructor].implicit || depth > 64 ||
+    if (!function_of(destructor).is_implicit() || depth > 64 ||
         class_of(c).virtual_base_count())
         return false;
     OwnedArray<EntityIndex> subobjects;
@@ -3609,7 +3609,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                               "viable",
                               "class.dtor");
         if (!destruction && function_of(f).is_defaulted() &&
-            entity_table[f].implicit && !method_of(f).is_virtual()) {
+            function_of(f).is_implicit() && !method_of(f).is_virtual()) {
             entity_table[f].trivial = true;
             entity_table.set(entity_table[c], &EntityDetails::destructor,
                              EntityIndex());
@@ -3625,7 +3625,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool throws = false;
     for (EntityIndex k : classes)
         class_destructible(k, throws);
-    if (destructor && throws && !entity_table[destructor].exceptions.written) {
+    if (destructor && throws && !function_of(destructor).exceptions().written) {
         Entity &f = entity_table[destructor];
         f.exceptions.allows = ExceptionSpecification::Allowance::All;
         f.type = QualifiedType::make(
@@ -3652,7 +3652,8 @@ bool SemanticAnalysis::user_declares_constructor(EntityIndex c) const
     OwnedArray<EntityIndex> constructors;
     every_constructor(c, constructors);
     for (EntityIndex f : constructors)
-        declares |= !entity_table[f].implicit || function_of(f).is_defaulted();
+        declares |=
+            !function_of(f).is_implicit() || function_of(f).is_defaulted();
     return declares;
 }
 
@@ -3737,7 +3738,7 @@ AnalysisResult SemanticAnalysis::implicit_constructors(EntityIndex c,
             is_special_member(c, f, kind) &&
             /* ([ext:clang_type_traits] X(...) = delete, or one with default
                arguments, is never trivial) */
-            (entity_table[f].implicit ||
+            (function_of(f).is_implicit() ||
              (declared_deleted(f) && !trailing_default_arguments(f) &&
               !type_table[entity_table[f].type.unqualified()].variadic));
         if (judges)
@@ -4201,8 +4202,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         abstract_class(entity_table[c].type))
         after_declaration = false;
     if (after_declaration &&
-        (entity_table[f].special == Entity::SpecialMember::Constructor ||
-         entity_table[f].special == Entity::SpecialMember::Destructor) &&
+        (function_of(f).is_constructor() || function_of(f).is_destructor()) &&
         !class_of(c).is_union()) {
         /* [dcl.fct.def.default]/3: defaulted after its first declaration, a
            function that would be implicitly deleted is ill-formed; a
@@ -4266,7 +4266,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
     AnalysisResult r = AnalysisResult::WellFormed;
     member_initializer_failed = false;
     SemanticIndex members = {}, destructions = {};
-    if (entity_table[f].special == Entity::SpecialMember::Destructor) {
+    if (function_of(f).is_destructor()) {
         /* [class.cdtor]/4: the destructor's virtual table pointer */
         if (!destructor_vtable_store_unneeded(c))
             members = vtable_pointer_store(c, at);
@@ -4303,7 +4303,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         /* [class.default.ctor]/2, [class.copy.ctor]/10: a defaulted
            special member that would be ill-formed is defined as
            deleted (an error only where it is used): not analysed */
-        if (entity_table[f].special == Entity::SpecialMember::Destructor)
+        if (function_of(f).is_destructor())
             return not_supported_because(n, "class.default.ctor",
                                          "a destructor that would be deleted");
         /* [namespace.udecl]/16 with [class.default.ctor]/2: an inheriting
@@ -4316,7 +4316,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         /* C++03 has no deleted functions: an implicit copy constructor
            whose definition is ill-formed is an error where it is used,
            reported at the class (cxx03_copy_used) */
-        if (source && entity_table[f].implicit &&
+        if (source && function_of(f).is_implicit() &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
             cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
             return AnalysisResult::WellFormed;
@@ -4345,10 +4345,10 @@ AnalysisResult SemanticAnalysis::implicit_definitions(EntityIndex c,
 {
     OwnedArray<EntityIndex> implicit;
     for (EntityIndex k : constructors_of(c))
-        if (entity_table[k].implicit && !function_of(k).is_deleted())
+        if (function_of(k).is_implicit() && !function_of(k).is_deleted())
             implicit.append(k);
     if (class_of(c).destructor() &&
-        entity_table[class_of(c).destructor()].implicit)
+        function_of(class_of(c).destructor()).is_implicit())
         implicit.append(class_of(c).destructor());
     for (EntityIndex f : implicit) {
         ScopedValue deferred(needs_deferred_by);
@@ -4630,8 +4630,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                               "an explicitly-defaulted function cannot be "
                               "variadic",
                               "dcl.fct.def.default");
-        if (entity_table[f].special == Entity::SpecialMember::Constructor ||
-            entity_table[f].special == Entity::SpecialMember::Destructor)
+        if (function_of(f).is_constructor() || function_of(f).is_destructor())
             return define_defaulted_special_member(c, f, definition, true);
     }
     if (body.deleted() && entity_table[last_declared].first_declaration !=
@@ -4644,8 +4643,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         return not_supported_because(definition, "dcl.fct.def.general",
                                      "a constructor or destructor definition "
                                      "without a compound-statement body");
-    if (init && entity_table[last_declared].special !=
-                    Entity::SpecialMember::Constructor)
+    if (init && !function_of(last_declared).is_constructor())
         return ill_formed(init,
                           "a ctor-initializer shall appear only in the "
                           "definition of a constructor",
@@ -4667,7 +4665,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
             /* (an implicit destructor is constexpr when its own subobjects'
                are: a class of an anonymous struct holding a member whose
                destructor is constexpr, libc++'s compressed pair) */
-            if (entity_table[dtor].implicit &&
+            if (function_of(dtor).is_implicit() &&
                 implicit_destructor_constexpr(sub))
                 continue;
             /* [dcl.constexpr]/6: a member of an instantiated class
@@ -4677,7 +4675,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                 entity_table[last_declared].constexpr_ = false;
                 break;
             }
-            if (entity_table[dtor].implicit)
+            if (function_of(dtor).is_implicit())
                 return not_supported_because(
                     definition, "dcl.constexpr",
                     "a constexpr destructor of a class with a subobject whose "
@@ -4888,7 +4886,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
            type) is the one whose definition has the other */
         for (EntityIndex k : constructors_of(c)) {
             bool pending_spec =
-                entity_table[k].exceptions.allows ==
+                function_of(k).exceptions().allows ==
                     ExceptionSpecification::Allowance::Unknown &&
                 with_non_throwing(entity_table[k].type, false) ==
                     with_non_throwing(type, false);

@@ -42,6 +42,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -1144,7 +1145,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default)) {
         /* [except.spec]/9: a defaulted comparison's specification is
            implicit (deduced), so a later declaration may say noexcept */
-        if (!entity_table[befriended].exceptions.written)
+        if (!function_of(befriended).exceptions().written)
             entity_table[befriended].exceptions.allows =
                 ExceptionSpecification::Allowance::Implicit;
         declare_friend_equality(c, n, befriended);
@@ -1356,7 +1357,7 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
 {
     const Entity &x = entity_table[k];
     EntityIndex dtor = class_of(k).destructor();
-    bool user_destructor = dtor && !entity_table[dtor].implicit;
+    bool user_destructor = dtor && !function_of(dtor).is_implicit();
     if (destructor)
         return !user_destructor &&
                !type_table[type.unqualified()].parameter_count;
@@ -1372,7 +1373,7 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
     }
     bool user_constructor = false, user_copy = false, user_move = false;
     for (EntityIndex o : constructors_of(x)) {
-        if (entity_table[o].implicit)
+        if (function_of(o).is_implicit())
             continue;
         user_constructor = true;
         CopyKind kind = copy_parameter(k, entity_table[o].type);
@@ -1387,7 +1388,7 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
     for (EntityIndex o = first;
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload) {
-        if (entity_table[o].implicit)
+        if (function_of(o).is_implicit())
             continue;
         CopyKind kind = copy_parameter(k, entity_table[o].type);
         if (kind == CopyKind::Copy)
@@ -1674,7 +1675,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    if (!entity_table[befriended].implicit) {
+    if (!function_of(befriended).is_implicit()) {
         VTRY(cr, constexpr_redeclaration(m.id, befriended, is_constexpr));
         entity_table.add_declaration(befriended, n);
     }
@@ -1863,8 +1864,9 @@ EntityIndex SemanticAnalysis::friend_defined_by(SyntaxRef n,
  */
 void SemanticAnalysis::withdraw_friend_equality(EntityIndex c, EntityIndex f)
 {
-    if (!entity_table[f].implicit || entity_table[f].details().implemented !=
-                                         PreprocessingOpOrPunc::EqualEqual)
+    if (!function_of(f).is_implicit() ||
+        entity_table[f].details().implemented !=
+            PreprocessingOpOrPunc::EqualEqual)
         return;
     for (FriendDefinition &d : friend_definitions)
         if (d.granting == c && d.function == f) {
@@ -1935,7 +1937,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(EntityIndex c,
     made.operator_function = true;
     entity_table.set(made, &EntityDetails::implemented,
                      PreprocessingOpOrPunc::EqualEqual);
-    made.exceptions = entity_table[f].exceptions;
+    made.exceptions = function_of(f).exceptions();
     made.linkage_of_name = Entity::Linkage::External;
     if (within_unnamed_namespace(space))
         made.linkage_of_name = Entity::Linkage::Internal;

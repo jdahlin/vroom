@@ -20,6 +20,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -464,7 +465,7 @@ SemanticAnalysis::convert_for_builtin(SyntaxRef n, const OverloadCandidate &c,
             type_table.parameters(c.type.unqualified())[i];
         const ConversionSequence s =
             implicit_conversion_sequence(operands[i], parameter, true);
-        if (!s.function || !entity_table[s.function].conversion_function)
+        if (!s.function || !function_of(s.function).is_conversion())
             return not_supported_because(
                 n, "over.built",
                 "a built-in operator whose class operand no conversion "

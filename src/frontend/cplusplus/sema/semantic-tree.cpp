@@ -144,8 +144,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                    template specialization's definition.  Constructors'
                    only: the list also has functions named in operands not
                    evaluated (std::declval, whose definition is ill-formed) */
-                if (entity_table[f].special ==
-                        Entity::SpecialMember::Constructor &&
+                if (function_of(f).is_constructor() &&
                     need_specialization_definition(current_declaration, f) !=
                         AnalysisResult::WellFormed)
                     return;
@@ -154,8 +153,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                    its definition wanted at the end of the translation unit,
                    as a needed member's; without it the call named a weak
                    undefined symbol, 0 at run time */
-                if (entity_table[f].special !=
-                        Entity::SpecialMember::Constructor &&
+                if (!function_of(f).is_constructor() &&
                     entity_table[f].instantiation) {
                     uint32_t idx = entity_table[f].instantiation.index();
                     InstantiationRecord &rec = instantiations.at_index(idx);
@@ -251,7 +249,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
            call through an explicitly qualified name, which the call marks
            (postfix_expression's call); a virtual call or a pointer to
            member is no use of it (a destructor is: [class.dtor]/12) */
-        if (function && entity_table[function].pure &&
+        if (function && method_of(function).is_pure() &&
             method_of(function).is_virtual() &&
             entity_table[entity_table[function].enclosing]
                     .details()

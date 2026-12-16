@@ -344,7 +344,7 @@ bool SemanticAnalysis::visible_conversion_functions(
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
         /* [temp.mem]/1: a conversion function template, held under the
            name, needs [temp.deduct.conv] */
-        if (!entity_table[overload].conversion_function) {
+        if (!function_of(overload).is_conversion()) {
             if (!templates || !member_function_template_of(overload))
                 return false;
             templates.value().append(overload);
@@ -796,7 +796,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
        immediate function context makes an immediate invocation whose value,
        the address of a consteval function, is no constant expression
        ([expr.const]/13) */
-    if (entity_table[f].immediate && entity_table[c].details().lambda &&
+    if (function_of(f).is_consteval() && entity_table[c].details().lambda &&
         !unevaluated && !immediate_function_context()) {
         /* ([impl.clang] reports it at the lambda-expression, whose declaration is
            the ill-formed one) */
