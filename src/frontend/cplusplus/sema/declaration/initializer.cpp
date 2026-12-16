@@ -1188,11 +1188,15 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
     }
     /* [dcl.init]/17.5: an array is initialized by a list or a string
        literal */
-    if (target.kind == Type::Kind::Array &&
-        type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
-        return ill_formed(at,
-                          "an array initialized from an object of class type",
-                          "dcl.init");
+    if (target.kind == Type::Kind::Array) {
+        const struct Type &source = type_table[m.type.unqualified()];
+        if (source.kind != Type::Kind::Array ||
+            !character_type(fundamental_of(source.operand)))
+            return ill_formed(at,
+                              "an array initialized from an expression that is "
+                              "no string literal",
+                              "dcl.init");
+    }
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&

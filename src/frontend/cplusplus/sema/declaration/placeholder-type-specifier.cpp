@@ -998,7 +998,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                operator function's is its operator) */
             const TemplateMemberDefinition &d =
                 template_member_definitions[b.member_definition - 1];
-            uint32_t id = d.lookup_id;
+            uint32_t id = member_definition_lookup_id(d, d.name);
             if (b.c != entity_table[e].enclosing || !id ||
                 id != entity_table[e].name)
                 continue;

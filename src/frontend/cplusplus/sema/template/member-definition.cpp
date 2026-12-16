@@ -1758,7 +1758,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         }
         defined = defined_special_member(owner, o, name);
         if (!defined) {
-            uint32_t lookup_id = o.lookup_id;
+            uint32_t lookup_id = member_definition_lookup_id(o, name);
             /* (the overload this definition is the member's) */
             EntityIndex first2 = 0;
             if (lookup_id)
@@ -2000,9 +2000,6 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
     auto member = template_member_definitions.size();
     TemplateMemberDefinition recorded = m;
     recorded.name = member_definition_name(recorded);
-    if (recorded.name)
-        recorded.lookup_id =
-            member_definition_lookup_id(recorded, recorded.name);
     template_member_definitions.append(recorded);
     AnalysisResult result = AnalysisResult::WellFormed;
     /* (by the index of instantiations by template, brought up to date at

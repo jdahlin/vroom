@@ -144,8 +144,6 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
                         "triviality is unknown");
                 value = k == Triviality::Trivial;
             }
-        } else {
-            return r;
         }
     }
     m = integer_constant(FundamentalType::Bool, value, n.first_token());

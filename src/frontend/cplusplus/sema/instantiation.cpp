@@ -1879,7 +1879,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     const TemplateMemberDefinition o =
         template_member_definitions[b.member_definition - 1];
     TokenIndex name = o.name;
-    uint32_t lookup_id = o.lookup_id;
+    uint32_t lookup_id = member_definition_lookup_id(o, name);
     if (!lookup_id)
         return true;
     EntityIndex scope = instantiations.at_index(b.instantiation).specialization;

@@ -9876,10 +9876,8 @@ class SemanticAnalysis
         /* the definition's own template-parameters (template_parameter_
            entities' index) */
         uint32_t first_parameter = 0;
-        /* cached member name token and lookup identifier (computed once in
-           record_template_member) */
+        /* the member's name (record_template_member) */
         TokenIndex name = {};
-        uint32_t lookup_id = 0;
         /* [temp.mem]/1: a member of a member class template, defined
            outside both (template<class T> template<class U> R
            X<T>::Y<U>::f(P) {...}): the record of X (member_class), which
