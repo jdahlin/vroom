@@ -594,6 +594,9 @@ VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e);
 VPRIV void virbuild_function_dump_after(
     CodegenContext *e, uint32_t i); /* -fvir-dump-after (pass-table.cpp) */
 
+VPRIV void virbuild_dump_slots_unnumber(
+    CodegenContext *e); /* after the last dump of -fvir-dump-after=all */
+
 /* to-vir.c */
 VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b);
 

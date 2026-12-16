@@ -352,7 +352,7 @@ relative to it); `TODO.md` stays at the top.
 cd src && cmake --preset vcc && cmake --build --preset vcc && ctest --preset vcc   # the tests of src/tests.cmake are the entry point (--preset x86|vtest|vir for a label, -R REGEX for one; CI's x86 job is -L x86); a new harness is a vcc_test() line there, not a script that runs the others
                                     # the same three commands on Windows (cl, from any prompt: src/msvc-environment.cmake loads cl's environment; cmake and ninja on PATH): the same tests.cmake runs there: the unit tests, vtest (built with cl; the suites that read ELF or need fork/poll are not built, the suites of Linux programs skip for want of a Linux C runtime), 143 of 153 registered tests pass or skip on the VM (doc/PLAN-msvc.md)
 ctest --preset vcc -L packages       # real projects through vcpkg (packages/: manifest pinned by builtin-baseline, overlay ports and triplets, x64|arm64-linux-vcc = v++, stock triplet = clang as reference): sqlite3 and stockfish installed both ways, then run and compared.  Needs a vcpkg checkout (VCPKG_ROOT or work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh -disableMetrics`); a new project is a port (ports/NAME) and a line in packages/tests.cmake; doc/HOWTO-project-bringup.md
-ctest --preset vcc -L fast -j 8     # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|checks|asan|tsan|musl|macos|msvc run one label; `ctest -N` lists
+ctest --preset vcc -L fast -j 8     # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|checks|passes|asan|tsan|musl|macos|msvc run one label; `ctest -N` lists
 build/linux/src/vtest suite NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite by name (`vtest suite` lists them); `vtest check NAME|all [--selftest]`; `vtest gen NAME [--check]`; `vtest snapshot cxx-sema`
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
@@ -459,6 +459,8 @@ bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> wo
 v++ --target=x86_64-w64-mingw32 --sysroot=S -v x.c -o x.exe   # compile and link with vlink + libvccrt.a; -v prints the link line (WIN5/WIN8)
 build/linux/src/vtest suite vir-shape [-k PAT] # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
 build/linux/src/vtest suite vir-roundtrip|vir-roundtrip-x86 [-O L]   # the fewest sources that cover every (op, type, flags) triple (`vir-roundtrip-corpus-*.inc`; `--full`: all of them, `--coverage FILE -j 1` regenerates the list), as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~1 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)
+build/linux/src/vtest suite vir-equiv|vir-equiv-a64 [-O L] [-k PAT]   # every row of the pass table: the C and C++ suites' functions run in VIR's interpreter before and after each row that changed them, 0 may differ; a full vir-equiv run fails for a row nothing exercises (add a src/test/vir-shape source); ~10 s a level; CI's `passes` job
+v++ -O2 -fvir-dump-after=all -fvir-dump-only -S -o /dev/null F.c 2> d; virtest --equiv-dump d   # ... of one file: the function, the pass and both logs
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 vtest suite vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 build/linux/src/vtest suite vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
@@ -495,7 +497,7 @@ before promotion. Exclusions live in `src/.clang-format-ignore`.
 `.github/workflows/premerge.yml` runs one reusable workflow per target in
 parallel (`arm64.yml`: job arm64 on ubuntu-24.04-arm, only what depends on
 the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
-once), x86, checks (VIR's verifier over the C and C++ suites), asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
+once), x86, checks (VIR's verifier over the C and C++ suites), passes (each pass against VIR's interpreter), asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
 run in the prebuilt image of `ci/Dockerfile` (Debian 13, clang 23, qemu).
 `nightly.yml` runs `vtest suite asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f seed=N`).
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and

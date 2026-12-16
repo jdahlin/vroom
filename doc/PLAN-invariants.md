@@ -1,6 +1,6 @@
 # Plan: invariants in the structure, not in conventions
 
-A proposal (2026-12-15), started the same day.  Steps IV0-IV8; update a
+A proposal (2026-12-15), started the same day.  Steps IV0-IV9; update a
 step's status in the last section when it changes.
 
 `PLAN-robustness.md` makes a bug end as an internal error instead of a
@@ -175,6 +175,41 @@ every pass (exists, opt-in), the machine code after allocation (IV1).
 Robustness R6 turns them on by default; this step adds the boundary that
 has none: the machine records after the record clean-ups.
 
+### IV9 Every pass compared with the interpreter
+
+A pass that keeps the verifier happy can still change what a function does.
+`vtest suite vir-equiv` and `vir-equiv-a64` compile the C and C++ suites with
+`-fvir-dump-after=all` and run each function in VIR's interpreter before and
+after every row of the pass table that changed it; the logs must be equal
+(SPEC-vir 13.9).  No pass is named in the suite, so a new one is checked from its
+first commit, and a row that no function shows to be right fails the run: it needs
+a source in `src/test/vir-shape`.
+
+Status (2026-12-15): done, CI's `passes` job, both targets at `-O0`, `-O1`
+and `-O2` (`-O3` has the same pipeline).  5408 sources, 28,700 functions at `-O2`
+on x86-64, 0 differ.  Five mutants, one each in unroll-two, if-conversion,
+dead-stores, slot-forwarding and simplify, were each caught with the pass's name.
+It found no wrong pass, and two gaps in the tests: nothing had `unroll-two`
+change a function (now `vir-shape/unroll-two.c`), and what it cannot see:
+
+- the rows on x86's own instructions (`x86-operators`, `x86-vector-elements`):
+  the interpreter does not run `Op::X86`; they are verified only;
+- functions with `asm`, `va_arg`, `setjmp`, or undefined behaviour on the drawn
+  arguments, and runs past 50,000 instructions (about one change in eight);
+- folds of `strlen`, `strcpy`, `strcmp` and `memcmp` and of loads from string literals,
+  as the dumps do not hold the literals; calls that tail recursion made a loop;
+- what comes after VIR: lowering, allocation, encoding (`checks`, `asm-random`).
+
+The runs' inputs matter as much as their number.  With random bytes in memory,
+a loop whose bound is loaded runs into the step limit, and a wrong bound seldom
+changes the result: `hoist-loop-addresses` of PR 1397 made an index's `ext.4u` an
+`ext.1u`, which the suite called equal.  Of a function's 8 runs, 6 now have
+small numbers in memory and 0, small or above 255 as arguments
+(`RunOptions::small_word`).  That finds the bug in functions the suites
+already had; `src/test/vir-equiv/lost-width.txt` keeps it found.  It is still a test on
+drawn inputs, not a proof: in `x64_vir_stack_object_size`, the function the bug was
+reported in, 64 runs do not show it.
+
 ## Order
 
 IV0, IV1, IV2 and IV4 first (they find the hidden bugs, cheaply and in
@@ -304,6 +339,7 @@ When the checks run:
 |---|---|
 | every compile | the allocation checker |
 | every PR and push to main | x86-64 Linux `checks`: the verifier after every pass, C and C++ suites, `eh`, 48 fixed `asm-random` programs, `-O0` to `-O3`; `arm64`: the C suites and `asm-random` the same way |
+| every PR and push to main | x86-64 Linux `passes`: IV9, both targets, `-O0` to `-O2` |
 | nightly (`nightly.yml`) | `asm-random` with new seeds, 20000 programs a level on x86-64 and as many on arm64 |
 | by hand, before a release | Windows: `gh workflow run msvc.yml --ref main -f image=$(ci/image-tag.sh)` and `gh workflow run windows.yml --ref main` |
 

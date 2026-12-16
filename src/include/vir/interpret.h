@@ -33,12 +33,30 @@ struct RunOptions {
     uint64_t seed = 1; /* arguments and unwritten bytes */
     /* the unwritten frame bytes' own seed, when not 0 (the same arguments, other bytes) */
     uint64_t unwritten_seed = 0;
+    /* ... or zeros, what a pass that drops the slot usually reads instead */
+    bool unwritten_zero = false;
+    /* 4 or 8: small numbers in place of random ones.  Unwritten memory outside the frame holds 0 to 255
+       in words of that many bytes, so that a loop whose bound is read from memory ends and its bound
+       shows; a generated integer argument is 0, below 16, or an index above 255 */
+    uint32_t small_word = 0;
     uint64_t steps = 1000000; /* instructions executed at most */
     /* the argument pieces in order (group, piece), in place of generated ones */
     const uint64_t *args = nullptr;
     const uint64_t *args_hi =
         nullptr; /* a vector piece's high 64 bits, by the same index */
     uint32_t arg_count = 0;
+    /* the number that places a symbol or a slot in memory, by its index in the unit or function (null:
+       the index): two units of one function, before and after a pass, that number their symbols and
+       slots otherwise run in the same memory with the same numbers.  Distinct numbers. */
+    const uint32_t *symbol_numbers = nullptr;
+    const uint32_t *slot_numbers = nullptr;
+    /* an access through a pointer the function visibly makes from a slot's address, landing outside every
+       slot, is UB.  Off: it is an access to outside memory, as through a pointer whose origin does not
+       show (one kept in a slot), so that a pass that makes the origin visible changes nothing */
+    bool check_based = true;
+    /* a frame address passed as a result's `sret` pointer is logged without its value: copy elision
+       has a call write its result to its destination instead of a slot of its own */
+    bool any_result_slot = false;
 };
 
 struct RunReport {
@@ -50,6 +68,9 @@ struct RunReport {
     bool addresses;
     /* the run read bytes of a slot or alloca area nothing had written (unspecified, 6.1) */
     bool unwritten;
+    /* the run read bytes of a string literal (a symbol `.L.str...`), which the unit does not hold: the
+       compiler knows them and may fold the load */
+    bool literal;
     uint64_t steps;
     std::array<char, 200>
         message; /* why, for Ub and Unsupported: `@f bN.I: ...` (as the verifier's) */
