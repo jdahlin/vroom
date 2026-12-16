@@ -5650,9 +5650,22 @@ bool Emitter::asm_statement(const SemanticNode &n)
                     made))
                 return false;
             if (made.tied >= 0) {
-                if (operands[static_cast<uint32_t>(made.tied)].type !=
-                    made.type)
-                    return refuse("a matching asm operand of another type");
+                const AsmOperand &out =
+                    operands[static_cast<uint32_t>(made.tied)];
+                if (out.type != made.type) {
+                    /* (a narrower integer input is extended to its
+                       output's width, as clang does) */
+                    if (made.in_out || !made.value ||
+                        ::codegen::gen::scalar_is_float(made.scalar) ||
+                        ::codegen::gen::scalar_is_float(out.scalar) ||
+                        ::codegen::gen::scalar_size(made.scalar) >
+                            ::codegen::gen::scalar_size(out.scalar))
+                        return refuse("a matching asm operand of another type");
+                    made.value =
+                        b->convert(made.value, made.scalar, out.scalar);
+                    made.scalar = out.scalar;
+                    made.type = out.type;
+                }
                 continue;
             }
         }
