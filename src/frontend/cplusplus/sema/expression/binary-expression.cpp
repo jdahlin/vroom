@@ -1014,6 +1014,11 @@ AnalysisResult SemanticAnalysis::conditional(SyntaxRef n, ExpressionMeaning &m)
             n, "ext.gnu",
             "a conditional expression with a vector condition or operands "
             "of different vector types");
+    /* (a condition that fails leaves no operand to convert: a substitution
+       failure stays one) */
+    if (r != AnalysisResult::WellFormed &&
+        (instantiation_depth || substituting))
+        return r;
     VTRY_SET(r, contextual_bool(n, c));
     VTRY_SET(r, expression(first_element(n.elements(2)), e2));
     VTRY_SET(r, expression(first_element(n.elements(4)), e3));

@@ -1150,6 +1150,18 @@ ItaniumMangler::operator_of_written(SyntaxElement expression)
         return written_form(expression_of_written(comma.left()) &&
                             expression_of_written(comma.right()));
     }
+    /* [abi:expressions] a = b, a += b: aS, pL, ... */
+    if (expression.is(SyntaxKind::AssignmentExpression) &&
+        SyntaxRef(expression).size() == 3) {
+        SyntaxRef n = expression;
+        ItaniumOperator op = operator_written(first_element(n.elements(1)), 2);
+        if (op == ItaniumOperator::None)
+            return written_form(false);
+        enc.write(op);
+        return written_form(
+            expression_of_written(first_element(n.elements())) &&
+            expression_of_written(first_element(n.elements(2))));
+    }
     BinaryParts binary = binary_of(expression);
     if (binary && (expression.is(SyntaxKind::ConstraintLogicalOrExpression,
                                  SyntaxKind::ConstraintLogicalAndExpression) ||
@@ -1547,6 +1559,11 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
 {
     if (!expression.is_token())
         return written_form(false);
+    /* [abi:expressions] this: fpT */
+    if (expression.is(StandardKeyword::This)) {
+        enc.write(Terminal::FpTThisParameter);
+        return written_form(true);
+    }
     if (requirement_parameters && expression.is_identifier()) {
         uint32_t id = analysis.token_identifier(expression.token());
         for (uint32_t i = 0; i < requirement_parameters->size(); i++) {
