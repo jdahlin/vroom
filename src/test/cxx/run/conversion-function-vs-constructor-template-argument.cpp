@@ -16,5 +16,8 @@ int main()
     L l;
     unsigned x = 0;
     arr<unsigned> m(&x, 0);
-    return l.s(0, m) != 1;
+    arr<const unsigned> copied = m;
+    /* direct-initialization takes the constructors alone */
+    arr<const unsigned> direct(m);
+    return l.s(0, m) != 1 || copied.how != 1 || direct.how != 2;
 }
