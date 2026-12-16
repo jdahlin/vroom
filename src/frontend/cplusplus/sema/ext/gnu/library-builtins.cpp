@@ -2361,11 +2361,31 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         return nontemporal_access(n, clauses, kind == 6, m);
     if (kind != 1 && clauses.size() != 2)
         return ill_formed(n, "this builtin takes two vectors", "ext.gnu");
-    if (clauses.size() < 3 && kind == 1)
+    if (clauses.size() < 2 && kind == 1)
         return ill_formed(n,
                           "__builtin_shufflevector takes two vectors and the "
                           "lane indices",
                           "ext.gnu");
+    if (clauses.size() == 2 && kind == 1) {
+        /* the two-operand form: the second vector is a mask of integer
+           lanes, one per lane of the first; not lowered */
+        ExpressionMeaning value, mask;
+        VTRY_SET(r, expression(clauses[0], value));
+        VTRY_SET(r, expression(clauses[1], mask));
+        VTRY_SET(r, operand_value(n, value));
+        VTRY_SET(r, operand_value(n, mask));
+        const struct Type &from = type_table[value.type.unqualified()];
+        const struct Type &by = type_table[mask.type.unqualified()];
+        if (!is_vector_kind(from.kind) || !is_vector_kind(by.kind) ||
+            !is_integral(by.operand) || from.bound != by.bound)
+            return ill_formed(n,
+                              "__builtin_shufflevector's mask shall be a "
+                              "vector of as many integers as the first "
+                              "operand has lanes",
+                              "ext.gnu");
+        return not_supported_because(
+            n, "ext.gnu", "__builtin_shufflevector with a mask vector");
+    }
     ExpressionMeaning a, b;
     VTRY_SET(r, expression(clauses[0], a));
     VTRY_SET(r, expression(clauses[1], b));
