@@ -1430,6 +1430,30 @@ bool SemanticAnalysis::is_expansion_element(const TemplateArgument &a)
     return a.kind == TemplateArgument::KindT::Pack && a.count == UINT32_MAX;
 }
 
+/* [temp.expl.spec]/1: an explicit specialization of exactly these arguments
+   is the class; no partial specialization is matched (its arguments may need
+   what these do not have: V8's MachineTypeOf<X> beside a partial
+   specialization testing is_base_of<HeapObject, X>, X incomplete) */
+uint32_t SemanticAnalysis::explicit_specialization(
+    TemplateRef class_template, CheckedSpan<const TemplateArgument> arguments)
+{
+    auto by_primary = [](const FunctionTemplate &t) { return t.primary; };
+    templates_by_primary.update(function_templates, by_primary);
+    for (uint32_t n = templates_by_primary.first(class_template); n;
+         n = templates_by_primary.after(n)) {
+        const FunctionTemplate &s = function_templates.at_index(n - 1);
+        if (s.parameter_count || s.pattern_count != arguments.size() ||
+            s.unusable)
+            continue;
+        bool same = true;
+        for (uint32_t i = 0; i < arguments.size() && same; i++)
+            same = template_arguments[s.first_pattern + i] == arguments[i];
+        if (same)
+            return n;
+    }
+    return 0;
+}
+
 /* [temp.deduct.type]/9: the elements of a pack argument x (the
    partial specialization's, <I1, In...>) against the elements of y, each
    in turn; an element that is the expansion of the specialization's own
@@ -1566,6 +1590,9 @@ AnalysisResult SemanticAnalysis::matching_specialization(
     SyntaxRef at, TemplateRef class_template, const TemplateArgument *arguments,
     uint32_t count, uint32_t &pattern, OwnedArray<TemplateArgument> &deduced)
 {
+    /* [temp.inst]/2: what the use needs complete is the specialization, not
+       one that a partial specialization's arguments or constraints name */
+    ScopedValue<uint32_t> complete(require_complete_class, 0);
     pattern = 0;
     deduced.clear();
     uint32_t matches = 0;
@@ -1579,24 +1606,9 @@ AnalysisResult SemanticAnalysis::matching_specialization(
     for (uint32_t n = templates_by_primary.first(class_template); n;
          n = templates_by_primary.after(n))
         partial_count++;
-    /* [temp.expl.spec]/1: an explicit specialization of exactly these
-       arguments is the class; no partial specialization is matched (its
-       arguments may need what these do not have: V8's MachineTypeOf<X>
-       beside a partial specialization testing is_base_of<HeapObject, X>,
-       X incomplete) */
-    for (uint32_t n = templates_by_primary.first(class_template); n;
-         n = templates_by_primary.after(n)) {
-        const FunctionTemplate s = function_templates.at_index(n - 1);
-        if (s.parameter_count || s.pattern_count != count || s.unusable)
-            continue;
-        bool same = true;
-        for (uint32_t i = 0; i < count && same; i++)
-            same = template_arguments[s.first_pattern + i] == arguments[i];
-        if (same) {
-            pattern = n;
-            return AnalysisResult::WellFormed;
-        }
-    }
+    pattern = explicit_specialization(class_template, {arguments, count});
+    if (pattern)
+        return AnalysisResult::WellFormed;
     /* (deduction can declare templates: taken in as the walk goes on) */
     for (uint32_t n = templates_by_primary.first(class_template); n;
          templates_by_primary.update(function_templates, by_primary),

@@ -911,7 +911,10 @@ AnalysisResult SemanticAnalysis::instantiate_class(
             return AnalysisResult::WellFormed;
         /* the pattern again: a specialization declared since it was
            named ([temp.class.spec.match]) */
-        VTRY(rematched, rematch_class_pattern(at, k));
+        if (!lazy_return || !ft.definition ||
+            explicit_specialization(class_template, {arguments, count})) {
+            VTRY(rematched, rematch_class_pattern(at, k));
+        }
         uint32_t pattern = instantiations.at_index(k).pattern;
         SyntaxRef defined_by = ft.definition;
         if (pattern)
@@ -969,7 +972,15 @@ AnalysisResult SemanticAnalysis::instantiate_class(
        friend) chooses no pattern, which may be ambiguous by the time one
        is declared; the use that defines it matches then */
     /* (the friend's own specialization, not one its arguments need) */
-    record.unmatched = naming_friend == entity_table[ft.entity].name;
+    /* Nor does one named where no complete type is needed: a partial
+       specialization's constraints may need a class complete that is being
+       defined (libstdc++'s __iterator_traits<pair<const K, basic_json> *>,
+       the base in __is_base_of, with nlohmann::ordered_json).  An
+       explicit specialization is the class already */
+    record.unmatched =
+        naming_friend == entity_table[ft.entity].name ||
+        (lazy_return && ft.definition &&
+         !explicit_specialization(class_template, {arguments, count}));
     if (!record.unmatched) {
         VTRY(matched, matching_specialization(at, class_template, arguments,
                                               count, pattern, deduced));
