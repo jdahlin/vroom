@@ -3307,6 +3307,13 @@ class SemanticAnalysis
         SyntaxRef declaration = 0;
     };
     OwnedArray<NameUse> name_uses;
+    /* [temp.expl.spec] the name in an explicit specialization's
+       definition, which is where the entity it replaces is then declared */
+    struct SpecializationName {
+        EntityIndex entity;
+        TokenIndex id;
+    };
+    OwnedArray<SpecializationName> specialization_names;
     /* whether to record expressions, for the analysis dumps */
     bool record_claims = false;
 

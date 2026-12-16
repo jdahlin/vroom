@@ -797,6 +797,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     "extraneous 'template<>' in the definition of a member "
                     "of an explicitly specialized class",
                     "temp.expl.spec");
+            if (v && !declares_only &&
+                entity_table[v].kind == Entity::Kind::Variable)
+                specialization_names.append({.entity = v, .id = member_name});
             /* [class.static.data]/3: a const member initialized in the
                class takes no other initializer */
             if (record && !declares_only && !lead &&
@@ -912,6 +915,12 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         return not_supported_because(
             n, "temp.expl.spec",
             "a specialization definition that declares a different entity");
+    for (size_t k = declared_names.size(); k-- > 0;)
+        if (declared_names[k].entity == e && declared_names[k].id) {
+            specialization_names.append(
+                {.entity = e, .id = declared_names[k].id});
+            break;
+        }
     entity_table[e].defined = true;
     return r;
 }

@@ -525,6 +525,10 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
         if (!u.entity || u.entity.index() >= analysis.entity_table.size())
             continue;
         TokenIndex declared_at = first[u.entity];
+        /* (a use before the specialization names the template's) */
+        for (const auto &n : analysis.specialization_names)
+            if (n.entity == u.entity && n.id <= u.at)
+                declared_at = n.id;
         if (!declared_at || tokens.expansion(u.at) ||
             tokens.expansion(declared_at))
             continue;
