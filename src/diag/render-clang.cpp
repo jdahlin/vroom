@@ -108,7 +108,9 @@ static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     common::buffer_string_append(b, num.data());
     common::buffer_string_append(b, " | ");
+    uint8_t *color = pp::diag_source_line_colors(p, e, ls, le);
     for (uint32_t i = ls, col = 0; i < le; i++) {
+        pp::diag_source_color_switch(b, color, i - ls, le - ls);
         if (s[i] == '\t') {
             uint32_t to = (col / 8 + 1) * 8;
 
@@ -120,6 +122,8 @@ static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
                 col++;
         }
     }
+    pp::diag_source_color_switch(b, color, le - ls, le - ls);
+    free(color);
     common::buffer_string_append(b, "\n");
     {
         uint32_t lw = pp::diag_columns_width(s, ls, le, 0) + 1,

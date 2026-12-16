@@ -193,7 +193,9 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
     snprintf(num, sizeof(num), "%u",
              pp::location_line(p, e->location_base + ls));
     diag_gutter_render(p, b, width, num);
+    uint8_t *color = pp::diag_source_line_colors(p, e, ls, le);
     for (uint32_t i = ls, col = 0; i < le; i++) {
+        pp::diag_source_color_switch(b, color, i - ls, le - ls);
         if (s[i] == '\t') {
             uint32_t to = (col / 8 + 1) * 8;
 
@@ -206,6 +208,8 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
             col = c1;
         }
     }
+    pp::diag_source_color_switch(b, color, le - ls, le - ls);
+    free(color);
     common::buffer_string_append(b, "\n");
     /* the marks: each column to the mark that wins it */
     row = static_cast<char *>(calloc(lw + 2, 1));
