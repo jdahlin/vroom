@@ -875,6 +875,12 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         goto out;
     if (driver::warning_groups_check(job))
         goto out;
+    if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
+        job->object_mode = 0;
+        job->emit_assembly = 0;
+        job->syntax_only = job->layout_checks || job->lint;
+        job->pch_build = 0;
+    }
     if (job->pch_build) { /* -emit-pch, -x c++-header: analysed, the recipe written */
         job->object_mode = 0;
         job->emit_assembly = 0;
