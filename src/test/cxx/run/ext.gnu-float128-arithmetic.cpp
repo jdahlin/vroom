@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (clang has no __float128 on x86_64-pc-windows-msvc) */
 /* [ext:gnu_float128]: __float128 arithmetic, comparisons, compound
    assignment and conversions to and from integers and double, also through
    a function template (llvm-libc's cpp::max<float128> in V8's ieee754.cc);

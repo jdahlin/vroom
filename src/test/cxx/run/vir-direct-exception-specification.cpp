@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (the MSVC ABI has no dynamic exception specification filters and no std::set_unexpected) */
 /* cxx-run-flags: -fexceptions -std=c++14 */
 /* cxx-run-vflags: -fvir-cxx=only */
 /* cxx-run-symbols-differ: clang calls __clang_call_terminate for the filter's cleanups and names its exception tables */

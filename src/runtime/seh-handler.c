@@ -54,12 +54,41 @@ extern void *malloc(vccrt_u64);
 extern void abort(void);
 extern void free(void *);
 
-/* a caught exception: its copy follows */
+/* an exception object vcc's own throw built (__cxa_allocate_exception; the object follows): the handlers
+   that catch it take it over, so it is not copied.  refs: the handlers holding it; rethrown: in flight
+   again after `throw;`, so the last holder leaves it alive for whoever catches it next */
+typedef struct Thrown {
+    struct Thrown *next;
+    void *object;
+    vccrt_u32 refs, rethrown;
+} Thrown;
+static _Thread_local Thrown *thrown_live;
+
+static Thrown *thrown_find(const void *object)
+{
+    Thrown *t = thrown_live;
+    while (t && t->object != object)
+        t = t->next;
+    return t;
+}
+
+static void thrown_release(Thrown *t)
+{
+    Thrown **at = &thrown_live;
+    while (*at && *at != t)
+        at = &(*at)->next;
+    if (*at)
+        *at = t->next;
+    free(t);
+}
+
+/* a caught exception; a copy of another runtime's object follows */
 typedef struct Caught {
     struct Caught *next;
     void *
         allocation; /* what malloc returned: the object is aligned past the header */
     void *adjusted, *object;
+    Thrown *thrown; /* vcc's own object, else 0: the copy */
     const vccrt_u32 *info;
     vccrt_u64 image_base;
 } Caught;
@@ -252,7 +281,8 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
         vccrt_i64 selector = site_catch(&site, words + INFO, &ct);
         if (!selector)
             return CONTINUE_SEARCH;
-        /* the complete object is copied (the first catchable is the thrown type itself), by its
+        /* vcc's own object is taken as it is.  Another's lives in the thrower's frame, which the unwind
+           leaves: the complete object is copied (the first catchable is the thrown type itself), by its
            copy constructor when it has one; the catch takes the subobject at the catchable's offset */
         const vccrt_u64 thrown_base = words[INFO + 3];
         const vccrt_u32 *array =
@@ -260,13 +290,19 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
                                 ((const vccrt_u32 *)words[INFO + 2])[3]);
         const vccrt_u32 *whole = (const vccrt_u32 *)(thrown_base + array[1]);
         vccrt_u64 size = whole[5];
+        char *from = (char *)words[INFO + 1];
+        Thrown *own = thrown_find(from);
         /* the object is aligned to 16 (what malloc gives) past the header, whatever its size */
-        char *allocation = malloc(sizeof(Caught) + size + 16);
+        char *allocation = malloc(sizeof(Caught) + (own ? 0 : size + 16));
         Caught *c = (Caught *)allocation;
         c->allocation = allocation;
         char *copy = (char *)(((vccrt_u64)(c + 1) + 15) & ~(vccrt_u64)15);
-        const char *from = (const char *)words[INFO + 1];
-        if (whole[6])
+        c->thrown = own;
+        if (own) {
+            own->refs++;
+            own->rethrown = 0;
+            copy = from;
+        } else if (whole[6])
             ((void *(*)(void *, const void *))(thrown_base + whole[6]))(copy,
                                                                         from);
         else
@@ -315,14 +351,26 @@ void __cxa_call_unexpected(void *exception)
     abort();
 }
 
+/* the object is aligned to 16 (what malloc gives) past the header */
 void *__cxa_allocate_exception(vccrt_u64 size)
 {
-    return malloc(size);
+    Thrown *t = malloc(sizeof(Thrown) + size + 16);
+    if (!t)
+        abort();
+    t->object = (void *)(((vccrt_u64)(t + 1) + 15) & ~(vccrt_u64)15);
+    t->refs = 0;
+    t->rethrown = 0;
+    t->next = thrown_live;
+    thrown_live = t;
+    return t->object;
 }
 
+/* the object's initialization threw */
 void __cxa_free_exception(void *object)
 {
-    free(object);
+    Thrown *t = thrown_find(object);
+    if (t)
+        thrown_release(t);
 }
 
 /* the type is the ThrowInfo; the destructor is in it */
@@ -346,8 +394,15 @@ void __cxa_end_catch(void)
     if (!c)
         return;
     caught_top = c->next;
+    Thrown *own = c->thrown;
+    if (own && (--own->refs || own->rethrown)) {
+        free(c->allocation);
+        return;
+    }
     if (c->info[1])
         ((void (*)(void *))(c->image_base + c->info[1]))(c->object);
+    if (own)
+        thrown_release(own);
     free(c->allocation);
 }
 
@@ -356,6 +411,8 @@ void __cxa_rethrow(void)
     Caught *c = caught_top;
     if (!c)
         abort(); /* [except.throw]/4: no exception is being handled */
+    if (c->thrown)
+        c->thrown->rethrown = 1;
     vccrt_u64 information[4] = {CXX_MAGIC, (vccrt_u64)c->object,
                                 (vccrt_u64)c->info, c->image_base};
     RaiseException(CXX_EXCEPTION, 1, 4, information);

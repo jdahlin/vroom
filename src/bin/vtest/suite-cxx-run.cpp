@@ -5,7 +5,7 @@
  *   cxx-run-flags: F...    flags for the compile (-std=c++17 replaces the default -std=c++20)
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
  *   cxx-run-units: FILE... other sources of the program, in units/
- *   cxx-run-requires: cpu=NAME  collected on that CPU only
+ *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS
  *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
  *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
@@ -181,10 +181,16 @@ void add_program(const Host &h, const Options &o, Collected *out,
     if (char *needs = directive_text(source, "cxx-run-requires")) {
         /* cpu=NAME: a program of one CPU's assembly, or layout */
         bool met = true;
+        const char *why = "another CPU";
         if (!strncmp(needs, "cpu=", 4))
             met = !strcmp(needs + 4, h.cpu);
+        /* os!=NAME: a feature that target has no form of */
+        if (!strncmp(needs, "os!=", 4)) {
+            met = strcmp(needs + 4, h.os) != 0;
+            why = "a feature this OS's target lacks";
+        }
         if (!met) {
-            case_drop(out, name, "another CPU");
+            case_drop(out, name, why);
             free(needs);
             free(source);
             return;
@@ -243,23 +249,6 @@ void add_program(const Host &h, const Options &o, Collected *out,
             if (!strcmp(levels, "0") && strstr(h.native_triple, "windows-msvc"))
                 c.xfail = nullptr;
             free(levels);
-        }
-    }
-    /* Windows (MSVC): the gaps of that target, xfail-windows-msvc.tsv, NAME TAB xfail TAB why */
-    if (strstr(h.native_triple, "windows-msvc")) {
-        static Array<SkipEntry> gaps;
-        static bool gaps_read = false;
-        if (!gaps_read) {
-            gaps_read = true;
-            char *file = text_format(
-                "%s/src/test/cxx/run/xfail-windows-msvc.tsv", h.source_root);
-            skip_table_read(file, &gaps);
-        }
-        /* (the verb "xfail:01" holds at -O0 and -O1 only) */
-        if (const SkipEntry *gap = skip_find(gaps, name)) {
-            const char *levels = strchr(gap->verb, ':');
-            if (!levels || strchr(levels + 1, o.level[strlen(o.level) - 1]))
-                c.xfail = text_dup(gap->why);
         }
     }
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
