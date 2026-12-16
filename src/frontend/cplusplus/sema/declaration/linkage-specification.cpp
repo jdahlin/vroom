@@ -34,13 +34,48 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
     }
     /* [dcl.link]/4: "A linkage-specification shall inhabit a namespace
        scope." */
+    /* the token's text: literals to be concatenated ([lex.phases]/6), each
+       without its quotes, a raw one without its delimiters: extern
+       R"(C++)", extern "C" "++" */
     OwnedBuffer spelling;
     tokens.spelling(first_element(n.elements(k + 1)).token(), spelling.get());
+    std::array<char, 4> named = {};
+    size_t length = 0;
+    const char *text = spelling.data();
+    size_t size = spelling.size();
+    for (size_t at = 0; at < size;) {
+        bool raw = text[at] == 'R';
+        if (raw)
+            at++;
+        if (at >= size || text[at] != '"') {
+            /* (space between literals; an encoding prefix or a suffix is
+               no language's name) */
+            if (at < size && text[at] != ' ')
+                length = named.size();
+            at++;
+            continue;
+        }
+        size_t first = at + 1, delimiter = 0;
+        if (raw) {
+            while (first + delimiter < size && text[first + delimiter] != '(')
+                delimiter++;
+            first += delimiter + 1;
+        }
+        size_t last = first;
+        while (last < size && !(text[last] == '"' &&
+                                (!raw || text[last - delimiter - 1] == ')')))
+            last++;
+        size_t end = last;
+        if (raw)
+            end -= delimiter + 1;
+        for (size_t i = first; i < end && length < named.size(); i++)
+            named[length++] = text[i];
+        at = last + 1;
+    }
     bool c = false;
-    if (spelling.size() == 3 && !memcmp(spelling.data(), "\"C\"", 3))
+    if (length == 1 && named[0] == 'C')
         c = true;
-    else if (!(spelling.size() == 5 &&
-               !memcmp(spelling.data(), "\"C++\"", 5))) {
+    else if (!(length == 3 && !memcmp(named.data(), "C++", 3))) {
         /* [dcl.link]/2: "Use of a string-literal other than "C" or "C++" is
            conditionally-supported, with implementation-defined
            semantics." */
