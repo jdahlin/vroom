@@ -17,36 +17,26 @@ QualifiedType SemanticAnalysis::throwing_function_pointer(QualifiedType a)
     const struct Type pointer = type_table[a.unqualified()];
     if (pointer.kind != Type::Kind::Pointer)
         return {};
-    const struct Type f = type_table[pointer.operand.unqualified()];
-    if (f.kind != Type::Kind::Function || !f.non_throwing)
+    const QualifiedType f = with_non_throwing(pointer.operand, false);
+    if (f == pointer.operand)
         return {};
-    CheckedSpan<const QualifiedType> parameters =
-        type_table.parameters(pointer.operand.unqualified());
-    OwnedArray<QualifiedType> copied;
-    for (QualifiedType t : parameters)
-        copied.append(t);
-    TypeIndex plain =
-        type_table.function(f.operand, {copied.data(), copied.size()},
-                            f.variadic, false, f.function_cv, f.function_ref);
-    return QualifiedType::make(
-        type_table.pointer_to(QualifiedType::make(plain, pointer.operand.cv())),
-        a.cv());
+    return QualifiedType::make(type_table.pointer_to(f), a.cv());
 }
 
-/* a function type without its noexcept; any other type as it is */
-QualifiedType SemanticAnalysis::without_noexcept(QualifiedType t)
+/* the function type t, with or without noexcept (another type as it is) */
+QualifiedType SemanticAnalysis::with_non_throwing(QualifiedType t,
+                                                  bool non_throwing)
 {
     const struct Type f = type_table[t.unqualified()];
-    if (f.kind != Type::Kind::Function || !f.non_throwing)
+    if (f.kind != Type::Kind::Function || f.non_throwing == non_throwing)
         return t;
-    CheckedSpan<const QualifiedType> parameters =
-        type_table.parameters(t.unqualified());
     OwnedArray<QualifiedType> copied;
-    for (QualifiedType parameter : parameters)
+    for (QualifiedType parameter : type_table.parameters(t.unqualified()))
         copied.append(parameter);
     return QualifiedType::make(
         type_table.function(f.operand, {copied.data(), copied.size()},
-                            f.variadic, false, f.function_cv, f.function_ref),
+                            f.variadic, non_throwing, f.function_cv,
+                            f.function_ref),
         t.cv());
 }
 

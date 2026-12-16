@@ -1608,17 +1608,6 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     return Constness::Constant;
 }
 
-int SemanticAnalysis::query_builtin(EntityIndex e) const
-{
-    if (!entity_table[e].details().gnu_builtin_row)
-        return 0;
-    const GnuBuiltin &row =
-        gnu_builtin_at(entity_table[e].details().gnu_builtin_row);
-    if (row.form != BuiltinForm::Query)
-        return 0;
-    return row.which;
-}
-
 /* the size in bytes of a lock-free query where clang's answer is the
    same as the lowering's: 1, 2, 4 and 8 are lock-free, a size above 16 or
    not a power of two is not; 0 and 16 (clang: lock-free on aarch64, the C

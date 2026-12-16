@@ -1157,9 +1157,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     /* /4.1, /4.2: to the glvalue of a compatible type that a conversion
        function yields, the reference binds directly */
     if (to.category != ValueCategory::Prvalue && source_class && !to_is_base &&
-        has_conversion_functions(source.entity) &&
-        (to.category == ValueCategory::Xvalue ||
-         conversion_may_yield_lvalue(source.entity, to.type))) {
+        has_conversion_functions(source.entity)) {
         TypeIndex reference = type_table.lvalue_reference_to(to.type);
         if (to.category == ValueCategory::Xvalue)
             reference = type_table.rvalue_reference_to(to.type);

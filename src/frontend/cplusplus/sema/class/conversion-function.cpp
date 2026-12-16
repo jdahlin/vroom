@@ -297,35 +297,6 @@ bool SemanticAnalysis::has_conversion_functions(EntityIndex c) const
            own_conversion_functions(c) || base_has_conversion_functions(c);
 }
 
-bool SemanticAnalysis::conversion_may_yield_lvalue(EntityIndex c,
-                                                   QualifiedType to)
-{
-    OwnedArray<EntityIndex> functions, templates, specializations;
-    if (entity_table[c].kind != Entity::Kind::ClassType ||
-        !entity_table[c].details().size ||
-        !visible_conversion_functions(c, functions, templates) ||
-        !deduce_conversion_templates(
-            templates,
-            QualifiedType::make(type_table.lvalue_reference_to(to), cv_none),
-            specializations))
-        return true;
-    /* [dcl.init.ref]/5.1.2: an lvalue of a type reference-compatible with
-       the one referred to (operator const char *&() binds no Builtin&:
-       V8's LocalCursor beside operator+=(Builtin&, int)) */
-    for (EntityIndex f : functions) {
-        ExpressionMeaning result = conversion_function_result(f);
-        if (result.category == ValueCategory::Lvalue &&
-            (type_table[result.type.unqualified()].kind ==
-                 Type::Kind::ClassType ||
-             reference_compatible(to, result.type)))
-            return true;
-    }
-    for (EntityIndex f : specializations)
-        if (conversion_function_result(f).category == ValueCategory::Lvalue)
-            return true;
-    return false;
-}
-
 /*
  * [over.match.conv]/1: "A call to a conversion function returning
  * "reference to X" is a glvalue of type X"; [expr.call]/14: "A function
@@ -492,6 +463,10 @@ QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
 {
     const struct Type &pt = type_table[p.unqualified()];
     const struct Type &at = type_table[a.unqualified()];
+    /* /5: "pointer to function" even if the deduced A is "pointer to noexcept
+       function" ([impl.clang] a reference's too) */
+    if (pt.kind == Type::Kind::Function && pt.non_throwing)
+        return with_non_throwing(a, true);
     if (pt.kind != Type::Kind::Pointer || at.kind != Type::Kind::Pointer)
         return a;
     QualifiedType pointee =
@@ -520,9 +495,11 @@ bool SemanticAnalysis::deduce_conversion_templates(
     bool a_reference =
         type_table[to.unqualified()].kind == Type::Kind::LvalueReference ||
         type_table[to.unqualified()].kind == Type::Kind::RvalueReference;
-    QualifiedType dest = QualifiedType::make(to.unqualified(), cv_none);
+    QualifiedType referenced = QualifiedType::make(to.unqualified(), cv_none);
     if (a_reference)
-        dest = type_table[to.unqualified()].operand;
+        referenced = type_table[to.unqualified()].operand;
+    const QualifiedType plain =
+        QualifiedType::make(referenced.unqualified(), cv_none);
     for (EntityIndex held : conv_templates) {
         OwnedArray<TemplateRef> group;
         function_template_overloads(held, group);
@@ -541,11 +518,16 @@ bool SemanticAnalysis::deduce_conversion_templates(
                P's type are ignored for type deduction" (an array or a
                function, its other bullets, is no return type) */
             const struct Type &rk = type_table[ret.unqualified()];
-            if (rk.kind == Type::Kind::LvalueReference ||
-                rk.kind == Type::Kind::RvalueReference)
+            const bool p_reference = rk.kind == Type::Kind::LvalueReference ||
+                                     rk.kind == Type::Kind::RvalueReference;
+            if (p_reference)
                 ret = rk.operand;
-            if (!a_reference)
+            /* ([impl.clang] likewise for a reference A when P is none) */
+            QualifiedType dest = referenced;
+            if (!a_reference || !p_reference) {
                 ret = QualifiedType::make(ret.unqualified(), cv_none);
+                dest = plain;
+            }
             OwnedArray<TemplateArgument> values;
             OwnedArray<bool> set;
             for (uint32_t i = 0; i < ft.parameter_count; i++) {
@@ -662,72 +644,6 @@ bool SemanticAnalysis::deduce_conversion_templates(
     return true;
 }
 
-bool SemanticAnalysis::has_conversion_function_templates(EntityIndex c)
-{
-    OwnedArray<EntityIndex> functions, templates;
-    return !visible_conversion_functions(c, functions, templates) ||
-           !templates.empty();
-}
-
-/* [temp.deduct.conv]/1: whether every conversion function template of
-   c returns a class (a specialization of a class template whose arguments
-   depend on its parameters, gmock's operator Matcher<Container>()): no
-   deduction makes its result a pointer or a fundamental type, which a
-   further standard conversion cannot reach either ([over.best.ics]/4) */
-/* every conversion function of class c and its bases, templates
-   included, yields a class (or a reference to one) */
-bool SemanticAnalysis::conversion_functions_yield_classes(EntityIndex c)
-{
-    OwnedArray<EntityIndex> functions, templates;
-    if (entity_table[c].kind != Entity::Kind::ClassType ||
-        !entity_table[c].details().size)
-        return false;
-    (void)visible_conversion_functions(c, functions, templates);
-    for (EntityIndex f : functions) {
-        QualifiedType t = conversion_function_result(f).type;
-        if (type_table[t.unqualified()].kind != Type::Kind::ClassType)
-            return false;
-    }
-    return conversion_templates_yield_classes(c);
-}
-
-bool SemanticAnalysis::conversion_templates_yield_classes(EntityIndex c)
-{
-    OwnedArray<EntityIndex> functions, held;
-    if (!visible_conversion_functions(c, functions, held))
-        return false;
-    for (EntityIndex h : held) {
-        OwnedArray<TemplateRef> group;
-        function_template_overloads(h, group);
-        if (group.empty())
-            return false;
-        for (TemplateRef g : group) {
-            QualifiedType ret =
-                type_table[entity_table[function_templates[g].entity]
-                               .type.unqualified()]
-                    .operand;
-            const struct Type &rk = type_table[ret.unqualified()];
-            if (rk.kind == Type::Kind::LvalueReference ||
-                rk.kind == Type::Kind::RvalueReference)
-                ret = rk.operand;
-            const struct Type &r = type_table[ret.unqualified()];
-            if (r.kind == Type::Kind::ClassType)
-                continue;
-            if (r.kind != Type::Kind::Dependent || !r.entity ||
-                entity_table[r.entity].kind !=
-                    Entity::Kind::TemplateSpecialization ||
-                !entity_table[r.entity].instantiation)
-                return false;
-            EntityIndex t = instantiations[entity_table[r.entity].instantiation]
-                                .template_entity;
-            TemplateRef tr = entity_table[t].template_record;
-            if (!tr || !function_templates[tr].is_class)
-                return false;
-        }
-    }
-    return true;
-}
-
 /* whether a conversion function template held under the name is not
    declared explicit (an explicit(bool) may be either) */
 bool SemanticAnalysis::conversion_template_explicit(TemplateRef g)
@@ -756,118 +672,19 @@ bool SemanticAnalysis::implicit_conversion_template(EntityIndex held)
     return false;
 }
 
-/* whether one of them may be a candidate of a copy-initialization
-   ([over.match.copy]/1.2) */
-bool SemanticAnalysis::has_implicit_conversion_function_templates(EntityIndex c)
-{
-    OwnedArray<EntityIndex> functions, templates;
-    if (!visible_conversion_functions(c, functions, templates))
-        return true;
-    for (EntityIndex held : templates)
-        if (implicit_conversion_template(held))
-            return true;
-    return false;
-}
-
 EntityIndex
 SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
                                           QualifiedType to, bool direct,
                                           bool &ambiguous, bool &unknown)
 {
-    ambiguous = unknown = false;
-    EntityIndex c = type_table[m.type.unqualified()].entity;
-    if (entity_table[c].kind != Entity::Kind::ClassType) {
-        unknown = true;
-        return 0;
-    }
-    OwnedArray<EntityIndex> candidates;
-    OwnedArray<EntityIndex> conv_templates;
-    conversion_receiver = c;
-    if (!visible_conversion_functions(c, candidates, conv_templates) ||
-        !deduce_conversion_templates(conv_templates, to, candidates)) {
-        unknown = true;
-        return 0;
-    }
-    EntityIndex best = 0;
-    Sequence best_object, best_second;
-    for (EntityIndex f : candidates) {
-        const Entity &x = entity_table[f];
-        ExpressionMeaning value = conversion_function_result(f);
-        /* [dcl.spec.auto]/11: operator auto whose return type is not
-           deduced yet (defined later, outside the class): its use is
-           ill-formed, which is not claimed here */
-        if (contains_placeholder(value.type)) {
-            unknown = true;
-            return {};
-        }
-        /* explicit: the type itself or a qualification conversion to it */
-        if (x.explicit_ &&
-            (!direct ||
-             (value.type.unqualified() != to.unqualified() &&
-              !qualification_convertible(
-                  QualifiedType::make(value.type.unqualified(), cv_none),
-                  QualifiedType::make(to.unqualified(), cv_none)))))
-            continue;
-        Sequence object = object_sequence(m, f);
-        if (object.kind != Sequence::Form::Standard)
-            continue;
-        Sequence second;
-        if (type_table[to.unqualified()].kind == Type::Kind::Function) {
-            /* [dcl.init.ref]/5.1.2: a function reference binds to the
-               function lvalue a conversion function yields, of its type
-               (no function prvalue converts to one) */
-            if (value.category != ValueCategory::Lvalue ||
-                value.type.unqualified() != to.unqualified())
-                continue;
-            second.kind = Sequence::Form::Standard;
-        } else {
-            second = implicit_conversion_sequence(value, to, false);
-        }
-        if (second.kind == Sequence::Form::Unknown) {
-            unknown = true;
-            return 0;
-        }
-        if (second.kind != Sequence::Form::Standard)
-            continue;
-        if (!best) {
-            best = f;
-            best_object = object;
-            best_second = second;
-            ambiguous = false;
-            continue;
-        }
-        int o = compare_conversions(object, best_object);
-        int s = compare_conversions(second, best_second);
-        int cmp = 0;
-        if (o != 0)
-            cmp = o;
-        else if (s != 0)
-            cmp = s;
-        else if (!x.instantiation && entity_table[best].instantiation)
-            /* [over.match.best]/2.4: non-template beats template */
-            cmp = -1;
-        else if (x.instantiation && !entity_table[best].instantiation)
-            cmp = 1;
-        else if (x.instantiation && entity_table[best].instantiation) {
-            /* [over.match.best]/2.5: the more specialized template */
-            EntityIndex t1 = instantiations[x.instantiation].template_entity;
-            EntityIndex t2 = instantiations[entity_table[best].instantiation]
-                                 .template_entity;
-            if (t1 != t2)
-                cmp = -conversion_template_order(t1, t2);
-        }
-        if (cmp < 0) {
-            best = f;
-            best_object = object;
-            best_second = second;
-            ambiguous = false;
-        } else if (cmp == 0) {
-            ambiguous = true;
-        }
-    }
-    if (ambiguous)
-        return 0;
-    return best;
+    ConversionSequence s;
+    OwnedArray<OverloadCandidate> candidates;
+    unknown = !conversion_function_candidates(m, to, direct, candidates);
+    if (!unknown)
+        s = chosen_conversion(m, to, candidates);
+    unknown = unknown || s.kind == ConversionSequence::Form::Unknown;
+    ambiguous = s.ambiguous;
+    return s.function;
 }
 
 bool SemanticAnalysis::result_destructible(QualifiedType t) const

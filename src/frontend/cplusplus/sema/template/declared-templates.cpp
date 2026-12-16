@@ -1328,18 +1328,6 @@ TemplateRef SemanticAnalysis::class_template_of(EntityIndex e) const
     return template_of_form(e, &FunctionTemplate::is_class);
 }
 
-bool SemanticAnalysis::is_type_template(EntityIndex e) const
-{
-    if (class_template_of(e) || alias_template_of(e))
-        return true;
-    /* (the template's own entity, which a declaration and a use bind) */
-    const Entity &x = entity_table[e];
-    if (x.kind != Entity::Kind::TemplateEntity || !x.template_record)
-        return false;
-    const FunctionTemplate &record = function_templates[x.template_record];
-    return (record.is_class || record.is_alias) && !record.unusable;
-}
-
 TemplateRef SemanticAnalysis::alias_template_of(EntityIndex e) const
 {
     return template_of_form(e, &FunctionTemplate::is_alias);

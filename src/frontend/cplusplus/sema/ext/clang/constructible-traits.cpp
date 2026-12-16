@@ -223,31 +223,8 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
         /* [dcl.init]/17.5: an array is not initialized by an expression
            (a declval is no string literal), and a parenthesized list
            elides no braces ([dcl.init]/17.6.2.2) */
-        if (type_table[m.type.unqualified()].kind == Type::Kind::Array) {
-            const struct Type &from =
-                type_table[arguments[i].type.unqualified()];
-            if (from.kind != Type::Kind::ClassType ||
-                !has_conversion_functions(from.entity))
-                return AnalysisResult::WellFormed;
-            /* the argument's class has conversion functions: an object is
-               made where one gives a c, which the implicit copy
-               constructor's const c & binds */
-            QualifiedType parameter = QualifiedType::make(
-                type_table.lvalue_reference_to(
-                    QualifiedType::make(x.type.unqualified(), cv_const)),
-                cv_none);
-            InitializedValue converted;
-            bool made_one = false;
-            VTRY(r, try_initialization(n, arguments[i], parameter,
-                                       InitForm::Direct, converted, made_one));
-            if (made_one && nothrow)
-                return not_supported_because(
-                    n, "dcl.init.aggr",
-                    "a constructibility trait: whether an aggregate from a "
-                    "conversion function throws");
-            value = made_one && arguments.size() == 1;
+        if (type_table[m.type.unqualified()].kind == Type::Kind::Array)
             return AnalysisResult::WellFormed;
-        }
         InitializedValue made;
         bool ok = false;
         VTRY(r, try_initialization(n, arguments[i], m.type, InitForm::Copy,
@@ -357,45 +334,17 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
            (clang: it is not constructible yet) */
         if (!count && default_initializer_pending(c))
             return AnalysisResult::WellFormed;
-        bool one_of_its_own =
-            count == 1 && same_or_derived_class(arguments[0], c);
-        if (is_aggregate(c) && count && !one_of_its_own) {
-            /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
-               parenthesized list since C++20 only (P0960R3); before it,
-               no object is made, unless a conversion function of the
-               argument's class gives one */
-            bool converting =
-                count == 1 &&
-                type_table[arguments[0].type.unqualified()].kind ==
-                    Type::Kind::ClassType &&
-                has_conversion_functions(
-                    type_table[arguments[0].type.unqualified()].entity);
-            if (tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
-                !converting)
+        /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
+           parenthesized list since C++20 only (P0960R3), where nothing
+           converts a lone argument to it */
+        if (is_aggregate(c) && count &&
+            (count != 1 || !is_class_type(arguments[0].type))) {
+            if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
                 return AnalysisResult::WellFormed;
             VTRY(listed, aggregate_paren_initialization(n, c, arguments,
                                                         nothrow, value));
             value = value && asked != ConstructionTrait::Trivial;
             return listed;
-        }
-        /* no constructor takes these: no object is made, unless a
-           conversion function of the argument's class gives one */
-        /* (a constructor template is a constructor too: pair<const G, int>
-           whose defaulted copy and move are deleted keeps its converting
-           templates) */
-        if (!entity_table[c].details().first_constructor &&
-            !entity_table[c].details().constructor_templates && count &&
-            !one_of_its_own) {
-            if (count == 1 &&
-                type_table[arguments[0].type.unqualified()].kind ==
-                    Type::Kind::ClassType &&
-                has_conversion_functions(
-                    type_table[arguments[0].type.unqualified()].entity))
-                return not_supported_because(
-                    n, "over.match.copy",
-                    "a constructibility trait: argument class with conversion "
-                    "functions");
-            return AnalysisResult::WellFormed;
         }
     } else if (!count && !reference) {
         /* a scalar: value-initialized */

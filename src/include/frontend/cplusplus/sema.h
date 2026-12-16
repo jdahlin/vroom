@@ -3343,7 +3343,6 @@ class SemanticAnalysis
     EntityIndex class_or_reference_to(QualifiedType t) const;
     bool copy_or_move_constructor(EntityIndex c, EntityIndex k) const;
     uint32_t trailing_default_arguments(EntityIndex k) const;
-    bool constructor_takes_class(EntityIndex c, EntityIndex from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
     bool template_beside_deleted_copy(EntityIndex c) const;
@@ -4868,9 +4867,6 @@ class SemanticAnalysis
     };
     OwnedArray<OuterParameter> outer_parameters;
     bool outer_parameter_clashes(EntityIndex t, EntityIndex outer) const;
-    /* the entity is a class template or an alias template (the dump of
-       bindings tells the types from the other templates) */
-    bool is_type_template(EntityIndex e) const;
 
   private:
     void collect_written_calls(SyntaxElement x, uint32_t element,
@@ -5268,7 +5264,6 @@ class SemanticAnalysis
     AnalysisResult passed_target_expression(SyntaxElement e,
                                             QualifiedType target,
                                             ExpressionMeaning &m);
-    bool passes_binary128(SyntaxElement e, const ExpressionMeaning &m) const;
     /* whether a conversion of a __float128 or complex value to another
        type, or from one, is the one analysis does not handle yet */
     bool binary128_or_complex(QualifiedType t) const;
@@ -5455,10 +5450,8 @@ class SemanticAnalysis
     /* construct's argument is the result of a user-defined conversion: the
        constructor's parameter takes no other ([over.best.ics]/4) */
     bool second_conversion = false;
-    /* temporaries being made for a reference binding (bounded), and the
-       class made and the source's type of each in progress */
+    /* temporaries being made for a reference binding (bounded) */
     uint32_t converting_binds = 0;
-    OwnedArray<TypeIndex> converting_made, converting_from;
     bool virt_override = false, virt_final = false, virt_pure = false;
     /* the virtual functions declared, with their class, in order: a
        class's are its new slots at its closing } (dynamic_class_record) */
@@ -6145,7 +6138,6 @@ class SemanticAnalysis
        popcount, 2 clz, 3 ctz; 0 none), the check of a call's arguments,
        and its value in a constant evaluation */
     int bit_count_builtin(EntityIndex e) const;
-    int query_builtin(EntityIndex e) const;
     AnalysisResult query_builtin_result(SyntaxRef n, EntityIndex called,
                                         int which,
                                         const OwnedArray<SemanticIndex> &nodes,
@@ -6606,7 +6598,6 @@ class SemanticAnalysis
     /* the noexcept-specifiers left value-dependent in templates' own
        declarations */
     OwnedArray<SyntaxRef> dependent_exception_specifications;
-    bool dependent_exception_specification(EntityIndex t) const;
     bool value_dependent_noexcept_in(SyntaxRef n, SyntaxRef definition) const;
     /* [expr.const]/5: the evaluation of the semantic tree node as a core
        constant expression (expression/constant-evaluation.cpp): well_formed
@@ -7506,9 +7497,9 @@ class SemanticAnalysis
     AnalysisResult string_initialization(SyntaxRef at,
                                          const ExpressionMeaning &string,
                                          QualifiedType &type);
-    AnalysisResult converted_temporary_binding(SyntaxRef at,
-                                               ExpressionMeaning &m,
-                                               QualifiedType reference);
+    AnalysisResult converting_reference_binding(SyntaxRef at,
+                                                ExpressionMeaning &m,
+                                                QualifiedType reference);
     AnalysisResult class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
                                            QualifiedType reference);
     /* [dcl.init.ref]/4 (declaration/initializer.cpp) */
@@ -7764,13 +7755,6 @@ class SemanticAnalysis
        default argument, enumerator-list and initializer, an instantiation
        the declaration causes; a function body is function_state.active */
     bool explicit_declaration_names = false;
-    /* [over.match.copy]: class_sequence is asked for the copy-initialization
-       of a class by user-defined conversion (class_initialization), where a
-       conversion function and a converting constructor compete in one
-       overload resolution; elsewhere (a constructor's parameter in a
-       direct-initialization) they are not ranked */
-    bool copy_initializing_class = false;
-    bool parenthesized_argument(SyntaxElement list) const;
     /* [class.derived]: class c's base class subobject of class base,
        found through c's bases (0 if base is no base of c); ambiguous
        when more than one path leads to it ([class.member.lookup]) */
@@ -8186,8 +8170,6 @@ class SemanticAnalysis
                                     ExpressionMeaning &m);
     /* ... the prvalue of class c direct-initialized by the arguments */
     bool derived_from(EntityIndex derived, EntityIndex base);
-    bool sibling_specialization_constructor(EntityIndex c,
-                                            EntityIndex source) const;
     AnalysisResult class_direct_initialization(
         SyntaxRef n, EntityIndex c, OwnedArray<ExpressionMeaning> &arguments,
         ExpressionMeaning &m,
@@ -8425,19 +8407,6 @@ class SemanticAnalysis
                    template_entity == o.template_entity && count == o.count;
         }
     };
-    struct InstantiationInput {
-        /* what the instantiation looked up outside itself: a name in a
-           scope and what it found, an overload set at a call, the
-           specializations of a template visible */
-        enum class KindT : uint8_t {
-            Lookup,
-            OverloadSet,
-            Specializations
-        } kind = KindT::Lookup;
-        EntityIndex scope = 0;
-        uint32_t name = 0;
-        EntityIndex found = 0;
-    };
     struct InstantiationRecord {
         /* the key: the template and its arguments
            (template_arguments[first_argument .. + argument_count)) */
@@ -8445,8 +8414,6 @@ class SemanticAnalysis
         uint32_t first_argument = 0, argument_count = 0;
         /* the specialization made ([temp.inst]) */
         EntityIndex specialization = 0;
-        /* inputs[first_input .. + input_count) */
-        uint32_t first_input = 0, input_count = 0;
         /* a function template's: the scope its template-parameters'
            names name the arguments in, whether its definition is
            instantiated, waits (pending_definitions) or is being
@@ -9108,12 +9075,6 @@ class SemanticAnalysis
     bool undefined_specialization(EntityIndex c) const;
     /* the alias template the held name e is, plus one */
     TemplateRef alias_template_of(EntityIndex e) const;
-    bool conversion_templates_yield_classes(EntityIndex c);
-    bool conversion_functions_yield_classes(EntityIndex c);
-    /* no conversion function of from or constructor of to converts a from
-       to a to ([over.match.copy]/1) */
-    bool no_class_conversion(EntityIndex from, EntityIndex to,
-                             ValueCategory category);
     /* [over.match.class.deduct]/3: the class template whose deduction an
        alias template's name stands for when the alias is `template<P...>
        using A = C<P...>` (a defining-type-id naming a class template with
@@ -9389,8 +9350,6 @@ class SemanticAnalysis
     template_constraints_satisfied(TemplateRef function_template,
                                    const OwnedArray<TemplateArgument> &values,
                                    bool &satisfied);
-    /* a template-parameter's identifier (after the ellipsis of a pack's) */
-    TokenIndex template_parameter_id(SyntaxRef parameter) const;
     /* [temp.param]/1's template-parameter, as written: a type-parameter
        (a template template-parameter's with its template-head) or a
        parameter-declaration, its ellipsis, identifier and default
@@ -10266,8 +10225,6 @@ class SemanticAnalysis
     AnalysisResult fold(SyntaxRef n, ExpressionMeaning &m);
     /* an initializer-list with a pack expansion (an ellipsis child) */
     bool has_pack_expansion(SyntaxElement list) const;
-    OwnedArray<ConstantValue> instantiation_values;
-    OwnedArray<InstantiationInput> instantiation_inputs;
     RecordTable<InstantiationRecord, InstantiationRef> instantiations;
     /* the explicit specializations (function_templates indexes, one-based)
        that an explicit instantiation named: a second is not judged */
@@ -11146,6 +11103,10 @@ class SemanticAnalysis
             Surrogate,
         };
         Builtin builtin = Builtin::None;
+        /* a conversion function (member): the standard conversion sequence
+           from its return type to the destination type
+           ([over.match.best]/2.2) */
+        ConversionSequence second;
     };
 
   private:
@@ -11201,7 +11162,7 @@ class SemanticAnalysis
         Optional<const OwnedArray<SyntaxElement> &> written = {},
         SyntaxRef written_at = 0);
     QualifiedType throwing_function_pointer(QualifiedType a);
-    QualifiedType without_noexcept(QualifiedType t);
+    QualifiedType with_non_throwing(QualifiedType t, bool non_throwing);
     AnalysisResult allocation_template_form(SyntaxRef n,
                                             const DeclaratorMeaning &m,
                                             QualifiedType type,
@@ -11270,10 +11231,8 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> ill_formed_member_classes;
     bool argument_being_defined(EntityIndex specialization) const;
     bool define_deferred_member_class(EntityIndex c, bool required = false);
-    void define_deferred_member_classes(EntityIndex specialization);
     bool specializes_with_member_class(SyntaxRef specifier,
                                        EntityIndex c) const;
-    bool declares_object_of(SyntaxRef specifier, EntityIndex c) const;
     /* instantiate_class choosing the definition of a specialization */
     struct ClassMatching {
         TemplateRef class_template;
@@ -11353,9 +11312,19 @@ class SemanticAnalysis
     AnalysisResult
     converting_specializations(const ExpressionMeaning &a, EntityIndex to,
                                OwnedArray<OverloadCandidate> &specializations);
-    ConversionSequence conversion_function_sequence(const ExpressionMeaning &a,
-                                                    QualifiedType parameter,
-                                                    bool direct);
+    /* user-defined-conversion.cpp */
+    bool
+    conversion_function_candidates(const ExpressionMeaning &a, QualifiedType to,
+                                   bool direct,
+                                   OwnedArray<OverloadCandidate> &candidates);
+    bool converting_constructor_candidates(
+        const ExpressionMeaning &a, EntityIndex c,
+        OwnedArray<OverloadCandidate> &candidates);
+    ConversionSequence
+    chosen_conversion(const ExpressionMeaning &a, QualifiedType to,
+                      const OwnedArray<OverloadCandidate> &candidates);
+    ConversionSequence user_defined_conversion(const ExpressionMeaning &a,
+                                               QualifiedType to, bool direct);
     ConversionSequence class_sequence(const ExpressionMeaning &a,
                                       QualifiedType to, bool user_defined);
     /* [over.match.funcs]/4-5: the object expression to the implicit object
@@ -11365,27 +11334,16 @@ class SemanticAnalysis
     /* whether a conversion function template of c may be a candidate of a
        copy-initialization: not declared explicit */
     bool implicit_conversion_template(EntityIndex held);
-    bool has_implicit_conversion_function_templates(EntityIndex c);
     /* whether class c or a base class of it declares a conversion
        function ([class.conv.fct]/4: "Conversion functions are
        inherited") */
-    bool has_conversion_function_templates(EntityIndex c);
     bool has_conversion_functions(EntityIndex c) const;
-    /* whether a conversion function of class c, or a specialization of one
-       of its templates deduced for to, may yield an lvalue (true when not
-       known) */
-    bool conversion_may_yield_lvalue(EntityIndex c, QualifiedType to);
     /* [basic.type.qualifier]/3: t's cv-qualifiers, an array's being its
        elements' */
     Qualifiers qualifiers_of(QualifiedType t) const;
     /* whether the class s has a non-explicit conversion function that may
        yield the class t or one derived from it ([over.match.copy]/1.2) */
     bool has_implicit_conversion_functions(EntityIndex c) const;
-    bool conversion_function_to_class(const ExpressionMeaning &a,
-                                      QualifiedType to,
-                                      ConversionSequence &found, bool &unknown);
-    bool conversion_functions_yield_class(EntityIndex s, EntityIndex t,
-                                          bool explicit_counts = false) const;
     /* ... a base class of c does */
     bool base_has_conversion_functions(EntityIndex c) const;
     bool converts_to_non_class(EntityIndex c, bool explicit_counts);
@@ -11681,9 +11639,6 @@ class SemanticAnalysis
        expression() does */
     AnalysisResult target_expression(SyntaxElement e, QualifiedType target,
                                      ExpressionMeaning &m);
-    /* the first function of the overload set e names that way (its name's
-       token at), 0 if e is no such name */
-    EntityIndex named_overload_set(SyntaxElement e, TokenIndex &at) const;
     /* the functions and function templates (function_templates' index plus
        one) a name denotes without arguments ([over.over]/1) */
     struct FunctionSet {

@@ -1170,22 +1170,6 @@ bool SemanticAnalysis::argument_being_defined(EntityIndex specialization) const
     return false;
 }
 
-/* whether the class-specifier's tokens hold c's name directly before
-   another identifier, as the declaration of an object of the current
-   instantiation does (struct division { big quotient; };) */
-bool SemanticAnalysis::declares_object_of(SyntaxRef specifier,
-                                          EntityIndex c) const
-{
-    uint32_t name = entity_table[c].name;
-    for (TokenIndex t = specifier.first_token(); t + 1 < specifier.end_token();
-         t++)
-        if (tokens[t].kind == TokenKind::Identifier &&
-            tokens.identifier(t) == name &&
-            tokens[t + 1].kind == TokenKind::Identifier)
-            return true;
-    return false;
-}
-
 /* whether c is a member class of a class template specialization (at any
    depth) and the class-specifier writes c's name as a template argument
    (WP<C> state_;), a specialization that needs c complete */
@@ -1217,17 +1201,6 @@ bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
                        PreprocessingOpOrPunc::Comma))
             return true;
     return false;
-}
-
-void SemanticAnalysis::define_deferred_member_classes(
-    EntityIndex specialization)
-{
-    OwnedArray<EntityIndex> members;
-    for (const DeferredMemberClass &d : deferred_member_classes)
-        if (entity_table[d.member].enclosing == specialization)
-            members.append(d.member);
-    for (EntityIndex member : members)
-        define_deferred_member_class(member);
 }
 
 /*

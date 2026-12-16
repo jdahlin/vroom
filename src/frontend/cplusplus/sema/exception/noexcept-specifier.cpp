@@ -929,23 +929,4 @@ bool SemanticAnalysis::same_exceptions(ExceptionSpecification a,
     return true;
 }
 
-/* whether the function template t's declaration has a noexcept-specifier
-   left value-dependent */
-bool SemanticAnalysis::dependent_exception_specification(EntityIndex t) const
-{
-    for (uint32_t k = template_record(t).number(); k;
-         k = templates_by_entity.after(k)) {
-        const FunctionTemplate &f =
-            function_templates[TemplateRef::from_number(k)];
-        if (!f.declaration)
-            continue;
-        auto d = f.declaration;
-        for (SyntaxRef x : dependent_exception_specifications)
-            if (x.first_token() >= d.first_token() &&
-                x.end_token() <= d.end_token())
-                return true;
-    }
-    return false;
-}
-
 } // namespace cplusplus

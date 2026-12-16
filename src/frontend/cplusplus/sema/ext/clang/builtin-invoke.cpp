@@ -132,10 +132,13 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
                                  operand_syntax, operands, handled, m));
         if (handled)
             return AnalysisResult::WellFormed;
-        return ill_formed(n,
-                          "the first argument of __builtin_invoke is not "
-                          "callable",
-                          "ext.clang");
+        /* ([over.call.object]/3: else the function a surrogate converts to) */
+        f = operands[0];
+        if (class_operand(f))
+            return ill_formed(n,
+                              "the first argument of __builtin_invoke is not "
+                              "callable",
+                              "ext.clang");
     }
     QualifiedType function_type = f.type;
     if (type_table[f.type.unqualified()].kind != Type::Kind::Function ||

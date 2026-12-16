@@ -788,7 +788,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                            class_operand(argument)) {
                     /* [over.built]/23, [conv]/4: an explicit conversion
                        function too */
-                    a = conversion_function_sequence(argument, target, true);
+                    a = user_defined_conversion(argument, target, true);
                 } else {
                     a = implicit_conversion_sequence(argument, target,
                                                      user_defined);
@@ -834,6 +834,11 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         relies_on_unknown.append(assumed && v != Viability::NotViable);
         state.append(v);
     }
+    auto conversion_specialization = [&](const OverloadCandidate &c) {
+        if (c.second.kind != Sequence::Form::Standard)
+            return InstantiationRef();
+        return entity_table[c.function].instantiation;
+    };
     /* an unknown sequence at its best */
     Sequence best_case;
     best_case.kind = Sequence::Form::Standard;
@@ -902,6 +907,29 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         if (some)
             return true;
         const OverloadCandidate &x = candidates[f1], &y = candidates[f2];
+        /* (2.2) "the context is an initialization by user-defined conversion
+           ... and the standard conversion sequence from the return type of
+           F1 to the destination type ... is a better conversion sequence" */
+        const bool converts = x.second.kind == Sequence::Form::Standard &&
+                              y.second.kind == Sequence::Form::Standard;
+        if (converts) {
+            if (const int c = compare_conversions(x.second, y.second))
+                return c < 0;
+        }
+        /* [impl.clang] (CWG2327): in a direct-initialization a constructor
+           before a conversion function */
+        if (user_defined && x.second.kind != y.second.kind)
+            return y.second.kind == Sequence::Form::Standard;
+        /* (a conversion function template's specialization: 2.4, 2.5) */
+        const InstantiationRef made_x = conversion_specialization(x);
+        const InstantiationRef made_y = conversion_specialization(y);
+        if ((made_x || x.template_index) != (made_y || y.template_index) &&
+            (made_x || made_y))
+            return !made_x && !x.template_index;
+        if (made_x && made_y)
+            return conversion_template_order(
+                       instantiations[made_x].template_entity,
+                       instantiations[made_y].template_entity) > 0;
         /* (2.4) "F1 is not a function template specialization and F2 is a
            function template specialization"; (2.5) "F1 and F2 are
            function template specializations, and the function template
@@ -989,34 +1017,6 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             !entity_table[x.function].gnu_flags.has(GnuFlag::Overloadable) &&
             entity_table[y.function].gnu_flags.has(GnuFlag::Overloadable) &&
             type_table[entity_table[x.function].type.unqualified()].variadic)
-            return true;
-        /* [impl.clang] (CWG2327) direct-initialization of a class C from
-           another class with a conversion function returning C: clang
-           calls it (the copy or move constructor of its result), over a
-           constructor reached by a conversion to something else */
-        auto takes_result = [&](size_t f) {
-            const struct Type &t = type_table[candidates[f].type.unqualified()];
-            if (width != 2 || t.parameter_count != 1)
-                return false;
-            const ConversionSequence &q = ics[f * width + 1];
-            if (q.kind != ConversionSequence::Form::UserDefined || !q.function)
-                return false;
-            const struct Type &p =
-                type_table[type_table
-                               .parameters(candidates[f].type.unqualified())[0]
-                               .unqualified()];
-            if (p.kind != Type::Kind::LvalueReference &&
-                p.kind != Type::Kind::RvalueReference)
-                return false;
-            const struct Type &returned = type_table
-                [type_table[entity_table[q.function].type.unqualified()]
-                     .operand.unqualified()];
-            const struct Type &referred = type_table[p.operand.unqualified()];
-            return returned.kind == Type::Kind::ClassType &&
-                   referred.kind == Type::Kind::ClassType &&
-                   returned.entity == referred.entity;
-        };
-        if (takes_result(f1) && !takes_result(f2))
             return true;
         /* (2.6) "F1 is a constructor for a class D, F2 is a constructor
            for a base class B of D, and for all arguments the corresponding

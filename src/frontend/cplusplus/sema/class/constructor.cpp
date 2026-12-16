@@ -917,35 +917,6 @@ bool SemanticAnalysis::first_parameter_rvalue_reference(EntityIndex k) const
                .kind == Type::Kind::RvalueReference;
 }
 
-/* whether class c has a constructor other than a copy or move constructor
-   whose first parameter is the class `from`, a base of it, or a reference to
-   one: with `from` as its argument it is an identity or derived-to-base
-   conversion, better than the copy or move constructor's user-defined
-   conversion by a conversion function ([over.ics.rank]/2.1,
-   [over.match.best]/2) */
-bool SemanticAnalysis::constructor_takes_class(EntityIndex c,
-                                               EntityIndex from) const
-{
-    for (EntityIndex k : constructors_of(c)) {
-        if (copy_or_move_constructor(c, k))
-            continue;
-        if (type_table[entity_table[k].type.unqualified()].parameter_count < 1)
-            continue;
-        QualifiedType p =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
-        const struct Type *t = &type_table[p.unqualified()];
-        if (t->kind == Type::Kind::LvalueReference ||
-            t->kind == Type::Kind::RvalueReference)
-            t = &type_table[t->operand.unqualified()];
-        if (t->kind != Type::Kind::ClassType)
-            continue;
-        bool ambiguous = false;
-        if (t->entity == from || base_step(from, t->entity, ambiguous))
-            return true;
-    }
-    return false;
-}
-
 /*
  * Whether a decl-specifier-seq has only function-specifiers analysis has
  * rules for on a constructor or destructor: constexpr and consteval
@@ -1798,15 +1769,6 @@ AnalysisResult SemanticAnalysis::expression_list_meanings(
     return AnalysisResult::WellFormed;
 }
 
-/* [dcl.init]/16: a braced-init-list written as an argument in parentheses */
-bool SemanticAnalysis::parenthesized_argument(SyntaxElement list) const
-{
-    TokenIndex before = list.first_token() - 1;
-    return tokens[before].kind == TokenKind::OperatorOrPunctuator &&
-           preprocessing_op_or_punc_primary(tokens[before].op_or_punc) ==
-               PreprocessingOpOrPunc::LeftParenthesis;
-}
-
 /* [dcl.init]/6: result is an object of that type, zero-initialized */
 void SemanticAnalysis::zero_initialized(QualifiedType type, TokenIndex at,
                                         InitializedValue &result)
@@ -2036,39 +1998,20 @@ AnalysisResult SemanticAnalysis::construct(
     EntityIndex list_class = {};
     if (nested_list)
         list_class = c;
-    /* [over.match.ref]/1.1 through [over.match.ctor]: in direct-initialization
-       an explicit conversion function binds the copy constructor's reference
-       parameter (T(x) of a class with explicit operator const T&).  Tried
-       where no constructor takes the argument otherwise */
-    bool none_viable = false;
-    bool may_convert = !copy && arguments.size() == 1 &&
-                       type_table[arguments[0].type.unqualified()].kind ==
-                           Type::Kind::ClassType &&
-                       arguments[0].type.unqualified() != type.unqualified() &&
-                       !same_or_derived_class(arguments[0], c);
-    if (may_convert) {
-        OwnedArray<ExpressionMeaning> trial;
-        for (const ExpressionMeaning &e : arguments)
-            trial.append(e);
-        VTRY(tried, best_viable_function(at, candidates, none_value, trial,
-                                         best, none_viable, true,
-                                         written_arguments, list_class));
-        if (none_viable) {
-            QualifiedType unqualified =
-                QualifiedType::make(type.unqualified(), cv_none);
-            bool ambiguous = false, unknown = false;
-            EntityIndex conv = conversion_function_for(
-                arguments[0], unqualified, true, ambiguous, unknown);
-            if (conv && entity_table[conv].explicit_ && !ambiguous &&
-                !unknown) {
-                VTRY_VALUE(converted, conversion_function_call(
-                                          at, arguments[0], unqualified, true));
-                if (converted &&
-                    arguments[0].type.unqualified() == type.unqualified())
-                    return construct(at, type, arguments, object, result, copy);
-            }
-        }
-    }
+    /* [over.match.copy]/1.2, and [impl.clang] (CWG2327) in a
+       direct-initialization: the conversion functions of an unrelated source
+       class are candidates beside the constructors */
+    if (arguments.size() == 1 &&
+        !(written_arguments &&
+          written_arguments.value()[0].is(SyntaxKind::BracedInitList)) &&
+        !same_or_derived_class(arguments[0], c) &&
+        !conversion_function_candidates(
+            arguments[0], QualifiedType::make(type.unqualified(), cv_none),
+            !copy, candidates))
+        return not_supported_because(
+            at, "over.match.copy",
+            "a class initialized from one whose conversion functions are not "
+            "known");
     bool no_viable = false;
     bool try_paren_aggregate =
         !copy && !nested_list &&
@@ -2095,6 +2038,18 @@ AnalysisResult SemanticAnalysis::construct(
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
     EntityIndex chosen = candidates[best].function;
+    if (entity_table[chosen].conversion_function) {
+        /* /17.6.3: the call's result, or its base class subobject,
+           "is then used to direct-initialize" the object */
+        VTRY(called, call_conversion_function(at, arguments[0], chosen, !copy));
+        if (arguments[0].type.unqualified() != type.unqualified())
+            VTRY_SET(called, to_base(at.first_token(), c, arguments[0]));
+        /* (no copy elided into a base class subobject or by a delegation) */
+        if (object || constructing_base)
+            return construct(at, type, arguments, object, result, false);
+        return initialize_with(at, arguments[0], type, InitForm::Direct)
+            .into(result);
+    }
     if (TemplateRef g = candidates[best].template_index) {
         /* the chosen specialization's definition ([temp.inst]/4) */
         size_t k = best - templates;
@@ -2820,24 +2775,6 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "nor braces that is not handled");
                 if (r != AnalysisResult::WellFormed)
                     return r;
-                if (!entity_table[e].base_subobject && arguments.size() == 1 &&
-                    !listed_arguments[0].is(SyntaxKind::BracedInitList) &&
-                    type_table[arguments[0].type.unqualified()].kind ==
-                        Type::Kind::ClassType &&
-                    arguments[0].type.unqualified() != type.unqualified()) {
-                    QualifiedType unqualified =
-                        QualifiedType::make(type.unqualified(), cv_none);
-                    bool ambiguous = false, unknown = false;
-                    EntityIndex conv = conversion_function_for(
-                        arguments[0], unqualified, true, ambiguous, unknown);
-                    if (conv && entity_table[conv].explicit_ && !ambiguous &&
-                        !unknown) {
-                        VTRY(conversion,
-                             conversion_function_call(item, arguments[0],
-                                                      unqualified, true)
-                                 .result());
-                    }
-                }
                 /* [dcl.init]/17.6.1: a member initialized from a prvalue of
                its class is that object, no constructor called: only one
                whose class copies its bytes is analysed (below) */
@@ -5023,44 +4960,6 @@ bool SemanticAnalysis::derived_from(EntityIndex derived, EntityIndex base)
     return static_cast<bool>(base_step(derived, base, ambiguous));
 }
 
-/* whether class c has a constructor template and source is another
-   specialization of the class template c is a specialization of */
-bool SemanticAnalysis::sibling_specialization_constructor(
-    EntityIndex c, EntityIndex source) const
-{
-    const Entity &sc = entity_table[source];
-    const Entity &tc = entity_table[c];
-    if (!tc.details().constructor_templates || !sc.instantiation ||
-        !tc.instantiation || sc.instantiation == tc.instantiation)
-        return false;
-    EntityIndex target_template =
-        instantiations[tc.instantiation].template_entity;
-    if (instantiations[sc.instantiation].template_entity != target_template)
-        return false;
-    /* one of the constructor templates takes the class template's own
-       specializations (BigInt(const BigInt<O> &)), not a span or an array
-       (base::Vector's) */
-    const RecordChains &chains = held_templates();
-    for (uint32_t i = chains.first(tc.details().constructor_templates); i;
-         i = chains.after(i)) {
-        const FunctionTemplate &f =
-            function_templates[TemplateRef::from_number(i)];
-        TypeIndex ft = entity_table[f.entity].type.unqualified();
-        if (type_table[ft].parameter_count < 1)
-            continue;
-        TypeIndex p0 = type_table.parameters(ft)[0].unqualified();
-        if (type_table[p0].kind == Type::Kind::LvalueReference ||
-            type_table[p0].kind == Type::Kind::RvalueReference)
-            p0 = type_table[p0].operand.unqualified();
-        EntityIndex pc = type_table[p0].entity;
-        if (pc && entity_table[pc].instantiation &&
-            instantiations[entity_table[pc].instantiation].template_entity ==
-                target_template)
-            return true;
-    }
-    return false;
-}
-
 /*
  * [expr.type.conv]/2: "the expression is a prvalue of the specified type
  * whose result object is direct-initialized with the initializer", the
@@ -5092,60 +4991,6 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
         m = arguments[0];
         return AnalysisResult::WellFormed;
     }
-    if (arguments.size() == 1 && arguments[0].node &&
-        tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
-        type_table[arguments[0].type.unqualified()].kind ==
-            Type::Kind::ClassType &&
-        type_table[arguments[0].type.unqualified()].entity != c &&
-        /* [dcl.init]/17.6.2.2, [over.match.best]/2: a constructor
-           that takes the argument's class (X(IC) = delete) beats the copy
-           or move constructor reached by a conversion function, so the
-           constructor call decides, not the conversion function's result */
-        !constructor_takes_class(
-            c, type_table[arguments[0].type.unqualified()].entity) &&
-        /* a constructor template taking another specialization of the
-           class's own template (BigInt(const BigInt<O> &)) is that
-           constructor, [over.match.best]: not the conversion function */
-        !sibling_specialization_constructor(
-            c, type_table[arguments[0].type.unqualified()].entity) &&
-        /* a class derived from c: the copy or move constructor binds it
-           ([dcl.init]/17.6.2), conversion functions are not looked at */
-        !derived_from(type_table[arguments[0].type.unqualified()].entity, c)) {
-        ConversionSequence found;
-        bool cannot_tell = false;
-        bool convert = false;
-        if (conversion_function_to_class(arguments[0], type, found,
-                                         cannot_tell)) {
-            ConversionSequence s = class_sequence(arguments[0], type, true);
-            convert = s.kind == ConversionSequence::Form::UserDefined &&
-                      !s.ambiguous && s.function == found.function;
-        } else {
-            bool ambiguous = false, unknown = false;
-            EntityIndex fn = conversion_function_for(arguments[0], type, true,
-                                                     ambiguous, unknown);
-            convert =
-                fn && entity_table[fn].explicit_ && !ambiguous && !unknown;
-        }
-        if (convert) {
-            ExpressionMeaning conv = arguments[0];
-            VTRY_VALUE(converted,
-                       conversion_function_call(n, conv, type, true));
-            if (converted && conv.type.unqualified() == type.unqualified()) {
-                if (conv.category == ValueCategory::Prvalue) {
-                    m = conv;
-                    return AnalysisResult::WellFormed;
-                }
-                /* [over.match.copy]/(1.2): the explicit conversion
-                   function binds the copy or move constructor's reference
-                   parameter, so the glvalue it yields is what is copied;
-                   [dcl.init]/17.6.2.2: a viable constructor leaves no
-                   parenthesized aggregate initialization */
-                if (is_aggregate(c) ||
-                    !entity_table[c].details().first_constructor)
-                    arguments[0] = conv;
-            }
-        }
-    }
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (arguments.size() == 1 && written_arguments &&
@@ -5167,9 +5012,6 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
             class_prvalue(type, value.evaluation, value.node, m);
         return r;
     }
-    /* (inherited constructor templates are constructors too) */
-    bool constructors = entity_table[c].details().first_constructor ||
-                        entity_table[c].details().constructor_templates;
     if (arguments.empty()) {
         /* [dcl.init]/8: value-initialization.  C++03 (CWG543) calls the
            implicit default constructor only when it is not trivial: a const
@@ -5189,60 +5031,14 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
             if (r == AnalysisResult::WellFormed)
                 value.node = mark_value_initialization(value.node);
         }
-    } else if (!constructors) {
+    } else if (arguments.size() == 1 &&
+               (is_class_type(arguments[0].type) || !is_aggregate(c)) &&
+               !(written_arguments &&
+                 written_arguments.value()[0].is(SyntaxKind::BracedInitList))) {
         /* T(x): "the type conversion expression is equivalent to the
-           corresponding cast expression" ([expr.type.conv]/2): of the
-           class's own type or of a class derived from it, a copy (of the
-           base class subobject, as the declaration T t(x) is); C++20's
-           parenthesized aggregate initialization is not analysed */
-        bool ambiguous = false;
-        /* (one of a class with conversion functions: T t(x) chooses the
-           copy constructor with x converted, [over.match.copy] as
-           direct-initialization does) */
-        bool converts = false;
-        if (arguments.size() == 1) {
-            const struct Type &from =
-                type_table[arguments[0].type.unqualified()];
-            converts = from.kind == Type::Kind::ClassType &&
-                       entity_table[from.entity].defined &&
-                       has_conversion_functions(from.entity);
-        }
-        if (!converts &&
-            (arguments.size() != 1 ||
-             (arguments[0].type.unqualified() != type.unqualified() &&
-              (type_table[arguments[0].type.unqualified()].kind !=
-                   Type::Kind::ClassType ||
-               !base_step(type_table[arguments[0].type.unqualified()].entity, c,
-                          ambiguous))))) {
-            if (is_aggregate(c) && written_arguments &&
-                tokens.files.behavior.has(
-                    LanguageFeature::ThreeWayComparisonOperator)) {
-                r = parenthesized_values(n, type, arguments,
-                                         written_arguments.value(), value);
-            } else if (arguments.size() == 1 &&
-                       type_table[arguments[0].type.unqualified()].kind ==
-                           Type::Kind::ClassType &&
-                       !entity_table[type_table[arguments[0].type.unqualified()]
-                                         .entity]
-                            .defined) {
-                return not_supported_because(
-                    n, "expr.type.conv",
-                    "a parenthesized initialization of a class without "
-                    "constructors from an incomplete class");
-            } else {
-                /* [class.copy.ctor]/6: its constructors are the implicit
-                   copy (and default) constructor, which nothing else
-                   converts to; [dcl.init]/17.6.2 */
-                return ill_formed(n,
-                                  "no constructor of a class without "
-                                  "user-declared constructors initializes "
-                                  "it from these arguments",
-                                  "dcl.init");
-            }
-        } else {
-            r = initialize_with(n, arguments[0], type, InitForm::Direct)
-                    .into(value);
-        }
+           corresponding cast expression" ([expr.type.conv]/2) */
+        r = initialize_with(n, arguments[0], type, InitForm::Direct)
+                .into(value);
     } else if (is_aggregate(c) &&
                (arguments.size() != 1 ||
                 arguments[0].type.unqualified() != type.unqualified())) {
@@ -5253,6 +5049,12 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                 LanguageFeature::ThreeWayComparisonOperator)) {
             r = parenthesized_values(n, type, arguments,
                                      written_arguments.value(), value);
+        } else if (!tokens.files.behavior.has(
+                       LanguageFeature::ThreeWayComparisonOperator)) {
+            return ill_formed(n,
+                              "no constructor of an aggregate initializes it "
+                              "from these arguments",
+                              "dcl.init");
         } else {
             return not_supported_because(
                 n, "expr.type.conv",

@@ -26,13 +26,6 @@
 namespace cplusplus
 {
 
-TokenIndex SemanticAnalysis::template_parameter_id(SyntaxRef p) const
-{
-    TemplateParameterParts x;
-    template_parameter_form(p, x);
-    return x.id;
-}
-
 /* type-parameter: type-parameter-key ..._opt identifier_opt (= type-id)_opt
    or template-head type-parameter-key ..._opt identifier_opt (=
    id-expression)_opt; parameter-declaration: decl-specifier-seq,
