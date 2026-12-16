@@ -4229,11 +4229,11 @@ class SemanticAnalysis
     /* [basic.link]/7: a function declared in a block, or a variable
        declared there with extern: the member of the innermost enclosing
        namespace it declares */
-    AnalysisResult
-    declare_in_block_with_linkage(SyntaxRef declaration, TokenIndex id,
-                                  Entity::Kind kind, QualifiedType type,
-                                  const Specified &s, bool initialized,
-                                  EntityIndex &declared_entity);
+    AnalysisResult declare_in_block_with_linkage(
+        SyntaxRef declaration, TokenIndex id, Entity::Kind kind,
+        QualifiedType type, const Specified &s,
+        const ExceptionSpecification &exceptions, bool initialized,
+        EntityIndex &declared_entity);
     /* [basic.link]/7: the functions and variables declared only in
        blocks: members of their namespaces whose names are not bound
        there */
@@ -4353,6 +4353,30 @@ class SemanticAnalysis
     /* [class.local]: the block scope around class c, 0 if it is not a
        local class or nested in one */
     EntityIndex local_scope_of(EntityIndex c) const;
+    /* f is a function with the parameter-type-list of type */
+    bool same_signature(EntityIndex f, QualifiedType type) const;
+    /* class c's constructor with type's parameters, 0 if none */
+    EntityIndex constructor_with_parameters(EntityIndex c,
+                                            QualifiedType type) const;
+    /* the non-template function with type's parameters of the name that
+       function templates hold ([temp.over]/1), 0 if none */
+    EntityIndex function_beside_template(EntityIndex name, QualifiedType type,
+                                         EntityIndex scope = {}) const;
+    EntityIndex linked_function(EntityIndex first, EntityIndex space,
+                                uint32_t name, QualifiedType type) const;
+    void declare_name(SyntaxRef declaration, EntityIndex entity, TokenIndex id,
+                      QualifiedType type, bool claimable,
+                      SyntaxRef outermost = {});
+    AnalysisResult redeclares(SyntaxRef declaration, TokenIndex id,
+                              EntityIndex prior, Entity::Kind kind,
+                              QualifiedType &type,
+                              const ExceptionSpecification &exceptions,
+                              bool constexpr_specified);
+    AnalysisResult defines_member(SyntaxRef declaration, TokenIndex id,
+                                  EntityIndex e,
+                                  ExceptionSpecification exceptions,
+                                  bool constexpr_specified,
+                                  bool inline_specified);
     EntityIndex overload_with_parameters(EntityIndex first,
                                          QualifiedType type) const;
     AnalysisResult befriend_function(EntityIndex c, SyntaxRef n, EntityIndex f,

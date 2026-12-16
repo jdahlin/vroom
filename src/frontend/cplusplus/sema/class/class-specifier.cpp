@@ -304,15 +304,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
         /* the variable is defined here, zero-initialized
            ([basic.stc.static]/2) */
-        DeclaredName d;
-        d.declaration = n;
-        d.outermost = current_declaration;
-        d.entity = e;
-        d.id = n.first_token();
-        d.kind = Entity::Kind::Variable;
-        d.type = entity_table[e].type;
-        d.claimable = false;
-        declared_names.append(d);
+        declare_name(n, e, n.first_token(), entity_table[e].type, false);
         return bind_anonymous_members(c, n, u);
     }
     if (in_block) {
@@ -4334,15 +4326,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         set_gnu_attributes(e, m, static_member_symbol_flags);
         /* its first declaration, which a name found refers to (the
            definition outside the class is a later one) */
-        DeclaredName first;
-        first.declaration = declaration;
-        first.outermost = current_declaration;
-        first.entity = e;
-        first.id = m.id;
-        first.kind = Entity::Kind::Variable;
-        first.type = type;
-        first.claimable = declarations_claimable;
-        declared_names.append(first);
+        declare_name(declaration, e, m.id, type, declarations_claimable);
         /* [class.static.data]/3, [dcl.init]/12: an inline one without an
            initializer is defined here, default-initialized */
         if (s.inline_ && !initialized) {
@@ -5065,10 +5049,20 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    VTRY(r, constexpr_redeclaration(id, e, s.constexpr_));
-    VTRY(compatible,
-         compatible_exceptions(
-             id, e, resolved_exceptions(exceptions, type, s.gnu_flags)));
+    return defines_member(declaration, id, e,
+                          resolved_exceptions(exceptions, type, s.gnu_flags),
+                          s.constexpr_, s.inline_);
+}
+
+/* [class.mfct]/2: declaration, at id, defines outside its class the member
+   function e declared in it */
+AnalysisResult SemanticAnalysis::defines_member(
+    SyntaxRef declaration, TokenIndex id, EntityIndex e,
+    ExceptionSpecification exceptions, bool constexpr_specified,
+    bool inline_specified)
+{
+    VTRY(r, constexpr_redeclaration(id, e, constexpr_specified));
+    VTRY(compatible, compatible_exceptions(id, e, exceptions));
     /* [basic.def.odr]/1 */
     if (entity_table[e].defined)
         return ill_formed_at_token(id,
@@ -5076,7 +5070,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                                    "than one definition of any function",
                                    "basic.def.odr");
     entity_table[e].defined = true;
-    if (s.inline_)
+    if (inline_specified)
         entity_table[e].inline_ = true;
     entity_table.add_declaration(e, declaration);
     last_declared = e;
@@ -5444,54 +5438,32 @@ AnalysisResult SemanticAnalysis::static_member_definition(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    /* [temp.expl.spec]/14: not a definition */
-    if (specialization_declares_member) {
-        if (type_table[type.unqualified()].kind == Type::Kind::Array &&
-            type_table[type.unqualified()].bound_known)
-            entity_table[e].type = type;
-        entity_table.add_declaration(e, declaration);
-        /* the specialization is a declaration of its own, not a
-           redeclaration of the template's member: its chain starts here */
-        entity_table[e].first_declaration = entity_table[e].last_declaration;
-        declared_entity = e;
-        DeclaredName d;
-        d.declaration = declaration;
-        d.outermost = current_declaration;
-        d.entity = e;
-        d.id = id;
-        d.kind = Entity::Kind::Variable;
-        d.type = type;
-        d.claimable = declarations_claimable;
-        declared_names.append(d);
-        return AnalysisResult::WellFormed;
-    }
-    /* [basic.def.odr]/1 */
-    if (entity_table[e].defined)
-        return ill_formed_at_token(id,
-                                   "no translation unit shall contain more "
-                                   "than one definition of any variable",
-                                   "basic.def.odr");
-    /* [basic.def]/2: a declaration of it outside the class is a
-       definition (it has no extern) */
-    (void)definition;
-    entity_table[e].defined = true;
-    if (inline_variable)
-        entity_table[e].inline_ = true;
-    entity_table[e].constexpr_ |= s.constexpr_;
     if (type_table[type.unqualified()].kind == Type::Kind::Array &&
         type_table[type.unqualified()].bound_known)
         entity_table[e].type = type;
+    /* ([temp.expl.spec]/14: not a definition) */
+    if (!specialization_declares_member) {
+        /* [basic.def.odr]/1 */
+        if (entity_table[e].defined)
+            return ill_formed_at_token(id,
+                                       "no translation unit shall contain "
+                                       "more than one definition of any "
+                                       "variable",
+                                       "basic.def.odr");
+        /* [basic.def]/2: a declaration of it outside the class is a
+           definition (it has no extern) */
+        entity_table[e].defined = true;
+        if (inline_variable)
+            entity_table[e].inline_ = true;
+        entity_table[e].constexpr_ |= s.constexpr_;
+    }
     entity_table.add_declaration(e, declaration);
+    /* the specialization is a declaration of its own, not a redeclaration
+       of the template's member: its chain starts here */
+    if (specialization_declares_member)
+        entity_table[e].first_declaration = entity_table[e].last_declaration;
     declared_entity = e;
-    DeclaredName d;
-    d.declaration = declaration;
-    d.outermost = current_declaration;
-    d.entity = e;
-    d.id = id;
-    d.kind = Entity::Kind::Variable;
-    d.type = type;
-    d.claimable = declarations_claimable;
-    declared_names.append(d);
+    declare_name(declaration, e, id, type, declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 

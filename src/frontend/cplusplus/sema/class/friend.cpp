@@ -627,9 +627,36 @@ EntityIndex SemanticAnalysis::overload_with_parameters(EntityIndex first,
     for (EntityIndex o = first;
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)
-        if (same_parameters(type_table, entity_table[o].type.unqualified(),
-                            type.unqualified()))
+        if (same_signature(o, type))
             return o;
+    return 0;
+}
+
+bool SemanticAnalysis::same_signature(EntityIndex f, QualifiedType type) const
+{
+    return entity_table[f].kind == Entity::Kind::Function &&
+           same_parameters(type_table, entity_table[f].type.unqualified(),
+                           type.unqualified());
+}
+
+EntityIndex
+SemanticAnalysis::constructor_with_parameters(EntityIndex c,
+                                              QualifiedType type) const
+{
+    for (EntityIndex k : constructors_of(c))
+        if (same_signature(k, type))
+            return k;
+    return 0;
+}
+
+EntityIndex SemanticAnalysis::function_beside_template(EntityIndex name,
+                                                       QualifiedType type,
+                                                       EntityIndex scope) const
+{
+    for (const TemplateNameFunction &x : template_name_functions)
+        if (x.name == name && same_signature(x.function, type) &&
+            (!scope || entity_table[x.function].enclosing == scope))
+            return x.function;
     return 0;
 }
 
@@ -943,9 +970,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         OwnedArray<EntityIndex> functions;
         inline_set_functions(prior, functions);
         for (EntityIndex f : functions)
-            if (entity_table[f].enclosing != space &&
-                same_parameters(type_table, entity_table[f].type.unqualified(),
-                                type.unqualified()))
+            if (entity_table[f].enclosing != space && same_signature(f, type))
                 conflicting = true;
     }
     /* [namespace.udecl]/14: a friend with the parameters of a function a
@@ -989,12 +1014,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
             /* [temp.over]/1: the name is held by a function template of
                the namespace; the non-template functions of the name are
                in template_name_functions (as a declaration finds them) */
-            for (const TemplateNameFunction &x : template_name_functions)
-                if (x.name == prior && !befriended &&
-                    same_parameters(type_table,
-                                    entity_table[x.function].type.unqualified(),
-                                    type.unqualified()))
-                    befriended = x.function;
+            befriended = function_beside_template(prior, type);
         } else if (entity_table[prior].kind != Entity::Kind::Function) {
             /* [basic.scope.declarative]: a variable or typedef-name of the
                namespace and a function cannot share a name */
@@ -1498,11 +1518,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         } else {
             /* a constructor: by its parameters (an exception specification
                is not part of the match, [except.spec]/5 checks it) */
-            for (EntityIndex o : constructors_of(k))
-                if (same_parameters(type_table,
-                                    entity_table[o].type.unqualified(),
-                                    type.unqualified()))
-                    befriended = o;
+            befriended = constructor_with_parameters(k, type);
         }
     } else {
         EntityIndex first = entity_table.find(k, name);
@@ -1513,8 +1529,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         for (EntityIndex o = first;
              o && entity_table[o].kind == Entity::Kind::Function;
              o = entity_table[o].details().next_overload)
-            if (same_parameters(type_table, entity_table[o].type.unqualified(),
-                                type.unqualified()) &&
+            if (same_signature(o, type) &&
                 entity_table[o].has_qualifiers(function_cv, function_ref))
                 befriended = o;
         /* [over.load]/2: "Function declarations that differ only in the

@@ -23,7 +23,11 @@ template <> int A<int>::f() { return 6; }
 template <> int A<int>::v = 7;
 template <class T> A<T>::operator T() { return 'c'; }
 template <class T> int A<T>::f() { return 8; }
-template A<char>::operator char();
+// [temp.explicit]/3: a member conversion function, found by its type
+template <class T> struct C {
+    operator T() { return 10; }
+};
+template C<char>::operator char();
 // [temp.expl.spec]/2 (CWG727): in the class
 struct B {
     template <class T> int g() { return 1; }

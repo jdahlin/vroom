@@ -1912,16 +1912,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             weak_static_members.append(declared_entity);
         /* (lowered from here: clang defines it, internal in an unnamed
            namespace, whether it is used or not) */
-        DeclaredName redeclared;
-        redeclared.declaration = declaration;
-        redeclared.outermost = current_declaration;
-        redeclared.entity = declared_entity;
-        redeclared.id = m.id;
-        redeclared.kind = Entity::Kind::Variable;
-        redeclared.type = type;
-        redeclared.claimable = declarations_claimable;
         if (!entity_table[m.qualifier].instantiation)
-            declared_names.append(redeclared);
+            declare_name(declaration, declared_entity, m.id, type,
+                         declarations_claimable);
         current_scope = m.qualifier;
     } else if (m.qualifier && (instantiating || variable_instantiating)) {
         bool var_inst = variable_instantiating != 0;

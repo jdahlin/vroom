@@ -1523,9 +1523,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     every_constructor(c, declared);
     for (EntityIndex k : declared)
         if (!requires_clause && !entity_table[k].constraint_unsatisfied &&
-            !entity_table[k].trailing_requires &&
-            same_parameters(type_table, entity_table[k].type.unqualified(),
-                            type.unqualified()))
+            !entity_table[k].trailing_requires && same_signature(k, type))
             return ill_formed(n, "a member shall not be declared twice",
                               "class.mem");
     EntityIndex e = declare_implicit(c, kind, nonconst);
@@ -4836,23 +4834,12 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    VTRY_SET(r, constexpr_redeclaration(m.id, e, constexpr_specified));
-    VTRY_SET(r, compatible_exceptions(
-                    m.id, e, resolved_exceptions(m.exceptions, type, {})));
-    /* [basic.def.odr]/1 */
-    if (entity_table[e].defined)
-        return ill_formed_at_token(m.id,
-                                   "no translation unit shall contain more "
-                                   "than one definition of any function",
-                                   "basic.def.odr");
+    VTRY_SET(r, defines_member(n, m.id, e,
+                               resolved_exceptions(m.exceptions, type, {}),
+                               constexpr_specified, inline_specified));
     if (added_defaults && !conversion && !m.destructor) {
         VTRY_SET(r, added_special_defaults(n, c, e));
     }
-    entity_table[e].defined = true;
-    if (inline_specified)
-        entity_table[e].inline_ = true;
-    entity_table.add_declaration(e, n);
-    last_declared = e;
     return special_member_body(n, body);
 }
 

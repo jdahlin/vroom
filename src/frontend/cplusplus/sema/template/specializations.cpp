@@ -599,17 +599,10 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        waiting with the class: made now, so the one
                        specialized here is replaced */
                     define_waiting_members(m.qualifier, m.id, true);
-                    EntityIndex o =
-                        entity_table[m.qualifier].details().first_constructor;
                     if (m.destructor)
-                        o = destructor_of(m.qualifier);
-                    for (; o && !match;
-                         o = entity_table[o].details().next_constructor)
-                        if (entity_table[o].kind == Entity::Kind::Function &&
-                            same_parameters(type_table,
-                                            entity_table[o].type.unqualified(),
-                                            type.unqualified()))
-                            match = o;
+                        match = destructor_of(m.qualifier);
+                    else
+                        match = constructor_with_parameters(m.qualifier, type);
                 }
                 if (match) {
                     entity_table[match].member_body_deferred = false;
@@ -2601,14 +2594,7 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
                 GnuFlag::ExcludeFromExplicitInstantiation))
             continue;
         mark_explicit_instantiation(e, false);
-        DeclaredName x;
-        x.declaration = n;
-        x.outermost = n;
-        x.entity = e;
-        x.kind = Entity::Kind::Variable;
-        x.type = entity_table[e].type;
-        x.claimable = false;
-        declared_names.append(x);
+        declare_name(n, e, 0, entity_table[e].type, false, n);
     }
 }
 
@@ -3041,14 +3027,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                                          "does not define");
         mark_explicit_instantiation(f, false);
         apply_instantiation_visibility(f, member_visibility);
-        DeclaredName x;
-        x.declaration = declaration;
-        x.outermost = n;
-        x.entity = f;
-        x.kind = Entity::Kind::Variable;
-        x.type = entity_table[f].type;
-        x.claimable = false;
-        declared_names.append(x);
+        declare_name(declaration, f, 0, entity_table[f].type, false, n);
         return AnalysisResult::WellFormed;
     }
     /* clang's "explicit instantiation of undefined function" (a
@@ -3165,9 +3144,7 @@ SemanticAnalysis::overload_of_type(EntityIndex first, QualifiedType type,
         if (ignore_exception_specification &&
             have.kind == Type::Kind::Function &&
             wanted.kind == Type::Kind::Function &&
-            have.operand == wanted.operand &&
-            same_parameters(type_table, entity_table[o].type.unqualified(),
-                            type.unqualified()))
+            have.operand == wanted.operand && same_signature(o, type))
             return o;
     }
     return 0;
@@ -3248,6 +3225,8 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
     if (m.operator_function)
         name = operator_name(m.implemented);
     f = entity_table.find(m.qualifier, name);
+    if (m.conversion_function)
+        f = own_conversion_functions(m.qualifier);
     if (variable) {
         if (f && entity_table[f].kind == Entity::Kind::Variable &&
             entity_table[f].type == type)
