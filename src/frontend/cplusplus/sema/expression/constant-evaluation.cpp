@@ -7806,6 +7806,27 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
     }
     case SemanticNode::Kind::Binary: {
         auto binary_node = x.as<SemanticNode::Kind::Binary>();
+        /* [ext:clang_vla] folded: the distance between two members reached
+           through a null pointer, the old offsetof's */
+        if (state.folding &&
+            x.operator_token() == PreprocessingOpOrPunc::Minus &&
+            evaluated_type(x.type) != FundamentalType::None) {
+            const Type &l =
+                type_table[semantics[binary_node.left()].type.unqualified()];
+            uint64_t from = 0, to = 0;
+            if (l.kind == Type::Kind::Pointer &&
+                null_based_address(state, binary_node.left(), from, false) &&
+                null_based_address(state, binary_node.right(), to, false)) {
+                uint64_t element = size_of_type(l.operand);
+                if (!element)
+                    return CONST_UNKNOWN;
+                int64_t distance = static_cast<int64_t>(from - to) /
+                                   static_cast<int64_t>(element);
+                v = value_of(evaluated_type(x.type),
+                             static_cast<uint64_t>(distance));
+                return Constness::Constant;
+            }
+        }
         if (x.operator_token() == PreprocessingOpOrPunc::Spaceship &&
             type_table[x.type.unqualified()].kind == Type::Kind::ClassType) {
             if (type_table[semantics[binary_node.left()].type.unqualified()]

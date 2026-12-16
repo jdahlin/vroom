@@ -149,6 +149,10 @@ bool ConstantData::address_constant(SemanticIndex n) const
         case ConversionKind::QualificationCast:
         case ConversionKind::PointerCast:
             return address_constant(of);
+        /* a null pointer, or an integer as one (((S *)0)->m) */
+        case ConversionKind::NullPointer:
+        case ConversionKind::IntegralToPointer:
+            return node(of).evaluation == Constness::Constant;
         case ConversionKind::DerivedToBase:
             /* a virtual base's offset is read from the virtual table */
             return !analysis.entity_table[x.entity_b()].virtual_base &&
@@ -208,7 +212,7 @@ bool ConstantData::wide_constant_arithmetic(SemanticIndex n) const
 bool ConstantData::constant_initializer(SemanticIndex n) const
 {
     const SemanticNode &x = node(n);
-    if (wide_constant_arithmetic(n))
+    if (wide_constant_arithmetic(n) || null_offset_constant(n))
         return true;
     switch (x.kind) {
     case SemanticNode::Kind::Constant:
@@ -268,6 +272,62 @@ bool ConstantData::constant_initializer(SemanticIndex n) const
             x.as<SemanticNode::Kind::BindReference>().operand());
     default:
         return x.evaluation == Constness::Constant || address_constant(n);
+    }
+}
+
+/* whether n is integer arithmetic on the distance between members of one
+   object reached through a null pointer (the old offsetof), which C folds */
+bool ConstantData::null_offset_constant(SemanticIndex n) const
+{
+    const SemanticNode &x = node(n);
+    if (x.kind == SemanticNode::Kind::Conversion) {
+        SemanticIndex of = x.as<SemanticNode::Kind::Conversion>().operand();
+        if (x.conversion() == ConversionKind::PointerToIntegral)
+            return null_based(of);
+        return (x.conversion() == ConversionKind::Integral ||
+                x.conversion() == ConversionKind::LvalueToRvalue) &&
+               null_offset_constant(of);
+    }
+    if (x.kind != SemanticNode::Kind::Binary)
+        return false;
+    auto two = x.as<SemanticNode::Kind::Binary>();
+    SemanticIndex l = two.left(), r = two.right();
+    if (null_based(l) && null_based(r))
+        return true;
+    bool left = null_offset_constant(l), right = null_offset_constant(r);
+    return (left || right) &&
+           (left || node(l).evaluation == Constness::Constant) &&
+           (right || node(r).evaluation == Constness::Constant);
+}
+
+/* whether pointer (or, under & and ->, lvalue) n is computed from a null
+   pointer constant alone */
+bool ConstantData::null_based(SemanticIndex n) const
+{
+    const SemanticNode &x = node(n);
+    switch (x.kind) {
+    case SemanticNode::Kind::Conversion: {
+        SemanticIndex of = x.as<SemanticNode::Kind::Conversion>().operand();
+        switch (x.conversion()) {
+        case ConversionKind::NullPointer:
+        case ConversionKind::IntegralToPointer:
+            return node(of).evaluation == Constness::Constant;
+        case ConversionKind::Pointer:
+        case ConversionKind::PointerCast:
+        case ConversionKind::QualificationCast:
+            return null_based(of);
+        default:
+            return false;
+        }
+    }
+    case SemanticNode::Kind::Address:
+        return null_based(x.as<SemanticNode::Kind::Address>().operand());
+    case SemanticNode::Kind::Indirection:
+        return null_based(x.as<SemanticNode::Kind::Indirection>().operand());
+    case SemanticNode::Kind::Member:
+        return null_based(x.as<SemanticNode::Kind::Member>().object());
+    default:
+        return false;
     }
 }
 
