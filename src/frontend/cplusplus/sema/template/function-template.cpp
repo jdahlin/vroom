@@ -934,6 +934,25 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
         a_end - a.first_token() != b_end - b.first_token() ||
         a_head - a.first_token() != b_head - b.first_token())
         return false;
+    /* the names a's parameter-declarations declare */
+    OwnedArray<TokenIndex> declared;
+    OwnedArray<SyntaxElement> pending;
+    pending.append(SyntaxElement(a));
+    while (!pending.empty()) {
+        SyntaxElement node = pending.back();
+        pending.resize(pending.size() - 1);
+        if (node.is_token() || node.is(SyntaxKind::FunctionBody))
+            continue;
+        if (node.is(SyntaxKind::ParameterDeclaration)) {
+            for (SyntaxElement child : node.elements(1)) {
+                TokenIndex id = declarator_id(child);
+                if (id)
+                    declared.append(id);
+            }
+        }
+        for (SyntaxElement child : node.elements())
+            pending.append(child);
+    }
     OwnedArray<uint32_t> from, to;
     for (uint32_t i = 0; a.first_token() + i < a_end; i++) {
         TokenIndex x = a.first_token() + i, y = b.first_token() + i;
@@ -965,17 +984,9 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
                 continue;
             /* a new name pair only in the template-head, or a function
                parameter's where it is declared */
-            /* (a declared name follows its type; an identifier after ( or
-               , is an expression's, as enable_if(left, ""), or a type's) */
-            bool parameter =
-                x + 1 < a_end &&
-                !is_operator(tokens[x - 1],
-                             PreprocessingOpOrPunc::LeftParenthesis) &&
-                !is_operator(tokens[x - 1], PreprocessingOpOrPunc::Comma) &&
-                tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
-                (tokens[x + 1].op_or_punc == PreprocessingOpOrPunc::Comma ||
-                 tokens[x + 1].op_or_punc ==
-                     PreprocessingOpOrPunc::RightParenthesis);
+            bool parameter = false;
+            for (TokenIndex name : declared)
+                parameter = parameter || name == x;
             if (xi != yi && x >= a_head && !parameter)
                 return false;
             if (xi != yi) {

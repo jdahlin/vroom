@@ -1603,6 +1603,7 @@ Each found on a small file; validate with `vtest suite cxx-sema`.
 
 - A constant folded through `reinterpret_cast` in an enumerator or bit-field
   width gives no `gnu-folding-constant` diagnostic, also under `-Werror`.
+  Validate with a `vtest suite diag` case (cxx-sema compares no warnings).
 - Two member functions with the same `enable_if` condition are refused as
   unsupported, not diagnosed as a redeclaration.
 - `explicit(2)` is accepted: the condition is converted to `bool` before
