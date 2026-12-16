@@ -4693,8 +4693,7 @@ Constness SemanticAnalysis::base_subobject_place(
     /* [intro.object]/9: an empty base at its object's address, the object
        of a member call that reads none of it (Traits().LanesPerKey()) */
     /* (base is the base class subobject's entity: its class is asked) */
-    if (state.member_call_object &&
-        empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
+    if (state.member_call_object && empty_class(base_class_of(base))) {
         out = place;
         return Constness::Constant;
     }
@@ -4705,8 +4704,7 @@ Constness SemanticAnalysis::base_subobject_place(
         const ConstantValue &whole = place_value(state, place);
         if (whole.kind == ConstantValue::Kind::ClassObject &&
             whole.designator && empty_class(whole.designator) &&
-            empty_class(
-                type_table[entity_table[base].type.unqualified()].entity)) {
+            empty_class(base_class_of(base))) {
             out = place;
             return Constness::Constant;
         }
@@ -4770,8 +4768,7 @@ Constness SemanticAnalysis::base_subobject_place(
     const ConstantValue &whole = place_value(state, place);
     if (whole.kind == ConstantValue::Kind::ClassObject &&
         whole.designator == entity_table[base].enclosing &&
-        !entity_table[base].virtual_base &&
-        empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
+        !entity_table[base].virtual_base && empty_class(base_class_of(base))) {
         out = place;
         return Constness::Constant;
     }
@@ -4821,8 +4818,7 @@ SemanticAnalysis::derived_object_place(const ConstantEvaluation &state,
         const ConstantValue &held = place_value(state, place);
         if (held.kind == ConstantValue::Kind::ClassObject && held.designator &&
             held.designator == entity_table[base].enclosing &&
-            empty_class(
-                type_table[entity_table[base].type.unqualified()].entity)) {
+            empty_class(base_class_of(base))) {
             out = place;
             return Constness::Constant;
         }
@@ -10961,8 +10957,7 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
             return;
         const Entity &k = entity_table[c];
         for (EntityIndex b : bases_of(k)) {
-            EntityIndex bc =
-                type_table[entity_table[b].type.unqualified()].entity;
+            EntityIndex bc = base_class_of(b);
             path.append(b);
             if (bc == target.entity) {
                 paths++;

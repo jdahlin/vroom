@@ -42,8 +42,7 @@ bool SemanticAnalysis::empty_class(EntityIndex c) const
             return false;
     }
     return std::ranges::all_of(bases_of(x), [&](EntityIndex base_index) {
-        return empty_class(
-            type_table[entity_table[base_index].type.unqualified()].entity);
+        return empty_class(base_class_of(base_index));
     });
 }
 
@@ -67,9 +66,7 @@ bool SemanticAnalysis::copy_reads_nothing(EntityIndex c,
             return false;
     }
     return std::ranges::all_of(bases_of(x), [&](EntityIndex base) {
-        return copy_reads_nothing(
-            type_table[entity_table[base].type.unqualified()].entity,
-            empty_unions);
+        return copy_reads_nothing(base_class_of(base), empty_unions);
     });
 }
 
@@ -82,8 +79,7 @@ bool SemanticAnalysis::polymorphic_class(EntityIndex c) const
         if (d->slot_count)
             return true;
     for (EntityIndex base_index : bases_of(x))
-        if (polymorphic_class(
-                type_table[entity_table[base_index].type.unqualified()].entity))
+        if (polymorphic_class(base_class_of(base_index)))
             return true;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
         if (polymorphic_class(
@@ -104,8 +100,7 @@ bool SemanticAnalysis::virtual_destructor(EntityIndex c) const
     if (x.details().destructor && entity_table[x.details().destructor].virtual_)
         return true;
     for (EntityIndex base_index : bases_of(x))
-        if (virtual_destructor(
-                type_table[entity_table[base_index].type.unqualified()].entity))
+        if (virtual_destructor(base_class_of(base_index)))
             return true;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
         if (virtual_destructor(
@@ -173,8 +168,7 @@ bool SemanticAnalysis::derives_from(EntityIndex d, EntityIndex b) const
 {
     const Entity &x = entity_table[d];
     for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex k =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex k = base_class_of(base_index);
         if (k == b || derives_from(k, b))
             return true;
     }
@@ -773,8 +767,7 @@ void SemanticAnalysis::base_classes_of(EntityIndex c,
 {
     const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex b =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex b = base_class_of(base_index);
         out.append(b);
         base_classes_of(b, out);
     }
