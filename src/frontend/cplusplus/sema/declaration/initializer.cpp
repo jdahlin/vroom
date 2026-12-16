@@ -3500,6 +3500,15 @@ AnalysisResult SemanticAnalysis::designated_elements(
             VTRY(r, designator_elements(
                         list, designations.pool[item.chain_first], target,
                         members, bound, bound_known, first, last, through));
+            /* [dcl.init.aggr]/3.1: the designators in declaration order,
+               each element once: what clang's extensions accept otherwise
+               is a substitution failure in a template's signature */
+            if (substituting && !is_array &&
+                (first < pos || (is_union && active_set && first != active)))
+                return ill_formed(list,
+                                  "the designators shall appear in "
+                                  "declaration order",
+                                  "dcl.init.aggr");
             if (is_union && active_set && first != active)
             /* [dcl.init.aggr]/19: "When a union is initialized with an
                    initializer list, there shall not be more than one
