@@ -8727,6 +8727,9 @@ class SemanticAnalysis
        definitions instantiated meanwhile are outside the immediate
        context, their failures counted */
     unsigned substituting = 0;
+    /* of substituting, the overload candidates probing a list initialization,
+       which is no template signature's substitution */
+    unsigned overload_probes = 0;
     /* the part of a template's signature the last substitution failure
        was in (instantiate's stage) */
     uint8_t failed_stage = 0;

@@ -1465,7 +1465,7 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     uint32_t dependent_before = dependent_errors;
     uint32_t independent_before = independent_errors;
     AnalysisResult r = class_specifier(definition.definition, type);
-    /* [temp.res.general]/8, [impl.clang]: errors that no template argument
+    /* [temp.res]/8, [impl.clang]: errors that no template argument
        takes part in are the template definition's own, reported where they
        are; they do not make the specialization ill-formed */
     if (r == AnalysisResult::IllFormed && !substituting &&

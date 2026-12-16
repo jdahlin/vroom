@@ -1599,3 +1599,18 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
   accepted; clang rejects the second ("class member cannot be
   redeclared").  Compare the conditions in `class-specifier.cpp`'s
   redeclaration check.  Validate: the two-line case against clang.
+
+## C++ sema: review follow-ups (CodeRabbit on #1429)
+
+Each found on a small file; validate with `vtest suite cxx-sema`.
+
+- A constant folded through `reinterpret_cast` in an enumerator or bit-field
+  width gives no `gnu-folding-constant` diagnostic, also under `-Werror`.
+- Two member functions with the same `enable_if` condition are refused as
+  unsupported, not diagnosed as a redeclaration.
+- `explicit(2)` is accepted: the condition is converted to `bool` before
+  narrowing is checked.
+- A static data member's lookup claim names the definition of an explicit
+  specialization declared before it, not the declaration.
+- A null pointer to member or `std::nullptr_t` template argument is not
+  checked to be a constant expression (`X<f()>`).

@@ -425,7 +425,9 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::list_elements_sequence(
             QualifiedType to =
                 QualifiedType::make(element.unqualified(), cv_none);
             substituting++;
+            overload_probes++;
             AnalysisResult r = list_initialization(clause, to, false, value);
+            overload_probes--;
             substituting--;
             bool rolled_back = undo_substitution(mark);
             if (r == AnalysisResult::IllFormed && rolled_back)
@@ -737,11 +739,13 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                one a candidate not chosen would call is not
                                instantiated: its body may be ill-formed) */
                             substituting++;
+                            overload_probes++;
                             unevaluated++;
                             r = list_initialization(
                                 written_arguments.value()[k], list_target,
                                 false, value);
                             unevaluated--;
+                            overload_probes--;
                             substituting--;
                             rolled_back = undo_substitution(mark);
                         }

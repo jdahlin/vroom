@@ -56,8 +56,9 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
          list_initialization(first_element(n.elements(3)), to, true, result));
     m = ExpressionMeaning();
     m.type = to;
-    /* [ext:clang] in C++ a compound literal outside file scope is a
-       prvalue; (decltype((char){0}) is char) */
+    /* [ext:gnu_compound_literals], [impl.clang]: in C++ a compound literal
+       outside file scope is a prvalue (decltype((char){0}) is char); only an
+       unevaluated operand shows it here */
     m.category = ValueCategory::Lvalue;
     if (unevaluated_operator)
         m.category = ValueCategory::Prvalue;

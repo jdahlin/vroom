@@ -975,7 +975,12 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
             x + 1 < a_end &&
             tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
             preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
-                PreprocessingOpOrPunc::RightBracket)
+                PreprocessingOpOrPunc::RightBracket &&
+            x + 2 < a_end &&
+            /* (a lambda's, not an array parameter's T[]) */
+            (is_operator(tokens[x + 2], PreprocessingOpOrPunc::LeftBrace) ||
+             is_operator(tokens[x + 2],
+                         PreprocessingOpOrPunc::LeftParenthesis)))
             return false;
         if (tokens[x].kind == TokenKind::Identifier &&
             tokens[y].kind == TokenKind::Identifier) {
