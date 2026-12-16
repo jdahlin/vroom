@@ -793,19 +793,24 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 if (i + 1 != pr.parameter_count && matching_partial &&
                     !ordering && exact) {
                     /* [temp.deduct.type]/5.7: a function parameter pack
-                       not at the end is a non-deduced context: the
-                       parameters before it deduce, the substituted
-                       arguments decide ([temp.class.spec.match]/2) */
-                    if (ar.parameter_count < i)
+                       not at the end is a non-deduced context: the other
+                       parameters deduce, the substituted arguments decide
+                       ([temp.class.spec.match]/2).  [impl.clang] The pack
+                       takes none of A's parameters here */
+                    if (ar.parameter_count + 1 != pr.parameter_count)
                         return false;
                     if (!deduce_type(pr.operand, ar.operand, deduced, set,
                                      exact))
                         return false;
-                    for (uint32_t j = 0; j < i; j++)
+                    for (uint32_t j = 0; j < ar.parameter_count; j++) {
+                        uint32_t mine = j;
+                        if (j >= i)
+                            mine = j + 1;
                         if (type_table[ap[j].unqualified()].kind ==
                                 Type::Kind::PackExpansion ||
-                            !deduce_type(pp[j], ap[j], deduced, set, exact))
+                            !deduce_type(pp[mine], ap[j], deduced, set, exact))
                             return false;
+                    }
                     matched_nondeduced_pattern = true;
                     return true;
                 }
