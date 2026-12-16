@@ -134,6 +134,11 @@ static constexpr vir::PassInfo passes[] = {
      .keeps = vir::VirValidCfg |
               vir::VirValidDom, /* (nops, then function_compact) */
      .flags = 0},
+    {.name = "delete-loops",
+     .run = vir::delete_loops_run,
+     .needs = 0,
+     .keeps = 0,
+     .flags = 0},
     {.name = "join-blocks",
      .run = vir::join_blocks_run,
      .needs = 0,

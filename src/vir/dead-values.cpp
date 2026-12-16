@@ -6,13 +6,10 @@
 namespace vir
 {
 
-namespace
-{
-
 /* v may go when nothing uses it: a pure instruction (a non-volatile load too), not a parameter
    and, in a function that reads the floating-point environment, not one that may raise
    (SPEC 10.2) */
-bool value_is_removable(const vir::Function *f, uint32_t v)
+bool value_removable(const vir::Function *f, uint32_t v)
 {
     vir::Op op = f->insns[v].op;
     uint32_t effects = vir::opcode_info(op).effects;
@@ -27,8 +24,6 @@ bool value_is_removable(const vir::Function *f, uint32_t v)
             static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
            vir::VirEffectP;
 }
-
-} // namespace
 
 uint32_t dead_values_remove(vir::Function *f)
 {
@@ -45,7 +40,7 @@ uint32_t dead_values_remove(vir::Function *f)
             uses[*o]++;
     }
     for (uint32_t v = f->constant_count; v < f->insn_count; v++)
-        if (!uses[v] && value_is_removable(f, v))
+        if (!uses[v] && value_removable(f, v))
             stack[count++] = v;
     while (count) {
         uint32_t v = stack[--count];
@@ -54,7 +49,7 @@ uint32_t dead_values_remove(vir::Function *f)
         vir::operand_iterator_init(&it, f, &f->insns[v], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             if (!--uses[*o] && *o >= f->constant_count &&
-                value_is_removable(f, *o))
+                value_removable(f, *o))
                 stack[count++] = *o;
         f->insns[v] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
         removed++;

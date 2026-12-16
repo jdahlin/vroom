@@ -136,6 +136,10 @@ bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
  * instructions dropped (constants included). */
 uint32_t function_compact(vir::Function *f);
 
+/* Whether v may go when nothing uses it (dead-values.cpp): a pure instruction or a non-volatile
+ * load, not a parameter. */
+bool value_removable(const vir::Function *f, uint32_t v);
+
 /* Drops the values nothing uses from a canonical function (dead-values.cpp): pure instructions
  * and non-volatile loads, transitively through their operands, then canon.  For a pass that
  * rewrites operands in place.  Uses f->scratch and the context's auxiliary array.  Returns the
@@ -173,6 +177,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
+bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 bool simplify_run(vir::Function *f, vir::PassContext *ctx);
