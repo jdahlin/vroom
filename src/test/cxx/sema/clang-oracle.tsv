@@ -4418,6 +4418,8 @@ src/test/cxx/sema/gram/dcl.spec.auto-static-member-without-initializer.cpp	-std=
 src/test/cxx/sema/gram/dcl.spec.auto-use-of-variable-deduced-in-error.cpp	-std=c++98 -Wno-c++11-extensions	err=6,7	syn=
 src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.stc.register.cpp	-std=c++20	err=3,4,5,6,7,8,9,10	syn=
+src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	-std=c++20	err=5	syn=
+src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.type.elab-template-keyword-variable-template-in-instantiation.cpp	-std=c++98 -Wno-c++11-extensions -Wno-c++14-extensions	err=9,11	syn=	inst=11
 src/test/cxx/sema/gram/dcl.type.simple-function-template-id-as-type.cpp	-std=c++98	err=8,10	syn=	inst=10
 src/test/cxx/sema/gram/dcl.type.simple-qualified-name-then-identifier.cpp	-std=c++98	err=13	syn=
@@ -4455,6 +4457,8 @@ src/test/cxx/sema/gram/expr.const-array-delete-first-element.cpp	-std=c++20	err=
 src/test/cxx/sema/gram/expr.const-array-delete-lifetime.cpp	-std=c++20	err=16	syn=
 src/test/cxx/sema/gram/expr.const-array-new-init.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/expr.const-array-unknown-bound.ill-formed.cpp	-std=c++20	err=9,10,11,17	syn=
+src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	-std=c++20	err=4,5	syn=
+src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	-std=c++20	err=5	syn=
 src/test/cxx/sema/gram/expr.const-atomic-evaluated-type.cpp	-std=c++14	err=	syn=
 src/test/cxx/sema/gram/expr.const-atomic-simple-decl.cpp	-std=c++11	err=	syn=
 src/test/cxx/sema/gram/expr.const-auto-ref-read-outside.cpp	-std=c++23	err=7	syn=

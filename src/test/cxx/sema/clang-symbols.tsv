@@ -1549,6 +1549,7 @@ src/test/cxx/sema/gram/dcl.meaning.cpp	-std=c++20	_Z1hiz	b	bound_later	c	c16	c32
 src/test/cxx/sema/gram/dcl.mptr-incomplete-class.cpp	-std=c++20	r
 src/test/cxx/sema/gram/dcl.pre-specifiers-ignored-on-class-declaration.cpp	-std=c++98	e	s	t
 src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	-std=c++20
+src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	-std=c++20	_Z1av	_Z1bv
 src/test/cxx/sema/gram/dynamic-exception-specification-any.cpp	-std=c++14	_Z3usev	p
 src/test/cxx/sema/gram/dynamic-exception-specification-cxx17.cpp	-std=c++17 -Wno-dynamic-exception-spec	!none
 src/test/cxx/sema/gram/dynamic-exception-specification.cpp	-std=c++11

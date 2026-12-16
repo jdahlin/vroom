@@ -922,12 +922,17 @@ AnalysisResult SemanticAnalysis::deduce_return(
                               "shall be either decltype(auto) or cv auto",
                               "dcl.type.auto.deduct");
         /* (cv auto deduces cv void) */
-        if (declared.cv())
-            return not_supported_because(
-                at, "dcl.type.auto.deduct",
-                "a qualified auto deduced from a return with no value");
         deduced = QualifiedType::make(
-            type_table.fundamental(FundamentalType::Void), cv_none);
+            type_table.fundamental(FundamentalType::Void), declared.cv());
+        /* [dcl.type.auto.deduct]/6: a type-constraint holds for void too */
+        bool decltype_auto = false;
+        EntityIndex named_concept = 0;
+        contains_placeholder(declared, decltype_auto, named_concept);
+        VTRY(r,
+             placeholder_constraint(
+                 at, named_concept,
+                 QualifiedType::make(
+                     type_table.fundamental(FundamentalType::Void), cv_none)));
     } else {
         QualifiedType replacement;
         VTRY(r, deduce_placeholder(at, declared, e.value(), named, deduced,
