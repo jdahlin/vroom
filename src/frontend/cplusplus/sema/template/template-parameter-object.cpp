@@ -72,6 +72,25 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
         return not_supported_because(
             at, "temp.param",
             "a parameter of a class type that is not structural");
+    /* [temp.arg.nontype]: a name of a template parameter object of the
+       type is that object: it is not copied ([impl.clang] the same) */
+    TokenIndex named_at = written.first_token();
+    if (written.is_token())
+        named_at = written.token();
+    if (tokens[named_at].kind == TokenKind::Identifier &&
+        (written.is_token() || tree[written].end_token == named_at + 1)) {
+        LookupResult found =
+            lookup_unqualified(tokens.identifier(named_at), LookupFilter::Any);
+        if (!found.ambiguous && found.entity &&
+            entity_table[found.entity].details().template_parameter_object &&
+            entity_table[found.entity].type.unqualified() ==
+                type.unqualified()) {
+            out.kind = TemplateArgument::KindT::Value;
+            out.type = type;
+            out.value = found.entity.index();
+            return AnalysisResult::WellFormed;
+        }
+    }
     InitializedValue value;
     VTRY(r, initialize_from(at, written, type, InitForm::Copy, value));
     if (!value.node)
