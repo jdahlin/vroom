@@ -2977,8 +2977,8 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
         entity_table[c].details().explicitly_instantiated;
     /* [ext:microsoft_declspec] in Microsoft mode clang ignores the
        duplicate */
-    if (was == EntityDetails::InstantiationKind::Definition &&
-        tokens.files.behavior.microsoft_extensions)
+    if (was == EntityDetails::InstantiationKind::Definition && !extern_ &&
+        tokens.files.behavior.microsoft_compatibility)
         return AnalysisResult::WellFormed;
     if (was == EntityDetails::InstantiationKind::Definition)
         return ill_formed(

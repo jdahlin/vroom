@@ -911,7 +911,12 @@ bool SemanticAnalysis::writes_lambda(SyntaxRef d)
                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) == op;
     };
     for (TokenIndex t = d.first_token(); t + 2 < end; t++)
+        /* (not one of a default argument, which is no part of the
+           signature) */
         if (is(t, PreprocessingOpOrPunc::LeftBracket) &&
+            !(t > d.first_token() &&
+              tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
+              tokens[t - 1].op_or_punc == PreprocessingOpOrPunc::assigns) &&
             is(t + 1, PreprocessingOpOrPunc::RightBracket) &&
             (is(t + 2, PreprocessingOpOrPunc::LeftBrace) ||
              is(t + 2, PreprocessingOpOrPunc::LeftParenthesis)))

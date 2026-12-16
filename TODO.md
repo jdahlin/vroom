@@ -1592,3 +1592,10 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - C++ covariant returns in constant evaluation: the return path is found by
   scanning the class's primary table, which may pick the wrong one of a
   repeated base (CodeRabbit on #1416).
+
+## enable_if redeclarations (2026-12-16, CodeRabbit on #1430)
+
+- Two member declarations with identical `enable_if` conditions are
+  accepted; clang rejects the second ("class member cannot be
+  redeclared").  Compare the conditions in `class-specifier.cpp`'s
+  redeclaration check.  Validate: the two-line case against clang.
