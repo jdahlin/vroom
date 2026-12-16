@@ -1085,7 +1085,9 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
             current_declaration, "expr.unary.op",
             "a pointer to a member that is neither a variable nor a function");
     if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
-        (!entity_table[c].name && !entity_table[c].details().lambda))
+        (!entity_table[c].name && !entity_table[c].details().lambda &&
+         /* ([dcl.typedef]/9's typedef name for linkage names it) */
+         !entity_table[c].details().linkage_name))
         /* a variant member of an anonymous union: its offset is the
            union's plus its own */
         return not_supported_because(

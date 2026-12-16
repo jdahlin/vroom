@@ -96,7 +96,8 @@ struct Synthesis {
         None,
         /* [abi:mangling-special-thunks]: target(this adjusted by
            adjustment and then by the vcall offset at vcall in the object's
-           virtual table, the parameters) */
+           virtual table, the parameters), plus result_adjustment unless a
+           null pointer */
         Thunk,
         /* [abi:mangling-special-ctor-dtor] D0: the destructor (target)
            on this, then deallocation(this) and, sized, the size */
@@ -122,7 +123,7 @@ struct Synthesis {
        table this points to (a Microsoft virtual member function's pointer),
        no adjustment */
     bool through_table = false;
-    int64_t adjustment = 0, vcall = 0;
+    int64_t adjustment = 0, vcall = 0, result_adjustment = 0;
     uint32_t target = 0, deallocation = 0;
     EntityIndex destructor;
     bool sized = false;

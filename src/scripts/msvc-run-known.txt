@@ -35,3 +35,4 @@ basic.start.dynamic-reference-bound-to-reference	cioracle	exit 0 want 1	clang++ 
 old-builtin-bit-count	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long is undefined: clang for the MSVC target on the runner gives another value (as old-class-templates)
 ext.gnu-enable-if-constructor	cioracle	exit 0 want 2	clang++ for the MSVC target on the runner returns 2; vcc's program returns 0 as it does everywhere (CI on #1396: reason not investigated)
 underlying-type	gap	exit 0 want 2	vcc gives an unscoped enum without a fixed type an 8-byte underlying type when its values need it; for the MSVC target it is always int
+pretty-function-generic-lambda	gap	exit 0 want 1	__PRETTY_FUNCTION__ of a generic lambda is spelled differently for the MSVC target (newly picked by the shifted sample)
