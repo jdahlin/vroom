@@ -1261,10 +1261,9 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
        type-id's 'new class P;' is no declaration */
     bool alone = !facts.type_specifier_seq && facts.count == 0 &&
                  at(PreprocessingOpOrPunc::Semicolon);
-    /* (a template-declaration's keeps the enclosing one's: refused where
-       used, until templates are checked well enough to take it) */
-    bool hides = alone && names.declaring_scope() == names.current() &&
-                 !names.declares_here(name);
+    /* (a template-declaration's too, and one beside a using-directive's
+       of the name: harfbuzz's AAT::Lookup beside OT::Lookup) */
+    bool hides = alone && !names.declares_itself(name);
     if (!qualifier && !template_id && !facts.friend_ &&
         ((found != NameKind::TypeName && found != NameKind::TemplateName) ||
          hides)) {

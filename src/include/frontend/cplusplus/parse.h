@@ -444,6 +444,15 @@ class DeclaredNames
         return current_scope;
     }
 
+    /* whether the declaring scope has a declaration of name of its own
+       (not one a using-directive nominates) */
+    bool declares_itself(uint32_t name) const
+    {
+        for (const Declaration &d : scopes[declaring_scope()].declarations)
+            if (d.name == name)
+                return true;
+        return false;
+    }
     /* [basic.scope.declarative]/1: the name is introduced into the current
        declarative region; a class-name with the region of its
        member-specification ([class.pre]/1), when it has one */
