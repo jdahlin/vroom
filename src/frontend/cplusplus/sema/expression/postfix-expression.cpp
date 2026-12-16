@@ -4044,6 +4044,14 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                 name_uses[k].entity = {};
         }
     }
+    /* [over.match.viable]/3: the only function of its name is no more
+       viable with its constraints unsatisfied */
+    if (called && entity_table[called].trailing_requires &&
+        constraint_unsatisfied_now(called))
+        return ill_formed(n,
+                          "overload resolution fails when there is no viable "
+                          "function, and the invocation is ill-formed",
+                          "over.match.viable");
     size_t defaults = 0;
     if (called)
         defaults = visible_default_arguments(called);
