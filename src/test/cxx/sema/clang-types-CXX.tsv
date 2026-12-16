@@ -43503,6 +43503,8 @@ D	17:6	int &
 D	18:6	int &
 D	22:6	int &
 D	23:6	int &
+E	12:19-12:23	lvalue	int
+E	12:21-12:22	prvalue	int	0
 @	CXX/temp/temp.fct.spec/temp.deduct/p7.cpp	-std=c++2a
 D	11:6	int &(...)
 D	12:6	int &
@@ -43513,6 +43515,8 @@ D	22:6	int &
 D	23:6	int &
 D	53:8	int &
 D	54:10	float &
+E	12:19-12:23	lvalue	int
+E	12:21-12:22	prvalue	int	0
 E	53:12-53:33	lvalue	int
 E	53:28-53:32	prvalue	bool	1
 E	54:14-54:34	lvalue	float

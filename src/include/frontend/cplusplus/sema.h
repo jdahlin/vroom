@@ -9423,6 +9423,10 @@ class SemanticAnalysis
                                OwnedArray<TemplateArgument> &arguments,
                                const OwnedArray<bool> &set);
     /* ... substituted in a deduction: one ill-formed fails it */
+    AnalysisResult
+    empty_pack_types_substitute(TemplateRef function_template,
+                                const OwnedArray<TemplateArgument> &values,
+                                const OwnedArray<bool> &set, bool &failed);
     AnalysisResult substituted_default_template_arguments(
         SyntaxRef at, TemplateRef function_template,
         OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,

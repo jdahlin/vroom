@@ -2201,6 +2201,43 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
    neither given nor deduced, substituted; /8: one that is ill-formed for
    the arguments (an alias template's type-id naming no member, PR15673's
    enable_if<false>::type) fails the deduction */
+/* [temp.deduct]/8: an empty non-type pack's type that is no pack
+   expansion is substituted all the same (typename T::type...) */
+AnalysisResult SemanticAnalysis::empty_pack_types_substitute(
+    TemplateRef function_template, const OwnedArray<TemplateArgument> &values,
+    const OwnedArray<bool> &set, bool &failed)
+{
+    const FunctionTemplate ft = function_templates[function_template];
+    for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+             ft.first_parameter, ft.parameter_count))) {
+        TemplateParameterParts form;
+        if (!template_parameter_form(parameter_node, form))
+            continue;
+        /* (after another pack the type may expand it: left alone) */
+        if (form.pack && (form.type || form.template_template))
+            return AnalysisResult::WellFormed;
+        if (!form.pack || !set[i] ||
+            values[i].kind != TemplateArgument::KindT::Pack ||
+            values[i].count ||
+            syntax_parser.keyword_of(tokens[parameter_node.first_token()]) !=
+                StandardKeyword::Typename)
+            continue;
+        SubstitutionMark mark = mark_substitution();
+        substituting++;
+        QualifiedType type;
+        AnalysisResult r = substituted_parameter_type(function_template, i,
+                                                      values.data(), type, 0);
+        substituting--;
+        if (r == AnalysisResult::IllFormed) {
+            undo_substitution(mark);
+            failed = true;
+            return AnalysisResult::WellFormed;
+        }
+        return r;
+    }
+    return AnalysisResult::WellFormed;
+}
+
 AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
     SyntaxRef at, TemplateRef function_template,
     OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
@@ -2210,6 +2247,10 @@ AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
        part of the immediate context: a default with one is substituted
        as before, its errors not a deduction failure */
     const FunctionTemplate ft = function_templates[function_template];
+    VTRY(packs,
+         empty_pack_types_substitute(function_template, values, set, failed));
+    if (failed)
+        return AnalysisResult::WellFormed;
     OwnedArray<SyntaxElement> pending;
     for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
              ft.first_parameter, ft.parameter_count))) {
