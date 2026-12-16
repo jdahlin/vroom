@@ -298,6 +298,8 @@ static void cxx_delta_release(driver::CxxBoundary *b)
         return;
     driver::Job *j = b->delta_job;
     if (j) {
+        free(j->warning_arguments);
+        free(j->cxx_arguments);
         driver::buffer_free(&j->predefines);
         driver::buffer_free(&j->command_line_defines);
         driver::buffer_free(&j->include_text);
@@ -541,7 +543,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
                          ? env->cwd
                          : port::path_current_directory(dbgdir, dbgdir_size);
     }
-    const char *threads_env = getenv("VCC_THREADS");
+    const char *threads_env = driver::environment_get(env, "VCC_THREADS");
     co.nthreads = threads_env ? atoi(threads_env) : 1;
     co.obj = driver::object;
     co.as = driver::assembler;
@@ -630,7 +632,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             p, env->cwd, job->depfile, job->depfile_target,
             job->depfile_omit_system, job->dependency_phony,
             job->depfile_first_input, nullptr, -1, job->errfd);
-    if (getenv("VXX_TIME"))
+    if (driver::environment_get(env, "VXX_TIME"))
         dprintf(job->errfd, "vcc: %.1f ms\n",
                 (port::clock_seconds() - job->start_time) * 1e3);
 }
@@ -656,7 +658,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
             o.length = l;
         }
     }
-    if (getenv("VXX_TIME")) {
+    if (driver::environment_get(env, "VXX_TIME")) {
         dprintf(job->errfd,
                 "v++: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
@@ -905,6 +907,10 @@ static void job_cleanup(driver::Job *job, port::JobRegion *br)
 {
     common::job_fail_fd = 2;
     common::job_name = nullptr;
+    free(job->warning_arguments);
+    free(job->cxx_arguments);
+    job->warning_arguments = nullptr;
+    job->cxx_arguments = nullptr;
     driver::buffer_free(&job->predefines);
     driver::buffer_free(&job->command_line_defines);
     driver::buffer_free(&job->include_text);

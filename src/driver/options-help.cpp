@@ -297,42 +297,53 @@ constexpr OptionHelp compiler_options[] = {
      "Insert probe NOPs after allocator edits matching MASK.", true},
 };
 
-void print_option_line(const OptionHelp &opt)
+void print_option_line(FILE *out, const OptionHelp &opt)
 {
     char left[64];
     if (opt.metavar) {
         size_t len = strlen(opt.spelling);
-        const char *sep = (len > 0 && opt.spelling[len - 1] == '=') ? "" : " ";
+        char last = len > 0 ? opt.spelling[len - 1] : '\0';
+        const char *sep = (last == '=' || last == ',') ? "" : " ";
         snprintf(left, sizeof(left), "  %s%s%s", opt.spelling, sep,
                  opt.metavar);
     } else {
         snprintf(left, sizeof(left), "  %s", opt.spelling);
     }
     if (strlen(left) < 34)
-        printf("%-34s %s\n", left, opt.description);
+        fprintf(out, "%-34s %s\n", left, opt.description);
     else
-        printf("%s\n%34s %s\n", left, "", opt.description);
+        fprintf(out, "%s\n%34s %s\n", left, "", opt.description);
 }
 
 } // namespace
 
-void compiler_options_print(bool show_hidden)
+const OptionHelp *compiler_options_table(size_t *count)
 {
+    if (count)
+        *count = sizeof(compiler_options) / sizeof(compiler_options[0]);
+    return compiler_options;
+}
+
+void compiler_options_print(bool show_hidden, FILE *out)
+{
+    if (!out)
+        out = stdout;
     for (const auto &grp : option_groups) {
         if (grp.hidden && !show_hidden)
             continue;
-        printf("\n%s:\n", grp.title);
+        fprintf(out, "\n%s:\n", grp.title);
         for (const auto &opt : compiler_options) {
             if (opt.group != grp.group)
                 continue;
             if (opt.hidden && !show_hidden)
                 continue;
-            print_option_line(opt);
+            print_option_line(out, opt);
         }
     }
     if (!show_hidden)
-        puts("\nUse --help-hidden to also show developer and IR inspection "
-             "options.");
+        fputs("\nUse --help-hidden to also show developer and IR inspection "
+              "options.\n",
+              out);
 }
 
 } // namespace driver
