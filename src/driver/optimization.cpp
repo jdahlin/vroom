@@ -81,9 +81,7 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         return false;
     no = !strncmp(a + 2, "no-", 3);
     name = a + (no ? 5 : 2);
-    if (!strcmp(name, "vir-ssa-dominators"))
-        v->ssa_dominators = !no;
-    else if (!strcmp(name, "vir-verify"))
+    if (!strcmp(name, "vir-verify"))
         v->verify = !no;
     else if (!strcmp(name, "vir-dump"))
         v->dump = !no;

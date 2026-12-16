@@ -223,6 +223,14 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     open_block();
 }
 
+FunctionBuilder::FunctionBuilder(vir::Function *function, bool windows)
+    : f(function)
+{
+    microsoft = windows;
+    x86_64 = f->target == vir::Target::X8664linux;
+    aapcs_list = f->target == vir::Target::A64Linux;
+}
+
 void FunctionBuilder::variadic()
 {
     f->flags |= vir::VirFunctionFlagVariadic;
@@ -1833,22 +1841,8 @@ void FunctionBuilder::take_named_blocks(NamedBlocks &out)
     out.dispatches = dispatch.id != 0;
 }
 
-bool FunctionBuilder::finish()
+bool FunctionBuilder::labels_resolve()
 {
-    if (dispatch.id) {
-        if (!terminated || !named_labels.size())
-            return false;
-        place(dispatch);
-        Value to = load(
-            {.address = dispatch_address, .scalar = Scalar::Ptr, .align = 8});
-        uint32_t count = named_labels.size();
-        uint32_t list = vir::extra_add(f, &count, 1);
-        for (uint32_t k = 0; k < count; k++)
-            vir::extra_add(f, &named_labels[k], 1);
-        terminate(emit<vir::Op::Ibr>(0, to, vir::Extra{list}));
-    }
-    if (!terminated)
-        return false; /* (the front end ends every path) */
     /* every target placed and VIR within its limits before anything is
        rewritten, so a refusal leaves the function as built */
     for (int rewrite = 0; rewrite < 2; rewrite++) {
@@ -1911,6 +1905,32 @@ bool FunctionBuilder::finish()
         if (!rewrite && vir::is_failed())
             return false;
     }
+    return true;
+}
+
+bool FunctionBuilder::finish_fragment()
+{
+    return !terminated && labels_resolve();
+}
+
+bool FunctionBuilder::finish()
+{
+    if (dispatch.id) {
+        if (!terminated || !named_labels.size())
+            return false;
+        place(dispatch);
+        Value to = load(
+            {.address = dispatch_address, .scalar = Scalar::Ptr, .align = 8});
+        uint32_t count = named_labels.size();
+        uint32_t list = vir::extra_add(f, &count, 1);
+        for (uint32_t k = 0; k < count; k++)
+            vir::extra_add(f, &named_labels[k], 1);
+        terminate(emit<vir::Op::Ibr>(0, to, vir::Extra{list}));
+    }
+    if (!terminated)
+        return false; /* (the front end ends every path) */
+    if (!labels_resolve())
+        return false;
     return vir::canon(f);
 }
 

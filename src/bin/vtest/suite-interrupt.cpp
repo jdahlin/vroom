@@ -174,7 +174,8 @@ char *judge(void *ctx, int index)
             text = replace_all(
                 text, d,
                 text_format("__attribute__((target(\"sse2\"))) %s", d));
-        char *src = write_file(c, text_format("%s-local-fp.c", tag), text);
+        /* (a file per case: they run at once) */
+        char *src = write_file(c, text_format("local-fp%d.c", index), text);
         flags.add() = flag(name + 9);
         flags.add() = flag("-O2");
         return build_and_run(c, tag, &flags, src, false, nullptr, nullptr);

@@ -7,11 +7,8 @@
  *
  * The walker's registers are names (X9): 0-191 integer, 192-254 float, 255
  * the result.  A name, and every local the walker gives us (virbuild_local, X3),
- * is a variable; reads and writes go through Braun et al.'s construction
- * ("Simple and Efficient Construction of SSA Form", CC 2013) on a pre-IR of
- * our own: every block is unsealed until the walk is done, a read with no
- * definition in its block makes a placeholder parameter, and at the end the
- * blocks are sealed in order and trivial parameters removed.  Then the
+ * is a variable (variables.cpp): a value per block, and a read in another block
+ * than the writer goes through a slot that `promote` turns into SSA.  Then the
  * function is emitted into VIR in reverse postorder.
  *
  * A value in a name has the type of the operation that made it.  An i32
@@ -32,47 +29,25 @@
  */
 
 /* The VIR builder's state (codegen/vir/): one per ecx, reused by every function. */
-#ifndef VCC_CODEGEN_VIR_PREIR_H
-#define VCC_CODEGEN_VIR_PREIR_H
+#ifndef VCC_CODEGEN_VIR_BUILDER_H
+#define VCC_CODEGEN_VIR_BUILDER_H
 #include <algorithm>
 #include "common/attributes.h"
 #include "common/scratch.h"
+#include "common/vector.h"
 #include "vir/vir.h"
 #include "vir/register-allocation.h"
+#include "vir/edit.h"
 #include "common/span.h"
 namespace codegen
 {
-
-struct
-    VirbuildPreirInsn { /* a pre-IR instruction: operands are pre-IR values, extras in virbuild_context.x */
-    vir::Insn insn;
-    uint32_t block;         /* its block; VIRBUILD_BLOCK_NONE for a constant */
-    uint32_t next;          /* the next one in the block's list (0: last) */
-    uint32_t location;      /* source location */
-    uint32_t slot_plus_one; /* load, store: its frame slot + 1, 0 none */
-    uint32_t
-        alias_class; /* load, store: its C type's alias class, 0 any (walk_alias_class_t) */
-};
-
-struct VirbuildPreirBlock {
-    uint32_t first_insn, last_insn;           /* instructions, in order */
-    uint32_t first_parameter, last_parameter; /* parameters (Braun's phis) */
-    uint32_t terminator;                      /* terminator (0: open) */
-    uint32_t predecessor_first,
-        predecessor_count; /* predecessors: virbuild_context.pr[pred..pred+npred), distinct */
-    uint32_t final_block; /* final block id, VIRBUILD_BLOCK_NONE unreachable */
-    uint8_t falls_through, is_reachable;
-    uint8_t
-        has_definition; /* a variable is written in it: not empty, whatever its instructions */
-    uint8_t is_landing_pad; /* VIR_BLOCK_FLAG_LPAD (exceptions.cpp) */
-};
 
 struct VirbuildVariableEntry {
     uint64_t key;
     uint32_t value, generation;
 }; /* (block, variable) -> current definition */
 
-struct VirbuildPreirSlot {
+struct VirbuildSlot {
     int64_t off; /* the walker's frame offset */
     uint64_t size;
     uint32_t align;
@@ -85,49 +60,45 @@ struct VirbuildPreirSlot {
     uint8_t is_pinned; /* -O0's named local: stays in memory as written */
 };
 
-#define VIRBUILD_MEMSET_LIFETIME_FLAG                                          \
-    0x8000u /* a memset's flag: the start of a local's lifetime (virbuild_undecl) */
 struct VirbuildLocation {
     uint32_t symbol, instance;
+    uint32_t
+        slot; /* the frame slot the local lives in, `promote` makes it SSA */
 };
 
-/* -g at -O1 and up (PLAN-debuginfo D5b): a named local's variable written in block `block`
-   after its instruction `after` (0: none yet), to value (pre-IR; 0: none) */
-struct VirbuildDebugValue {
-    uint32_t block, after, symbol, value;
-    uint32_t sequence; /* the order noted (the last of equal ones wins) */
-    uint32_t
-        local; /* not 0: the variable is in the slot of local local - 1 (e->debug_locals) */
-    /* the variable is this constant (value and local are 0) */
-    int64_t constant = 0;
-    uint8_t constant_bytes = 0; /* 4 or 8; 0: no constant */
+/* a read of var in a block that had not written it: a load of `slot` (variables.cpp) */
+struct VirbuildJoin {
+    uint32_t block, var, slot;
+    vir::Type type;
+};
+
+/* ... and what one writing block stores for it at its end */
+struct VirbuildStore {
+    uint32_t block, value, slot;
+    vir::Type type;
 };
 
 struct VirbuildContext {
-    VirbuildDebugValue *debug_values;
-    uint32_t debug_value_count, debug_value_capacity;
+    VirbuildStore *stores;
+    uint32_t store_count, store_capacity;
+    vir::Editor *editor; /* while the joins' stores are inserted, else null */
+    uint32_t edit_at;    /* ... the instruction they go before */
+    uint32_t *slot_of, slot_of_capacity; /* VIR slot -> walker slot */
+    VirbuildJoin *joins;
+    uint32_t join_count, join_capacity;
     /* the records of locals in slots, made before the slots are final: (record, local) pairs
        debug_locals_in_memory completes */
     uint32_t *debug_memory_records;
     uint32_t debug_memory_record_count, debug_memory_record_capacity;
-    VirbuildPreirInsn *insns;
-    uint32_t insn_count, insn_capacity;
-    VirbuildPreirBlock *blocks;
-    uint32_t block_count, block_capacity;
-    uint32_t *extra;
-    uint32_t extra_count, extra_capacity; /* extra words (pre-IR values) */
     VirbuildVariableEntry *variable_entries;
     uint32_t variable_entry_count, variable_entry_capacity, variable_generation,
         variable_entry_allocated; /* an entry of another gen is empty (no clearing per function);
 						 * hcap: the part in use, small again at each function */
     uint32_t *local_hash, local_hash_capacity,
         local_hash_allocated; /* (symbol, inlining instance) -> local + 1 */
-    uint32_t *forward;
-    uint32_t
-        forward_capacity; /* removed parameters: the value that replaces them */
     uint32_t *labels;
     uint32_t label_capacity, label_high; /* walker label -> block */
-    VirbuildPreirSlot *slots;
+    VirbuildSlot *slots;
     uint32_t slot_count, slot_capacity;
     uint32_t *active_slots;
     uint32_t active_slot_count,
@@ -139,13 +110,6 @@ struct VirbuildContext {
     uint8_t *variable_is_signed;
     uint32_t
         variable_is_signed_capacity; /* ... and whether it is a signed integer */
-    uint32_t *predecessors;
-    uint32_t predecessor_count, predecessor_capacity; /* predecessor lists */
-    uint32_t *value_map;
-    uint32_t value_map_capacity; /* pre-IR value -> VIR value */
-    uint32_t *block_order;
-    uint32_t block_order_count,
-        block_order_capacity; /* blocks in emission order */
     uint32_t *block_map;
     uint32_t block_map_capacity; /* scratch */
     common::Vscratch
@@ -162,11 +126,7 @@ struct VirbuildContext {
     } *indirect_targets;
     uint32_t indirect_count, indirect_capacity;
     uint32_t current_block; /* the block being built */
-    bool sealing;
-    bool
-        dominator_ssa_active; /* reads place parameters by the dominators (ssa-dominators.cpp) */
-    struct VirbuildDominatorSsa *dominator_ssa;
-    vir::Type result_type; /* the result's type, Type::Void none */
+    vir::Type result_type;  /* the result's type, Type::Void none */
     uint32_t parameter_count,
         function_signature; /* the function's signature (pre extra offset) */
     const char *failure_reason;
@@ -201,18 +161,7 @@ struct VirbuildContext {
         eh_run_block_capacity, eh_node_count;
     uint32_t eh_terminate_block;
     bool eh_used;
-
-    /* the block_order_count elements at block_order */
-    auto block_order_range() const
-    {
-        return common::vspan(block_order, block_order_count);
-    }
-
-    /* the block_count elements at blocks */
-    auto blocks_range() const
-    {
-        return common::vspan(blocks, block_count);
-    }
+    bool is_walked; /* f is what the walker just left, for the `canon` row */
 };
 
 inline constexpr auto VIRBUILD_REGISTER_NONE = 255;
@@ -236,6 +185,9 @@ inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_MAX =
    instruction has more operands than the allocator takes (512) */
 inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_RETRY_MAX = 192;
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
+/* vir::Block::pad while the walker builds; 0 again in the finished function */
+inline constexpr uint16_t VIRBUILD_BLOCK_WRITES = 1,
+                          VIRBUILD_BLOCK_UNFILLED = 2;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
     do {                                                                       \
@@ -260,11 +212,9 @@ inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
  * VIR_REGISTER_NONE for an immediate), its kind (16-23: A64_ASM_OPERAND_*),
  * and VIR_ASM_INOUT for the input that carries an in-out output's value.  The
  * list ends with two words: the integer and the float registers it
- * clobbers, its outputs' among them.  In the pre-IR the descriptors are at
- * extra[b] (nout, nin, the descriptors, the two words) and the input values
- * at extra[c] (nin, the values), as a call's; to-vir.cpp joins them.  An
- * asmgoto's successors follow its values there: their count, the
- * fallthrough block, a block per label.
+ * clobbers, its outputs' among them.  lower-asm.cpp
+ * (virbuild_asm_operands_append) makes the list from the descriptors and values it
+ * collects.
  */
 inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
 /* an asm instruction's `a`: a builtin call that is clang's code (x86-64,
@@ -341,63 +291,19 @@ VPRIV uint8_t vir_asm_output_register(const vir::Function *f,
 VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
                              vir::RegisterConstraint *x);
 
-/* the value operands of x (a parameter's: one per predecessor), as words that can be rewritten */
-#define VIRBUILD_FOR_EACH_OPERAND(V_, X_, O_, BODY_)                           \
-    do {                                                                       \
-        VirbuildPreirInsn *x_ = &(V_)->insns[X_];                              \
-        const vir::OpcodeInfo *oi_ = &vir::opcode_info(x_->insn.op);           \
-        if (x_->insn.op == vir::Op::Bparam) {                                  \
-            if (x_->insn.b != VIRBUILD_BLOCK_NONE)                             \
-                for (uint32_t j_ = 0;                                          \
-                     j_ < (V_)->blocks[x_->block].predecessor_count; j_++) {   \
-                    uint32_t *O_ = &(V_)->extra[x_->insn.b + j_];              \
-                    BODY_;                                                     \
-                }                                                              \
-            break;                                                             \
-        }                                                                      \
-        for (int k_ = 0; k_ < 3; k_++)                                         \
-            if (vir::operand_kind_is_value(oi_->operand_kinds[k_]) &&          \
-                !(x_->insn.op == vir::Op::Brif && k_ > 0)) {                   \
-                uint32_t *O_ = &(&x_->insn.a)[k_];                             \
-                BODY_;                                                         \
-            }                                                                  \
-        if (x_->insn.op == vir::Op::Call || x_->insn.op == vir::Op::Ret ||     \
-            x_->insn.op == vir::Op::Invoke || x_->insn.op == vir::Op::Asm ||   \
-            x_->insn.op == vir::Op::Asmgoto)                                   \
-            for (uint32_t k_ = 0; k_ < (V_)->extra[x_->insn.c]; k_++) {        \
-                uint32_t *O_ = &(V_)->extra[x_->insn.c + 1 + k_];              \
-                BODY_;                                                         \
-            }                                                                  \
-    } while (0)
-
 static inline vir::Type virbuild_value_type(CodegenContext *e, uint32_t v)
 {
-    return e->vir_builder->insns[v].insn.type;
-}
-
-static inline uint32_t virbuild_value_resolve(VirbuildContext *V, uint32_t v)
-{
-    uint32_t r = v;
-
-    while (V->forward[r] != r)
-        r = V->forward[r];
-    while (V->forward[v] != r) {
-        uint32_t n = V->forward[v];
-
-        V->forward[v] = r;
-        v = n;
-    }
-    return r;
+    return e->vir_builder->f.insns[v].type;
 }
 
 /* what the files share (each defined in the file named) */
-/* preir.c */
+/* builder.cpp */
 VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes);
 VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e);
 VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why);
-VPRIV uint32_t virbuild_preir_insn_add(CodegenContext *e, vir::Op op,
-                                       vir::Type ty, uint32_t fl, uint32_t a,
-                                       uint32_t b, uint32_t c, uint32_t blk);
+VPRIV void virbuild_function_start(CodegenContext *e);
+/* the VIR slots from first on were made by a gen::FunctionBuilder: none is the walker's */
+VPRIV void virbuild_slots_note(CodegenContext *e, uint32_t first);
 VPRIV uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b,
                                           vir::Op op, vir::Type ty, uint32_t fl,
                                           uint32_t a, uint32_t bb, uint32_t c);
@@ -418,6 +324,9 @@ VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
                                              const uint32_t *values);
 VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
                                      uint32_t n);
+VPRIV uint32_t virbuild_asm_operands_append(CodegenContext *e,
+                                            const uint32_t *words,
+                                            const uint32_t *values);
 VPRIV uint32_t virbuild_block_new(CodegenContext *e);
 VPRIV uint32_t virbuild_label_block(CodegenContext *e, uint32_t l);
 VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block);
@@ -429,20 +338,12 @@ VPRIV void virbuild_branch_if(
     CodegenContext *e, uint32_t c, uint32_t lbl,
     bool nz); /* to the walker's label lbl if c (an i32 or i64) is nonzero */
 
-/* ssa-construction.c */
+/* variables.cpp */
 VPRIV void virbuild_variable_table_clear(VirbuildContext *V);
 VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
                                        uint32_t var, bool add);
 struct VirbuildLowering;
-/* D5b: local variable var (VIRBUILD_LOCAL_VARIABLE_FIRST + k) has value v in block b after its
-   instruction after (0: from the top) */
-VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
-                            uint32_t b, uint32_t after);
-/* D5b: the noted values and the named locals left in slots as VIR debug values */
-VPRIV void debug_values_emit(CodegenContext *e, uint32_t b, uint32_t *next,
-                             uint32_t q);
 VPRIV void debug_locals_in_memory(CodegenContext *e);
-VPRIV void debug_values_sort(CodegenContext *e);
 /* the builder's slots by the walker's offset, for the named locals (noted at an offset): sorted
    by (offset, slot), malloc'd, slot_count entries */
 struct SlotAtOffset {
@@ -483,24 +384,18 @@ VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
                              const int64_t *slot_offsets,
                              const int64_t *spill_offsets,
                              int (*dwarf_register)(uint8_t));
+VPRIV uint32_t virbuild_type_bytes(vir::Type ty);
+VPRIV uint32_t virbuild_slot_private(CodegenContext *e, uint32_t bytes);
+VPRIV uint32_t virbuild_slot_load(CodegenContext *e, uint32_t b, uint32_t slot,
+                                  vir::Type ty);
+VPRIV void virbuild_slot_store(CodegenContext *e, uint32_t b, uint32_t slot,
+                               uint32_t v);
+VPRIV bool virbuild_joins_store(CodegenContext *e);
 VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
                                    uint32_t v);
-VPRIV uint32_t virbuild_parameter_new(CodegenContext *e, uint32_t b,
-                                      uint32_t var, vir::Type ty);
-VPRIV void virbuild_parameter_operands_fill(CodegenContext *e, uint32_t p,
-                                            uint32_t b);
 VPRIV uint32_t virbuild_undefined_value(CodegenContext *e, vir::Type ty);
 VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
                                       uint32_t b, vir::Type ty);
-
-/* ssa-dominators.cpp: a function of this many blocks or more */
-inline constexpr auto VIRBUILD_DOMINATOR_SSA_BLOCKS = 1024;
-VPRIV void virbuild_dominator_ssa_begin(CodegenContext *e);
-VPRIV void virbuild_dominator_ssa_end(CodegenContext *e);
-VPRIV uint32_t virbuild_dominator_ssa_read(CodegenContext *e, uint32_t var,
-                                           uint32_t b, vir::Type ty,
-                                           vir::Type parameter_type);
-VPRIV void virbuild_dominator_ssa_free(VirbuildContext *V);
 
 /* lower-value.c */
 VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
@@ -564,28 +459,12 @@ VPRIV void virbuild_vector_binary(CodegenContext *e, vir::Op op, uint32_t code,
 VPRIV uint32_t virbuild_integer_log2(uint64_t x);
 VPRIV uint32_t virbuild_memory_flags_make(int size, uint32_t align, bool sgn);
 
-/* cfg.c */
-VPRIV uint32_t virbuild_block_successor_count(VirbuildContext *V, uint32_t b);
-VPRIV uint32_t *virbuild_block_successor_pointer(VirbuildContext *V, uint32_t b,
-                                                 uint32_t k);
-VPRIV void virbuild_empty_blocks_thread(CodegenContext *e);
-VPRIV void virbuild_block_order_compute(CodegenContext *e);
-VPRIV void virbuild_block_predecessors_compute(CodegenContext *e);
-VPRIV void virbuild_critical_edges_split(CodegenContext *e);
-
-/* block-parameters.c */
-VPRIV bool virbuild_parameters_trivial_remove(CodegenContext *e);
-VPRIV void virbuild_parameters_dead_remove(CodegenContext *e);
-
 VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e);
 VPRIV void virbuild_function_dump_after(
     CodegenContext *e, uint32_t i); /* -fvir-dump-after (pass-table.cpp) */
 
 VPRIV void virbuild_dump_slots_unnumber(
     CodegenContext *e); /* after the last dump of -fvir-dump-after=all */
-
-/* to-vir.c */
-VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b);
 
 /* exceptions.c */
 VPRIV void virbuild_eh_function_begin(CodegenContext *e);
@@ -616,6 +495,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
                                      cc::AstQualifiedType to);
 
 /* pipeline.c */
+VPRIV bool virbuild_function_finish(CodegenContext *e);
 VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row);
 
 struct WalkArgument;
@@ -629,11 +509,6 @@ VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
                                     cc::AstQualifiedType rt,
                                     const cc::AstQualifiedType *types,
                                     const uint32_t *values, int n);
-/* lower-control.cpp: va_arg by AAPCS64's and System V's rules */
-VPRIV int virbuild_va_arg_aapcs64(CodegenContext *e, int rap,
-                                  cc::AstQualifiedType t);
-VPRIV int virbuild_va_arg_sysv(CodegenContext *e, int rap,
-                               cc::AstQualifiedType t);
 
 } // namespace codegen
 #endif

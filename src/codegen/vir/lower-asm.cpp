@@ -1,6 +1,6 @@
 /* The walker's lowering interface for inline assembly with operands (arm64
    and x86-64): an asm instruction whose operands the builder fixes to
-   registers (SPEC-vir.md 8.6, 15.10; the descriptors in preir.h) */
+   registers (SPEC-vir.md 8.6, 15.10; the descriptors in builder.h) */
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
@@ -9,12 +9,31 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "../../arch/x64/codegen/x64-internal.h"
-#include "preir.h"
+#include "builder.h"
 #include "codegen/gen.h"
 #include "common/softfloat.h"
 #include "port/cpu.h"
 namespace codegen
 {
+
+/* the operands as VIR holds them (SPEC-vir.md 8.6): the counts, the outputs' descriptors,
+   each input's descriptor and value, the clobbers.  words has the descriptors, values the
+   inputs' count and values */
+VPRIV uint32_t virbuild_asm_operands_append(CodegenContext *e,
+                                            const uint32_t *words,
+                                            const uint32_t *values)
+{
+    uint32_t outputs = words[0], inputs = words[1];
+    uint32_t o = virbuild_extra_append(e, words, 2 + outputs);
+
+    for (uint32_t k = 0; k < inputs; k++) {
+        std::array<uint32_t, 2> pair = {words[2 + outputs + k], values[1 + k]};
+
+        virbuild_extra_append(e, pair.data(), 2);
+    }
+    virbuild_extra_append(e, words + 2 + outputs + inputs, 2);
+    return o;
+}
 
 namespace
 {
@@ -31,7 +50,7 @@ namespace
 struct AsmPlan {
     uint32_t kind;   /* A64_ASM_OPERAND_* */
     uint8_t reg;     /* the VIR register byte, VIR_REGISTER_NONE none */
-    uint32_t value;  /* inputs: the pre-IR value */
+    uint32_t value;  /* inputs: the value */
     vir::Type type;  /* register outputs: the VIR type */
     bool inout;      /* an output also read ("+") */
     bool early;      /* an early-clobber output ("&") */
@@ -608,7 +627,7 @@ bool asm_immediate_fits(bool x64, const char *cs, const CodegenValue *v)
  * asm goto: the block ends in an asmgoto whose targets are a block per label
  * that only jumps to it (8.6: a target has the asmgoto's block as its only
  * predecessor), then the fallthrough block; values has room for the
- * successors after the input values (preir.h)
+ * successors after the input values (builder.h)
  */
 /* the register outputs of an asm goto, from their slots into their lvalues
    (in the block being built) */
@@ -649,8 +668,8 @@ const AsmPlan *asm_input_in_output(const AstAsmStatement *a,
 }
 
 void asm_goto_terminate(CodegenContext *e, uint32_t index,
-                        const uint32_t *words, uint32_t nw, uint32_t *values,
-                        uint32_t nv, const AsmPlan *plan)
+                        const uint32_t *words, uint32_t *values, uint32_t nv,
+                        const AsmPlan *plan)
 {
     VirbuildContext *V = e->vir_builder;
     const AstAsmStatement *a = &e->compile_context->asms[index];
@@ -660,12 +679,15 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
     values[nv++] = fall;
     for (uint32_t k = 0; k < a->nlabel; k++)
         values[nv++] = virbuild_block_new(e);
-    uint32_t b = virbuild_extra_append(e, words, nw);
-    uint32_t vs = virbuild_extra_append(e, values, nv);
-    V->blocks[from].terminator = virbuild_preir_insn_add(
-        e, vir::Op::Asmgoto, vir::Type::Void, 0, index, b, vs, from);
+    uint32_t b = virbuild_asm_operands_append(e, words, values);
+    /* the labels' count, the fallthrough, the labels */
+    uint32_t targets = virbuild_extra_append(e, &a->nlabel, 1);
+
+    virbuild_extra_append(e, values + nv - a->nlabel - 1, 1 + a->nlabel);
+    virbuild_block_insn_append(e, from, vir::Op::Asmgoto, vir::Type::Void, 0,
+                               index, b, targets);
     for (uint32_t k = 0; k < a->nlabel; k++) {
-        V->current_block = V->extra[vs + nv - a->nlabel + k];
+        V->current_block = V->f.extra[targets + 2 + k];
         asm_goto_outputs_store(e, a, plan);
         virbuild_branch_emit(
             e, virbuild_label_block(
@@ -1221,7 +1243,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             plan[i].bits = plan[plan[i].reg].bits;
             plan[i].reg = plan[plan[i].reg].reg;
         }
-    /* the operand list (preir.h) */
+    /* the operand list (builder.h) */
     uint32_t nreg = 0, nin = 0;
     for (uint32_t i = 0; i < a->nout; i++) {
         if (plan[i].kind == A64AsmOperandVectorRegister) {
@@ -1332,16 +1354,16 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         type = vir::Type::Multi;
     }
     if (a->nlabel) {
-        asm_goto_terminate(e, index, words, nw, values, nv, plan);
+        asm_goto_terminate(e, index, words, values, nv, plan);
         for (uint32_t i = 0; i < a->nout; i++)
             if (asm_is_result(&plan[i]) &&
                 plan[i].lvalue.kind == CodegenLvalueRegister)
                 virbuild_tfree(e, plan[i].lvalue.register_number);
         return true;
     }
-    uint32_t b = virbuild_extra_append(e, words, nw);
-    uint32_t vs = virbuild_extra_append(e, values, nv);
-    uint32_t x = virbuild_insn_append(e, vir::Op::Asm, type, 0, index, b, vs);
+    uint32_t x =
+        virbuild_insn_append(e, vir::Op::Asm, type, 0, index,
+                             virbuild_asm_operands_append(e, words, values), 0);
     /* the results (the projs right after the asm), then into their outputs */
     uint32_t k = 0;
     auto *results = VALLOCA(uint32_t, nreg + 1);

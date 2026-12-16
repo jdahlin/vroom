@@ -95,6 +95,7 @@ VPRIV void *unit_alloc(vir::Unit *u, size_t n);
 #define VIR_FORMAT_PRINTF VFORMAT(2, 3)
 
 /* vir::canon once dominators_build ran on the control flow as it is (bs[2] holds its order) */
-bool canon_dominated(vir::Function *f, const uint32_t *replaced);
+bool canon_dominated(vir::Function *f, const uint32_t *replaced,
+                     bool reverse_postorder = false);
 } // namespace vir
 #endif

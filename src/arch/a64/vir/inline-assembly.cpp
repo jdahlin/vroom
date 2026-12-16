@@ -1,6 +1,6 @@
 /* arm64 lowering of VIR: inline assembly (SPEC-vir.md 8.6, 15.10).  The
    builder fixed every register operand (codegen/vir/lower-asm.cpp, the
-   descriptors in preir.h); the allocator put the values there. */
+   descriptors in builder.h); the allocator put the values there. */
 
 #include <array>
 #include <utility>

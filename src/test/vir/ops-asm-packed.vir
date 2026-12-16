@@ -1,4 +1,4 @@
-; the compiler's asm descriptors (codegen/vir/preir.h): register and kind above the index's
+; the compiler's asm descriptors (codegen/vir/builder.h): register and kind above the index's
 ; low byte, an in-out output as an input of its own; the verifier checks only the indices
 vir 1
 target arm64-linux

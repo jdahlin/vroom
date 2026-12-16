@@ -4,18 +4,13 @@
 // The first simplify row runs before the threading, when j is still a block parameter.
 // ROW: simplify-merged
 // AFTER: simplify-merged
-// CHECK-NOT: bar: icmp\.(eq|ne) (0:i32, -1:i32|-1:i32, 0:i32)
+// CHECK-NOT: bar: icmp\.(eq|ne) -1:i32, -1:i32
 // CHECK: bar: ret
-static short foo(void) { return -1; }
-
-int bar(void)
+volatile long s;
+int bar(int i)
 {
-    short i = foo();
-    if (i == -2)
-        return 2;
     long k = i;
     int j = -1;
-    volatile long s = 300;
     if (k < 0) {
         k += s;
         if (k < 0)
