@@ -15,7 +15,7 @@
 #include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
-#include "preir.h"
+#include "builder.h"
 #include "common/vector.h"
 namespace codegen
 {
@@ -109,14 +109,14 @@ VPRIV uint32_t virbuild_eh_unwind_block(CodegenContext *e)
     if (node == UINT32_MAX) {
         if (!V->eh_terminate_block) {
             V->eh_terminate_block = virbuild_block_new(e);
-            V->blocks[V->eh_terminate_block].is_landing_pad = 1;
+            V->f.blocks[V->eh_terminate_block].flags |= vir::VirBlockFlagLpad;
         }
         return V->eh_terminate_block;
     }
     codegen::virbuild_eh_nodes_reserve(V, node + 1);
     if (!V->eh_pad_blocks[node]) {
         V->eh_pad_blocks[node] = virbuild_block_new(e);
-        V->blocks[V->eh_pad_blocks[node]].is_landing_pad = 1;
+        V->f.blocks[V->eh_pad_blocks[node]].flags |= vir::VirBlockFlagLpad;
     }
     virbuild_eh_node_slots_note(e, node);
     return V->eh_pad_blocks[node];

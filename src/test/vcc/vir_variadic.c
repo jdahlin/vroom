@@ -184,4 +184,3 @@ int main(void)
     puts(buf);
     return 0;
 }
-/* vcc-xfail-darwin: T-darwin-vtest, signal: signal 11 */

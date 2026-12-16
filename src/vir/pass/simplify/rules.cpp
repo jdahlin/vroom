@@ -974,7 +974,7 @@ bool ptradd_simplify(State *S, uint32_t q, uint32_t *r)
         k2 = static_cast<int64_t>(
             (static_cast<uint64_t>(a.b) | static_cast<uint64_t>(a.c) << 32) +
             static_cast<uint64_t>(k));
-        /* (an addend no lowering places stays a ptradd: to-vir's bound) */
+        /* (an addend no lowering places stays a ptradd) */
         if (k2 < INT32_MIN / 2 || k2 > INT32_MAX / 2)
             return false;
         *r = constant_make(

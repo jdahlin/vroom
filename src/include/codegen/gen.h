@@ -172,7 +172,7 @@ struct Passing {
    false: one the function cannot give up, or unknown */
 bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
                  uint32_t &vector);
-/* the descriptor bits (preir.h's VIR_ASM_STAND_IN) of an operand bound to
+/* the descriptor bits (builder.h's VIR_ASM_STAND_IN) of an operand bound to
    general register reg when the allocator may not hold reg, 0 when it may */
 uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
 /* whether value suits the immediate constraint letter of target */
@@ -319,6 +319,11 @@ class FunctionBuilder
        symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE) */
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
                     Signature &signature, bool windows = false);
+    /* for a fragment of a function another builder is making (the C walker's):
+       instructions go on in f's last block; finish_fragment() ends it, with
+       the last block open for the caller to go on in */
+    FunctionBuilder(vir::Function *f, bool windows);
+    bool finish_fragment();
     FunctionBuilder(const FunctionBuilder &) = delete;
     FunctionBuilder &operator=(const FunctionBuilder &) = delete;
 
@@ -575,6 +580,8 @@ class FunctionBuilder
         return vir::emit_of<Os...>(f, op, operands...);
     }
     void terminate(Value branch);
+    /* the branches' labels to their blocks; false: one never placed */
+    bool labels_resolve();
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
     Value next_argument_darwin(Value list, const Passing &p);
