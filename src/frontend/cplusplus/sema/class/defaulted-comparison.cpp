@@ -487,25 +487,17 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (uint32_t i = 0; i < x.details().base_count + x.member_count; i++) {
-        EntityIndex member = 0, base = 0;
-        QualifiedType type;
-        if (i < x.details().base_count) {
-            base =
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity;
+    AnalysisResult sub_result = AnalysisResult::WellFormed;
+    bool stopped = false;
+    for_each_direct_subobject(compared, [&](const DirectSubobject &sub) {
+        EntityIndex base = 0;
+        EntityIndex member = 0;
+        QualifiedType type = sub.type;
+        if (sub.is_base) {
+            base = sub.entity;
             type = entity_table[base].type;
         } else {
-            member = class_members[x.first_member + i - x.details().base_count];
-            /* non-empty non-virtual bases are also in class_members for layout
-               and were already compared above */
-            if (entity_table[member].base_subobject)
-                continue;
-            /* an unnamed bit-field is no subobject compared */
-            if (!entity_table[member].name && entity_table[member].bit_field)
-                continue;
-            type = entity_table[member].type;
+            member = sub.member;
         }
         std::array<ExpressionMeaning, 2> sides;
         size_t issued = diagnostics.messages.size();
@@ -520,7 +512,11 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                 r = to_base(at, base, sides[k]);
             else if (r == AnalysisResult::WellFormed)
                 r = member_access(at, member, sides[k]);
-            VTRY(r2, r);
+            if (r != AnalysisResult::WellFormed) {
+                sub_result = r;
+                stopped = true;
+                return false;
+            }
         }
         Optional<OwnedArray<SemanticIndex> &> collected;
         if (three_way)
@@ -545,9 +541,14 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             entity_table[last_declared].deleted = true;
             OwnedArray<SemanticIndex> none;
             block = block_statement(at, none);
-            return AnalysisResult::WellFormed;
+            stopped = true;
+            return false;
         }
-        VTRY(r3, r);
+        if (r != AnalysisResult::WellFormed) {
+            sub_result = r;
+            stopped = true;
+            return false;
+        }
         if (three_way && equal_known && !equal_deleted) {
             size_t before = diagnostics.messages.size();
             bool unused = true;
@@ -558,7 +559,10 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             if (q != AnalysisResult::WellFormed)
                 equal_known = false;
         }
-    }
+        return true;
+    });
+    if (stopped)
+        return sub_result;
     if (three_way) {
         if (equal_known && !equal_deleted && equal_any &&
             calls_non_constexpr(equal_all.node))

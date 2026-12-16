@@ -3093,6 +3093,50 @@ class SemanticAnalysis
     {
         return bases_of(entity_table[c]);
     }
+    EntityIndex base_class_of(EntityIndex base_spec) const
+    {
+        return type_table[entity_table[base_spec].type.unqualified()].entity;
+    }
+    struct DirectSubobject {
+        EntityIndex entity = 0; /* base class if is_base, else data member */
+        EntityIndex member = 0; /* field in class_members (0 for empty base) */
+        QualifiedType type;
+        bool is_base = false;
+        bool empty_base = false;
+    };
+    /* allocation-free iteration over direct bases and non-static data members
+       in declaration order, skipping layout base_subobjects and unnamed
+       bit-fields */
+    template <typename F>
+    void for_each_direct_subobject(EntityIndex c, F &&fn) const
+    {
+        const Entity &x = entity_table[c];
+        for (EntityIndex base_index : bases_of(x)) {
+            const Entity &b = entity_table[base_index];
+            DirectSubobject sub;
+            sub.entity = base_class_of(base_index);
+            sub.type = b.type;
+            sub.is_base = true;
+            sub.empty_base = b.field == UINT32_MAX;
+            if (!sub.empty_base) {
+                sub.member = class_members[x.first_member + b.field];
+                sub.type = entity_table[sub.member].type;
+            }
+            if (!fn(sub))
+                return;
+        }
+        for (EntityIndex k : members_of(x)) {
+            const Entity &m = entity_table[k];
+            if (m.base_subobject || (m.bit_field && !m.name))
+                continue;
+            DirectSubobject sub;
+            sub.entity = k;
+            sub.member = k;
+            sub.type = m.type;
+            if (!fn(sub))
+                return;
+        }
+    }
     /* class x's constructors that are called, in the order of the chain:
        not the trivial and deleted implicit ones (every_constructor) */
     ConstructorChain constructors_of(const Entity &x) const

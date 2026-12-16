@@ -2587,28 +2587,17 @@ bool SemanticAnalysis::initializer_names_nothing(SyntaxRef init) const
 void SemanticAnalysis::aggregate_class_elements(
     EntityIndex c, OwnedArray<AggregateClassElement> &out) const
 {
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x)) {
-        const Entity &b = entity_table[base_index];
+    for_each_direct_subobject(c, [&](const DirectSubobject &sub) {
         AggregateClassElement e;
-        e.type = b.type;
-        e.empty_base = b.field == UINT32_MAX;
-        if (!e.empty_base) {
-            e.member = class_members[x.first_member + b.field];
-            e.type = entity_table[e.member].type;
-        }
+        e.type = sub.type;
+        e.member = sub.member;
+        e.empty_base = sub.empty_base;
+        if (!sub.is_base)
+            e.default_initializer =
+                entity_table[sub.member].details().default_initializer;
         out.append(e);
-    }
-    for (EntityIndex k : members_of(x)) {
-        const Entity &m = entity_table[k];
-        if (m.base_subobject || (m.bit_field && !m.name))
-            continue;
-        AggregateClassElement e;
-        e.type = m.type;
-        e.default_initializer = m.details().default_initializer;
-        e.member = k;
-        out.append(e);
-    }
+        return true;
+    });
 }
 
 /*
