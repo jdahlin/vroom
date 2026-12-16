@@ -184,7 +184,7 @@ char *judge_msvc(void *, int index)
         char *report = nullptr;
         int status = msvc_run_judge(
             path,
-            "PASS a\nCOMPILE  member-pointers-initialization\n"
+            "PASS a\nCOMPILE  vir-direct-popcount-bit-int\n"
             "FAIL  old-class-templates exit 0 want -2147483645\n",
             &report);
         if (status)
