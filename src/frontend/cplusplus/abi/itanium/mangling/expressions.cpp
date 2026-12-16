@@ -267,7 +267,8 @@ bool ItaniumMangler::expr_primary_of_integer_literal(TokenIndex token)
     for (unsigned rank = longs; rank < 3; rank++) {
         for (unsigned u = 0; u < 2; u++) {
             /* a decimal literal without u is never unsigned */
-            if (u != is_unsigned && (is_unsigned || base == 10))
+            if (u != static_cast<unsigned>(is_unsigned) &&
+                (is_unsigned || base == 10))
                 continue;
             unsigned bits = widths[rank] - 1 + u;
             if (bits < 64 && value >> bits)

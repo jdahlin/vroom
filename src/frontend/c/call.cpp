@@ -65,7 +65,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
 CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
 {
     uint32_t callee = 0;
-    cc::IdList args;
+    cc::IdList args{};
     cc::AstQualifiedType ft = 0;
     const cc::Ctype *f = nullptr;
     uint32_t n = 0, fmt = 0;

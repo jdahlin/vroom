@@ -1531,7 +1531,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
                     int tls_at = 1;
                     if (zf == 1)
                         tls_at = 0;
-                    if (os.segment_index == seg && os.zerofill == zf &&
+                    if (os.segment_index == seg && os.zerofill == (zf != 0) &&
                         os.size && tls == (tls_pass == tls_at))
                         order[nord++] = i;
                 }
@@ -1936,14 +1936,15 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     if (ctx->has_tlv)
         header_flags |= 0x800000u;
     {
-        std::array<uint32_t, 8> mh = {ld::MhMagic64,
-                                      ld::CpuArm64,
-                                      0,
-                                      ld::MhExecute,
-                                      ncmds,
-                                      sizeofcmds,
-                                      header_flags,
-                                      0}; /* NOUNDEFS DYLDLINK TWOLEVEL PIE (TLV: MH_HAS_TLV_DESCRIPTORS,
+        std::array<uint32_t, 8> mh = {
+            static_cast<uint32_t>(ld::MhMagic64),
+            ld::CpuArm64,
+            0,
+            ld::MhExecute,
+            ncmds,
+            sizeofcmds,
+            header_flags,
+            0}; /* NOUNDEFS DYLDLINK TWOLEVEL PIE (TLV: MH_HAS_TLV_DESCRIPTORS,
                    or dyld never registers the image's TLV template) */
         macho_buffer_append(ctx, &lc, mh.data(), sizeof mh);
     }

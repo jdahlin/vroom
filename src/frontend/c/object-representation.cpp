@@ -1269,22 +1269,26 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
             }
             break;
         case lex::LexTokenEqualEqual:
-            result = static_cast<U128>(-(l == r));
+            result = static_cast<U128>(-static_cast<int>(l == r));
             break;
         case lex::LexTokenExclamationEqual:
             result = static_cast<U128>(-(l != r));
             break;
         case lex::LexTokenLess:
-            result = static_cast<U128>(-(sg ? a.i < b.i : l < r));
+            result =
+                static_cast<U128>(-static_cast<int>(sg ? a.i < b.i : l < r));
             break;
         case lex::LexTokenLessEqual:
-            result = static_cast<U128>(-(sg ? a.i <= b.i : l <= r));
+            result =
+                static_cast<U128>(-static_cast<int>(sg ? a.i <= b.i : l <= r));
             break;
         case lex::LexTokenGreater:
-            result = static_cast<U128>(-(sg ? a.i > b.i : l > r));
+            result =
+                static_cast<U128>(-static_cast<int>(sg ? a.i > b.i : l > r));
             break;
         case lex::LexTokenGreaterEqual:
-            result = static_cast<U128>(-(sg ? a.i >= b.i : l >= r));
+            result =
+                static_cast<U128>(-static_cast<int>(sg ? a.i >= b.i : l >= r));
             break;
         default:
             return false;

@@ -702,7 +702,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
     int nop = 0;
     uint32_t w;
     const char *msg = nullptr;
-    A64Fix fx;
+    A64Fix fx{};
     fx.type = 0;
     p = as::whitespace_skip(p, e);
     /* SME ldr/str za[Wv, #imm], [Xn{, #imm, mul vl}] */

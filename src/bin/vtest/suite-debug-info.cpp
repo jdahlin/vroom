@@ -507,7 +507,7 @@ void collect_debug_info(const Host &h, const Options &o, Collected *out)
                 argv.add() = text_dup(
                     choose_text(level != 0, "@ALT_OBJECT@", "@OBJECT@"));
                 Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                if (level == inlines) {
+                if (level == static_cast<int>(inlines)) {
                     p.format = ProbeFormat::Rendered;
                     p.render = debug_info_render;
                     p.expect_path = text_format("%s/%s.%s.expect", directory,

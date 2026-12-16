@@ -992,7 +992,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
               X->records[k + 1].opcode == X64OpJte)))
             continue; /* Windows: jump tables in .rdata after the function (x64w_tables), code only in .text */
         if (codegen_context_is_direct(e)) {
-            Record encoded;
+            Record encoded{};
             bool code = !(vex && x64_record_uses_xmm(i)) &&
                         x64_record_object_prepare(e, i, &encoded);
             if (code != objcode) {

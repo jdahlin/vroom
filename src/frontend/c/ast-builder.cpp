@@ -97,7 +97,7 @@ void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
     for (const cc::PsabiSite *site = c->psabi_sites; site; site = site->next)
         if (site->kind == cc::AstBuilderPsabiDirectCall &&
             site->key == caller && site->loc == location && site->type == t &&
-            site->result == result)
+            site->result == static_cast<uint32_t>(result))
             return;
     cc::psabi_site_note(c, cc::AstBuilderPsabiDirectCall, caller, location);
     c->psabi_sites->callee = callee;

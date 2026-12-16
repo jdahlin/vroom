@@ -761,7 +761,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     uint8_t modrm = 0, sib = 0;
     int dispsz = 0, ripfix = 0;
     int64_t disp = 0;
-    as::Value dv;
+    as::Value dv{};
     int dsym = 0;
 
     if (rm && rm->kind == as::XkReg) {

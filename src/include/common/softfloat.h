@@ -356,7 +356,7 @@ F128_UNUSED static int softfloat_compare(F128U a, F128U b)
     }
     if (a == b)
         return 0;
-    if (((a < b) ^ static_cast<int>(a >> 127))) {
+    if ((static_cast<int>(a < b) ^ static_cast<int>(a >> 127))) {
         return -1;
     }
     return 1;

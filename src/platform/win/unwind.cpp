@@ -399,8 +399,9 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
             coff_seh_byte(o, frag,
                           b | static_cast<unsigned>((k->reg & 15) << 4));
             coff_seh_u16(o, frag,
-                         static_cast<unsigned>((off >> 3) >>
-                                               (k->op == obj::SehSaveXmm128)));
+                         static_cast<unsigned>(
+                             (off >> 3) >>
+                             static_cast<int>(k->op == obj::SehSaveXmm128)));
             break;
         case obj::SehSaveNonvolFar:
         case obj::SehSaveXmm128Far:
