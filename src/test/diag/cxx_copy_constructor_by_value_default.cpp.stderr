@@ -1,1 +1,4 @@
 cxx_copy_constructor_by_value_default.cpp:4:12: error: a constructor for a class X is ill-formed if its only parameter is of type cv X ([class.copy.ctor])
+    4 | struct A { A(A, const A & = A()); };
+      |            ^
+1 error generated.

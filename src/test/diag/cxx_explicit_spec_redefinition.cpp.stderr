@@ -1,3 +1,10 @@
 cxx_explicit_spec_redefinition.cpp:7:1: error: an explicit specialization shall not be defined twice ([basic.def.odr])
+    7 | template <> int f<int>() { return 1; }
+      | ^
 cxx_explicit_spec_redefinition.cpp:9:1: error: an explicit instantiation shall not use the inline, constexpr, or consteval specifiers ([temp.explicit])
+    9 | template inline void g<int>();
+      | ^
 cxx_explicit_spec_redefinition.cpp:12:13: error: an explicit specialization shall not be defined twice ([basic.def.odr])
+   12 | template <> struct A<int> {};
+      |             ^
+3 errors generated.

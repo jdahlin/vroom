@@ -1,2 +1,7 @@
 cxx_cxx98_implicit_default_ill_formed.cpp:10:1: error: the implicit default constructor's definition is ill-formed: a subobject has no default constructor or a reference or const member is not initialized ([class.ctor])
+   10 | struct B : A { };
+      | ^
 cxx_cxx98_implicit_default_ill_formed.cpp:14:1: error: the implicit default constructor's definition is ill-formed: a subobject has no default constructor or a reference or const member is not initialized ([class.ctor])
+   14 | struct S { int &x; };
+      | ^
+2 errors generated.

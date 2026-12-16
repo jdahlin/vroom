@@ -1,1 +1,4 @@
 cxx_conversion_prvalue_nonconst_copy.cpp:10:5: error: overload resolution fails when there is no viable function, and the invocation is ill-formed ([over.match])
+   10 | C c = f;
+      |     ^
+1 error generated.

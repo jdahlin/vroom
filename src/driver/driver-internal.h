@@ -154,7 +154,9 @@ struct Job {
     int comments, no_line_markers;
     int dump_macros, show_includes, dump_defines, syntax_only,
         preprocess_explicit, layout_checks, lint, ms_anonymous_structs,
-        short_wchar, strict_flex_arrays, token_hash, emit_assembly, object_mode;
+        short_wchar, strict_flex_arrays, token_hash, token_count_only,
+        compare_no_cache, report_time, codegen_threads, emit_assembly,
+        object_mode;
     const char *standard_version, *macos_minimum_version;
     int fast_math, no_fp_contract;
     int macos_minimum_source, unsigned_char,
@@ -232,7 +234,7 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv);
 VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 /* explain.c */
 VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
-/* cmdline.c: 0 to go on, 1 to end the job (status set), 2 to return 1 at once (the -ftls-model= error) */
+/* cmdline.cpp: 0 to continue, 1 to end the job (job->status is set) */
 VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
 VPRIV int cmdline_check(driver::Job *job, int outfd);
 /* optimization.c */

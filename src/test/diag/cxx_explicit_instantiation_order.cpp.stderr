@@ -1,2 +1,7 @@
 cxx_explicit_instantiation_order.cpp:21:37: error: an explicit specialization of a variable template shall be declared in a namespace that encloses the template's ([temp.expl.spec])
+   21 | namespace use { using namespace n1; template <> double pi<double> = 5.2; }
+      |                                     ^
 cxx_explicit_instantiation_order.cpp:19:1: error: an explicit instantiation of a function template not defined in the translation unit ([temp.explicit])
+   19 | template void f2(int);
+      | ^
+2 errors generated.

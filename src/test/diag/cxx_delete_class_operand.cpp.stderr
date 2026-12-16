@@ -1,3 +1,10 @@
 cxx_delete_class_operand.cpp:10:3: error: the operand of class type shall have a non-explicit conversion function to a pointer to object type ([expr.delete])
+   10 |   delete x0;
+      |   ^
 cxx_delete_class_operand.cpp:12:3: error: the operand of class type shall have a single non-explicit conversion function to a pointer to object type ([expr.delete])
+   12 |   delete x2;
+      |   ^
 cxx_delete_class_operand.cpp:13:3: error: the operand of a delete-expression shall not be of incomplete class type ([expr.delete])
+   13 |   delete a;
+      |   ^
+3 errors generated.

@@ -175,7 +175,8 @@ static void tokens_hash_cache_write(const char *refpath,
         port::path_remove(tmp);
 }
 
-int tokens_compare(const char *ours, size_t on, const char *refpath)
+int tokens_compare(const char *ours, size_t on, const char *refpath,
+                   bool use_cache)
 {
     common::intern_init();
     port::File fd = port::file_open_read(refpath);
@@ -196,9 +197,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
     lex::identifiers_not_interned =
         1; /* the copies are freed: nothing may point into them */
     A = driver::tokens_lex_string(ours, on);
-    /* VXX_CMP_NOCACHE=1: always lex and compare the reference */
-    cached = !getenv("VXX_CMP_NOCACHE") &&
-             driver::tokens_hash_cache_read(refpath, &st, &rh);
+    cached = use_cache && driver::tokens_hash_cache_read(refpath, &st, &rh);
     if (cached && driver::tokens_hash(&A) == rh) {
         lex::identifiers_not_interned = 0;
         printf("same: %u tokens\n", A.ntok);
@@ -271,7 +270,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         std::array<const char *, 4096> fn{};
         size_t nf;
         pp::Ptok t{};
-        const int count_only = getenv("VXX_TOKCOUNT") != nullptr;
+        const int count_only = job->token_count_only;
 
 #define DRIVER_TOKENS_HASH_BYTES(ptr, len)                                     \
     do {                                                                       \
