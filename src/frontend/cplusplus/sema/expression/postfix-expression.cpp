@@ -331,6 +331,10 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                 n, "namespace.qual", "an ambiguous lookup of std::type_info");
         info = found.entity;
     }
+    /* [ext:ms] MSVC's <typeinfo> declares class type_info globally too,
+       which clang takes under -fms-compatibility */
+    if (!info && tokens.files.behavior.microsoft_compatibility)
+        info = entity_table.find({}, tokens.pp.identifier("type_info", 9) + 1);
     /* [expr.typeid]/1: an lvalue of type const std::type_info, which may be
        incomplete here (clang asks only for its declaration; a use of a
        member needs the class complete, [expr.ref]) */
