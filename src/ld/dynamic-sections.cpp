@@ -353,7 +353,8 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
                 d->st_shndx = ld::symbol_section_index_of_input_section(
                     ctx, s->input_section);
             }
-            d->st_value = ld::global_symbol_address(ctx, g);
+            d->st_value = ld::symbol_table_value(
+                ctx, s->type, ld::global_symbol_address(ctx, g));
             d->st_size = s->size;
         }
     }

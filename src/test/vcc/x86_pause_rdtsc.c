@@ -1,4 +1,5 @@
 /* x86: __builtin_ia32_pause and __builtin_ia32_rdtsc in C */
+/* vcc-requires: cpu=x86_64 */
 int main(void)
 {
 	unsigned long long a = __builtin_ia32_rdtsc();

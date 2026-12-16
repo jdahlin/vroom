@@ -812,6 +812,10 @@ expression_value_in_section_make(ld::ExpressionValue a, bool fabs,
 VPRIV ld::ExpressionValue global_symbol_expression_value(ld::Context *ctx,
                                                          uint32_t g);
 VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g);
+/* a symbol table's st_value: a TLS symbol's is its offset in the PT_TLS
+   block, not its address */
+VPRIV uint64_t symbol_table_value(ld::Context *ctx, uint32_t type,
+                                  uint64_t address);
 VPRIV bool global_symbol_is_absolute(ld::Context *ctx, uint32_t g);
 /* expression-eval.c */
 VPRIV ld::ExpressionValue expression_value_add(ld::Context *ctx,
