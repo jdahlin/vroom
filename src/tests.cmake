@@ -12,6 +12,17 @@ add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-linux
 add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
+# C++ from standard input, through the shell for the redirection
+add_test(NAME driver-cxx-stdin COMMAND sh -c "${OUT}/v++ -g -x c++ - -o ${OUT}/cxx-stdin < ${SRC}/test/driver/stdin.cpp")
+add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
+set_tests_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
+set_tests_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
+# a named pipe keeps its name, so a quoted include is looked for beside it
+add_test(NAME driver-cxx-fifo COMMAND sh -c
+  [=[rm -rf "$2" && mkdir -p "$2" && echo 'int beside;' > "$2/beside.h" && mkfifo "$2/main.cpp" || exit 1
+     echo '#include "beside.h"' > "$2/main.cpp" & "$1" -c "$2/main.cpp" -o "$2/main.o"]=]
+  sh ${OUT}/v++ ${OUT}/cxx-fifo)
+set_tests_properties(driver-cxx-fifo PROPERTIES LABELS "x86;fast" TIMEOUT 30)
 endif()
 # what a landing pad reads on Windows is in no register the unwinder loses: the allocation checker refuses it else
 foreach(level 0 2)

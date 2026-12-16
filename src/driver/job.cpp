@@ -418,12 +418,12 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
 #ifdef __cplusplus
     const char *main = job->main_file;
 
-    if (job->stdin_src) {
-        dprintf(job->errfd, "vcc: error: C++ from standard input is not "
-                            "compiled yet\n");
-        return 1;
-    }
+    /* (stdin_src also holds a named pipe's bytes, which keeps its name) */
+    if (!strcmp(main, "-"))
+        main = "<stdin>";
     CplusplusCompileOptions o = {};
+    o.text = job->stdin_src;
+    o.text_length = job->stdin_len;
     o.path = main;
     o.directory = env->cwd;
     o.edition = job->cxx;
