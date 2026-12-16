@@ -1925,6 +1925,17 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                               "shall be a pointer to member written as &C::m",
                               "temp.arg.nontype");
     }
+    /* a std::nullptr_t value: get_nullptr(), a constexpr variable */
+    if (!written_address &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus11)
+        for (SemanticIndex i = value_node; i;) {
+            QualifiedType of = semantics[i].type;
+            if (fundamental_of(of) == FundamentalType::StdNullptrT)
+                return AnalysisResult::WellFormed;
+            if (semantics[i].kind != SemanticNode::Kind::Conversion)
+                break;
+            i = semantics[i].as<SemanticNode::Kind::Conversion>().operand();
+        }
     /* from C++11 a constant expression that is a null member pointer value,
        (int C::*)0 */
     if (!written_address &&
