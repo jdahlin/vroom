@@ -804,6 +804,8 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             job->no_builtin_includes = 1;
         else if (!strcmp(a, "-v"))
             job->verbose = 1;
+        else if (!strcmp(a, "--version"))
+            job->version = 1;
         else if ((v = common::cmdlib_value("-resource-dir", argc, argv, &i)))
             job->resource_dir = v;
         else if ((v = common::cmdlib_value("--sysroot", argc, argv, &i)))
@@ -1080,7 +1082,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 }
 
 /* an option with a value clang would reject; no input file.  0 to go on; 1: the job ends */
-VPRIV int cmdline_check(driver::Job *job)
+VPRIV int cmdline_check(driver::Job *job, int outfd)
 {
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
@@ -1091,7 +1093,7 @@ VPRIV int cmdline_check(driver::Job *job)
         job->status = 1;
         return 1;
     }
-    if (!job->main_file && job->verbose) {
+    if (job->version || (!job->main_file && job->verbose)) {
         /* `cc -v` alone: the banner, as clang's (to stderr, status 0); configure scripts
 		   tell compilers apart by it (zlib's looks for "gcc" or "clang") */
         const char *selected;
@@ -1104,10 +1106,18 @@ VPRIV int cmdline_check(driver::Job *job)
         } else {
             selected = "aarch64-unknown-linux-gnu";
         }
-        dprintf(job->errfd,
-                "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
-                "model: posix\n",
-                23, selected);
+        /* (--version's first x.y.z is what meson and CMake take as the
+		   compiler's version: __clang_version__'s) */
+        if (job->version)
+            dprintf(outfd,
+                    "vcc clang version 23.1.6 (vcc 1.0)\nTarget: %s\nThread "
+                    "model: posix\n",
+                    selected);
+        else
+            dprintf(job->errfd,
+                    "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
+                    "model: posix\n",
+                    23, selected);
         job->status = 0;
         return 1;
     }

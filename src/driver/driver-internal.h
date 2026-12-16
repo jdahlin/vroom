@@ -104,6 +104,7 @@ struct Job {
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
+    int version; /* --version: the same banner on stdout, whatever else is given */
     const char *target_name; /* --target=T as given */
     char sysroot_directories
         [4]
@@ -232,7 +233,7 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
 /* cmdline.c: 0 to go on, 1 to end the job (status set), 2 to return 1 at once (the -ftls-model= error) */
 VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
-VPRIV int cmdline_check(driver::Job *job);
+VPRIV int cmdline_check(driver::Job *job, int outfd);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
