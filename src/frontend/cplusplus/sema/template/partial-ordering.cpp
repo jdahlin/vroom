@@ -825,6 +825,17 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
             type_table.parameters(ft.unqualified());
         CheckedSpan<const QualifiedType> gl =
             type_table.parameters(gt.unqualified());
+        /* (a member against a non-member: the member's inserted object
+           parameter stands first) */
+        OwnedArray<QualifiedType> fwith, gwith;
+        if (f_object) {
+            with_object_parameter(f, fl, gl, fwith);
+            fl = CheckedSpan<const QualifiedType>(fwith.data(), fwith.size());
+        }
+        if (g_object) {
+            with_object_parameter(g, gl, fl, gwith);
+            gl = CheckedSpan<const QualifiedType>(gwith.data(), gwith.size());
+        }
         if (fl.size() != gl.size())
             return 0;
         for (size_t i = 0; i < fl.size(); i++)
