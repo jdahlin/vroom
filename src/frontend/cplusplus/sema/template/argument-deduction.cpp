@@ -586,6 +586,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         return false;
     switch (pr.kind) {
     case Type::Kind::Pointer:
+    case Type::Kind::BlockPointer:
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
     case Type::Kind::PackExpansion:
