@@ -54,6 +54,8 @@ struct TreeChecker {
                k == SemanticNode::Kind::ConditionDeclaration ||
                /* [ext:gnu_statement_expressions] ({ ... }) */
                k == SemanticNode::Kind::StatementExpression ||
+               /* [ext:clang_blocks] a block literal */
+               k == SemanticNode::Kind::BlockLiteral ||
                /* T(args), a prvalue of class type ([expr.type.conv]/2) */
                k == SemanticNode::Kind::Construct ||
                (k >= SemanticNode::Kind::NewObject &&
