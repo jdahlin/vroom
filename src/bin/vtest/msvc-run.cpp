@@ -13,22 +13,6 @@ namespace vtest_suite
 namespace
 {
 
-/* the text of the first "cxx-run-flags:" line of a program, up to a '*' or the line's end: its words */
-void run_flags_of(const char *source, Array<char *> *words)
-{
-    const char *at = strstr(source, "cxx-run-flags:");
-    if (!at)
-        return;
-    at += strlen("cxx-run-flags:");
-    size_t n = 0;
-    while (at[n] && at[n] != '*' && at[n] != '\n')
-        n++;
-    char *copy = text_format("%.*s", static_cast<int>(n), at);
-    for (char *rest = copy, *w = nullptr; (w = strsep(&rest, " \t\r\v\f"));)
-        if (*w)
-            words->add() = text_dup(w);
-}
-
 bool program_selectable(const char *source)
 {
     const std::array<const char *, 7> excluded = {
@@ -40,177 +24,121 @@ bool program_selectable(const char *source)
     return selectable;
 }
 
-struct KnownRow {
-    char *name = nullptr;
-    char *kind = nullptr;
-    char *result = nullptr;
+/* whether the Windows target has what the program needs (cxx-run-requires) */
+bool target_meets(const char *source)
+{
+    char *needs = directive_text(source, "cxx-run-requires");
+    if (!needs)
+        return true;
+    if (!strncmp(needs, "cpu=", 4))
+        return !strcmp(needs + 4, "x86_64");
+    return strcmp(needs, "os!=windows") != 0;
+}
+
+struct Program {
+    char *stem = nullptr;
+    char *directory = nullptr; /* below the source root */
 };
 
-void known_read(const char *path, Array<KnownRow> *rows)
+/* DIRECTORY's programs the job can run, those of the names in SHADOW left out */
+void programs_add(const char *root, const char *directory,
+                  const Array<char *> &shadow, Array<Program> *out)
 {
-    size_t length = 0;
-    char *text = file_text(path, &length);
-    if (!text)
-        return;
-    for (char *rest = text, *line = nullptr; (line = strsep(&rest, "\n"));) {
-        if (!*line || *line == '#')
+    char **names = nullptr;
+    int n =
+        directory_names(text_format("%s/%s", root, directory), ".cpp", &names);
+    for (int i = 0; i < n; i++) {
+        bool shadowed = false;
+        for (int k = 0; k < shadow.n; k++)
+            shadowed |= !strcmp(shadow[k], names[i]);
+        char *source = file_text(
+            text_format("%s/%s/%s", root, directory, names[i]), nullptr);
+        if (shadowed || !source || !program_selectable(source) ||
+            !target_meets(source))
             continue;
-        std::array<char *, 4> fields = {};
-        size_t n = 0;
-        char *cursor = line;
-        while (n < fields.size()) {
-            fields[n++] = cursor;
-            char *tab = strchr(cursor, '\t');
-            if (!tab)
-                break;
-            *tab = 0;
-            cursor = tab + 1;
-        }
-        if (n != fields.size())
-            continue;
-        KnownRow &r = rows->add();
-        r.name = text_dup(fields[0]);
-        r.kind = text_dup(fields[1]);
-        r.result = text_dup(fields[2]);
+        Program &p = out->add();
+        p.stem = text_dup(names[i]);
+        *strrchr(p.stem, '.') = 0;
+        p.directory = text_dup(directory);
     }
-}
-
-/* the whitespace-separated words of LINE, and the text after the first two joined by single blanks */
-void words_of(const char *line, Array<char *> *words)
-{
-    char *copy = text_dup(line);
-    for (char *rest = copy, *w = nullptr; (w = strsep(&rest, " \t\r\v\f"));)
-        if (*w)
-            words->add() = w;
-}
-
-bool starts_with_any(const char *line,
-                     const std::array<const char *, 6> &prefixes)
-{
-    bool found = false;
-    for (const char *prefix : prefixes)
-        found |= !strncmp(line, prefix, strlen(prefix));
-    return found;
 }
 
 } // namespace
 
-char *msvc_run_select(const char *root, int count, int *selected)
+MsvcSelection msvc_run_select(const char *root, int count)
 {
-    char *dir = text_format("%s/src/test/cxx/run", root);
-    char **names = nullptr;
-    int n = directory_names(dir, ".cpp", &names);
-    Array<char *> kept;
-    for (int i = 0; i < n; i++) {
-        char *path = text_format("%s/%s", dir, names[i]);
-        size_t length = 0;
-        char *source = file_text(path, &length);
-        if (source && program_selectable(source))
-            kept.add() = names[i];
-    }
+    /* as the cxx-run suite: a program of run-msvc (the Microsoft ABI's values)
+       in place of run's of the same name */
+    char **twins = nullptr;
+    int n = directory_names(text_format("%s/src/test/cxx/run-msvc", root),
+                            ".cpp", &twins);
+    Array<char *> shadow;
+    for (int i = 0; i < n; i++)
+        shadow.add() = twins[i];
+    Array<Program> kept;
+    programs_add(root, "src/test/cxx/run-msvc", {}, &kept);
+    programs_add(root, "src/test/cxx/run", shadow, &kept);
     int step = std::max(1, kept.n / std::max(count, 1));
-    char *lines = text_dup("");
-    *selected = 0;
+    MsvcSelection s = {.sources = text_dup(""), .expected = text_dup("")};
     for (int i = 0; i < kept.n; i += step) {
-        char *path = text_format("%s/%s", dir, kept[i]);
-        size_t length = 0;
-        char *source = file_text(path, &length);
+        const Program &p = kept[i];
+        char *path = text_format("%s/%s.cpp", p.directory, p.stem);
+        char *source = file_text(text_format("%s/%s", root, path), nullptr);
         Array<char *> flags;
-        run_flags_of(source, &flags);
-        char *stem = text_dup(kept[i]);
-        *strrchr(stem, '.') = 0;
-        /* (the line ends in a blank after the path when there are no flags: the Python's did) */
-        char *line = text_format("%s src/test/cxx/run/%s ", stem, kept[i]);
-        for (int f = 0; f < flags.n; f++) {
-            if (f)
-                line = text_format("%s ", line);
-            line = text_format("%s%s", line, flags[f]);
-        }
-        lines = text_format("%s%s\n", lines, line);
-        (*selected)++;
+        directive_words(source, "cxx-run-flags", &flags);
+        directive_words(source, "cxx-run-vflags", &flags);
+        s.sources = text_format("%s%s %s", s.sources, p.stem, path);
+        for (int f = 0; f < flags.n; f++)
+            s.sources = text_format("%s %s", s.sources, flags[f]);
+        s.sources = text_format("%s\n", s.sources);
+        Expectation e;
+        expectation_read(
+            text_format("%s/%s/%s.expect", root, p.directory, p.stem), &e);
+        s.expected = text_format("%s%s %d\n", s.expected, p.stem, e.exit_code);
+        s.count++;
     }
-    return lines;
+    return s;
 }
 
-int msvc_run_judge(const char *known_path, const char *results, char **report)
+int msvc_run_judge(const char *results, char **report)
 {
-    Array<KnownRow> all;
-    known_read(known_path, &all);
-    Array<KnownRow> known;
-    for (int i = 0; i < all.n; i++)
-        if (!strcmp(all[i].kind, "gap") || !strcmp(all[i].kind, "cioracle"))
-            known.add() = all[i];
-    const std::array<const char *, 6> stages = {"PASS",    "FAIL",  "LINK",
-                                                "COMPILE", "CRASH", "EMPTY"};
-    int unexpected = 0, oracle_count = 0, gap_count = 0, skipped = 0;
-    int line_count = 0;
-    int pass = 0;
+    const std::array<const char *, 5> failures = {"FAIL", "LINK", "COMPILE",
+                                                  "CRASH", "EMPTY"};
+    int pass = 0, failed = 0;
     char *out = text_dup("");
     char *copy = text_dup(results);
-    for (char *rest = copy, *raw = nullptr; (raw = strsep(&rest, "\n"));) {
-        if (!strncmp(raw, "SKIP", 4))
-            skipped++;
-        if (!starts_with_any(raw, stages))
-            continue;
-        Array<char *> words;
-        words_of(raw, &words);
-        if (words.n < 2)
-            continue;
-        line_count++;
-        char *line = text_dup(raw);
-        for (size_t k = strlen(line); k && strchr(" \t\r\v\f", line[k - 1]);)
-            line[--k] = 0;
-        const char *name = words[1];
-        char *result = text_dup("");
-        for (int w = 2; w < words.n; w++) {
-            if (w > 2)
-                result = text_format("%s ", result);
-            result = text_format("%s%s", result, words[w]);
-        }
-        const KnownRow *row = nullptr;
-        for (int i = 0; i < known.n; i++)
-            if (!strcmp(known[i].name, name))
-                row = &known[i];
-        if (!strncmp(line, "PASS", 4))
+    for (char *rest = copy, *line = nullptr; (line = strsep(&rest, "\n"));) {
+        size_t word = strcspn(line, " \t\r");
+        if (word == 4 && !strncmp(line, "PASS", word))
             pass++;
-        if (row) {
-            const char *stage = "FAIL";
-            if (!*row->result)
-                stage = "COMPILE";
-            if (!strcmp(words[0], stage) && !strcmp(result, row->result)) {
-                if (!strcmp(row->kind, "gap"))
-                    gap_count++;
-                else
-                    oracle_count++;
+        for (const char *failure : failures) {
+            if (word != strlen(failure) || strncmp(line, failure, word) != 0)
                 continue;
-            }
-            if (!strncmp(line, "PASS", 4))
-                out = text_format("%sXPASS %s passes but is listed in "
-                                  "src/scripts/msvc-run-known.txt\n",
-                                  out, name);
-            else
-                out = text_format("%s%s  (listed with: %s)\n", out, line,
-                                  row->result);
-            unexpected++;
-        } else if (strncmp(line, "PASS", 4)) {
             out = text_format("%s%s\n", out, line);
-            unexpected++;
+            failed++;
         }
     }
-    out = text_format(
-        "%smsvc-run-tests: %d pass, %d unexpected, %d oracle differences, %d "
-        "known gaps (of %d; 0 from the cache; %d the oracle does not build)\n",
-        out, pass, unexpected, oracle_count, gap_count, line_count, skipped);
-    *report = out;
-    if (unexpected)
+    *report = text_format("%smsvc-run-tests: %d pass, %d failed\n", out, pass,
+                          failed);
+    /* (no result at all: the job ran nothing) */
+    if (failed || !pass)
         return 1;
     return 0;
 }
 
+static bool text_write(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return false;
+    fputs(text, f);
+    return !fclose(f);
+}
+
 int msvc_run_main(int argc, char **argv)
 {
-    const char *usage = "usage: vtest msvc-run emit TGZ [-n N] | judge RESULTS "
-                        "[--known FILE]\n";
+    const char *usage =
+        "usage: vtest msvc-run emit TGZ [-n N] | judge RESULTS\n";
     if (argc < 4) {
         fputs(usage, stderr);
         return 2;
@@ -220,29 +148,22 @@ int msvc_run_main(int argc, char **argv)
         for (int i = 4; i + 1 < argc; i++)
             if (!strcmp(argv[i], "-n"))
                 count = atoi(argv[i + 1]);
-        int selected = 0;
-        char *lines = msvc_run_select(".", count, &selected);
+        MsvcSelection s = msvc_run_select(".", count);
         char *directory = text_format("%s.dir", argv[3]);
         if (system(text_format("rm -rf '%s' && mkdir -p '%s'", directory,
                                directory)))
             return 1;
-        FILE *f = fopen(text_format("%s/sources.txt", directory), "w");
-        if (!f)
+        if (!text_write(text_format("%s/sources.txt", directory), s.sources) ||
+            !text_write(text_format("%s/expected.txt", directory), s.expected))
             return 1;
-        fputs(lines, f);
-        fclose(f);
-        if (system(
-                text_format("tar -czf '%s' -C '%s' sources.txt && rm -rf '%s'",
-                            argv[3], directory, directory)))
+        if (system(text_format(
+                "tar -czf '%s' -C '%s' sources.txt expected.txt && rm -rf '%s'",
+                argv[3], directory, directory)))
             return 1;
-        printf("%d sources selected\n", selected);
+        printf("%d sources selected\n", s.count);
         return 0;
     }
     if (!strcmp(argv[2], "judge")) {
-        const char *known = "src/scripts/msvc-run-known.txt";
-        for (int i = 4; i + 1 < argc; i++)
-            if (!strcmp(argv[i], "--known"))
-                known = argv[i + 1];
         size_t length = 0;
         char *results = file_text(argv[3], &length);
         if (!results) {
@@ -250,7 +171,7 @@ int msvc_run_main(int argc, char **argv)
             return 2;
         }
         char *report = nullptr;
-        int status = msvc_run_judge(known, results, &report);
+        int status = msvc_run_judge(results, &report);
         fputs(report, stdout);
         return status;
     }
