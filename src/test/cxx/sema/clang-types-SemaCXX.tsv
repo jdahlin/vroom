@@ -80841,6 +80841,7 @@ E	168:25-168:27	lvalue	int[1]
 E	173:38-173:46	lvalue	bool
 E	173:45-173:46	lvalue	unsigned char
 E	177:27-177:39	lvalue	const int
+E	217:16-217:17	lvalue	int *
 @	SemaCXX/references.cpp	-std=c++11
 D	4:5	int (int)
 D	6:6	void ()
@@ -80933,6 +80934,7 @@ E	168:25-168:27	lvalue	int[1]
 E	173:38-173:46	lvalue	bool
 E	173:45-173:46	lvalue	unsigned char
 E	177:27-177:39	lvalue	const int
+E	217:16-217:17	lvalue	int *
 @	SemaCXX/references.cpp	-std=c++14
 D	4:5	int (int)
 D	6:6	void ()
@@ -81026,6 +81028,7 @@ E	168:25-168:27	lvalue	int[1]
 E	173:38-173:46	lvalue	bool
 E	173:45-173:46	lvalue	unsigned char
 E	177:27-177:39	lvalue	const int
+E	217:16-217:17	lvalue	int *
 @	SemaCXX/reinterpret-cast.cpp	-std=gnu++17 -Wundefined-reinterpret-cast -Wno-unused-volatile-lvalue -isystem @RESOURCE@
 D	7:16	void (*)()
 D	10:6	void ()
