@@ -67,7 +67,7 @@ struct VppJob {
 };
 
 static VppJob *vxx_jobs;
-static int vxx_job_count, vxx_compare_mode, vxx_warmup;
+static int vxx_job_count, vxx_compare_mode, vxx_warmup, vxx_batch_err;
 static const char *vxx_batch_directory;
 
 static int vxx_null_fd =
@@ -79,8 +79,7 @@ static void vxx_job_run(void *arg, size_t k)
     VppJob *j = &vxx_jobs[k];
     driver::Environment e = {.cwd = vxx_batch_directory,
                              .outfd = vxx_null_fd,
-                             .errfd =
-                                 getenv("VXX_BATCH_ERR") ? 2 : vxx_null_fd};
+                             .errfd = vxx_batch_err ? 2 : vxx_null_fd};
     port::Perf v0, ph0[driver::DriverPhaseCount];
     double t0 = 0.0;
 
@@ -282,7 +281,16 @@ static int vxx_vlink_spawn(int argc, char **argv, void *ctx)
     return port::process_run(path, argv);
 }
 
-enum { OptCmpFiles = 1, OptBatch, OptJ, OptC, OptCmp, OptWarm, OptStats };
+enum {
+    OptCmpFiles = 1,
+    OptBatch,
+    OptJ,
+    OptC,
+    OptCmp,
+    OptWarm,
+    OptStats,
+    OptBatchErr,
+};
 static constexpr common::CmdlibOption vxx_options[] = {
     {.id = OptCmpFiles,
      .spelling = "--cmp-files",
@@ -318,6 +326,11 @@ static constexpr common::CmdlibOption vxx_options[] = {
      .spelling = "--stats",
      .metavar = "FILE",
      .description = "Write batch statistics.",
+     .attached = false},
+    {.id = OptBatchErr,
+     .spelling = "--batch-err",
+     .metavar = nullptr,
+     .description = "Forward batch job diagnostics to stderr.",
      .attached = false},
     {.id = 0,
      .spelling = nullptr,
@@ -355,14 +368,55 @@ unsigned long long image_options_hash(int argc, char **argv)
     }
     return hash;
 }
-} // namespace
 
 /* -fpch-image, the first argument (doc/PLAN-pch.md P3): -include-pch F loads
    the memory image F.img when it was made from F as it is and from the same
    inputs, else this run writes it at the prefix's end (a bad or stale image
    falls back to the recipe).  Not passed on. */
-namespace
+void setup_pch_image(int &argc, char **&argv)
 {
+    if (argc <= 1 || strcmp(argv[1], "-fpch-image"))
+        return;
+
+    argv[1] = argv[0];
+    argv++;
+    argc--;
+    static std::array<char, 4096> image_path;
+    std::array<char, 4096> here;
+    bool found = false;
+    for (int i = 1;
+         i + 1 < argc && port::path_current_directory(here.data(), here.size());
+         i++) {
+        if (strcmp(argv[i], "-include-pch"))
+            continue;
+        unsigned long long recipe =
+            driver::pch_recipe_current(here.data(), argv[i + 1]);
+        if (!recipe) {
+            found = false;
+            break;
+        }
+        port::image_id_salt = recipe ^ image_options_hash(argc, argv);
+        snprintf(image_path.data(), image_path.size(), "%s.img", argv[i + 1]);
+        found = true;
+    }
+    /* a second prefix text is not part of the image; elsewhere v++ is
+       position independent and an image's addresses would be stale */
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "-include") || !strcmp(argv[i], "-imacros"))
+            found = false;
+#if !defined(__x86_64__) || !defined(__linux__)
+    found = false;
+#endif
+    if (found && !port::path_access(image_path.data(), port::ACCESS_READ)) {
+        if (port::image_load(image_path.data(), port::image_binary_id())) {
+            port::image_zone_create(); /* stale: made again */
+            port::image_set_output(image_path.data());
+        }
+    } else if (found) {
+        port::image_zone_create();
+        port::image_set_output(image_path.data());
+    }
+}
 
 /* compiles recurse (the front ends): the main thread's stack may grow as far
    as a worker thread's (16 MiB), where the shell's usual 8 MiB ends a TU about
@@ -373,6 +427,60 @@ void stack_limit_raise()
     port::stack_limit_raise(16u << 20);
 }
 
+bool wants_help(int argc, char **argv, bool &show_hidden)
+{
+    if (argc != 2)
+        return false;
+    if (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h")) {
+        show_hidden = false;
+        return true;
+    }
+    if (!strcmp(argv[1], "--help-hidden")) {
+        show_hidden = true;
+        return true;
+    }
+    return false;
+}
+
+int run_cmp_files(const char *ours, const char *ref, bool use_cache)
+{
+    int fd = port::file_open_read(ours);
+    port::FileStat st;
+
+    if (fd < 0 || port::file_stat(fd, &st))
+        return 2;
+    const void *text = nullptr;
+    if (!port::file_map_read(fd, static_cast<size_t>(st.st_size) + 1, &text))
+        return 2;
+    return driver::tokens_compare(static_cast<const char *>(text),
+                                  static_cast<size_t>(st.st_size), ref,
+                                  use_cache);
+}
+
+int run_batch_command(int argc, char **argv)
+{
+    int nthr = port::task_jobs_from_environment(6);
+    const char *statsf = nullptr;
+
+    for (int i = 3; i < argc; i++) {
+        int option =
+            common::cmdlib_match(vxx_options, argc - i, argv + i, nullptr);
+        if (option == OptJ)
+            nthr = atoi(argv[++i]);
+        else if (option == OptC)
+            vxx_batch_directory = argv[++i];
+        else if (option == OptCmp)
+            vxx_compare_mode = 1;
+        else if (option == OptWarm)
+            vxx_warmup = atoi(argv[++i]);
+        else if (option == OptStats)
+            statsf = argv[++i];
+        else if (option == OptBatchErr)
+            vxx_batch_err = 1;
+    }
+    return vxx_batch_run(argv[2], nthr, statsf);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -380,110 +488,38 @@ int main(int argc, char **argv)
     stack_limit_raise();
     /* the zone comes first, so that every region and table of the job is
        in it */
-    if (argc > 1 && !strcmp(argv[1], "-fpch-image")) {
-        argv[1] = argv[0];
-        argv++;
-        argc--;
-        static std::array<char, 4096> image_path;
-        std::array<char, 4096> here;
-        bool found = false;
-        for (int i = 1; i + 1 < argc &&
-                        port::path_current_directory(here.data(), here.size());
-             i++) {
-            if (strcmp(argv[i], "-include-pch"))
-                continue;
-            unsigned long long recipe =
-                driver::pch_recipe_current(here.data(), argv[i + 1]);
-            if (!recipe) {
-                found = false;
-                break;
-            }
-            port::image_id_salt = recipe ^ image_options_hash(argc, argv);
-            snprintf(image_path.data(), image_path.size(), "%s.img",
-                     argv[i + 1]);
-            found = true;
-        }
-        /* a second prefix text is not part of the image; elsewhere v++ is
-           position independent and an image's addresses would be stale */
-        for (int i = 1; i < argc; i++)
-            if (!strcmp(argv[i], "-include") || !strcmp(argv[i], "-imacros"))
-                found = false;
-#if !defined(__x86_64__) || !defined(__linux__)
-        found = false;
-#endif
-        if (found && !port::path_access(image_path.data(), port::ACCESS_READ)) {
-            if (port::image_load(image_path.data(), port::image_binary_id())) {
-                port::image_zone_create(); /* stale: made again */
-                port::image_set_output(image_path.data());
-            }
-        } else if (found) {
-            port::image_zone_create();
-            port::image_set_output(image_path.data());
-        }
-    }
-    if (common::cmdlib_wants_help(argc, argv)) {
+    setup_pch_image(argc, argv);
+
+    bool show_hidden = false;
+    if (wants_help(argc, argv, show_hidden)) {
         common::cmdlib_print_help(
             "Usage: v++ [compiler options] INPUT | --batch LIST [OPTIONS]",
             vxx_options);
-        driver::compiler_options_print();
+        driver::compiler_options_print(show_hidden);
         return 0;
     }
 
-    driver::Environment e = {.outfd = 1, .errfd = 2};
-    const char *w = getenv("VXX_WARM");
-
     int command =
         common::cmdlib_match(vxx_options, argc - 1, argv + 1, nullptr);
-    if (argc == 4 && command == OptCmpFiles) {
-        int fd = port::file_open_read(argv[2]);
-        port::FileStat st;
-
-        if (fd < 0 || port::file_stat(fd, &st))
-            return 2;
-        const void *text = nullptr;
-        if (!port::file_map_read(fd, static_cast<size_t>(st.st_size) + 1,
-                                 &text))
-            return 2;
-        return driver::tokens_compare(static_cast<const char *>(text),
-                                      static_cast<size_t>(st.st_size), argv[3]);
-    }
-    if (argc >= 3 && command == OptBatch) {
-        int nthr = port::task_jobs_from_environment(6);
-        const char *statsf = nullptr;
-
-        for (int i = 3; i < argc; i++) {
-            int option =
-                common::cmdlib_match(vxx_options, argc - i, argv + i, nullptr);
-            if (option == OptJ)
-                nthr = atoi(argv[++i]);
-            else if (option == OptC)
-                vxx_batch_directory = argv[++i];
-            else if (option == OptCmp)
-                vxx_compare_mode = 1;
-            else if (option == OptWarm)
-                vxx_warmup = atoi(argv[++i]);
-            else if (option == OptStats)
-                statsf = argv[++i];
+    if (command == OptCmpFiles && (argc == 4 || argc == 5)) {
+        bool use_cache = true;
+        int first = 2;
+        if (argc == 5 && !strcmp(argv[2], "--vcc-cmp-nocache")) {
+            use_cache = false;
+            first = 3;
         }
-        return vxx_batch_run(argv[2], nthr, statsf);
+        if (first + 1 < argc)
+            return run_cmp_files(argv[first], argv[first + 1], use_cache);
     }
+    if (argc >= 3 && command == OptBatch)
+        return run_batch_command(argc, argv);
 
-    for (int r = w ? atoi(w) : 0; r > 0; r--) {
-        driver::Environment q = {.outfd = -1, .errfd = 2};
-        char **av = VALLOCA(char *, static_cast<size_t>(argc) + 3);
-        int n = 0;
-
-        for (auto *entry : common::vspan(argv, argc))
-            av[n++] = entry;
-        av[n++] = literal_argument("-o");
-        av[n++] = literal_argument("/dev/null");
-        av[n] = nullptr;
-        driver::job_run(n, av, &q);
-    }
+    driver::Environment e = {.outfd = 1, .errfd = 2};
     if (driver::mingw_link_wanted(argc, argv))
         return driver::mingw_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
     if (driver::linux_link_wanted(argc, argv))
         return driver::linux_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
+
     /* one job, then the process ends: its C++ tables need not be freed
        one object at a time (as clang's -disable-free) */
     cplusplus::process_ends_after_job = true;

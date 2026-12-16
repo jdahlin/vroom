@@ -76,6 +76,27 @@ int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
 
 #ifdef __cplusplus
 }
+
+namespace cplusplus
+{
+
+/* High-level compilation passes of the C++ front end and back end. */
+enum class PipelineStage {
+    Lex,
+    Preprocess,
+    Parse,
+    Sema,
+    Lower,
+    CodegenAndEmit,
+};
+
+/* Run the C++ compilation pipeline (lex -> pp -> parse -> sema -> lower/mangle
+   -> codegen/emit), stopping early when requested by -fsyntax-only or
+   -fcxx-dump=.  Returns 0 on success, 1 on error. */
+int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
+                     const cc::Options *co);
+
+} // namespace cplusplus
 #endif
 
 #endif
