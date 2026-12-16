@@ -13,8 +13,8 @@ int main()
         return 1;
     if (e < 2.71L || e > 2.72L)
         return 2;
-    /* the bits past a double's 53 are kept */
-    if (p == static_cast<double>(p))
+    /* the bits past a double's 53 are kept, where long double has them */
+    if (sizeof(long double) > sizeof(double) && p == static_cast<double>(p))
         return 3;
     return 0;
 }

@@ -18,6 +18,6 @@ public:
 
 int main()
 {
-    C<long> c;
+    C<long long> c; /* (long is 4 bytes on Windows) */
     return c.size() == 16 ? 0 : 1;
 }
