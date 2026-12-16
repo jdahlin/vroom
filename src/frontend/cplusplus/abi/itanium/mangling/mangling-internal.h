@@ -643,6 +643,8 @@ class ItaniumMangler
     bool type_of_written_operand(SyntaxElement a, QualifiedType &t,
                                  FundamentalType &keyword_type) const;
     bool type_operand_of_written(SyntaxElement a);
+    SyntaxElement written_array_bound(SyntaxElement a, QualifiedType t) const;
+    bool array_type_of_written(QualifiedType t, SyntaxElement bound);
     bool cast_arguments_of_written(SyntaxElement list);
     bool written_argument_is_primary(SyntaxElement a) const;
     bool template_args_of_written(SyntaxElement id, bool &dependent);
