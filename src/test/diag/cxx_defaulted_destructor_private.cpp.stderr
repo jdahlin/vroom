@@ -1,0 +1,3 @@
+cxx_defaulted_destructor_private.cpp:8:17: error: the destructor of the object is potentially invoked and it is private or protected ([class.access])
+cxx_defaulted_destructor_private.cpp:9:19: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_defaulted_destructor_private.cpp:10:22: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])

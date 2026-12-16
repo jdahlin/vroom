@@ -198,8 +198,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     if (is_class_type(returns)) {
         EntityIndex record = type_table[returns.unqualified()].entity;
         if (is_class_entity(record) && require_complete(returns) &&
-            entity_table[record].details().destructor &&
-            !accessible(entity_table[record].details().destructor))
+            destructor_inaccessible(record))
             return ill_formed(n,
                               "the destructor for the returned object is "
                               "potentially invoked and it is private or "
@@ -260,8 +259,6 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
                (declares_move_constructor(object.entity) ||
-                /* (X(X&&) = default: no entity when trivial) */
-                entity_table[object.entity].defaulted_move_constructor ||
                 /* ... or, where the copy constructor is deleted, a
                    constructor template may take the rvalue (X(Y<U>&&) with
                    U such that Y<U> is X); the lvalue could only choose the
@@ -278,26 +275,6 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move that converts to another type");
-    } else if (movable && m.category == ValueCategory::Lvalue &&
-               object.kind == Type::Kind::ClassType &&
-               tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-               !copies_bytes(object.entity) &&
-               !declares_copy_constructor(object.entity) &&
-               !entity_table[object.entity].defaulted_copy_constructor &&
-               !entity_table[object.entity].details().user_copy_assignments &&
-               !entity_table[object.entity].defaulted_copy_assignment &&
-               !declares_move_assignment(object.entity) &&
-               !(entity_table[object.entity].details().destructor &&
-                 !entity_table[entity_table[object.entity].details().destructor]
-                      .implicit)) {
-        /* [class.copy.elision]/3, [class.copy.ctor]/8: an implicitly-declared
-           move constructor is selected for an xvalue of the same class type. */
-        if (m.type.unqualified() == returns.unqualified())
-            m.category = ValueCategory::Xvalue;
-        else if (!conversion_ignores_value_category(object.entity))
-            return not_supported_because(
-                n, "class.copy.elision",
-                "an implicit move with an implicit move constructor");
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
                tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
@@ -355,11 +332,16 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
 bool SemanticAnalysis::template_beside_deleted_copy(EntityIndex c) const
 {
     const Entity &x = entity_table[c];
-    if (!x.details().constructor_template && !x.details().constructor_templates)
+    if ((!x.details().constructor_template &&
+         !x.details().constructor_templates) ||
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         return false;
-    return std::ranges::any_of(constructors_of(x), [&](EntityIndex k) {
-        return entity_table[k].deleted && copy_or_move_constructor(c, k);
-    });
+    OwnedArray<EntityIndex> copies;
+    special_members(c, ImplicitMember::CopyConstructor, copies);
+    bool deleted = false;
+    for (EntityIndex k : copies)
+        deleted |= entity_table[k].deleted;
+    return deleted;
 }
 
 /*

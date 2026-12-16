@@ -290,7 +290,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                     function_templates.size())];
             if (!declares)
                 earlier.definition = declaration;
-            function_templates.truncate(function_templates.size() - 1);
+            forget_template(function_templates.size() - 1);
         }
     }
     return AnalysisResult::WellFormed;
@@ -655,6 +655,17 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
     if (result == AnalysisResult::WellFormed)
         explicitly_specialized_enumerations.append(member);
     return true;
+}
+
+/* takes the record at that index back: the last one, or one that the analysis
+   made others after, which stays as no template's */
+void SemanticAnalysis::forget_template(size_t at)
+{
+    if (at + 1 == function_templates.size())
+        function_templates.truncate(at);
+    else
+        function_templates[TemplateRef::at(at)] = FunctionTemplate();
+    templates_by_primary.clear();
 }
 
 /*
@@ -1064,12 +1075,12 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                     provisional.parameter_count = parameters.size();
                     provisional.is_class = true;
                     provisional.primary = ct;
+                    const size_t at = function_templates.size();
                     function_templates.append(provisional);
                     bool satisfied = true;
                     AnalysisResult judged = template_constraints_satisfied(
-                        TemplateRef::at(function_templates.size() - 1), d,
-                        satisfied);
-                    function_templates.truncate(function_templates.size() - 1);
+                        TemplateRef::at(at), d, satisfied);
+                    forget_template(at);
                     if (judged != AnalysisResult::WellFormed)
                         return judged;
                     if (!satisfied)

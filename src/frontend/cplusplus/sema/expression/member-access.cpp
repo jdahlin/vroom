@@ -154,8 +154,7 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
    a member */
 bool SemanticAnalysis::trivial_zero_initialized(EntityIndex c)
 {
-    bool known = true;
-    if (!trivial_default_constructor(c, known) || !known)
+    if (!trivial_default_constructor(c))
         return false;
     const Entity &k = entity_table[c];
     for (EntityIndex member_index : members_of(k)) {

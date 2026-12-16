@@ -31,7 +31,6 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
        way) */
     if (has_capture || !tokens.files.behavior.has(
                            LanguageFeature::DefaultConstructibleLambdas)) {
-        entity_table[c].implicit_default_deleted = true;
         entity_table[c].closure_assignment_deleted = true;
     }
     /* [class.mem]/7: complete, its members laid out ([abi:class-types]) */

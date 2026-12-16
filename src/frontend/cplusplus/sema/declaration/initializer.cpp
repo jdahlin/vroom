@@ -1362,124 +1362,32 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                [class.copy.elision]/1); the elided call is the C++17
                initialization.  One analysis does not follow: not
                analysed */
-            bool temporary_copy_usable = true;
+            const QualifiedType function_result =
+                type_table[entity_table[found.function].type.unqualified()]
+                    .operand;
+            const Type::Kind returned =
+                type_table[function_result.unqualified()].kind;
+            auto temporary_copy = SpecialMemberChoice::Use::Usable;
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
-                bool non_throwing = true;
-                /* (a volatile result binds to no implicit copy
-                   constructor's const T&; a ref-qualified conversion
-                   function, [ext:clang_later_edition_features] before
-                   C++11, chosen for a returned local treated as an rvalue
-                   first) */
-                QualifiedType yielded =
-                    type_table[entity_table[found.function].type.unqualified()]
-                        .operand;
-                const struct Type &rt = type_table[yielded.unqualified()];
-                if (rt.kind == Type::Kind::LvalueReference ||
-                    rt.kind == Type::Kind::RvalueReference)
-                    yielded = rt.operand;
-                /* [class.copy.ctor]/7: the implicit copy constructor's
-                   const T& (and the move one's T&&) binds no volatile
-                   object ([dcl.init.ref]/5): CWG 59's convert_to<const
-                   volatile A>, clang's "no viable constructor copying" */
-                if (yielded.cv().has(cv_volatile) &&
-                    !has_user_constructor_template(target.entity) &&
-                    !declares_copy_constructor(target.entity) &&
-                    !user_declares_move_constructor(target.entity))
-                    return ill_formed(at,
-                                      "the copy of a volatile result has no "
-                                      "viable constructor",
-                                      "class.copy.ctor");
-                /* a const result binds to no T&&, and a user's move
-                   constructor deletes the implicit copy one */
-                if (yielded.cv().has(cv_const) &&
-                    !has_user_constructor_template(target.entity) &&
-                    !declares_copy_constructor(target.entity) &&
-                    user_declares_move_constructor(target.entity))
-                    return ill_formed(at,
-                                      "the copy of a const result has no "
-                                      "viable constructor",
-                                      "class.copy.ctor");
-                /* (a ref-qualifier chose the function: its result is
-                   copied as any other's) */
-                if (yielded.cv().has(cv_volatile))
-                    return not_supported_because(
-                        at, "over.match.copy",
-                        "a conversion function in this copy-initialization");
-                /* (a deleted implicit copy constructor copies no bytes,
-                   unless the implicit move one does) */
-                temporary_copy_usable =
-                    (copies_bytes(target.entity) &&
-                     (!entity_table[target.entity].implicit_copy_deleted ||
-                      trivial_implicit_move_declared(target.entity))) ||
-                    value_parameter_constructible(
-                        target.entity,
-                        /* a const result binds to no T&& */
-                        tokens.files.behavior.has(
-                            LanguageFeature::RvalueReferences) &&
-                            !yielded.cv().has(cv_const),
-                        non_throwing);
+                /* [over.best.ics]/4: the copy is a second step that takes no
+                   user-defined conversion (CWG84) */
+                ScopedValue<bool> second(second_conversion, true);
+                temporary_copy =
+                    try_special_member(
+                        QualifiedType::make(type.unqualified(), cv_none),
+                        ImplicitMember::MoveConstructor,
+                        cv_of(type_table, referenced_type(function_result)))
+                        .use;
             }
-            /* [class.copy.ctor]/1, [dcl.init.ref]/5: a class whose only
-               constructors are copy constructors taking X& (C(C&), CWG
-               177) has none the prvalue result binds to */
-            Type::Kind returned =
-                type_table
-                    [type_table[entity_table[found.function].type.unqualified()]
-                         .operand.unqualified()]
-                        .kind;
-            /* a reference to const binds to no X& either */
-            bool const_glvalue = false;
-            if (returned == Type::Kind::LvalueReference) {
-                const TypeIndex function_type =
-                    entity_table[found.function].type.unqualified();
-                const QualifiedType reference =
-                    type_table[function_type].operand;
-                const_glvalue =
-                    type_table[reference.unqualified()].operand.cv().has(
-                        cv_const);
-            }
-            if (!temporary_copy_usable &&
-                (const_glvalue || (returned != Type::Kind::LvalueReference &&
-                                   returned != Type::Kind::RvalueReference)) &&
-                !has_user_constructor_template(target.entity)) {
-                bool only_nonconst_copies = false, nonconst_copy = false;
-                for (EntityIndex f : constructors_of(target.entity)) {
-                    /* (a default constructor copies nothing; X(...) takes
-                       the result) */
-                    const struct Type &signature =
-                        type_table[entity_table[f].type.unqualified()];
-                    if (!signature.parameter_count && !signature.variadic)
-                        continue;
-                    only_nonconst_copies = false;
-                    if (!copy_or_move_constructor(target.entity, f)) {
-                        /* [over.best.ics]/4: the temporary's copy is a
-                           second step that takes no user-defined
-                           conversion, so a constructor whose parameter is
-                           of an unrelated class or of no class type (B(C)
-                           beside B's operator C, CWG84) is not viable */
-                        if (signature.parameter_count &&
-                            !constructor_parameter_related(target.entity, f)) {
-                            only_nonconst_copies = true;
-                            continue;
-                        }
-                        break;
-                    }
-                    const struct Type &p =
-                        type_table[type_table
-                                       .parameters(entity_table[f]
-                                                       .type.unqualified())[0]
-                                       .unqualified()];
-                    if (p.kind != Type::Kind::LvalueReference ||
-                        p.operand.cv().has(cv_const))
-                        break;
-                    only_nonconst_copies = nonconst_copy = true;
-                }
-                if (only_nonconst_copies && nonconst_copy)
-                    return ill_formed(at,
-                                      "the copy of the conversion's result "
-                                      "has no viable constructor",
-                                      "class.copy.ctor");
-            }
+            if (temporary_copy == SpecialMemberChoice::Use::Deleted &&
+                returned != Type::Kind::LvalueReference &&
+                returned != Type::Kind::RvalueReference)
+                return ill_formed(at,
+                                  "the copy of the conversion's result has no "
+                                  "viable constructor",
+                                  "class.copy.ctor");
+            const bool temporary_copy_usable =
+                temporary_copy == SpecialMemberChoice::Use::Usable;
             /* (a glvalue result is copied by the constructor overload
                resolution below, [dcl.init]/17.6.2) */
             bool glvalue_result = returned == Type::Kind::LvalueReference ||
@@ -1561,11 +1469,23 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
         VTRY_SET(r, elided_copy_default_arguments(at, target.entity));
     }
+    /* /17.6.2: no constructor of an aggregate, whose are all implicit, takes
+       another class's object or a volatile one */
+    if (direct && !related && (!same || m.type.cv().has(cv_volatile)) &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20 &&
+        is_aggregate(target.entity)) {
+        OwnedArray<ExpressionMeaning> arguments;
+        arguments.append(m);
+        return parenthesized_aggregate_initialization(at, type, arguments,
+                                                      result);
+    }
     if (!(same && m.category == ValueCategory::Prvalue) &&
         (entity_table[target.entity].details().first_constructor ||
          entity_table[target.entity].details().constructor_templates ||
-         /* its deleted implicit copy constructor (construct) */
-         entity_table[target.entity].implicit_copy_deleted)) {
+         /* (its deleted or inaccessible copy constructor, or one that does
+            not take a volatile source) */
+         (entity_table[target.entity].details().size &&
+          (!copies_bytes(target.entity) || m.type.cv().has(cv_volatile))))) {
         /* /17.6.2 by [over.match.ctor]; /17.6.3: a user-defined
            conversion by a converting constructor ([class.conv.ctor]),
            whose result initializes the object (the copy elided) */
@@ -1609,14 +1529,6 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 "a derived-to-base copy that is not a byte copy");
         VTRY_SET(r, to_base(at.first_token(), target.entity, m, true, true));
         same = true;
-    }
-    if (!same && direct &&
-        tokens.files.behavior.edition >= StandardEdition::Cplusplus20 &&
-        is_aggregate(target.entity)) {
-        OwnedArray<ExpressionMeaning> arguments;
-        arguments.append(m);
-        return parenthesized_aggregate_initialization(at, type, arguments,
-                                                      result);
     }
     if (!same && !direct &&
         type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
@@ -1734,6 +1646,13 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
         result.node = m.node;
         return AnalysisResult::WellFormed;
     }
+    /* [dcl.init]/17.5: an array is initialized by a list or a string
+       literal */
+    if (target.kind == Type::Kind::Array &&
+        type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
+        return ill_formed(at,
+                          "an array initialized from an object of class type",
+                          "dcl.init");
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&
@@ -2743,14 +2662,13 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             empty_list_uses_constructors(c))
             return constructor_list_initialization(list, clauses, type, direct,
                                                    result);
-        if (clauses.empty() && entity_table[c].details().first_constructor) {
+        if (clauses.empty()) {
             OwnedArray<ExpressionMeaning> none;
             AnalysisResult r = construct(list, type, none, {}, result);
             if (r == AnalysisResult::WellFormed)
                 result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
-                semantics[result.node].kind == SemanticNode::Kind::Construct &&
-                entity_table[semantics[result.node].entity_b()].explicit_)
+                explicit_default_constructor(c))
                 /* [over.match.list]/1 */
                 return ill_formed(list,
                                   "In copy-list-initialization, if an explicit "
@@ -2759,58 +2677,6 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                                   "over.match.list");
             return r;
         }
-        /* (3.5) without a user-provided default constructor (X() =
-           default, or an empty base class or a private member making it
-           no aggregate): [dcl.init]/8.2: "the object is zero-initialized
-           and ... if T has a non-trivial default constructor, the object
-           is default-initialized", the elements as an empty list
-           initializes an aggregate's ([dcl.init.aggr]/5); an empty base
-           class subobject ([class.derived]/4), no element, only when
-           trivial */
-        const Entity &x = entity_table[c];
-        bool trivial_empty_bases = true;
-        for (EntityIndex base_index : bases_of(x)) {
-            const Entity &b = entity_table[base_index];
-            if (b.field != UINT32_MAX)
-                continue;
-            /* (value-initializing it does nothing: a user-declared
-               assignment operator, say, is no matter) */
-            EntityIndex base = type_table[b.type.unqualified()].entity;
-            bool known = true;
-            if (b.virtual_base || !trivial_default_constructor(base, known) ||
-                !known || destroys(base))
-                trivial_empty_bases = false;
-        }
-        if (clauses.empty() && !x.details().first_constructor &&
-            !x.details().dynamic && trivial_empty_bases &&
-            !x.details().constructor_template &&
-            !x.details().constructor_templates) {
-            if (!direct && x.explicit_default_constructor)
-                /* [over.match.list]/1 */
-                return ill_formed(list,
-                                  "In copy-list-initialization, if an explicit "
-                                  "constructor is chosen, the initialization "
-                                  "is ill-formed",
-                                  "over.match.list");
-            size_t next = 0;
-            return aggregate_elements(list, clauses, next, type, result);
-        }
-        bool none_declared = !entity_table[c].details().first_constructor &&
-                             !entity_table[c].details().constructor_template &&
-                             !entity_table[c].details().constructor_templates;
-        /* [over.match.list], [over.match.ctor]: a class with neither bases
-           nor other constructors has the implicit and defaulted ones alone,
-           none of two parameters (std::allocator_arg_t) */
-        if (none_declared && clauses.size() > 1 &&
-            !entity_table[c].details().base_count)
-            return ill_formed(list, "no constructor takes the elements",
-                              "over.match.list");
-        if (clauses.empty() || none_declared)
-            return ill_formed(
-                list,
-                "list-initialization of a non-aggregate with no constructor "
-                "match",
-                "over.match.list");
         return constructor_list_initialization(list, clauses, type, direct,
                                                result);
     }
@@ -2821,7 +2687,8 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
         VTRY(r, clause_expression(clauses, 0, e));
         if (e.type.unqualified() == type.unqualified() ||
             same_or_derived_class(e, c))
-            return initialize_with(list, e, type, InitForm::CopyList)
+            return initialize_with(list, e, type,
+                                   initialization_form(direct, true))
                 .into(result);
         /* an element initialized from it: analysed again below */
     }
@@ -3148,8 +3015,8 @@ bool SemanticAnalysis::may_be_default_constructible(EntityIndex c)
 {
     require_complete(c);
     const Entity &x = entity_table[c];
-    if (x.defaulted_default_constructor || x.details().constructor_templates ||
-        !x.details().first_constructor)
+    if (defaults_member(c, ImplicitMember::DefaultConstructor) ||
+        x.details().constructor_templates || !x.details().first_constructor)
         return true;
     for (EntityIndex k : constructors_of(x)) {
         const Entity &f = entity_table[k];
@@ -3319,9 +3186,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
             EntityIndex sub = type_table[destroyed.unqualified()].entity;
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(sub) ||
-                 (entity_table[sub].details().destructor &&
-                  !accessible(entity_table[sub].details().destructor))))
+                temporary_destructor_unusable(sub))
                 return ill_formed(list,
                                   "the destructor of an element of an "
                                   "aggregate is potentially invoked by its "
@@ -3373,7 +3238,16 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
                 VTRY(r,
                      initialize_with(at, arguments[i], element, InitForm::Copy)
                          .into(one));
+            } else {
+                VTRY(r, omitted_element_checks(at, element, false));
             }
+            EntityIndex base = type_table[element.unqualified()].entity;
+            if ((i < arguments.size() && !makes_no_effect(one.node)) ||
+                (i >= arguments.size() && !trivial_default_constructor(base)) ||
+                destroys(base))
+                return not_supported_because(
+                    at, "dcl.init.aggr",
+                    "an empty base initializer that has an effect");
             continue;
         }
         if (i < arguments.size()) {
@@ -3394,9 +3268,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
             EntityIndex sub = type_table[destroyed.unqualified()].entity;
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(sub) ||
-                 (entity_table[sub].details().destructor &&
-                  !accessible(entity_table[sub].details().destructor))))
+                temporary_destructor_unusable(sub))
                 return ill_formed(at,
                                   "the destructor of an element of an "
                                   "aggregate is potentially invoked by its "
@@ -3431,7 +3303,6 @@ AnalysisResult SemanticAnalysis::empty_base_element(
     EntityIndex base = type_table[element.unqualified()].entity;
     /* (an omitted one is only default-constructed and destroyed) */
     bool omitted = next >= clauses.size();
-    bool known = true;
     /* [dcl.init.aggr]/5 (C++20): value-initialization, which a deleted
        default constructor ill-forms */
     if (omitted &&
@@ -3443,8 +3314,8 @@ AnalysisResult SemanticAnalysis::empty_base_element(
                                            "call to deleted constructor of an "
                                            "omitted base",
                                            "dcl.init.aggr");
-    bool trivial = omitted && trivial_default_constructor(base, known) &&
-                   known && !destroys(base);
+    bool trivial =
+        omitted && trivial_default_constructor(base) && !destroys(base);
     if (!trivial && !trivial_special_members(base))
         return not_supported_because(
             list, "dcl.init.aggr",
@@ -3454,7 +3325,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
            constructor */
         /* (a class that is no aggregate is value-initialized by its own
            constructor, which may call it) */
-        if (aggregate && entity_table[base].explicit_default_constructor)
+        if (aggregate && explicit_default_constructor(base))
             return ill_formed_at_token(list.end_token() - 1,
                                        "an omitted base's constructor is "
                                        "explicit",
@@ -4493,30 +4364,6 @@ bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to,
             return false;
     }
     return true;
-}
-
-/* whether constructor f of class c takes a c (or its base) in its first
-   parameter by a standard conversion: the parameter, or what it refers to,
-   is c or a base class of it */
-bool SemanticAnalysis::constructor_parameter_related(EntityIndex c,
-                                                     EntityIndex f)
-{
-    QualifiedType p =
-        type_table.parameters(entity_table[f].type.unqualified())[0];
-    const struct Type &pt = type_table[p.unqualified()];
-    if (pt.kind == Type::Kind::LvalueReference ||
-        pt.kind == Type::Kind::RvalueReference)
-        p = pt.operand;
-    const struct Type &named = type_table[p.unqualified()];
-    if (named.kind != Type::Kind::ClassType)
-        return named.kind == Type::Kind::Dependent ||
-               named.kind == Type::Kind::None;
-    if (named.entity == c)
-        return true;
-    bool ambiguous = false;
-    if (base_step(c, named.entity, ambiguous))
-        return true;
-    return ambiguous;
 }
 
 } // namespace cplusplus

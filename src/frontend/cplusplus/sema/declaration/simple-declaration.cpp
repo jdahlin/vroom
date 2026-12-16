@@ -1263,7 +1263,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                           "class.default.ctor");
     }
     if (is_class_entity(record) && has_constructors(record) &&
-        !trivial_defaulted_default_constructor(record)) {
+        !constructs_nothing(record)) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
            lowering repeats for each, first to last, the elements of an
@@ -1889,9 +1889,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             /* a class with a default constructor that does something is
                default-initialized below, and its evaluation must be a
                constant ([dcl.constexpr]/10) */
-            bool by_constructor =
-                c.details().first_constructor &&
-                !trivial_defaulted_default_constructor(record.entity);
+            bool by_constructor = c.details().first_constructor &&
+                                  !constructs_nothing(record.entity);
             /* [dcl.constexpr]/10: "In any constexpr variable declaration,
                the full-expression of the initialization shall be a
                constant expression": the default-initialization of a class
@@ -1908,10 +1907,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                            "initialization leaves a member "
                                            "indeterminate",
                                            "dcl.constexpr");
-            if (!by_constructor &&
-                (c.details().dynamic || c.member_count ||
-                 (c.details().first_constructor &&
-                  !trivial_defaulted_default_constructor(record.entity))))
+            if (!by_constructor && (c.details().dynamic || c.member_count ||
+                                    (c.details().first_constructor &&
+                                     !constructs_nothing(record.entity))))
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");
@@ -2332,9 +2330,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "class.dtor");
         /* [class.access]/1: a private or protected one is named from
            here, by the declaration's context */
-        if (is_class_entity(record) &&
-            entity_table[record].details().destructor &&
-            !accessible(entity_table[record].details().destructor)) {
+        if (is_class_entity(record) && destructor_inaccessible(record)) {
             VTRY(denied,
                  access_error(declaration,
                               "the destructor of the object is potentially "
@@ -2622,8 +2618,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 (semantics[value.node].kind == SemanticNode::Kind::Construct &&
                  entity_table[semantics[value.node].entity_b()].special ==
                      Entity::SpecialMember::Constructor &&
-                 entity_table[type_table[element.unqualified()].entity]
-                     .defaulted_default_constructor);
+                 defaults_member(type_table[element.unqualified()].entity,
+                                 ImplicitMember::DefaultConstructor));
             /* (a constructor of the class's own: asked, but only a
                constant answer is taken, as the constexpr constructor may
                leave subobjects uninitialized, which constinit allows,

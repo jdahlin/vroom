@@ -62,38 +62,8 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
            class it is the argument of the operator function, compound ones
            too (Example 1: z += {1, 2} is z.operator+=({1, 2});
            [impl.clang] a non-member operator+= takes it as well) */
-        if (op != PreprocessingOpOrPunc::Equal &&
-            type_table[left.type.unqualified()].kind == Type::Kind::ClassType)
+        if (type_table[left.type.unqualified()].kind == Type::Kind::ClassType)
             return braced_assignment(n, op, left, m);
-        if (type_table[left.type.unqualified()].kind == Type::Kind::ClassType) {
-            /* [expr.ass]/8: x = {...} means x.operator=({...}) of a class:
-               its operator= functions take the list, the left operand's
-               own type only when they are its copy or move assignment
-               operators ([over.ics.list]/9, [over.ics.rank]/3.2.3: the
-               temporary is a prvalue, so the rvalue reference binds better
-               than a const lvalue reference) */
-            EntityIndex c = type_table[left.type.unqualified()].entity;
-            LookupResult found =
-                lookup_qualified(c, operator_name(op), LookupFilter::Any);
-            /* [temp.deduct.call]/1: an operator= template (hwy::Span's
-               operator=(std::initializer_list<const T2>)) deduces from
-               the list; with the implicit copy and move assignment
-               operators the candidates overloaded_operator finds */
-            if (found.unknown && !found.ambiguous && found.unknown_entity &&
-                member_templates_of(found.unknown_entity))
-                return braced_assignment(n, op, left, m);
-            if (found.entity && !found.ambiguous && !found.unknown) {
-                OwnedArray<EntityIndex> candidates;
-                overload_set(found.entity, candidates);
-                /* the implicit and defaulted ones are candidates with
-                   no entity: overload resolution decides them, or says
-                   it cannot (class.copy.assign) */
-                for (EntityIndex f : candidates)
-                    if (!copy_assignment_operator(f, c) &&
-                        !move_assignment_operator(f, c))
-                        return braced_assignment(n, op, left, m);
-            }
-        }
         /* [impl.clang] a scalar's E1 op= {v} is E1 op= T{v}, T the left
            operand's type */
         right.type = QualifiedType::make(left.type.unqualified(), cv_none);
@@ -197,11 +167,10 @@ AnalysisResult SemanticAnalysis::assignment_of(
         op == PreprocessingOpOrPunc::Equal &&
         type_table[record.operand.unqualified()].kind ==
             Type::Kind::ClassType) {
-        bool known = false;
         EntityIndex c = type_table[record.operand.unqualified()].entity;
         if (entity_table[c].kind == Entity::Kind::ClassType) {
             require_complete(c);
-            if (class_trivially_copyable(c, known) && known) {
+            if (class_trivially_copyable(c)) {
                 ExpressionMeaning value = left;
                 value.type = QualifiedType::make(record.operand.unqualified(),
                                                  left.type.cv());
@@ -380,68 +349,16 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
        an object of a derived class, bound to the base's parameter
        ([over.best.ics]/6); the temporary is assigned, which for the
        bitwise-assigned classes below has the effect of the selected
-       operator.  A class with a user-declared assignment operator is
+       operator.  An assignment operator that is not trivial is
        binary_operator_function's. */
     if (right.type.unqualified() != left.type.unqualified()) {
-        QualifiedType own_parameter = QualifiedType::make(
-            type_table.lvalue_reference_to(
-                QualifiedType::make(left.type.unqualified(), cv_const)),
-            cv_none);
-        /* [namespace.udecl]/4, [over.match.funcs]/4: operator= a
-           using-declaration brought in from a base class is a candidate,
-           its implicit object parameter bound to c by a derived-to-base
-           conversion: the base subobject is assigned where the right
-           operand does not convert to c but does to the base's parameter */
-        if (implicit_conversion_sequence(right, own_parameter, true).kind ==
-            ConversionSequence::Form::Bad)
-            for (const UsingAssignment &u : using_assignments) {
-                EntityIndex base = u.Base;
-                if (u.Derived != c || !assigned_bitwise(base))
-                    continue;
-                bool ambiguous_base = false;
-                if (!base_step(c, base, ambiguous_base) || ambiguous_base)
-                    continue;
-                QualifiedType base_parameter = QualifiedType::make(
-                    type_table.lvalue_reference_to(QualifiedType::make(
-                        entity_table[base].type.unqualified(), cv_const)),
-                    cv_none);
-                if (implicit_conversion_sequence(right, base_parameter, true)
-                        .kind == ConversionSequence::Form::Bad)
-                    continue;
-                VTRY(r, to_base(n.first_token(), base, left));
-                return class_assignment(n, op, left, right, m);
-            }
-        if (!assigned_bitwise(c)) {
-            /* [over.match.viable]/4: the implicitly-declared X&
-               operator=(const X&) and operator=(X&&), the only candidates
-               ([over.match.oper]/3.3: no built-in one takes a class left
-               operand), are not viable when the right operand has no
-               implicit conversion sequence to X ([over.best.ics]); with
-               none viable the expression is ill-formed ([over.match]/3) */
-            QualifiedType parameter = QualifiedType::make(
-                type_table.lvalue_reference_to(
-                    QualifiedType::make(left.type.unqualified(), cv_const)),
-                cv_none);
-            ConversionSequence s =
-                implicit_conversion_sequence(right, parameter, true);
-            if (s.kind == ConversionSequence::Form::Bad)
-                return ill_formed(n,
-                                  "overload resolution fails when there is "
-                                  "no viable function, and the invocation is "
-                                  "ill-formed",
-                                  "over.match");
-            return not_supported_because(n, "over.match.oper",
-                                         "an assignment from another type to a "
-                                         "class not assigned bytewise");
-        }
-        EntityIndex derived = EntityIndex();
+        EntityIndex derived;
         if (type_table[right.type.unqualified()].kind == Type::Kind::ClassType)
             derived = type_table[right.type.unqualified()].entity;
-        if (right.category == ValueCategory::Lvalue && derived &&
-            !right.type.cv().has(cv_volatile) &&
-            copy_assignment_needs_non_const(c) && derived_from(derived, c)) {
-            /* [dcl.init.ref]/5: an X& parameter binds the base subobject of
-               a derived lvalue; no copy is made */
+        if (right.category != ValueCategory::Prvalue && derived &&
+            derived_from(derived, c)) {
+            /* [dcl.init.ref]/5: the parameter binds the base subobject of a
+               derived glvalue; no copy is made */
             VTRY(r, to_base(n.first_token(), c, right));
         } else {
             VTRY_VALUE(converted,
@@ -461,80 +378,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
                           "overload resolution fails when there is no viable "
                           "function, and the invocation is ill-formed",
                           "over.match");
-    /* [class.copy.assign]/12, [over.ics.rank]/3.2.3: the implicit move
-       assignment moves each subobject from an xvalue, which a subobject
-       class's operator= template taking U&& binds better than its
-       defaulted copy: an operator function, not followed */
-    if (right.category != ValueCategory::Lvalue &&
-        !right.type.cv().has(cv_const) && subobject_moved_by_template(c))
-        return not_supported_because(
-            n, "class.copy.assign",
-            "an implicit move assignment whose subobject is moved by an "
-            "operator= template");
-    /* [class.copy.assign]/7.2: a const non-static data member of a class
-       (or of a subobject's class) defines the implicit operator deleted */
-    /* [over.ics.rank]/3.2.3: an rvalue is assigned by a defaulted move
-       assignment operator, whatever became of the copy */
-    bool by_move = right.category != ValueCategory::Lvalue &&
-                   !right.type.cv().has(cv_const) &&
-                   entity_table[c].defaulted_move_assignment;
-    /* [class.copy.assign]/2: X& operator=(X&), defaulted or implicit for
-       such a subobject, binds no const source */
-    if (!assignment_source_binds(c, right))
-        return ill_formed(n, "no viable overloaded '='", "over.match.oper");
-    /* (C++03: the class's error, the assignment well-formed) */
-    bool reported_at_class = !by_move && cxx03_assignment_used(c);
-    if (!reported_at_class && ((!by_move && copy_assignment_deleted(c)) ||
-                               bytewise_const_member(c))) {
-        /* [impl.clang] -fms-compatibility without an MSVC target (no
-           version of cl's to follow) keeps the operator beside a
-           user-declared move constructor; on one it is deleted */
-        if (tokens.files.behavior.microsoft_compatibility &&
-            !tokens.files.behavior.microsoft_abi)
-            return not_supported_because(
-                n, "class.copy.assign",
-                "a deleted copy assignment under Microsoft compatibility");
-        return ill_formed(n,
-                          "the implicitly-declared copy assignment operator "
-                          "is defined as deleted",
-                          "class.copy.assign");
-    }
-    /* [class.copy.assign]/12: the implicitly-defined copy assignment
-       operator "performs memberwise copy assignment of its subobjects":
-       one that calls an operator function is not analysed */
-    /* [class.copy.assign]/2: a user-declared copy assignment operator
-       leaves no implicit one, and none declared was viable
-       (binary_operator_function): "overload resolution fails when there is
-       no viable function" ([over.match]/3) */
-    if (!assigned_bitwise(c)) {
-        LookupResult declared = lookup_qualified(
-            c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
-        bool user_declared = false;
-        if (!declared.unknown && !declared.ambiguous)
-            for (EntityIndex o : overloads_of(declared.entity))
-                if (entity_table[o].kind == Entity::Kind::Function &&
-                    !entity_table[o].constraint_unsatisfied &&
-                    !entity_table[o].trivial_assignment &&
-                    !entity_table[o].deleted && copy_assignment_operator(o, c))
-                    user_declared = true;
-        if (user_declared && !entity_table[c].defaulted_move_assignment &&
-            !entity_table[c].defaulted_move_constructor)
-            return ill_formed(n,
-                              "overload resolution fails when there is no "
-                              "viable function, and the invocation is "
-                              "ill-formed",
-                              "over.match");
-    }
-    bool copied = (right.category == ValueCategory::Lvalue ||
-                   right.type.cv().has(cv_const)) &&
-                  copied_bitwise(c);
-    /* ([impl.clang] the class's error reported, nothing is generated: the use goes
-       on as clang's does) */
-    if (!unevaluated && !reported_at_class && !assigned_bitwise(c) && !copied &&
-        !(right.category != ValueCategory::Lvalue && moved_bitwise(c)))
-        return not_supported_because(
-            n, "class.copy.assign",
-            "an implicit class assignment that calls an operator function");
+    static_cast<void>(cxx03_assignment_used(c));
     /* [over.match.viable]: the implicit object parameter of the copy
        assignment operator, which is not const, binds only to a non-const
        object; an rvalue binds to it too ([over.match.funcs]/5) */

@@ -1379,16 +1379,6 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose specification is not known");
-            if (callee.kind == SemanticNode::Kind::Entity &&
-                callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].implicit &&
-                entity_table[callee.entity_a()].nonstatic_member &&
-                entity_table[entity_table[callee.entity_a()].enclosing]
-                    .defaulted_member_throws)
-                return not_supported_because(
-                    n, "expr.unary.noexcept",
-                    "noexcept of a call to a member defaulted with its "
-                    "specification written");
             if (!tokens.files.behavior.has(
                     LanguageFeature::ExceptionSpecificationInType)) {
                 /* before C++17 the specification is the function's, and
@@ -1411,6 +1401,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                    whether it is non-throwing: implicit_assignments) */
                 const bool implicit_assignment =
                     called.implicit && called.operator_function &&
+                    !called.exceptions.written &&
                     called.details().implemented ==
                         PreprocessingOpOrPunc::Equal;
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
@@ -1500,10 +1491,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             auto destroyed = s.as<SemanticNode::Kind::Destroy>();
             if (destroyed.destructor()) {
                 bool throws = false;
-
                 class_destructible(
-                    entity_table[destroyed.destructor()].enclosing, throws,
-                    true);
+                    entity_table[destroyed.destructor()].enclosing, throws);
                 if (throws) {
                     throwing = true;
                     break;

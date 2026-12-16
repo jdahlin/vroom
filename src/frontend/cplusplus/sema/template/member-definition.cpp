@@ -1644,7 +1644,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                instantiated") */
             if (r == AnalysisResult::WellFormed &&
                 function_templates.size() > templates_before && for_complete)
-                function_templates.truncate(templates_before);
+                forget_template(templates_before);
         } else
             r = variable_template_definition(o.inner, o.definition);
         leave_instantiation(context);

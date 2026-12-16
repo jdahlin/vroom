@@ -241,11 +241,17 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
     if (r.kind == Type::Kind::ClassType) {
         simple = false;
         QualifiedType element;
-        if (!analysis.trivial_copy_constructor(r.entity)) {
+        if (!analysis.trivial_member(
+                r.entity, SemanticAnalysis::ImplicitMember::CopyConstructor)) {
             /* [class.copy.ctor]: cl.exe's runtime copies the object by this function when it is caught */
-            EntityIndex copy =
-                analysis.select_copy_constructor(r.entity, false, true)
-                    .constructor;
+            OwnedArray<EntityIndex> copies;
+            analysis.special_members(
+                r.entity, SemanticAnalysis::ImplicitMember::CopyConstructor,
+                copies);
+            EntityIndex copy;
+            for (EntityIndex f : copies)
+                if (!analysis.entity_table[f].deleted)
+                    copy = f;
             if (!copy)
                 return fail("a thrown class whose copy constructor is not "
                             "known on the Microsoft ABI",

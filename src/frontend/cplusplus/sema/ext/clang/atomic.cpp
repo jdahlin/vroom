@@ -64,13 +64,7 @@ AnalysisResult SemanticAnalysis::atomic_value_check(SyntaxRef n,
                                      "_Atomic of a _BitInt type");
     if (record.kind != Type::Kind::ClassType)
         return AnalysisResult::WellFormed;
-    bool known = true;
-    bool copyable = class_trivially_copyable(record.entity, known);
-    if (!known)
-        return not_supported_because(
-            n, "ext.clang",
-            "_Atomic of a class not known to be trivially copyable");
-    if (!copyable)
+    if (!class_trivially_copyable(record.entity))
         return ill_formed(n,
                           "_Atomic cannot be applied to a type which is not "
                           "trivially copyable",

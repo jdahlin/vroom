@@ -478,20 +478,6 @@ bool SemanticAnalysis::converts_to_lvalue_reference(EntityIndex c) const
     return false;
 }
 
-/* whether one of the functions from head is a copy or move assignment
-   operator of its class: what a derived class's implicit one calls, and
-   stands for it among the candidates */
-bool SemanticAnalysis::declares_assignment_of_itself(EntityIndex head) const
-{
-    for (EntityIndex f : overloads_of(head)) {
-        EntityIndex c = entity_table[f].enclosing;
-        if (entity_table[f].kind == Entity::Kind::Function &&
-            (copy_assignment_operator(f, c) || move_assignment_operator(f, c)))
-            return true;
-    }
-    return false;
-}
-
 /* whether an unqualified lookup is unknown only because it found functions
    of several namespaces (declared: what it collected) */
 bool SemanticAnalysis::functions_of_several_namespaces(
@@ -807,15 +793,11 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     "an operator on a left operand class that is incomplete or "
                     "not a plain class");
             LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
-            /* [class.copy.assign]/2, /5, [class.member.lookup]: a class has
-               a copy assignment operator, declared or implicit, which hides
-               its bases' operator= (but for one a using-declaration brings
-               in): the implicit one is no entity, so the base's would be
-               found */
-            if (op == PreprocessingOpOrPunc::Equal && found.found_in &&
-                found.found_in != c && !entity_table.find(c, name) &&
-                (!declares_assignment_of_itself(found.entity) ||
-                 assigned_bitwise(c)))
+            /* [class.copy.assign]/2, [class.member.lookup]: a class's copy
+               assignment operator, declared or implicit, hides its bases'
+               operator=; one that assigns the bytes is no entity */
+            if (op == PreprocessingOpOrPunc::Equal &&
+                entity_table[c].bytewise_assignment)
                 found = LookupResult{};
             EntityIndex templates = {};
             if (found.unknown && !found.ambiguous && !found.entity &&
@@ -895,18 +877,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         "a member operator name that is not a usable member "
                         "function");
                 overload_set(found.entity, members);
-                if (op == PreprocessingOpOrPunc::Equal &&
-                    !entity_table.find(c, name)) {
-                    /* [class.copy.assign]/2, [class.member.lookup]/6: every
-                       class has a copy assignment operator declared in it
-                       (implicitly if not explicitly), which hides any
-                       operator= inherited from a base class unless brought
-                       in by a using-declaration. */
-                    if (found.found_in != c)
-                        members.clear();
-                    else
-                        remove_hidden_assignments(c, members);
-                }
+                if (op == PreprocessingOpOrPunc::Equal)
+                    remove_hidden_assignments(c, members);
             }
         }
         /* /3.2: "The set of non-member candidates is the result of the
@@ -1891,12 +1863,13 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     };
     if (op == PreprocessingOpOrPunc::Equal) {
         /* [over.match.viable]/3: a function whose constraints are not
-           satisfied is none; what is left of the assignment operators
-           decides whether the class's own is one without an entity */
+           satisfied is none; [over.match.funcs]/8: nor is a defaulted move
+           assignment operator that is deleted */
         size_t kept = 0;
         for (size_t i = 0; i < candidates.size(); i++)
             if (!candidates[i].function ||
-                !entity_table[candidates[i].function].constraint_unsatisfied)
+                (!entity_table[candidates[i].function].constraint_unsatisfied &&
+                 !ignored_by_overload_resolution(candidates[i].function)))
                 candidates[kept++] = candidates[i];
         candidates.resize(kept);
     }
@@ -1912,518 +1885,6 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         return not_supported_because(
             n, "over.built",
             "a built-in operator through a conversion with no candidates");
-    bool deleted_copy = false;
-    if (op == PreprocessingOpOrPunc::Equal) {
-        /* [class.copy.assign]/2: "If the class definition does not
-           explicitly declare a copy assignment operator, one is declared
-           implicitly": a candidate too, which analysis does not form */
-        EntityIndex c = type_table[operands[0].type.unqualified()].entity;
-        bool copy = false;
-        /* (a template specialization is none, [class.copy.assign]/1; where
-           the implicit one is not deleted, one taking c is taken to be the
-           better candidate and no implicit one is weighed against it) */
-        for (const OverloadCandidate &k : candidates) {
-            if (copy_assignment_operator(k.function, c))
-                copy = true;
-            const struct Type &ft = type_table[k.type.unqualified()];
-            if (k.template_index && ft.kind == Type::Kind::Function &&
-                ft.parameter_count == 1 &&
-                stripped(type_table.parameters(k.type.unqualified())[0]) ==
-                    entity_table[c].type.unqualified() &&
-                !copy_assignment_deleted(c)) {
-                /* a specialization taking X by value or const X& loses to
-                   the implicit non-template ([over.match.best]/2.4) */
-                QualifiedType p =
-                    type_table.parameters(k.type.unqualified())[0];
-                const struct Type &ref = type_table[p.unqualified()];
-                /* [class.copy.assign]/4: where an implicit move
-                   assignment operator is declared, its C&& ties with a
-                   specialization's for an rvalue of the class and, no
-                   template, wins ([over.match.best]/2.4) */
-                const Entity &x = entity_table[c];
-                bool implicit_move =
-                    !x.defaulted_copy_assignment &&
-                    !x.defaulted_copy_constructor &&
-                    !declares_copy_constructor(c) &&
-                    !(x.details().destructor &&
-                      !entity_table[x.details().destructor].implicit);
-                bool rvalue_operand =
-                    operands.size() == 2 &&
-                    operands[1].category != ValueCategory::Lvalue &&
-                    operands[1].type.unqualified() ==
-                        operands[0].type.unqualified();
-                if ((ref.kind == Type::Kind::RvalueReference &&
-                     !(implicit_move && rvalue_operand &&
-                       assigned_bitwise(c))) ||
-                    (ref.kind == Type::Kind::LvalueReference &&
-                     !ref.operand.cv().has(cv_const)) ||
-                    !assigned_bitwise(c))
-                    copy = true;
-            }
-        }
-        /* [class.copy.assign]/3, /9: X& operator=(X&&) = default beside a
-           user-declared copy assignment operator, of a class assigned
-           bitwise: trivial, no entity (implicit_assignments), and the
-           better candidate for an rvalue of the class ([over.ics.rank]
-           /3.2.3): the built-in copy */
-        if (copy && operands.size() == 2 &&
-            operands[1].category != ValueCategory::Lvalue &&
-            operands[1].type.unqualified() == operands[0].type.unqualified() &&
-            !operands[1].type.cv().any(cv_const | cv_volatile) &&
-            !restricted_trivial_assignment(c) && moved_bitwise(c))
-            return AnalysisResult::WellFormed;
-        if (!copy) {
-            /* [class.copy.assign]/2: a class that declares a move assignment
-               operator and no copy assignment operator has its implicit copy
-               assignment operator defined as deleted; it is a candidate
-               ([over.match.funcs]) taking const X&, which is settled below
-               for a right operand of the class's own type */
-            bool declares_move = false, const_move = false;
-            for (const OverloadCandidate &k : candidates)
-                if (!k.rewritten && !k.reversed &&
-                    !entity_table[k.function].implicit &&
-                    move_assignment_operator(k.function, c)) {
-                    declares_move = true;
-                    QualifiedType p = type_table.parameters(
-                        entity_table[k.function].type.unqualified())[0];
-                    if (type_table[p.unqualified()].operand.cv().has(cv_const))
-                        const_move = true;
-                }
-            /* [ext.clang] before C++11 a move assignment operator (&& an
-               extension) deletes no implicit copy one: an lvalue of the
-               class binds only the implicit const X& (the built-in copy
-               below), an rvalue binds X&& better ([over.ics.rank]/3.2.3) */
-            bool cxx03_move_wins = false;
-            if (declares_move && operands.size() == 2 &&
-                !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-                !copy_assignment_deleted(c) &&
-                operands[1].type.unqualified() ==
-                    operands[0].type.unqualified() &&
-                !operands[1].type.cv().has(cv_volatile)) {
-                if (operands[1].category == ValueCategory::Lvalue ||
-                    (operands[1].type.cv().has(cv_const) && !const_move))
-                    return AnalysisResult::WellFormed;
-                cxx03_move_wins = true;
-            }
-            /* a copy assignment operator declared defaulted has no
-               candidate here, and is no implicit one */
-            /* [class.copy.assign]/2, /4: the implicit operators are
-               non-const, non-volatile members, no candidates for a cv
-               left operand ([over.match.funcs]/4): std::ignore = x */
-            bool implicit_viable =
-                !operands[0].type.cv().any(cv_const | cv_volatile) &&
-                !cxx03_move_wins;
-            /* their parameters, const X& and X&&, bind no volatile X
-               ([dcl.init.ref]/5) */
-            if (operands.size() == 2 &&
-                operands[1].type.unqualified() ==
-                    operands[0].type.unqualified() &&
-                operands[1].type.cv().has(cv_volatile))
-                implicit_viable = false;
-            /* [over.ics.rank]/3.1: "List-initialization sequence L1 is a
-               better conversion sequence than list-initialization sequence
-               L2 if L1 converts to std::initializer_list<X> for some X and
-               L2 does not": for a braced right operand, a viable operator=
-               taking an initializer_list (hwy::Span's) beats the implicit
-               ones, whose const C& and C&& are no initializer_list */
-            if (implicit_viable && syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::BracedInitList)) {
-                OwnedArray<OverloadCandidate> listed;
-                for (const OverloadCandidate &k : candidates) {
-                    const struct Type &made = type_table[k.type.unqualified()];
-                    if (k.rewritten || k.reversed ||
-                        made.kind != Type::Kind::Function ||
-                        made.parameter_count != 1)
-                        continue;
-                    QualifiedType p =
-                        type_table.parameters(k.type.unqualified())[0];
-                    if (list_initializer_list(p))
-                        listed.append(k);
-                }
-                if (!listed.empty()) {
-                    OwnedArray<ExpressionMeaning> trial;
-                    for (const ExpressionMeaning &e : operands)
-                        trial.append(e);
-                    size_t ignored = 0;
-                    bool none = false;
-                    size_t unsupported_before = unsupported.size();
-                    AnalysisResult t = AnalysisResult::WellFormed;
-                    {
-                        DiagnosticsSuppressedIf hush(diagnostics, true);
-                        t = best_viable_function(n, listed, none_value, trial,
-                                                 ignored, none, true, syntax);
-                    }
-                    unsupported.resize(unsupported_before);
-                    if (t == AnalysisResult::WellFormed && !none)
-                        implicit_viable = false;
-                }
-            }
-            const struct Type &right_record =
-                type_table[operands[1 % operands.size()].type.unqualified()];
-            bool ambiguous_base = false;
-            /* (a right operand of another class, none derived from c: its
-               conversion to const X& decides as for one of no class) */
-            bool other_class =
-                operands.size() == 2 &&
-                right_record.kind == Type::Kind::ClassType &&
-                right_record.entity != c &&
-                entity_table[right_record.entity].kind ==
-                    Entity::Kind::ClassType &&
-                entity_table[right_record.entity].details().size &&
-                !base_step(right_record.entity, c, ambiguous_base) &&
-                !ambiguous_base;
-            /* (an enumeration has an entity, and converts to a class by
-               a user-defined conversion only, as other non-class types) */
-            bool enumeration_right =
-                right_record.kind == Type::Kind::Enumeration;
-            /* (a right operand of a class derived from c: the implicit
-               copy assignment binds const X& to it by a derived-to-base
-               conversion, [over.ics.ref]/1, a Conversion rank) */
-            bool ambiguous_derived = false;
-            bool derived_right =
-                operands.size() == 2 &&
-                right_record.kind == Type::Kind::ClassType &&
-                right_record.entity != c &&
-                entity_table[right_record.entity].kind ==
-                    Entity::Kind::ClassType &&
-                entity_table[right_record.entity].details().size &&
-                base_step(right_record.entity, c, ambiguous_derived) &&
-                !ambiguous_derived;
-            if (implicit_viable && syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::BracedInitList)) {
-                /* [over.match.viable]/4, [over.ics.list]: the implicit or
-                   defaulted X& operator=(const X&) (and X&&) is no candidate
-                   when the braced right operand cannot copy-list-initialize X */
-                SubstitutionMark mark = mark_substitution();
-                QualifiedType list_target = QualifiedType::make(
-                    entity_table[c].type.unqualified(), cv_none);
-                InitializedValue value;
-                substituting++;
-                AnalysisResult lr =
-                    list_initialization(syntax[1], list_target, false, value);
-                substituting--;
-                undo_substitution(mark);
-                if (lr == AnalysisResult::IllFormed)
-                    implicit_viable = false;
-            } else if (implicit_viable && operands.size() == 2 &&
-                       (type_table[operands[1].type.unqualified()].entity ==
-                            0 ||
-                        enumeration_right || other_class)) {
-                /* [over.match.viable]/4: the implicit or defaulted
-                   X& operator=(const X&) (and X&&) is no candidate when the
-                   right operand, of no class type or an unrelated class, has
-                   no implicit conversion sequence to the parameter
-                   ([over.best.ics]): one operator= taking another type is the
-                   only candidate */
-                QualifiedType parameter = QualifiedType::make(
-                    type_table.lvalue_reference_to(QualifiedType::make(
-                        entity_table[c].type.unqualified(), cv_const)),
-                    cv_none);
-                ConversionSequence s =
-                    implicit_conversion_sequence(operands[1], parameter, true);
-                if (s.kind == ConversionSequence::Form::Bad)
-                    implicit_viable = false;
-            }
-            /* [over.match.viable]/4: nor where it takes X& and the right
-               operand, of type X, is const or an rvalue */
-            if (implicit_viable && operands.size() == 2 &&
-                operands[1].type.unqualified() ==
-                    operands[0].type.unqualified() &&
-                !assignment_source_binds(c, operands[1]))
-                implicit_viable = false;
-            /* [class.copy.assign]/2, /9: the implicit copy assignment of
-               a class assigned bitwise, its right operand of the class's
-               own type, where no declared operator= is viable (libc++'s
-               ostreambuf_iterator, whose operator=(_CharT) takes no
-               iterator): the built-in copy (class_assignment) */
-            if (implicit_viable && !declares_move &&
-                !copy_assignment_deleted(c) && operands.size() == 2 &&
-                operands[1].type.unqualified() ==
-                    operands[0].type.unqualified() &&
-                !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
-                /* [class.copy.assign]/2, [over.ics.rank]/3.2: the implicit
-                   copy assignment operator C& operator=(const C&) has an
-                   identity conversion for a right operand of type C; any
-                   declared operator= whose parameter's unqualified
-                   non-reference type is not C requires a derived-to-base or
-                   user-defined conversion and is strictly worse */
-                bool same_type_candidate = false;
-                /* (a specialization taking C by value or const C& converts
-                   no better and loses to a non-template,
-                   [over.match.best]/2.4) */
-                OwnedArray<OverloadCandidate> others;
-                for (const OverloadCandidate &k : candidates) {
-                    const struct Type &made = type_table[k.type.unqualified()];
-                    if (k.template_index && made.kind == Type::Kind::Function &&
-                        made.parameter_count == 1) {
-                        QualifiedType p =
-                            type_table.parameters(k.type.unqualified())[0];
-                        const struct Type &ref = type_table[p.unqualified()];
-                        if (p.unqualified() == operands[0].type.unqualified() ||
-                            (ref.kind == Type::Kind::LvalueReference &&
-                             ref.operand.unqualified() ==
-                                 operands[0].type.unqualified() &&
-                             ref.operand.cv() == cv_const))
-                            continue;
-                        /* (an rvalue: the implicit C&& is as good as a
-                           forwarding reference's C&&, and no template) */
-                        if (ref.kind == Type::Kind::RvalueReference &&
-                            ref.operand.unqualified() ==
-                                operands[0].type.unqualified() &&
-                            ref.operand.cv() == cv_none &&
-                            operands[1].category != ValueCategory::Lvalue)
-                            continue;
-                    }
-                    others.append(k);
-                    const Entity &ke = entity_table[k.function];
-                    const struct Type &ft = type_table[ke.type.unqualified()];
-                    if (ft.kind != Type::Kind::Function ||
-                        ft.parameter_count != 1) {
-                        same_type_candidate = true;
-                        break;
-                    }
-                    CheckedSpan<const QualifiedType> params =
-                        type_table.parameters(ke.type.unqualified());
-                    if (stripped(params[0]) == operands[0].type.unqualified()) {
-                        same_type_candidate = true;
-                        break;
-                    }
-                }
-                if (!same_type_candidate)
-                    return AnalysisResult::WellFormed;
-                /* [over.ics.rank]/3.2.6: a non-template operator=(C&) binds
-                   a non-const lvalue C by a less cv-qualified reference
-                   than the implicit operator=(const C&): it beats the
-                   implicit one, which is then no best viable function */
-                bool beaten = false;
-                if (operands[1].category == ValueCategory::Lvalue &&
-                    operands[1].type.cv() == cv_none)
-                    for (const OverloadCandidate &k : others) {
-                        if (k.template_index || !k.function)
-                            continue;
-                        const struct Type &kt =
-                            type_table[entity_table[k.function]
-                                           .type.unqualified()];
-                        if (kt.kind != Type::Kind::Function ||
-                            kt.parameter_count != 1 || kt.variadic)
-                            continue;
-                        QualifiedType p = type_table.parameters(
-                            entity_table[k.function].type.unqualified())[0];
-                        const struct Type &ref = type_table[p.unqualified()];
-                        if (ref.kind == Type::Kind::LvalueReference &&
-                            ref.operand.unqualified() ==
-                                operands[0].type.unqualified() &&
-                            ref.operand.cv() == cv_none)
-                            beaten = true;
-                    }
-                OwnedArray<ExpressionMeaning> trial;
-                for (const ExpressionMeaning &e : operands)
-                    trial.append(e);
-                size_t ignored = 0;
-                bool none = false;
-                size_t unsupported_before = unsupported.size();
-                AnalysisResult t = AnalysisResult::WellFormed;
-                {
-                    DiagnosticsSuppressedIf hush(diagnostics, true);
-                    if (others.empty())
-                        none = true;
-                    else
-                        t = best_viable_function(n, others, none_value, trial,
-                                                 ignored, none);
-                }
-                unsupported.resize(unsupported_before);
-                if (t == AnalysisResult::WellFormed && none)
-                    return AnalysisResult::WellFormed;
-                if (beaten)
-                    implicit_viable = false;
-            }
-            bool derived_right_wins = true;
-            if (implicit_viable && operands.size() == 2 &&
-                (type_table[operands[1].type.unqualified()].entity == 0 ||
-                 enumeration_right || other_class || derived_right)) {
-                /* [over.ics.rank]/2: the implicit C& operator=(const C&) (and
-                   C&&) requires a user-defined conversion for a right operand
-                   of an unrelated type; a non-const member operator= with a
-                   standard conversion sequence for the right operand is
-                   strictly better and the implicit operator cannot win */
-                for (const OverloadCandidate &k : candidates) {
-                    if (!k.function)
-                        continue;
-                    const Entity &ke = entity_table[k.function];
-                    const struct Type &ft = type_table[ke.type.unqualified()];
-                    if (ft.kind != Type::Kind::Function ||
-                        ft.parameter_count != 1 || ke.member_cv.has(cv_const))
-                        continue;
-                    CheckedSpan<const QualifiedType> params =
-                        type_table.parameters(ke.type.unqualified());
-                    ConversionSequence cs = implicit_conversion_sequence(
-                        operands[1], params[0], true);
-                    /* (an exact match beats a derived-to-base conversion,
-                       [over.ics.rank]/4.4: a derived right operand needs
-                       the better rank) */
-                    if (cs.kind == ConversionSequence::Form::Standard &&
-                        (!derived_right || cs.rank == 0)) {
-                        implicit_viable = false;
-                        break;
-                    }
-                    /* [over.ics.rank]/4.4.1: the conversion of a derived
-                       class to its base c is better than the one to a base
-                       of c (a declared operator=(Base) of c's base): the
-                       implicit one wins that */
-                    if (derived_right &&
-                        cs.kind == ConversionSequence::Form::Standard) {
-                        EntityIndex parameter_class =
-                            type_table[referenced_type(params[0]).unqualified()]
-                                .entity;
-                        bool ambiguous_up = false;
-                        if (!parameter_class ||
-                            !base_step(c, parameter_class, ambiguous_up) ||
-                            ambiguous_up)
-                            derived_right_wins = false;
-                    }
-                }
-            } else {
-                derived_right_wins = false;
-            }
-            if (implicit_viable && derived_right && derived_right_wins &&
-                !declares_move && !copy_assignment_deleted(c) &&
-                operands.size() == 2 && !operands[0].type.cv().has(cv_const) &&
-                assigned_bitwise(c))
-                return AnalysisResult::WellFormed;
-            /* [over.match.viable]/2: where no declared operator= is viable
-               (e.g. std::optional<E> = e, whose operator=(U&&) is constrained
-               away, or Local<T> = LocalUnchecked<T>), the implicit ones
-               are the only candidates: class_assignment converts */
-            if (implicit_viable && !declares_move &&
-                !copy_assignment_deleted(c) && operands.size() == 2 &&
-                !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
-                OwnedArray<ExpressionMeaning> trial;
-                for (const ExpressionMeaning &e : operands)
-                    trial.append(e);
-                size_t ignored = 0;
-                bool none = false;
-                size_t unsupported_before = unsupported.size();
-                AnalysisResult t = AnalysisResult::WellFormed;
-                {
-                    DiagnosticsSuppressedIf hush(diagnostics, true);
-                    t = best_viable_function(n, candidates, none_value, trial,
-                                             ignored, none, true, syntax);
-                }
-                unsupported.resize(unsupported_before);
-                if (t == AnalysisResult::WellFormed && none)
-                    return AnalysisResult::WellFormed;
-            }
-            /* [over.ics.list]/7, [over.match.best]/2: `optional = {}`: an
-               empty braced right operand value-initializes a temporary X
-               for the implicit move assignment, whose X&& conversion is as
-               good as a template operator=(U&&)'s and a non-template wins */
-            if (implicit_viable && !declares_move &&
-                !copy_assignment_deleted(c) && operands.size() == 2 &&
-                syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::BracedInitList) &&
-                !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
-                OwnedArray<SyntaxElement> list_items;
-                OwnedArray<uint32_t> list_packs;
-                if (list_clauses(syntax[1], list_items, list_packs) ==
-                        AnalysisResult::WellFormed &&
-                    list_items.empty())
-                    return AnalysisResult::WellFormed;
-            }
-            /* [class.copy.assign]/2, /9, [over.ics.rank]/3.2.3: a copy
-               assignment operator declared defaulted is no entity; where
-               it is trivial, a class's own lvalue or const right operand,
-               which a declared move assignment operator's X&& does not
-               bind, is copied by it: the built-in copy (class_assignment) */
-            bool only_moves = true;
-            for (const OverloadCandidate &k : candidates)
-                if (k.rewritten || k.reversed || k.template_index ||
-                    !move_assignment_operator(k.function, c))
-                    only_moves = false;
-            if (implicit_viable && declares_move && only_moves &&
-                entity_table[c].defaulted_copy_assignment &&
-                operands.size() == 2 &&
-                operands[1].type.unqualified() ==
-                    operands[0].type.unqualified() &&
-                (operands[1].category == ValueCategory::Lvalue ||
-                 operands[1].type.cv().has(cv_const)) &&
-                copied_bitwise(c))
-                return AnalysisResult::WellFormed;
-            /* (a non-const rvalue of the class is bound better by the
-               declared move assignment operator's X&&, [over.ics.rank]
-               /3.2.3, than by the defaulted copy's const X&: that one is
-               no competitor) */
-            if (implicit_viable && declares_move &&
-                entity_table[c].defaulted_copy_assignment &&
-                operands.size() == 2 &&
-                operands[1].type.unqualified() ==
-                    operands[0].type.unqualified() &&
-                operands[1].category != ValueCategory::Lvalue &&
-                !operands[1].type.cv().has(cv_const))
-                implicit_viable = false;
-            /* (a right operand of no class type converts to X by a
-               constructor, [over.best.ics]/6, the same one for the declared
-               X&& and the implicit const X&: the temporary it makes is an
-               rvalue, which X&& binds better, [over.ics.rank]/3.3, /3.2.3;
-               the implicit one, deleted by the declared move, /2, is no
-               competitor) */
-            if (implicit_viable && declares_move && operands.size() == 2 &&
-                (!type_table[operands[1].type.unqualified()].entity ||
-                 enumeration_right))
-                implicit_viable = false;
-            /* (the same for a braced right operand that list-initializes X,
-               `optional = {}`: it makes a temporary X, an rvalue) */
-            if (implicit_viable && declares_move &&
-                entity_table[c].defaulted_copy_assignment &&
-                operands.size() == 2 && syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::BracedInitList))
-                implicit_viable = false;
-            /* [namespace.udecl]/15: a base's operator= a using-declaration
-               names, whose parameter is the implicit copy assignment's
-               const X&, is hidden by it; with every candidate such, the
-               trivial implicit one is called: the built-in copy */
-            bool all_hidden = !candidates.empty();
-            for (const OverloadCandidate &k : candidates) {
-                if (!all_hidden)
-                    break;
-                const Entity &f = entity_table[k.function];
-                const struct Type &ft = type_table[f.type.unqualified()];
-                if (k.rewritten || k.reversed || k.template_index ||
-                    f.enclosing == c || ft.parameter_count != 1) {
-                    all_hidden = false;
-                    continue;
-                }
-                QualifiedType p =
-                    type_table.parameters(f.type.unqualified())[0];
-                const struct Type &pt = type_table[p.unqualified()];
-                all_hidden = pt.kind == Type::Kind::LvalueReference &&
-                             pt.operand.cv() == cv_const &&
-                             type_table[pt.operand.unqualified()].kind ==
-                                 Type::Kind::ClassType &&
-                             type_table[pt.operand.unqualified()].entity == c;
-            }
-            if (implicit_viable && all_hidden && !declares_move &&
-                !copy_assignment_deleted(c) && operands.size() == 2 &&
-                !operands[0].type.cv().has(cv_const) &&
-                operands[1].type.unqualified() ==
-                    operands[0].type.unqualified() &&
-                assigned_bitwise(c))
-                return AnalysisResult::WellFormed;
-            if (implicit_viable) {
-                /* (/7: one deleted for a const or reference member is a
-                   candidate as the one a declared move deletes) */
-                if ((!declares_move && !copy_assignment_deleted(c)) ||
-                    entity_table[c].defaulted_copy_assignment ||
-                    operands.size() != 2 ||
-                    operands[1].type.unqualified() !=
-                        operands[0].type.unqualified())
-                    return not_supported_because(
-                        n, "class.copy.assign",
-                        "an assignment where the implicit copy assignment may "
-                        "also be viable");
-                deleted_copy = true;
-            }
-        }
-    }
     /* [over.match.oper]/3.3, [over.built]/16: operands of one enumeration
        type have a built-in ==, !=, <, ... candidate whose parameters bind
        them exactly; an operator function that converts an operand by a
@@ -2479,44 +1940,6 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     bool none_viable = false;
     r = best_viable_function(n, candidates, none_value, arguments, chosen,
                              none_viable, true, argument_syntax);
-    if (r == AnalysisResult::WellFormed && deleted_copy) {
-        /* the deleted copy assignment operator, const X&, is viable for the
-           left operand and the class's own type on the right: it is selected,
-           or the call ambiguous, or a non-template preferred to a template
-           ([over.match.best]/2), unless another operator= binds the right
-           operand better: for a non-const lvalue a reference to X less
-           cv-qualified than const X& ([over.ics.rank]/3.2.6); a non-const
-           rvalue is bound better by an rvalue reference (/3.2.3), which any
-           choice but X by value is taken to be */
-        bool movable = operands[1].category != ValueCategory::Lvalue &&
-                       !operands[1].type.cv().has(cv_const);
-        bool better = false;
-        if (!none_viable && !operands[0].type.cv().has(cv_const)) {
-            const OverloadCandidate &win = candidates[chosen];
-            const struct Type &ft = type_table[win.type.unqualified()];
-            better = movable;
-            if (ft.parameter_count == 1) {
-                QualifiedType parameter =
-                    type_table.parameters(win.type.unqualified())[0];
-                const struct Type &reference =
-                    type_table[parameter.unqualified()];
-                if (movable)
-                    better = parameter.unqualified() !=
-                             operands[1].type.unqualified();
-                else
-                    better = !operands[1].type.cv().has(cv_const) &&
-                             reference.kind == Type::Kind::LvalueReference &&
-                             reference.operand.unqualified() ==
-                                 operands[1].type.unqualified() &&
-                             !reference.operand.cv().has(cv_const);
-            }
-        }
-        if (!better)
-            return ill_formed(n,
-                              "the implicitly-declared copy assignment "
-                              "operator is defined as deleted",
-                              "class.copy.assign");
-    }
     /* [over.match.oper]/9: "If the operator is the operator ,, the unary
        operator &, or the operator ->, and there are no viable functions,
        then the operator is assumed to be the built-in operator": no
@@ -2707,14 +2130,10 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             n, "over.match.oper",
             "no viable member operator on a class with conversion functions");
     if (r == AnalysisResult::WellFormed && none_viable &&
-        op == PreprocessingOpOrPunc::Equal &&
-        operands[0].type.cv().has(cv_const))
-        /* the copy assignment operator was found above, so the class
-           declares one and ([class.copy.assign]/2-3) no implicit operator=
-           is a candidate besides: with a const left operand, whose
-           implicit object parameter cannot bind ([over.match.viable]/4),
-           none viable is the expression's error; a built-in = has no class
-           left operand */
+        op == PreprocessingOpOrPunc::Equal && !candidates.empty())
+        /* the class's implicit and defaulted assignment operators are among
+           the candidates ([class.copy.assign]/2, /4) and a built-in = has
+           no class left operand ([over.match.viable]/4) */
         return ill_formed(n, "no viable overloaded operator= for the operands",
                           "over.match.oper");
     if (r != AnalysisResult::WellFormed || none_viable)
@@ -2864,16 +2283,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY_SET(r, deleted_use(at, f));
-    if (c.member && x.trivial_assignment &&
-        op == PreprocessingOpOrPunc::Equal && operands.size() == 2 &&
-        operands[0].category == ValueCategory::Lvalue &&
-        !operands[0].type.cv().any(cv_const | cv_volatile) &&
-        !operands[1].type.cv().has(cv_volatile) &&
-        operands[0].type.unqualified() == operands[1].type.unqualified())
+    if (c.member && x.trivial && op == PreprocessingOpOrPunc::Equal &&
+        operands.size() == 2) {
         /* [class.copy.assign]/9: selected and accessible, a trivial one
            copies the bytes: the built-in assignment's meaning, as for a
-           trivial one that is no entity (class_assignment) */
+           class that assigns its bytes (class_assignment), of the base
+           class subobject where a using-declaration named a base's */
+        if (x.enclosing != object_class)
+            VTRY_SET(r, to_base(at, x.enclosing, operands[0], false, true));
         return AnalysisResult::WellFormed;
+    }
     ExpressionMeaning callee;
     callee.type = x.type;
     callee.category = ValueCategory::Lvalue;
@@ -3040,37 +2459,33 @@ AnalysisResult SemanticAnalysis::binary_operator_function(
         overloaded_operator(n, at, op, false, syntax, operands, handled, m);
     if (r == AnalysisResult::WellFormed && !handled &&
         (op == PreprocessingOpOrPunc::LeftBracket ||
+         op == PreprocessingOpOrPunc::Equal ||
          compound_assignment_operator(op) != PreprocessingOpOrPunc::Count)) {
-        /* a subscript's or compound assignment's operands converted for the
-           built-in operator */
+        /* a subscript's or assignment's operands converted for the built-in
+           operator */
         left = operands[0];
         right = operands[1];
     }
     return r;
 }
 
-/* [class.copy.assign]/2, /4, [class.member.lookup]/4: c's copy and move
-   assignment operators, implicit where c declares no operator=, hide a
-   base's operator= that takes c (a CRTP base's operator=(Derived)).  (The
-   base's others are hidden too; they are left, standing in for the
-   implicit operators that call them) */
+/* [namespace.udecl]/4, /15: a base's operator= a using-declaration of class c
+   names is hidden by c's own, implicit or not, of the same parameter (a
+   CRTP base's operator=(const Derived &)) */
 void SemanticAnalysis::remove_hidden_assignments(
     EntityIndex c, OwnedArray<EntityIndex> &members) const
 {
-    TypeIndex self = entity_table[c].type.unqualified();
     size_t kept = 0;
     for (EntityIndex f : members) {
-        TypeIndex function = entity_table[f].type.unqualified();
-        if (type_table[function].parameter_count == 1) {
-            QualifiedType p = type_table.parameters(function)[0];
-            const struct Type &t = type_table[p.unqualified()];
-            if (t.kind == Type::Kind::LvalueReference ||
-                t.kind == Type::Kind::RvalueReference)
-                p = t.operand;
-            if (p.unqualified() == self)
-                continue;
-        }
-        members[kept++] = f;
+        bool hidden = false;
+        for (EntityIndex own : members)
+            if (entity_table[f].enclosing != c &&
+                entity_table[own].enclosing == c &&
+                same_parameters(type_table, entity_table[f].type.unqualified(),
+                                entity_table[own].type.unqualified()))
+                hidden = true;
+        if (!hidden)
+            members[kept++] = f;
     }
     members.resize(kept);
 }

@@ -9317,7 +9317,9 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
             if (node(n.as<SemanticNode::Kind::StatementExpression>().result())
                         .category == ValueCategory::Prvalue ||
                 k.kind != Type::Kind::ClassType ||
-                !a.copy_copies_bytes(k.entity) ||
+                !a.trivial_member(
+                    k.entity,
+                    SemanticAnalysis::ImplicitMember::CopyConstructor) ||
                 a.element_destructor(t, element))
                 return initialize(
                     x, t,
@@ -9713,8 +9715,7 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         }
         /* [class.default.ctor]/3: a trivial one performs nothing, and
            clang makes no code for it */
-        bool known = true;
-        if (a.trivial_default_constructor(klass, known) && known)
+        if (f.trivial)
             return true;
     } else if (n.op) {
         return refuse("a zero-initialization beside a user constructor");
@@ -9726,13 +9727,10 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         construct_node.arguments_count() == 1) {
         QualifiedType p0 = a.type_table.parameters(f.type.unqualified())[0];
         const Type &pr = record(p0);
-        bool bytes = a.trivial_copy_constructor(klass);
-        if (pr.kind == Type::Kind::LvalueReference)
-            bytes = a.copy_copies_bytes(klass);
         if ((pr.kind == Type::Kind::LvalueReference ||
              pr.kind == Type::Kind::RvalueReference) &&
             record(pr.operand).kind == Type::Kind::ClassType &&
-            record(pr.operand).entity == klass && bytes) {
+            record(pr.operand).entity == klass && f.trivial) {
             Value from = reference(items[0]);
             if (!from)
                 return false;
@@ -15698,8 +15696,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     if (call_node.object() && !call_node.virtual_call() &&
         call_node.arguments_count() == 1 &&
         node(call_node.callee()).kind == SemanticNode::Kind::Entity &&
-        a.entity_table[node(call_node.callee()).entity_a()]
-            .trivial_assignment) {
+        a.entity_table[node(call_node.callee()).entity_a()].trivial) {
         SemanticIndex item = a.semantics.nodes(call_node.arguments_first())[0];
         Value from;
         if (call_node.right_first())

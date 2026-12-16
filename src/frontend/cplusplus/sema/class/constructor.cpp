@@ -603,7 +603,7 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
     }
     const struct Type &er = type_table[et.unqualified()];
     if (er.kind != Type::Kind::ClassType || !has_constructors(er.entity) ||
-        trivial_defaulted_default_constructor(er.entity))
+        constructs_nothing(er.entity))
         return AnalysisResult::WellFormed;
     /* (the bound and element read before subobject and the pointer type
        add types, which may move record) */
@@ -693,7 +693,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             VTRY(r, anonymous_member_initializers(at, inner, designated, made));
         } else if (record.kind == Type::Kind::ClassType &&
                    has_constructors(record.entity) &&
-                   !trivial_defaulted_default_constructor(record.entity) &&
+                   !constructs_nothing(record.entity) &&
                    !entity_table[anonymous].union_) {
             /* [class.base.init]/9.3: default-initialized, constructed in
                place as an ordinary member is (clang's unnamed struct) */
@@ -899,17 +899,6 @@ bool SemanticAnalysis::copy_or_move_constructor(EntityIndex c,
     const struct Type &p =
         type_table[type_table.parameters(entity_table[k].type.unqualified())[0]
                        .unqualified()];
-    /* [special]/6: a constructor that a constrained defaulted one of its
-       form superseded is no copy or move constructor of the class
-       (libstdc++'s _Optional_base) */
-    if (entity_table[k].constraint_unsatisfied) {
-        if (p.kind == Type::Kind::RvalueReference &&
-            entity_table[c].defaulted_move_constructor)
-            return false;
-        if (p.kind != Type::Kind::RvalueReference &&
-            entity_table[c].defaulted_copy_constructor)
-            return false;
-    }
     return (p.kind == Type::Kind::LvalueReference ||
             p.kind == Type::Kind::RvalueReference) &&
            p.operand.unqualified() == entity_table[c].type.unqualified();
@@ -952,74 +941,6 @@ bool SemanticAnalysis::constructor_takes_class(EntityIndex c,
             continue;
         bool ambiguous = false;
         if (t->entity == from || base_step(from, t->entity, ambiguous))
-            return true;
-    }
-    return false;
-}
-
-/* whether class c declares a move constructor X(cv X&&)
-   ([class.copy.ctor]/3, without default arguments) */
-bool SemanticAnalysis::declares_move_constructor(EntityIndex c) const
-{
-    for (EntityIndex k : constructors_of(c)) {
-        if (!copy_or_move_constructor(c, k))
-            continue;
-        QualifiedType p =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == Type::Kind::RvalueReference)
-            return true;
-    }
-    return false;
-}
-
-/* declares_move_constructor without the implicitly declared one, which is
-   no move constructor of the class definition ([class.copy.assign]/2) */
-bool SemanticAnalysis::user_declares_move_constructor(EntityIndex c) const
-{
-    for (EntityIndex k : constructors_of(c)) {
-        if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
-            continue;
-        QualifiedType p =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == Type::Kind::RvalueReference)
-            return true;
-    }
-    return false;
-}
-
-/* [class.copy.ctor]/8: "If the definition of a class X does not explicitly
-   declare a move constructor, a non-explicit one will be implicitly declared
-   as defaulted if and only if X does not have a user-declared copy
-   constructor, copy assignment operator, move assignment operator, or
-   destructor"; trivial, and so no entity, when the class copies its bytes */
-bool SemanticAnalysis::trivial_implicit_move_declared(EntityIndex c)
-{
-    const Entity &x = entity_table[c];
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) ||
-        !copies_bytes(c) || x.implicit_move_deleted ||
-        x.defaulted_move_constructor || x.defaulted_copy_constructor ||
-        x.defaulted_nonconst_copy_constructor ||
-        x.details().user_copy_assignments || x.defaulted_copy_assignment ||
-        x.defaulted_move_assignment || declares_move_constructor(c) ||
-        declares_copy_constructor(c) || declares_move_assignment(c, false))
-        return false;
-    EntityIndex destructor = x.details().destructor;
-    return !destructor || entity_table[destructor].implicit;
-}
-
-bool SemanticAnalysis::declares_copy_constructor(EntityIndex c) const
-{
-    for (EntityIndex k : constructors_of(c)) {
-        if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
-            continue;
-        /* (one a constrained defaulted copy constructor superseded: that
-           one is the declaration, with no entity) */
-        if (entity_table[k].constraint_unsatisfied &&
-            entity_table[c].defaulted_copy_constructor)
-            continue;
-        QualifiedType p =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == Type::Kind::LvalueReference)
             return true;
     }
     return false;
@@ -1258,7 +1179,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                                        "a prospective destructor shall take "
                                        "no arguments",
                                        "class.dtor");
-        if (entity_table[c].details().destructor)
+        if (redeclares_destructor(c, trailing_requires))
             return ill_formed_at_token(m.id,
                                        "a member shall not be declared twice "
                                        "in the member-specification",
@@ -1428,13 +1349,8 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     enable_if_declared(declaration, e);
     if (kind == Entity::SpecialMember::Destructor) {
         entity_table.set(entity_table[c], &EntityDetails::destructor, e);
-    } else if (!entity_table[c].details().first_constructor) {
-        entity_table.set(entity_table[c], &EntityDetails::first_constructor, e);
     } else {
-        EntityIndex k = entity_table[c].details().first_constructor;
-        while (entity_table[k].details().next_constructor)
-            k = entity_table[k].details().next_constructor;
-        entity_table.set(entity_table[k], &EntityDetails::next_constructor, e);
+        append_constructor(c, e, false);
     }
     last_declared = e;
     if (kind == Entity::SpecialMember::Destructor) {
@@ -1447,6 +1363,38 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         virt_override = virt_final = virt_pure = false;
         return r3;
     }
+    return AnalysisResult::WellFormed;
+}
+
+/* [class.dtor]/1: whether another destructor of class c is a second
+   declaration of the one it has, which prospective destructors of other
+   constraints are not */
+bool SemanticAnalysis::redeclares_destructor(EntityIndex c,
+                                             bool constrained) const
+{
+    EntityIndex f = destructor_of(c);
+    return f && !constrained && !entity_table[f].trailing_requires;
+}
+
+/* [class.dtor]/4: of class c's prospective destructors overload resolution
+   selects its destructor: the satisfied, most constrained one of prior (the
+   others' selected one) and made, declared at n */
+AnalysisResult SemanticAnalysis::select_destructor(EntityIndex c, SyntaxRef n,
+                                                   EntityIndex prior,
+                                                   EntityIndex made)
+{
+    OwnedArray<EntityIndex> prospective;
+    prospective.append(prior);
+    prospective.append(made);
+    keep_most_constrained(prospective);
+    if (!entity_table[prior].constraint_unsatisfied &&
+        !entity_table[made].constraint_unsatisfied)
+        return ill_formed(n,
+                          "no prospective destructor is more constrained than "
+                          "the others",
+                          "class.dtor");
+    if (entity_table[made].constraint_unsatisfied)
+        entity_table.set(entity_table[c], &EntityDetails::destructor, prior);
     return AnalysisResult::WellFormed;
 }
 
@@ -1515,9 +1463,6 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
         return not_supported_because(n, "dcl.fct.def.default",
                                      "a variadic defaulted special member");
     Entity &x = entity_table[c];
-    if (m.exceptions.written &&
-        m.exceptions.allows != ExceptionSpecification::Allowance::None)
-        x.defaulted_member_throws = true;
     /* [dcl.fct.def.default]/3: constexpr only if constexpr-compatible.  The
        default, copy and move constructors of a class without virtual bases
        are ([class.default.ctor]/4, [class.copy.ctor]/13 with
@@ -1536,202 +1481,111 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
            in the class body, with no parameters, is clang's "destructor
            cannot be redeclared" (a definition outside the class is the
            first one's) */
-        if (x.details().destructor && defining_class == c &&
-            !f.parameter_count && !explicit_specified)
+        SyntaxRef constraint = n.function_definition().requires_clause();
+        const bool again =
+            redeclares_destructor(c, static_cast<bool>(constraint));
+        if (again && defining_class == c && !f.parameter_count &&
+            !explicit_specified)
             return ill_formed(n, "a destructor shall not be declared twice",
                               "class.dtor");
-        if (x.details().destructor || f.parameter_count || explicit_specified)
+        if (again || f.parameter_count || explicit_specified)
             return not_supported_because(n, "dcl.fct.def.default",
                                          "a defaulted destructor declared "
                                          "again, with parameters or explicit");
-        if (!virtual_specified)
-            return AnalysisResult::WellFormed;
-        /* virtual ~X() = default: the implicit destructor's definition,
-           virtual ([class.virtual]/7) */
-        declare_implicit(c, ImplicitMember::Destructor);
-        EntityIndex e = entity_table[c].details().destructor;
-        entity_table[e].access = access;
+        /* (a trivial one is found to be when the class is complete,
+           implicit_special_members) */
+        EntityIndex e = declare_implicit(c, ImplicitMember::Destructor);
+        Entity &made = entity_table[e];
+        made.access = access;
+        made.defaulted = true;
+        made.trailing_requires = static_cast<bool>(constraint);
+        if (constraint)
+            entity_table.set(made, &EntityDetails::trailing_constraint,
+                             constraint);
         if (constexpr_specified)
-            entity_table[e].constexpr_ = true;
+            made.constexpr_ = true;
+        if (m.exceptions.written) {
+            made.type = type;
+            made.exceptions =
+                resolved_exceptions(m.exceptions, type, m.gnu_flags);
+        }
         entity_table.add_declaration(e, n);
+        if (!virtual_specified) {
+            last_declared = e;
+            return AnalysisResult::WellFormed;
+        }
         virt_override = virt_final = virt_pure = false;
         return virtual_member(c, e, n, m.id, true);
     }
-    if (!f.parameter_count) {
-        if (x.defaulted_default_constructor)
-            return not_supported_because(
-                n, "class.mem", "a second defaulted default constructor");
-        x.defaulted_default_constructor = true;
-        x.explicit_default_constructor = explicit_specified;
-        entity_table.set(x, &EntityDetails::defaulted_default_ctor_at,
-                         n.first_token());
-        if (access != Access::Public) {
-            declare_implicit(c, ImplicitMember::DefaultConstructor);
-            EntityIndex constructor =
-                entity_table[c].details().first_constructor;
-            while (entity_table[constructor].details().next_constructor)
-                constructor =
-                    entity_table[constructor].details().next_constructor;
-            entity_table[constructor].access = access;
-        }
-        return AnalysisResult::WellFormed;
-    }
-    CheckedSpan<const QualifiedType> parameters =
-        type_table.parameters(type.unqualified());
-    const struct Type &first = type_table[parameters[0].unqualified()];
-    /* explicit on a defaulted copy or move constructor takes it out of
-       copy-initialization only ([over.match.ctor]/1), where a well-formed
-       program has no use for it: it is declared as the implicit one is
-       ([impl.defects] a copy-initialization that should be ill-formed is
-       accepted) */
-    if (f.parameter_count == 1 && first.kind == Type::Kind::LvalueReference &&
-        first.operand.unqualified() == x.type.unqualified() &&
-        first.operand.cv() == cv_const) {
-        /* [class.copy.ctor]/7's X(const X&), as implicitly declared */
-        for (EntityIndex k : constructors_of(x))
-            /* (an earlier move constructor is another function:
-               [class.copy.ctor]/1, /2) */
-            if (copy_or_move_constructor(c, k) &&
-                type_table[type_table
-                               .parameters(
-                                   entity_table[k].type.unqualified())[0]
-                               .unqualified()]
-                        .kind == Type::Kind::LvalueReference) {
-                /* (only a constructor of this very signature is replaced:
-                   X(X&) and X(const X&, int = 0) stay candidates) */
-                /* ([over.match.best]/2.6: the parameter-type-lists
-                   are the same, whatever the exception specifications) */
-                if (constrained &&
-                    type_table.parameters(
-                        entity_table[k].type.unqualified())[0] !=
-                        type_table.parameters(type.unqualified())[0])
-                    continue;
-                /* [special]/6, [temp.constr.order]: this one is satisfied
-                   and more constrained than an unconstrained copy
-                   constructor, which is then no eligible one (libstdc++'s
-                   _Optional_base) */
-                if (constrained && !entity_table[k].trailing_requires &&
-                    !entity_table[k].constraint_unsatisfied) {
-                    entity_table[k].constraint_unsatisfied = true;
-                    entity_table[k].superseded = true;
-                    continue;
-                }
-                return not_supported_because(
-                    n, "class.mem",
-                    "a defaulted copy constructor in a class with an earlier "
-                    "copy constructor");
-            }
-        x.defaulted_copy_constructor = true;
-        if (access > x.details().defaulted_constructor_access)
-            entity_table.set(entity_table[c],
-                             &EntityDetails::defaulted_constructor_access,
-                             access);
-        return AnalysisResult::WellFormed;
-    }
-    /* [class.copy.ctor]/3: X(X&&) = default, the move constructor as
-       implicitly declared; its triviality is checked with the class's
-       subobjects (implicit_special_members) */
-    if (f.parameter_count == 1 && first.kind == Type::Kind::RvalueReference &&
-        first.operand == QualifiedType::make(x.type.unqualified(), cv_none)) {
-        if (constrained && !x.defaulted_move_constructor &&
-            declares_move_constructor(c)) {
-            /* (as the copy constructor above: an unconstrained move
-               constructor is no eligible one) */
-            bool superseded = true;
-
-            for (EntityIndex k : constructors_of(x))
-                if (copy_or_move_constructor(c, k) &&
-                    type_table[type_table
-                                   .parameters(
-                                       entity_table[k].type.unqualified())[0]
-                                   .unqualified()]
-                            .kind == Type::Kind::RvalueReference) {
-                    /* (another signature stays a candidate) */
-                    if (type_table.parameters(
-                            entity_table[k].type.unqualified())[0] !=
-                        type_table.parameters(type.unqualified())[0])
-                        continue;
-                    if (entity_table[k].trailing_requires ||
-                        entity_table[k].constraint_unsatisfied) {
-                        superseded = false;
-                        continue;
-                    }
-                    entity_table[k].constraint_unsatisfied = true;
-                    entity_table[k].superseded = true;
-                }
-            if (!superseded)
-                return not_supported_because(n, "class.mem",
-                                             "a defaulted move constructor in "
-                                             "a class that already declares "
-                                             "one");
-        } else if (x.defaulted_move_constructor || declares_move_constructor(c))
-            return not_supported_because(n, "class.mem",
-                                         "a defaulted move constructor in a "
-                                         "class that already declares one");
-        x.defaulted_move_constructor = true;
-        if (access > x.details().defaulted_constructor_access)
-            entity_table.set(entity_table[c],
-                             &EntityDetails::defaulted_constructor_access,
-                             access);
-        return AnalysisResult::WellFormed;
-    }
-    /* [dcl.fct.def.default]/2: "The type T1 of an explicitly defaulted
-       special member function F is allowed to differ from the type T2 it
-       would have had if it were implicitly declared, in that T1 may have a
-       reference to non-const first parameter where T2 has a reference to
-       const" (C++20): X(X&) = default, declared as the implicit one of that
-       form is, with the access it was written with */
-    if (f.parameter_count == 1 && first.kind == Type::Kind::LvalueReference &&
-        first.operand == QualifiedType::make(x.type.unqualified(), cv_none) &&
-        !explicit_specified && !virtual_specified) {
-        for (EntityIndex k : constructors_of(x)) {
-            if (!copy_or_move_constructor(c, k))
-                continue;
-            const struct Type &p = type_table
-                [type_table.parameters(entity_table[k].type.unqualified())[0]
-                     .unqualified()];
-            if (p.kind == Type::Kind::LvalueReference &&
-                !p.operand.cv().has(cv_const))
-                return not_supported_because(
-                    n, "class.mem",
-                    "a defaulted copy constructor in a class with an earlier "
-                    "copy constructor of the same form");
-        }
-        /* (the access of a trivial one has no entity to check) */
-        if (access != Access::Public || x.defaulted_nonconst_copy_constructor)
+    ImplicitMember kind = ImplicitMember::DefaultConstructor;
+    bool nonconst = false;
+    if (f.parameter_count) {
+        QualifiedType self = QualifiedType::make(x.type.unqualified(), cv_none);
+        const struct Type &first =
+            type_table[type_table.parameters(type.unqualified())[0]
+                           .unqualified()];
+        const bool lvalue = first.kind == Type::Kind::LvalueReference;
+        const bool of_class =
+            f.parameter_count == 1 &&
+            (lvalue || first.kind == Type::Kind::RvalueReference) &&
+            first.operand.unqualified() == self.unqualified();
+        /* [dcl.fct.def.default]/2: "T1 may have a reference to non-const
+           first parameter where T2 has a reference to const": X(X&), but not
+           a volatile one, or a move's const one */
+        nonconst = !first.operand.cv().has(cv_const);
+        kind = ImplicitMember::CopyConstructor;
+        if (!lvalue)
+            kind = ImplicitMember::MoveConstructor;
+        const bool matches = of_class && !first.operand.cv().has(cv_volatile) &&
+                             (lvalue || nonconst);
+        if (of_class && !matches &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+            return ill_formed(n,
+                              "the parameter of an explicitly-defaulted copy "
+                              "or move constructor may not be volatile, nor a "
+                              "move's const",
+                              "dcl.fct.def.default");
+        if (!matches)
             return not_supported_because(
                 n, "dcl.fct.def.default",
-                "a defaulted X(X&) that is not public or declared twice");
-        entity_table[c].defaulted_nonconst_copy_constructor = true;
-        return AnalysisResult::WellFormed;
+                "a defaulted constructor that is no default, "
+                "copy or move constructor");
     }
-    /* [dcl.fct.def.default]/2: a defaulted copy or move constructor's
-       parameter is a reference to X, to const X or (a copy's) volatile-free:
-       a volatile one, or a const rvalue reference, is neither */
-    if (f.parameter_count == 1 &&
-        (first.kind == Type::Kind::LvalueReference ||
-         first.kind == Type::Kind::RvalueReference) &&
-        first.operand.unqualified() == x.type.unqualified() &&
-        tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
-        (first.operand.cv().has(cv_volatile) ||
-         (first.kind == Type::Kind::RvalueReference &&
-          first.operand.cv().has(cv_const))))
-        return ill_formed(n,
-                          "the parameter of an explicitly-defaulted copy or "
-                          "move constructor may not be volatile, nor a move's "
-                          "const",
-                          "dcl.fct.def.default");
-    return not_supported_because(n, "dcl.fct.def.default",
-                                 "a defaulted constructor that is no default, "
-                                 "const copy or move constructor");
+    SyntaxRef requires_clause = n.function_definition().requires_clause();
+    /* [class.mem]/5: a member shall not be declared twice in the member
+       specification (with other constraints, it is another) */
+    OwnedArray<EntityIndex> declared;
+    every_constructor(c, declared);
+    for (EntityIndex k : declared)
+        if (!requires_clause && !entity_table[k].constraint_unsatisfied &&
+            !entity_table[k].trailing_requires &&
+            same_parameters(type_table, entity_table[k].type.unqualified(),
+                            type.unqualified()))
+            return ill_formed(n, "a member shall not be declared twice",
+                              "class.mem");
+    EntityIndex e = declare_implicit(c, kind, nonconst);
+    Entity &made = entity_table[e];
+    made.defaulted = true;
+    made.access = access;
+    made.explicit_ = explicit_specified;
+    made.type = type;
+    made.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
+    made.trailing_requires = static_cast<bool>(requires_clause);
+    if (requires_clause)
+        entity_table.set(made, &EntityDetails::trailing_constraint,
+                         requires_clause);
+    if (kind == ImplicitMember::DefaultConstructor)
+        entity_table.set(entity_table[c],
+                         &EntityDetails::defaulted_default_ctor_at,
+                         n.first_token());
+    last_declared = e;
+    return AnalysisResult::WellFormed;
 }
 
 /*
  * X& operator=(const X&) = default in class X: [dcl.fct.def.default]/5, not
  * user-provided; declared as [class.copy.assign]/2's implicit one would be
- * ("X& X::operator=(const X&)", inline), which analysis declares
- * no entity for (assigned_bitwise looks the operator up and finds none).
- * Protected or private, it is an entity even when trivial
+ * ("X& X::operator=(const X&)", inline) and judged with the class complete
  * (implicit_assignments).  Not analysed: another parameter type, a cv- or
  * ref-qualifier, default arguments, the specifiers static, virtual,
  * constexpr, friend.  Unlike the implicit one it suppresses the implicit
@@ -1744,6 +1598,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                                                            const Specified &s,
                                                            Access access)
 {
+    SyntaxRef requires_clause = n.function_definition().requires_clause();
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
         s.friend_ || s.explicit_ || s.declares_class || s.aligned)
         return not_supported_because(
@@ -1843,89 +1698,39 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
             "a defaulted assignment whose parameter type is not the implicit "
             "declaration's");
     }
-    bool move = first.kind == Type::Kind::RvalueReference;
-    /* a second one, or beside a user-declared copy assignment operator */
-    LookupResult found = lookup_qualified(
-        c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
-    /* [class.member.lookup]/4: c's own declaration hides its bases': two
-       bases that each declare operator= make no ambiguity for a class that
-       declares none yet (libstdc++'s variant: _Variant_base and
-       _Enable_copy_move) */
-    if (found.ambiguous) {
-        bool own = false;
-        for (EntityIndex f2 = entity_table.find(
-                 c, operator_name(PreprocessingOpOrPunc::Equal));
-             f2 && entity_table[f2].enclosing == c;
-             f2 = entity_table[f2].details().next_overload)
-            own = true;
-        if (!own)
-            found.ambiguous = false;
-    }
-    /* [class.member.lookup]: an operator= found in a base class is not a
-       declaration of c; one copy and one move assignment operator may be
-       defaulted ([class.copy.assign]/2, /3) */
-    bool declared_here = false;
-    /* [class.copy.assign]/1: "A user-declared copy assignment operator
-       X::operator= is a non-static non-template member function": a
-       function template named operator= (a name held for [temp]'s rules)
-       is neither this one's twin nor in its way */
-    if (found.unknown && found.unknown_entity &&
-        entity_table[found.unknown_entity].held_by_template &&
-        entity_table[found.unknown_entity].enclosing == c)
-        found.unknown = false;
-    if (found.entity && found.found_in == c) {
-        for (EntityIndex f2 = found.entity;
-             f2 && entity_table[f2].enclosing == c;
-             f2 = entity_table[f2].details().next_overload) {
-            if ((!move && copy_assignment_operator(f2, c)) ||
-                (move && move_assignment_operator(f2, c)))
-                declared_here = true;
-        }
-    }
-    /* [class.copy.assign]/2: assignment operators with different
-       ref-qualifiers are distinct overloads: this analysis keeps one record
-       of the defaulted ones, all trivial and alike */
-    bool by_ref = function_ref != RefQualifier::None;
-    /* a copy assignment of the other constness beside the defaulted one:
-       both are trivial and alike, the first one's record stands for them */
-    if (!move && !by_ref && !found.unknown && !found.ambiguous &&
-        x.defaulted_copy_assignment &&
-        x.defaulted_copy_assignment_non_const ==
-            first.operand.cv().has(cv_const)) {
-        /* (the const form takes every argument the other does) */
-        entity_table[c].defaulted_copy_assignment_non_const = false;
-        return AnalysisResult::WellFormed;
-    }
+    ImplicitMember kind = ImplicitMember::CopyAssignment;
+    if (first.kind == Type::Kind::RvalueReference)
+        kind = ImplicitMember::MoveAssignment;
+    const Qualifiers source_cv = first.operand.cv();
     /* [class.mem]/5: a member shall not be declared twice in the member
-       specification (clang's "class member cannot be redeclared") */
-    if (!found.unknown && !found.ambiguous && !by_ref && defining_class == c &&
-        ((move && x.defaulted_move_assignment) ||
-         (!move && x.defaulted_copy_assignment)))
-        return ill_formed(n, "a member shall not be declared twice",
-                          "class.mem");
-    if (found.unknown || found.ambiguous ||
-        (!by_ref && (declared_here || (move && x.defaulted_move_assignment) ||
-                     (!move && x.defaulted_copy_assignment))))
-        return not_supported_because(
-            n, "class.mem",
-            "a defaulted assignment beside another declaration of that "
-            "assignment, or with unknown lookup");
-    if (m.exceptions.written &&
-        m.exceptions.allows != ExceptionSpecification::Allowance::None)
-        entity_table[c].defaulted_member_throws = true;
-    if (function_ref != RefQualifier::None)
-        entity_table[c].defaulted_assignment_ref_qualified = true;
-    if (move) {
-        entity_table[c].defaulted_move_assignment = true;
-        entity_table.set(entity_table[c], &EntityDetails::defaulted_move_access,
-                         access);
-    } else {
-        entity_table[c].defaulted_copy_assignment = true;
-        entity_table[c].defaulted_copy_assignment_non_const =
-            !first.operand.cv().has(cv_const);
-        entity_table.set(entity_table[c], &EntityDetails::defaulted_copy_access,
-                         access);
+       specification ([over.load]/2: one with another ref-qualifier is
+       another member) */
+    QualifiedType parameter = type_table.parameters(type.unqualified())[0];
+    for (EntityIndex f2 =
+             entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal));
+         !requires_clause && f2 && entity_table[f2].enclosing == c;
+         f2 = entity_table[f2].details().next_overload) {
+        const Entity &other = entity_table[f2];
+        if (other.kind == Entity::Kind::Function &&
+            !other.constraint_unsatisfied && !other.trailing_requires &&
+            other.has_qualifiers(cv_none, function_ref) &&
+            type_table[other.type.unqualified()].parameter_count == 1 &&
+            type_table.parameters(other.type.unqualified())[0] == parameter)
+            return ill_formed(n, "a member shall not be declared twice",
+                              "class.mem");
     }
+    EntityIndex e = declare_assignment(c, kind, source_cv);
+    Entity &made = entity_table[e];
+    made.type = type;
+    made.member_ref = function_ref;
+    made.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
+    made.defaulted = true;
+    made.access = access;
+    made.trailing_requires = static_cast<bool>(requires_clause);
+    if (requires_clause)
+        entity_table.set(made, &EntityDetails::trailing_constraint,
+                         requires_clause);
+    last_declared = e;
     return AnalysisResult::WellFormed;
 }
 
@@ -1993,22 +1798,6 @@ AnalysisResult SemanticAnalysis::expression_list_meanings(
     return AnalysisResult::WellFormed;
 }
 
-/* a trivial copy or move constructor that is no entity (a trivial
-   implicitly-declared one, or X(X&&) = default) as a candidate of
-   [over.match.ctor]/1: void(parameter) with no function to call */
-SemanticAnalysis::OverloadCandidate
-SemanticAnalysis::trivial_constructor_candidate(QualifiedType parameter)
-{
-    OverloadCandidate one;
-    one.type = QualifiedType::make(
-        type_table.function(
-            QualifiedType::make(type_table.fundamental(FundamentalType::Void),
-                                cv_none),
-            {&parameter, 1}, false),
-        cv_none);
-    return one;
-}
-
 /* [dcl.init]/16: a braced-init-list written as an argument in parentheses */
 bool SemanticAnalysis::parenthesized_argument(SyntaxElement list) const
 {
@@ -2018,30 +1807,15 @@ bool SemanticAnalysis::parenthesized_argument(SyntaxElement list) const
                PreprocessingOpOrPunc::LeftParenthesis;
 }
 
-/*
- * Whether the deleted implicit copy constructor of class c can take part
- * in a construction from these arguments ([over.match.ctor]/1): its one
- * parameter binds a single argument of class c or derived from it
- * ([dcl.init.ref]/5); any other argument only reaches it through a
- * user-defined conversion, which it is not a candidate for
- * ([over.best.ics]/4), and the declared constructors decide.
- */
-bool SemanticAnalysis::copy_argument_candidate(
-    EntityIndex c, const OwnedArray<ExpressionMeaning> &arguments) const
+/* [dcl.init]/6: result is an object of that type, zero-initialized */
+void SemanticAnalysis::zero_initialized(QualifiedType type, TokenIndex at,
+                                        InitializedValue &result)
 {
-    if (arguments.size() != 1)
-        return false;
-    const struct Type &t = type_table[arguments[0].type.unqualified()];
-    if (t.kind == Type::Kind::Fundamental || t.kind == Type::Kind::Pointer ||
-        t.kind == Type::Kind::Enumeration || t.kind == Type::Kind::Array ||
-        t.kind == Type::Kind::Function || t.kind == Type::Kind::PointerToMember)
-        return false;
-    /* anything else not analysed is taken as a candidate */
-    if (t.kind != Type::Kind::ClassType)
-        return true;
-    EntityIndex from = t.entity;
-    bool ambiguous = false;
-    return from == c || base_step(from, c, ambiguous);
+    ExpressionMeaning zero;
+    zero.type = QualifiedType::make(type.unqualified(), cv_none);
+    zero.category = ValueCategory::Prvalue;
+    result.node = expression_node(SemanticNode::Kind::Zero, zero, at);
+    result.evaluation = Constness::Constant;
 }
 
 /*
@@ -2148,86 +1922,8 @@ AnalysisResult SemanticAnalysis::construct(
                           "except as subobjects of a class derived from it",
                           "class.abstract");
     }
-    /* [class.copy.ctor]/10.1: which construction from arguments the
-       deleted implicit copy constructor takes part in (copy elision,
-       [dcl.init]/17.6.2's aggregate) is not analysed */
-    bool moved = false;
-    /* [class.copy.ctor]/8: an xvalue of the class goes to the implicitly
-       declared move constructor, which is better than the deleted copy
-       constructor ([over.match.best]) */
-    if (arguments.size() == 1 &&
-        arguments[0].category == ValueCategory::Xvalue &&
-        declares_move_constructor(c))
-        moved = true;
-    /* [over.best.ics]/4: a braced-init-list's elements do not reach a
-       class's own constructors' copy by a user-defined conversion, so the
-       deleted copy takes no part for a class that is no aggregate */
-    bool listed =
-        arguments.size() == 1 &&
-        type_table[arguments[0].type.unqualified()].kind == Type::Kind::None &&
-        !is_aggregate(c);
-    /* [over.ics.rank]/3.2.3: an rvalue binds a constructor template's
-       forwarding reference better than the deleted X(const X&), which then
-       loses (clang's OMPDeclarativeDirective<Decl> moved as a base) */
-    if (arguments.size() == 1 &&
-        arguments[0].category != ValueCategory::Lvalue &&
-        has_user_constructor_template(c))
-        moved = true;
-    /* (a non-const lvalue binds a constructor template's T& better than the
-       deleted X(const X&): overload resolution below tells, cwg535) */
-    bool template_may_win = arguments.size() == 1 &&
-                            arguments[0].category == ValueCategory::Lvalue &&
-                            !arguments[0].type.cv().has(cv_const) &&
-                            !arguments[0].type.cv().has(cv_volatile) &&
-                            x.details().constructor_templates &&
-                            !x.details().constructor_template;
-    /* [class.copy.ctor]/7, [dcl.init.ref]/5: the implicit X(const X&)
-       binds no volatile glvalue of the class, so for one it is no candidate
-       and a user-declared constructor taking a volatile reference is chosen
-       by overload resolution below (cwg535: B(volatile A &) for a volatile
-       B); an aggregate's other initializations ([dcl.init]/17.6.2.2:
-       its elements from a parenthesized list) are not followed here */
-    bool volatile_source = arguments.size() == 1 && !is_aggregate(c) &&
-                           arguments[0].category != ValueCategory::Prvalue &&
-                           arguments[0].type.cv().has(cv_volatile) &&
-                           !x.defaulted_move_constructor;
-    if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
-        !template_may_win && !volatile_source &&
-        !x.defaulted_move_constructor &&
-        copy_argument_candidate(c, arguments)) {
-        /* (X(const X&) is the candidate for an argument that is not volatile,
-           which it does not bind, unless a constructor template binds a
-           non-const one better (cwg535); a const lvalue ties, and
-           [over.match.best]/2.4 prefers the non-template) */
-        bool copy_only = arguments.size() == 1 &&
-                         !arguments[0].type.cv().has(cv_volatile) &&
-                         (!has_user_constructor_template(c) ||
-                          (arguments[0].category == ValueCategory::Lvalue &&
-                           arguments[0].type.cv().has(cv_const)));
-        /* (C++03: [impl.clang] the class's error, the copy well-formed) */
-        if (copy_only && cxx03_copy_used(c))
-            return AnalysisResult::WellFormed;
-        if (copy_only && arguments[0].category != ValueCategory::Prvalue &&
-            arguments[0].type.unqualified() == type.unqualified())
-            return ill_formed(at,
-                              "the implicitly-declared copy constructor is "
-                              "defined as deleted",
-                              "class.copy.ctor");
-        return not_supported_because(
-            at, "class.copy.ctor",
-            "a copy using a deleted implicit copy constructor");
-    }
-    if (arguments.empty() && trivial_defaulted_default_constructor(c)) {
-        /* [dcl.init]/8.2: value-initialization of a class with a trivial
-           defaulted default constructor zero-initializes the object */
-        ExpressionMeaning zero;
-        zero.type = QualifiedType::make(type.unqualified(), cv_none);
-        zero.category = ValueCategory::Prvalue;
-        result.node =
-            expression_node(SemanticNode::Kind::Zero, zero, at.first_token());
-        result.evaluation = Constness::Constant;
-        return AnalysisResult::WellFormed;
-    }
+    if (x.bytewise_construction && !x.details().first_uncalled_constructor)
+        declare_implicit_constructors(c);
     /* [temp.mem]/1: a constructor template only declared is a candidate
        too (member_template_declaration) */
     if (x.details().constructor_template)
@@ -2238,13 +1934,16 @@ AnalysisResult SemanticAnalysis::construct(
     /* [over.match.ctor]/1: "the candidate functions are all the
        constructors of the class of the object being initialized" */
     OwnedArray<OverloadCandidate> candidates;
-    for (EntityIndex k : constructors_of(x)) {
+    OwnedArray<EntityIndex> constructors;
+    every_constructor(c, constructors);
+    for (EntityIndex k : constructors) {
         /* [over.match.ctor]/1: "For copy-initialization (including
            default initialization in the context of copy-initialization),
            the candidate functions are all the converting constructors
            ([class.conv.ctor]) of that class" */
         if ((copy && entity_table[k].explicit_) ||
-            entity_table[k].constraint_unsatisfied)
+            entity_table[k].constraint_unsatisfied ||
+            ignored_by_overload_resolution(k))
             continue;
         /* [over.match.funcs]/8: "A constructor inherited from class type C
            that has a first parameter of type 'reference to cv1 P' ... is
@@ -2295,73 +1994,6 @@ AnalysisResult SemanticAnalysis::construct(
         VTRY(r, constructor_template_candidates(
                     at, c, {deducing.data(), arguments.size()}, copy,
                     candidates, first_arguments, deduced));
-    }
-    /* the implicitly-declared copy constructor X(const X&)
-       ([class.copy.ctor]/6: "If the class definition does not explicitly
-       declare a copy constructor, a non-explicit one is declared
-       implicitly"), trivial for the members analysis has; a class that
-       declares a move constructor has it deleted, and is not told apart */
-    bool implicit_copy =
-        !x.defaulted_move_constructor || x.defaulted_copy_constructor;
-    /* [class.copy.ctor]/11: a trivial copy constructor beside a
-       non-trivial move constructor (a user-provided X(X&&) beside
-       X(const X&) = default, or the implicit ones of a class with such a
-       member) has no entity: it copies the bytes */
-    /* ([ext.clang] before C++11 the implicit copy constructor is beside a
-       move constructor) */
-    bool trivial_copy_beside_move =
-        (!copies_bytes(c) && copy_copies_bytes(c)) ||
-        !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
-    for (EntityIndex k = x.details().first_constructor; k && implicit_copy;
-         k = entity_table[k].details().next_constructor)
-        if (copy_or_move_constructor(c, k) &&
-            /* (one a constrained defaulted constructor superseded) */
-            !(entity_table[k].constraint_unsatisfied &&
-              (x.defaulted_copy_constructor || x.defaulted_move_constructor)) &&
-            !(trivial_copy_beside_move &&
-              type_table[type_table
-                             .parameters(entity_table[k].type.unqualified())[0]
-                             .unqualified()]
-                      .kind == Type::Kind::RvalueReference))
-            implicit_copy = false;
-    size_t implicit_copy_index = SIZE_MAX;
-    if (implicit_copy)
-        implicit_copy_index = candidates.size();
-    if (implicit_copy)
-        candidates.append(trivial_constructor_candidate(QualifiedType::make(
-            type_table.lvalue_reference_to(
-                QualifiedType::make(type.unqualified(), cv_const)),
-            cv_none)));
-    /* X(X&) = default, trivial (implicit_special_members): it copies the
-       bytes */
-    size_t nonconst_copy = candidates.size();
-    if (x.defaulted_nonconst_copy_constructor)
-        candidates.append(trivial_constructor_candidate(QualifiedType::make(
-            type_table.lvalue_reference_to(
-                QualifiedType::make(type.unqualified(), cv_none)),
-            cv_none)));
-    /* X(X&&) = default, trivial (implicit_special_members): it copies the
-       bytes */
-    size_t move = candidates.size();
-    if (x.defaulted_move_constructor)
-        candidates.append(trivial_constructor_candidate(QualifiedType::make(
-            type_table.rvalue_reference_to(
-                QualifiedType::make(type.unqualified(), cv_none)),
-            cv_none)));
-    /* [class.copy.ctor]/8: the implicitly-declared move constructor
-       X(X&&), trivial (no entity) when the class copies its bytes, is a
-       candidate too: beside a constructor template whose specialization
-       takes X&& it wins by [over.match.best]/2.4 (a non-template is better)
-       where the copy X(const X&) would lose by [over.ics.rank]/3.2.3 (V8's
-       FastZoneVector moving a wasm decoder Value with T{std::move(v)}) */
-    size_t implicit_move = SIZE_MAX;
-    if (x.details().constructor_templates &&
-        trivial_implicit_move_declared(c)) {
-        implicit_move = candidates.size();
-        candidates.append(trivial_constructor_candidate(QualifiedType::make(
-            type_table.rvalue_reference_to(
-                QualifiedType::make(type.unqualified(), cv_none)),
-            cv_none)));
     }
     size_t best = 0;
     /* [over.best.ics]/4: "when considering the argument of a constructor
@@ -2425,7 +2057,8 @@ AnalysisResult SemanticAnalysis::construct(
         copy && arguments.size() == 1 && same_or_derived_class(arguments[0], c);
     VTRY(resolved,
          best_viable_function(at, candidates, none_value, arguments, best,
-                              no_viable_out, !copy || same_class_copy,
+                              no_viable_out,
+                              (!copy || same_class_copy) && !second_conversion,
                               written_arguments, list_class));
     if (no_viable)
         return parenthesized_aggregate_initialization(at, type, arguments,
@@ -2445,27 +2078,38 @@ AnalysisResult SemanticAnalysis::construct(
             VTRY(inherited, inherit_specialization(at, c, chosen));
         }
     }
-    if (!chosen && template_may_win && x.implicit_copy_deleted &&
-        best == implicit_copy_index)
-        return ill_formed(at,
-                          "the implicitly-declared copy constructor is "
-                          "defined as deleted",
-                          "class.copy.ctor");
-    if (!chosen) {
-        bool nonconst_by_bytes =
-            x.defaulted_nonconst_copy_constructor && best == nonconst_copy;
-        bool trivial_copy =
-            trivial_copy_beside_move && best == implicit_copy_index;
-        if (!constructible_trait_depth && !copies_bytes(c) &&
-            !nonconst_by_bytes && !trivial_copy &&
-            !(x.defaulted_move_constructor && best == move) &&
-            best != implicit_move)
-            /* [class.copy.ctor]/14: the implicitly-defined copy
-               constructor copies each base and member by its own */
-            return not_supported_because(
-                at, "class.copy.ctor",
-                "a copy or move with no chosen constructor of a class that "
-                "does not copy its bytes");
+    /* [class.protected]/1: a derived class's own code constructs its base
+       class subobjects alone */
+    EntityIndex object_class = c;
+    if (constructing_base)
+        object_class = {};
+    if (!accessible(chosen, object_class)) {
+        VTRY(denied,
+             access_error(at,
+                          "a private or protected member's name can be used "
+                          "only by members and friends of the class in which "
+                          "it is declared",
+                          "class.access"));
+    }
+    /* (C++03: [impl.clang] the class's error, its use well-formed) */
+    if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
+        ((arguments.empty() && cxx03_default_used(c)) ||
+         (!arguments.empty() && cxx03_copy_used(c)))) {
+        zero_initialized(type, at.first_token(), result);
+        return AnalysisResult::WellFormed;
+    }
+    /* [dcl.fct.def.delete]/2 */
+    VTRY(deleted, deleted_use(at.first_token(), chosen));
+    if (entity_table[chosen].trivial && arguments.empty() &&
+        entity_table[chosen].access == Access::Public) {
+        /* [dcl.init]/8.2: value-initialization of a class with a trivial
+           default constructor zero-initializes the object */
+        zero_initialized(type, at.first_token(), result);
+        return AnalysisResult::WellFormed;
+    }
+    if (entity_table[chosen].trivial && !arguments.empty()) {
+        /* [class.copy.ctor]/11: a trivial copy or move constructor copies
+           the object's bytes */
         if (written_arguments && !written_arguments.value().empty() &&
             written_arguments.value()[0].is(SyntaxKind::BracedInitList)) {
             /* [over.ics.list]/7, [dcl.init.list]/3: T x({a, b}) and T{{a}}
@@ -2500,16 +2144,6 @@ AnalysisResult SemanticAnalysis::construct(
         result.node = arguments[0].node;
         return AnalysisResult::WellFormed;
     }
-    if (!accessible(chosen)) {
-        VTRY(denied,
-             access_error(at,
-                          "a private or protected member's name can be used "
-                          "only by members and friends of the class in which "
-                          "it is declared",
-                          "class.access"));
-    }
-    /* [dcl.fct.def.delete]/2 */
-    VTRY(deleted, deleted_use(at.first_token(), chosen));
     size_t n = arguments.size();
     CheckedSpan<const QualifiedType> p =
         type_table.parameters(entity_table[chosen].type.unqualified());
@@ -3507,7 +3141,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 !function_state.function ||
                 entity_table[function_state.function].constexpr_ ||
                 (current_class() &&
-                 entity_table[current_class()].defaulted_default_constructor);
+                 defaults_member(current_class(),
+                                 ImplicitMember::DefaultConstructor));
             if (constexpr_constructor &&
                 !tokens.files.behavior.has(
                     LanguageFeature::ThreeWayComparisonOperator))
@@ -3531,7 +3166,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            X() = default, it is left as it is */
         if (record.kind != Type::Kind::ClassType ||
             !has_constructors(record.entity) ||
-            trivial_defaulted_default_constructor(record.entity))
+            constructs_nothing(record.entity))
             continue;
         ExpressionMeaning object;
         VTRY(r, subobject(at, subobjects[i], object));
@@ -3798,7 +3433,7 @@ bool SemanticAnalysis::implicit_destructor_constexpr(EntityIndex c,
 bool SemanticAnalysis::subobject_destructor_inaccessible(EntityIndex c,
                                                          EntityIndex k) const
 {
-    EntityIndex kd = entity_table[k].details().destructor;
+    EntityIndex kd = destructor_of(k);
     if (!kd)
         return false;
     Access access = entity_table[kd].access;
@@ -3844,39 +3479,6 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(EntityIndex c,
  * construction or destruction runs code are not analysed.
  */
 /*
- * [class.copy.ctor]/10.1: a subobject is moved by the constructor that
- * overload resolution selects for an xvalue of its class, which may be a
- * constructor template's specialization ([temp.over]/1; it is no move
- * constructor, [class.copy.ctor]/2).  One taking an rvalue reference to the
- * class binds the xvalue better than a deleted X(const X&)
- * ([over.ics.rank]/3.2.3).
- */
-AnalysisResult SemanticAnalysis::moved_by_template(SyntaxRef n, EntityIndex k,
-                                                   bool &moves)
-{
-    ExpressionMeaning from;
-    from.category = ValueCategory::Xvalue;
-    from.type = entity_table[k].type;
-    from.evaluation = Constness::NotConstant;
-    OwnedArray<OverloadCandidate> found;
-    VTRY(probe,
-         constructor_template_candidates(n, k, {&from, 1}, false, found));
-    for (const OverloadCandidate &candidate : found) {
-        const struct Type &parameter =
-            type_table[type_table
-                           .parameters(entity_table[candidate.function]
-                                           .type.unqualified())[0]
-                           .unqualified()];
-        if (!entity_table[candidate.function].deleted &&
-            parameter.kind == Type::Kind::RvalueReference &&
-            parameter.operand.unqualified() ==
-                entity_table[k].type.unqualified())
-            moves = true;
-    }
-    return AnalysisResult::WellFormed;
-}
-
-/*
  * [class.union] before C++11 (C++03's 9.5/1): "An object of a class with a
  * non-trivial constructor, a non-trivial copy constructor, a non-trivial
  * destructor, or a non-trivial copy assignment operator cannot be a member
@@ -3894,15 +3496,9 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(EntityIndex c, SyntaxRef n)
         EntityIndex k = element_class(m.type);
         if (!is_class_entity(k))
             continue;
-        bool known = true;
-        bool trivial_default = trivial_default_constructor(k, known);
-        if (!known)
-            return not_supported_because(
-                n, "class.union",
-                "a union member whose default constructor's triviality is "
-                "not known, before C++11");
-        if (!trivial_default || !trivial_copy_constructor(k) ||
-            !assigned_bitwise(k) || destroys(k))
+        if (!trivial_default_constructor(k) ||
+            !trivial_member(k, ImplicitMember::CopyConstructor) ||
+            !trivial_member(k, ImplicitMember::CopyAssignment) || destroys(k))
             return ill_formed(n,
                               "a member of a union shall have no non-trivial "
                               "constructor, copy constructor, destructor or "
@@ -3915,6 +3511,7 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(EntityIndex c, SyntaxRef n)
 AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                                                           SyntaxRef n)
 {
+    AnalysisResult result = AnalysisResult::WellFormed;
     /* (a copy: a probe below may make entities, which moves the table) */
     const Entity x = entity_table[c];
     /* [class.union] before C++11: the members of a union */
@@ -3952,622 +3549,186 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                               "non-trivial destruction",
                               "ext:gnu_zero_length_array");
     }
+    OwnedArray<EntityIndex> declared;
+    every_constructor(c, declared);
+    keep_most_constrained(declared);
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    /* (C++03's implicit default and copy constructors construct no
-       element of a zero-length array: their definitions call nothing of
-       a class met only there) */
-    OwnedArray<EntityIndex> constructed;
-    subobject_classes(c, constructed, false);
-    /* [class.copy.assign]/12 before C++11: the implicit copy assignment
-       operator is defined where it is used and calls each subobject's;
-       one it cannot call is an error then, reported at the class
-       (cxx03_assignment_used).  One never used is no error */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-        for (EntityIndex k : classes) {
-            bool non_throwing = true, nonconst_form = false;
-            if (!assigned_bitwise(k) &&
-                subobject_assignment(k, c, false, non_throwing,
-                                     nonconst_form) == AssignmentUse::Deleted) {
-                cxx03_ill_formed_assignments.append(
-                    {.entity = c, .specifier = n});
-                break;
-            }
+    bool destruction = false;
+    for (EntityIndex k : classes)
+        destruction |= destroys(k);
+    if (EntityIndex f = entity_table[c].details().destructor) {
+        if (!destruction && entity_table[f].defaulted &&
+            entity_table[f].implicit && !entity_table[f].virtual_) {
+            entity_table[f].trivial = true;
+            entity_table.set(entity_table[c], &EntityDetails::destructor,
+                             EntityIndex());
+            entity_table.set(entity_table[c],
+                             &EntityDetails::uncalled_destructor, f);
         }
-    bool construction = false, destruction = false, copy = false;
-    /* [class.default.ctor]/3: not trivial when "no non-static data member
-       of its class has a default member initializer" fails */
-    for (EntityIndex member_index : members_of(x))
-        if (entity_table[member_index].details().default_initializer)
-            construction = true;
-    /* /3.1, [class.copy.ctor]/11.1: a class with virtual functions has
-       neither a trivial default constructor nor a trivial copy one; each
-       stores the virtual table pointer ([class.cdtor]) */
-    if (x.details().dynamic) {
-        construction = true;
-        copy = true;
+    } else if (destruction) {
+        declare_implicit(c, ImplicitMember::Destructor);
     }
-    for (EntityIndex k : classes) {
-        /* /3.4, /3.5: a subobject's trivial X() = default keeps it trivial */
-        if (has_constructors(k) && !trivial_defaulted_default_constructor(k))
-            construction = true;
-        if (destroys(k))
-            destruction = true;
-        if (!copy_copies_bytes(k))
-            copy = true;
+    /* [except.spec]/8: an implicit destructor, or one with no specification
+       written, throws when a subobject's does */
+    EntityIndex destructor = entity_table[c].details().destructor;
+    bool throws = false;
+    for (EntityIndex k : classes)
+        class_destructible(k, throws);
+    if (destructor && throws && !entity_table[destructor].exceptions.written) {
+        Entity &f = entity_table[destructor];
+        f.exceptions.allows = ExceptionSpecification::Allowance::All;
+        f.type = QualifiedType::make(
+            type_table.function(type_table[f.type.unqualified()].operand, {},
+                                false, false),
+            cv_none);
     }
-    /* [class.default.ctor]/2, [class.copy.ctor]/10, [class.dtor]/7: an
-       implicitly-declared one that would call a subobject's constructor
-       or destructor that does not exist or is not accessible is defined
-       as deleted, an error only where it is used: not analysed */
-    bool declares_copy = false, copy_deleted = false;
-    /* [ext.clang] before C++11 a move constructor (&& an extension) is no
-       copy constructor: the implicit one is declared beside it, and the
-       move members delete no copy member */
-    bool cxx03 = !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
-    for (EntityIndex q : constructors_of(x))
-        if (copy_or_move_constructor(c, q) &&
-            !(cxx03 && first_parameter_rvalue_reference(q)))
-            declares_copy = true;
-    /* [class.copy.ctor]/8: "If the definition of a class X does not
-       explicitly declare a move constructor, a non-explicit one will be
-       implicitly declared as defaulted if and only if X does not have a
-       user-declared copy constructor, copy assignment operator, move
-       assignment operator, or destructor": otherwise a copy copies each
-       subobject by its copy constructor */
-    /* (a destructor declared implicitly, as a virtual one's override, is
-       not user-declared) */
-    bool user_destructor = x.details().destructor &&
-                           !entity_table[x.details().destructor].implicit;
-    /* [impl.clang] -fms-compatibility before MSVC 2015 (and no version
-       given: not told apart here) does not let a written move assignment
-       operator delete the copy constructor or stop the move constructor;
-       the Windows target is MSVC 2015 or later, as cl is */
-    bool written_move_assignment =
-        (!tokens.files.behavior.microsoft_compatibility ||
-         tokens.files.behavior.microsoft_abi) &&
-        !cxx03 && declares_move_assignment(c, false);
-    bool move_implicitly_declared =
-        !declares_copy && !user_destructor &&
-        !x.details().user_copy_assignments && !x.defaulted_copy_assignment &&
-        !x.defaulted_move_assignment && !written_move_assignment;
-    /* [class.copy.ctor]/8: the implicit move constructor X(X&&), declared
-       when some subobject has a move constructor (otherwise a move copies
-       as the copy does); defined as deleted, and then ignored by overload
-       resolution ([over.match.funcs]/8), when a subobject can be neither
-       moved nor copied */
-    bool move_declared = false, move_deleted = false;
-    /* a subobject that only a trivial X(X&&) = default moves, and one
-       whose move does more than copy its bytes */
-    bool moved_by_bytes = false, not_by_bytes = false;
-    for (EntityIndex k : classes) {
-        const Entity sub = entity_table[k];
-        /* (C++03: a class met only as a zero-length array's element) */
-        bool constructed_k = false;
-        for (EntityIndex e : constructed)
-            if (e == k)
-                constructed_k = true;
-        if (cxx03 && !constructed_k)
-            continue;
-        /* X() = default beside other constructors may be no entity
-           (trivial_defaulted_default_constructor) */
-        /* ([class.default.ctor]/1: a constructor template is a
-           user-declared constructor: no implicit default one beside it,
-           even where the implicit copy constructor, deleted, is no entity) */
-        bool default_ok = (!sub.details().first_constructor ||
-                           trivial_defaulted_default_constructor(k)) &&
-                          !sub.details().constructor_templates &&
-                          !sub.details().constructor_template &&
-                          !sub.implicit_default_deleted,
-             copy_ok = copy_copies_bytes(k), copy_usable = false,
-             move_usable = false, move_seen = false;
-        for (EntityIndex q : constructors_of(sub)) {
-            /* [class.default.ctor]/1: "A default constructor for a class X
-               is a constructor of class X for which each parameter that is
-               not a function parameter pack has a default argument" */
-            bool is_default = type_table[entity_table[q].type.unqualified()]
-                                  .parameter_count ==
-                              entity_table[q].details().default_arguments;
-            /* [class.friend]/2: an implicit member of c is in c's context,
-               so a friend of k may call it; an aggregate initialization
-               of c is checked where it is ([dcl.init.aggr]/4) */
-            bool allowed =
-                entity_table[q].access == Access::Public || grants(k, c);
-            /* [class.protected]/1, [class.access.base]: a protected one is the
-               derived class's to call for its base subobject */
-            if ((is_default || copy_or_move_constructor(k, q)) &&
-                entity_table[q].access == Access::Protected) {
-                bool ambiguous = false;
-                bool has_member = false;
-                for (EntityIndex member_index : members_of(x)) {
-                    const Entity &member = entity_table[member_index];
-                    if (member.nonstatic_member && !member.base_subobject &&
-                        !member.details().default_initializer &&
-                        element_class(member.type) == k)
-                        has_member = true;
-                }
-                if (!has_member && base_step(c, k, ambiguous) && !ambiguous)
-                    allowed = true;
-            }
-            /* [over.match.viable]/3: a constructor whose constraints are
-               not satisfied is not viable, so it is no subobject's default,
-               copy or move constructor (libc++'s atomic()) */
-            if (entity_table[q].constraint_unsatisfied)
-                continue;
-            bool usable = allowed && !entity_table[q].deleted;
-            bool is_move = false;
-            if (copy_or_move_constructor(k, q))
-                is_move =
-                    type_table[type_table
-                                   .parameters(
-                                       entity_table[q].type.unqualified())[0]
-                                   .unqualified()]
-                        .kind == Type::Kind::RvalueReference;
-            if (is_move) {
-                move_seen = true;
-                if (usable)
-                    move_usable = true;
-            }
-            if (!usable)
-                continue;
-            if (is_default)
-                default_ok = true;
-            /* [class.copy.ctor]/10.1: a move constructor does not copy */
-            if (copy_or_move_constructor(k, q) && !is_move) {
-                /* [class.copy.ctor]/7: where the subobject's class has a
-                   copy constructor of const X&, the implicit one is
-                   X(const X&) and copies from a const source: X(X&) does
-                   not bind to it */
-                bool nonconst_form =
-                    type_table[type_table
-                                   .parameters(
-                                       entity_table[q].type.unqualified())[0]
-                                   .unqualified()]
-                        .operand.cv() == cv_none;
-                if (!nonconst_form || !has_const_copy_constructor(k))
-                    copy_usable = true;
-            }
-        }
-        /* X(const X&) = default, trivial, is no entity; nor is the
-           implicit one beside a non-trivial move ([class.copy.ctor]/11) */
-        if (sub.defaulted_copy_constructor || copy_ok)
-            copy_usable = true;
-        if (copy_usable)
-            copy_ok = true;
-        /* [class.copy.ctor]/10.1: a union-like class X's copy constructor is
-           deleted when X "has a variant member with a non-trivial copy
-           constructor", usable or not (libc++'s variant: its __union of an
-           __alt<std::string>) */
-        /* (the copy constructor's own triviality: X(const X&) = default
-           beside a user-provided X(X&&) is trivial, copy_copies_bytes) */
-        if (x.union_ && !copy_copies_bytes(k))
-            copy_ok = false;
-        /* [class.default.ctor]/2.1: a constructor template whose template
-           arguments all have defaults and that takes no parameter (libc++'s
-           unique_ptr()) is the subobject's default constructor */
-        if (!default_ok && sub.details().constructor_templates && !sub.union_) {
-            OwnedArray<OverloadCandidate> found;
-            VTRY(probe,
-                 constructor_template_candidates(n, k, {}, false, found));
-            if (!found.empty())
-                default_ok = true;
-        }
-        /* the subobject's move, by overload resolution on an xvalue: its
-           move constructor if it declares one, else its copy constructor */
-        /* [over.ics.ref]/3: a const member (unique_ptr const) does not bind
-           to X(X&&)'s parameter, an xvalue of const T selects the copy
-           constructor */
-        bool const_member = false;
-        for (EntityIndex member_index : members_of(x)) {
-            const Entity &mj = entity_table[member_index];
-            if (mj.base_subobject || element_class(mj.type) != k)
-                continue;
-            QualifiedType t = mj.type;
-            while (type_table[t.unqualified()].kind == Type::Kind::Array)
-                t = type_table[t.unqualified()].operand;
-            if (t.cv().has(cv_const))
-                const_member = true;
-        }
-        /* [class.copy.ctor]/11: a trivial X(X&&) = default may be no
-           entity: it moves where a deleted X(const X&) cannot copy */
-        bool trivial_move_only = !move_seen && sub.defaulted_move_constructor;
-        if (move_seen && !copies_bytes(k))
-            move_declared = true;
-        /* ([class.copy.ctor]/11: the subobject's trivial X(X&&) = default
-           moves by its bytes whether or not its copy constructor, which a
-           user-provided one makes non-trivial, is usable) */
-        if (trivial_move_only && !const_member &&
-            (!copy_ok || !copies_bytes(k)))
-            moved_by_bytes = true;
-        else if (!copies_bytes(k))
-            not_by_bytes = true;
-        bool moves =
-            ((move_seen && move_usable) || trivial_move_only) && !const_member;
-        bool copies = copy_usable;
-        if (!const_member && move_seen)
-            copies = false;
-        if (!copies_bytes(k) && !moves && !copies) {
-            bool by_template = false;
-            if (!move_seen && !const_member && !sub.union_ &&
-                sub.details().constructor_templates) {
-                VTRY(probe, moved_by_template(n, k, by_template));
-            }
-            /* [class.copy.ctor]/8, /10: the implicit move constructor is
-               declared and calls what overload resolution selects */
-            if (by_template)
-                move_declared = true;
-            else
-                move_deleted = true;
-        }
-        /* [class.default.ctor]/2.2: a variant member of a union with a
-           default member initializer does not delete the constructor */
-        bool variant_initialized = false;
-        if (x.union_)
-            for (EntityIndex member_index : members_of(x))
-                if (entity_table[member_index].details().default_initializer)
-                    variant_initialized = true;
-        /* (the constructor then initializes that member alone,
-           [class.base.init]/9) */
-        if (construction && !default_ok && !variant_initialized &&
-            ((!x.details().first_constructor &&
-              !x.details().constructor_templates &&
-              !x.details().constructor_template) ||
-             x.defaulted_default_constructor) &&
-            default_constructed(c, k)) {
-            /* C++03 has no deleted functions: the implicit default
-               constructor's definition is ill-formed, reported at the
-               class */
-            /* [class.default.ctor]/2: the implicit default constructor is
-               deleted, an error only where it is used */
-            entity_table[c].implicit_default_deleted = true;
-            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                cxx03_ill_formed_defaults.append(
-                    {.entity = c, .specifier = n, .by_subobject = true});
-        }
-        /* [class.copy.ctor]/10.1: the implicit copy constructor is
-           deleted when a subobject's copy constructor is deleted or not
-           accessible: none is declared, and a copy of the class, which
-           does not copy its bytes, is refused where it is used */
-        if (!copy_ok && (!declares_copy || x.defaulted_copy_constructor)) {
-            /* C++03 has no deleted functions: [impl.clang] clang reports the
-               implicit copy constructor's definition at the class */
-            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
-            copy_deleted = true;
-            entity_table[c].defaulted_copy_constructor = false;
-        }
-        /* [class.copy.ctor]/10.2, [class.default.ctor]/2.7: an
-           implicit constructor beside a subobject's inaccessible
-           destructor is deleted */
-        if (subobject_destructor_inaccessible(c, k) &&
-            (!x.details().destructor || !declares_copy ||
-             !x.details().first_constructor)) {
-            if (construction && !x.details().first_constructor)
-                entity_table[c].implicit_default_deleted = true;
-            copy_deleted = true;
-            move_deleted = true;
-        }
+    if (!user_declares_constructor(c) && !x.inherits_constructors &&
+        !user_declared_member(c, ImplicitMember::MoveAssignment) &&
+        implicit_is_bytewise(c, true))
+        entity_table[c].bytewise_construction = true;
+    else
+        VTRY_SET(result, implicit_constructors(c, n));
+    implicit_assignments(c);
+    return inherit_constructors(c, n);
+}
+
+/* whether class c declares a constructor ([class.default.ctor]/1), defaulted
+   or not, or a constructor template ([temp.mem]/1) */
+bool SemanticAnalysis::user_declares_constructor(EntityIndex c) const
+{
+    const EntityDetails &d = entity_table[c].details();
+    bool declares = d.constructor_template || d.constructor_templates;
+    OwnedArray<EntityIndex> constructors;
+    every_constructor(c, constructors);
+    for (EntityIndex f : constructors)
+        declares |= !entity_table[f].implicit || entity_table[f].defaulted;
+    return declares;
+}
+
+/*
+ * [namespace.udecl]/14: a base's default constructor is inherited as any
+ * other, so it is a candidate of c beside c's user-declared constructors.
+ * Invoking a trivial one does what c's defaulted default constructor does
+ * ([class.inhctor.init]/1: the other subobjects "as if by a defaulted default
+ * constructor"), which is declared for it unless c has one of its own, which
+ * hides the base's (/15)
+ */
+bool SemanticAnalysis::inherits_trivial_default(EntityIndex c) const
+{
+    bool inherits = false;
+    for (const InheritingDeclaration &d : inheriting)
+        inherits |=
+            d.c == c &&
+            trivial_member(
+                type_table[entity_table[d.base].type.unqualified()].entity,
+                ImplicitMember::DefaultConstructor);
+    return inherits &&
+           !user_declared_member(c, ImplicitMember::DefaultConstructor);
+}
+
+/*
+ * The constructors class c has beside those it declares itself:
+ * [class.default.ctor]/1 a default one, where none is user-declared (an
+ * inherited one is not); [class.copy.ctor]/6 a copy one, deleted where c
+ * declares a move member; /8 a move one, where c declares no copy member,
+ * move assignment operator or destructor.
+ */
+void SemanticAnalysis::declare_implicit_constructors(EntityIndex c)
+{
+    const bool moves =
+        declares_implicit_move(c, ImplicitMember::MoveConstructor);
+    if (!user_declares_constructor(c) || inherits_trivial_default(c)) {
+        EntityIndex f = declare_implicit(c, ImplicitMember::DefaultConstructor);
+        entity_table[f].deleted = entity_table[c].closure_assignment_deleted;
+        entity_table[f].trivial = true;
     }
-    /* [temp.mem]/1: a constructor template is user-declared, and the
-       implicit copy constructor is declared beside it
-       ([class.copy.ctor]/6) */
-    bool templates =
-        x.details().constructor_template || x.details().constructor_templates;
-    bool user_constructors = x.details().first_constructor != 0 || templates;
-    if (templates) {
-        construction = true;
-        copy = true;
+    if (!user_declared_member(c, ImplicitMember::CopyConstructor)) {
+        /* [class.copy.ctor]/7: "The implicitly-declared copy constructor for
+           a class X will have the form X::X(const X&) if each potentially
+           constructed subobject of a class type M (or array thereof) has a
+           copy constructor whose first parameter is of type const M& or
+           const volatile M&"; otherwise X::X(X&) */
+        EntityIndex f = declare_implicit(
+            c, ImplicitMember::CopyConstructor,
+            !subobjects_copy_from_const(c, ImplicitMember::CopyConstructor));
+        entity_table[f].deleted =
+            copy_deleted_by_move(c, ImplicitMember::CopyConstructor);
+        entity_table[f].trivial = true;
     }
-    /* [dcl.fct.def.default]: X() = default beside other constructors: the
-       default constructor, trivial or not, that a default-initialization
-       chooses */
-    bool has_default = false;
-    for (EntityIndex k : constructors_of(x))
-        if (!type_table[entity_table[k].type.unqualified()].parameter_count)
-            has_default = true;
-    if (x.defaulted_default_constructor && user_constructors && construction &&
-        !has_default)
-        declare_implicit(c, ImplicitMember::DefaultConstructor);
-    /* [dcl.fct.def.default]/2: X(X&) = default is trivial when each
-       subobject copies its bytes (no entity, construct); else it is declared
-       as the implicit one of its form */
-    if (entity_table[c].defaulted_nonconst_copy_constructor) {
-        bool by_bytes = !entity_table[c].details().dynamic;
-        for (EntityIndex k : classes)
-            if (!copies_bytes(k))
-                by_bytes = false;
-        if (!by_bytes) {
-            entity_table[c].defaulted_nonconst_copy_constructor = false;
-            declare_implicit(c, ImplicitMember::CopyConstructor, true);
-        }
+    if (moves) {
+        EntityIndex f = declare_implicit(c, ImplicitMember::MoveConstructor);
+        entity_table[f].trivial = true;
     }
-    bool user_copy = false;
-    /* entity_table[c], not x: declare_implicit may have moved it */
-    for (EntityIndex k : constructors_of(c))
-        if (copy_or_move_constructor(c, k) &&
-            !(entity_table[k].constraint_unsatisfied &&
-              entity_table[k].superseded)) {
-            /* (a constructor whose constraint is unsatisfied still is a
-               user-declared one, [class.copy.ctor]/6: only the one a
-               defaulted constructor replaced is left out)
-               X(const X&) = default beside a user-declared X(X&): the
-               defaulted one is an overload candidate too
-               ([over.match.ctor]), declared as the implicit one */
-            const struct Type &p = type_table
-                [type_table.parameters(entity_table[k].type.unqualified())[0]
-                     .unqualified()];
-            if (entity_table[c].defaulted_copy_constructor &&
-                p.kind == Type::Kind::LvalueReference &&
-                !p.operand.cv().has(cv_const)) {
-                copy = true;
-                continue;
-            }
-            /* [class.copy.ctor]/6, /8: a user-provided X(X&&) beside
-               X(const X&) = default: the defaulted copy constructor is
-               the explicit declaration of the copy one, declared as the
-               implicit one is */
-            /* [class.copy.ctor]/11: its triviality is its own, not the
-               move constructor's: trivial (no entity, construct copies the
-               bytes) when the class is not dynamic and each subobject's
-               copy is trivial, which copy says before this loop */
-            if (p.kind == Type::Kind::RvalueReference &&
-                entity_table[c].defaulted_copy_constructor &&
-                !entity_table[c].defaulted_move_constructor)
-                continue;
-            /* ([ext.clang] before C++11 a move constructor is beside the
-               implicit copy one) */
-            if (p.kind == Type::Kind::RvalueReference && cxx03)
-                continue;
-            user_copy = true;
-        }
-    /* [class.copy.ctor]/11: X(X&&) = default is trivial when each
-       subobject's move is (the analysed case: each copies its bytes);
-       /6: it makes the implicit copy constructor deleted */
-    const Entity &y = entity_table[c];
-    bool written_move =
-        y.defaulted_move_constructor || declares_move_constructor(c);
-    /* [class.default.ctor]/1: X(const X&) = default (or X(X&)) is a
-       user-declared constructor too, with no entity when trivial: no default
-       constructor is declared beside it */
-    /* ([namespace.udecl]/16: the constructors a using-declaration brings in
-       include the base's default constructor, which the class then has) */
-    if ((x.defaulted_copy_constructor ||
-         x.defaulted_nonconst_copy_constructor) &&
-        !x.defaulted_default_constructor && !user_constructors &&
-        !x.inherits_constructors)
-        entity_table[c].implicit_default_deleted = true;
-    if (y.defaulted_move_constructor || y.defaulted_move_assignment) {
-        bool trivial_move = !y.details().dynamic;
-        /* ([class.copy.ctor]/11: a subobject whose copy is deleted still
-           moves by its bytes when its own move is the trivial defaulted
-           one) */
-        for (EntityIndex k : classes)
-            if (!copies_bytes(k) && !entity_table[k].defaulted_move_constructor)
-                trivial_move = false;
-        /* [class.default.ctor]/1: "If there is no user-declared
-           constructor for class X, a non-explicit constructor having no
-           parameters is implicitly declared as defaulted": X(X&&) =
-           default is a user-declared constructor (with no entity when
-           trivial), so none is.  No default constructor is, for every use
-           analysis makes of it, a deleted one ([class.default.ctor]/2: "M
-           has no default constructor or ... a function that is deleted");
-           only the diagnostic differs (libc++'s <variant> __dtor) */
-        if (y.defaulted_move_constructor && !y.defaulted_default_constructor &&
-            !user_constructors && !y.inherits_constructors)
-            entity_table[c].implicit_default_deleted = true;
-        if (!user_copy && !y.defaulted_copy_constructor)
-            copy_deleted = true;
-        if (y.defaulted_move_constructor && !trivial_move) {
-            entity_table[c].defaulted_move_constructor = false;
-            /* [class.copy.ctor]/10.1: a union with a variant member that has
-               a non-trivial move constructor has its defaulted move
-               constructor defined as deleted */
-            if (y.union_)
-                move_deleted = true;
-            /* [class.copy.ctor]/10: "A defaulted move constructor that
-               is defined as deleted is ignored by overload resolution"
-               ([over.match.funcs]/8) when a subobject can be neither
-               moved nor copied: none is declared */
-            size_t moves_before = 0;
-            for (EntityIndex k : constructors_of(c))
-                if (copy_or_move_constructor(c, k) &&
-                    !entity_table[k].superseded)
-                    moves_before++;
-            if (!move_deleted)
-                declare_implicit(c, ImplicitMember::MoveConstructor);
-            move_declared = false;
-            /* [over.match.funcs]/8: a constrained defaulted move
-               constructor that is ignored leaves the earlier one it
-               superseded a candidate again */
-            size_t moves_after = 0;
-            for (EntityIndex k : constructors_of(c))
-                if (copy_or_move_constructor(c, k) &&
-                    !entity_table[k].superseded)
-                    moves_after++;
-            if (moves_after == moves_before)
-                for (EntityIndex k : constructors_of(c))
-                    if (entity_table[k].superseded &&
-                        type_table[type_table
-                                       .parameters(entity_table[k]
-                                                       .type.unqualified())[0]
-                                       .unqualified()]
-                                .kind == Type::Kind::RvalueReference) {
-                        entity_table[k].superseded = false;
-                        entity_table[k].constraint_unsatisfied = false;
-                    }
-        }
-    }
-    /* [class.copy.ctor]/10.1: a union with a variant member that has a
-       non-trivial copy/move constructor has its implicit copy/move
-       constructor defined as deleted; a union that declares its own
-       copy or move constructor (LLVM's APFloat::Storage) has neither
-       implicit one ([class.copy.ctor]/6, /8) */
-    if (entity_table[c].union_ &&
-        (!declares_copy || x.defaulted_copy_constructor ||
-         x.defaulted_move_constructor)) {
-        for (EntityIndex k : classes) {
-            /* the copy constructor's own triviality ([class.copy.ctor]/11),
-               not the other special members': a variant member with a
-               default member initializer (V8's Float32 in
-               ConstantOp::Storage) has a non-trivial default constructor
-               and a trivial copy */
-            if (!copy_copies_bytes(k))
-                copy_deleted = true;
-            /* (the move: analysis has no triviality of its own for it; a
-               defaulted move constructor defined as deleted is ignored by
-               overload resolution, [over.match.funcs]/8, so the copy
-               serves) */
-            /* (a defaulted move constructor of the member that is kept is
-               trivial, [class.copy.ctor]/11: next to a deleted copy it
-               still moves the union's bytes) */
-            if (!trivial_special_members(k) &&
-                !entity_table[k].defaulted_move_constructor)
-                move_deleted = true;
-        }
-    }
-    /* [class.copy.ctor]/10.4: a non-static data member of rvalue
-       reference type makes the defaulted copy constructor deleted */
-    for (EntityIndex member_index : members_of(c)) {
-        const Entity &m = entity_table[member_index];
-        if (m.kind == Entity::Kind::Variable && m.nonstatic_member &&
-            type_table[m.type.unqualified()].kind ==
-                Type::Kind::RvalueReference)
-            copy_deleted = true;
-    }
-    /* [class.copy.ctor]/10.2: "a potentially constructed subobject type
-       M ... that cannot be copied/moved because overload resolution ...
-       results in ... a function that is deleted": a subobject whose
-       implicit copy constructor is deleted, or whose only copy constructor
-       is a deleted X(const X&) (clang's OMPDeclarativeDirective<Decl>,
-       whose forwarding constructor template loses to it) */
-    for (EntityIndex k : classes) {
-        bool deleted_copy = entity_table[k].implicit_copy_deleted;
-        bool live_copy = false;
-        for (EntityIndex f = entity_table[k].details().first_constructor; f;
-             f = entity_table[f].details().next_constructor) {
-            if (!copy_or_move_constructor(k, f))
-                continue;
-            const struct Type &p = type_table
-                [type_table.parameters(entity_table[f].type.unqualified())[0]
-                     .unqualified()];
-            if (p.kind != Type::Kind::LvalueReference)
-                continue;
-            if (entity_table[f].deleted)
-                deleted_copy = true;
-            else
-                live_copy = true;
-        }
-        if (deleted_copy && !live_copy && !user_copy && !declares_copy &&
-            !entity_table[c].defaulted_copy_constructor)
-            copy_deleted = true;
-    }
-    /* [class.copy.ctor]/7: "If the class definition declares a move
-       constructor or move assignment operator, the implicitly declared copy
-       constructor is defined as deleted": a written move assignment too */
-    if (!declares_copy && !x.defaulted_copy_constructor &&
-        written_move_assignment)
-        copy_deleted = true;
-    entity_table[c].implicit_copy_deleted = copy_deleted;
-    if (copy && !user_copy && !copy_deleted) {
-        bool nonconst_copy = false;
-        for (EntityIndex k : classes)
-            if (!has_const_copy_constructor(k))
-                nonconst_copy = true;
-        /* [dcl.fct.def.default]/2: X(const X&) = default where the
-           implicit one would be X(X&): ill-formed before C++20, deleted
-           from C++20 (not analysed) */
-        if (nonconst_copy && entity_table[c].defaulted_copy_constructor &&
-            tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+}
+
+/* [class.default.ctor], [class.copy.ctor]: class c's implicit and defaulted
+   constructors, declared and judged at the end of its definition n.  One
+   that is neither trivial nor deleted is a constructor that is called
+   (constructors_of) */
+AnalysisResult SemanticAnalysis::implicit_constructors(EntityIndex c,
+                                                       SyntaxRef n)
+{
+    const bool cxx11 =
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences);
+    declare_implicit_constructors(c);
+    OwnedArray<EntityIndex> declared;
+    every_constructor(c, declared);
+    entity_table.set(entity_table[c],
+                     &EntityDetails::first_uncalled_constructor, EntityIndex());
+    entity_table.set(entity_table[c], &EntityDetails::first_constructor,
+                     EntityIndex());
+    for (EntityIndex f : declared) {
+        ImplicitMember kind = ImplicitMember::CopyConstructor;
+        if (is_special_member(c, f, ImplicitMember::DefaultConstructor))
+            kind = ImplicitMember::DefaultConstructor;
+        else if (is_special_member(c, f, ImplicitMember::MoveConstructor))
+            kind = ImplicitMember::MoveConstructor;
+        const bool judges =
+            !entity_table[f].constraint_unsatisfied &&
+            is_special_member(c, f, kind) &&
+            /* ([ext:clang_type_traits] X(...) = delete, or one with default
+               arguments, is never trivial) */
+            (entity_table[f].implicit ||
+             (declared_deleted(f) && !trailing_default_arguments(f) &&
+              !type_table[entity_table[f].type.unqualified()].variadic));
+        if (judges)
+            judge_member(c, f, kind);
+        yield_if_ignored(f, declared);
+        const Entity &made = entity_table[f];
+        const bool from_const =
+            judges && kind == ImplicitMember::CopyConstructor &&
+            type_table[type_table.parameters(made.type.unqualified())[0]
+                           .unqualified()]
+                .operand.cv()
+                .has(cv_const);
+        /* [dcl.fct.def.default]/2: X(const X&) = default where the implicit
+           one would be X(X&): ill-formed before C++20, deleted from it */
+        if (made.defaulted && made.deleted && from_const &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            !subobjects_copy_from_const(c, kind))
             return ill_formed(n,
                               "an explicitly defaulted X(const X&) whose "
                               "implicit declaration would take a non-const "
                               "reference is ill-formed",
                               "dcl.fct.def.default");
-        if (nonconst_copy && entity_table[c].defaulted_copy_constructor)
-            return not_supported_because(
-                n, "dcl.fct.def.default",
-                "X(const X&) = default where a subobject's copy "
-                "constructor takes a non-const reference");
-        declare_implicit(c, ImplicitMember::CopyConstructor, nonconst_copy);
+        /* C++03 has no deleted functions: [impl.clang] the definition's
+           error is reported at the class, where the member is used */
+        if (judges && made.implicit && made.deleted && !cxx11) {
+            if (kind == ImplicitMember::DefaultConstructor)
+                cxx03_ill_formed_defaults.append({.entity = c, .specifier = n});
+            else
+                cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
+        }
+        /* (a default one that is not public is called, for its access) */
+        const bool uncalled =
+            made.implicit &&
+            (made.deleted ||
+             (made.trivial && (made.access == Access::Public ||
+                               kind != ImplicitMember::DefaultConstructor)));
+        append_constructor(c, f, uncalled);
     }
-    /* [class.copy.ctor]/8: beside a constructor template the implicit
-       X(X&&) is a constructor of its own even where each subobject moves
-       by its copy: a template whose specialization takes X&& would
-       otherwise beat the copy X(const X&) for an xvalue ([over.ics.rank]/
-       3.2.3), where X(X&&) wins as a non-template ([over.match.best]/2.4;
-       LLVM's MachOBuilderLoadCommandImplBase, a variadic forwarding
-       constructor beside a base with a virtual destructor).  A class that
-       copies its bytes has it as trivial_implicit_move_declared's
-       candidate */
-    if (move_implicitly_declared && !move_declared && !move_deleted &&
-        !written_move && !entity_table[c].union_ &&
-        (not_by_bytes || entity_table[c].details().dynamic) &&
-        (x.details().constructor_templates || x.details().constructor_template))
-        move_declared = true;
-    entity_table[c].implicit_move_deleted =
-        move_implicitly_declared && move_declared && move_deleted;
-    /* C++03 has no move constructors ([class.copy.ctor]/3 is C++11's) */
-    if (move_implicitly_declared && move_declared && !move_deleted &&
-        tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
-        /* a union's variant members are not moved by analysis */
-        if (entity_table[c].union_)
-            return not_supported_because(
-                n, "class.copy.ctor",
-                "an implicit move constructor of a union");
-        declare_implicit(c, ImplicitMember::MoveConstructor);
-    }
-    if (!user_constructors && !entity_table[c].implicit_default_deleted &&
-        (construction || entity_table[c].details().first_constructor)) {
-        /* [class.default.ctor]/2: "A defaulted default constructor for
-           class X is defined as deleted if ... any non-variant non-static
-           data member with no default member initializer is of reference
-           type" (or a const one without a brace-or-equal-initializer): a
-           deleted function has no definition ([dcl.fct.def.delete]), and an
-           aggregate with such members is initialized by a braced list,
-           which calls no constructor ([dcl.init.aggr]) */
-        if (default_constructor_deleted(c))
-            entity_table[c].implicit_default_deleted = true;
-        else
-            declare_implicit(c, ImplicitMember::DefaultConstructor);
-    }
-    if (entity_table[c].defaulted_default_constructor &&
-        default_constructor_deleted(c)) {
-        entity_table[c].implicit_default_deleted = true;
-        for (EntityIndex k : constructors_of(c))
-            if (entity_table[k].implicit &&
-                !type_table[entity_table[k].type.unqualified()].parameter_count)
-                entity_table[k].deleted = true;
-    }
-    /* C++03 has no deleted functions: the implicit default constructor's
-       definition is ill-formed where it is used ([class.ctor]/7 there) */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        !user_constructors &&
-        (entity_table[c].implicit_default_deleted ||
-         default_constructor_deleted(c)) &&
-        !cxx03_ill_formed_default(c))
-        cxx03_ill_formed_defaults.append({.entity = c, .specifier = n});
-    if (destruction && !entity_table[c].details().destructor)
-        declare_implicit(c, ImplicitMember::Destructor);
-    VTRY(assignments, implicit_assignments(c));
-    /* [class.copy.ctor]/8, /11: without a move constructor of its own the
-       class would copy a subobject that can only be moved: its implicit
-       one, trivial as that subobject's (no entity, as X(X&&) = default;
-       after the assignments, which a user-declared one would delete) */
-    if (move_implicitly_declared && !written_move && moved_by_bytes &&
-        !move_declared && !move_deleted &&
-        tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
-        /* ([class.copy.ctor]/10: a union's implicit move constructor is
-           deleted for a variant member with a non-trivial move; with only
-           trivial ones it is trivial: libstdc++'s variant of a
-           move-only alternative) */
-        if (!not_by_bytes && !entity_table[c].details().dynamic) {
-            entity_table[c].defaulted_move_constructor = true;
-            entity_table[c].implicit_move_constructor = true;
-        } else if (!entity_table[c].union_)
-            declare_implicit(c, ImplicitMember::MoveConstructor);
-    }
-    VTRY(accessible, defaulted_assignment_access(c, n));
-    return inherit_constructors(c, n);
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -4649,16 +3810,11 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
            unless a constructor is user-declared, which hides the base's
            X(); else the base's is c's too (clang: "a default constructor
            is inherited") */
-        /* ([class.copy.ctor]/1: an explicitly defaulted copy or move
-           constructor is user-declared too) */
-        bool user_declared = entity_table[c].defaulted_default_constructor ||
-                             entity_table[c].defaulted_copy_constructor ||
-                             entity_table[c].defaulted_move_constructor ||
-                             entity_table[c].details().constructor_template ||
-                             entity_table[c].details().constructor_templates;
-        for (EntityIndex k : constructors_of(c))
-            if (!entity_table[k].implicit)
-                user_declared = true;
+        const bool user_declared = user_declares_constructor(c);
+        const bool others_deleted =
+            judge_special_member(c, ImplicitMember::DefaultConstructor, {},
+                                 inheriting[current].base)
+                .deleted;
         if (entity_table[base_class].details().constructor_templates) {
             EntityIndex from =
                 entity_table[base_class].details().constructor_templates;
@@ -4676,34 +3832,6 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
                     function_templates.append(copy);
                 }
         }
-        /* [class.default.ctor]/1: the inherited constructors are no
-           user-declared ones, so c has its implicit default constructor;
-           a trivial one is no entity until a constructor beside it makes
-           the default-initialization ask for one */
-        bool has_default = false;
-        for (EntityIndex k : constructors_of(c))
-            if (entity_table[k].implicit &&
-                !type_table[entity_table[k].type.unqualified()].parameter_count)
-                has_default = true;
-        /* ([class.default.ctor]/2: deleted when the base has no default
-           constructor, or a deleted one) */
-        if (!user_declared && !has_default &&
-            !entity_table[c].implicit_default_deleted &&
-            (default_constructor_deleted(base_class) ||
-             inheriting_constructor_deleted(c, {})))
-            entity_table[c].implicit_default_deleted = true;
-        if (!user_declared && !has_default &&
-            !entity_table[c].implicit_default_deleted)
-            declare_implicit(c, ImplicitMember::DefaultConstructor);
-        bool base_default = false;
-        for (EntityIndex k : constructors_of(base_class))
-            if (!type_table[entity_table[k].type.unqualified()].parameter_count)
-                base_default = true;
-        if (user_declared && !base_default &&
-            (!entity_table[base_class].details().first_constructor ||
-             trivial_defaulted_default_constructor(base_class)) &&
-            !default_constructor_deleted(base_class))
-            inherit_trivial_default_constructor(c);
         for (EntityIndex k : constructors_of(base_class)) {
             const struct Type base_type =
                 type_table[entity_table[k].type.unqualified()];
@@ -4757,9 +3885,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
             entity_table.set(f, &EntityDetails::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
-            f.deleted =
-                entity_table[k].deleted ||
-                inheriting_constructor_deleted(c, inheriting[current].base);
+            f.deleted = entity_table[k].deleted || others_deleted;
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
@@ -4776,39 +3902,10 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
                 later.base = k;
                 inherited_defaults.append(later);
             }
-            EntityIndex last = entity_table[c].details().first_constructor;
-            if (!last) {
-                entity_table.set(entity_table[c],
-                                 &EntityDetails::first_constructor, e);
-                continue;
-            }
-            while (entity_table[last].details().next_constructor)
-                last = entity_table[last].details().next_constructor;
-            entity_table.set(entity_table[last],
-                             &EntityDetails::next_constructor, e);
+            append_constructor(c, e, false);
         }
     }
     return AnalysisResult::WellFormed;
-}
-
-/*
- * [namespace.udecl]/14: a base's default constructor is inherited as any
- * other, so it is a candidate of c beside c's user-declared constructors.  A
- * trivial one is no entity to forward to, and invoking it does what c's
- * defaulted default constructor does ([class.inhctor.init]/1: the other
- * subobjects "as if by a defaulted default constructor"): that is declared,
- * unless c has a constructor without parameters of its own, which hides the
- * base's ([namespace.udecl]/15), or would have it deleted.
- */
-void SemanticAnalysis::inherit_trivial_default_constructor(EntityIndex c)
-{
-    if (entity_table[c].defaulted_default_constructor)
-        return;
-    for (EntityIndex k : constructors_of(c))
-        if (!type_table[entity_table[k].type.unqualified()].parameter_count)
-            return;
-    if (!default_constructor_deleted(c))
-        declare_implicit(c, ImplicitMember::DefaultConstructor);
 }
 
 /*
@@ -4952,50 +4049,38 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
     return AnalysisResult::WellFormed;
 }
 
-/* an implicitly-declared constructor (the copy constructor X(const X&)
-   when copy) or destructor of class c, public and inline */
-/*
- * [class.copy.ctor]/7: whether class c has a copy constructor whose first
- * parameter is "of type const M& or const volatile M&": one declared with
- * such a parameter, X(const X&) = default, or none declared (the implicit
- * one then has the form X(const X&) or, when a subobject has none, X(X&),
- * which is then c's own, declared with its parameter).
- */
-bool SemanticAnalysis::has_const_copy_constructor(EntityIndex c) const
+/* f, a constructor of class c, put last in its chain: the one of those
+   nothing calls, or the others' */
+void SemanticAnalysis::append_constructor(EntityIndex c, EntityIndex f,
+                                          bool uncalled)
 {
-    const Entity &x = entity_table[c];
-    if (x.defaulted_copy_constructor)
-        return true;
-    bool any = x.defaulted_nonconst_copy_constructor;
-    for (EntityIndex k : constructors_of(x)) {
-        if (!copy_or_move_constructor(c, k))
-            continue;
-        const struct Type &p =
-            type_table[type_table
-                           .parameters(entity_table[k].type.unqualified())[0]
-                           .unqualified()];
-        if (p.kind != Type::Kind::LvalueReference)
-            continue;
-        any = true;
-        if (p.operand.cv().has(cv_const))
-            return true;
+    auto head = &EntityDetails::first_constructor;
+    if (uncalled)
+        head = &EntityDetails::first_uncalled_constructor;
+    entity_table.set(entity_table[f], &EntityDetails::next_constructor,
+                     EntityIndex());
+    EntityIndex last = entity_table[c].details().*head;
+    if (!last) {
+        entity_table.set(entity_table[c], head, f);
+        return;
     }
-    return !any;
+    while (entity_table[last].details().next_constructor)
+        last = entity_table[last].details().next_constructor;
+    entity_table.set(entity_table[last], &EntityDetails::next_constructor, f);
 }
 
-void SemanticAnalysis::declare_implicit(EntityIndex c, ImplicitMember kind,
-                                        bool nonconst)
+/* an implicitly-declared constructor (a copy one of a non-const source when
+   nonconst) or destructor of class c, public and inline.  A constructor is
+   not called until it is judged (implicit_constructors) */
+EntityIndex SemanticAnalysis::declare_implicit(EntityIndex c,
+                                               ImplicitMember kind,
+                                               bool nonconst)
 {
     QualifiedType v = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     QualifiedType parameter;
     size_t count = 0;
     if (kind == ImplicitMember::CopyConstructor) {
-        /* [class.copy.ctor]/7: "The implicitly-declared copy constructor
-           for a class X will have the form X::X(const X&) if each potentially
-           constructed subobject of a class type M (or array thereof) has a
-           copy constructor whose first parameter is of type const M& or
-           const volatile M&"; otherwise X::X(X&) */
         Qualifiers parameter_cv = cv_const;
         if (nonconst)
             parameter_cv = cv_none;
@@ -5016,8 +4101,8 @@ void SemanticAnalysis::declare_implicit(EntityIndex c, ImplicitMember kind,
         count = 1;
     }
     /* [except.spec]/8: an implicitly-declared destructor is non-throwing
-       when its subobjects' are (all of the classes analysed); part of the
-       type since C++17 */
+       until implicit_special_members finds a subobject's that throws; part
+       of the type since C++17 */
     bool destructor = kind == ImplicitMember::Destructor;
     bool non_throwing =
         destructor && tokens.files.behavior.has(
@@ -5033,30 +4118,17 @@ void SemanticAnalysis::declare_implicit(EntityIndex c, ImplicitMember kind,
     f.special = Entity::SpecialMember::Constructor;
     if (destructor)
         f.special = Entity::SpecialMember::Destructor;
-    /* [except.spec]/8: an implicitly declared destructor's is non-throwing
-       (its subobjects' are, of the classes analysed); /7's of the other
-       special members is left unrecorded */
     if (destructor)
         f.exceptions.allows = ExceptionSpecification::Allowance::None;
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
     f.linkage_of_name = entity_table[c].linkage_of_name;
-    /* explicit X() = default */
-    f.explicit_ = kind == ImplicitMember::DefaultConstructor &&
-                  entity_table[c].explicit_default_constructor;
-    if (destructor) {
+    if (destructor)
         entity_table.set(entity_table[c], &EntityDetails::destructor, e);
-        return;
-    }
-    if (!entity_table[c].details().first_constructor) {
-        entity_table.set(entity_table[c], &EntityDetails::first_constructor, e);
-        return;
-    }
-    EntityIndex k = entity_table[c].details().first_constructor;
-    while (entity_table[k].details().next_constructor)
-        k = entity_table[k].details().next_constructor;
-    entity_table.set(entity_table[k], &EntityDetails::next_constructor, e);
+    else
+        append_constructor(c, e, true);
+    return e;
 }
 
 /*
@@ -5251,38 +4323,6 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     TokenIndex at = n.first_token();
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
-    /* [class.copy.ctor]/10: a defaulted copy constructor is deleted when a
-       subobject's copy constructor is: found before any subobject is
-       constructed, which would use the others' (variant<long, move_only>'s
-       _Move_ctor_base before its _Enable_copy_move) */
-    if (!move) {
-        for (EntityIndex e : order) {
-            QualifiedType sub = entity_table[e].type;
-            if (type_table[sub.unqualified()].kind != Type::Kind::ClassType)
-                continue;
-            EntityIndex k = type_table[sub.unqualified()].entity;
-            bool deleted_copy = false, other_copy = false;
-            for (EntityIndex ctor : constructors_of(k)) {
-                const struct Type &ct =
-                    type_table[entity_table[ctor].type.unqualified()];
-                if (ct.parameter_count != 1)
-                    continue;
-                QualifiedType p0 = type_table.parameters(
-                    entity_table[ctor].type.unqualified())[0];
-                if (type_table[p0.unqualified()].kind !=
-                        Type::Kind::LvalueReference ||
-                    type_table[type_table[p0.unqualified()]
-                                   .operand.unqualified()]
-                            .entity != k ||
-                    !entity_table[ctor].deleted)
-                    continue;
-                deleted_copy = true;
-            }
-            (void)other_copy;
-            if (deleted_copy)
-                return AnalysisResult::IllFormed;
-        }
-    }
     OwnedArray<SemanticIndex> statements;
     /* (read once: a virtual base's construct may add a dynamic class and
        move the table) */
@@ -6084,13 +5124,11 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
            temporary ([over.ics.list]/9), before any parenthesized aggregate
            initialization; [impl.clang] the move elided, so the object is
            the list's */
-        CopySelection move = select_copy_constructor(c, true, false);
-        if (!move.known ||
-            (move.constructor && entity_table[move.constructor].deleted))
+        if (!copy_or_move_available(c))
             return not_supported_because(
                 n, "dcl.init",
                 "a braced list moved into a class whose move constructor is "
-                "deleted or not known");
+                "deleted");
         VTRY_SET(r, list_initialization(written_arguments.value()[0], type,
                                         false, value));
         if (r == AnalysisResult::WellFormed)
@@ -6100,62 +5138,25 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
     /* (inherited constructor templates are constructors too) */
     bool constructors = entity_table[c].details().first_constructor ||
                         entity_table[c].details().constructor_templates;
-    if (!constructors && arguments.empty()) {
-        /* [dcl.init]/8.2: value-initialization of a class without a
-           user-provided default constructor zero-initializes it (the
-           implicit one is trivial: no constructor entity); the empty
-           list's elements are the same zeros ([dcl.init.aggr]/5.2),
-           and the same errors (a reference member, a deleted default
-           constructor) */
-        if (default_constructor_deleted(c)) {
-            /* (8.2): "if T has a non-trivial default constructor [or
-               one defined as deleted], the object is
-               default-initialized": the deleted function called.
-               C++03 reports it at the class */
-            /* C++03 (CWG543): value-initialization calls the implicit
-               default constructor only when it is not trivial; [impl.clang]
-               its definition's error is the class's */
-            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
-                bool reference = false;
-                for (EntityIndex member_index : members_of(entity_table[c])) {
-                    Type::Kind k = type_table[entity_table[member_index]
-                                                  .type.unqualified()]
-                                       .kind;
-                    if (entity_table[member_index].nonstatic_member &&
-                        (k == Type::Kind::LvalueReference ||
-                         k == Type::Kind::RvalueReference))
-                        reference = true;
-                }
-                /* [impl.clang] a subobject without a default constructor:
-                   none matches, an error here */
-                const Cxx03IllFormedDefault *d = cxx03_ill_formed_default(c);
-                bool trivial = !reference && cxx03_trivial_default(c);
-                if (!trivial && d && !d->by_subobject &&
-                    cxx03_default_used(c)) {
-                    /* (reported: the uses of the prvalue still analysed) */
-                    ExpressionMeaning zero;
-                    zero.type = type;
-                    class_prvalue(type, value.evaluation,
-                                  expression_node(SemanticNode::Kind::Zero,
-                                                  zero, n.first_token()),
-                                  m);
-                    return AnalysisResult::WellFormed;
-                }
-                if (trivial) {
-                    OwnedArray<SyntaxElement> none;
-                    r = list_initialization_of(n, none, type, true, value);
-                    if (r == AnalysisResult::WellFormed)
-                        class_prvalue(type, value.evaluation, value.node, m);
-                    return r;
-                }
-            }
-            return ill_formed(n,
-                              "value-initialization calls the default "
-                              "constructor, which is defined as deleted",
-                              "dcl.init");
+    if (arguments.empty()) {
+        /* [dcl.init]/8: value-initialization.  C++03 (CWG543) calls the
+           implicit default constructor only when it is not trivial: a const
+           member is zero ([impl.clang] a reference member the class's
+           error) */
+        bool reference = false;
+        for (EntityIndex e : members_of(entity_table[c]))
+            reference |= type_table[entity_table[e].type.unqualified()].kind ==
+                         Type::Kind::LvalueReference;
+        if (!reference &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            default_constructor_deleted(c) && trivial_default_constructor(c)) {
+            zero_initialized(type, n.first_token(), value);
+        } else {
+            r = construct(n, type, arguments, {}, value, false,
+                          written_arguments);
+            if (r == AnalysisResult::WellFormed)
+                value.node = mark_value_initialization(value.node);
         }
-        OwnedArray<SyntaxElement> none;
-        r = list_initialization_of(n, none, type, true, value);
     } else if (!constructors) {
         /* T(x): "the type conversion expression is equivalent to the
            corresponding cast expression" ([expr.type.conv]/2): of the
@@ -6210,28 +5211,6 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
             r = initialize_with(n, arguments[0], type, InitForm::Direct)
                     .into(value);
         }
-    } else if (is_aggregate(c) && arguments.empty()) {
-        /* T() of an aggregate with default member initializers:
-           [dcl.init]/9 value-initialization zero-initializes the object
-           and then default-initializes it with the implicit, non-trivial
-           default constructor.  When every member has an initializer and
-           no base class holds data the zeros are overwritten, so the
-           constructor alone gives the value; otherwise the construct node
-           is marked (op 1) to zero the object first */
-        const Entity &x = entity_table[c];
-        bool overwritten = !x.details().base_count;
-        for (EntityIndex member_index : members_of(x))
-            if (!entity_table[member_index].details().default_initializer)
-                overwritten = false;
-        r = construct(n, type, arguments, {}, value, false, written_arguments);
-        if (r == AnalysisResult::WellFormed && !overwritten) {
-            if (semantics[value.node].kind != SemanticNode::Kind::Construct)
-                return not_supported_because(
-                    n, "dcl.init",
-                    "a value-initialization that is not a constructor call");
-            value.node = semantics.with(
-                value.node, [&](SemanticNode &changed) { changed.op = 1; });
-        }
     } else if (is_aggregate(c) &&
                (arguments.size() != 1 ||
                 arguments[0].type.unqualified() != type.unqualified())) {
@@ -6249,8 +5228,6 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
         }
     } else {
         r = construct(n, type, arguments, {}, value, false, written_arguments);
-        if (r == AnalysisResult::WellFormed && arguments.empty())
-            value.node = mark_value_initialization(value.node);
     }
     if (r == AnalysisResult::WellFormed)
         class_prvalue(type, value.evaluation, value.node, m);
@@ -6277,15 +5254,6 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
             return class_list_initialization(n, written, type, true, result);
     }
     return parenthesized_aggregate_initialization(n, type, arguments, result);
-}
-
-const SemanticAnalysis::Cxx03IllFormedDefault *
-SemanticAnalysis::cxx03_ill_formed_default(EntityIndex c) const
-{
-    for (const Cxx03IllFormedDefault &d : cxx03_ill_formed_defaults)
-        if (d.entity == c)
-            return &d;
-    return {};
 }
 
 bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
@@ -6318,8 +5286,8 @@ bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_copies)
         if (d.entity == c) {
             /* [impl.clang] reported once, at the class; an unevaluated
-               operand or a constructibility trait defines nothing */
-            if (unevaluated || constructible_trait_depth)
+               operand defines nothing */
+            if (unevaluated)
                 return true;
             if (!d.reported)
                 static_cast<void>(

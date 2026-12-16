@@ -8,11 +8,9 @@ bool implicit_trivial_default_constructor(const SemanticAnalysis &analysis,
                                           EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
-    if (x.special != Entity::SpecialMember::Constructor || !x.implicit ||
-        analysis.type_table[x.type.unqualified()].parameter_count)
-        return false;
-    bool known = true;
-    return analysis.trivial_default_constructor(x.enclosing, known) && known;
+    return x.special == Entity::SpecialMember::Constructor && x.implicit &&
+           x.trivial &&
+           !analysis.type_table[x.type.unqualified()].parameter_count;
 }
 
 DefinitionPolicy definition_policy(const SemanticAnalysis &analysis,
@@ -68,7 +66,7 @@ bool definition_waits_for_use(const SemanticAnalysis &analysis, EntityIndex e)
         /* (defined in the prefix, not only declared there) */
         analysis.semantics[x.definition].at.index() < analysis.prefix_tokens;
     return (x.inline_ || of_prefix) &&
-           (of_prefix || !x.member_definition_needed || x.trivial_assignment ||
+           (of_prefix || !x.member_definition_needed || x.trivial ||
             implicit_trivial_default_constructor(analysis, e));
 }
 

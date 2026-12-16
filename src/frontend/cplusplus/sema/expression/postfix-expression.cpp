@@ -58,10 +58,7 @@ bool SemanticAnalysis::parameter_destructor_unusable(
     EntityIndex sub = type_table[parameter.unqualified()].entity;
     if (entity_table[sub].kind != Entity::Kind::ClassType)
         return false;
-    if (destructor_deleted(sub))
-        return true;
-    EntityIndex destructor = entity_table[sub].details().destructor;
-    return destructor && !accessible(destructor, sub);
+    return temporary_destructor_unusable(sub);
 }
 
 AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
@@ -4341,7 +4338,6 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            semantics; a trivially copyable class is copied as for a
            parameter of that type (clang's behaviour) */
         const struct Type &argument_type = type_table[e.type.unqualified()];
-        bool known = false;
         /* (an enumeration left after the promotion of an unscoped one
            is scoped: [conv.prom]/3 does not apply; a pointer to member is "or
            pointer-to-member" of [expr.call]/12; each is passed as
@@ -4411,7 +4407,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            (C++03's non-POD one above covers it) */
         if (!builtin_call && !deferred_comparison &&
             argument_type.kind == Type::Kind::ClassType &&
-            !class_trivially_copyable(argument_type.entity, known) && known) {
+            !class_trivially_copyable(argument_type.entity)) {
             if (tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
                 VTRY(r, extension_used(DiagnosticId::SemaNonTrivialVarargs,
                                        n.first_token(), ""));
@@ -4428,22 +4424,14 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
             argument_type.kind == Type::Kind::ClassType &&
             argument_type.entity && !instantiation_depth && !substituting) {
             bool any = false, usable = false;
-            for (EntityIndex k :
-                 constructors_of(entity_table[argument_type.entity]))
+            OwnedArray<EntityIndex> constructors;
+            every_constructor(argument_type.entity, constructors);
+            for (EntityIndex k : constructors)
                 if (copy_or_move_constructor(argument_type.entity, k)) {
                     any = true;
                     usable =
                         usable || (!entity_table[k].deleted && accessible(k));
                 }
-            /* (a trivial defaulted copy or move constructor has no entity:
-               its access is the class's) */
-            const EntityIndex home = argument_type.entity;
-            if (entity_table[home].details().defaulted_constructor_access !=
-                    Access::Public &&
-                current_class() != home && !in_friend_of(home)) {
-                any = true;
-                usable = false;
-            }
             if (any && !usable)
                 return ill_formed(n,
                                   "an object whose copy and move "
@@ -4453,7 +4441,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
         }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
-            !class_trivially_copyable(argument_type.entity, known) || !known ||
+            !class_trivially_copyable(argument_type.entity) ||
             !passable_through_ellipsis(argument_type.entity))
             return not_supported_because(
                 n, "expr.call", "an ellipsis argument of an unhandled type");
