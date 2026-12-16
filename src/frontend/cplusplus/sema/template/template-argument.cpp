@@ -432,11 +432,21 @@ bool SemanticAnalysis::dependent_value_rebound(EntityIndex e) const
 /* [temp.over.link]/5: whether dependent values e and f are known not to be
    equivalent: two structures, neither or both with rebound names */
 bool SemanticAnalysis::distinct_dependent_structures(EntityIndex e,
-                                                     EntityIndex f) const
+                                                     EntityIndex f)
 {
-    return entity_table[e].name && entity_table[f].name &&
-           entity_table[e].name != entity_table[f].name &&
-           dependent_value_rebound(e) == dependent_value_rebound(f);
+    if (!entity_table[e].name || !entity_table[f].name ||
+        entity_table[e].name == entity_table[f].name ||
+        dependent_value_rebound(e) != dependent_value_rebound(f))
+        return false;
+    /* (a name bound to a type without a structure: not known) */
+    const Entity &w =
+        entity_table[type_table[entity_table[e].type.unqualified()].entity];
+    for (const WrittenBinding &b :
+         written_bindings.run(w.first_member, w.member_count))
+        if (b.identifier && depends_on_template_parameter(b.type) &&
+            !type_structure(b.type))
+            return false;
+    return true;
 }
 
 /* [temp.dep.constexpr]/2: the entity the identifier at t of the expression

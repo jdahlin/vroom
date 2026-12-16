@@ -486,6 +486,26 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
     return expression_node_make(tag, entity_table[of.entity].value, 0, 0);
 }
 
+/* [temp.over.link]/5: a type built of pointers and references on a template
+   parameter, by the parameter's position (0: another dependent type) */
+uint32_t SemanticAnalysis::type_structure(QualifiedType t)
+{
+    const struct Type &r = type_table[t.unqualified()];
+    uint32_t of = 0;
+    if (r.kind == Type::Kind::TemplateParameter)
+        of = expression_node_make(TagTypeParameter,
+                                  entity_table[r.entity].value, 0, 0);
+    else if (r.kind == Type::Kind::Pointer ||
+             r.kind == Type::Kind::LvalueReference ||
+             r.kind == Type::Kind::RvalueReference)
+        of = type_structure(r.operand);
+    if (!of || (r.kind == Type::Kind::TemplateParameter && !t.cv()))
+        return of;
+    return expression_node_make(
+        TagDerivedType, static_cast<uint64_t>(r.kind) << 8 | t.cv().raw(), of,
+        0);
+}
+
 /* [temp.over.link]/5: "Two expressions involving template parameters are
    considered equivalent if two function definitions containing the
    expressions would satisfy the one-definition rule": the structure of an
@@ -534,18 +554,14 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
             return expression_node_make(TagParameter, entity_table[named].value,
                                         0, 0);
         LookupResult x = lookup_unqualified(identifier, LookupFilter::Any);
-        /* (an alias template's parameter bound to a template parameter of
-           the declaration using it: that parameter, by its position, as the
-           other declaration's is, [temp.over.link]/5) */
+        /* (an alias template's parameter bound to a type of the declaration
+           using it: that type, its template parameters by their positions,
+           as the other declaration's are, [temp.over.link]/5) */
         if (x.entity &&
-            entity_table[x.entity].kind == Entity::Kind::TypedefName) {
-            const struct Type &bound =
-                type_table[entity_table[x.entity].type.unqualified()];
-            if (bound.kind == Type::Kind::TemplateParameter &&
-                entity_table[x.entity].type.cv() == cv_none)
-                return expression_node_make(
-                    TagTypeParameter, entity_table[bound.entity].value, 0, 0);
-        }
+            entity_table[x.entity].kind == Entity::Kind::TypedefName &&
+            depends_on_template_parameter(entity_table[x.entity].type))
+            if (uint32_t bound = type_structure(entity_table[x.entity].type))
+                return bound;
         if (x.entity && !entity_table[x.entity].instantiation &&
             !entity_table[x.entity].template_record)
             return expression_node_make(TagEntity, 0, x.entity.index(), 0);

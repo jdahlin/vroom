@@ -1438,6 +1438,7 @@ bool SemanticAnalysis::structure_parameter_positions(
             positions.append(static_cast<uint32_t>(word));
             break;
         case TagNode:
+        case TagDerivedType:
             pending.append(a);
             break;
         case TagChildren:

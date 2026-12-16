@@ -4720,6 +4720,9 @@ class SemanticAnalysis
         /* a type template-parameter's name (T in T::v): word its position
            ([temp.over.link]/6: the names do not matter) */
         TagTypeParameter = 11,
+        /* a pointer or reference type, or a cv-qualified type parameter:
+           word its kind << 8 and cv, a the type it is made of */
+        TagDerivedType = 12,
         TagLiteral = 16,
     };
     /* the parts of structure s: its tag, word, a and b */
@@ -9346,7 +9349,8 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> dependent_values;
     RecordChains dependent_values_by_structure;
     bool dependent_value_rebound(EntityIndex e) const;
-    bool distinct_dependent_structures(EntityIndex e, EntityIndex f) const;
+    bool distinct_dependent_structures(EntityIndex e, EntityIndex f);
+    uint32_t type_structure(QualifiedType t);
     AnalysisResult substituted_parameter_type(TemplateRef template_index,
                                               uint32_t position,
                                               const TemplateArgument *before,
