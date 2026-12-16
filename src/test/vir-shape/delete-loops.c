@@ -11,6 +11,19 @@
 // CHECK-NOT: dead_load: brif
 // CHECK-NOT: dead_nest: brif
 // CHECK: keep_volatile: brif
+// CHECK: keep_atomic: brif
+// CHECK: keep_atomic: aload
+// CHECK: keep_timed_wait: brif
+// (a read of an _Atomic is an atomic load: as an ordinary one it left the loop that waits)
+// CHECK: keep_spin: aload\.4
+// CHECK: keep_spin: brif
+// CHECK: keep_call: brif
+// CHECK: keep_fence: brif
+// CHECK: keep_pointer_store: brif
+// CHECK: keep_found: brif
+// CHECK: keep_two_exits: brif
+// CHECK: keep_collatz: brif
+// CHECK: keep_constant_condition: brif
 // CHECK: keep_asm: brif
 // CHECK: keep_store: brif
 // CHECK: keep_result: brif
@@ -62,6 +75,73 @@ void keep_volatile(int n)
 {
     for (int i = 0; i < n; ++i)
         (void)vg;
+}
+extern _Atomic int ag;
+extern int flag;
+extern void external(void);
+void keep_atomic(int n)
+{
+    for (int i = 0; i < n; ++i)
+        (void)ag;
+}
+void keep_spin(void)
+{
+    while (!ag)
+        ;
+}
+void keep_timed_wait(void)
+{
+    for (int i = 0; i < 1000; ++i)
+        if (__atomic_load_n(&flag, __ATOMIC_ACQUIRE))
+            break;
+}
+void keep_call(int n)
+{
+    for (int i = 0; i < n; ++i)
+        external();
+}
+void keep_fence(int n)
+{
+    for (int i = 0; i < n; ++i)
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+void keep_pointer_store(int *p, int n)
+{
+    for (int i = 0; i < n; ++i)
+        p[i] = 0;
+}
+int keep_found(const int *p, int n, int x)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (p[i] == x)
+            break;
+    return i;
+}
+int keep_two_exits(const char *s, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (!s[i])
+            return 1;
+    return 0;
+}
+unsigned keep_collatz(unsigned x)
+{
+    unsigned c = 0;
+    while (x != 1) {
+        x = x & 1 ? 3 * x + 1 : x / 2;
+        c++;
+    }
+    return c;
+}
+/* may run for ever, and C does not let a compiler assume it ends */
+void keep_constant_condition(unsigned x)
+{
+    while (1) {
+        if (x == 10)
+            return;
+        x += 2;
+    }
 }
 void keep_asm(int n)
 {
