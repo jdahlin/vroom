@@ -484,6 +484,12 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     entity_table.bind(c, call_name, f);
     entity_table.set(entity_table[c], &EntityDetails::call_operator, f);
     l.call = f;
+    if (l.enclosing_function) {
+        BlockFunction b;
+        b.call = f;
+        b.outer = l.enclosing_function;
+        block_functions.append(b);
+    }
     /* ([dcl.fct.default]/3: the parameters' default arguments, as a
        lambda's) */
     if (r == AnalysisResult::WellFormed)

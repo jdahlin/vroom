@@ -895,6 +895,10 @@ bool SemanticAnalysis::writes_lambda(SyntaxRef d)
             x.is(SyntaxKind::CompoundStatement) ||
             x.is(SyntaxKind::FunctionTryBlock))
             continue;
+        /* (a lambda in an exception specification makes no other
+           signature; one in a noexcept operator elsewhere does) */
+        if (x.is(SyntaxKind::NoexceptSpecifier))
+            continue;
         if (x.is(SyntaxKind::LambdaExpression))
             return true;
         bool parameter = x.is(SyntaxKind::ParameterDeclaration) ||

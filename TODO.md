@@ -1616,3 +1616,12 @@ Each found on a small file; validate with `vtest suite cxx-sema`.
   prvalue too (clang's category), keeping file scope's address constants.
 - Past 1024 atoms or 4096 split disjunctions two constraints are left
   unordered and the call is ambiguous: refuse as unsupported instead.
+
+- Two function template definitions with one `enable_if` condition that
+  differ only in a parameter's name (`x`, `y`) are accepted; clang rejects
+  the second (`template/function-template.cpp`,
+  `template_parameters_renamed`).  Validate: the two-line case.
+- `__func__` in a function's second and later blocks lacks clang's number
+  (`f_block_invoke_2`; `sema/expression/lambda-expression.cpp`,
+  `block_functions`).  Validate: two blocks in one function against clang
+  `-fblocks`.

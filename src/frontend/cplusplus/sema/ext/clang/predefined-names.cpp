@@ -1123,15 +1123,16 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     OwnedArray<EntityIndex> chain;
     for (EntityIndex e = f; e; e = a.entity_table[e].enclosing) {
         const Entity &y = a.entity_table[e];
+        /* (a lambda's in a function template's specialization has the
+           enclosing classes' bindings, not the function's) */
+        bool bound_function =
+            y.kind == Entity::Kind::Function &&
+            !(lambda_call && function_templated && !x.instantiation);
         if (y.instantiation &&
-            (y.kind == Entity::Kind::ClassType ||
-             y.kind == Entity::Kind::Function) &&
+            (y.kind == Entity::Kind::ClassType || bound_function) &&
             a.specialized_template(e))
             chain.append(e);
     }
-    /* (but none for a lambda's in a function template's specialization) */
-    if (lambda_call && function_templated && !x.instantiation)
-        chain.clear();
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;)
         spell_bindings(a, a.specialized_template(chain[i]), chain[i], any, out,
@@ -1196,6 +1197,19 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
     return !found_names.empty();
 }
 
+EntityIndex SemanticAnalysis::function_around_block(EntityIndex f) const
+{
+    /* (a nested block's record follows the one around it, so one walk
+       from the end reaches the function) */
+    EntityIndex at = f;
+    for (uint32_t i = block_functions.size(); i > 0; i--)
+        if (block_functions[i - 1].call == at)
+            at = block_functions[i - 1].outer;
+    if (at == f)
+        return EntityIndex();
+    return at;
+}
+
 bool SemanticAnalysis::predefined_name_text(EntityIndex f,
                                             PredefinedNameForm form,
                                             OwnedBuffer &out,
@@ -1214,6 +1228,14 @@ bool SemanticAnalysis::predefined_name_text(EntityIndex f,
     }
     if (!f)
         return true;
+    /* [ext.clang] blocks: clang's name in a block is the function's around it,
+       then "_block_invoke" */
+    if (EntityIndex outer = function_around_block(f)) {
+        if (!predefined_name_text(outer, form, out, at))
+            return false;
+        common::buffer_append(out.get(), "_block_invoke", 13);
+        return true;
+    }
     if (form == PredefinedNameForm::Pretty) {
         for (const PrettyText &p : pretty_texts)
             if (p.function == f) {
@@ -1310,7 +1332,10 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
     if (spelling.size() == 19)
         form = PredefinedNameForm::Pretty;
     EntityIndex f = function_state.function;
-    if (f && form == PredefinedNameForm::Pretty && !keep_pretty_function(f))
+    EntityIndex named = f;
+    if (EntityIndex outer = function_around_block(f))
+        named = outer;
+    if (f && form == PredefinedNameForm::Pretty && !keep_pretty_function(named))
         return not_supported_because(current_declaration, "ext.clang",
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");

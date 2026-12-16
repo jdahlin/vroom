@@ -595,8 +595,11 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                 } else if (!forced_odr_use && known_constant) {
                     deferred_use = true;
                     not_odr_usable_in = function_state.function;
-                } else if (x.usable == Constness::NotConstant &&
+                } else if (x.usable == Constness::NotConstant && !reference &&
                            !forced_odr_use) {
+                    /* (a reference to an object of static storage is usable
+                       in constant expressions, so naming it is no odr-use:
+                       which one this is is not known) */
                     return ill_formed_at_token(
                         t,
                         "a local variable of the enclosing function is "

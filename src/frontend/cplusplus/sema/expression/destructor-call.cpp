@@ -47,7 +47,8 @@ bool SemanticAnalysis::scalar_type(TypeIndex t) const
  * The type the type-name of ~type-name names ([basic.lookup.classref]/3,
  * [basic.lookup.qual]/6): looked up in a scope (in_scope: the class's or
  * namespace's, else the context of the whole expression), a typedef-name's synonym; found is false when
- * the name finds no type.
+ * the name finds no type.  An ambiguous one is found and names no type
+ * (0).
  */
 AnalysisResult
 SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
@@ -107,8 +108,11 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
         x = lookup_unqualified(id, LookupFilter::Types);
     /* [basic.lookup.classref]/2: an ambiguous name is clang's warning, and
        the other lookup then decides */
-    if (x.ambiguous && !x.unknown)
+    if (x.ambiguous && !x.unknown) {
+        /* found, naming no one type */
+        found = true;
         return AnalysisResult::WellFormed;
+    }
     if (x.ambiguous || x.unknown)
         return not_supported_because(
             n, "basic.lookup.classref",
@@ -373,14 +377,22 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         }
     } else {
         bool matches = false;
+        bool ambiguous = false;
         if (c) {
             VTRY(r4, destructor_type_name(n, name, true, c, named, found));
             matches = found && named == object_type;
+            ambiguous = found && !named;
         }
         if (!matches) {
             VTRY(r3, destructor_type_name(n, name, false, 0, named, found));
             matches = found && named == object_type;
+            ambiguous = ambiguous || (found && !named);
         }
+        /* [basic.lookup.classref]/2: whether a declaration of an ambiguous
+           name denotes the object's type (clang then warns) is not known */
+        if (!matches && ambiguous)
+            return not_supported_because(n, "basic.lookup.classref",
+                                         "an ambiguous type name after ~");
         if (!matches)
             return ill_formed(n,
                               "the type-name of a destructor's name shall "
