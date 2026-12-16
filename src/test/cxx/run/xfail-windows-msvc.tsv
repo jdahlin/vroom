@@ -42,6 +42,3 @@ vir-direct-static-local-in-expression	xfail	Windows link: undefined symbol: __cx
 vir-direct-throwing-subobject-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
 vir-direct-throwing-virtual-base-destructor	xfail	Windows link: undefined symbol: __cxa_begin_catch
 vir-direct-wide-arithmetic	xfail	Microsoft: long double is 8 bytes (no x87 80-bit type), so the test bit-casts a 16-byte value to it; needs a run-msvc variant
-vir-direct-x86-builtins	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-builtins.cpp:51:1: error: C++ code generation does not handle a call of an instruction's header function yet
-vir-direct-x86-header-calls	xfail	Windows compile: src/test/cxx/run/vir-direct-x86-header-calls.cpp:9:1: error: C++ code generation does not handle a call of an instruction's header function yet
-x86-header-calls	xfail	Windows compile: src/test/cxx/run/x86-header-calls.cpp:31:1: error: C++ code generation does not handle a call of an instruction's header function yet

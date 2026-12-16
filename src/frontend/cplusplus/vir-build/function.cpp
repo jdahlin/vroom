@@ -4343,27 +4343,27 @@ static constexpr std::array<X86Instruction, 13> x86_instructions = {{
      .outputs = 0,
      .by_address = false},
     {.name = "_mm_clflush",
-     .text = "clflush (%0)",
+     .text = "clflush (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = false},
     {.name = "_m_prefetch",
-     .text = "prefetcht0 (%0)",
+     .text = "prefetcht0 (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = false},
     {.name = "_m_prefetchw",
-     .text = "prefetchw (%0)",
+     .text = "prefetchw (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = false},
     {.name = "_mm_setcsr",
-     .text = "ldmxcsr (%0)",
+     .text = "ldmxcsr (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = true},
     {.name = "_mm_getcsr",
-     .text = "stmxcsr (%0)",
+     .text = "stmxcsr (%q0)",
      .arguments = 0,
      .outputs = 0,
      .by_address = true},
@@ -4392,10 +4392,6 @@ static constexpr std::array<X86Instruction, 13> x86_instructions = {{
 bool Emitter::x86_instruction(const SemanticNode &n, const Name &name,
                               Value &out)
 {
-    /* (the templates name 64-bit registers as the System V target prints
-       them: Windows x64's headers have their own bodies) */
-    if (r.windows)
-        return false;
     const Operands operands = builtin_operands(n);
     Optional<const X86Instruction &> k;
     for (const X86Instruction &x : x86_instructions)
