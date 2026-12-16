@@ -463,8 +463,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         if (v < L->test_value)
             return;
         if (v == L->test_value) {
+            /* (a branch on the loaded value itself, test_immediate -1: a compare with zero,
+               whose immediate is a byte) */
+            bool against_zero =
+                L->test_immediate == -1 && i->op == vir::Op::Brif;
+            auto test_op = X64OpTestm;
+
+            if (against_zero)
+                test_op = X64OpCmpm;
             Record *r = x64_record_emit_three_registers(
-                e, X64OpTestm, L->test_size, X64RegisterNone, L->memory_base,
+                e, test_op, L->test_size, X64RegisterNone, L->memory_base,
                 X64RegisterNone);
             uint8_t selected = 0;
             if (L->memory_is_indexed) {
@@ -476,6 +484,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             r->shift = L->memory_shift;
             r->offset = static_cast<int32_t>(L->memory_offset);
             r->reference = static_cast<uint32_t>(L->test_immediate);
+            if (against_zero) {
+                r->condition = 0;
+                r->reference = 0;
+            }
             if (i->op != vir::Op::Brif) {
                 L->test_value = 0;
                 L->compare_condition = v;
@@ -564,6 +576,25 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             x64_vir_load_address(L, i->a, a);
             return;
         }
+    }
+    /* A single-use load branched on directly (`if (p[i])`): testl $-1 on memory, no register. */
+    if (i->op == vir::Op::Load && !global && L->context->unit->options->opt &&
+        (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
+        !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
+        (1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) ==
+            x64_vir_type_size(i->type) &&
+        v + 1 <
+            L->function->blocks[b].first + L->function->blocks[b].insn_count &&
+        L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+        L->function->insns[v + 1].op == vir::Op::Brif &&
+        L->function->insns[v + 1].a == v &&
+        x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone)) {
+        L->test_value = v + 1;
+        L->test_size =
+            static_cast<uint8_t>(1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags));
+        L->test_immediate = -1;
+        x64_vir_load_address(L, i->a, a);
+        return;
     }
     /* `x = *p; x op= y; *p = x` with the load and the result used once: one add, sub, and, or or
      * xor on memory (zlib's `s->strstart++`, `s->dyn_ltree[lc].Freq++`).  The op does it; the
@@ -969,10 +1000,22 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                 x64_mov(e, d, a);
                 return;
             }
-            if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add) {
+            if (k == 0 && sz == 8 &&
+                (i->op == vir::Op::Ptradd || i->op == vir::Op::Add)) {
+                /* (a value pinned in a register, a symbol's address or a constant plus 0: a copy,
+                   none when the register is the same) */
+                if (d != a)
+                    x64_mov(e, d, a);
+            } else if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add ||
+                       (i->op == vir::Op::Sub && d != a && k > INT32_MIN &&
+                        (sz == 4 || sz == 8))) {
+                /* (a subtraction of a constant into another register: lea of the negation, as
+                   an addition, which leaves the first operand alive without a copy) */
                 CodegenLvalue at = {.kind = CodegenLvalueRegister,
                                     .register_number = static_cast<uint8_t>(a),
                                     .offset = k};
+                if (i->op == vir::Op::Sub)
+                    at.offset = -k;
                 x64_record_emit_memory(e, X64OpLea, sz, d, &at, false);
             } else if (i->op == vir::Op::Mul && k > 1 &&
                        std::has_single_bit(static_cast<uint64_t>(k))) {
@@ -1732,17 +1775,27 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             } else {
                 selected_5 = c;
             }
-            /* (a constant the allocator left out of a register: the scratch one) */
-            if (int64_t k = 0; x64::vir_store_immediate(L->function, i, &k)) {
-                selected_5 = L->general_temporary;
-                x64_record_emit_three_registers(e, X64OpMovi, 8, selected_5,
-                                                X64RegisterNone,
-                                                X64RegisterNone)
-                    ->immediate = k;
+            /* a small constant is the store's immediate; a larger one (the allocator left it out of
+               a register) goes through the scratch register */
+            int64_t k = 0;
+            bool immediate = false;
+            if (x64::vir_store_immediate(L->function, i, &k)) {
+                if (k >= -codegen::X64_INDEXED_IMMEDIATE_MAX - 1 &&
+                    k <= codegen::X64_INDEXED_IMMEDIATE_MAX) {
+                    immediate = true;
+                } else {
+                    selected_5 = L->general_temporary;
+                    x64_record_emit_three_registers(e, X64OpMovi, 8, selected_5,
+                                                    X64RegisterNone,
+                                                    X64RegisterNone)
+                        ->immediate = k;
+                }
             }
             int selected_6 = 0;
             if (load) {
                 selected_6 = X64OpLdx;
+            } else if (immediate) {
+                selected_6 = X64OpStxi;
             } else {
                 selected_6 = X64OpStx;
             }
@@ -1753,6 +1806,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             r->shift = L->memory_shift;
             r->condition = !!(i->flags & vir::VirInsnFlagMs);
             r->offset = static_cast<int32_t>(at.offset);
+            /* (an integer load that dies at its one reader: codegen::x64_load_operand_fold_at) */
+            if (load && L->context->unit->options->opt &&
+                !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
+                !vir::register_class(i->type) &&
+                x64::vir_value_dies_at_reader(L, b, v))
+                r->registers[2] = codegen::X64IndexedLoadDiesAtReader;
+            if (immediate)
+                codegen::x64_indexed_store_immediate_set(r, k);
         } else if (int64_t k = 0;
                    x64::vir_store_immediate(L->function, i, &k)) {
             x64_record_emit_memory(e, X64OpSti, width, X64RegisterNone, &at,

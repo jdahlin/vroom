@@ -1,7 +1,7 @@
 # macOS/arm64 target: vcc built natively on a macOS runner (no container:
-# macOS runners aren't containerized, unlike arm64.yml/x86.yml).  The normal,
-# ASan and TSan builds, vcc's own suite under each, and a self-host smoke
-# test (vcc compiling and linking itself, thread_local included).
+# macOS runners aren't containerized, unlike arm64.yml/x86.yml).  The normal build,
+# vcc's own suite and a self-host smoke test (vcc compiling and linking itself,
+# thread_local included); the sanitizers are Linux only (x86.yml).
 # src/ci-tests.cmake holds the commands; ci/setup-macos.sh installs
 # Homebrew llvm.  Locally: cd src && cmake --workflow --preset macos.
 name: macos

@@ -82,7 +82,8 @@ if ($Compile) {
         # read of the source or a crash is reported as such, and counts as unexpected
         $token = 'COMPILE'
         if ($emptied[$nm]) { $token = 'EMPTY' } elseif ($compiled | Where-Object { $_.Name -eq $nm -and $_.Process.ExitCode -ne 1 }) { $token = 'CRASH' }
-        "$token  $nm" ; [Console]::Error.WriteLine("compile $nm : $($why[$nm])") } }
+        "$token  $nm" ; [Console]::Error.WriteLine("compile $nm : $($why[$nm])")
+        if ($token -eq 'CRASH') { foreach ($c in ($compiled | Where-Object { $_.Name -eq $nm })) { foreach ($e in (($c.Err.Result -split "`n") | Select-Object -First 12)) { [Console]::Error.WriteLine("  $nm | $($e.TrimEnd())") } } } } }
 }
 $objs = Get-ChildItem $Work -Filter *.obj
 $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $(Q $_.FullName) $libs" } })

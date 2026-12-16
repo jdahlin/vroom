@@ -26,6 +26,7 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
     case X64OpSt:
     case X64OpSti:
     case X64OpStx:
+    case X64OpStxi:
     case X64OpLea:
     case X64OpLeascale:
     case X64OpAdd:
@@ -94,7 +95,7 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
     *out = *i;
     if (i->opcode == X64OpLd || i->opcode == X64OpLdx || i->opcode == X64OpSt ||
         i->opcode == X64OpSti || i->opcode == X64OpStx ||
-        i->opcode == X64OpLea) {
+        i->opcode == X64OpStxi || i->opcode == X64OpLea) {
         if (i->registers[1] == X64RegisterFrame) {
             int64_t off = i->offset + e->x64_context->frame_size - 8 -
                           e->x64_context->stack_pointer_delta;
@@ -173,7 +174,8 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *R,
     } else {
         operand->v.c = i->offset;
     }
-    if (i->opcode == X64OpLdx || i->opcode == X64OpStx) {
+    if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
+        i->opcode == X64OpStxi) {
         operand->index = static_cast<int8_t>(i->registers[3]);
         operand->scale = static_cast<uint8_t>(1u << i->shift);
     }
@@ -340,6 +342,14 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             mn = "mov";
             op = as::X64oMov;
             x64_encode_immediate(&o[0], codegen::x64_store_immediate(i));
+            x64_encode_memory(&o[1], R, i);
+            break;
+        case X64OpStxi:
+            dst = -1; /* memory destination */
+            mn = "mov";
+            op = as::X64oMov;
+            x64_encode_immediate(&o[0],
+                                 codegen::x64_indexed_store_immediate(i));
             x64_encode_memory(&o[1], R, i);
             break;
         case X64OpSt:

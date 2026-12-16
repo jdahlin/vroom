@@ -444,6 +444,31 @@ bool calls_symbol(const vir::Function *g, uint32_t symbol)
     return false;
 }
 
+/* g's instructions with those of the callees it would inline in turn (a copy of g in a caller
+   brings them all, as LLVM's bottom-up sizes), `budget` calls deep and wide at most */
+uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
+                       uint32_t depth, uint32_t *budget)
+{
+    uint32_t size = g->insn_count;
+
+    if (!depth)
+        return size;
+    for (uint32_t i = g->constant_count; i < g->insn_count && *budget; i++) {
+        const vir::Insn &in = g->insns[i];
+
+        if (!vir::op_is_call(in.op) || g->insns[in.a].op != vir::Op::Symaddr ||
+            g->insns[in.a].b || g->insns[in.a].c)
+            continue;
+        const vir::Function *h = host.callee(host.context, g->insns[in.a].a);
+
+        if (!h || h == g)
+            continue;
+        --*budget;
+        size += expanded_size(h, host, depth - 1, budget);
+    }
+    return size;
+}
+
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                     uint32_t max, bool first)
 {
@@ -471,7 +496,11 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                 continue;
             const vir::Function *g =
                 host.callee(host.context, f->insns[in.a].a);
-            if (!g || size + g->insn_count > host.caller_max)
+            if (!g)
+                continue;
+            uint32_t budget = 4096;
+
+            if (size + expanded_size(g, host, 32, &budget) > host.caller_max)
                 continue;
             /* (a recursive callee is copied into f once: the calls its copy
                holds stay calls, as LLVM's inliner leaves them) */

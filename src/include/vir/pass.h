@@ -25,7 +25,14 @@ namespace vir
 
 /* What the simplifier asks the compiler about (the emitter refs of symaddr are the
  * compiler's).  Absent (virtest), those rules do not apply. */
-enum class LibraryFunction : uint8_t { None, Strlen, Strcpy, Memcmp };
+enum class LibraryFunction : uint8_t {
+    None,
+    Strlen,
+    Strcpy,
+    Memcmp,
+    Strcmp,
+    Malloc
+};
 struct SimplifyHost {
     const void *host;
     /* the C library function a symaddr callee is (memcmp only when its declaration has the
@@ -39,6 +46,14 @@ struct SimplifyHost {
                                 uint64_t *size);
     /* the callee may return twice (setjmp and its kind): a local may be seen half assigned */
     bool (*returns_twice)(const void *host, const vir::Insn *callee);
+    /* the bytes of the scalar global symbol reference names; 0 if unknown (nullptr: no host) */
+    uint64_t (*symbol_size)(const void *host, uint32_t reference);
+    /* the symbol is a variable defined here, not weak, not an alias: no other symbol names its
+       bytes (nullptr: no host) */
+    bool (*symbol_owns_storage)(const void *host, uint32_t reference);
+    /* the linker may replace the function's definition (weak, outside the one definition's
+       copies): a call of itself may reach another body (nullptr: no host) */
+    bool (*function_replaceable)(const void *host, uint32_t reference);
 };
 
 struct PassContext {
@@ -134,18 +149,26 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 
 /* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
+bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
+bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
+bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx);
+bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* an invariant address addition of an innermost loop made in front of it */
+bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
+/* a self call returned as it is becomes a jump to the start (vir/pass/tail-recursion.cpp) */
+bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);
@@ -164,6 +187,7 @@ bool condition_merge_run(vir::Function *f, vir::PassContext *ctx);
 bool if_conversion_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx);
+bool loop_entry_fold_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
 
 } // namespace vir

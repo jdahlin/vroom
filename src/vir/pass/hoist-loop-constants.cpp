@@ -44,41 +44,6 @@ struct Work {
     uint32_t pin_count, read_count;
 };
 
-/* the loop's blocks hold no call, atomic, barrier or asm (a pinned value would have to live
-   across it) */
-bool hoist_loop_is_plain(const vir::Function *f, const LoopFinder &L,
-                         uint32_t count)
-{
-    for (uint32_t i = 0; i < count; i++) {
-        const vir::Block *k = &f->blocks[L.queue[i]];
-
-        for (uint32_t v = k->first; v < vir::block_terminator(f, L.queue[i]);
-             v++)
-            if (vir::opcode_info(f->insns[v].op).effects &
-                (vir::VirEffectC | vir::VirEffectA | vir::VirEffectT))
-                return false;
-    }
-    return true;
-}
-
-/* no other loop inside the loop of header h: a block of it with a back edge to another block */
-bool hoist_loop_is_innermost(const LoopFinder &L, uint32_t h, uint32_t count)
-{
-    const vir::Function *f = L.f;
-
-    for (uint32_t i = 1; i < count; i++) {
-        const vir::Block *k = &f->blocks[L.queue[i]];
-
-        for (uint32_t j = 0; j < k->predecessor_count; j++) {
-            uint32_t p = f->extra[k->predecessor_first + j];
-
-            if (L.dominates(L.queue[i], p))
-                return false;
-        }
-    }
-    return L.queue[0] == h;
-}
-
 /* the loop's reads of a constant worth a register, into W (the loop's pins first) */
 void hoist_loop_collect(const LoopFinder &L, bool x64, uint32_t pre,
                         uint32_t count, Work *W)
@@ -224,8 +189,7 @@ bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
 
         if (f->blocks[h].predecessor_count != 2 || !t ||
             f->insns[t].op != vir::Op::Brif || !(count = L.find(h, &pre)) ||
-            !hoist_loop_is_innermost(L, h, count) ||
-            !hoist_loop_is_plain(f, L, count))
+            !loop_is_innermost(L, h, count) || !loop_is_plain(f, L, count))
             continue;
         hoist_loop_collect(L, x64, pre, count, &W);
     }

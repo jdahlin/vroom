@@ -250,6 +250,11 @@ ValueEntry pure_key(const State *S, uint32_t q)
             break;
         }
     }
+    /* (a floating-point operation reads the environment, which only a write (a call, a store
+       through a pointer) may change: the same operation before the next write is one value,
+       as clang's IR does at the default environment) */
+    if (vir::opcode_info(in.op).effects & vir::VirEffectF)
+        generation = S->memory_generation;
     ValueEntry key = {.opcode = in.op,
                       .type = in.type,
                       .flags = in.flags,
@@ -259,6 +264,15 @@ ValueEntry pure_key(const State *S, uint32_t q)
                       .generation = generation,
                       .value = 0,
                       .far_load = false};
+    /* (an operand the opcode does not have is no part of the value) */
+    const vir::OpcodeInfo &info = vir::opcode_info(in.op);
+
+    if (info.operand_kinds[0] == vir::VirOperandKindNone)
+        key.a = 0;
+    if (info.operand_kinds[1] == vir::VirOperandKindNone)
+        key.b = 0;
+    if (info.operand_kinds[2] == vir::VirOperandKindNone)
+        key.c = 0;
     if (opcode_is_commutative(in.op) && in.a > in.b)
         key.a = in.b, key.b = in.a;
     return key;
@@ -599,6 +613,12 @@ Step insn_number(State *S, uint32_t q)
 
         if (in.flags & vir::VirInsnFlagVol)
             return Step::Next;
+        uint32_t literal = 0;
+
+        if (literal_load_value(S, q, &literal)) {
+            value_forward(S, q, literal);
+            return Step::Next;
+        }
         key = {.opcode = vir::Op::Load,
                .type = load_key_type(in.type),
                .flags =
@@ -627,7 +647,8 @@ Step insn_number(State *S, uint32_t q)
             if (v && load_from_store_rewrite(S, q, S->resolve(v)))
                 return Step::Again;
         }
-    } else if ((eff & static_cast<uint32_t>(~vir::VirEffectUf)) ==
+    } else if ((eff &
+                static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
                    vir::VirEffectP &&
                op != vir::Op::Bparam && op != vir::Op::Param &&
                op != vir::Op::Proj) {

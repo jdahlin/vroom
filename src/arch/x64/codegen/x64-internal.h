@@ -173,6 +173,7 @@ enum {
                  in r2, r3, cond and shift (x64_store_immediate) */
     X64OpFld, /* r0 (an xmm register) = the function's pooled constant `label` (sz 4 or 8),
                  movss/movsd .LCPI<function>_<label>(%rip) */
+    X64OpStxi, /* [r1 + (r3 << sh) + off] = a 24-bit signed immediate (x64_indexed_store_immediate) */
     X64OpCount
 };
 
@@ -358,6 +359,17 @@ VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that
    reads it next, and not after (set by the VIR lowering) */
 inline constexpr uint8_t X64LoadDiesAtReader = 1;
+/* the same mark on an indexed load (X64OpLdx), in its unused second register field */
+inline constexpr uint8_t X64IndexedLoadDiesAtReader = 0xfe;
+/* ... and once its reader reads the memory itself: the record stays, printed as nothing */
+inline constexpr uint8_t X64IndexedLoadFolded = 0xfd;
+/* an indexed load whose reader reads the memory itself (it stays in the records, emitting
+   nothing: the passes that scan them take it for gone) */
+inline bool x64_indexed_load_is_folded(const Record *r)
+{
+    return r->opcode == X64OpLdx && r->registers[2] == X64IndexedLoadFolded;
+}
+
 /* the frame slot load k folded into its only reader as X64OpAlum (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 /* bits' index in the function's constant pool, added if new; the pool's size when full */
@@ -490,6 +502,24 @@ inline void x64_store_immediate_set(Record *r, int32_t v)
     r->registers[3] = static_cast<uint8_t>(u >> 8);
     r->condition = static_cast<uint8_t>(u >> 16);
     r->shift = static_cast<uint8_t>(u >> 24);
+}
+/* X64OpStxi's immediate, in the bytes an indexed store with no value register leaves free: r2, r0 and the
+   condition (24 bits, signed) */
+constexpr int64_t X64_INDEXED_IMMEDIATE_MAX = (1 << 23) - 1;
+inline void x64_indexed_store_immediate_set(Record *r, int64_t v)
+{
+    auto u = static_cast<uint32_t>(v);
+    r->registers[2] = static_cast<uint8_t>(u);
+    r->registers[0] = static_cast<uint8_t>(u >> 8);
+    r->condition = static_cast<uint8_t>(u >> 16);
+}
+inline int64_t x64_indexed_store_immediate(const Record *r)
+{
+    uint32_t u = r->registers[2] | static_cast<uint32_t>(r->registers[0]) << 8 |
+                 static_cast<uint32_t>(r->condition) << 16;
+    if (u & 0x800000)
+        u |= 0xff000000;
+    return static_cast<int32_t>(u);
 }
 inline int32_t x64_store_immediate(const Record *r)
 {

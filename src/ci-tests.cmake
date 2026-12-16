@@ -138,8 +138,7 @@ ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # the known gaps of the arm64-apple-macos target are `vcc-xfail-darwin:` in the test sources (TODO.md T-darwin-vtest)
 ci_test(macos vtest-vcc "" [=[for L in 0 1 2 3; do "$BUILD/vtest" suite vcc -j "$J" -O "$L" --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 # (`vtest all` is not here yet: 10 suites still fail on the Mac for the known gaps of TODO.md T-darwin-vtest, and it takes 12 minutes on the runner)
-ci_test(macos ctests-asan "" [=[env VCC_BIN="$(dirname "$BUILD")/src-asan" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc]=])
-ci_test(macos ctests-tsan "" [=[env VCC_BIN="$(dirname "$BUILD")/src-tsan" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc]=])
+# (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 ci_test(macos vlink-macho "" [=[python3 bench/vlink-macho.py --base "$BUILD"]=])
 # macos self-host and self-host-run are off: they linked through the vcc shim and vccd (vld).
 # Linking with ld64 instead shows vcc's Mach-O objects have a duplicate strong
@@ -155,14 +154,6 @@ ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && 
 ci_test(musl task-test "" [=["$BUILD/task-test"]=])
 ci_test(musl virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && printf "int main(void) { return 0; }\n" > "$D/a.c" && for L in 0 1 2 3; do "$1/v++" -c -O$L "$D/a.c" -o "$D/a.o" || exit 1; done && "$1/vlink" "$D/a.o" -o "$D/a" --entry=main' sh "$BUILD"]=])
-
-# macOS: its ASan and TSan suites read trees of their own, built by a test they require
-foreach(san asan tsan)
-  add_test(NAME macos.build-${san} COMMAND sh -c "cd src && cmake --preset vcc-${san} && cmake --build --preset vcc-${san} -j ${JOBS}"
-    WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(macos.build-${san} PROPERTIES LABELS macos TIMEOUT 3600 FIXTURES_SETUP build-${san})
-  set_tests_properties(macos.ctests-${san} PROPERTIES FIXTURES_REQUIRED build-${san})
-endforeach()
 
 # work/spec is made by generic.spec, and the examples rendered into it by generic.cxx-spec-render
 set_tests_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)

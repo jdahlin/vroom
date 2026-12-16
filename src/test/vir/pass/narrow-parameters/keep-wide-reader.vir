@@ -1,0 +1,39 @@
+; PASSES: canon,narrow-parameters
+; CHANGES: no
+; v1 is subtracted from as a 64-bit value: it keeps its width
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(v0)
+b1(v1:i64):
+  v2:i32 = trunc v1
+  v3:i32 = icmp.sgt v2, 0
+  brif v3, b2, b3
+b2:
+  v4:i64 = sub v1, 1
+  br b1(v4)
+b3:
+  ret v1
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(v0)
+b1(v1:i64):
+  v2:i32 = trunc v1
+  v3:i32 = icmp.sgt v2, 0
+  brif v3, b2, b3
+b2:
+  v4:i64 = sub v1, 1
+  br b1(v4)
+b3:
+  ret v1
+}
