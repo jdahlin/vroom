@@ -4118,6 +4118,7 @@ SemaTemplate/find-unexpanded-packs.cpp:67 -std=c++17 -Wno-unused
 SemaTemplate/find-unexpanded-packs.cpp:89 -std=c++17 -Wno-unused
 SemaTemplate/friend-template.cpp:237 -std=gnu++17
 SemaTemplate/friend-template.cpp:247 -std=gnu++17
+SemaTemplate/friend-template.cpp:268 -std=gnu++17
 SemaTemplate/friend-template.cpp:292 -std=gnu++17
 SemaTemplate/friend-template.cpp:304 -std=gnu++17
 SemaTemplate/friend-template.cpp:326 -std=gnu++17

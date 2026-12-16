@@ -326,7 +326,6 @@ verdict SemaTemplate/default-arguments.cpp -std=c++98: ill-formed for us, accept
 verdict SemaTemplate/default-arguments.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 183 (2 declarations)
 verdict SemaTemplate/dependent-names.cpp -std=c++11: ill-formed for us, accepted by clang: line 484 (1 declarations)
 verdict SemaTemplate/ext_ms_template_spec.cpp -fms-extensions -std=c++11: ill-formed for us, accepted by clang: line 26 (1 declarations)
-verdict SemaTemplate/friend-template.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 273 (1 declarations)
 verdict SemaTemplate/function-decl-nested-type-alias.cpp -std=c++14: ill-formed for us, accepted by clang: line 6 (1 declarations)
 verdict SemaTemplate/generic-lambda.cpp -std=c++20: ill-formed for us, accepted by clang: line 59 (1 declarations)
 verdict SemaTemplate/instantiate-complete.cpp -std=gnu++17 -DMSABI: ill-formed for us, accepted by clang: line 45 (1 declarations)
