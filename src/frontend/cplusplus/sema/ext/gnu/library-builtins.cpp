@@ -1694,8 +1694,8 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
                 "with a constant size of 0 or 16, which clang and vcc answer "
                 "differently");
     } else if (which == 2) {
-        return ill_formed(n, "the argument must be a constant integer",
-                          "ext.gnu");
+        return not_supported_builtin(n, "ext.gnu", called,
+                                     "with a size that is not a constant");
     }
     result = QualifiedType::make(type_table.fundamental(FundamentalType::Bool),
                                  cv_none);
