@@ -547,6 +547,22 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     return false;
                 }
             }
+            /* [temp.deduct.type]/13 with [dcl.type.auto.deduct]: auto
+               deduces no reference, which decltype(auto) alone does */
+            if (y.kind == TemplateArgument::KindT::Value && y.type.bits &&
+                (type_table[y.type.unqualified()].kind ==
+                     Type::Kind::LvalueReference ||
+                 type_table[y.type.unqualified()].kind ==
+                     Type::Kind::RvalueReference) &&
+                x.template_entity) {
+                bool decltype_auto = false;
+                EntityIndex named_concept = EntityIndex();
+                QualifiedType declared = entity_table[x.template_entity].type;
+                if (contains_placeholder(declared, decltype_auto,
+                                         named_concept) &&
+                    !decltype_auto)
+                    return false;
+            }
             /* (an explicitly specified unscoped enumerator for a parameter
                of the enumeration that names an integral parameter of the
                template: substituted first, it is the promoted value
