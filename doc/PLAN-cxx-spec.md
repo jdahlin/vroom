@@ -75,7 +75,7 @@ the old names.
 ## Tests
 
 `src/test/cxx/lex/llvm/`: clang's `test/Lexer/*.cpp` and `test/CXX/lex/`
-(Apache 2.0 with LLVM exceptions; README there).  `bench/cxx-lex.py` (~2 s)
+(Apache 2.0 with LLVM exceptions; README there).  `src/scripts/cxx-lex.py` (~2 s)
 runs each `%clang_cc1` RUN line through `cxxlex` and clang and compares
 preprocessing tokens (`-dump-raw-tokens`), tokens after `clang -E`
 (`-dump-tokens`), and lexical diagnostics.  clang is the oracle, not the
@@ -132,7 +132,7 @@ Now (2026-11-16): 121 runs of 62 tests, raw, tokens, values and diags all
   scratch text in one space, so a token knows its file and the invocation it
   came from (clang's expansion location).  `cxxlex -dump-tokens` now runs
   phases 1-7 as `clang -cc1 -dump-tokens`; `cxxlex -E [-dM]`.
-  `bench/cxx-pp.py`: clang's test/Preprocessor (run as C++) and
+  `src/scripts/cxx-pp.py`: clang's test/Preprocessor (run as C++) and
   test/CXX/cpp, 354 tests that can run here (23 make their inputs at run
   time): 505 runs, tokens 472, error lines 457, the front end's own
   diagnostics 419, macros (-dM) 488; 278 tests pass every run.  The

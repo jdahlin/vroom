@@ -998,16 +998,16 @@ x64_ccn	x64_condition_names	global	arch/x64/codegen/print.c
 interrupt_saved	x64_interrupt_saved_registers	global	arch/x64/codegen/print.c	
 x64_desc	x64_op_descriptors	global	arch/x64/codegen/effects.c	replaced by the op table (WORK step 7)
 # --- unsafe: same word names other things (locals, fields, other modules, prose); rename by hand with the compiler or with the front-end based tool
-# binding	codegen_symbol_binding_get	unsafe	codegen/local-variables.c	generic word: also used elsewhere: bench/clangdiag.py, bench/vcc-obj.py, bench/vcc-opt-rules.py
+# binding	codegen_symbol_binding_get	unsafe	codegen/local-variables.c	generic word: also used elsewhere: src/scripts/clangdiag.py, src/scripts/vcc-obj.py, src/scripts/vcc-opt-rules.py
 # note_ref	codegen_reference_note	unsafe	codegen/references.c	the same word is used in other modules: src/ld/script-expression-parser.c
 # reserve	codegen_memory_reserve	unsafe	codegen/tu.c	generic word: also used elsewhere: src/common/intern.c, src/frontend/pp/header-cache-serve.c, src/obj/obj.c
-# now	codegen_clock_seconds	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/emit-roofline.c, bench/openbench.c, bench/vcc-abi.py
+# now	codegen_clock_seconds	unsafe	codegen/tu.c	generic word: also used elsewhere: src/scripts/emit-roofline.c, src/scripts/openbench.c, src/scripts/vcc-abi.py
 # ecx_free	codegen_context_free	unsafe	codegen/tu.c	LO(ecx_free) pastes the target prefix in front of this word (x64_ecx_free, vw_ecx_free): it changes when LO is replaced, not by whole-word replace
-# reuse	codegen_round_chunk_reuse	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/vcc-c90.py, bench/vcc-rec-slots.py, bench/vsh-test.py
-# worker	codegen_worker_run	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/vcc-rec-dead.py, vtest suite stress, bench/vccd-cc.py
-# replay	codegen_chunks_commit	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/diag-render.py, bench/pg/speed.py, bench/vbench.py
+# reuse	codegen_round_chunk_reuse	unsafe	codegen/tu.c	generic word: also used elsewhere: src/scripts/vcc-c90.py, src/scripts/vcc-rec-slots.py, src/scripts/vsh-test.py
+# worker	codegen_worker_run	unsafe	codegen/tu.c	generic word: also used elsewhere: src/scripts/vcc-rec-dead.py, vtest suite stress, src/scripts/vccd-cc.py
+# replay	codegen_chunks_commit	unsafe	codegen/tu.c	generic word: also used elsewhere: src/scripts/diag-render.py, src/scripts/pg/speed.py, src/scripts/vbench.py
 # sym_name	codegen_symbol_name_append	unsafe	codegen/type.c	the same word is used in other modules: src/platform/darwin/ldmacho.c
-# walk	codegen_prepass_node_walk	unsafe	codegen/prepass.c	generic word: also used elsewhere: bench/quality.py, bench/vcc-ctests.py, bench/vcc-diagcov.py
+# walk	codegen_prepass_node_walk	unsafe	codegen/prepass.c	generic word: also used elsewhere: src/scripts/quality.py, src/scripts/vcc-ctests.py, src/scripts/vcc-diagcov.py
 # prim	codegen_type_primitive	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/frontend/c/atomic-wide.c, src/frontend/c/bitint-float-cast.c, src/frontend/c/builtin-atomic.c
 # is_integer	codegen_type_is_integer	unsafe	codegen/emitimpl.h	the same word is used in other modules: src/frontend/c/bitint.c, src/frontend/c/builtin-atomic.c, src/frontend/c/builtin-bit-count.c
 # is_ptr	codegen_type_is_pointer	unsafe	codegen/emitimpl.h	the same word is used in other modules: src/frontend/c/builtin-atomic.c, src/frontend/c/builtin-call.c, src/frontend/c/builtin-object-size.c
@@ -1016,59 +1016,59 @@ x64_desc	x64_op_descriptors	global	arch/x64/codegen/effects.c	replaced by the op
 # is_func	codegen_type_is_function	unsafe	codegen/emitimpl.h	the same word is used in other modules: src/frontend/c/call.c, src/frontend/c/ccimpl.h, src/frontend/c/conversion-warnings.c
 # is_void	codegen_type_is_void	unsafe	codegen/emitimpl.h	the same word is used in other modules: src/frontend/c/builtin-object-size.c, src/frontend/c/ccimpl.h, src/frontend/c/declaration.c
 # is_signed	codegen_type_is_signed	unsafe	codegen/emitimpl.h	the same word is used in other modules: src/frontend/c/bitint-float-cast.c, src/frontend/c/bitint.c, src/frontend/c/builtin-bit-count.c
-# direct	codegen_context_is_direct	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/emit-roofline.c, bench/ffmpeg/run.py, bench/record-passes.py
+# direct	codegen_context_is_direct	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/emit-roofline.c, src/scripts/ffmpeg/run.py, src/scripts/record-passes.py
 # vaddr	codegen_value_address	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/ld/objcopy.c, src/platform/darwin/macho.c, src/platform/wasm/wasm.c
-# X	codegen_type_register_width	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/quality.py, bench/test-kefir.py, bench/vbench.py
+# X	codegen_type_register_width	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/quality.py, src/scripts/test-kefir.py, src/scripts/vbench.py
 # rlog	codegen_log_append	unsafe	codegen/emitimpl.h	generic word (prose, locals, other modules)
-# rec	record	unsafe	codegen/rec/rec.h	generic word: also used elsewhere: bench/record-passes.py, bench/vcc-mulhi.py, bench/vcc-mutate.py
-# rmask	record_register_mask	unsafe	codegen/rec/rec.h	generic word: also used elsewhere: bench/vcc-rec-effects.py, src/ld/relocatable-link.c, src/vir/alloc.c
-# chunk	codegen_chunk	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/boot-test.py, bench/vcc-builtins.py, src/common/digest-blake3.c
-# keep	codegen_keep	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/fetch-testsuites.sh, bench/kbuild.py, bench/sqlite/vir-x86-swap.py
-# emitter	codegen_unit	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/ffmpeg/run.py, bench/record-passes.py, bench/vcc-asdiff.py
+# rec	record	unsafe	codegen/rec/rec.h	generic word: also used elsewhere: src/scripts/record-passes.py, src/scripts/vcc-mulhi.py, src/scripts/vcc-mutate.py
+# rmask	record_register_mask	unsafe	codegen/rec/rec.h	generic word: also used elsewhere: src/scripts/vcc-rec-effects.py, src/ld/relocatable-link.c, src/vir/alloc.c
+# chunk	codegen_chunk	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/boot-test.py, src/scripts/vcc-builtins.py, src/common/digest-blake3.c
+# keep	codegen_keep	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/fetch-testsuites.sh, src/scripts/kbuild.py, src/scripts/sqlite/vir-x86-swap.py
+# emitter	codegen_unit	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/ffmpeg/run.py, src/scripts/record-passes.py, src/scripts/vcc-asdiff.py
 # ecx	codegen_context	unsafe	codegen/emitimpl.h	the same word is used in other modules: src/test/tcc-tests2/99_fastcall.c
-# val	codegen_value	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/vbench.py, bench/vcc-ldconst.py, bench/vcc-mulhi.py
-# bind	codegen_binding	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/hostenv.py, bench/vcc-obj.py, bench/vcc-opt-rules.py
+# val	codegen_value	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/vbench.py, src/scripts/vcc-ldconst.py, src/scripts/vcc-mulhi.py
+# bind	codegen_binding	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/hostenv.py, src/scripts/vcc-obj.py, src/scripts/vcc-opt-rules.py
 # lbl	codegen_label	unsafe	codegen/emitimpl.h	the same word is used in other modules: src/test/diag/return_type_guard.c
-# item	codegen_item	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/sqlite/vir-x86.py, bench/torture_directives.py, bench/vcc-abi.py
+# item	codegen_item	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/sqlite/vir-x86.py, src/scripts/torture_directives.py, src/scripts/vcc-abi.py
 # dbgrow	codegen_debug_row	unsafe	codegen/emitimpl.h	LO(dbgrow) pastes the target prefix in front of this word (x64_dbgrow, vw_dbgrow): it changes when LO is replaced, not by whole-word replace
-# reloc	codegen_data_relocation	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/vcc-obj.py, bench/vlink-bad.py, src/arch/a64/ld/thunks.inc
-# pre	codegen_prepass_state	unsafe	codegen/prepass.c	generic word: also used elsewhere: bench/clangdiag.py, bench/kprof.py, bench/vbench.py
-# spill	a64_abi_spill	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/vcc-opt-rules.py, bench/vcc-slot-observable.py, src/include/vir/alloc.h
+# reloc	codegen_data_relocation	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/vcc-obj.py, src/scripts/vlink-bad.py, src/arch/a64/ld/thunks.inc
+# pre	codegen_prepass_state	unsafe	codegen/prepass.c	generic word: also used elsewhere: src/scripts/clangdiag.py, src/scripts/kprof.py, src/scripts/vbench.py
+# spill	a64_abi_spill	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/vcc-opt-rules.py, src/scripts/vcc-slot-observable.py, src/include/vir/alloc.h
 # B_NONE	CODEGEN_BINDING_NONE	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/frontend/pp/ppimpl.h
 # FIXED	CODEGEN_FIXED_REFERENCE	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/test/gcc-torture/execute/20030714-1.c
-# REF	CODEGEN_REFERENCE_MAKE	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/vas-diff.py, bench/vcc-diff.py, bench/vcc-dwarf.py
-# X86	CODEGEN_IS_X64	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: bench/vcc-abi.py, bench/vcc-small.py, src/bin/viralloc/viralloc.c
-# reg	a64_register_name_append	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: bench/sqlite/mix.py, bench/var-cmp.py, bench/vcc-emit-names.py
-# put	a64_record_emit	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: bench/vlink-bad.py, src/arch/a64/as/parse.c, src/arch/a64/obj/fixup.c
+# REF	CODEGEN_REFERENCE_MAKE	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/vas-diff.py, src/scripts/vcc-diff.py, src/scripts/vcc-dwarf.py
+# X86	CODEGEN_IS_X64	unsafe	codegen/emitimpl.h	generic word: also used elsewhere: src/scripts/vcc-abi.py, src/scripts/vcc-small.py, src/bin/viralloc/viralloc.c
+# reg	a64_register_name_append	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/scripts/sqlite/mix.py, src/scripts/var-cmp.py, src/scripts/vcc-emit-names.py
+# put	a64_record_emit	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/scripts/vlink-bad.py, src/arch/a64/as/parse.c, src/arch/a64/obj/fixup.c
 # op3	a64_record_emit_three_registers	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/arch/a64/as/enc.c, src/test/gcc-torture/execute/pr107881-1.c, src/test/gcc-torture/execute/subcmp-1.c
 # opi	a64_record_emit_immediate	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/test/tcc-tests2/73_arm64.c
 # movi	a64_record_emit_move_immediate	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/arch/a64/as/enc.c, src/test/tcc-tests2/73_arm64.c
-# mov	a64_record_emit_move	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: bench/ffmpeg/run.py, bench/sqlite/mix.py, bench/test-runtime-exceptions.py
-# cset	a64_record_emit_condition_set	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: bench/sqlite/mix.py, src/arch/a64/as/enc.c, src/test/emit/t7_cond.c
-# mem	a64_record_emit_memory	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: bench/vcc-vir-x86.py, bench/vir-alloc.py, bench/vir-test.py
-# word	a64_record_emit_word	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: bench/emit-roofline.c, bench/vcc-bitint-replay.py, bench/vcc-constant-control.py
+# mov	a64_record_emit_move	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/scripts/ffmpeg/run.py, src/scripts/sqlite/mix.py, src/scripts/test-runtime-exceptions.py
+# cset	a64_record_emit_condition_set	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/scripts/sqlite/mix.py, src/arch/a64/as/enc.c, src/test/emit/t7_cond.c
+# mem	a64_record_emit_memory	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/scripts/vcc-vir-x86.py, src/scripts/vir-alloc.py, src/scripts/vir-test.py
+# word	a64_record_emit_word	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/scripts/emit-roofline.c, src/scripts/vcc-bitint-replay.py, src/scripts/vcc-constant-control.py
 # f_in	a64_word_fmov_to_vector	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/test/rt/rt.c
 # f_out	a64_word_fmov_from_vector	unsafe	arch/a64/codegen/a64impl.h	generic word: also used elsewhere: src/test/rt/rt.c
-# slot	a64_frame_slot_allocate	unsafe	arch/a64/codegen/memory-access.c	generic word: also used elsewhere: bench/sqlite/vir-x86-swap.py, bench/vcc-opt-rules.py, bench/vcc-rec-slot-values.py
+# slot	a64_frame_slot_allocate	unsafe	arch/a64/codegen/memory-access.c	generic word: also used elsewhere: src/scripts/sqlite/vir-x86-swap.py, src/scripts/vcc-opt-rules.py, src/scripts/vcc-rec-slot-values.py
 # lbase	a64_lvalue_base_register	unsafe	arch/a64/codegen/memory-access.c	generic word: also used elsewhere: src/frontend/pp/header-cache-internal.h, src/frontend/pp/header-cache-serve.c
 # load_n	a64_lvalue_load	unsafe	arch/a64/codegen/memory-access.c	generic word: also used elsewhere: src/frontend/c/builtin-atomic.c
 # store_n	a64_lvalue_store	unsafe	arch/a64/codegen/memory-access.c	generic word: also used elsewhere: src/frontend/c/builtin-atomic.c
-# jump	a64_jump_emit	unsafe	arch/a64/codegen/branches.c	generic word: also used elsewhere: bench/sqlite/vir-x86-swap.py, bench/vcc-opt-rules.py, src/arch/x64/as/asm.c
+# jump	a64_jump_emit	unsafe	arch/a64/codegen/branches.c	generic word: also used elsewhere: src/scripts/sqlite/vir-x86-swap.py, src/scripts/vcc-opt-rules.py, src/arch/x64/as/asm.c
 # bcond	a64_branch_condition_emit	unsafe	arch/a64/codegen/branches.c	generic word: also used elsewhere: src/arch/a64/as/enc.c
-# cbz	a64_branch_compare_zero_emit	unsafe	arch/a64/codegen/branches.c	generic word: also used elsewhere: bench/sqlite/mix.py, bench/vcc-darwin-s.py, bench/vcc-fpcheck.py
-# tbz	a64_branch_test_bit_emit	unsafe	arch/a64/codegen/branches.c	generic word: also used elsewhere: bench/sqlite/mix.py, bench/vcc-fpcheck.py, src/test/vcc/vir_branch_bits.c
-# classify	a64_abi_argument_classify	unsafe	arch/a64/codegen/abi.c	generic word: also used elsewhere: bench/vcc-mutate.py, src/driver/job.c, src/frontend/lex/lex.c
+# cbz	a64_branch_compare_zero_emit	unsafe	arch/a64/codegen/branches.c	generic word: also used elsewhere: src/scripts/sqlite/mix.py, src/scripts/vcc-darwin-s.py, src/scripts/vcc-fpcheck.py
+# tbz	a64_branch_test_bit_emit	unsafe	arch/a64/codegen/branches.c	generic word: also used elsewhere: src/scripts/sqlite/mix.py, src/scripts/vcc-fpcheck.py, src/test/vcc/vir_branch_bits.c
+# classify	a64_abi_argument_classify	unsafe	arch/a64/codegen/abi.c	generic word: also used elsewhere: src/scripts/vcc-mutate.py, src/driver/job.c, src/frontend/lex/lex.c
 # finish_function	a64_function_finish	unsafe	arch/a64/codegen/func.c	the same word is used in other modules: src/vir/parse.c
-# enc	a64_encode_record	unsafe	arch/a64/codegen/obj.c	generic word: also used elsewhere: bench/ffmpeg/run.py, bench/vas-enc.py, bench/vcc-opt-rules.py
+# enc	a64_encode_record	unsafe	arch/a64/codegen/obj.c	generic word: also used elsewhere: src/scripts/ffmpeg/run.py, src/scripts/vas-enc.py, src/scripts/vcc-opt-rules.py
 # hexval	a64_hex_digit_value	unsafe	arch/a64/codegen/obj.c	generic word: also used elsewhere: src/frontend/lex/lex.c, src/vir/parse.c
-# st_name	a64_store_names	unsafe	arch/a64/codegen/print.c	generic word: also used elsewhere: bench/vcc-ldconst.py, bench/vcc-obj.py, bench/vlink-bad.py
+# st_name	a64_store_names	unsafe	arch/a64/codegen/print.c	generic word: also used elsewhere: src/scripts/vcc-ldconst.py, src/scripts/vcc-obj.py, src/scripts/vlink-bad.py
 # idch	a64_darwin_is_identifier_character	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: src/frontend/pp/directive.c, src/frontend/pp/expand.c, src/frontend/pp/ppimpl.h
-# starts	a64_darwin_text_starts_with	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: bench/boot-test.py, bench/kbuild.py, bench/quality.py
-# defined	a64_darwin_label_is_defined	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: bench/optaudit/probe.c, bench/quality.py, bench/sqlite/vir-x86-swap.py
-# reloc	a64_darwin_relocation_translate	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: bench/vcc-obj.py, bench/vlink-bad.py, src/arch/a64/ld/thunks.inc
-# relocs	a64_darwin_data_has_relocations	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: bench/vbench.py, bench/vcc-obj.py, bench/vcc-pic.py
-# section	a64_darwin_section_translate	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: bench/sqlite/vir-x86-swap.py, bench/test-runtime-oracle.py, bench/vas-diff.py
-# ins	a64_record	unsafe	arch/a64/codegen/ins.h	generic word: also used elsewhere: bench/vbench.py, bench/vcc-emit-stats.py, bench/vcc-optaudit.py
+# starts	a64_darwin_text_starts_with	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: src/scripts/boot-test.py, src/scripts/kbuild.py, src/scripts/quality.py
+# defined	a64_darwin_label_is_defined	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: src/scripts/optaudit/probe.c, src/scripts/quality.py, src/scripts/sqlite/vir-x86-swap.py
+# reloc	a64_darwin_relocation_translate	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: src/scripts/vcc-obj.py, src/scripts/vlink-bad.py, src/arch/a64/ld/thunks.inc
+# relocs	a64_darwin_data_has_relocations	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: src/scripts/vbench.py, src/scripts/vcc-obj.py, src/scripts/vcc-pic.py
+# section	a64_darwin_section_translate	unsafe	arch/a64/codegen/darwin.c	generic word: also used elsewhere: src/scripts/sqlite/vir-x86-swap.py, src/scripts/test-runtime-oracle.py, src/scripts/vas-diff.py
+# ins	a64_record	unsafe	arch/a64/codegen/ins.h	generic word: also used elsewhere: src/scripts/vbench.py, src/scripts/vcc-emit-stats.py, src/scripts/vcc-optaudit.py
 # x64_reg	x64_register_name_append	unsafe	arch/x64/codegen/print.c	the same word is used in other modules: src/arch/x64/as/asm.c
 # x64_imm	x64_immediate_append	unsafe	arch/x64/codegen/print.c	the same word is used in other modules: src/arch/x64/as/asm.c, src/arch/x64/as/avx.c, src/arch/x64/as/gpr.c
 # --- fields: renamed by the front-end based tool, one struct at a time (whole-word replace would rename every member of that name); the struct tag is in the note column.

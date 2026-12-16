@@ -1,6 +1,6 @@
 /*
  * The vlink-opts suite: vlink's command-line options against ld.lld (TODO.md vlink Options), the
- * old bench/vlink-opts.py.  src/test/vlink-opts has the inputs (aarch64 objects and archives, made
+ * old src/scripts/vlink-opts.py.  src/test/vlink-opts has the inputs (aarch64 objects and archives, made
  * once) and cases.txt, one `NAME|KIND|ARGUMENTS` line per case; expect/NAME.expect is what ld.lld
  * gave (made once, checked in).  Every link runs in this process (ld::ld_main, cwd the corpus),
  * with -T src/test/rt/link.ld where an image is compared.

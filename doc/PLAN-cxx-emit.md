@@ -735,8 +735,8 @@ Proposal, in steps that each keep the objects identical:
    `UnitType` when it has one (raw objects: all of them but the fallbacks).
 3. `debug-unit.cpp` is made generic over a type source (`TypeView`'s idea:
    one reader over `cc::Ctype`, one over `UnitType`); the C++ symbols use the
-   second.  Byte identity is checked by `bench/cxx-debug-lines.py`,
-   `bench/debug-info.py` (clang's DWARF) and object comparison at -g.
+   second.  Byte identity is checked by `src/scripts/cxx-debug-lines.py`,
+   `src/scripts/debug-info.py` (clang's DWARF) and object comparison at -g.
 4. With nothing reading `Sym.ty` of a C++ symbol, `CLowering::type` and
    `symbols.cpp` go, then the body-lowering files.
 
@@ -873,7 +873,7 @@ and the evaluator reads a constexpr aggregate's 128-bit member right
 U3 fallbacks, pointers (2026-12-13): `address_bytes` follows a derived-to-base
 conversion (the base subobject's offset) and an integer cast to a pointer
 (`expr.reinterpret.cast-static-integer-pointer`), which retires 5 programs:
-19 of cxx/run still need the C initializer (`bench/...` with the fallback made
+19 of cxx/run still need the C initializer (`src/scripts/...` with the fallback made
 a refusal): `constant-array-self-address`, `constexpr-address-of-extended-
 temporary`, `constexpr-complex-part-reference`, `constexpr-downcast-array-
 element`, `constexpr-empty-bases-of-members`, `constexpr-member-pointer-

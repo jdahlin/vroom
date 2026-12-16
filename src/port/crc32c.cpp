@@ -21,7 +21,7 @@ namespace port
 
 static uint32_t crc_byte_soft(uint32_t h, uint8_t b)
 {
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays): compiled by vcc itself without C++ library headers (bench/vcc-host-dispatch.py)
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): compiled by vcc itself without C++ library headers (src/scripts/vcc-host-dispatch.py)
     static constexpr uint32_t nibble[16] = {
         0x00000000, 0x105ec76f, 0x20bd8ede, 0x30e349b1, 0x417b1dbc, 0x5125dad3,
         0x61c69362, 0x7198540d, 0x82f63b78, 0x92a8fc17, 0xa24bb5a6, 0xb21572c9,

@@ -30,7 +30,7 @@ Two bugs were found on the way (Q-lexpp-02, Q-lexpp-07).
 | `include/frontend/lex/lex.h` | 113 | tokens, `vlex`, the token cache's interface | | good; stale (three masks: there are eight; "gnu11") |
 | `frontend/lex/lex.c` | 2064 | byte classes (NEON, AVX2, AVX-512, scalar), the token loop, spelling, four mode rewrites, a per-thread arena, file reading, the token cache, the read-ahead threads | `lex.c` (to line 1538) + `lexcache.c` (the rest) | label only |
 | `bin/lextest/lextest.c` | 325 | dump, bench, idcheck, core timing | | good |
-| `bin/lextest/lexdiff.py`, `lexpmc.sh` | 118 | lexer vs `clang -dump-raw-tokens`; PMU runs | `bench/` (no harness or CI job names them) | good |
+| `bin/lextest/lexdiff.py`, `lexpmc.sh` | 118 | lexer vs `clang -dump-raw-tokens`; PMU runs | `src/scripts/` (no harness or CI job names them) | good |
 | `include/frontend/pp/pp.h` | 377 | options, `pp_next`, `-E`, regions and lazy bodies for `cc`; lines 150-314 are the diagnostics API | diagnostics part to its own header (quality-diag) | good |
 | `frontend/pp/ppimpl.h` | 1125 | see Q-lexpp-04 | + `hcimpl.h` | good at the top; six section labels name the wrong file |
 | `frontend/pp/setup.c` | 1089 | see Q-lexpp-03 | four files | label, names a third of the content |

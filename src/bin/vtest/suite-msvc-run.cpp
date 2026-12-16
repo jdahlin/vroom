@@ -1,8 +1,8 @@
 /*
  * The msvc-run suite: the judging of the MSVC target's cxx/run job (msvc-run.cpp; was
- * bench/msvc-run-tests.py --judge and --emit).  A judge case is a known-rows file and the Windows
+ * src/scripts/msvc-run-tests.py --judge and --emit).  A judge case is a known-rows file and the Windows
  * job's result lines, with the exit status and the lines of the report the verdict must have; the
- * selection cases read src/test/cxx/run and the real bench/msvc-run-known.txt.  Nothing here needs
+ * selection cases read src/test/cxx/run and the real src/scripts/msvc-run-known.txt.  Nothing here needs
  * Windows: the job that produces the result lines does.
  */
 #include "check.h"
@@ -75,7 +75,8 @@ constexpr std::array<JudgeCase, 12> judge_cases = {{
      .known = known_rows,
      .results = "PASS gap-a\n",
      .status = 1,
-     .report = "XPASS gap-a passes but is listed in bench/msvc-run-known.txt",
+     .report =
+         "XPASS gap-a passes but is listed in src/scripts/msvc-run-known.txt",
      .absent = ""},
     {.name = "known-with-another-result",
      .known = known_rows,
@@ -149,7 +150,8 @@ char *judge_msvc(void *, int index)
         return nullptr;
     }
     if (!strcmp(name, "known-file-rows")) {
-        char *path = text_format("%s/bench/msvc-run-known.txt", context.root);
+        char *path =
+            text_format("%s/src/scripts/msvc-run-known.txt", context.root);
         size_t length = 0;
         char *text = file_text(path, &length);
         if (!text)
@@ -177,7 +179,8 @@ char *judge_msvc(void *, int index)
     }
     if (!strcmp(name, "ci-result-lines")) {
         /* the lines of CI run 49227848883's judge job (shufflevector-pack no longer refuses: main's rows), against the real known rows */
-        char *path = text_format("%s/bench/msvc-run-known.txt", context.root);
+        char *path =
+            text_format("%s/src/scripts/msvc-run-known.txt", context.root);
         char *report = nullptr;
         int status = msvc_run_judge(
             path,

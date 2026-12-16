@@ -181,7 +181,7 @@ the function is given up anyway).  On a failure it asks the verifier's per-instr
 rule's text and stops through `vbug`.
 
 Cost, measured on SQLite's amalgamation (`v++ -c`, instructions:u, best of
-three, against the TB2 commit; `bench/vbench.py gate` needs a kernel tree
+three, against the TB2 commit; `src/scripts/vbench.py gate` needs a kernel tree
 this machine lacks): the full `insn_check` on every instruction cost +3.1 %
 at `-O0` and +1.9 % at `-O2`, over the 1 % budget; the table check alone
 costs +0.91 % at `-O0` (3.3145 G to 3.3447 G) and +0.57 % at `-O2`, so the
@@ -189,7 +189,7 @@ table check runs always and the rest stays with `-fvir-verify`.
 
 What it found: nothing.  The full check ran over vcc-ctests at -O0 to -O3,
 cxx-run -O0123, cxx-c-suites, vcc-x86 -O0/2/3, Stockfish -O2 and the
-suites and SQLite of `bench/vir-failures.py` without an error; every
+suites and SQLite of `src/scripts/vir-failures.py` without an error; every
 builder today makes instructions the table accepts (TB1 found the one
 exception, asm's i16x8).
 
@@ -202,6 +202,6 @@ besides the verifier's; it is now `vir::operand_kind_is_value` in vir.h.
 - Lines in `codegen/gen/` and `frontend/cplusplus/vir-build/` before and after
   each step (the goal is fewer).
 - Bugs found while converting, each with its test.
-- The C++ front end's build time (`bench/cmake`), since templates over
-  the table cost compile time; `bench/cxx-fe-bench.py` and `bench/vbench.py
+- The C++ front end's build time (`src/scripts/cmake`), since templates over
+  the table cost compile time; `src/scripts/cxx-fe-bench.py` and `src/scripts/vbench.py
   gate` unchanged (the handles are `uint32_t`; no run-time cost expected).

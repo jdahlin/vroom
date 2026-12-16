@@ -3,7 +3,7 @@
 /*
  * The Linux half and the verdict of the MSVC target's cxx/run job (.github/workflows/msvc.yml,
  * doc/PLAN-msvc.md): which src/test/cxx/run programs the Windows runner builds, and the judging of
- * the result lines it writes against bench/msvc-run-known.txt (was bench/msvc-run-tests.py).
+ * the result lines it writes against src/scripts/msvc-run-known.txt (was src/scripts/msvc-run-tests.py).
  */
 #include "suite.h"
 

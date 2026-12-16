@@ -1,6 +1,6 @@
 /*
  * The cfi suite: unwind tables (-fasynchronous-unwind-tables, TODO.md CFI), the old
- * bench/vcc-cfi.py.  Every C file of src/test/vcc and src/test/gcc-torture/execute is compiled for
+ * src/scripts/vcc-cfi.py.  Every C file of src/test/vcc and src/test/gcc-torture/execute is compiled for
  * aarch64 Linux without and with the tables (a file that does not compile alone is dropped):
  *   - .text is byte for byte the same;
  *   - .eh_frame parses (object-check.cpp, in this process: no LLVM tool), with one FDE per function

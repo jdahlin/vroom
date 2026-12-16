@@ -10,7 +10,7 @@
 #   field     struct field (the last section; the struct tag is in the "where" column): applied by the front-end-based tool, not
 #             by whole-word replace, so the dry run reports collisions for them that are not real
 #   unsafe    a name a whole-word script cannot rename safely (the same word names unrelated things elsewhere in src/, in the vendored
-#             test inputs under src/test/, in bench/ scripts or in comments and prose); the rows are commented out and applied by the
+#             test inputs under src/test/, in src/scripts/ scripts or in comments and prose); the rows are commented out and applied by the
 #             front-end-based tool or by hand, each with the reason
 # Names follow doc/STYLE.md: cc_ + noun + verb for the parser and sema, ast_ for the language-neutral AST and its types (the names the code generators read),
 # CC_ and AST_ for constants and macros, nouns before verbs, one word one meaning.  The nouns per file are those of WORK-cc-expr.md, WORK-cc-decl.md and
@@ -99,7 +99,7 @@ fixed_bitcount	cc_builtin_bit_count_fixed	function	frontend/c/builtin-bit-count.
 bitcount_local	cc_lowering_local_new	function	frontend/c/builtin-bit-count.c	
 bitcount_statement	cc_lowering_statement_append	function	frontend/c/builtin-bit-count.c	
 big_bitcount	cc_builtin_bit_count_bitint	function	frontend/c/builtin-bit-count.c	
-generic_bitcount	cc_builtin_bit_count_generic	function	frontend/c/builtin-bit-count.c	also named in bench/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
+generic_bitcount	cc_builtin_bit_count_generic	function	frontend/c/builtin-bit-count.c	also named in src/scripts/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
 stdc_rotate	cc_builtin_rotate_build	function	frontend/c/builtin-bit-count.c	
 # frontend/c/builtin-call.c
 args_list	cc_builtin_arguments_parse	function	frontend/c/builtin-call.c	
@@ -128,8 +128,8 @@ oslog_arg	cc_builtin_os_log_argument	function	frontend/c/builtin-os-log.c
 os_log_call	cc_builtin_os_log_build	function	frontend/c/builtin-os-log.c	
 # frontend/c/builtin-table.c
 builtin_all	cc_builtin_table_get	function	frontend/c/builtin-table.c	
-cc_builtin_name	cc_builtin_name_get	function	frontend/c/builtin-table.c	public: read outside the module (arch/wasm, codegen/type.c): the rename is tree-wide; also named in bench/ or tools/ scripts
-cc_builtin_libkind	cc_builtin_library_kind	function	frontend/c/builtin-table.c	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/opt, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+cc_builtin_name	cc_builtin_name_get	function	frontend/c/builtin-table.c	public: read outside the module (arch/wasm, codegen/type.c): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+cc_builtin_libkind	cc_builtin_library_kind	function	frontend/c/builtin-table.c	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/opt, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 cc_chk_simplify	cc_builtin_checked_simplify	function	frontend/c/builtin-table.c	public: read outside the module (arch/a64, arch/wasm, codegen/walk): the rename is tree-wide
 cc_builtin_plain	cc_builtin_unchecked	function	frontend/c/builtin-table.c	public (declared in include/frontend/c/)
 cc_lib_sig	cc_builtin_library_signature	function	frontend/c/builtin-table.c	public: read outside the module (arch/wasm): the rename is tree-wide
@@ -355,7 +355,7 @@ postfix_ops	cc_postfix_operators_parse	function	frontend/c/expression.c
 fmt_class	cc_format_check_class	function	frontend/c/format-check.c	
 fmt_loc	cc_format_check_location	function	frontend/c/format-check.c	
 fmt_loc2	cc_format_check_location_end	function	frontend/c/format-check.c	
-fmt_report	cc_format_check_report	function	frontend/c/format-check.c	also named in bench/ or tools/ scripts
+fmt_report	cc_format_check_report	function	frontend/c/format-check.c	also named in src/scripts/ or tools/ scripts
 fmt_span	cc_format_check_span	function	frontend/c/format-check.c	
 fmt_fixtext	cc_format_check_fix_text	function	frontend/c/format-check.c	
 expr_tdef_raw	cc_typedef_sugar_expression_walk	function	frontend/c/format-check.c	
@@ -420,7 +420,7 @@ libbi_find	cc_library_builtin_find	function	frontend/c/library-function.c
 disabled_lib_find	cc_library_disabled_find	function	frontend/c/library-function.c	
 cc_disable_builtin	cc_builtin_disable	function	frontend/c/library-function.c	public: read outside the module (driver/cmdline.c): the rename is tree-wide
 lib_builtin_disabled	cc_library_builtin_is_disabled	function	frontend/c/library-function.c	
-lib_builtin_known	cc_library_builtin_is_known	function	frontend/c/library-function.c	also named in bench/ or tools/ scripts
+lib_builtin_known	cc_library_builtin_is_known	function	frontend/c/library-function.c	also named in src/scripts/ or tools/ scripts
 lib_builtin_sig	cc_library_builtin_signature	function	frontend/c/library-function.c	
 lib_builtin	cc_library_builtin_declare	function	frontend/c/library-function.c	
 implicit_lib_type	cc_library_implicit_type	function	frontend/c/library-function.c	
@@ -559,18 +559,18 @@ dr_restored	cc_replay_restored	function	frontend/c/replay.c	public: read outside
 cc_dr_stats	cc_replay_statistics	function	frontend/c/replay.c	public: read outside the module (bin/v++): the rename is tree-wide; also used in replay.c (1): the script edits it
 # frontend/c/report.c
 unknown_toks	cc_report_unknown_tokens	function	frontend/c/report.c	
-cc_error	cc_report_error	function	frontend/c/report.c	also named in a comment of include/frontend/pp/pp.h; also named in bench/ or tools/ scripts
+cc_error	cc_report_error	function	frontend/c/report.c	also named in a comment of include/frontend/pp/pp.h; also named in src/scripts/ or tools/ scripts
 take_dms	cc_report_macro_notes_take	function	frontend/c/report.c	
 punct_spell	cc_punctuator_spelling	function	frontend/c/report.c	
 fwd_note	cc_report_forward_note	function	frontend/c/report.c	
 rt_emit	cc_report_runtime	function	frontend/c/report.c	
 rt_flush	cc_report_runtime_flush	function	frontend/c/report.c	
-cc_warnx	cc_report_warning	function	frontend/c/report.c	also named in bench/ or tools/ scripts
-cc_errorx	cc_report_flag_error	function	frontend/c/report.c	also named in bench/ or tools/ scripts
-cc_warn_begin	cc_report_warning_begin	function	frontend/c/report.c	also named in bench/ or tools/ scripts
+cc_warnx	cc_report_warning	function	frontend/c/report.c	also named in src/scripts/ or tools/ scripts
+cc_errorx	cc_report_flag_error	function	frontend/c/report.c	also named in src/scripts/ or tools/ scripts
+cc_warn_begin	cc_report_warning_begin	function	frontend/c/report.c	also named in src/scripts/ or tools/ scripts
 ext_on_slow	cc_extension_enabled_slow	function	frontend/c/report.c	
-ext_warn	cc_report_extension	function	frontend/c/report.c	also named in bench/ or tools/ scripts
-rt_defer	cc_report_runtime_defer	function	frontend/c/report.c	also named in bench/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
+ext_warn	cc_report_extension	function	frontend/c/report.c	also named in src/scripts/ or tools/ scripts
+rt_defer	cc_report_runtime_defer	function	frontend/c/report.c	also named in src/scripts/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
 # frontend/c/return-path.c
 goto_label	cc_return_path_goto_label	function	frontend/c/return-path.c	
 label_reached	cc_return_path_label_is_reached	function	frontend/c/return-path.c	
@@ -653,7 +653,7 @@ decl_comma_typo	cc_declaration_comma_typo	function	frontend/c/token.c
 # frontend/c/translation-unit.c
 cc_init	cc_translation_unit_init	function	frontend/c/translation-unit.c	public (declared in include/frontend/c/)
 cc_free	cc_translation_unit_free	function	frontend/c/translation-unit.c	
-cc_run	cc_translation_unit_run	function	frontend/c/translation-unit.c	public: read outside the module (bin/v++, driver/job.c, include/codegen, include/driver): the rename is tree-wide; also named in bench/ or tools/ scripts
+cc_run	cc_translation_unit_run	function	frontend/c/translation-unit.c	public: read outside the module (bin/v++, driver/job.c, include/codegen, include/driver): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 translation_unit	cc_translation_unit_parse	function	frontend/c/translation-unit.c	
 # frontend/c/type-name.c
 int_name	cc_type_integer_name	function	frontend/c/type-name.c	
@@ -737,9 +737,9 @@ vcc_tls_model	cc_tls_model_parse	function	include/frontend/c/cc.h	public: read o
 cc_x86_features	cc_x86_features_get	function	include/frontend/c/ccint.h	public: read outside the module (arch/x64, codegen/walk): the rename is tree-wide
 #
 # --- types (36)
-qty	ast_qualified_type	type	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/data.c, codegen/emitimpl.h): the rename is tree-wide; also used in replay.c (18): the script edits it; also named in bench/ or tools/ scripts
-cc_opts	cc_options	type	include/frontend/c/cc.h	public: read outside the module (arch/x64, codegen/emitimpl.h, codegen/tu.c, codegen/vir, driver/ccsnap.c, driver/driver-internal.h): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
-attrs	ast_attributes	type	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/data.c, codegen/emitimpl.h, codegen/function-output.c): the rename is tree-wide; also used in replay.c (31): the script edits it; also named in bench/ or tools/ scripts
+qty	ast_qualified_type	type	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/data.c, codegen/emitimpl.h): the rename is tree-wide; also used in replay.c (18): the script edits it; also named in src/scripts/ or tools/ scripts
+cc_opts	cc_options	type	include/frontend/c/cc.h	public: read outside the module (arch/x64, codegen/emitimpl.h, codegen/tu.c, codegen/vir, driver/ccsnap.c, driver/driver-internal.h): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
+attrs	ast_attributes	type	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/data.c, codegen/emitimpl.h, codegen/function-output.c): the rename is tree-wide; also used in replay.c (31): the script edits it; also named in src/scripts/ or tools/ scripts
 asmop	ast_asm_operand	type	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/wasm): the rename is tree-wide
 casm	ast_asm_statement	type	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/prepass.c, codegen/tu.c, codegen/walk): the rename is tree-wide
 lztok	cc_lazy_token	type	include/frontend/c/ccint.h	public: read outside the module (driver/ccsnap.c): the rename is tree-wide
@@ -836,9 +836,9 @@ IDF	CC_IDENTIFIER	macro	frontend/c/ccimpl.h
 ISERR	AST_NODE_IS_ERROR	macro	frontend/c/ccimpl.h	
 DOPS_MAX	CC_DECLARATOR_OPERATIONS_MAX	macro	frontend/c/ccimpl.h	
 FM_DEPTH	CC_MEMBER_FIND_DEPTH_MAX	macro	frontend/c/ccimpl.h	
-EXT_WARN	CC_REPORT_EXTENSION	macro	frontend/c/ccimpl.h	also named in bench/ or tools/ scripts
-EXT_WARN_MS	CC_REPORT_EXTENSION_MICROSOFT	macro	frontend/c/ccimpl.h	also named in bench/ or tools/ scripts
-EXT_WARN_DEL	CC_REPORT_EXTENSION_DELETE	macro	frontend/c/ccimpl.h	also named in bench/ or tools/ scripts
+EXT_WARN	CC_REPORT_EXTENSION	macro	frontend/c/ccimpl.h	also named in src/scripts/ or tools/ scripts
+EXT_WARN_MS	CC_REPORT_EXTENSION_MICROSOFT	macro	frontend/c/ccimpl.h	also named in src/scripts/ or tools/ scripts
+EXT_WARN_DEL	CC_REPORT_EXTENSION_DELETE	macro	frontend/c/ccimpl.h	also named in src/scripts/ or tools/ scripts
 REC_ARM	CC_RECOVERY_ARM	macro	frontend/c/ccimpl.h	
 REC_POP	CC_RECOVERY_POP	macro	frontend/c/ccimpl.h	
 OSL_ADD	CC_BUILTIN_OS_LOG_ADD	macro	frontend/c/builtin-os-log.c	
@@ -856,7 +856,7 @@ VCC_CC_CCIMPL_H	VCC_FRONTEND_C_CC_INTERNAL_H	macro	frontend/c/ccimpl.h
 #
 # --- enumerators (455)
 Q_CONST	AST_QUALIFIER_CONST	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/data.c, codegen/function-output.c, codegen/walk): the rename is tree-wide
-Q_VOLATILE	AST_QUALIFIER_VOLATILE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-values.c, codegen/opt): the rename is tree-wide; also named in bench/ or tools/ scripts
+Q_VOLATILE	AST_QUALIFIER_VOLATILE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-values.c, codegen/opt): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 Q_RESTRICT	AST_QUALIFIER_RESTRICT	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 Q_MASK	AST_QUALIFIER_MASK	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 TF_VARIADIC	AST_TYPE_FLAG_VARIADIC	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/opt, codegen/prepass.c, codegen/vir, codegen/walk): the rename is tree-wide
@@ -866,7 +866,7 @@ TF_VLA	AST_TYPE_FLAG_VLA	constant	include/frontend/c/cc.h	public: read outside t
 TF_ALIGNED	AST_TYPE_FLAG_ALIGNED	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/); also used in replay.c (6): the script edits it
 TF_TRANSPARENT	AST_TYPE_FLAG_TRANSPARENT	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 TF_BLOCK	AST_TYPE_FLAG_BLOCK	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
-TF_ATOMIC	AST_TYPE_FLAG_ATOMIC	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/expression-effects.c, codegen/known-values.c, codegen/opt): the rename is tree-wide; also used in replay.c (4): the script edits it; also named in bench/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
+TF_ATOMIC	AST_TYPE_FLAG_ATOMIC	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/expression-effects.c, codegen/known-values.c, codegen/opt): the rename is tree-wide; also used in replay.c (4): the script edits it; also named in src/scripts/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
 RF_COMPLETE	AST_RECORD_FLAG_COMPLETE	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 RF_UNION	AST_RECORD_FLAG_UNION	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 RF_PACKED	AST_RECORD_FLAG_PACKED	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
@@ -878,32 +878,32 @@ RF_ENUM_DEFINED	AST_RECORD_FLAG_ENUM_DEFINED	constant	include/frontend/c/cc.h	pu
 RF_ENUM_DECLARED	AST_RECORD_FLAG_ENUM_DECLARED	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 RF_MS_STRUCT	AST_RECORD_FLAG_MS_STRUCT	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 RF_COMPLEX	AST_RECORD_FLAG_COMPLEX	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm, arch/x64): the rename is tree-wide
-S_VAR	AST_SYMBOL_VARIABLE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/local-variables.c, codegen/opt): the rename is tree-wide; also used in replay.c (3): the script edits it; also named in bench/ or tools/ scripts
+S_VAR	AST_SYMBOL_VARIABLE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/local-variables.c, codegen/opt): the rename is tree-wide; also used in replay.c (3): the script edits it; also named in src/scripts/ or tools/ scripts
 S_FUNC	AST_SYMBOL_FUNCTION	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h, codegen/expression-queries.c, codegen/opt): the rename is tree-wide
 S_TYPEDEF	AST_SYMBOL_TYPEDEF	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 S_ENUMCONST	AST_SYMBOL_ENUMERATOR	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm, codegen/opt, codegen/walk): the rename is tree-wide; also used in replay.c (2): the script edits it
 S_BUILTIN	AST_SYMBOL_BUILTIN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-queries.c, codegen/opt, codegen/walk): the rename is tree-wide
 S_TAG	CC_SYMBOL_NAMESPACE_TAG	constant	frontend/c/ccimpl.h	also used in replay.c (7): the script edits it
-SC_NONE	AST_STORAGE_NONE	constant	include/frontend/c/cc.h	public: read outside the module (codegen/local-variables.c): the rename is tree-wide; also named in bench/ or tools/ scripts
-SC_EXTERN	AST_STORAGE_EXTERN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/opt, codegen/tu.c, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
-SC_STATIC	AST_STORAGE_STATIC	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/emitimpl.h, codegen/function-output.c, codegen/known-values.c): the rename is tree-wide; also named in bench/ or tools/ scripts
-SC_AUTO	AST_STORAGE_AUTO	constant	include/frontend/c/cc.h	public: read outside the module (codegen/local-variables.c): the rename is tree-wide; also named in bench/ or tools/ scripts
-SC_REGISTER	AST_STORAGE_REGISTER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/x64, codegen/local-variables.c, codegen/opt, codegen/tu.c, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
-SC_TYPEDEF	AST_STORAGE_TYPEDEF	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/opt, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+SC_NONE	AST_STORAGE_NONE	constant	include/frontend/c/cc.h	public: read outside the module (codegen/local-variables.c): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+SC_EXTERN	AST_STORAGE_EXTERN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/opt, codegen/tu.c, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+SC_STATIC	AST_STORAGE_STATIC	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/emitimpl.h, codegen/function-output.c, codegen/known-values.c): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+SC_AUTO	AST_STORAGE_AUTO	constant	include/frontend/c/cc.h	public: read outside the module (codegen/local-variables.c): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+SC_REGISTER	AST_STORAGE_REGISTER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/x64, codegen/local-variables.c, codegen/opt, codegen/tu.c, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+SC_TYPEDEF	AST_STORAGE_TYPEDEF	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/opt, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 SF_DEFINED	AST_SYMBOL_FLAG_DEFINED	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/prepass.c, codegen/references.c, codegen/symbol-access.c): the rename is tree-wide
 SF_TENTATIVE	AST_SYMBOL_FLAG_TENTATIVE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/references.c, codegen/symbol-access.c, codegen/tu.c, codegen/walk): the rename is tree-wide
 SF_INLINE	AST_SYMBOL_FLAG_INLINE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/opt, codegen/prepass.c, codegen/tu.c, codegen/walk): the rename is tree-wide
 SF_USED	AST_SYMBOL_FLAG_USED	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
-SF_PARAM	AST_SYMBOL_FLAG_PARAMETER	constant	include/frontend/c/cc.h	public: read outside the module (arch/x64, codegen/local-variables.c, codegen/prepass.c): the rename is tree-wide; also named in bench/ or tools/ scripts
-SF_GLOBAL	AST_SYMBOL_FLAG_GLOBAL	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/local-variables.c, codegen/prepass.c): the rename is tree-wide; also named in bench/ or tools/ scripts
+SF_PARAM	AST_SYMBOL_FLAG_PARAMETER	constant	include/frontend/c/cc.h	public: read outside the module (arch/x64, codegen/local-variables.c, codegen/prepass.c): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+SF_GLOBAL	AST_SYMBOL_FLAG_GLOBAL	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/local-variables.c, codegen/prepass.c): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 SF_GNU_INLINE	AST_SYMBOL_FLAG_GNU_INLINE	constant	include/frontend/c/cc.h	public: read outside the module (codegen/emitimpl.h, codegen/tu.c): the rename is tree-wide
-SF_NORETURN	AST_SYMBOL_FLAG_NORETURN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/x64, codegen/opt): the rename is tree-wide; also named in bench/ or tools/ scripts
+SF_NORETURN	AST_SYMBOL_FLAG_NORETURN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/x64, codegen/opt): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 SF_WEAK	AST_SYMBOL_FLAG_WEAK	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm, codegen/data.c, codegen/emitimpl.h, codegen/function-output.c, codegen/references.c, codegen/symbol-access.c): the rename is tree-wide
 SF_ALWAYS_INLINE	AST_SYMBOL_FLAG_ALWAYS_INLINE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide
 SF_NOINLINE	AST_SYMBOL_FLAG_NOINLINE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/prepass.c, codegen/walk): the rename is tree-wide
 SF_THREAD	AST_SYMBOL_FLAG_THREAD	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/data.c, codegen/walk): the rename is tree-wide
 SF_ATTR_USED	AST_SYMBOL_FLAG_ATTRIBUTE_USED	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
-SF_ADDR_TAKEN	AST_SYMBOL_FLAG_ADDRESS_TAKEN	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm, codegen/opt, codegen/prepass.c): the rename is tree-wide; also named in bench/ or tools/ scripts
+SF_ADDR_TAKEN	AST_SYMBOL_FLAG_ADDRESS_TAKEN	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm, codegen/opt, codegen/prepass.c): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 SF_INLINE_NOEXTERN	AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN	constant	include/frontend/c/cc.h	public: read outside the module (codegen/emitimpl.h, codegen/tu.c): the rename is tree-wide
 SF_NOINSTR	AST_SYMBOL_FLAG_NO_INSTRUMENT	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 SF_OVERLOAD	AST_SYMBOL_FLAG_OVERLOAD	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
@@ -942,21 +942,21 @@ TY_SCHAR	AST_TYPE_SIGNED_CHAR	constant	include/frontend/c/cc.h	public (declared 
 TY_UCHAR	AST_TYPE_UNSIGNED_CHAR	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm): the rename is tree-wide
 TY_SHORT	AST_TYPE_SHORT	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 TY_USHORT	AST_TYPE_UNSIGNED_SHORT	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm): the rename is tree-wide
-TY_INT	AST_TYPE_INT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+TY_INT	AST_TYPE_INT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 TY_UINT	AST_TYPE_UNSIGNED_INT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/walk): the rename is tree-wide
 TY_LONG	AST_TYPE_LONG	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/walk): the rename is tree-wide
 TY_ULONG	AST_TYPE_UNSIGNED_LONG	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/walk): the rename is tree-wide
-TY_LLONG	AST_TYPE_LONG_LONG	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm): the rename is tree-wide; also named in bench/ or tools/ scripts
+TY_LLONG	AST_TYPE_LONG_LONG	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 TY_ULLONG	AST_TYPE_UNSIGNED_LONG_LONG	constant	include/frontend/c/cc.h	public: read outside the module (arch/wasm, arch/x64): the rename is tree-wide
-TY_INT128	AST_TYPE_INT128	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+TY_INT128	AST_TYPE_INT128	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 TY_UINT128	AST_TYPE_UINT128	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h, codegen/walk): the rename is tree-wide
 TY_BFLOAT16	AST_TYPE_BFLOAT16	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/x64, codegen/data.c, codegen/emitimpl.h, codegen/vir, codegen/walk): the rename is tree-wide
 TY_FLOAT16	AST_TYPE_FLOAT16	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/x64, codegen/vir, codegen/walk): the rename is tree-wide
 TY_FLOAT	AST_TYPE_FLOAT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/prepass.c, codegen/vir, codegen/walk): the rename is tree-wide
-TY_DOUBLE	AST_TYPE_DOUBLE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/prepass.c, codegen/vir, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+TY_DOUBLE	AST_TYPE_DOUBLE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/prepass.c, codegen/vir, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 TY_LDOUBLE	AST_TYPE_LONG_DOUBLE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/data.c, codegen/vir, codegen/walk): the rename is tree-wide
 TY_FLOAT128	AST_TYPE_FLOAT128	constant	include/frontend/c/cc.h	public: read outside the module (arch/x64, codegen/emitimpl.h, codegen/vir, codegen/walk): the rename is tree-wide
-TY_PTR	AST_TYPE_POINTER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/type.c, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+TY_PTR	AST_TYPE_POINTER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/type.c, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 TY_ARRAY	AST_TYPE_ARRAY	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h, codegen/expression-queries.c, codegen/known-values.c): the rename is tree-wide; also used in replay.c (1): the script edits it
 TY_FUNC	AST_TYPE_FUNCTION	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/emitimpl.h, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (13): the script edits it
 TY_STRUCT	AST_TYPE_STRUCT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h): the rename is tree-wide; also used in replay.c (2): the script edits it
@@ -966,26 +966,26 @@ TY_VECTOR	AST_TYPE_VECTOR	constant	include/frontend/c/cc.h	public: read outside 
 TY_SVE	AST_TYPE_SVE_BUILTIN	constant	include/frontend/c/cc.h	public: read outside the module (codegen/emitimpl.h, codegen/prepass.c): the rename is tree-wide
 TY_BITINT	AST_TYPE_BITINT	constant	include/frontend/c/cc.h	public: read outside the module (codegen/emitimpl.h): the rename is tree-wide
 TY_UBITINT	AST_TYPE_UNSIGNED_BITINT	constant	include/frontend/c/cc.h	public: read outside the module (codegen/emitimpl.h): the rename is tree-wide
-TY_NKINDS	AST_TYPE_KIND_COUNT	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/); also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
+TY_NKINDS	AST_TYPE_KIND_COUNT	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/); also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
 N_NONE	AST_NODE_NONE	constant	include/frontend/c/cc.h	public: read outside the module (codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
-N_NUM	AST_NODE_NUMBER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-bits.c, codegen/opt): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
-N_FNUM	AST_NODE_FLOAT_NUMBER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
+N_NUM	AST_NODE_NUMBER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-bits.c, codegen/opt): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts; also named in TODO.md/AGENTS.md prose
+N_FNUM	AST_NODE_FLOAT_NUMBER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
 N_BIGNUM	AST_NODE_BITINT_NUMBER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (2): the script edits it
-N_STR	AST_NODE_STRING	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
-N_VAR	AST_NODE_VARIABLE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/data.c, codegen/expression-effects.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
+N_STR	AST_NODE_STRING	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
+N_VAR	AST_NODE_VARIABLE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/data.c, codegen/expression-effects.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
 N_MEMBER	AST_NODE_MEMBER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_INDEX	AST_NODE_INDEX	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
-N_CALL	AST_NODE_CALL	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (2): the script edits it; also named in bench/ or tools/ scripts
+N_CALL	AST_NODE_CALL	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (2): the script edits it; also named in src/scripts/ or tools/ scripts
 N_BUILTIN	AST_NODE_BUILTIN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (2): the script edits it
-N_CAST	AST_NODE_CAST	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/data.c, codegen/expression-effects.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
-N_UNARY	AST_NODE_UNARY	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-bits.c, codegen/opt): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
+N_CAST	AST_NODE_CAST	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/data.c, codegen/expression-effects.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
+N_UNARY	AST_NODE_UNARY	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-bits.c, codegen/opt): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
 N_ADDR	AST_NODE_ADDRESS	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_DEREF	AST_NODE_DEREFERENCE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_PREINC	AST_NODE_PRE_INCREMENT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_PREDEC	AST_NODE_PRE_DECREMENT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_POSTINC	AST_NODE_POST_INCREMENT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_POSTDEC	AST_NODE_POST_DECREMENT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
-N_BINARY	AST_NODE_BINARY	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-bits.c, codegen/opt): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
+N_BINARY	AST_NODE_BINARY	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/known-bits.c, codegen/opt): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
 N_LOGAND	AST_NODE_LOGICAL_AND	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_LOGOR	AST_NODE_LOGICAL_OR	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_ASSIGN	AST_NODE_ASSIGN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
@@ -994,15 +994,15 @@ N_COMMA	AST_NODE_COMMA	constant	include/frontend/c/cc.h	public: read outside the
 N_SIZEOF_VLA	AST_NODE_SIZEOF_VLA	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_STMTEXPR	AST_NODE_STATEMENT_EXPRESSION	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_COMPLIT	AST_NODE_COMPOUND_LITERAL	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
-N_INIT	AST_NODE_INITIALIZER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (2): the script edits it; also named in bench/ or tools/ scripts
+N_INIT	AST_NODE_INITIALIZER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (2): the script edits it; also named in src/scripts/ or tools/ scripts
 N_DESIG	AST_NODE_DESIGNATOR	constant	include/frontend/c/cc.h	public (declared in include/frontend/c/)
 N_LABELADDR	AST_NODE_LABEL_ADDRESS	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide
 N_VAARG	AST_NODE_VA_ARG	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
-N_ZERO	AST_NODE_ZERO	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
+N_ZERO	AST_NODE_ZERO	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/opt, codegen/prepass.c): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
 N_CPLX	AST_NODE_COMPLEX	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_BLOCK	AST_NODE_BLOCK	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (2): the script edits it
 N_EXPR	AST_NODE_EXPRESSION	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
-N_DECL	AST_NODE_DECLARATION	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in bench/ or tools/ scripts
+N_DECL	AST_NODE_DECLARATION	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it; also named in src/scripts/ or tools/ scripts
 N_IF	AST_NODE_IF	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_WHILE	AST_NODE_WHILE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_DO	AST_NODE_DO	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
@@ -1017,10 +1017,10 @@ N_BREAK	AST_NODE_BREAK	constant	include/frontend/c/cc.h	public: read outside the
 N_CONTINUE	AST_NODE_CONTINUE	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_RETURN	AST_NODE_RETURN	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/opt, codegen/prepass.c, codegen/walk): the rename is tree-wide; also used in replay.c (1): the script edits it
 N_ASM	AST_NODE_ASM	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/expression-effects.c, codegen/prepass.c, codegen/walk): the rename is tree-wide
-N_NKINDS	AST_NODE_KIND_COUNT	constant	include/frontend/c/cc.h	public: read outside the module (codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+N_NKINDS	AST_NODE_KIND_COUNT	constant	include/frontend/c/cc.h	public: read outside the module (codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 CK_NOP	AST_CAST_NOP	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/data.c, codegen/expression-queries.c, codegen/known-bits.c): the rename is tree-wide
-CK_INT	AST_CAST_INTEGER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/known-bits.c, codegen/opt, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
-CK_BOOL	AST_CAST_BOOL	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/known-bits.c, codegen/opt, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+CK_INT	AST_CAST_INTEGER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/known-bits.c, codegen/opt, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+CK_BOOL	AST_CAST_BOOL	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, codegen/known-bits.c, codegen/opt, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 CK_I2F	AST_CAST_INTEGER_TO_FLOAT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/walk): the rename is tree-wide
 CK_F2I	AST_CAST_FLOAT_TO_INTEGER	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/walk): the rename is tree-wide
 CK_F2F	AST_CAST_FLOAT_TO_FLOAT	constant	include/frontend/c/cc.h	public: read outside the module (arch/a64, codegen/walk): the rename is tree-wide
@@ -1285,14 +1285,14 @@ CV_BIGINT	CC_VALUE_BITINT	constant	include/frontend/c/ccint.h	public: read outsi
 AF_TAIL_RETURNS_TWICE	CC_ATTRIBUTE_FLAG_TAIL_RETURNS_TWICE	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/x64, codegen/opt, codegen/prepass.c): the rename is tree-wide
 AF_TAIL_DISABLE	CC_ATTRIBUTE_FLAG_TAIL_DISABLE	constant	include/frontend/c/ccint.h	public: read outside the module (codegen/opt): the rename is tree-wide
 AF_TAIL_NOT_CALLED	CC_ATTRIBUTE_FLAG_TAIL_NOT_CALLED	constant	include/frontend/c/ccint.h	public: read outside the module (codegen/opt): the rename is tree-wide
-AF_OPTNONE	CC_ATTRIBUTE_FLAG_OPTNONE	constant	include/frontend/c/ccint.h	public: read outside the module (codegen/opt): the rename is tree-wide; also named in bench/ or tools/ scripts
-CC_LIB_OTHER	CC_LIBRARY_KIND_OTHER	constant	include/frontend/c/ccint.h	public (declared in include/frontend/c/); also named in bench/ or tools/ scripts
-CC_LIB_MEMCPY	CC_LIBRARY_KIND_MEMCPY	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
-CC_LIB_MEMMOVE	CC_LIBRARY_KIND_MEMMOVE	constant	include/frontend/c/ccint.h	public: read outside the module (codegen/emitimpl.h, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
-CC_LIB_MEMSET	CC_LIBRARY_KIND_MEMSET	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
-CC_LIB_STRCMP	CC_LIBRARY_KIND_STRCMP	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, codegen/opt, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
-CC_LIB_FABSL	CC_LIBRARY_KIND_FABSL	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/x64): the rename is tree-wide; also named in bench/ or tools/ scripts
-CC_LIB_CHK	CC_LIBRARY_KIND_CHECKED	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/wasm, codegen/walk): the rename is tree-wide; also named in bench/ or tools/ scripts
+AF_OPTNONE	CC_ATTRIBUTE_FLAG_OPTNONE	constant	include/frontend/c/ccint.h	public: read outside the module (codegen/opt): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+CC_LIB_OTHER	CC_LIBRARY_KIND_OTHER	constant	include/frontend/c/ccint.h	public (declared in include/frontend/c/); also named in src/scripts/ or tools/ scripts
+CC_LIB_MEMCPY	CC_LIBRARY_KIND_MEMCPY	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+CC_LIB_MEMMOVE	CC_LIBRARY_KIND_MEMMOVE	constant	include/frontend/c/ccint.h	public: read outside the module (codegen/emitimpl.h, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+CC_LIB_MEMSET	CC_LIBRARY_KIND_MEMSET	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+CC_LIB_STRCMP	CC_LIBRARY_KIND_STRCMP	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, codegen/opt, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+CC_LIB_FABSL	CC_LIBRARY_KIND_FABSL	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/x64): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
+CC_LIB_CHK	CC_LIBRARY_KIND_CHECKED	constant	include/frontend/c/ccint.h	public: read outside the module (arch/a64, arch/wasm, codegen/walk): the rename is tree-wide; also named in src/scripts/ or tools/ scripts
 KC_KW	CC_KEYWORD_CLASS_KEYWORD	constant	frontend/c/ccimpl.h	
 KC_TYPE	CC_KEYWORD_CLASS_STARTS_TYPE	constant	frontend/c/ccimpl.h	
 KC_DECL	CC_KEYWORD_CLASS_STARTS_DECLARATION	constant	frontend/c/ccimpl.h	
@@ -1318,61 +1318,61 @@ DQ_ATOMIC	CC_DECLARATOR_QUALIFIER_ATOMIC	constant	frontend/c/declarator.c
 # --- unsafe: names a whole-word replace would also change elsewhere (114); rename under src/frontend/c/ and src/include/frontend/c/ only
 # bfi	cc_bitint_cast_int_node	unsafe	frontend/c/bitint-float-cast.c	also a different thing in arch/a64; was function
 # bfs	cc_bitint_cast_statement_append	unsafe	frontend/c/bitint-float-cast.c	test inputs use the word; was function
-# call	cc_call_parse	unsafe	frontend/c/call.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# neg	cc_lowering_negate	unsafe	frontend/c/lowering.c	also a different thing in arch/a64, arch/wasm, arch/x64, as/data-directives.c; test inputs use the word; bench/ci scripts use the word; was function
+# call	cc_call_parse	unsafe	frontend/c/call.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# neg	cc_lowering_negate	unsafe	frontend/c/lowering.c	also a different thing in arch/a64, arch/wasm, arch/x64, as/data-directives.c; test inputs use the word; src/scripts/ci scripts use the word; was function
 # elem_size	cc_pointer_element_size	unsafe	frontend/c/constant-eval.c	also a different thing in arch/a64, codegen/emitimpl.h; was function
 # const_int	cc_constant_integer	unsafe	frontend/c/constant-eval.c	test inputs use the word; was function
-# eval	cc_constant_eval	unsafe	frontend/c/constant-eval.c	also a different thing in ld/expression-eval.c, ld/gap-fill.c, ld/ld.c, ld/output-section-adjust.c; test inputs use the word; bench/ci scripts use the word; was function
+# eval	cc_constant_eval	unsafe	frontend/c/constant-eval.c	also a different thing in ld/expression-eval.c, ld/gap-fill.c, ld/ld.c, ld/output-section-adjust.c; test inputs use the word; src/scripts/ci scripts use the word; was function
 # conv_warn	cc_conversion_warn	unsafe	frontend/c/conversion-warnings.c	also a different thing in driver/cmdline.c, driver/driver-internal.h, driver/job.c; was function
-# discards	cc_conversion_qualifiers_discarded_report	unsafe	frontend/c/conversion-warnings.c	also a different thing in ld/output-state.c, ld/synthetic-sections.c, server/warnings.inc; test inputs use the word; bench/ci scripts use the word; was function
+# discards	cc_conversion_qualifiers_discarded_report	unsafe	frontend/c/conversion-warnings.c	also a different thing in ld/output-state.c, ld/synthetic-sections.c, server/warnings.inc; test inputs use the word; src/scripts/ci scripts use the word; was function
 # decay	cc_conversion_decay	unsafe	frontend/c/ccimpl.h	also a different thing in codegen/opt, codegen/walk, server/warnings.inc, tools/gen-memory-cells.py; test inputs use the word; an English word used in comments or prose; was function
-# promoted	cc_node_promoted_type	unsafe	frontend/c/conversion.c	also a different thing in arch/wasm, codegen/opt, codegen/prepass.c, codegen/vir; test inputs use the word; bench/ci scripts use the word; was function
+# promoted	cc_node_promoted_type	unsafe	frontend/c/conversion.c	also a different thing in arch/wasm, codegen/opt, codegen/prepass.c, codegen/vir; test inputs use the word; src/scripts/ci scripts use the word; was function
 # convert	cc_conversion_apply	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, diag/diagnostic-ids.inc, driver/explain.inc; test inputs use the word; an English word used in comments or prose; was function
-# rvalue	cc_node_rvalue	unsafe	frontend/c/conversion.c	also a different thing in arch/wasm, codegen/walk, diag/diagnostic-ids.inc; bench/ci scripts use the word; was function
+# rvalue	cc_node_rvalue	unsafe	frontend/c/conversion.c	also a different thing in arch/wasm, codegen/walk, diag/diagnostic-ids.inc; src/scripts/ci scripts use the word; was function
 # declare	cc_declaration_bind	unsafe	frontend/c/declaration.c	also a different thing in ld/script-symbols.c; test inputs use the word; an English word used in comments or prose; was function
-# declaration	cc_declaration_parse	unsafe	frontend/c/declaration.c	also a different thing in arch/a64, arch/wasm, arch/x64, bin/v++; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (6): the script edits it
-# declarator	cc_declarator_parse	unsafe	frontend/c/declarator.c	also a different thing in diag/diagnostic-ids.inc; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (1): the script edits it
-# unary	cc_unary_parse	unsafe	frontend/c/expression-parse.c	also a different thing in arch/a64, arch/wasm, codegen/walk, diag/diagnostic-ids.inc; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# binary	cc_binary_parse	unsafe	frontend/c/expression-parse.c	also a different thing in bin/lextest, bin/vcc, codegen/emitimpl.h, diag/diagnostic-ids.inc; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
+# declaration	cc_declaration_parse	unsafe	frontend/c/declaration.c	also a different thing in arch/a64, arch/wasm, arch/x64, bin/v++; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (6): the script edits it
+# declarator	cc_declarator_parse	unsafe	frontend/c/declarator.c	also a different thing in diag/diagnostic-ids.inc; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (1): the script edits it
+# unary	cc_unary_parse	unsafe	frontend/c/expression-parse.c	also a different thing in arch/a64, arch/wasm, codegen/walk, diag/diagnostic-ids.inc; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# binary	cc_binary_parse	unsafe	frontend/c/expression-parse.c	also a different thing in bin/lextest, bin/vcc, codegen/emitimpl.h, diag/diagnostic-ids.inc; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
 # assign_op	cc_assignment_operator	unsafe	frontend/c/expression-parse.c	also a different thing in arch/a64; was function
-# expr	cc_expression_parse	unsafe	frontend/c/expression-parse.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; bench/ci scripts use the word; was function
+# expr	cc_expression_parse	unsafe	frontend/c/expression-parse.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; src/scripts/ci scripts use the word; was function
 # swizzle	cc_vector_swizzle_build	unsafe	frontend/c/expression.c	test inputs use the word; an English word used in comments or prose; was function
 # binop	cc_binary_build	unsafe	frontend/c/expression.c	also a different thing in arch/x64, ld/expression-eval.c; was function
-# assign	cc_assignment_build	unsafe	frontend/c/expression.c	also a different thing in arch/a64, codegen/opt, diag/diagnostic-ids.inc, include/utils; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# conditional	cc_conditional_build	unsafe	frontend/c/expression.c	also a different thing in Makefile, arch/a64, arch/wasm, as/as-internal.h; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# member	cc_member_build	unsafe	frontend/c/expression.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/data.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (4): the script edits it
+# assign	cc_assignment_build	unsafe	frontend/c/expression.c	also a different thing in arch/a64, codegen/opt, diag/diagnostic-ids.inc, include/utils; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# conditional	cc_conditional_build	unsafe	frontend/c/expression.c	also a different thing in Makefile, arch/a64, arch/wasm, as/as-internal.h; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# member	cc_member_build	unsafe	frontend/c/expression.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/data.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (4): the script edits it
 # deref	cc_dereference_build	unsafe	frontend/c/expression.c	test inputs use the word; was function
 # func_name	cc_function_name_build	unsafe	frontend/c/expression.c	test inputs use the word; was function
 # primary	cc_primary_parse	unsafe	frontend/c/expression.c	also a different thing in diag/output-sarif.c, frontend/pp, include/frontend, ld/script-statements.c; test inputs use the word; an English word used in comments or prose; was function
-# postfix	cc_postfix_parse	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
+# postfix	cc_postfix_parse	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
 # function_def	cc_function_definition_parse	unsafe	frontend/c/function-definition.c	also a different thing in arch/a64; was function
 # il_run	cc_initializer_list_run_set	unsafe	frontend/c/initializer.c	test inputs use the word; was function
-# initializer	cc_initializer_parse	unsafe	frontend/c/initializer.c	also a different thing in arch/a64, arch/wasm, bin/lextest, codegen/data.c; test inputs use the word; bench/ci scripts use the word; was function
-# instrument	cc_instrument_functions	unsafe	frontend/c/instrument-functions.c	also a different thing in codegen/opt, driver/job.c; bench/ci scripts use the word; was function; also used in replay.c (1): the script edits it
-# number	cc_literal_number_parse	unsafe	frontend/c/literal.c	also a different thing in arch/a64, arch/wasm, arch/x64, as/as-internal.h; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# mk	cc_node_new	unsafe	frontend/c/node.c	one- or two-letter name; also a different thing in arch/a64, bin/vcc, diag/render-vcc.c, frontend/pp; test inputs use the word; bench/ci scripts use the word; was function
-# rng	cc_node_range	unsafe	frontend/c/node.c	also a different thing in frontend/pp, vir/loops.c; test inputs use the word; bench/ci scripts use the word; was function
+# initializer	cc_initializer_parse	unsafe	frontend/c/initializer.c	also a different thing in arch/a64, arch/wasm, bin/lextest, codegen/data.c; test inputs use the word; src/scripts/ci scripts use the word; was function
+# instrument	cc_instrument_functions	unsafe	frontend/c/instrument-functions.c	also a different thing in codegen/opt, driver/job.c; src/scripts/ci scripts use the word; was function; also used in replay.c (1): the script edits it
+# number	cc_literal_number_parse	unsafe	frontend/c/literal.c	also a different thing in arch/a64, arch/wasm, arch/x64, as/as-internal.h; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# mk	cc_node_new	unsafe	frontend/c/node.c	one- or two-letter name; also a different thing in arch/a64, bin/vcc, diag/render-vcc.c, frontend/pp; test inputs use the word; src/scripts/ci scripts use the word; was function
+# rng	cc_node_range	unsafe	frontend/c/node.c	also a different thing in frontend/pp, vir/loops.c; test inputs use the word; src/scripts/ci scripts use the word; was function
 # pragma_weak	cc_pragma_weak_parse	unsafe	frontend/c/pragma-weak.c	test inputs use the word; was function
-# pragma	cc_pragma_parse	unsafe	frontend/c/pragma.c	also a different thing in codegen/tu.c, diag/diagnostic-ids.inc, diag/warning-state.c, driver/ccsnap.c; test inputs use the word; bench/ci scripts use the word; was function; also used in replay.c (5): the script edits it
+# pragma	cc_pragma_parse	unsafe	frontend/c/pragma.c	also a different thing in codegen/tu.c, diag/diagnostic-ids.inc, diag/warning-state.c, driver/ccsnap.c; test inputs use the word; src/scripts/ci scripts use the word; was function; also used in replay.c (5): the script edits it
 # return_stack_addr	cc_return_stack_address_check	unsafe	frontend/c/return-stack-address.c	test inputs use the word; was function
 # error_limit	cc_report_error_limit	unsafe	frontend/c/report.c	also a different thing in driver/job.c, frontend/pp, include/frontend, ld/diagnostics.c; was function
-# diag	cc_report_diagnostic	unsafe	frontend/c/report.c	also a different thing in Makefile, diag/output-json.c, diag/render-vcc.c, driver/explain.c; test inputs use the word; bench/ci scripts use the word; was function; also used in replay.c (1): the script edits it
-# fatal	cc_report_fatal	unsafe	frontend/c/report.c	also a different thing in arch/a64, arch/x64, diag/output-json.c, diag/record.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# rec	cc_report_record	unsafe	frontend/c/report.c	also a different thing in Makefile, arch/a64, arch/x64, bin/lextest; test inputs use the word; bench/ci scripts use the word; was function; also used in replay.c (18): the script edits it
-# report	cc_report	unsafe	frontend/c/report.c	also a different thing in Makefile, arch/a64, as/as.c, bin/vasm; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# note	cc_report_note	unsafe	frontend/c/report.c	also a different thing in arch/a64, as/as.c, as/section.c, codegen/tu.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# lookup	cc_symbol_lookup	unsafe	frontend/c/scope.c	also a different thing in arch/a64, as/symbol.c, common/intern.c, frontend/lex; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (1): the script edits it
-# statement	cc_statement_parse	unsafe	frontend/c/statement.c	also a different thing in arch/a64, arch/wasm, as/as-internal.h, as/as.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
+# diag	cc_report_diagnostic	unsafe	frontend/c/report.c	also a different thing in Makefile, diag/output-json.c, diag/render-vcc.c, driver/explain.c; test inputs use the word; src/scripts/ci scripts use the word; was function; also used in replay.c (1): the script edits it
+# fatal	cc_report_fatal	unsafe	frontend/c/report.c	also a different thing in arch/a64, arch/x64, diag/output-json.c, diag/record.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# rec	cc_report_record	unsafe	frontend/c/report.c	also a different thing in Makefile, arch/a64, arch/x64, bin/lextest; test inputs use the word; src/scripts/ci scripts use the word; was function; also used in replay.c (18): the script edits it
+# report	cc_report	unsafe	frontend/c/report.c	also a different thing in Makefile, arch/a64, as/as.c, bin/vasm; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# note	cc_report_note	unsafe	frontend/c/report.c	also a different thing in arch/a64, as/as.c, as/section.c, codegen/tu.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# lookup	cc_symbol_lookup	unsafe	frontend/c/scope.c	also a different thing in arch/a64, as/symbol.c, common/intern.c, frontend/lex; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (1): the script edits it
+# statement	cc_statement_parse	unsafe	frontend/c/statement.c	also a different thing in arch/a64, arch/wasm, as/as-internal.h, as/as.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
 # peek	cc_token_peek	unsafe	frontend/c/token.c	also a different thing in ld/script-expression-parser.c, vir/parse.c; an English word used in comments or prose; was function
 # halloc	cc_heap_allocate	unsafe	frontend/c/translation-unit.c	also a different thing in codegen/vir; was function; also used in replay.c (1): the script edits it
 # init_tables	cc_tables_init	unsafe	frontend/c/translation-unit.c	also a different thing in frontend/lex; was function
 # ext_on	cc_extension_is_enabled	unsafe	frontend/c/ccimpl.h	also a different thing in driver/ccsnap.c; was function
-# fetch	cc_token_fetch	unsafe	frontend/c/ccimpl.h	also a different thing in diag/diagnostic-ids.inc, server/warnings.inc, vir/alloc.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# tok	cc_token_current	unsafe	frontend/c/ccimpl.h	also a different thing in bin/lextest, driver/tokcmp.c, frontend/lex, frontend/pp; test inputs use the word; bench/ci scripts use the word; was function; also used in replay.c (19): the script edits it
-# next	cc_token_next	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/wasm, arch/x64, as/as-internal.h; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (12): the script edits it
-# is	cc_token_is	unsafe	frontend/c/ccimpl.h	one- or two-letter name; also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; bench/ci scripts use the word; was function; also used in replay.c (22): the script edits it
-# accept	cc_token_accept	unsafe	frontend/c/ccimpl.h	also a different thing in arch/wasm, server/build-generation.c, server/caps.c, server/vccd.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
-# expect	cc_token_expect	unsafe	frontend/c/ccimpl.h	also a different thing in tools/rename-table.py, vir/verify.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
+# fetch	cc_token_fetch	unsafe	frontend/c/ccimpl.h	also a different thing in diag/diagnostic-ids.inc, server/warnings.inc, vir/alloc.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# tok	cc_token_current	unsafe	frontend/c/ccimpl.h	also a different thing in bin/lextest, driver/tokcmp.c, frontend/lex, frontend/pp; test inputs use the word; src/scripts/ci scripts use the word; was function; also used in replay.c (19): the script edits it
+# next	cc_token_next	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/wasm, arch/x64, as/as-internal.h; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (12): the script edits it
+# is	cc_token_is	unsafe	frontend/c/ccimpl.h	one- or two-letter name; also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; src/scripts/ci scripts use the word; was function; also used in replay.c (22): the script edits it
+# accept	cc_token_accept	unsafe	frontend/c/ccimpl.h	also a different thing in arch/wasm, server/build-generation.c, server/caps.c, server/vccd.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
+# expect	cc_token_expect	unsafe	frontend/c/ccimpl.h	also a different thing in tools/rename-table.py, vir/verify.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
 # tyname	cc_type_name	unsafe	frontend/c/type-name.c	also a different thing in vir/verify.c; was function
 # is_integer	cc_type_is_integer	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c; was function
 # is_ptr	cc_type_is_pointer	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/wasm, codegen/condition-fold.c, codegen/emitimpl.h; was function
@@ -1380,18 +1380,18 @@ DQ_ATOMIC	CC_DECLARATOR_QUALIFIER_ATOMIC	constant	frontend/c/declarator.c
 # is_array	cc_type_is_array	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/data.c; was function
 # is_func	cc_type_is_function	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/wasm, codegen/emitimpl.h, codegen/walk; was function
 # is_record	cc_type_is_record	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h; was function
-# canon	cc_type_canonical	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/x64, bin/virtest, codegen/vir; bench/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (6): the script edits it
+# canon	cc_type_canonical	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/x64, bin/virtest, codegen/vir; src/scripts/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (6): the script edits it
 # is_signed	cc_type_is_signed	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/wasm, codegen/condition-fold.c, codegen/emitimpl.h; was function
 # qualify	cc_type_qualify	unsafe	frontend/c/type.c	test inputs use the word; was function
-# complete	cc_type_complete	unsafe	frontend/c/type.c	also a different thing in arch/wasm, arch/x64, codegen/rec, codegen/walk; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (1): the script edits it
-# rank	cc_type_rank	unsafe	frontend/c/type.c	also a different thing in as/variable-items.c, ld/global-symbols.c, ld/section-assignment.c, ld/section-placement.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
+# complete	cc_type_complete	unsafe	frontend/c/type.c	also a different thing in arch/wasm, arch/x64, codegen/rec, codegen/walk; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function; also used in replay.c (1): the script edits it
+# rank	cc_type_rank	unsafe	frontend/c/type.c	also a different thing in as/variable-items.c, ld/global-symbols.c, ld/section-assignment.c, ld/section-placement.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
 # prim	cc_type_basic	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h; was function
 # promote	cc_type_promote	unsafe	frontend/c/type.c	also a different thing in arch/x64, codegen/vir, include/port; test inputs use the word; an English word used in comments or prose; was function
 # compatible	cc_type_is_compatible	unsafe	frontend/c/type.c	also a different thing in arch/a64, arch/x64, diag/diagnostic-ids.inc, include/as; test inputs use the word; an English word used in comments or prose; was function
 # composite	cc_type_composite	unsafe	frontend/c/type.c	test inputs use the word; an English word used in comments or prose; was function
-# undeclared	cc_undeclared_report	unsafe	frontend/c/typo-correction.c	also a different thing in diag/diagnostic-ids.inc, driver/explain.inc, server/warnings.inc, tools/gen-libbuiltins.py; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was function
+# undeclared	cc_undeclared_report	unsafe	frontend/c/typo-correction.c	also a different thing in diag/diagnostic-ids.inc, driver/explain.inc, server/warnings.inc, tools/gen-libbuiltins.py; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was function
 # uj	cc_uninitialized_join	unsafe	frontend/c/uninitialized.c	one- or two-letter name; was function
-# vol	cc_unused_value_is_volatile	unsafe	frontend/c/unused-value.c	also a different thing in arch/a64, arch/wasm, codegen/walk; test inputs use the word; bench/ci scripts use the word; was function
+# vol	cc_unused_value_is_volatile	unsafe	frontend/c/unused-value.c	also a different thing in arch/a64, arch/wasm, codegen/walk; test inputs use the word; src/scripts/ci scripts use the word; was function
 # unused_cmp	cc_unused_comparison_check	unsafe	frontend/c/unused-value.c	test inputs use the word; was function
 # unused_value	cc_unused_value_check	unsafe	frontend/c/unused-value.c	test inputs use the word; was function
 # arity	cc_builtin_arity_check	unsafe	frontend/c/builtin-table.c	also a different thing in codegen/walk; was function
@@ -1403,33 +1403,33 @@ DQ_ATOMIC	CC_DECLARATOR_QUALIFIER_ATOMIC	constant	frontend/c/declarator.c
 # cc	cc_context	unsafe	include/frontend/c/cc.h	one- or two-letter name; test inputs use the word; was type; public: read outside the module (Makefile, arch/a64, arch/wasm, arch/x64, as/as-internal.h, as/variable-items.c): the rename is tree-wide; also used in replay.c (40): the script edits it
 # cstr	ast_string	unsafe	include/frontend/c/ccint.h	test inputs use the word; was type; public: read outside the module (arch/a64, arch/wasm, codegen/data.c, codegen/walk, driver/ccsnap.c, tools/gen-diagids.py): the rename is tree-wide; also used in replay.c (10): the script edits it
 # label	ast_label	unsafe	include/frontend/c/ccint.h	test inputs use the word; an English word used in comments or prose; was type; public: read outside the module (arch/a64, arch/wasm, arch/x64, as/as-internal.h, as/as.c, as/data-directives.c): the rename is tree-wide; also used in replay.c (1): the script edits it
-# vec	cc_id_list	unsafe	frontend/c/ccimpl.h	also a different thing in arch/x64, codegen/vir, port/job-regions.c, server/warnings.inc; test inputs use the word; bench/ci scripts use the word; was type
-# builtin	cc_builtin	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h; test inputs use the word; bench/ci scripts use the word; was type; also used in replay.c (3): the script edits it
+# vec	cc_id_list	unsafe	frontend/c/ccimpl.h	also a different thing in arch/x64, codegen/vir, port/job-regions.c, server/warnings.inc; test inputs use the word; src/scripts/ci scripts use the word; was type
+# builtin	cc_builtin	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/emitimpl.h; test inputs use the word; src/scripts/ci scripts use the word; was type; also used in replay.c (3): the script edits it
 # dop	cc_declarator_operation	unsafe	frontend/c/ccimpl.h	an English word used in comments or prose; was type
 # bfc	cc_bitint_cast_builder	unsafe	frontend/c/bitint-float-cast.c	also a different thing in arch/a64; test inputs use the word; was type
 # fmtspec	cc_format_table_entry	unsafe	frontend/c/format-check.c	also a different thing in tools/gen-fmttab.py; was type
-# layout	cc_record_layout	unsafe	frontend/c/record-layout.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was type
-# flow	cc_return_path_reach_state	unsafe	frontend/c/return-path.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was type
-# rpath	cc_return_path	unsafe	frontend/c/return-path.c	also a different thing in Makefile; test inputs use the word; bench/ci scripts use the word; was type
-# basic	cc_basic_types	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/x64, include/utils, utils/fixdep.c; test inputs use the word; bench/ci scripts use the word; an English word used in comments or prose; was global
-# builtins	cc_builtin_table	unsafe	frontend/c/builtin-table.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/opt; test inputs use the word; bench/ci scripts use the word; was global
+# layout	cc_record_layout	unsafe	frontend/c/record-layout.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was type
+# flow	cc_return_path_reach_state	unsafe	frontend/c/return-path.c	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was type
+# rpath	cc_return_path	unsafe	frontend/c/return-path.c	also a different thing in Makefile; test inputs use the word; src/scripts/ci scripts use the word; was type
+# basic	cc_basic_types	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/x64, include/utils, utils/fixdep.c; test inputs use the word; src/scripts/ci scripts use the word; an English word used in comments or prose; was global
+# builtins	cc_builtin_table	unsafe	frontend/c/builtin-table.c	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/opt; test inputs use the word; src/scripts/ci scripts use the word; was global
 # QT	AST_QUALIFIED_TYPE	unsafe	include/frontend/c/cc.h	one- or two-letter name; was macro; public: read outside the module (arch/a64, codegen/emitimpl.h, codegen/walk): the rename is tree-wide; also used in replay.c (3): the script edits it
 # QI	AST_QUALIFIED_TYPE_INDEX	unsafe	include/frontend/c/cc.h	one- or two-letter name; test inputs use the word; was macro; public: read outside the module (arch/a64): the rename is tree-wide; also used in replay.c (19): the script edits it
 # QQ	AST_QUALIFIED_TYPE_QUALIFIERS	unsafe	include/frontend/c/cc.h	one- or two-letter name; was macro; public: read outside the module (arch/a64, arch/wasm, codegen/condition-fold.c, codegen/data.c, codegen/expression-effects.c, codegen/function-output.c): the rename is tree-wide; also used in replay.c (7): the script edits it
 # CT	AST_TYPE_OF	unsafe	include/frontend/c/ccint.h	one- or two-letter name; was macro; public: read outside the module (codegen/emitimpl.h): the rename is tree-wide
 # CN	AST_NODE_OF	unsafe	include/frontend/c/ccint.h	one- or two-letter name; was macro; public (declared in include/frontend/c/)
-# T	AST_TYPE	unsafe	frontend/c/ccimpl.h	one- or two-letter name; also a different thing in arch/a64, arch/wasm, arch/x64, as/as.c; test inputs use the word; bench/ci scripts use the word; was macro; also used in replay.c (13): the script edits it
-# KIND	AST_TYPE_KIND	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c; test inputs use the word; bench/ci scripts use the word; was macro
-# N	AST_NODE	unsafe	frontend/c/ccimpl.h	one- or two-letter name; also a different thing in arch/a64, arch/wasm, arch/x64, as/as-internal.h; test inputs use the word; bench/ci scripts use the word; was macro
+# T	AST_TYPE	unsafe	frontend/c/ccimpl.h	one- or two-letter name; also a different thing in arch/a64, arch/wasm, arch/x64, as/as.c; test inputs use the word; src/scripts/ci scripts use the word; was macro; also used in replay.c (13): the script edits it
+# KIND	AST_TYPE_KIND	unsafe	frontend/c/ccimpl.h	also a different thing in arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c; test inputs use the word; src/scripts/ci scripts use the word; was macro
+# N	AST_NODE	unsafe	frontend/c/ccimpl.h	one- or two-letter name; also a different thing in arch/a64, arch/wasm, arch/x64, as/as-internal.h; test inputs use the word; src/scripts/ci scripts use the word; was macro
 # CR	CC_COMPLEX_ROUND	unsafe	frontend/c/complex.c	one- or two-letter name; was macro
 # CM	CC_COMPLEX_MULTIPLY	unsafe	frontend/c/complex.c	one- or two-letter name; was macro
 # CA	CC_COMPLEX_ADD	unsafe	frontend/c/complex.c	one- or two-letter name; was macro
 # CS	CC_COMPLEX_SUBTRACT	unsafe	frontend/c/complex.c	one- or two-letter name; test inputs use the word; was macro
 # CD	CC_COMPLEX_DIVIDE	unsafe	frontend/c/complex.c	one- or two-letter name; was macro
-# B	CC_COMPLEX_BINARY	unsafe	frontend/c/complex.c	one- or two-letter name; also a different thing in arch/x64, as/call-frame-information.c, as/expression.c, bin/vasm; test inputs use the word; bench/ci scripts use the word; was macro; also used in replay.c (17): the script edits it
+# B	CC_COMPLEX_BINARY	unsafe	frontend/c/complex.c	one- or two-letter name; also a different thing in arch/x64, as/call-frame-information.c, as/expression.c, bin/vasm; test inputs use the word; src/scripts/ci scripts use the word; was macro; also used in replay.c (17): the script edits it
 # PUT	CC_EXPRESSION_OPERAND_NAME_APPEND	unsafe	frontend/c/expression-warnings.c	also a different thing in arch/a64, server/recipe.c; test inputs use the word; was macro; also used in replay.c (3): the script edits it
 # USED	CC_TRANSLATION_UNIT_USED_BYTES	unsafe	frontend/c/translation-unit.c	also a different thing in codegen/emitimpl.h; was macro
-# VPRIV	CC_PRIVATE	unsafe	frontend/c/ccimpl.h	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; bench/ci scripts use the word; was macro; also used in replay.c (10): the script edits it
+# VPRIV	CC_PRIVATE	unsafe	frontend/c/ccimpl.h	also a different thing in Makefile, arch/a64, arch/wasm, arch/x64; src/scripts/ci scripts use the word; was macro; also used in replay.c (10): the script edits it
 #
 # --- fields (497): struct fields, applied by the front-end-based tool; not part of the whole-word dry run
 ext	vector_extension_lanes	field	struct ctype	codegen reads fields of this name (the name is shared with other structs: only the front-end-based tool can tell them apart)

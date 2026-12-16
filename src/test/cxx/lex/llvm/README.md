@@ -1,7 +1,7 @@
 # clang's lexer tests
 
 Copied unchanged from llvm-project at bb04dac04a0f9e9b99ffc2e28b4806d4f98e7966
-(the commit `bench/fetch-testsuites.sh llvm` pins), under the Apache License
+(the commit `src/scripts/fetch-testsuites.sh llvm` pins), under the Apache License
 v2.0 with LLVM Exceptions (`LICENSE.TXT`):
 
 - `Lexer/`: `clang/test/Lexer/*.cpp`, except the `has_feature_*` and
@@ -12,7 +12,7 @@ v2.0 with LLVM Exceptions (`LICENSE.TXT`):
   standard's own subclause names (`lex.literal/lex.ext/p3.cpp` is
   `[lex.ext]/3`).
 
-`bench/cxx-lex.py` runs each test's `%clang_cc1` RUN lines through
+The lexer harness (`src/scripts/cxx-lex.py`, since removed) ran each test's `%clang_cc1` RUN lines through
 the driver (`v++ -fcxx-dump=raw-tokens`, `tokens`, `literal-claims`) and through clang, and compares preprocessing tokens,
 tokens and lexical diagnostics.  clang, not the `expected-*` directives, is
 the oracle: most of these tests also check the parser and Sema, which the C++

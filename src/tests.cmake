@@ -1,5 +1,5 @@
 # The tests: `ctest --preset vcc` (or x86, vtest, vir) in src/; the only entry point.
-# One list, so there is one answer to "what do I run".  A test is one of bench/'s
+# One list, so there is one answer to "what do I run".  A test is one of src/scripts/'s
 # harnesses with its arguments; the tools are built first (`cmake --build --preset vcc`).
 # Labels: x86 (needs an x86-64 Linux host), vtest (runs its programs through
 # vtest: one build process, one run process; AGENTS.md
@@ -62,7 +62,7 @@ set_tests_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
 add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
 set_tests_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@pick: after hoist-loop-addresses: differs")
-set(BENCH "${SRC}/../bench")
+set(BENCH "${SRC}/scripts")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
 set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
 
@@ -233,7 +233,7 @@ if(vtest_dep)
   # v++ -c = the object of v++ -S's text
   vtest_suite(x86-objects-O0 "x86;vtest" x86-objects -O 0)
   vtest_suite(x86-objects-O2 "x86;vtest" x86-objects -O 2)
-  # GCC's own suites, from the fetched work/testsuites/gcc (bench/fetch-testsuites.sh gcc), at -O0 as before
+  # GCC's own suites, from the fetched work/testsuites/gcc (src/scripts/fetch-testsuites.sh gcc), at -O0 as before
   set(gcc_testsuite "${SRC}/../work/testsuites/gcc")
   if(DEFINED ENV{VROOM_WORK})
     set(gcc_testsuite "$ENV{VROOM_WORK}/testsuites/gcc")
@@ -275,7 +275,7 @@ if(vtest_dep)
   endforeach()
 endif()
 # register allocation (SPEC-vir.md 15): viralloc on each src/test/vir-alloc/*.vir, which holds the expected
-# output and the `; SWEEP` of register counts it checks (was bench/vir-alloc.py's test mode)
+# output and the `; SWEEP` of register counts it checks (was src/scripts/vir-alloc.py's test mode)
 file(GLOB vir_alloc_tests CONFIGURE_DEPENDS "${SRC}/test/vir-alloc/*.vir")
 foreach(source ${vir_alloc_tests})
   get_filename_component(stem ${source} NAME_WE)

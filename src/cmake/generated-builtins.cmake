@@ -5,7 +5,7 @@
 # C++ code generation does not implement exceptions yet (PLAN-vir-eh.md).
 set(reader_SRC tools/clang-builtins/main.cpp tools/clang-builtins/reader.cpp tools/clang-builtins/arm.cpp)
 if(VCC_BUILTIN_READER_CXX)
-  # The reader stays at ${OUT}/clang-builtin-reader (bench/vcc-builtins.py finds it
+  # The reader stays at ${OUT}/clang-builtin-reader (src/scripts/vcc-builtins.py finds it
   # there) and `clang-builtin-reader` stays a buildable target; the imported
   # executable the generators use has its own name.
   set(reader_bin "${OUT}/clang-builtin-reader")
@@ -29,7 +29,7 @@ else()
     target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra ${vcc_werror_flag})
   endif()
 endif()
-file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/../contrib/clang-builtins/clang/include/clang/Basic/*.td")
+file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/third_party/clang-builtins/clang/include/clang/Basic/*.td")
 set(BUILTIN_GENERATED
   ${GEN}/frontend/integer-builtins.inc ${GEN}/frontend/stdc-builtins.inc
   ${GEN}/frontend/cxx-builtins.inc ${GEN}/frontend/c/target-builtins.inc
@@ -43,7 +43,7 @@ add_custom_command(OUTPUT ${BUILTIN_GENERATED}
   WORKING_DIRECTORY "${SRC}" COMMENT "Generating the builtin tables")
 add_custom_target(builtin-registrations DEPENDS ${BUILTIN_GENERATED})
 add_custom_target(clang-builtin-reader-check
-  COMMAND Python3::Interpreter ../bench/vcc-builtins.py --check-clang-reader
+  COMMAND Python3::Interpreter scripts/vcc-builtins.py --check-clang-reader
           --clang-reader $<TARGET_FILE:${reader_target}>
   COMMAND Python3::Interpreter tools/gen-builtin-registrations.py --check
           --reader $<TARGET_FILE:${reader_target}> --output-root ${GEN}

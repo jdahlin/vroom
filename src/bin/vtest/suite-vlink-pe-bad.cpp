@@ -1,6 +1,6 @@
 /*
  * The vlink-pe-bad suite: corrupt COFF objects, archives and import records fail cleanly in
- * vlink's PE linker (src/test/vlink-pe-bad, the old bench/vlink-pe-bad.py).
+ * vlink's PE linker (src/test/vlink-pe-bad, the old src/scripts/vlink-pe-bad.py).
  *
  * The good inputs are checked in: a COFF x86-64 object (functions, data, BSS, a COMDAT, relocations
  * of several types, a weak external), a GNU and a Microsoft archive holding it and a short import

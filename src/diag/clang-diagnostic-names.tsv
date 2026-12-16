@@ -1,4 +1,4 @@
-# clang 23.1.4: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.inc (bench/clangdiag.py names; escapes \ \t \n)
+# clang 23.1.4: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.inc (src/scripts/clangdiag.py names; escapes \ \t \n)
 backslash_newline_space	warning	backslash-newline-escape	backslash and newline separated by space
 err_32_bit_builtin_64_bit_tgt	error		this builtin is only available on 32-bit targets
 err_64_bit_builtin_32_bit_tgt	error		this builtin is only available on 64-bit targets

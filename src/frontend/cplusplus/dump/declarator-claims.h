@@ -9,7 +9,7 @@
  *     ::vcc_claim::array_of<::vcc_claim::pointer_to<::vcc_claim::function<
  *         ::vcc_claim::const_<::vcc_claim::pointer_to<int>>(char, ...)>>, (3)>
  *
- * bench/cxx-parse.py defines those alias templates and has clang compile
+ * src/scripts/cxx-parse.py defines those alias templates and has clang compile
  * static_assert(__is_same(decltype(a), CLAIM)) after the declaration: clang
  * checks our reading of how *, &, [] and () nest, of the cv-qualifiers and
  * of the combinations of type specifiers, and nobody compares syntax trees.

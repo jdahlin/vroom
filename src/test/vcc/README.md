@@ -1,7 +1,7 @@
 # vcc: our own regression tests (TODO.md T1)
 
 Self-checking programs, built by clang (the oracle) and by vcc, run under
-qemu by `bench/vcc-ctests.py --suite vcc`.  A test passes when vcc's build
+qemu by `vtest suite vcc`.  A test passes when vcc's build
 exits 0 and prints what clang's prints.  One file per bug; name it after
 what it checks, not after the bug number.
 

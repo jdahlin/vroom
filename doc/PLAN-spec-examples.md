@@ -11,8 +11,8 @@ It stays as it is; this suite is generated, never annotated, and scores the
 whole analysis, so its harness is `vtest suite cxx-spec`.
 
 vcc's C++ front end is measured mostly against clang's own tests
-(`bench/cxx-sema.py`), which encode clang's behaviour, bugs included.  The
-pilot audit of `[dcl.enum]` (`docs/audit/dcl.enum.md`, jdahlin/vroom#835: 47
+(`src/scripts/cxx-sema.py`), which encode clang's behaviour, bugs included.  The
+pilot audit of `[dcl.enum]` (`doc/audit/dcl.enum.md`, jdahlin/vroom#835: 47
 probes, verdicts from the standard) found two vcc bugs those tests missed and
 three places where clang 23, GCC 15 and MSVC 19.52 disagree with the
 standard.  The standard's own examples are the cheapest source of such
@@ -86,7 +86,7 @@ shows real bugs, as the pilot did.
 
 ## Which standards
 
-`bench/cxx-spec.py --tag` clones any tag of github.com/cplusplus/draft and
+`src/scripts/cxx-spec.py --tag` clones any tag of github.com/cplusplus/draft and
 knows the names of n4861 (C++20), n4950 (C++23) and n4659 (C++17).  The LaTeX
 sources are on GitHub from C++14's drafts on (n4140 is C++14; C++11's n3337
 predates the repository's LaTeX layout and needs checking in SE2).  Order:
@@ -154,7 +154,7 @@ writes one file per example, never edited by hand:
 ## Location (SE0)
 
 The standard's text may not be redistributed (main moved `docs/cxx-spec/`
-to `work/spec/cxx-spec`, made by `bench/fetch-testsuites.sh spec`, for that
+to `work/spec/cxx-spec`, made by `src/scripts/fetch-testsuites.sh spec`, for that
 reason), and the examples are its text.  So the tests are rendered outside
 the tree and only what is ours is checked in:
 
@@ -172,7 +172,7 @@ the tree and only what is ours is checked in:
 
 The manifest keeps the suite reviewable in diffs (a rule or verdict that
 changes shows there) without the text.  Hand audits like
-`docs/audit/dcl.enum/` stay where they are.
+`doc/audit/dcl.enum/` stay where they are.
 
 ## Harness and the number (SE3)
 
@@ -208,7 +208,7 @@ examples are listed, not scored.  The headline is the C++20 language
 clauses (not `lib`); `lib` and other drafts are separate rows.
 
 CI: `--check` against `results.tsv` (no pass lost, no failing line passing),
-in `src/ci-tests.cmake` (generic job, ~3 s at -j 8; `ci/setup-debian.sh` installs
+in `src/ci-tests.cmake` (generic job, ~3 s at -j 8; `.github/ci/setup-debian.sh` installs
 libc++).  The generator's `--check` needs clang on every example (~45 s, 5
 CPU minutes) and is run by hand when the generator or `work/spec/cxx-spec/`
 changes, not in CI.  A pass gained updates the
@@ -328,7 +328,7 @@ manifest, the tests are rendered into `work/spec/`).
 pilot example extracted or in `UNEXTRACTED.md`; the `[dcl.enum]` tests agree
 with the hand audit's verdicts; `--check` is idempotent.  Status: done for
 all of n4861 at once (SE2); `--check` reproduces the tree.  The comparison
-with docs/audit/dcl.enum (jdahlin/vroom#835) is still to do.
+with doc/audit/dcl.enum (jdahlin/vroom#835) is still to do.
 
 ### SE2: all of n4861
 All clauses; wrapping rules tuned until the "clang rejects an unmarked line"
@@ -360,7 +360,7 @@ it.  Status: done in `src/ci-tests.cmake` (generic job, ~3 s); a baseline
 line flipped by hand fails it.  The generator's `--check` stays manual (~45 s).
 
 ### SE5: C++23
-`bench/cxx-spec.py --tag n4950 --out work/spec/cxx-spec-n4950`, then the
+`src/scripts/cxx-spec.py --tag n4950 --out work/spec/cxx-spec-n4950`, then the
 generator; identical examples shared via the manifest.  Verified: C++23's
 number reported beside C++20's; examples new in C++23 listed.  Status: not
 started.

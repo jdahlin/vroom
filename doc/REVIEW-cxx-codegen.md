@@ -131,7 +131,7 @@ Not run for this review; read from the files the harnesses maintain.
 | Class layouts clang confirms / refutes | 24,632 / 208 | |
 | Known failures listed | 662 | `src/test/cxx/sema/clang-failures.txt` |
 | The standard's examples: pass / refused / wrong | 1,043 / 41 / 2 | `src/test/cxx/spec/n4861/results.tsv` |
-| C suite programs that pass compiled as C++ | 2,199 | `bench/cxx-c-suites.passing` |
+| C suite programs that pass compiled as C++ | 2,199 | `src/scripts/cxx-c-suites.passing` |
 
 A mutation probe written for this review changed 100,000 copies of the run
 tests at token level (delete, duplicate, swap, replace, truncate) and

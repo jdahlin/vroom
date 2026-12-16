@@ -1,4 +1,4 @@
-# musl libc as vcc's host: vcc built by clang 23 on Alpine (ci/alpine.Dockerfile)
+# musl libc as vcc's host: vcc built by clang 23 on Alpine (.github/ci/alpine.Dockerfile)
 # and the C suites run there (sh -c 'cd src && cmake --workflow --preset musl').  The checkout runs on the
 # Ubuntu runner and the job in a container of its own, with the workspace
 # mounted: the runner's JavaScript actions need glibc, so the job cannot be a
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Alpine image
-        run: docker build -q -t vroom-alpine -f ci/alpine.Dockerfile ci
+        run: docker build -q -t vroom-alpine -f .github/ci/alpine.Dockerfile .github/ci
       # a hash of the installed packages' versions, clang, lld and QEMU:
       # Alpine moves its packages under an unchanged Dockerfile, and a cached
       # pass is not run again with the new linker or emulator

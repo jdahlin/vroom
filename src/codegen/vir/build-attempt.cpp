@@ -88,7 +88,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
 }
 
 /*
- * -fvir-stats, after a TU's code is generated (stderr, parsed by bench/vir-failures.py):
+ * -fvir-stats, after a TU's code is generated (stderr, parsed by src/scripts/vir-failures.py):
  *   vcc vir: attempted=N lowered=N failed=N
  *   vcc vir-failure: reason=NAME count=N example=FUNCTION detail=TEXT-TO-END-OF-LINE
  * attempted: functions the VIR builder was started on; lowered: emitted from

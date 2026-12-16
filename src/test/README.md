@@ -1,6 +1,6 @@
 # vcc test suites
 
-Run them with `vtest suite vcc -j 6` (and gcc, tcc, inline, alias; `bench/vcc-ctests.py` is the macOS runner only).  Each test is
+Run them with `vtest suite vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
 built by clang (the oracle) and by vcc, linked with the bare-metal runtime in
 `rt/` and run under `qemu-system-aarch64 -M virt`; vcc passes when it prints
 and exits like clang's build.
@@ -14,7 +14,7 @@ and exits like clang's build.
 | `rt/` | our runtime: start.S, link.ld, a tiny libc (rt.c, include/) | here | | |
 | `emit/` | emitter tests (run.sh) | here | | |
 | `vcc/` | our regression tests, one per bug found outside the kernel (`--suite vcc`; self-checking: exit 0 or `abort()`, output compared with clang's) | here | | |
-| `vas/` | assembler encodings checked against llvm-mc: `bench/vas-enc.py $PWD/src/test/vas` | here | | |
+| `vas/` | assembler encodings checked against llvm-mc: `vtest suite vas-obj` | here | | |
 
 The files are vendored as they are (no local edits), so updating is a copy.
 
@@ -37,7 +37,7 @@ and tcc tests2 covers the same ground).
 
 ## External suites, not vendored (`work/testsuites/`)
 
-`bench/fetch-testsuites.sh [NAME...]` downloads these (shallow, sparse) at
+`src/scripts/fetch-testsuites.sh [NAME...]` downloads these (shallow, sparse) at
 the commits pinned in the script; `work/testsuites/MANIFEST` records what is
 there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone, doc/PLAN-tests.md T10); see TEST.plan for the other suite harnesses.
 
@@ -53,7 +53,7 @@ there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (the
 | `chibicc`, `cproc` | the compilers' own C11 tests (50, 213) | MIT / ISC |
 
 Kefir source provenance, migration, licenses and mapped upstream contracts are
-recorded in `bench/kefir-source.json`. Its baseline requires the clean pinned
+recorded in `src/scripts/kefir-source.json`. Its baseline requires the clean pinned
 checkout; artifacts retain the immutable source snapshot, hashes, raw profiles
 and every compile/link/run command. Unsupported capabilities and oracle errors
 are reported separately from candidate failures.
@@ -72,7 +72,7 @@ cp tinycc/tests/tests2/* src/test/tcc-tests2/; cp tinycc/COPYING src/test/tcc-te
 Then update the commits above and the `TCC_SKIP` list in the runner (it
 mirrors the SKIP/FLAGS lines in `tcc-tests2/Makefile`).
 
-The inline suite, from `bench/fetch-testsuites.sh gcc llvm-test-suite`:
+The inline suite, from `src/scripts/fetch-testsuites.sh gcc llvm-test-suite`:
 ```
 G=work/testsuites/gcc/gcc/testsuite L=work/testsuites/llvm-test-suite D=src/test/inline
 { grep -l 'dg-do run' $G/gcc.dg/ipa/*.c; ls $G/gcc.dg/torture/*inl*.c | xargs grep -l 'dg-do run'

@@ -1,4 +1,4 @@
-# CI's test set, one test per step of the old ci/premerge.sh, labelled by job:
+# CI's test set, one test per step of the old .github/ci/premerge.sh, labelled by job:
 # `ctest --preset JOB` in src/ (arm64, generic, x86, asan, tsan, musl, macos), after
 # building that job's tools (vcc, or vcc-asan / vcc-tsan for the sanitizer jobs).  A command is
 # the shell text that step ran, with J (jobs), BUILD and B (the tools), LOGS and CXX_RUN_LEVELS
@@ -26,7 +26,7 @@ function(ci_test job name guard)
   endif()
 endfunction()
 
-ci_test(arm64 runtime-exceptions "" [=[python3 bench/test-vcc-ctests.py RuntimeExceptions]=])
+ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" suite builtin-consistency]=])
 ci_test(arm64 builtin-bodies "" [=["$BUILD/vtest" suite builtins -k body/]=])
 ci_test(arm64 vir-run-check "" [=["$BUILD/vtest" suite vir-run-check -j "$J"]=])
@@ -65,12 +65,12 @@ ci_test(generic builtin-stubs "" [=["$BUILD/vtest" suite builtins -k stub/]=])
 ci_test(generic clang-builtin-reader "" [=[cd src && cmake --build --preset vcc --target clang-builtin-reader-check -j "$J"]=])
 ci_test(generic builtin-typed-samples "" [=["$BUILD/vtest" suite builtins -k sample/]=])
 ci_test(generic memory-cells-generated "" [=["$BUILD/vtest" gen memory-cells --check]=])
-ci_test(generic spec "" [=[VTEST="$BUILD/vtest" sh bench/fetch-testsuites.sh spec]=])
+ci_test(generic spec "" [=[VTEST="$BUILD/vtest" sh src/scripts/fetch-testsuites.sh spec]=])
 ci_test(generic spec-examples "" [=["$BUILD/vtest" gen parse-examples --check]=])
 ci_test(generic cxx-spec-refs "" [=["$BUILD/vtest" check spec-refs]=])
 ci_test(generic cxx-spec-refs-selftest "" [=[env -u VCC_SPEC "$BUILD/vtest" check spec-refs --selftest]=])
 ci_test(generic cxx-mangle-unit "" [=["$BUILD/vtest" suite cxx-mangle-unit]=])
-ci_test(generic cxx-mangle-clang "" [=[sh bench/fetch-testsuites.sh llvm && "$BUILD/vtest" suite cxx-mangle]=])
+ci_test(generic cxx-mangle-clang "" [=[sh src/scripts/fetch-testsuites.sh llvm && "$BUILD/vtest" suite cxx-mangle]=])
 ci_test(generic cxx-target "" [=["$BUILD/vtest" suite cxx-target]=])
 ci_test(generic cxx-spec-anchors "" [=["$BUILD/vtest" check cxx-spec-anchors --check]=])
 ci_test(generic cxx-nullptr "" [=["$BUILD/vtest" check cxx-nullptr --check]=])
@@ -112,7 +112,7 @@ ci_test(generic cxx-debug-lines "" [=["$BUILD/vtest" suite cxx-debug-lines]=])
 ci_test(generic vlink-opts "" [=["$BUILD/vtest" suite vlink-opts]=])
 ci_test(generic onboarding "" [=["$BUILD/vtest" suite onboarding]=])
 ci_test(generic cxx-depfile "" [=["$BUILD/vtest" suite cxx-depfile]=])
-ci_test(generic cxx-sema "" [=[sh -c 'sh bench/fetch-testsuites.sh llvm && "$1/vtest" suite cxx-sema' sh "$BUILD"]=])
+ci_test(generic cxx-sema "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$1/vtest" suite cxx-sema' sh "$BUILD"]=])
 ci_test(generic vir-tests "" [=[    "$BUILD/vtest" suite vir -j "$J"]=])
 ci_test(generic vir-roundtrip "" [=["$BUILD/vtest" suite vir-roundtrip -j "$J"]=])
 ci_test(generic vir-shape "" [=[    "$BUILD/vtest" suite vir-shape -j "$J"]=])
@@ -123,7 +123,7 @@ ci_test(generic vir-vectorize "" [=["$BUILD/vtest" suite vir-vectorize -j "$J"]=
 ci_test(generic diag "" [=[        "$BUILD/vtest" suite diag -j "$J"]=])
 ci_test(generic task-test "" [=[   "$BUILD/task-test"]=])
 ci_test(generic fuzz-regress "" [=[cd src && cmake --build --preset vcc --target fuzz-regress -j "$J"]=])
-ci_test(generic runtime-oracle-harness "" [=[python3 bench/test-vcc-ctests.py OracleTests]=])
+ci_test(generic runtime-oracle-harness "" [=[python3 src/scripts/test-vcc-ctests.py OracleTests]=])
 ci_test(x86 x86-intrinsics-cxx "" [=["$BUILD/vtest" suite x86-intrinsics-cxx -j "$J" -O 0]=])
 ci_test(x86 abi-x86 "" [=["$BUILD/vtest" suite abi -j "$J"]=])
 ci_test(x86 abi-cxx-x86 "" [=["$BUILD/vtest" suite cxx-abi -j "$J"]=])
@@ -149,7 +149,7 @@ ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 ci_test(macos vtest-vcc "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" suite vcc -j "$J" -O "$L" --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 # (`vtest all` is not here yet: 10 suites still fail on the Mac for the known gaps of TODO.md T-darwin-vtest, and it takes 12 minutes on the runner)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
-ci_test(macos vlink-macho "" [=[python3 bench/vlink-macho.py --base "$BUILD"]=])
+ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])
 ci_test(apple-clang task-test "" [=["$BUILD/task-test"]=])
 ci_test(apple-clang virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" suite vcc -j "$J"]=])
@@ -159,7 +159,7 @@ ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" suite vcc -j "$J"]=])
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)
-ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh bench/msvc-libcxx-headers.sh build/msvc-libcxx && sh bench/msvc-header-links.sh build/msvc-win && python3 bench/msvc-self.py --out build/msvc-out -j "$J" && "$BUILD/vtest" msvc-run emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && cp "$BUILD/vtest" build/msvc-out/vtest && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz build/msvc-out/vtest]=])
+ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh src/scripts/msvc-libcxx-headers.sh build/msvc-libcxx && sh src/scripts/msvc-header-links.sh build/msvc-win && python3 src/scripts/msvc-self.py --out build/msvc-out -j "$J" && "$BUILD/vtest" msvc-run emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && cp "$BUILD/vtest" build/msvc-out/vtest && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz build/msvc-out/vtest]=])
 # vtest's loader is glibc's, so the C suites cannot run on a musl host (they ran under qemu-system with
 # vcc-ctests.py, which is now macOS's alone; doc/PLAN-tests.md T9): the musl job builds every tool with
 # clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and

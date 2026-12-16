@@ -35,7 +35,7 @@ used on vcc's side.
 (`clang --target=x86_64-w64-mingw32`, the same clang 23 as the other tables);
 data taken from clang once lives in generated files.  The output for arm64,
 x86-64 Linux, Darwin and wasm must not change: every commit is checked with
-`bench/vcc-same.py` against a base built before the step.
+`src/scripts/vcc-same.py` against a base built before the step.
 
 ## Starting point (2026-11-13)
 
@@ -85,7 +85,7 @@ object tools, Wine 11.  To add:
 
 1. **A mingw-w64 sysroot** (the only missing piece locally).  Use a pinned
    **llvm-mingw** release (UCRT, x86-64 Linux host), fetched to
-   `work/llvm-mingw` by `bench/fetch-testsuites.sh llvm-mingw` with its
+   `work/llvm-mingw` by `src/scripts/fetch-testsuites.sh llvm-mingw` with its
    SHA-256.  It has the headers, CRT, import libraries, compiler-rt builtins
    and libunwind in one tree and needs no GCC.  Only its `x86_64-w64-mingw32/`
    sysroot and `lib/clang/*/lib/windows` are used; the compiler stays the
@@ -118,17 +118,17 @@ harnesses green.  If the PR grows too large to review, WIN7 (vlink) and WIN8
 
 | # | Deliverable | Criterion |
 |---|---|---|
-| WIN0 | **Reference chain and harness skeleton.** llvm-mingw fetch; `bench/winehelp.py` finds the sysroot and Wine; `bench/vcc-win64.py` (from `vcc-x86.py`): every test built by clang for the target, linked by lld, run under Wine, results cached in `build/.../win64tests/ref`; the test runtime (`src/test/rt`) builds for the target | clang's side of the three suites (gcc torture, tcc tests2, `src/test/vcc`) runs under Wine; tests that cannot work on Windows (signals, `fork`, LP64 assumptions) are listed with a reason |
+| WIN0 | **Reference chain and harness skeleton.** llvm-mingw fetch; `src/scripts/winehelp.py` finds the sysroot and Wine; `src/scripts/vcc-win64.py` (from `vcc-x86.py`): every test built by clang for the target, linked by lld, run under Wine, results cached in `build/.../win64tests/ref`; the test runtime (`src/test/rt`) builds for the target | clang's side of the three suites (gcc torture, tcc tests2, `src/test/vcc`) runs under Wine; tests that cannot work on Windows (signals, `fork`, LP64 assumptions) are listed with a reason |
 | WIN1 | **Target and front end.** `PP_WIN64` (triples `x86_64-w64-mingw32`, `x86_64-w64-windows-gnu`, `x86_64-pc-windows-gnu`); `CC_LLP64(c)`; predefines and `__has_*` columns from clang (`gen-ppdata.sh`, `src/driver/predef.c`); `wchar_t`/`wint_t`/`size_t`/`intptr_t` types; integer literal typing with a 32-bit `long`; the calling-convention keywords as attributes (`__cdecl`, `__stdcall`, `__fastcall`: accepted and ignored on x64); `dllimport`/`dllexport`; `ms_abi`/`sysv_abi`; `__builtin_ms_va_list`; `ms_struct`/`gcc_struct` and MS bit-field layout; search paths from `--sysroot` | `v++ -dM -E` = clang's byte for byte; `vcc-diff.py`-style parity on the sysroot's headers (`windows.h`, `stdio.h`, every CRT header); `vcc-sema.py layout`, `vcc-bflayout.py` and `vcc-ldconst.py` for the target checked by clang; `vcc-driver.py` cases |
-| WIN2 | **Calling convention**, direct emitter (`arch/x64/codegen/abi.c` split into `abi-sysv.c` and `abi-win64.c` behind one interface) and VIR (`arch/x64/vir/calling-convention.c`): argument and return classes of the table above, shadow space, varargs both ways, the callee-saved set (GPR and xmm6-15), no red zone, `ms_abi`/`sysv_abi` per function on both OSes | `bench/vcc-abi.py --target win64` and `vcc-abi-generated.py`: clang/vcc x caller/callee, under Wine; `ms_abi` functions on x86-64 Linux run natively against clang |
+| WIN2 | **Calling convention**, direct emitter (`arch/x64/codegen/abi.c` split into `abi-sysv.c` and `abi-win64.c` behind one interface) and VIR (`arch/x64/vir/calling-convention.c`): argument and return classes of the table above, shadow space, varargs both ways, the callee-saved set (GPR and xmm6-15), no red zone, `ms_abi`/`sysv_abi` per function on both OSes | `src/scripts/vcc-abi.py --target win64` and `vcc-abi-generated.py`: clang/vcc x caller/callee, under Wine; `ms_abi` functions on x86-64 Linux run natively against clang |
 | WIN3 | **Frames, probes and `-S`.** Prologue in the form the Windows unwinder requires (pushes, one allocation, optional frame pointer, XMM saves) with the `.seh_*` directives; epilogues only in the forms the unwinder recognises (`add`/`lea rsp`, pops, `ret` or tail `jmp`), which constrains shrink-wrapping and tail calls; `___chkstk_ms` for large frames, `alloca` and VLAs; `.def/.scl/.type/.endef`, `@feat.00`, section names and flags (`.rdata`, `.tls$`, `.ctors`), COMDAT, `.comm` with log2 alignment, weak externals; `.refptr.` stubs, `__imp_`; native TLS | `vcc-win64.py`: vcc `-S`, assembled by clang, linked by lld, run under Wine: the three suites match clang's outputs; the unwind tests of point 4 pass under Wine |
 | WIN4 | **Assembler for COFF.** `vas`/inline asm: the `.seh_*` family, `.def/.scl/.type/.endef`, `.section` with COFF flags and COMDAT selection, `.secrel32`, `.secidx`, `.rva`/`@IMGREL`, `@SECREL32`, `.linkonce`, `.weak` as weak external | `vtest suite vas-obj` cases for the target; `vas-corpus.py` on `clang -S` of the test C files for the target |
 | WIN5 | **COFF objects.** `src/platform/win/coff.c` beside `elf.c` (header, section table, symbol table with aux records, string table, relocations `ADDR64 ADDR32 ADDR32NB REL32 REL32_1..5 SECREL SECTION`, COMDAT, `.bss` sizes, alignment in section flags) and `.pdata`/`.xdata` built from the SEH directives as LLVM MC does; `-c` directly from the records | `vcc-win64.py --objcmp`: `v++ -c` byte-identical to clang assembling vcc's `-S`; `llvm-readobj --unwind` equal; the suites run with `--obj`; `vtest suite vlink-bad`-style corrupt COFF input fails cleanly |
 | WIN6 | **Debug info and the rest of the flags.** DWARF in COFF sections (`.debug_*` with section-relative relocations) for `-g`; `-ffunction-sections`/`-fdata-sections`; `-fPIC`/`-fPIE` accepted (everything is position independent already); `-municode`, `-mwindows`, `-mconsole`, `-mthreads` in the driver | `vcc-dwarf.py` for the target (`dwarfdump --verify`, `.text` unchanged); Wine's `winedbg --command bt` shows vcc's frames with lines; `vcc-driver.py` |
 | WIN7 | **vlink writes PE.** `src/platform/win/pe-linker.c` (as `macho-linker.c`: chosen when the first input is COFF or by `-m i386pep`): COFF and archive input, import libraries (short import records and GNU-style `.idata$N` objects), `.idata` synthesis, section merge by `$` suffix, COMDAT and weak-external resolution, `--gc-sections`, base relocations, sorted `.pdata`, the TLS directory, MinGW pseudo-relocations, `.ctors`/`.dtors`, `__ImageBase` and the other linker symbols, deterministic header (timestamp, checksum), `--subsystem`, `--entry`, `-shared` with an export table and `--out-implib` | `vcc-win64.py --vlink`: the loaded image identical to lld's for every test (as `VCC_LDCMP` does for ELF) and it runs under Wine; `vlink-opts.py` cases vs `ld.lld -m i386pep`; corrupt inputs fail cleanly; a DLL built by vlink loads into a clang-built program |
 | WIN7R | **vcc's own runtime library** for the target (`src/runtime/`, built by vcc into `libvccrt.a`, linked by the driver in place of compiler-rt/libgcc): `___chkstk_ms`, the `__int128` helpers (`__udivti3 __divti3 __umodti3 __modti3 __multi3`, shifts), the integer/FP conversions the code generator calls, whatever `long double` and `__float128` operations are not inline | every helper tested against compiler-rt's results on generated inputs (differential, under Wine); the three suites and WIN8's projects link with `-nodefaultlibs` + `libvccrt.a` + the CRT only: `llvm-nm` of each vcc-built executable's link shows no object from compiler-rt, libgcc or libunwind |
-| WIN8 | **Real projects.** zlib, SQLite and FFmpeg (C fallbacks, then with NASM) cross-compiled by vcc, their own test suites run under Wine, against clang's cross build (`bench/zlib/run.py`, `bench/sqlite/run.py`, `bench/ffmpeg/run.py` with `--target win64`); `vccd` serves the cross builds (`CC="vcc --target=..."` in a meson/CMake cross file) | the same test sets pass as with clang; no vcc-only failures; zlib's output bytes equal clang's build |
-| WIN9 | **CI.** `.github/workflows/win64.yml` (reusable, called from `premerge.yml`, added to `gate`'s `needs`) with two jobs: **`wine`** on `ubuntu-24.04` in the Debian container (`ci/setup-debian.sh win64` adds Wine and the pinned llvm-mingw; `cmake --workflow --preset win64` runs WIN1-WIN7's harnesses and builds zlib and SQLite with vcc), which uploads the vcc-built executables with a manifest of expected output and exit code per test; **`native`** on `windows-latest`, which downloads that artifact and runs every executable on real Windows with a small Python runner, including the unwind tests | both jobs green and in the gate; the cache keys include the llvm-mingw and Wine versions (`toolfp`) |
+| WIN8 | **Real projects.** zlib, SQLite and FFmpeg (C fallbacks, then with NASM) cross-compiled by vcc, their own test suites run under Wine, against clang's cross build (`src/scripts/zlib/run.py`, `src/scripts/sqlite/run.py`, `src/scripts/ffmpeg/run.py` with `--target win64`); `vccd` serves the cross builds (`CC="vcc --target=..."` in a meson/CMake cross file) | the same test sets pass as with clang; no vcc-only failures; zlib's output bytes equal clang's build |
+| WIN9 | **CI.** `.github/workflows/win64.yml` (reusable, called from `premerge.yml`, added to `gate`'s `needs`) with two jobs: **`wine`** on `ubuntu-24.04` in the Debian container (`.github/ci/setup-debian.sh win64` adds Wine and the pinned llvm-mingw; `cmake --workflow --preset win64` runs WIN1-WIN7's harnesses and builds zlib and SQLite with vcc), which uploads the vcc-built executables with a manifest of expected output and exit code per test; **`native`** on `windows-latest`, which downloads that artifact and runs every executable on real Windows with a small Python runner, including the unwind tests | both jobs green and in the gate; the cache keys include the llvm-mingw and Wine versions (`toolfp`) |
 | WIN10 | **vcc on Windows** (after the PR; listed so the design leaves room): `src/port/` for Windows (file mapping with `VirtualAlloc` reservations, threads, named pipes for `vccd`, no `fork`), vcc built by vcc for the target, and the `native` CI job compiling the suites on the runner | `vcc.exe` built by vcc compiles the suites on `windows-latest`; `-S` output byte-identical to the Linux-hosted vcc (as `vcc-self.py` for wasm) |
 
 Order: WIN0 first (nothing can be judged without the reference side); WIN1
@@ -186,7 +186,7 @@ start as soon as WIN3 runs (its `cmake --workflow --preset win64` grows with the
   the like with inline asm and `__builtin_*`; `vcc-builtins.py` for the
   target shows which builtins the headers need.
 - **Wine in CI:** Debian 13 packages an older Wine than the 11.0 here; either
-  WineHQ's repository in `ci/setup-debian.sh` or accept the difference and
+  WineHQ's repository in `.github/ci/setup-debian.sh` or accept the difference and
   let the `native` job cover it.
 - **Windows runner minutes** cost twice Linux's on the free plan; the
   `native` job only runs prebuilt executables, so it stays short.
@@ -195,12 +195,12 @@ start as soon as WIN3 runs (its `cmake --workflow --preset win64` grows with the
 
 ### WIN0 (2026-11-13): done
 
-`bench/fetch-testsuites.sh llvm-mingw` fetches llvm-mingw 20261104 (UCRT,
+`src/scripts/fetch-testsuites.sh llvm-mingw` fetches llvm-mingw 20261104 (UCRT,
 x86-64 Linux host; SHA-256 checked) to `work/llvm-mingw/`.
-`bench/winehelp.py` has `MINGW_SYSROOT` (`VCC_MINGW_SYSROOT`), `WINE`
+`src/scripts/winehelp.py` has `MINGW_SYSROOT` (`VCC_MINGW_SYSROOT`), `WINE`
 (`WINE`), `wine_env` and `wine_start` (a prefix per build tree,
 `BUILD/wine`, created once, one `wineserver -p60`; `WINEDEBUG=-all`, no
-display, no Mono/Gecko, no winedbg).  `bench/vcc-win64.py` (from
+display, no Mono/Gecko, no winedbg).  `src/scripts/vcc-win64.py` (from
 `vcc-x86.py`) builds every test with the host's clang 23 and links with
 `clang --target=x86_64-w64-mingw32 --sysroot=S -resource-dir=S/lib/clang/23
 -rtlib=compiler-rt --unwindlib=none -fuse-ld=lld -static` (llvm-mingw's
@@ -278,11 +278,11 @@ is wired (`v++ -S`, `--obj`, `--objcmp`) and fails at `as` until WIN1-WIN3.
   knowledge for `-H`/markers, `#pragma GCC system_header` markers).
 - **Verified** (this host, clang 23.1.6, llvm-mingw 20261104):
   `-dM -E` byte-identical for 29 flag sets x 3 triples (87/87);
-  `bench/vcc-driver.py` 76 new rows (`-E` and `-dM`) all pass (229/304
+  `src/scripts/vcc-driver.py` 76 new rows (`-E` and `-dM`) all pass (229/304
   overall, the 75 others are the arm64 tables' clang 23.1.4 version macros,
-  as before); `bench/vcc-diff.py --win64` (982 of the 1547 top-level headers
+  as before); `src/scripts/vcc-diff.py --win64` (982 of the 1547 top-level headers
   clang accepts + 8 flag variants = 990 TUs): cmp, text, textc, dm, deps, hdr
-  990/990, lines 989/990, dd 988/990; `bench/vcc-sema.py --win64` run
+  990/990, lines 989/990, dd 988/990; `src/scripts/vcc-sema.py --win64` run
   990/990, batch 990/990, layout 990/990 (21.1 M claims checked by clang);
   `vcc-bflayout.py` x86_64-w64-mingw32 (MS layout) and `-mno-ms-bitfields`
   6467 claims each, x86-64 Linux with `-mms-bitfields` 6449, 0 rejected (also
@@ -350,11 +350,11 @@ is wired (`v++ -S`, `--obj`, `--objcmp`) and fails at `as` until WIN1-WIN3.
   (`declarator.c`); `ms_struct` (MinGW's default) aligns a builtin scalar
   field to its size whatever a typedef says, not enums (clang's
   `IsMsStruct` rule; `record-layout.c`).
-- **Verified:** `bench/vcc-abi.py --target win64` 28 pass, 3 xfail (packed
+- **Verified:** `src/scripts/vcc-abi.py --target win64` 28 pass, 3 xfail (packed
   boolean vectors, TODO.md), 4 skipped (clang's own build fails or LP64),
   the same with `--vir`; `--target x86_64` 35/35 (the new `msabi_calls`:
   ms_abi functions natively against clang, sysv_abi ones under Wine);
-  `bench/vcc-abi-generated.py --target x86_64-w64-mingw32 --count 100`:
+  `src/scripts/vcc-abi-generated.py --target x86_64-w64-mingw32 --count 100`:
   gcc 92 pass, 8 unsupported (decimal float), llvm 100/100 (before the
   `ms_struct` fix gcc's case 36, an under-aligned enum typedef, failed).
 
@@ -384,7 +384,7 @@ is wired (`v++ -S`, `--obj`, `--objcmp`) and fails at `as` until WIN1-WIN3.
   dllimport through `__imp_NAME` (`callq *__imp_f(%rip)`); native TLS
   (`_tls_index`, `%gs:88`, `NAME@SECREL32`); no PIC/GOT; -g: `"dr"` DWARF
   sections and `.secrel32` (enough for clang's assembler; WIN6).
-- **Verified:** `bench/vcc-win64.py -j 6 --seh` 2012/2016 (gcc 1612/1612,
+- **Verified:** `src/scripts/vcc-win64.py -j 6 --seh` 2012/2016 (gcc 1612/1612,
   tcc 105/106, vcc 291/294, win64 4/4), and the same with `--vir`; the SEH
   checker passes on every object but one naked function.  Remaining:
   `tcc/95_bitfields_ms` (MS layout of a packed record after `:0`, TODO.md),
@@ -456,15 +456,15 @@ the CIE's 8 (`.cfi_adjust_cfa_offset` first was off by 8 on ELF too).
 
 Measured:
 - `vtest suite vas-obj`: 77/77 (13 new `win64-*.s` cases, 3 of them error files).
-- `bench/vas-corpus.py --target x86_64-w64-mingw32` (clang -S at -O0 and
+- `src/scripts/vas-corpus.py --target x86_64-w64-mingw32` (clang -S at -O0 and
   -O2 of every C file under `src/test`): 4494/4494 identical; 854 skipped
   (clang -S fails without a sysroot: headers the test runtime lacks).
-- `bench/vcc-win64.py --vasm-ref`: 2011/2012 run like clang's build under
+- `src/scripts/vcc-win64.py --vasm-ref`: 2011/2012 run like clang's build under
   Wine and are clang -c's object (gcc 1612, tcc 106, vcc 293/294); the one
   left is `vcc/debug_asm` (`-g`): clang writes DWARF 4 line tables for this
   target (include directories and file names in `.debug_line`), vasm writes
   version 5 with `.debug_line_str` (WIN6).
-- `bench/vas-mutate.py -n 20000` (two seeds) with the ASan/UBSan vasm: no
+- `src/scripts/vas-mutate.py -n 20000` (two seeds) with the ASan/UBSan vasm: no
   crash; it found two signed overflows on absurd input, fixed.
 - Unchanged elsewhere: vas-obj ELF cases, `vas-enc.py` 1181 ok,
   `vcc-x86.py --suite vcc --objcmp` 323/323, x86-64 ELF vas-corpus: the
@@ -525,11 +525,11 @@ passes to `ld.lld` for MinGW and reproduces lld-link's MinGW mode:
 
 Measured:
 
-- `bench/vcc-win64.py --vlink-ref -j 4` (clang's object of every test linked
+- `src/scripts/vcc-win64.py --vlink-ref -j 4` (clang's object of every test linked
   by lld and by vlink with clang's own link line, `--ld-path`): runs-ok
   2012/2012 and image-identical 2012/2012 (gcc 1612, tcc 106, vcc 294),
   83 s cold at `-j 4`.
-- `bench/vlink-pe.py --run`: 57/57 cases against `ld.lld -m i386pep`
+- `src/scripts/vlink-pe.py --run`: 57/57 cases against `ld.lld -m i386pep`
   (options, errors, weak, TLS, constructors, selectany, COMMON, archives,
   `--whole-archive`, DLLs with `--out-implib` and a `.def`, auto-import of
   data from a DLL, a GNU dlltool-style import library, local `__imp_`):
@@ -577,7 +577,7 @@ image-identical 2012/2012 (134 s cold); `vlink-pe-bad.py` (ASan) 530/530;
 `src/runtime/build.sh` (`make -C src vccrt`; CC and AR are parameters,
 today clang for the target and vcc's `var`).  Written from the helpers'
 specifications, no compiler-rt or libgcc source; compiler-rt is only the
-oracle in `bench/vccrt-test.py`.
+oracle in `src/scripts/vccrt-test.py`.
 
 Which helpers, from data (`vccrt-test.py needs`): 70.  The test objects
 (clang, -O0 and -O2, the 2012 reference-ok tests) need 41 of them (36 at
@@ -659,7 +659,7 @@ supported (C cannot read MXCSR without an intrinsic).
   archive whose first member is not an object, all as llvm-ar.
   ARM64EC/ARM64X members and archives mixing ARM64 with other COFF
   machines (llvm-ar adds `/<ECSYMBOLS>/`) are refused.  Verified:
-  `bench/var-cmp.py coff` (new mode, no kernel tree) 230/230 cases
+  `src/scripts/var-cmp.py coff` (new mode, no kernel tree) 230/230 cases
   byte-identical to llvm-ar 23 (115 command sequences, again with
   SYM64_THRESHOLD=0: rcs/rc/qc/crsD/D/U/S/T, r/q/d/s/m/t/p/x, libvccrt's 13
   objects, 356 COFF and 51 ELF objects from the suites, 60 generated files,
@@ -677,10 +677,10 @@ supported (C cannot read MXCSR without an intrinsic).
 `gate`'s `needs`):
 
 - **`wine`** (ubuntu-24.04, `container: debian:trixie`, 45 min limit):
-  `ci/setup-debian.sh win64` installs Debian 13's Wine (10.0; no i386
-  architecture, 64-bit loader only) and runs `bench/fetch-testsuites.sh
+  `.github/ci/setup-debian.sh win64` installs Debian 13's Wine (10.0; no i386
+  architecture, 64-bit loader only) and runs `src/scripts/fetch-testsuites.sh
   llvm-mingw` (SHA-256 checked; in a plain checkout it unpacks into
-  `work/llvm-mingw`, where `bench/winehelp.py` looks).  The release tarball
+  `work/llvm-mingw`, where `src/scripts/winehelp.py` looks).  The release tarball
   (80 MB) is cached by `actions/cache` keyed on `MINGW_REL`/`MINGW_SHA256`;
   `toolfp` adds `wine --version` and the pin.  A second cache holds ccache,
   `win64tests/ref` and the pass caches.  Then `cmake --workflow --preset win64`:
@@ -689,8 +689,8 @@ supported (C cannot read MXCSR without an intrinsic).
   `var-cmp.py coff` (moved here from the arm64 job), and `win64-pack`:
   `build/linux/win64-exes.tar.xz`, uploaded as the `win64-exes` artifact.
 - **`native`** (windows-2025, 15 min limit, `needs: wine`): sparse checkout
-  of the runner and the allow-list, Python 3.12, `bench/win64-native.py
-  win64-exes.tar.xz --allow ci/win64-native-allow.txt`.  No compiler.
+  of the runner and the allow-list, Python 3.12, `src/scripts/win64-native.py
+  win64-exes.tar.xz --allow .github/ci/win64-native-allow.txt`.  No compiler.
 
 `--export DIR` (`vcc-win64.py`, any mode; `vccrt-test.py diff|chkstk`)
 writes the passing programs and `DIR/*.manifest.json` (per test: exe, argv,
@@ -699,7 +699,7 @@ under Wine).  A test passing from the pass cache is linked again (the link
 is deterministic) and exported without running.  The exported programs
 today: clang's objects linked by vlink with libvccrt.a (2013) plus the
 differential and stack-probe programs of `vccrt-test.py`.
-`bench/win64-native.py` runs each in an empty directory, in parallel, with
+`src/scripts/win64-native.py` runs each in an empty directory, in parallel, with
 the manifest's timeout; stdout compared with `\r\n` as `\n`, exit codes
 equal (a code above 255 that is not an NTSTATUS also modulo 256, as Wine
 reports them); failures to `$GITHUB_STEP_SUMMARY`; allowed failures need a
@@ -713,11 +713,11 @@ is merged, with no CI change:
 
 | step | runs when | then |
 |---|---|---|
-| `win64-own` | `bench/vcc-win64.py` has `'--own'` | `vcc-win64.py --own --export`: the exported programs become vcc's (and `--vccrt-ref` runs without `--export`) |
+| `win64-own` | `src/scripts/vcc-win64.py` has `'--own'` | `vcc-win64.py --own --export`: the exported programs become vcc's (and `--vccrt-ref` runs without `--export`) |
 | `win64-own-vir` | ... and `'--vir'` | `vcc-win64.py --own --vir` |
-| `abi-win64` | `bench/vcc-abi.py` mentions `win64` | `vcc-abi.py --target win64` |
+| `abi-win64` | `src/scripts/vcc-abi.py` mentions `win64` | `vcc-abi.py --target win64` |
 | `vas-obj-coff` | `src/test/vas-obj/{win64,coff}-*.s` exist | `vas-obj.py` |
-| `zlib-win64`, `sqlite-win64` (WIN8 hook) | `bench/{zlib,sqlite}/run.py` mention `win64` | `run.py --target win64 all` |
+| `zlib-win64`, `sqlite-win64` (WIN8 hook) | `src/scripts/{zlib,sqlite}/run.py` mention `win64` | `run.py --target win64 all` |
 
 Found on the way: `gcc/941014-2` prints a field of fresh `malloc` memory
 when it happens to be set; under Wine the reference printed `17742` once and
@@ -731,7 +731,7 @@ Measured (this host, 16 threads, `CI_JOBS=4`):
   24 s, the rest under 5 s each); warm: 2 min 53 s (`ref` 1 s, the two
   link modes 81 s each: compile and vlink again, no Wine).
 - In `debian:trixie` under docker with the checkout copied (no `.git`, no
-  `work/`), as CI: `ci/setup-debian.sh win64` 74 s with the llvm-mingw
+  `work/`), as CI: `.github/ci/setup-debian.sh win64` 74 s with the llvm-mingw
   download, 65-68 s from the cached tarball; `cmake --workflow --preset win64` 5 min
   22 s cold (vcc built without ccache), 2 min 36 s warm, all steps green,
   and `win64-native.py --wrapper wine` there on the packed artifact
@@ -740,7 +740,7 @@ Measured (this host, 16 threads, `CI_JOBS=4`):
   the same 162 exclusions; WIN-specific lists unchanged.
 - Artifact: 2015 programs (353 MB unpacked, about 175 KB each: the static
   CRT) in a 4.4-4.9 MB `tar.xz`.
-- `bench/win64-native.py --wrapper wine -j 4` on it: 2015/2015 in 3 s.
+- `src/scripts/win64-native.py --wrapper wine -j 4` on it: 2015/2015 in 3 s.
   With a wrong expected stdout, a wrong exit code, an allowed difference,
   a stale and an unknown allow entry: 2 fail, 1 allowed, 1 stale, 1
   warning, exit 1, the step summary table written.
@@ -754,7 +754,7 @@ times on GitHub's 4-core x86-64 machine (expected: `wine` 10-12 min cold,
 5-6 min warm; `native` 2-3 min with the download); **every program on real
 Windows** (Server 2025): the expected results come from Wine, so a Wine
 difference shows up as a `native` failure, to be fixed or added to
-`ci/win64-native-allow.txt` with its reason; `chkstk`'s strict page check
+`.github/ci/win64-native-allow.txt` with its reason; `chkstk`'s strict page check
 on a real guard-page stack; `vlink-pe-bad.py` on the arm64 runner.
 
 ### Integration (2026-11-14): WIN1-WIN7R and WIN9 on current main
@@ -855,7 +855,7 @@ step that can run does and passes: win64-ref, win64-vlink (2034/2034
 image-identical), win64-vccrt, **win64-own** and **win64-own-vir**
 (2033/2033 + 1 xfail each), vlink-pe, vccrt-diff, vccrt-chkstk, var-coff,
 **abi-win64**, **vas-obj-coff**, win64-pack; zlib-win64 and sqlite-win64 skip
-(WIN8).  The export now holds vcc's own programs: `bench/win64-native.py
+(WIN8).  The export now holds vcc's own programs: `src/scripts/win64-native.py
 build/linux/win64-exes.tar.xz --wrapper wine` 2035/2035 (2033 vcc-built
 test programs, the two vccrt-test programs).  Known failures are `XFAIL` in
 vcc-win64.py with their TODO.md items (95_bitfields_ms at run, dead_results
@@ -869,9 +869,9 @@ packaging of mingw-w64.
 
 ### WIN8 (2026-11-14): zlib, SQLite and FFmpeg's C fallbacks by vcc's own toolchain, under Wine
 
-The runners take `--target win64` (`bench/zlib/run.py`, `bench/sqlite/run.py`
-with `bench/sqlite/win64.py`, `bench/ffmpeg/run.py` with
-`bench/ffmpeg/win64.py`); what they share is `bench/win64proj.py`: clang's
+The runners take `--target win64` (`src/scripts/zlib/run.py`, `src/scripts/sqlite/run.py`
+with `src/scripts/sqlite/win64.py`, `src/scripts/ffmpeg/run.py` with
+`src/scripts/ffmpeg/win64.py`); what they share is `src/scripts/win64proj.py`: clang's
 reference chain (clang 23, lld, llvm-mingw's compiler-rt, clang's headers),
 vcc's (v++ or the vcc shim against a private vccd, `var`, `vnm`, vcc's driver
 linking with vlink and libvccrt.a), and three checks on vcc's side: every
@@ -901,7 +901,7 @@ without them.  `-resource-dir=DIR` gives clang's order with DIR/include
 (`vcc-diff.py --win64` passes clang's to both sides; cmp 990/990 after the
 change), `-nobuiltininc` drops them.  Result: in every vcc build of the three
 projects `-H` shows no file under `lib/clang`.  Still clang's on purpose:
-`bench/vcc-win64.py` passes clang's include directory with `-isystem` to both
+`src/scripts/vcc-win64.py` passes clang's include directory with `-isystem` to both
 sides (its test runtime uses `-nostdinc`).
 
 **Bugs found and fixed** (each with its test, failing before):
@@ -919,12 +919,12 @@ sides (its test runtime uses `-nostdinc`).
 - vlink-PE: `--pic-executable` (FFmpeg's configure) is one of lld's ignored
   MinGW options: `vlink-pe.py` cases, 59/59.
 - vnm read only ELF; it reads COFF objects and short import records as
-  llvm-nm 23 (FFmpeg's configure runs `$nm test.o`): `bench/vnm-coff.py`,
+  llvm-nm 23 (FFmpeg's configure runs `$nm test.o`): `src/scripts/vnm-coff.py`,
   7776/7776 identical (972 sysroot/vccrt/test files x 8 option sets).
 - bench: `winehelp.wine_start` starts Wine's services without pipes (the
   first captured program of a new server waited 60 s for them).
 
-**zlib 1.4** (`bench/zlib/run.py --target win64 all`, 27 s): clang, vcc,
+**zlib 1.4** (`src/scripts/zlib/run.py --target win64 all`, 27 s): clang, vcc,
 vir (VIR; `vcc` is -fno-vir) and `vccd` (zlib's own `./configure --static` and Makefile,
 CC = the vcc shim, AR = var, RANLIB = `var s`, against a private vccd that
 compiled 29 files and linked 6 programs itself).  All four: example,
@@ -933,11 +933,11 @@ the host's gzip) pass under Wine; zbench's sizes and CRCs and minigzip -9's
 bytes equal to clang's build; nothing foreign.  zbench under Wine (wall,
 best of 3): vcc 1.72x clang's time, vir 1.08x (crc32 4.9x / 1.8x).
 
-**SQLite 3.50.4** (`bench/sqlite/run.py --target win64 all`, ~3 min):
+**SQLite 3.50.4** (`src/scripts/sqlite/run.py --target win64 all`, ~3 min):
 the amalgamation (threadsafe, Windows VFS, FTS5, R-Tree, math functions,
 bytecode/stmt/dbstat vtabs), sqlite3.exe, speedtest1, mptester,
 threadtest3 and fuzzcheck (its own sqlite3.c build), by clang, vcc and vir.
-Under Wine: `bench/sqlite/win64-corpus.sql` through the shell on a WAL file
+Under Wine: `src/scripts/sqlite/win64-corpus.sql` through the shell on a WAL file
 database and on :memory:: 255 lines, stdout and stderr byte-identical to
 clang's for vcc and vir; speedtest1 mix1 --verify hash 2617257 on all three;
 fuzzcheck 0 errors of 46391; threadtest3 0/4 (`--full`: all 15); mptester 4
@@ -946,7 +946,7 @@ end with clang's build too (Wine's, not counted).  The TCL suite is not run:
 there is no tclsh for Windows here.  sqlite3.c -O2: clang 12.9 s, vcc
 0.25 s, vir 0.6 s; speedtest1 --size 100 under Wine: vcc 1.73x, vir 1.15x.
 
-**FFmpeg 8.1.3, C fallbacks** (`bench/ffmpeg/run.py --target win64 all`,
+**FFmpeg 8.1.3, C fallbacks** (`src/scripts/ffmpeg/run.py --target win64 all`,
 ~7 min): `--enable-cross-compile --target-os=mingw32 --arch=x86_64
 --disable-asm --disable-autodetect --enable-w32threads --disable-doc
 --disable-debug --disable-stripping --windres=false`, Wine as
@@ -959,7 +959,7 @@ vcc and vir; the failure is `source` in every tree (the tarball is not a git
 checkout); no vcc-only failure.  No compiler bug showed up.
 
 **vccd for the cross target:** zlib's configure build above, and
-`bench/vccd-test.py win64-cross-build-through-the-shim` (compile to COFF,
+`src/scripts/vccd-test.py win64-cross-build-through-the-shim` (compile to COFF,
 link in vccd, map clean, `-v` banner, the program runs under Wine).
 
 **What on vcc's side still uses another tool:** nothing of LLVM or binutils.
@@ -1157,7 +1157,7 @@ WIN10 (vcc running on Windows) is after the PR.
 hand-over); the runner times; every program on real Windows Server 2025,
 whose expected results come from clang's build under Wine, so a `native`
 failure on the first run may be a Wine difference to triage (fix, or
-`ci/win64-native-allow.txt` with its reason) rather than a vcc bug;
+`.github/ci/win64-native-allow.txt` with its reason) rather than a vcc bug;
 `chkstk`'s page check on a real guard-page stack; `vlink-pe-bad.py` on the
 arm64 runner.
 

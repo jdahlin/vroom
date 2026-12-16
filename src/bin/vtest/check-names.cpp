@@ -1,6 +1,6 @@
 /*
  * vtest check type-names: types and enumerators are CamelCase (doc/PLAN-cxx-style.md 2.1), on the
- * text; the names that are not today are in bench/type-names.baseline, `file name` per line, and
+ * text; the names that are not today are in src/scripts/type-names.baseline, `file name` per line, and
  * none may be added.  FILE... checks only those (the pre-commit hook); --bless rewrites the list.
  *
  * vtest check cxx-nullptr: no nullptr in the C++ front end (Optional, CheckedSpan or "" instead);
@@ -19,8 +19,8 @@ namespace
 
 /* ---- type-names ---- */
 
-constexpr std::array<const char *, 3> skipped = {"src/test/", "src/headers/",
-                                                 "src/runtime/"};
+constexpr std::array<const char *, 4> skipped = {
+    "src/test/", "src/headers/", "src/runtime/", "src/scripts/env/"};
 constexpr std::array<const char *, 2> type_suffixes = {".cpp", ".h"};
 
 /* names the language or the library looks up by their spelling */
@@ -296,7 +296,7 @@ int run_type_names(Context &c)
             found.list[distinct++] = found.list[i];
     found.list.n = distinct;
     if (c.bless) {
-        char *path = c.path("bench/type-names.baseline");
+        char *path = c.path("src/scripts/type-names.baseline");
         FILE *f = fopen(path, "w");
         free(path);
         if (!f)

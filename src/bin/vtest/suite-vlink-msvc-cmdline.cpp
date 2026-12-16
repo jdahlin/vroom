@@ -1,6 +1,6 @@
 /*
  * The vlink-msvc-cmdline suite: vlink in link.exe mode (/OUT:, /SUBSYSTEM:, ... @file.rsp) on small
- * MSVC-target objects, no Windows needed (was bench/vlink-msvc-cmdline.py).  Collection assembles the
+ * MSVC-target objects, no Windows needed (was src/scripts/vlink-msvc-cmdline.py).  Collection assembles the
  * objects with clang (-target x86_64-pc-windows-msvc) and a library with llvm-ar into
  * OUTDIR/vlink-msvc-cmdline; a case links with vlink as a program of its own and checks the effect of
  * the option on the image, which this file reads itself (the PE headers: subsystem, stack,

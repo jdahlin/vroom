@@ -855,7 +855,7 @@ using X64X86Shuffle = codegen::X86Shuffle;
  * Replaying the chunks in output order makes exactly the ElfObj calls the
  * assembler makes for the text the printer would have written (sections,
  * symbol registration order, mapping symbols, fixups), so the object is
- * byte-identical with the text path; bench/vcc-asdiff.py checks that.
+ * byte-identical with the text path; src/scripts/vcc-asdiff.py checks that.
  * Branches inside a function without inline asm are resolved here; with
  * inline asm (which may name the labels: asm goto) labels are .LBB symbols.
  */

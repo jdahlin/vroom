@@ -1,5 +1,5 @@
 # Unit tests of the code generator's internals (src/test/codegen-units): each is a host program that #includes one
-# implementation file of src/ and asserts its contract; they replace the bench/vcc-*.py harnesses that compiled the
+# implementation file of src/ and asserts its contract; they replace the src/scripts/vcc-*.py harnesses that compiled the
 # same text with clang.  `ctest -L unit` builds them (the fixture below) and runs them; the sanitizer presets build
 # them with the sanitizers.  A *mutation* test builds the program against a copy of the implementation with one
 # line changed and must fail an assertion: the contract notices the change (only the multiply recipe has one: the
@@ -96,7 +96,7 @@ codegen_unit_mutant(rec-mulconst-mutant rec-mulconst codegen/opt/mulconst.cpp 23
 # The unit tests of src/common and src/port (src/test/common/*-test.c, C++ in a .c file): each includes the headers it
 # tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp and
 # port/reserve.cpp, under ASan and UBSan unless the test says "common-test: no-sanitize" (port/reserve.h maps where the
-# sanitizers' shadow memory is).  They replace bench/common-test.py.
+# sanitizers' shadow memory is).  They replace src/scripts/common-test.py.
 set(unit_port_files "")
 if(CMAKE_HOST_WIN32)
   set(unit_port_files ${SRC}/port/windows/directory.cpp) # (the directory calls file-test reaches)

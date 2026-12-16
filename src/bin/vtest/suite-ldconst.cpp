@@ -3,7 +3,7 @@
  * generated long double literals and folded expressions as initializers of global arrays; for
  * aarch64 (binary128) and x86-64 Linux (x87: the 10 value bytes of each 16) the bytes of the
  * arrays in the object are NAME.expect's, which were clang's when they were made (the
- * generator and the clang comparison were bench/vcc-ldconst.py).
+ * generator and the clang comparison were src/scripts/vcc-ldconst.py).
  */
 #include "collect.h"
 #include <array>

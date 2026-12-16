@@ -1,6 +1,6 @@
 /*
  * gcc-execute: gcc.c-torture/execute/ieee and builtins (work/testsuites/gcc, fetched by
- * bench/fetch-testsuites.sh gcc; not collected without it), built for and run on this host.
+ * src/scripts/fetch-testsuites.sh gcc; not collected without it), built for and run on this host.
  * Each test must exit 0 and print what src/test/gcc-execute/NAME.expect says (none: nothing).
  * ieee runs with -fno-inline, builtins with -fno-inline-functions, each builtin with its -lib.c and
  * lib/main.c.  A NAME.x script (legacy DejaGnu) may replace those flags; one this reader does
@@ -100,8 +100,9 @@ void collect_execute(const Host &h, const Options &o, Collected *out)
     char *root = text_format(
         "%s/testsuites/gcc/gcc/testsuite/gcc.c-torture/execute", work);
     if (!file_exists(root)) {
-        case_drop(out, "gcc-execute",
-                  "needs work/testsuites/gcc (bench/fetch-testsuites.sh gcc)");
+        case_drop(
+            out, "gcc-execute",
+            "needs work/testsuites/gcc (src/scripts/fetch-testsuites.sh gcc)");
         return;
     }
     Array<SkipEntry> table;

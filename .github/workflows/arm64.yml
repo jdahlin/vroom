@@ -3,7 +3,7 @@
 # qemu-system-aarch64 against clang's build, plus the fast harnesses.  The
 # ASan and TSan builds run on x86-64 runners (x86.yml).  No kernel, no
 # PostgreSQL.
-# src/ci-tests.cmake holds the commands: cd src && cmake --workflow --preset JOB (locally too, in env/linux/run.sh).
+# src/ci-tests.cmake holds the commands: cd src && cmake --workflow --preset JOB (locally too, in src/scripts/env/linux/run.sh).
 name: arm64
 on:
   workflow_call:
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       image:
-        description: the CI image's tag (ci/image-tag.sh)
+        description: the CI image's tag (.github/ci/image-tag.sh)
         type: string
         required: true
 permissions:
@@ -25,7 +25,7 @@ jobs:
   test:
     name: debian13-arm64-clang23
     runs-on: ${{ matrix.os }}
-    # ci/Dockerfile: the tools are installed, setup only exports them
+    # .github/ci/Dockerfile: the tools are installed, setup only exports them
     container:
       image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-arm64
       credentials:
@@ -39,7 +39,7 @@ jobs:
           - { job: arm64, os: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v7
-      - run: ci/setup-debian.sh
+      - run: .github/ci/setup-debian.sh
         id: setup
       # ccache and the harnesses' caches of work that does not depend on the
       # commit's vcc: clang's reference results (ctests/ref, dwarfref) and

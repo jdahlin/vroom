@@ -1,6 +1,6 @@
 /*
  * tokcmp.c: --cmp, comparing our -E output with clang's token by token, and --vcc-tokhash, a hash of
- * the token stream the parser sees.  Test aids for bench/vcc-diff.py and the parity runs, not part of
+ * the token stream the parser sees.  Test aids for src/scripts/vcc-diff.py and the parity runs, not part of
  * the product.
  *
  * The comparison lexes both sides with vcc's own lexer and compares kind and spelling, so spacing and

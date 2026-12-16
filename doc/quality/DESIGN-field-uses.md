@@ -322,7 +322,7 @@ All of them test one pointer in `struct cc` that stays NULL for the whole
 TU, so they are always predicted correctly, and the recording functions are
 out of line (`noinline, cold`).  The most frequent branch is the one in
 `declarator()`, which runs for every declarator of the TU.  PR 1 measures
-the cost with `bench/vbench.py gate` (instruction counts, budget 1 %).  The
+the cost with `src/scripts/vbench.py gate` (instruction counts, budget 1 %).  The
 expected cost is one load and one branch per declarator and per member
 access, which should be lost in the noise.
 
@@ -359,7 +359,7 @@ Two things fail, so they are limits the design has to work around:
   and `--target=x86_64-linux-gnu` stop at the first system header
   (`'stdint.h' file not found`: there is no Linux sysroot).  So `__linux__`
   and `_GNU_SOURCE` code is parsed only by the Linux arm64 configuration,
-  which runs in the container (`env/linux/run.sh`).  x86-64 Linux has no
+  which runs in the container (`src/scripts/env/linux/run.sh`).  x86-64 Linux has no
   local host; premerge's x86-64 job compiles that code, and a use the report
   missed there is a compile error (section 5).
 
@@ -555,8 +555,8 @@ position.  A small C lexer in the script sorts them into:
 A field rename changes no type, layout, constant or printed text.  That
 gives the following checks:
 
-- **vcc's outputs are byte-identical.**  Run `bench/vbench.py mkbase REV`
-  with REV the merge-base, then `bench/vcc-same.py --base DIR -j 4`.  Any
+- **vcc's outputs are byte-identical.**  Run `src/scripts/vbench.py mkbase REV`
+  with REV the merge-base, then `src/scripts/vcc-same.py --base DIR -j 4`.  Any
   difference is a bug.
 - **vcc's own objects are identical**, except for text that names the field
   through `#` (assert-like macros that print their condition).  Build the
@@ -569,10 +569,10 @@ gives the following checks:
   compile error, because the old name no longer exists in the record.  That
   is why the configurations and the leftover report only need to cover text
   that no build compiles.
-- **The usual suites pass:** `bench/vcc-ctests.py -j 4`; the module's own
-  harnesses (for the assembler, `bench/vas-obj.py` and
-  `bench/vas-enc.py $PWD/src/test/vas`); every `src/tools/gen-*.py --check`;
-  `bench/quality.py --check`.
+- **The usual suites pass:** `src/scripts/vcc-ctests.py -j 4`; the module's own
+  harnesses (for the assembler, `src/scripts/vas-obj.py` and
+  `src/scripts/vas-enc.py $PWD/src/test/vas`); every `src/tools/gen-*.py --check`;
+  `src/scripts/quality.py --check`.
 - **The PR body accounts for the rest:** every "to check" line of the
   leftover report and what was done with it, and the by-hand positions.
 
@@ -596,8 +596,8 @@ Files:
 Tests: each `src/test/field-uses/NAME.c` starts with
 `/* select: OWNER.FIELD [NEW] */` lines, and its expected report is in
 `NAME.expect`.  The harness is
-`bench/vcc-field-uses.py [-j N] [--bless] [--bin-dir DIR]`, which works like
-`bench/vcc-diag.py` (snapshots, `--bless`).  `src/ci-tests.cmake` runs it in the
+`src/scripts/vcc-field-uses.py [-j N] [--bless] [--bin-dir DIR]`, which works like
+`src/scripts/vcc-diag.py` (snapshots, `--bless`).  `src/ci-tests.cmake` runs it in the
 arm64 and asan jobs.  The cases include at least:
 
 - `.` and `->`, and a field with the same name in two structs (one `use`,
@@ -632,7 +632,7 @@ expected uses of `as_context.cur`.
 ### PR 2: the driver and the script (`quality/field-uses-rename`)
 
 Files: `src/tools/field-uses.py` (new), `src/tools/rename-table.py`, the
-fixture `src/test/field-uses/rename/`, `bench/vcc-field-uses.py` (which calls
+fixture `src/test/field-uses/rename/`, `src/scripts/vcc-field-uses.py` (which calls
 the self-test), and `AGENTS.md`.
 
 The fixture holds a few `.c` and `.h` files, a `commands` file for

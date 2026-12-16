@@ -18,7 +18,7 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
 | step | status |
 |---|---|
 | P0 experiments | E1, E2, E3 done (below); E4-E10 not done |
-| P1 recipe PCH | **done** (2026-12-06) except the per-flag audit of deltas (needs the boundary work of P2) and a libFuzzer target (a truncation sweep is in `bench/vcc-pch.py`) |
+| P1 recipe PCH | **done** (2026-12-06) except the per-flag audit of deltas (needs the boundary work of P2) and a libFuzzer target (a truncation sweep is in `src/scripts/vcc-pch.py`) |
 | P2 worker by recipe | **done for the include path, warnings and macros** (2026-12-06); `-f` options that differ per unit still make a worker of their own (E6 not done); LRU/more than 4 workers not done; `-g` and `-S` done (vccd-pch.py case, a worker's .s = v++ alone's); `-fsyntax-only` runs the prefix path in v++, not in a worker (no output file to key on) |
 | P4 `-g` across boundary | **done** (2026-12-06): E4's answer below |
 | P3 image | **done** (2026-12-06): `port/image-zone` (heap, 4 GiB stable-array slots, job regions, roots), `image_write`/`image_load`, source files mapped and listed, executable data patched, v++ linked non-PIE.  `-fpch-image` as v++'s first argument with `-include-pch F` loads `F.img` or writes it at the prefix's end; objects are byte for byte the recipe's.  Open: `-emit-pch` and depfiles with an image, the vccd path; AArch64 Linux needs a fixed executable address (see the status section). |
@@ -65,9 +65,9 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
 
 ### Tests and numbers
 
-- `bench/vcc-pch.py` (cases in `src/test/pch`, <2 s; `--clang` runs the same
+- `src/scripts/vcc-pch.py` (cases in `src/test/pch`, <2 s; `--clang` runs the same
   cases through clang, same verdicts and message text).
-- `bench/llvm/run.py --pch`: CMake's commands unmodified (the `-emit-pch`
+- `src/scripts/llvm/run.py --pch`: CMake's commands unmodified (the `-emit-pch`
   commands run first into `build/llvm/pch/`): sample of 201 LLVM TUs (every
   25th, 5 -emit-pch included): 200 compile; the one failure is a front-end
   gap in gtest-matchers.h, independent of PCH.
@@ -102,10 +102,10 @@ P1 and P2 are now the same code: a unit of an eligible recipe (C++, `-c`, no `-g
 
 P2 against P1: 3.7x less CPU, 3x less memory at the machine level; objects,
 diagnostics and depfiles byte-identical to the standalone run on the small
-cases of `bench/vccd-pch.py` (7 units: other -I, extra -D, -Wall, -Werror, a
+cases of `src/scripts/vccd-pch.py` (7 units: other -I, extra -D, -Wall, -Werror, a
 conflicting -D falling back to the standalone error).  All 40 units of the
 set went to the one worker (`compiled by a worker`).  The 40-TU run is not
-yet compared object by object with P1's (do: `bench/llvm/run.py --pch` vs
+yet compared object by object with P1's (do: `src/scripts/llvm/run.py --pch` vs
 vccd).
 
 ## P0 results
@@ -141,9 +141,9 @@ code generator's options captured the main file's name before the stop
 (`cc::Options::dbg_name`, the DWARF CU name and file table): a forked child for
 `b.cpp` wrote `a.cpp`.  The boundary now sets `dbg_name` with the new file;
 `-g` jobs go through workers and through the PCH prefix path.  Tests: the
-`-g` cases of `bench/vccd-pch.py` (objects byte-identical to v++ alone;
+`-g` cases of `src/scripts/vccd-pch.py` (objects byte-identical to v++ alone;
 `llvm-dwarfdump --verify`: no errors), the old `-fcxx-prefix=` jobs of
-`bench/stockfish/vccd-prefix.py` (still all by a worker).  Found on the way
+`src/scripts/stockfish/vccd-prefix.py` (still all by a worker).  Found on the way
 and fixed: a `-fcxx-prefix=` job through a worker would have crashed in the
 delta hook (a null search path) once delta existed; vccd's log now says why a
 worker's job failed (`VCC_LOG=1`).
@@ -200,7 +200,7 @@ gives clang's "has been modified" error as before.  Small prefix: first TU
 0.09 s (writes 58 MB), then 0.01 s and 0.00 s against 0.07-0.08 s; objects
 identical.  vcc-pch.py (also with -fpch-image (first argument)), vccd-pch.py and
 cxx-prefix.py pass.
-LLVM (bench/llvm/speed.py --sample 4 --runs 2, best of 2, so the image is
+LLVM (src/scripts/llvm/speed.py --sample 4 --runs 2, best of 2, so the image is
 written by the first run): 322 TUs common to both runs take vcc 228.0 s
 with the recipe and 88.7 s with the image (clang with its PCH: 210.6 s);
 median TU vcc 0.647 s -> 0.193 s against clang's 0.30-0.32 s; vcc beats

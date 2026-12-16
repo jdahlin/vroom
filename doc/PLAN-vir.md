@@ -221,7 +221,7 @@ equivalence testing remain. Generated programs use no external calls.
   tests and the kernel boot.
 - The interpreter compares before and after every pass; `fuzz-vir` with
   ASan/UBSan.
-- Speed gate: `bench/vbench.py gate` at `-O1` (±0.1 %) and at `-O2`
+- Speed gate: `src/scripts/vbench.py gate` at `-O1` (±0.1 %) and at `-O2`
   (reported).
 
 ## Risks and open questions
@@ -609,7 +609,7 @@ O0/O1 unchanged.  ARM/QEMU 47/47 VIR tests.  TSVC 151/151 checksums,
 **83** vector loops remain; the walk-prefix check 134 names.
 
 2026-11-13, measure isolated whole-program win before the next optimization:
-`bench/sqlite/vir-x86-swap.py` builds diagnostic hybrids with clang's
+`src/scripts/sqlite/vir-x86-swap.py` builds diagnostic hybrids with clang's
 assembly for one small function at a time and for all chosen together.
 There is also a VIR control with the same 2048-byte text slots.  Local
 labels are renamed; jump tables are kept in text.  The tool requires the
@@ -1187,7 +1187,7 @@ directly to the target blocks.  ADD uses LEA's three operands; a ptradd with
 constant offset and a single immediate memory consumer is folded when no
 allocator edits come in between.
 
-**Fast, controlled measurement:** `bench/sqlite/vir-x86.py build --source DIR`
+**Fast, controlled measurement:** `src/scripts/sqlite/vir-x86.py build --source DIR`
 runs VIR via -S + clang's assembler (0.63 s for sqlite3.c instead of the
 slow text assembler's object path).  `run clang=EXE baseline=EXE vir=EXE`
 runs three alternating perf-stat samples of `--size 30 --memdb --testset
@@ -1341,12 +1341,12 @@ After the first leaf slice, TSVC_2, SQLite 3.50.4, PostgreSQL 18.6
 (including psql), CPython 3.13.2 and zlib 1.4 were tried on Linux x86-64.
 Isolated build trees and all raw diagnostics are under
 `work/vir-x86-corpus/`; versions, commit ids and the compiler's hash are in
-`manifest.json`. `bench/vcc-vir-corpus.py` is a VXX wrapper that forces
+`manifest.json`. `src/scripts/vcc-vir-corpus.py` is a VXX wrapper that forces
 x86-64/-O2/-g0, runs the verifier and the allocator check, and saves the
 command, working directory, time taken, errors and VIR coverage per
 compilation. `--summary DIR` writes `summary.json`; expected configure probes
 are kept apart from real TU errors. Use it as
-`VXX=$PWD/bench/vcc-vir-corpus.py VCC_VIR_CORPUS_LOG=DIR` with the projects'
+`VXX=$PWD/src/scripts/vcc-vir-corpus.py VCC_VIR_CORPUS_LOG=DIR` with the projects'
 existing build rigs. System include paths can be given with
 `VCC_VIR_CORPUS_SYSINCLUDES` (otherwise the LLVM/Linux paths are discovered).
 
@@ -2283,7 +2283,7 @@ own vector values, and a loop transformation).  Done, in this order:
   argument slot's 8-byte word was stored as `f64` (`vw_store`), so every
   function that called something with a `float` parameter fell back.
   `tsvc.c`: 7 of 158 functions built before, 158 after.
-- **`bench/vcc-tsvc.py`**: TSVC_2 (`fetch-testsuites.sh TSVC_2`), checksums
+- **`src/scripts/vcc-tsvc.py`**: TSVC_2 (`fetch-testsuites.sh TSVC_2`), checksums
   of 151 loops against clang -O3, direct emitter and VIR; `--why` gives the
   vectorizer's reason per loop.
 - **Types and operations** (SPEC 4, 7.5): `f32x4`, `i32x4`; the scalar
@@ -2372,7 +2372,7 @@ vectors, steps 1 and 3, unknown distance, unsigned counters),
   `-fno-hoist-loop-constants` turns it off.  Effect on TSVC: -19 % instructions, -7 %
   cycles.  **Decision (Johan, 2026-11-12): kept**, as an exception in the
   pass list above; broader LICM is still outside 1.0.
-- `bench/vcc-tsvc.py` writes cycles (`/usr/bin/time -l`): the machine is
+- `src/scripts/vcc-tsvc.py` writes cycles (`/usr/bin/time -l`): the machine is
   shared and seconds vary.
 
 Measured in cycles (G): direct emitter 23.6, VIR 6.33, clang -O3 4.75;
@@ -2530,7 +2530,7 @@ in V1 changed.
   `ibr` to `VB_ADDR`, irreducible, linear mode); each file is run at every
   register count down to the minimum (3 integer, 2 floating-point), three
   callee variants, x86 off and on and linear mode: 618 configurations, the
-  check green on all.  `bench/vir-alloc.py random`: 1000 random units (8000
+  check green on all.  `src/scripts/vir-alloc.py random`: 1000 random units (8000
   functions, seeds 1-600 and 1000-1299) green, 60 units with ASan+UBSan
   green; `mutate`: the check catches 2869 of 2979 corrupted allocations (the
   misses are `br` swaps that are only information and dead results).
@@ -2562,7 +2562,7 @@ in V1 changed.
   7 callee-saved.  The interpreter shape at 14+14: 697 spills, 1617 reloads,
   257 edges with 1183 stores to stack slot (the loop's parameters start in a
   slot by the main rule: a quality problem to measure against clang in V2).
-- **Goal for V4 as a whole:** `bench/sqlite/run.py all` (on another branch):
+- **Goal for V4 as a whole:** `src/scripts/sqlite/run.py all` (on another branch):
   speedtest1 gcc 2.55 s, clang 2.62 s, vcc 4.01 s; the VDBE interpreter is the
   shape the allocator is to do better on.  Cannot be run through VIR until
   V2.
@@ -2576,7 +2576,7 @@ in V1 changed.
 - **Waiting on V2:** real `vir_regs` for x86-64 (and arm64), the lowering
   15.3, C as input, quality against today's `-O2` and clang, sqlite.  **V5:**
   `dce` in sweep 5.  **V5b:** inline asm (15.10).
-- **Default build unchanged:** `bench/vbench.py check --quick` 66/66
+- **Default build unchanged:** `src/scripts/vbench.py check --quick` 66/66
   identical to the snapshot (`2d122cf1`) and to the commit before it
   (`1327df46`); against the merge base with `main` 15 differ, from the
   unmerged branches below this one, not from it.  `vtest suite vir`
@@ -2856,7 +2856,7 @@ only as a direction.
   still matched).  Corrected: +2.2 % instr., +2.7 % cycles [+2.5 .. +2.7];
   against virpol **+7.9 %** [+7.1 .. +8.6].
 - Volatile through VIR (8dceb271): locals, bit-fields, initializers and dead
-  stores; `bench/vcc-volatile.py` 32/32 (25/32 before), not in CI yet (only
+  stores; `src/scripts/vcc-volatile.py` 32/32 (25/32 before), not in CI yet (only
   run on macOS).
 - The low-half sweep goes backwards (b096c081): 4000 chained `if` 0.57 s ->
   0.02 s.
@@ -2948,7 +2948,7 @@ only as a direction.
 
 ### zlib: the block parameter's register is voted by the predecessors (2026-11-12)
 
-`bench/zlib/run.py` (zlib 1.4, zbench on zlib's own source tar).  Profile
+`src/scripts/zlib/run.py` (zlib 1.4, zbench on zlib's own source tar).  Profile
 against clang -O2: `longest_match` is hottest and was 5 % slower.  Cause: the
 loop's usual path (the first compare misses) passes `scan` and `best_len`
 unchanged to the block before the back edge, but the parameters there got
@@ -3272,7 +3272,7 @@ cycles are not.  Base after the merge: 26.18 G (virpol 24.49 G, clang 23.70 G),
 
 ### What runs, against clang, per instruction kind; copied join tests (2026-11-12)
 
-- **Tool:** `bench/sqlite/mix.py`: a `nop` in front of each instruction of a
+- **Tool:** `src/scripts/sqlite/mix.py`: a `nop` in front of each instruction of a
   kind in the compiler's `.s`, and the difference in instructions is the
   number of executions.  Works on clang's `.s` too, so the mix can be compared
   exactly (the sum of the differences below is 2.16 G against a measured gap
@@ -3390,7 +3390,7 @@ cycles are not.  Base after the merge: 26.18 G (virpol 24.49 G, clang 23.70 G),
 
 ### What remains of the gap to clang, per instruction kind (2026-11-12, after shrink-wrapping)
 
-`bench/sqlite/mix.py`, the classes side by side (one minute; each number about
+`src/scripts/sqlite/mix.py`, the classes side by side (one minute; each number about
 0.03 G too high, the same for both).  VIR 25.55 G, clang -O2 23.72 G: gap
 **1.84 G (7.7 %)**.  G instructions run:
 
@@ -3584,7 +3584,7 @@ still open.
 
 ### ffmpeg as a test project (2026-11-12)
 
-`bench/ffmpeg/run.py` (branch `claude/rust-compilation-speed-research-ff36c4`):
+`src/scripts/ffmpeg/run.py` (branch `claude/rust-compilation-speed-research-ff36c4`):
 ffmpeg n8.1.3, macOS arm64, `--disable-asm --disable-autodetect`, `-O3`, so
 that the DSP code's C variants are what runs.  All trees are configured by
 clang (the same `config.h`); vcc compiles all 2019 C files, clang links.
@@ -3631,7 +3631,7 @@ aMem reload count fell from 92.28M to 14.54M and three alternating native
 speedtest1 series improved by 1.27–2.00%. Those timings predate the tree
 reorganization. The current x86 lowering supports the same measurements,
 now options (-fvir-map, -fvir-map-function, -fvir-probe), through
-bench/sqlite/vir-edits.py.
+src/scripts/sqlite/vir-edits.py.
 
 The bounded predecessor-choice experiment had inconsistent runtime results.
 Its patch and measurements in results/vir-entry-choice-20261113.* refer to
@@ -3643,7 +3643,7 @@ GCC and LLVM comparisons used in the investigation.
 
 Merge med main behåller smala x86-atomics och POPCNT. Linux-räknarnas
 perf-deskriptorer stängs nu vid trådslut (även gruppmedlemmen), och öppnas
-med CLOEXEC. `src/test/codegen-units/perf-lifecycle.cpp` (ctest `unit-perf-lifecycle`; var `bench/vperf-test.py`) mockar perf-syscalls och kontrollerar
+med CLOEXEC. `src/test/codegen-units/perf-lifecycle.cpp` (ctest `unit-perf-lifecycle`; var `src/scripts/vperf-test.py`) mockar perf-syscalls och kontrollerar
 40 trådar, inklusive fel vid andra öppningen. Verifierat: bygge `-j 6`,
 vir-test 133/133, VIR-regressioner 56/56 med verifierare och allokeringscheck,
 samt vcc-vir-x86 (assembly och egna objekt vid -O2/-O3).
@@ -3699,7 +3699,7 @@ SQLite 3.50.4, `sqlite3.c`, 1 422 funktioner sänkta genom VIR. Före är
 `ee8154be`. Linux x86-64, Ryzen 7 9700X, clang 23, en kärna,
 `VCC_THREADS=1 VCC_VIR=bl v++ --target=x86_64-linux-gnu -O2 -S` med
 `-DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION` och systemhuvuden
-som i `bench/sqlite/vir-x86.py`. Tolv omgångar med slumpad ordning,
+som i `src/scripts/sqlite/vir-x86.py`. Tolv omgångar med slumpad ordning,
 ny process per kompilering, varm filcache, utdata till /dev/null. Tid och
 max-RSS är medianer. Separata körningar räknade anrop från vcc:s objekt med
 länkarens `--wrap` och skrev assembler som var byte-identisk i alla fyra fall.

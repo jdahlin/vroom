@@ -49,7 +49,7 @@ shared simplifier (`rules.cpp:195-311`).
 
 ## Rules for every step
 
-- **Identity first.**  A port is byte-identical: `bench/vcc-same.py --base
+- **Identity first.**  A port is byte-identical: `src/scripts/vcc-same.py --base
   DIR -j 6` at `-O1`, `-O2`, `-O3`, arm64 and x86-64 (P0 adds the x86-64
   modes `x1` and `x3` beside `x0` and `x2`).  A port that cannot be
   identical says which outputs differ and why, and shows the suites green at
@@ -61,7 +61,7 @@ shared simplifier (`rules.cpp:195-311`).
   Verification must not change which rows run: at `-O1` the optional rows
   stay off with `verify` given (P0 makes it so).
 - **Compile time: measured, not gated.**  Architecture first (owner,
-  2026-12-07): no budget per port.  Each PR records `bench/vbench.py`'s
+  2026-12-07): no budget per port.  Each PR records `src/scripts/vbench.py`'s
   instruction count in its step's status; after P7 a separate step (P10)
   wins back as much as possible.  Numbers go in
   the step's status here.
@@ -84,7 +84,7 @@ unseen.  Per row of `codegen/vir/pass-table.cpp`:
   verifier rejects 10,741 functions and 31 tests miscompile when one row is
   left out: find out which rows leave non-verifying state for the next.
 - **Leave-one-out.**  Each optimization row off in turn
-  (`-fvir-passes=-ROW` over the suites; `bench/vir-passes.py --bisect` only
+  (`-fvir-passes=-ROW` over the suites; `src/scripts/vir-passes.py --bisect` only
   bisects a suite that already fails): the suites must still pass (a pass the others depend on
   for correctness, not just speed, is a bug or a hidden contract, written
   down here).  Record what each row changes (`changed=`/`changes=`).
@@ -93,7 +93,7 @@ unseen.  Per row of `codegen/vir/pass-table.cpp`:
   rows (`thread`, `split`, `seal`, ...) cannot be switched off: the verifier
   after them and the suites validate them, not row-off tests.  These are
   the reference the `.vir` tests of its port replace.
-- **Differential runs.**  Generated programs (`bench/vcc-ctests.py` suites
+- **Differential runs.**  Generated programs (`src/scripts/vcc-ctests.py` suites
   plus csmith-style random programs where available) at every level against
   clang, every row on and each row off.
 - **Coverage.**  Coverage of `src/codegen/vir/` over the suites: a line of a
@@ -117,7 +117,7 @@ Status (2026-12-07): done.  The tools:
   VIR after `canon` shows the row's effect (CHECK, CHECK-NEXT, CHECK-NOT,
   COUNT); the harness runs each with the verifier after every pass and
   fails a test whose checks still hold with its row left out.  In CI.
-- `bench/vir-coverage.py`: line coverage of `src/codegen/vir/` over the
+- `src/scripts/vir-coverage.py`: line coverage of `src/codegen/vir/` over the
   suites' TUs (-O1..-O3, both targets) and the shape tests; `--lines F`
   lists a file's lines no input reaches, the list each port starts from.
 
@@ -172,7 +172,7 @@ Bugs found, each fixed with a test that fails without the fix:
   so promotion still removes such slots.  Test:
   `vcc/slot_offset_out_of_range.c` (refused by the base at -O2 on x86-64).
 
-Differential runs (`bench/vcc-csmith.py`, x86-64, against clang -O0/-O2
+Differential runs (`src/scripts/vcc-csmith.py`, x86-64, against clang -O0/-O2
 and a UBSan build, every pass verified): csmith -O2 60 programs (53 pass,
 7 skipped by the reference), csmith -O3 40 (32 pass, 8 skipped), yarpgen
 -O3 30 (30 pass); and with each row left out in turn, 12 programs (6
@@ -198,7 +198,7 @@ have removed; `rules.cpp` holds x86 mnemonics (P4).
 
 The pipeline runs a list of registry passes between `canon` and the
 lowering (`codegen/vir/pipeline.cpp`), timed and named in
-`-fvir-passes=` like the builder's rows; `bench/vir-passes.py` reports both.
+`-fvir-passes=` like the builder's rows; `src/scripts/vir-passes.py` reports both.
 Empty list at first: output identical.  Also `-fvir-dump-after=NAME` writes
 the function as `.vir`, so a miscompile becomes a `virtest` case.
 
@@ -229,10 +229,10 @@ with `virtest`: 20,715 functions on arm64 and 21,153 on x86-64, at -O1,
   its required rows alone whatever the items say, and a row off by default
   no longer takes every function down the instrumented path.
 
-Validation: `bench/vcc-same.py` against the base (HEAD before the change):
+Validation: `src/scripts/vcc-same.py` against the base (HEAD before the change):
 35,215 of 35,235 outputs identical over c0-c3, s2, s3, d2, ds, x0-x3 (x1 and x3
 new), xc; the 20 others are `-E` line markers naming the resource
-directory of the other tree.  `bench/vcc-ctests.py` all suites at -O1, -O2
+directory of the other tree.  `src/scripts/vcc-ctests.py` all suites at -O1, -O2
 and -O3 with `-fvir-passes=verify -fvir-verify`: 2305/2305.  Compile time:
 the default pipeline runs no new pass (the `compact` row is skipped by its
 bit), nothing to record.
@@ -993,7 +993,7 @@ Status (2026-12-08): zero fills in slot-forwarding.
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
 the largest file (2,676 lines); port it last in the step, behind TSVC
-(`bench/vcc-tsvc.py`) loop counts unchanged.
+(`src/scripts/vcc-tsvc.py`) loop counts unchanged.
 
 Status (2026-12-07): `carry-placement`, `address-clone`, `vectorize` and `unroll-converted` done; `carry-placement` the first port in the new order
 (see "Order and parallel work").
@@ -1207,8 +1207,8 @@ Status (2026-12-07): `slot-address-loads` done.
 
 ### P8 New passes, on VIR only
 
-In order of what V8 and Stockfish measure (`bench/v8/bench.py`,
-`bench/stockfish/run.py`): inlining (`PLAN-vir-inline.md`), LICM, SCCP,
+In order of what V8 and Stockfish measure (`src/scripts/v8/bench.py`,
+`src/scripts/stockfish/run.py`): inlining (`PLAN-vir-inline.md`), LICM, SCCP,
 exceptions (`PLAN-vir-eh.md`).  Each starts as a VIR pass with tests; none
 touches the pre-IR.
 
@@ -1281,7 +1281,7 @@ constructor, 805 300 instructions, 93 ms (115 ns).  That is 4 % and 3 % of
 their TUs' compile time, and cost per instruction does not grow from 10^4 to
 10^6 instructions.
 
-The synthetic interpreter loop of `bench/vir-alloc.py` (one loop, a block per
+The synthetic interpreter loop of `src/scripts/vir-alloc.py` (one loop, a block per
 opcode) is over budget and superlinear (`viralloc`, 14,14,5,0 registers):
 
 | instructions | 384 | 1 451 | 5 896 | 23 673 | 94 665 |
@@ -1303,7 +1303,7 @@ compiles them again.
 ### P10 Compile time back
 
 After P7, with the architecture in place: profile the VIR pipeline
-(`bench/vir-passes.py`, `perf`), merge passes that walk the function for the
+(`src/scripts/vir-passes.py`, `perf`), merge passes that walk the function for the
 same facts, cache analyses across passes, and remove what the ports made
 redundant.  Goal: at or below today's instruction count.
 
@@ -1419,7 +1419,7 @@ Every step above is accepted only on this evidence, recorded in its status:
 | P6 | also: TSVC loops vectorized and checksums unchanged |
 | P8, each new pass | `.vir` tests, `--equiv`, suites at all levels, the measured gain on V8/Stockfish |
 | P9 | ns per instruction on V8's largest functions, checker on |
-| P10 | the profile and `bench/vbench.py` instruction counts before and after, against P0's baseline (the goal is reported, not a gate) |
+| P10 | the profile and `src/scripts/vbench.py` instruction counts before and after, against P0's baseline (the goal is reported, not a gate) |
 
 ### Checks waiting for macOS
 
@@ -1429,10 +1429,10 @@ the stack, and record the result in the step's status:
 
 | Check | Command | For |
 |---|---|---|
-| TSVC checksums unchanged, loops vectorized = the pre-port count | `bench/vcc-tsvc.py --why` on the candidate and on the pre-port base | P6 `vectorize`; P5's promotion on VIR (the loops reach the vectorizer through it) |
-| SQLite TCL tests, speedtest1 hash | `bench/sqlite/run.py all` | P5 `dead-stores` (#1082), `slot-forwarding` (#1083), promotion on VIR, and each later P5 PR |
-| PostgreSQL `meson test` | `bench/pg/build.sh clang && bench/pg/build.sh vcc` | P5 `dead-stores` (#1082) and each later P5 PR |
-| zlib bytes and speed | `bench/zlib/run.py all` | P5's later PRs (forwarding) |
+| TSVC checksums unchanged, loops vectorized = the pre-port count | `src/scripts/vcc-tsvc.py --why` on the candidate and on the pre-port base | P6 `vectorize`; P5's promotion on VIR (the loops reach the vectorizer through it) |
+| SQLite TCL tests, speedtest1 hash | `src/scripts/sqlite/run.py all` | P5 `dead-stores` (#1082), `slot-forwarding` (#1083), promotion on VIR, and each later P5 PR |
+| PostgreSQL `meson test` | `src/scripts/pg/build.sh clang && src/scripts/pg/build.sh vcc` | P5 `dead-stores` (#1082) and each later P5 PR |
+| zlib bytes and speed | `src/scripts/zlib/run.py all` | P5's later PRs (forwarding) |
 
 ## Order and parallel work
 
@@ -1463,7 +1463,7 @@ alias rule miscompiles silently.
    Narrow the fold (no slot-based `p`), or change 6.7 to allow it?
    (CodeRabbit on #1050.)
 4. P6's TSVC row (loops vectorized, checksums unchanged) needs a macOS
-   host, which the sessions here do not have: run `bench/vcc-tsvc.py`
+   host, which the sessions here do not have: run `src/scripts/vcc-tsvc.py`
    against the pre-port base and record it, or waive it for P6?
 
 - The `unroll` row on VIR (2026-12-07): the row runs `vir/pass/unroll.cpp` after `canon`,

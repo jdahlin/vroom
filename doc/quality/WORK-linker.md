@@ -139,8 +139,8 @@ declarations.  Each part file then compiles alone, and `ld.c` stops being a
 unity driver.  Rename every file-scope function to `ld_noun_verb`, every
 global or field to words, and the types to `ld_*` (scripted, the table
 checked in).  Refresh the opening comments and the stale header of `ld.c`.
-Proof: `VCC_LDCMP=1 bench/vcc-ctests.py`, the kernel link identical, and
-`bench/vbench.py gate` within 1 %.
+Proof: `VCC_LDCMP=1 src/scripts/vcc-ctests.py`, the kernel link identical, and
+`src/scripts/vbench.py gate` within 1 %.
 
 Status (2026-11-13): the rename half is applied (`rename-ld.tsv`, scoped
 mode of `rename-table.py`): 521 whole-word rows (functions, types,
@@ -290,7 +290,7 @@ the output is the same.
 
 ## Known problem: two LDCMP cases (cause found, decision open)
 
-`VCC_LDCMP=1 bench/vcc-ctests.py --no-cache` on a macOS host fails two cases
+`VCC_LDCMP=1 src/scripts/vcc-ctests.py --no-cache` on a macOS host fails two cases
 on `origin/main` (rechecked at 7749c528, 2026-11-13): `vcc/data_sections` and
 `vcc/tls_static`, both "ref-fail: link: vlink image differs from lld" (clang's
 objects, linked by lld and by vlink).  The cause: the host's lld (Homebrew LLD
@@ -307,8 +307,8 @@ context PR's proof is "no new failure".
 
 `make -C src -j 3 vcc` and the file-by-file build (`VCC_UNITY=
 OUT=../build/src-parts`); the objects of `ld.c` (`ld.o`, `ldlib.o`)
-byte for byte against a build of `origin/main`; `bench/vlink-opts.py`;
-`bench/vlink-bad.py`; `VCC_LDCMP=1 bench/vcc-ctests.py -j 3 --no-cache`.
+byte for byte against a build of `origin/main`; `src/scripts/vlink-opts.py`;
+`src/scripts/vlink-bad.py`; `VCC_LDCMP=1 src/scripts/vcc-ctests.py -j 3 --no-cache`.
 
 ## Report
 

@@ -340,7 +340,7 @@ int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
 
 /* builtins clang has and this front end does not, which libc++ tests
    with __has_builtin and has a fallback for: the answer is 0, so that
-   libc++ takes the fallback (bench/cxx-libcxx-builtins.py lists them) */
+   libc++ takes the fallback (src/scripts/cxx-libcxx-builtins.py lists them) */
 static const auto builtins_not_had = std::to_array<const char *const>({
     "__array_extent",
     "__builtin_invoke_r",

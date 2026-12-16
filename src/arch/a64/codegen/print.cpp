@@ -299,7 +299,7 @@ VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
         common::vtext_string_append(b, ":\n");
         return;
     case A64OpRaw:
-        if (i->condition) /* inline asm between clang's markers (bench/vcc-fpcheck.py) */
+        if (i->condition) /* inline asm between clang's markers (src/scripts/vcc-fpcheck.py) */
             common::vtext_string_append(b, "\t//APP\n");
         common::vtext_append(b, raw + i->offset, i->reference);
         common::vtext_char_append(b, '\n');

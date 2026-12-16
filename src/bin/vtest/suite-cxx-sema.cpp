@@ -1,5 +1,5 @@
 // The cxx-sema suite: the C++ front end's analysis against clang's verdicts on clang's own C++ tests
-// (clang/test/CXX, SemaCXX, SemaTemplate: work/testsuites/llvm, bench/fetch-testsuites.sh llvm, required) and
+// (clang/test/CXX, SemaCXX, SemaTemplate: work/testsuites/llvm, src/scripts/fetch-testsuites.sh llvm, required) and
 // src/test/cxx/sema/{spec,gram}.  Per run (a %clang_cc1 RUN line of a test): `v++ -fcxx-dump=analysis,check-tree`
 // on the test, and per declaration that starts in the test file its result against the lines where clang reported
 // an error.  Clang's answers are recorded, converted once: src/test/cxx/sema/clang-oracle.tsv (one line per run:
@@ -1402,7 +1402,8 @@ int run_sema(const Host &h, const Options &o)
         text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
     struct stat st = {};
     if (stat(sema.tests, &st)) {
-        fprintf(stderr, "no %s: bench/fetch-testsuites.sh llvm\n", sema.tests);
+        fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
+                sema.tests);
         return 1;
     }
     sema.scratch = text_format("%s/build", h.source_root);

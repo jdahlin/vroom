@@ -1,5 +1,5 @@
 /*
- * The debug-info suite: what -g describes (src/test/debug-info, the old bench/debug-info.py).
+ * The debug-info suite: what -g describes (src/test/debug-info, the old src/scripts/debug-info.py).
  * Each program is compiled at -O0 for x86-64 and arm64 Linux; every function's signature (result,
  * parameters, the types under them, members and enumerators included), rendered from the DIEs
  * llvm-dwarfdump prints, is the line of the checked-in expectation, which is clang's rendering

@@ -9,7 +9,7 @@ vcc is C++ (gnu++23).  The base for what this file does not say is LLVM's
 coding standards; the reasons are `PLAN-cxx-style.md`'s.  Where one of
 `.clang-tidy`'s checks disagrees with a rule here, the check wins.  The tree
 does not meet every rule yet: `vtest check lint` holds what exists in
-`bench/cxx-lint-baseline.json`, whose counts may only fall.
+`src/scripts/cxx-lint-baseline.json`, whose counts may only fall.
 
 ## Files
 
@@ -122,7 +122,7 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
    casts in one helper.  Index types are distinct types.
 6. `[[nodiscard]]` on what returns failure.
 7. The modern forms `.clang-tidy` names (`auto`, range-`for`, designated
-   initializers, `override`, `= default`, ...; `PLAN-modernize.md`).
+   initializers, `override`, `= default`, ...).
 
 ## Library
 
@@ -148,7 +148,7 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 - A comment says why, or what must hold; code that needs a comment to say
   what it does gets a better name instead.
 - A comment that names another file, function or number is checked when
-  that thing moves (`bench/quality.py` will check file names).
+  that thing moves (`src/scripts/quality.py` will check file names).
 
 ## Errors
 

@@ -4,7 +4,7 @@
 # build tree holds CMake's files and the objects.  Every choice is a cache
 # option set at configure time; nothing is read from the environment.
 #
-#   bench/cmake [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
+#   src/scripts/cmake [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
 #   cmake --preset vcc && cmake --build --preset vcc     # by hand, from src/ (tree: build/cmake/PRESET)
 #
 # Targets: vcc (every tool, the default), vbuild, vccrt,

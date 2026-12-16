@@ -19,11 +19,11 @@ repos:
       - id: no-conditional-operator
         name: C++ front end uses no conditional operator (?:)
         language: system
-        entry: ci/pre-commit-vtest-check.sh conditional-operator
+        entry: .github/ci/pre-commit-vtest-check.sh conditional-operator
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h)$
         require_serial: true
       # The style checks of .clang-tidy (vtest check lint, CI's cxx-lint step)
-      # on the staged .cpp files: no count above bench/cxx-lint-baseline.json.
+      # on the staged .cpp files: no count above src/scripts/cxx-lint-baseline.json.
       # Needs clang-tidy 23 and run-clang-tidy on PATH.
       - id: cxx-lint
         name: cxx-lint (.clang-tidy style checks against the baseline)
@@ -33,7 +33,7 @@ repos:
         exclude: ^src/(test|headers|runtime)/
         require_serial: true
       # Types and enumerators are CamelCase (vtest check type-names, CI's
-      # type-names step): no name beyond bench/type-names.baseline.
+      # type-names step): no name beyond src/scripts/type-names.baseline.
       - id: type-names
         name: types and enumerators are CamelCase
         language: system

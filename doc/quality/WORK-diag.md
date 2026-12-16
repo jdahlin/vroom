@@ -34,8 +34,8 @@ other order holds `frontend/pp/`.
 - `src/test/diag/` (snapshots), `src/test/fuzz/fuzz-diag.c`,
   `src/test/fuzz/regress/diag/`, `src/test/fuzz/seeds/diag/`,
   `src/tools/gen-diagids.py`, `src/tools/gen-explain.py`,
-  `bench/vcc-diag.py`, `bench/diag-render.py`, `bench/vcc-diagcov.py`,
-  `bench/vcc-explain.py`, `bench/vcc-diag-catalog.py`, `bench/sarif-check.py`.
+  `src/scripts/vcc-diag.py`, `src/scripts/diag-render.py`, `src/scripts/vcc-diagcov.py`,
+  `src/scripts/vcc-explain.py`, `src/scripts/vcc-diag-catalog.py`, `src/scripts/sarif-check.py`.
 - In `src/Makefile`: the `$(wildcard frontend/diag/*.c)` term of `pp_SRC`,
   the new `diag_SRC` line and its `SPLIT_MODS` entry, and the
   `frontend/diag` words of the `fuzz-pp`/`fuzz-diag` rules.
@@ -48,7 +48,7 @@ driver order's; `gen-explain.py` keeps writing it where it is.
 ## What done looks like
 
 - `src/diag/` is a module of its own (`diag_SRC`, one unity TU) that includes
-  nothing from `frontend/`: `bench/quality.py` shows no edge `diag -> pp` and
+  nothing from `frontend/`: `src/scripts/quality.py` shows no edge `diag -> pp` and
   no include of `ppimpl.h` from `src/diag/`.
 - The public interface is `src/include/diag/diag.h` (section "The interface"
   below); `pp.h` keeps only the preprocessor and its source queries.
@@ -221,15 +221,15 @@ rules of the worker brief apply: `-j 3`, `nice`):
 ```
 nice -n 10 make -C src -j 3 OUT=$PWD/build/w vcc                     # unity
 nice -n 10 make -C src -j 3 VCC_UNITY= OUT=$PWD/build/w-parts vcc     # file by file
-bench/vcc-diag.py -j 3 --bin-dir build/w            # snapshots unchanged, never --bless
-bench/vcc-mutate.py -j 3 --formats                  # JSON rebuilds the text, SARIF, HTML
-bench/vcc-sema.py run -j 3 --bin-dir build/w        # 878/879
-bench/vcc-same.py --base DIR -j 3                   # DIR from bench/vbench.py mkbase <branch point>
+src/scripts/vcc-diag.py -j 3 --bin-dir build/w            # snapshots unchanged, never --bless
+src/scripts/vcc-mutate.py -j 3 --formats                  # JSON rebuilds the text, SARIF, HTML
+src/scripts/vcc-sema.py run -j 3 --bin-dir build/w        # 878/879
+src/scripts/vcc-same.py --base DIR -j 3                   # DIR from src/scripts/vbench.py mkbase <branch point>
 src/tools/gen-diagids.py --check && src/tools/gen-explain.py --check
-bench/vcc-explain.py && bench/vcc-diagcov.py
+src/scripts/vcc-explain.py && src/scripts/vcc-diagcov.py
 make -C src fuzz-regress                            # if libFuzzer is installed; else say so
 ```
-`bench/vbench.py gate` is listed where a step can move instructions; it needs
+`src/scripts/vbench.py gate` is listed where a step can move instructions; it needs
 a quiet machine, so the PR says "Proof not run: needs a quiet machine" and
 the integrator runs it.
 
@@ -264,19 +264,19 @@ part of the move).
 | `frontend/diag/diagout.c` 621-847 | `diag/fixit-apply.c` | `--fix` and the unified diff | fix-its applied to files (inventory, diagout row) |
 | `frontend/diag/diagids.inc` | `diag/diagnostic-ids.inc` | generated table | `gen-diagids.py`'s `OUT` and its doc lines follow |
 
-Also in this PR: the paths in `bench/diag-render.py`, `bench/vcc-diag.py:123`,
-`bench/vcc-diagcov.py` (`DIRS`, and `PPONLY`'s directory test: the pp macros
-are still pp-only), `bench/vcc-explain.py:29`, `src/tools/gen-diagids.py`,
+Also in this PR: the paths in `src/scripts/diag-render.py`, `src/scripts/vcc-diag.py:123`,
+`src/scripts/vcc-diagcov.py` (`DIRS`, and `PPONLY`'s directory test: the pp macros
+are still pp-only), `src/scripts/vcc-explain.py:29`, `src/tools/gen-diagids.py`,
 the `fuzz-pp`/`fuzz-diag` Makefile rules, and `doc/STYLE.md`'s prefix table
 (row `frontend/diag/` becomes `diag/`: the module is no longer a front end).
 
 Proof adds: `git diff -M --stat` shows only renames and the cut file;
-`bench/quality.py --clones 999` reports no new clone.
+`src/scripts/quality.py --clones 999` reports no new clone.
 
 ### 2. Rename (scripted)
 
 The table is checked in as `doc/quality/rename-diag.tsv` and applied with
-`src/tools/rename-table.py` across `src/`, `bench/`, `ci/` and live
+`src/tools/rename-table.py` across `src/`, `src/scripts/`, `.github/ci/` and live
 documents.  Build it from these rules; have the designer check it against
 STYLE.md before applying.
 
@@ -372,14 +372,14 @@ Proof: as the common proof (identical output).
   `diag_SRC = $(wildcard diag/*.c)`, `diag` added to `SPLIT_MODS`, the
   `diag/*.c` term removed from `pp_SRC`.
 - `diag_line_map` (`src/diag/line-map.c`) and a unit test of it,
-  `src/test/diag-unit/line-map.c`, run by `bench/vcc-diag.py --unit` (a
+  `src/test/diag-unit/line-map.c`, run by `src/scripts/vcc-diag.py --unit` (a
   context with no map and one with a line map: `TOOL: error: x`,
   `a.s:3: error: x`, a note at an instantiation, the limit styles).
 
-Proof adds: `bench/quality.py` (no edge `diag -> pp`, no include of
-`ppimpl.h` from `src/diag/`), `bench/vcc-driver.py`, `bench/vccd-test.py`,
-`bench/vcc-diff.py cmp -j 3 --kernel` (pp's `-E` path calls the source map),
-`bench/vbench.py gate` (quiet machine).
+Proof adds: `src/scripts/quality.py` (no edge `diag -> pp`, no include of
+`ppimpl.h` from `src/diag/`), `src/scripts/vcc-driver.py`, `src/scripts/vccd-test.py`,
+`src/scripts/vcc-diff.py cmp -j 3 --kernel` (pp's `-E` path calls the source map),
+`src/scripts/vbench.py gate` (quiet machine).
 
 ### 5. One record API, the level as a number (identical output; Q-diag-13)
 
@@ -414,9 +414,9 @@ Proof adds: `bench/quality.py` (no edge `diag -> pp`, no include of
 - `fix_patch`'s line arithmetic computes line starts once per file, not per
   hunk (`diagout.c:698-714,754-776`).
 
-Proof adds: `bench/vcc-diff.py text -j 3` and `lines -j 3` (`tok_col` is on
-the `-E` path); `bench/quality.py --clones 999` shows the runs of Q-diag-09
-gone; `bench/vbench.py gate` (quiet machine).
+Proof adds: `src/scripts/vcc-diff.py text -j 3` and `lines -j 3` (`tok_col` is on
+the `-E` path); `src/scripts/quality.py --clones 999` shows the runs of Q-diag-09
+gone; `src/scripts/vbench.py gate` (quiet machine).
 
 ### 7. Kinds, threads, knobs (identical output; Q-diag-14, -18, -19)
 
@@ -436,7 +436,7 @@ gone; `bench/vbench.py gate` (quiet machine).
   `popen("atos")` but only under `VCC_TRACK_DIAG`, as today, and says so in
   its opening comment.
 
-Proof adds: `bench/vccd-cc.py --bin-dir build/src-tsan` (`make -C src
+Proof adds: `src/scripts/vccd-cc.py --bin-dir build/src-tsan` (`make -C src
 vcc-tsan`); a worker without a TSan build says so in the PR and the CI tsan
 job covers it.
 
@@ -461,7 +461,7 @@ in `diagout.c:637`, `calloc` in `diagtext.c:178-180`) fail through
 `vout_of_memory()` (WORK-common step 3).  Only the out-of-memory path
 changes.
 
-Proof: common proof plus the ASan suite: `bench/vcc-diag.py --bin-dir
+Proof: common proof plus the ASan suite: `src/scripts/vcc-diag.py --bin-dir
 build/src-asan` (`make -C src vcc-asan`; the CI asan job if not built
 locally).
 
@@ -472,13 +472,13 @@ locally).
 
   | Tool, file | Today | Becomes | Text that must stay | Proof |
   |---|---|---|---|---|
-  | vlink, `ld/ld.c:89-134` | `error`/`warn` to `errf`, limit 20 | records, no map, `tool = argv0`, `DIAG_LIMIT_LLD` | lld's lines byte for byte | `bench/vlink-opts.py`, `bench/vlink-bad.py` |
-  | `platform/darwin/ldmacho.c:66-79` | `error` to `errf` | the same context as vlink | as today | `bench/vlink-opts.py` |
-  | `ld/objcopy.c:45-60`, `utils/ar.c:80-88`, `utils/rsh.c:469-476` | own `err` | records, no map | as today | `bench/vobjcopy-cmp.sh`, `bench/var-cmp.py`, `bench/vsh-test.py` |
-  | vasm, `as/as.c:28-42,2588-2601`; `.warning` at `as/as.c:2425-2427` | `a->msg` text; stderr | records with a `diag_line_map` | llvm-mc's `file:line: error:` | `bench/vas-obj.py`, `bench/vas-corpus.py`, a new `src/test/diag` case for a `.S` error |
-  | `obj/obj.c:27-34` `elf_error` | first error, no location | records, no map | as today | `bench/vas-obj.py` |
-  | driver, `driver/ppdriver.c` (about 27 `dprintf(errfd`) | text, three prefixes | records, no map, `tool = "vcc"` | `bench/vcc-driver.py`'s comparison | `bench/vcc-driver.py` |
-  | code generation, `codegen/tu.c:25-70` | its own lock `E->emu` | the context with `threads` | as today | `bench/vcc-diag.py` |
+  | vlink, `ld/ld.c:89-134` | `error`/`warn` to `errf`, limit 20 | records, no map, `tool = argv0`, `DIAG_LIMIT_LLD` | lld's lines byte for byte | `src/scripts/vlink-opts.py`, `src/scripts/vlink-bad.py` |
+  | `platform/darwin/ldmacho.c:66-79` | `error` to `errf` | the same context as vlink | as today | `src/scripts/vlink-opts.py` |
+  | `ld/objcopy.c:45-60`, `utils/ar.c:80-88`, `utils/rsh.c:469-476` | own `err` | records, no map | as today | `src/scripts/vobjcopy-cmp.sh`, `src/scripts/var-cmp.py`, `src/scripts/vsh-test.py` |
+  | vasm, `as/as.c:28-42,2588-2601`; `.warning` at `as/as.c:2425-2427` | `a->msg` text; stderr | records with a `diag_line_map` | llvm-mc's `file:line: error:` | `src/scripts/vas-obj.py`, `src/scripts/vas-corpus.py`, a new `src/test/diag` case for a `.S` error |
+  | `obj/obj.c:27-34` `elf_error` | first error, no location | records, no map | as today | `src/scripts/vas-obj.py` |
+  | driver, `driver/ppdriver.c` (about 27 `dprintf(errfd`) | text, three prefixes | records, no map, `tool = "vcc"` | `src/scripts/vcc-driver.py`'s comparison | `src/scripts/vcc-driver.py` |
+  | code generation, `codegen/tu.c:25-70` | its own lock `E->emu` | the context with `threads` | as today | `src/scripts/vcc-diag.py` |
 
 - Warnings as a generated table (Q-diag-12, review decision 5): needs a
   measurement of `wstate` under `-Wall -Wextra` first.
@@ -551,6 +551,6 @@ fit the code, or the step needed a decision:
 - The tree-wide rename (#159) touched the old files only in `common/buf.h` ->
   `common/buffer.h`; applied to the new files by sed because
   `rename-table.py` refuses on a tree where the table is already applied.
-- `bench/vcc-same.py` reports 7 `-E` differences (arm_neon.h, stdatomic users):
+- `src/scripts/vcc-same.py` reports 7 `-E` differences (arm_neon.h, stdatomic users):
   only the absolute path of `src/headers/` in the line markers, which differs
   because base and new are built in different directories.

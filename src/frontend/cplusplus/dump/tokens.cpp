@@ -2,7 +2,7 @@
  * tokens.cpp: the developer outputs of phases 1 to 7 (dump.h):
  * raw-tokens, definitions, preprocessed, tokens, literal-claims and
  * parser-tokens, which print what clang -cc1 prints for the same file so
- * that bench/cxx-lex.py, cxx-pp.py and cxx-parse.py can compare the two.
+ * that src/scripts/cxx-lex.py, cxx-pp.py and cxx-parse.py can compare the two.
  */
 #include <string.h>
 
@@ -265,7 +265,7 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
                         TokenStream &tokens, DiagnosticConsumer &diagnostics,
                         common::Buffer *out)
 {
-    /* the same lines from the same tokens as tokens: how bench/cxx-parse.py
+    /* the same lines from the same tokens as tokens: how src/scripts/cxx-parse.py
        knows the token stream adds and loses nothing */
     const Lexer &l = files.phase7();
     if (r.phase4_diagnostics_only)

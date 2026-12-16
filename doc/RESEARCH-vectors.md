@@ -305,7 +305,7 @@ clang `-O3`:
   8-byte slot word was stored as an `f64` (`vw_store`). Fixed the same day:
   158 built and lowered, 151/151 checksums, 1.88 s. (At `iterations` 100 the
   outer loops of s3110 and s13110 run zero times and return an uninitialized
-  value; `bench/vcc-tsvc.py` uses 256.)
+  value; `src/scripts/vcc-tsvc.py` uses 256.)
 - clang's `tsvc.s` has 98 `fmadd`/`fmsub`; vcc's has none. The checksums do
   not show it at 100 iterations.
 
@@ -477,7 +477,7 @@ than scalar.
   transformations" non-goal gets one exception.
 - `PLAN-vir.md` gets a step after V4 for 6.6. Its "Inget LICM i 1.0" is in
   the way of 6.6 item 3 and needs a decision.
-- A harness, `bench/vcc-tsvc.py`: TSVC_2 at a reduced `iterations`, checksums
+- A harness, `src/scripts/vcc-tsvc.py`: TSVC_2 at a reduced `iterations`, checksums
   against clang, times per loop (exists); the list of vectorized loops comes
   with the vectorizer.
 

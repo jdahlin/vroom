@@ -18,7 +18,7 @@ no globals, never aborts.  What matters most:
 3. **Untrusted input is checked three different ways**: ELF well (one
    validator per tool, written three times), wasm objects barely, Mach-O by
    hand; `include/common/ckd.h` is used in 9 places in the whole area.
-Nothing was run except `bench/quality.py` and grep; bugs below are from reading.
+Nothing was run except `src/scripts/quality.py` and grep; bugs below are from reading.
 
 ## 2. Inventory
 
@@ -301,7 +301,7 @@ symbols in wasm).
 
 ## 7. Not covered
 
-- Nothing was built or run except `bench/quality.py --clones` and grep; the
+- Nothing was built or run except `src/scripts/quality.py --clones` and grep; the
   bugs Q-ld-02, 04, 05, 10 are from reading and are marked inferred.
 - No measurement: lock waits, the cost of the repeated walks, the cost of
   `binop`'s string compares.
@@ -311,5 +311,5 @@ symbols in wasm).
   sites (1130-1210).  Whether `platform/linux/elf.c` has a string-table
   builder like objcopy's (objcopy.c:192-355) was not checked.
 - Harness coverage (no Mach-O, ar or x86-64 corrupt-input cases) is from grep
-  of `bench/vlink-bad.py`, not from running it.
+  of `src/scripts/vlink-bad.py`, not from running it.
 - lld-exactness of any pass was taken as given; only structure was reviewed.

@@ -51,7 +51,7 @@ jobs:
       PROGRAMS: ${{ inputs.programs || '20000' }}
     steps:
       - uses: actions/checkout@v7
-      - run: ci/setup-debian.sh
+      - run: .github/ci/setup-debian.sh
       - run: cd src && cmake --preset vcc && cmake --build --preset vcc
       - name: random programs
         shell: bash

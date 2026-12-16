@@ -1,5 +1,5 @@
 // The cxx-mangle suite: vcc's Itanium mangling against clang's own mangling tests
-// (work/testsuites/llvm/clang/test/CodeGenCXX, bench/fetch-testsuites.sh llvm, required: the suite fails
+// (work/testsuites/llvm/clang/test/CodeGenCXX, src/scripts/fetch-testsuites.sh llvm, required: the suite fails
 // without it).  The files are the ones whose `_Z` symbols (defined and referenced) v++ -c gives are
 // clang++ -O0 -c's.  src/test/cxx/mangle-clang/NAME.expect holds clang's answer, converted once: the
 // first line `TARGET FLAGS` (`@SUITE@` is the CodeGenCXX directory), then the sorted symbols.  A file
@@ -127,7 +127,7 @@ int run_clang_mangle(const Host &h, const Options &o)
         "%s/work/testsuites/llvm/clang/test/CodeGenCXX", h.source_root);
     struct stat st = {};
     if (stat(clang_mangle.sources, &st)) {
-        fprintf(stderr, "no %s: bench/fetch-testsuites.sh llvm\n",
+        fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
                 clang_mangle.sources);
         return 1;
     }

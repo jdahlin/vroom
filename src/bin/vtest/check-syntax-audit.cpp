@@ -7,7 +7,7 @@
  * clang-tidy's query-based custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy) over
  * every file of the front end: an element's index() as a condition, and a child read by its
  * position in the mangler (any) and in sema/ (held per file against
- * bench/cxx-syntax-audit.baseline: a file may read fewer, never more; --bless rewrites it).
+ * src/scripts/cxx-syntax-audit.baseline: a file may read fewer, never more; --bless rewrites it).
  * And, without clang-tidy too, every reinterpret_cast and const_cast says why it is safe: a
  * comment starting with the cast's name ("reinterpret_cast: ...") on its line or the four above.
  * --casts runs only that.
@@ -326,7 +326,7 @@ int run_audit(Context &c)
     int total = 0;
     for (int i = 0; i < held.n; i++)
         total += held[i].lines;
-    char *baseline_path = c.path("bench/cxx-syntax-audit.baseline");
+    char *baseline_path = c.path("src/scripts/cxx-syntax-audit.baseline");
     if (c.bless) {
         std::sort(held.v, held.v + held.n, held_less);
         FILE *out = fopen(baseline_path, "w");

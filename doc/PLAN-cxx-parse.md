@@ -262,7 +262,7 @@ passes later).
 - Snapshot of `-dump-syntax` next to each file, rewritten with `--bless`
   and reviewed as a diff (as `vcc-diag.py --bless`).
 
-### V4. clang as oracle (`bench/cxx-parse.py`, clang's tests from work/testsuites)
+### V4. clang as oracle (`src/scripts/cxx-parse.py`, clang's tests from work/testsuites)
 
 Per `%clang_cc1` RUN line of `clang/test/Parser/*.cpp` and `clang/test/CXX/`,
 at the granularity of a namespace-scope declaration, because whole files in
@@ -296,7 +296,7 @@ one step's subset are rare (26 of 213 in Parser/, 19 of 229 in dcl+basic):
   5515, expr 694 of 1828, class 800 of 3375, temp 899 of 4706.  About a
   third of 24000; the rest arrive with P4-P7.
 
-### V5. Robustness (`bench/cxx-parse.py --mutate`, the ASan build)
+### V5. Robustness (`src/scripts/cxx-parse.py --mutate`, the ASan build)
 
 Deferred until P1-P3 have grammar and error recovery to stress, then run
 as a pass of its own.
@@ -310,7 +310,7 @@ as a pass of its own.
 
 ### V6. Nothing below moved
 
-`bench/cxx-lex.py` and `bench/cxx-pp.py` give the numbers they gave before
+`src/scripts/cxx-lex.py` and `src/scripts/cxx-pp.py` give the numbers they gave before
 the step; `cxxparse -dump-tokens` is byte-identical to `cxxlex
 -dump-tokens` (the token stream adds nothing).
 
@@ -346,7 +346,7 @@ balanced token sequence into an `unparsed` node until the step that owns it.
   through without a crash (ASan); the declaration boundaries agree with
   clang's top-level declarations on the files that have no syntax error.
 - Status (2026-11-16, done): `parse/` (token stream, tree, declared names,
-  parser with the splitter), `cxxparse`, `bench/cxx-parse.py`,
+  parser with the splitter), `cxxparse`, `src/scripts/cxx-parse.py`,
   `vtest check spec-refs` (in CI), `vtest gen parse-examples` (87 files
   for P1's subclauses).  1729 runs of 1050 clang tests: tokens 1729/1729,
   no crash 1729/1729, declarations 1310/1310 where clang finds no syntax
@@ -511,7 +511,7 @@ The first grammar, about 55 nonterminals.
     declaration against a build of P2: none of them is P3's grammar.
   - V4b for expressions: `cxxparse -expression-claims` prints each
     expression and the same tokens with the operands of every operator in
-    parentheses; `bench/cxx-parse.py` has clang compile, after the
+    parentheses; `src/scripts/cxx-parse.py` has clang compile, after the
     expression's declaration, `static_assert(__is_same(decltype((E)),
     decltype((P))))` and `static_assert((E) == (P) || (E) != (E))`.  1661
     expressions verified by value, 840 by type only (no constant, or no

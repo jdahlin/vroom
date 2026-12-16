@@ -70,15 +70,15 @@ Each step is one PR.  Proof for every step unless it says otherwise:
 ```
 nice -n 10 make -C src -j 3 OUT=$PWD/build/w vcc                      # unity
 nice -n 10 make -C src -j 3 VCC_UNITY= OUT=$PWD/build/w-parts vcc      # file by file
-VCC_BIN=$PWD/build/w bench/vcc-same.py --base DIR -j 3   # DIR: bench/vbench.py mkbase <branch point>
-bench/vcc-sema.py batch -j 3 --bin-dir build/w           # 878/879
-bench/vcc-sema.py run -j 3 --bin-dir build/w             # 878/879 (needs work/: else say so)
-bench/vcc-diag.py -j 3 --bin-dir build/w                 # snapshots unchanged
-bench/vcc-ctests.py -j 3 --suite vcc                     # VCC_BIN=$PWD/build/w
+VCC_BIN=$PWD/build/w src/scripts/vcc-same.py --base DIR -j 3   # DIR: src/scripts/vbench.py mkbase <branch point>
+src/scripts/vcc-sema.py batch -j 3 --bin-dir build/w           # 878/879
+src/scripts/vcc-sema.py run -j 3 --bin-dir build/w             # 878/879 (needs work/: else say so)
+src/scripts/vcc-diag.py -j 3 --bin-dir build/w                 # snapshots unchanged
+src/scripts/vcc-ctests.py -j 3 --suite vcc                     # VCC_BIN=$PWD/build/w
 ```
-`bench/vcc-same.py` runs with `-w`: it does not compare diagnostics, so any
-step touching a check also runs `bench/vcc-diag.py` and
-`bench/vcc-verify.py -j 3`.  `bench/vbench.py gate` where a step says so:
+`src/scripts/vcc-same.py` runs with `-w`: it does not compare diagnostics, so any
+step touching a check also runs `src/scripts/vcc-diag.py` and
+`src/scripts/vcc-verify.py -j 3`.  `src/scripts/vbench.py gate` where a step says so:
 it needs a quiet machine; the PR says "Proof not run: needs a quiet
 machine" and the integrator runs it.
 
@@ -122,7 +122,7 @@ prototype in `ccimpl.h`.
 `declarator.c`, `mangle.c` and the three generated tables keep their names.
 
 Proof adds: `git diff -M --stat` shows renames and cut files only;
-`bench/quality.py --clones 999` reports no new clone.
+`src/scripts/quality.py --clones 999` reports no new clone.
 
 ### 2. Rename (scripted)
 
@@ -227,8 +227,8 @@ Proof adds: `git grep -w` for every applied old name returns nothing outside
   `library-function.c`: call it there by script in this PR, the one edit to
   WORK-cc-cache's file).
 
-Proof adds: `bench/vcc-verify.py -j 3`, `bench/vcc-mutate.py -j 3`,
-`make -C src vcc-asan` then `bench/vcc-sema.py batch -j 3 --bin-dir
+Proof adds: `src/scripts/vcc-verify.py -j 3`, `src/scripts/vcc-mutate.py -j 3`,
+`make -C src vcc-asan` then `src/scripts/vcc-sema.py batch -j 3 --bin-dir
 build/src-asan` (the region table).
 
 ### 5. Shared reachability predicates (changes diagnostics; Q-ccdecl-02, review decision 1 (a))
@@ -251,9 +251,9 @@ computed goto, noreturn call inside an expression, statement expression,
 `volatile` constant condition and casts, declaration initializer.  The PR
 lists each rule with clang's answer and which copy was right.
 
-Proof adds: `bench/vcc-verify.py -j 3`, `bench/vcc-mutate.py -j 3`,
-`bench/vcc-sema.py warn -j 3` (879/879), `bench/vcc-diag.py --bless` only
-for the snapshots this changes (each named in the PR), `bench/vbench.py
+Proof adds: `src/scripts/vcc-verify.py -j 3`, `src/scripts/vcc-mutate.py -j 3`,
+`src/scripts/vcc-sema.py warn -j 3` (879/879), `src/scripts/vcc-diag.py --bless` only
+for the snapshots this changes (each named in the PR), `src/scripts/vbench.py
 gate` (quiet machine).
 
 ### 6. Long functions by job (identical output; Q-ccdecl-06)
@@ -271,8 +271,8 @@ the initializer with its six saved fields 1142-1158), `statement`
 bookkeeping in `cc_uninitialized_sometimes_*`).  No behaviour change: the
 order of every check stays.
 
-Proof adds: `bench/vcc-verify.py -j 3`, `bench/vcc-mutate.py -j 3`,
-`bench/vbench.py gate` (quiet machine: `decl_specs` and `statement` are
+Proof adds: `src/scripts/vcc-verify.py -j 3`, `src/scripts/vcc-mutate.py -j 3`,
+`src/scripts/vbench.py gate` (quiet machine: `decl_specs` and `statement` are
 hot).
 
 ### 7. One attribute table (identical output; Q-ccdecl-07)
@@ -289,8 +289,8 @@ A table in `attribute.c`, one row per attribute: name (from
 (WORK-cc-expr's files); the PR adds a `_Static_assert` beside the table that
 every field of `attrs` has a row.
 
-Proof adds: `bench/vcc-verify.py -j 3`, `bench/vcc-mutate.py -j 3`,
-`bench/vcc-sema.py layout -j 3`.
+Proof adds: `src/scripts/vcc-verify.py -j 3`, `src/scripts/vcc-mutate.py -j 3`,
+`src/scripts/vcc-sema.py layout -j 3`.
 
 ### 8. One declarator type (diagnostic order may change; Q-ccdecl-10)
 
@@ -304,8 +304,8 @@ the three applications of `mode()` (`decl.c:294-299`,
 report in a different order today, keep clang's order (run clang on each
 test of `src/test/diag` the PR changes; list them).
 
-Proof adds: `bench/vcc-sema.py layout -j 3`, `bench/vcc-bflayout.py`,
-`bench/vcc-verify.py -j 3`, `bench/vcc-mutate.py -j 3`.
+Proof adds: `src/scripts/vcc-sema.py layout -j 3`, `src/scripts/vcc-bflayout.py`,
+`src/scripts/vcc-verify.py -j 3`, `src/scripts/vcc-mutate.py -j 3`.
 
 ### 9. Reporting through the diag module (identical diagnostics; Q-ccdecl-21, Q-diag-08, Q-diag-15)
 
@@ -323,8 +323,8 @@ hand-made `error_limit(c), c->errors++, c->ndiag++` (`decl.c:828-831`,
 the engine (`diag_error_count`).  `c->errors` stays as a field, set from
 the engine's count, because `replay.c` reads it (frozen).
 
-Proof adds: `bench/vcc-diag.py -j 3`, `bench/vcc-mutate.py -j 3 --formats`,
-`bench/vcc-verify.py -j 3`, `bench/vcc-sema.py warn -j 3`,
+Proof adds: `src/scripts/vcc-diag.py -j 3`, `src/scripts/vcc-mutate.py -j 3 --formats`,
+`src/scripts/vcc-verify.py -j 3`, `src/scripts/vcc-sema.py warn -j 3`,
 `vtest suite stress` and `--vccd` (error limits).
 
 ### 10. Format strings mapped once (identical output; Q-ccdecl-15)
@@ -334,8 +334,8 @@ warning is known: `fmt_loc` + `fmt_loc2`, each a `pp_src` and a scan from
 the literal's start (`fmt.c:99-155`).  Map only when a warning is reported
 (in `fmt_report`), or once per string.
 
-Proof adds: `bench/vcc-diag.py -j 3` (the format cases),
-`bench/vbench.py gate` (quiet machine; the PR gives the instruction count
+Proof adds: `src/scripts/vcc-diag.py -j 3` (the format cases),
+`src/scripts/vbench.py gate` (quiet machine; the PR gives the instruction count
 on a TU with a long `printf` chain, before and after).
 
 ### 11. Single-definition locals once (identical output; Q-ccdecl-05)
@@ -347,7 +347,7 @@ three scans: one bitset, computed once when either needs it.
 `local_constant` (`func.c:773-825`, a second constant evaluator) stays
 until review decision 3 is taken.
 
-Proof adds: `bench/zlib/run.py all` and `bench/sqlite/run.py all` (macOS;
+Proof adds: `src/scripts/zlib/run.py all` and `src/scripts/sqlite/run.py all` (macOS;
 `-O1`+ output), or "Proof not run: needs macOS".
 
 ### 12. Knobs and out of memory (failure paths only; Q-ccdecl-22, Q-ccdecl-19)
@@ -358,7 +358,7 @@ Proof adds: `bench/zlib/run.py all` and `bench/sqlite/run.py all` (macOS;
 `1337`, `func.c:508`, `722`), `func.c:840`, `attr.c:53` and `tu.c:297` fail
 through `vout_of_memory()` until the adoption step replaces them.
 
-Proof adds: `bench/vccd-test.py`, `vtest suite stress --vccd`.
+Proof adds: `src/scripts/vccd-test.py`, `vtest suite stress --vccd`.
 
 ## Not in this order
 
@@ -411,7 +411,7 @@ this order got wrong.  The designer checks the result against STYLE.md and
 ## Adoption of common/ facilities
 
 Only after WORK-common step 5 has merged; one PR, identical output (common
-proof plus `make -C src vcc-asan` and `bench/vcc-sema.py batch -j 3
+proof plus `make -C src vcc-asan` and `src/scripts/vcc-sema.py batch -j 3
 --bin-dir build/src-asan`).  Old file names; find them in the step 1 files.
 
 | File | Site | Count | Facility |
@@ -448,5 +448,5 @@ No FNV, LEB128, byte load/store or file mapping in these files.
 - `declaration.c` keeps `skip_vla_init` and `kr_params` (the table says
   "K&R parameters" for it).  `translation-unit.c` is `tu.c` with
   `translation_unit` appended.
-- Proof not run: `bench/quality.py --clones 999` and `bench/vbench.py gate`
+- Proof not run: `src/scripts/quality.py --clones 999` and `src/scripts/vbench.py gate`
   (needs a quiet machine).

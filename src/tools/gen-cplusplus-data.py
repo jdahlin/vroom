@@ -21,7 +21,7 @@ AGENTS.md asks, and checked in:
                                  syllables are computed (Unicode 3.12)
 
 Usage: src/tools/gen-cplusplus-data.py [--check] [TD_DIR]
-TD_DIR is work/clang-td/VERSION (bench/clangdiag.py fetch VERSION); it must
+TD_DIR is work/clang-td/VERSION (src/scripts/clangdiag.py fetch VERSION); it must
 also hold TokenKinds.def and TransformTypeTraits.def of the same version.
 """
 import os
@@ -30,7 +30,7 @@ import sys
 import unicodedata
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(R, 'bench'))
+sys.path.insert(0, os.path.join(R, 'src', 'scripts'))
 import clangdiag  # noqa: E402
 
 OUT = os.path.join(R, 'src', 'frontend', 'cplusplus')
@@ -330,7 +330,7 @@ def llvm_file(path):
                            capture_output=True, text=True)
         if p.returncode == 0:
             return p.stdout
-    raise FileNotFoundError(path + ': bench/fetch-testsuites.sh llvm')
+    raise FileNotFoundError(path + ': src/scripts/fetch-testsuites.sh llvm')
 
 
 def feature_check_queries():

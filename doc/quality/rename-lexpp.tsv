@@ -51,7 +51,7 @@ load	lex_file_load	function	lex.c
 vlex_load_uncached	lex_file_load_uncached	function,public	lex.c	
 centry_get	lex_cache_entry_get	function	lex.c	
 claim	lex_cache_entry_claim	function	lex.c	
-publish	lex_cache_entry_publish	function,also:bench/vccd-sample.py	lex.c	
+publish	lex_cache_entry_publish	function,also:src/scripts/vccd-sample.py	lex.c	
 vlex_trigraphs	lex_file_trigraphs_replace	function,public	lex.c	
 lx_alnum	lex_character_is_alphanumeric	function	lex.c	
 lx_skip	lex_literal_or_comment_skip	function	lex.c	
@@ -59,7 +59,7 @@ vlex_digitsep	lex_file_digit_separators_remove	function,public	lex.c
 vlex_c89	lex_file_c89_convert	function,public	lex.c	
 vlex_cache_flush	lex_cache_flush	function,public	lex.c	
 vlex_get	lex_file_get	function,public	lex.c	
-io_thread	lex_prefetch_thread_run	function,also:bench/vccd-sample.py	lex.c	
+io_thread	lex_prefetch_thread_run	function,also:src/scripts/vccd-sample.py	lex.c	
 start_io	lex_prefetch_threads_start	function	lex.c	
 vlex_prefetch	lex_file_prefetch	function,public	lex.c	
 cur_file	pp_file_context_current	function	builtin.c	
@@ -92,7 +92,7 @@ pragma_text	pp_pragma_run	function	directive.c
 pragma_macro_name	pp_pragma_macro_name_read	function	directive.c	
 line_directive	pp_line_directive_run	function	directive.c	
 imacros	pp_imacros_run	function	directive.c	
-directive	pp_directive_run	function,also:bench/vccd-sample.py	directive.c	
+directive	pp_directive_run	function,also:src/scripts/vccd-sample.py	directive.c	
 emb_init	pp_embed_digits_init	function	embed.c	
 emb_list	pp_embed_tokens_read	function	embed.c	
 emb_int	pp_embed_integer_read	function	embed.c	
@@ -103,7 +103,7 @@ emb_map	pp_embed_file_map	function	embed.c
 emb_range	pp_embed_range_compute	function	embed.c	
 embed	pp_embed_run	function	embed.c	
 has_embed	pp_embed_has_query	function	embed.c	
-macro_note_	pp_macro_note_at	function,also:bench/vcc-diagcov.py	expand.c	
+macro_note_	pp_macro_note_at	function,also:src/scripts/vcc-diagcov.py	expand.c	
 macro_note	pp_macro_note	function	expand.c	
 collect_	pp_macro_arguments_collect_inner	function	expand.c	
 collect	pp_macro_arguments_collect	function	expand.c	
@@ -123,7 +123,7 @@ append	pp_tokens_append_unpasted	function	expand.c
 subst_range	pp_macro_body_substitute_range	function	expand.c	
 va_opt	pp_va_opt_expand	function	expand.c	
 subst_simple	pp_macro_body_substitute_simple	function	expand.c	
-subst	pp_macro_body_substitute	function,also:bench/vccd-sample.py	expand.c	
+subst	pp_macro_body_substitute	function,also:src/scripts/vccd-sample.py	expand.c	
 trivial	pp_macro_is_trivial	function	expand.c	
 single	pp_macro_single_token_expand	function	expand.c	
 expand_text	pp_macro_text_position_note	function	expand.c	
@@ -137,7 +137,7 @@ pfile_get	pp_skeleton_get	function	file.c
 file_line	pp_file_line_of_offset	function	file.c	
 htok_get	pp_header_cache_token_load	function	header-cache-internal.h	
 sig_intern	pp_header_cache_signature_intern	function	header-cache-key.c	
-sig_of	pp_header_cache_signatures_get	function,also:bench/vcc-cachekey.py	header-cache-key.c	
+sig_of	pp_header_cache_signatures_get	function,also:src/scripts/vcc-cachekey.py	header-cache-key.c	
 hkey_get	pp_header_cache_key_get	function	header-cache-key.c	
 once_index	pp_once_file_find	function	header-cache-key.c	
 once_add	pp_once_file_add	function	header-cache-key.c	
@@ -146,17 +146,17 @@ hstrdup	pp_header_cache_string_share	function	header-cache-publish.c
 spell_blob	pp_header_cache_spelling_blob	function	header-cache-publish.c	
 publish_tok	pp_header_cache_tokens_collect	function	header-cache-publish.c	
 hc_account	pp_header_cache_bytes_account	function	header-cache-publish.c	
-publish	pp_header_cache_entry_publish	function,also:bench/vccd-sample.py	header-cache-publish.c	
+publish	pp_header_cache_entry_publish	function,also:src/scripts/vccd-sample.py	header-cache-publish.c	
 hc_end	pp_header_cache_region_end	function	header-cache-publish.c	
 touch_write_kid	pp_header_cache_touch_write_child	function	header-cache-record.c	
 rslot	pp_header_cache_stamp_slot	function	header-cache-record.c	
-rec_read	pp_header_cache_read_record	function,also:bench/vccd-sample.py	header-cache-record.c	
+rec_read	pp_header_cache_read_record	function,also:src/scripts/vccd-sample.py	header-cache-record.c	
 new_cprov	pp_header_cache_counter_provenance_new	function	header-cache-record.c	
 cp_chain	pp_header_cache_counter_provenance_chain	function	header-cache-record.c	
 rec_ctr_read	pp_header_cache_counter_read_record	function	header-cache-record.c	
 mdef	pp_macro_define_record	function	header-cache-record.c	
 tu_mem	pp_memory_is_translation_unit	function	header-cache-record.c	
-rec_tok	pp_header_cache_token_record	function,also:bench/vccd-sample.py	header-cache-record.c	
+rec_tok	pp_header_cache_token_record	function,also:src/scripts/vccd-sample.py	header-cache-record.c	
 kex_has	pp_header_cache_child_exclusion_has	function	header-cache-record.c	
 lev_wrote	pp_header_cache_level_wrote	function	header-cache-record.c	
 kid_ex	pp_header_cache_child_exclusions_collect	function	header-cache-record.c	
@@ -184,12 +184,12 @@ hc_blob	pp_header_cache_blob_get	function	header-cache-store.c
 hc_vec	pp_header_cache_vector_store	function	header-cache-store.c	
 hc_top	pp_header_cache_region_is_allowed	function	header-cache-validate.c	
 hex_has	pp_header_cache_exclusion_set_has	function	header-cache-validate.c	
-dirs_differ	pp_header_cache_search_directories_differ	function,also:bench/vcc-cachekey.py	header-cache-validate.c	
+dirs_differ	pp_header_cache_search_directories_differ	function,also:src/scripts/vcc-cachekey.py	header-cache-validate.c	
 own_reads_ok	pp_header_cache_own_reads_valid	function	header-cache-validate.c	
 kids_ok	pp_header_cache_children_valid	function	header-cache-validate.c	
 tree_ok	pp_header_cache_tree_valid	function	header-cache-validate.c	
 hc_valid	pp_header_cache_entry_is_valid	function	header-cache-validate.c	
-hc_looks_ok	pp_header_cache_lookups_match	function,also:bench/vcc-cachekey.py	include.c	
+hc_looks_ok	pp_header_cache_lookups_match	function,also:src/scripts/vcc-cachekey.py	include.c	
 hc_env	pp_header_cache_environment_read	function	next-token.c	
 hc_mode	pp_header_cache_mode_set	function	next-token.c	
 pp_ntok	pp_token_count	function,public	header-skip.c	
@@ -214,7 +214,7 @@ eval_ptoks	pp_if_tokens_evaluate	function	ifexpr.c
 pstrdup	pp_string_copy	function	include.c	
 try_path_	pp_path_try_inner	function	include.c	
 try_path	pp_path_try	function	include.c	
-find_include_	pp_include_find_inner	function,also:bench/vccd-sample.py	include.c	
+find_include_	pp_include_find_inner	function,also:src/scripts/vccd-sample.py	include.c	
 pp_include_flush	pp_include_cache_flush	function,public	include.c	
 inc_same	pp_include_answer_matches	function	include.c	
 inc_valid	pp_include_answer_is_valid	function	include.c	
@@ -222,7 +222,7 @@ inc_used	pp_include_search_prefix_record	function	include.c
 inc_mode	pp_include_lookup_mode	function	include.c	
 dir_sys	pp_include_directory_is_system	function	include.c	
 rec_lookup	pp_include_lookup_record	function	include.c	
-find_include	pp_include_find	function,also:bench/vccd-sample.py	include.c	
+find_include	pp_include_find	function,also:src/scripts/vccd-sample.py	include.c	
 find_include_at	pp_include_find_at	function	include.c	
 add_fent	pp_file_entry_add	function	include.c	
 guard_known	pp_include_guard_is_known	function	include.c	
@@ -230,7 +230,7 @@ show_include	pp_include_show	function	include.c
 inc_sys	pp_include_system_kind	function	include.c	
 dep_only	pp_dependency_add	function	include.c	
 prefetch_includes	pp_include_prefetch	function	include.c	
-enter_file	pp_file_enter	function,also:bench/vccd-sample.py	include.c	
+enter_file	pp_file_enter	function,also:src/scripts/vccd-sample.py	include.c	
 include	pp_include_run	function	include.c	
 mname_cmp	pp_macro_name_compare	function	macro-dump.c	
 dm_put	pp_macro_dump_append	function	macro-dump.c	
@@ -306,7 +306,7 @@ top_event	pp_top_event_record	function	token.c
 raw	pp_token_raw_next	function	token.c	
 raw_pop	pp_token_raw_pop	function	token.c	
 peek_lparen	pp_next_is_left_paren	function	token.c	
-next_exp_slow	pp_token_expanded_next_slow	function,also:bench/vccd-sample.py	token.c	
+next_exp_slow	pp_token_expanded_next_slow	function,also:src/scripts/vccd-sample.py	token.c	
 dollar_split	pp_dollar_split	function	token.c	
 vm	pp_address_space_reserve	function	translation-unit.c	
 bi_init	pp_builtin_macros_init	function	translation-unit.c	

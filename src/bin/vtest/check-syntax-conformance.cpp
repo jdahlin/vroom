@@ -159,7 +159,7 @@ int run_conformance(Context &c)
                 "%s/work/testsuites/llvm/clang/test/%s", root, d);
             if (access(dir, 0) != 0) {
                 c.print("cxx-syntax-conformance: --suites needs %s "
-                        "(bench/fetch-testsuites.sh llvm)",
+                        "(src/scripts/fetch-testsuites.sh llvm)",
                         dir);
                 return 1;
             }

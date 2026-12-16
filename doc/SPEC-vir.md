@@ -1473,7 +1473,7 @@ units and requires that `virtest` never crashes.
   condition in 10.2 that the pass uses.
 
 17.3 End-to-end checks are the existing C suites at `-O2` and `-O3`
-(`bench/vcc-ctests.py -O3`; `PLAN-vir.md`, steps V2-V7).
+(`src/scripts/vcc-ctests.py -O3`; `PLAN-vir.md`, steps V2-V7).
 
 ## 18. Limits
 
@@ -1661,7 +1661,7 @@ void LO(asm_emit)(ecx *e, uint32_t n, const em_asmop *ops, const val *in, val *o
 `asm_plan` selects the alternative and classifies; the walker (not the
 target) evaluates the operand expressions; `asm_emit` substitutes and emits
 with the registers it is given. `x64_asm` becomes plan, evaluate, emit in
-sequence with unchanged output, which `bench/vas-corpus.py` and the kernel
+sequence with unchanged output, which `src/scripts/vas-corpus.py` and the kernel
 objects check. `vir_asm` records the plan as an `asm`/`asmgoto` instruction.
 
 **Scope.** This is the largest change outside `vir/`, and it touches code the
@@ -1805,7 +1805,7 @@ now than after more passes rely on it.
 
 The format in section 3 decides what is stored; this section decides what
 building and transforming it may cost. The numbers are budgets to be measured
-in V1 and V2 with `bench/vbench.py`, not results.
+in V1 and V2 with `src/scripts/vbench.py`, not results.
 
 ### 22.1 Budgets
 
@@ -1921,7 +1921,7 @@ pipeline fuses them as above.
 
 ### 22.8 Measuring
 
-- V1 adds `virgen`-driven microbenchmarks to `bench/vbench.py`: appends per
+- V1 adds `virgen`-driven microbenchmarks to `src/scripts/vbench.py`: appends per
   second, canon, each sweep, in instructions executed per VIR instruction.
 - From V2, `vbench.py ab emit` reports the emit phase with VIR (`-O2`)
   against without (`-O1`), per corpus, and `-fvir-stats` prints per-sweep

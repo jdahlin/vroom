@@ -4,7 +4,7 @@
  * Operand order is AT&T (sources first); the vector length comes from the destination's width.
  * Returns X64_NEXT for a mnemonic it does not know (asm.c tries it after the SSE family and before
  * SSE4); a known mnemonic with operands of the wrong shape fails the assembly through
- * as_error_report.  The bytes must equal LLVM MC's: bench/vas-enc.py checks them. */
+ * as_error_report.  The bytes must equal LLVM MC's: src/scripts/vas-enc.py checks them. */
 #include <array>
 #include "common/attributes.h"
 #include "x64as.h"

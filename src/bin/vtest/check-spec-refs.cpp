@@ -1001,7 +1001,8 @@ int run_refs(Context &c)
     spec.dir = vtest_suite::text_format("%s/cxx-spec", spec_dir);
     char *readme = vtest_suite::text_format("%s/README.md", spec.dir);
     if (access(readme, 0) != 0) {
-        c.print("cxx-spec-refs: no %s; bench/fetch-testsuites.sh spec makes it",
+        c.print("cxx-spec-refs: no %s; src/scripts/fetch-testsuites.sh spec "
+                "makes it",
                 spec.dir);
         return 1;
     }

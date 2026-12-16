@@ -6,7 +6,7 @@
 // and object, separated by \x1f, and for a build runner also the depfile (may
 // be empty) and the depfile's target: such a child's output goes to
 // OBJECT.vbuild-log, and the server prints "done INDEX STATUS" for it.  A
-// two-field child keeps the compile's depfile and output (bench/).
+// two-field child keeps the compile's depfile and output (src/scripts/).
 // (doc/PLAN-cxx-snapshot.md CS4.)
 #include "port/fd.h"
 #include "port/memory.h"

@@ -7,7 +7,7 @@
  * (as_dwarf_row_emit) at the position of the next instruction.  The section is encoded once, from
  * as_end (as_dwarf_line_finish) after relaxation, because row addresses are frag offsets.  File 0 is the root file; when the source has no
  * explicit .file 0 the first .file's entry stands in, as MC does.  The output must stay byte for byte
- * equal to clang's: bench/vcc-dwarf.py compares the rows.
+ * equal to clang's: src/scripts/vcc-dwarf.py compares the rows.
  *
  * -g on an assembler source without .file N (MC's GenDwarfForAssembly, as_gen_dwarf_*): the main file
  * is file 1 (DWARF 5: the root, with the MD5 of the source), each instruction in one of its sections

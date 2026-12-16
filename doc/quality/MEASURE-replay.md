@@ -24,16 +24,16 @@ decision 1 (the review recommends moving it to a branch).
 Own build of origin/main (6d603396): `nice -n 10 make -C src -j 3 OUT=$PWD/build/mr $PWD/build/mr/v++`
 (unity build, ccache).  Each measurement is one cold `v++ --batch JOBS -j 3 -C DIR`
 process (all caches start empty, as in a fresh vccd); the `perf:` line it prints is
-the instructions and cycles of all job threads (vperf, `bench/vbench.py`'s counter).
+the instructions and cycles of all job threads (vperf, `src/scripts/vbench.py`'s counter).
 Runs alternate off/on (off, on, on, off, off, on), three each, `VCC_DR` unset or `=1`,
 all other `VCC_DR*` unset.  Driver: a throw-away script that builds the jobs file with
 the same functions the harnesses use and runs the pair, not committed.
 
 | Set | Jobs file built as | Jobs |
 |---|---|---|
-| kernel sema | `bench/vcc-sema.py batch -j 3 --kernel` (`-fsyntax-only` + each TU's `.cmd`, `work/build-o0` of the main checkout via `bench/paths.py`) | 840 |
-| kernel -c | `bench/vcc-cbatch.py` (`-c -o`, same TUs) | 840 |
-| PostgreSQL -c | `bench/pg/speed.py`'s `corpus()` over `work/build-pg-clang/compile_commands.json`, `-c`, as `vxx-batch` does | 1574 |
+| kernel sema | `src/scripts/vcc-sema.py batch -j 3 --kernel` (`-fsyntax-only` + each TU's `.cmd`, `work/build-o0` of the main checkout via `src/scripts/paths.py`) | 840 |
+| kernel -c | `src/scripts/vcc-cbatch.py` (`-c -o`, same TUs) | 840 |
+| PostgreSQL -c | `src/scripts/pg/speed.py`'s `corpus()` over `work/build-pg-clang/compile_commands.json`, `-c`, as `vxx-batch` does | 1574 |
 
 Everything ran: all 840/840 and 1574/1574 TUs ok in every run.
 Not run: output identity under `VCC_DR=1` (objects, diagnostics): the premerge
@@ -46,7 +46,7 @@ harnesses and RESEARCH-preprocessor.md section 6.9 own that; `vcc-cbatch.py` and
 The rules ask for timing only at 1-minute load under 6.  The machine stayed at
 **9.3 to 10.0** for the whole session (uptime at start 9.9, at the end 9.35; per-run
 values are 9.25 to 10.05), and it did not drop, so wall and cycle numbers below are
-not clean.  Instructions retired move about 0.5 % with load (`bench/vbench.py`), so
+not clean.  Instructions retired move about 0.5 % with load (`src/scripts/vbench.py`), so
 they are reliable.  The off and on runs of a pair saw the same load.
 
 ## Results (min / median of 3)
@@ -101,13 +101,13 @@ section 6.10 of that file notes PG's header-cache misses fell; I did not bisect 
     (`setup.c:205`) and `drcov_hit`/`drcov_end` (`setup.c:324-372`, `include.c:554`,
     `token.c:176`) are the DRCOV tool the replay's gating shares.
   - about 17 hook sites in 8 files, none shared with a second feature.
-- **Harnesses that exist for it**: `bench/vcc-bitint-replay.py` (37 lines),
+- **Harnesses that exist for it**: `src/scripts/vcc-bitint-replay.py` (37 lines),
   `vcc-c2y-cache.py` (43), `vcc-tail-controls.py` (108), `vcc-x86-leaf-frame.py` (239),
   `vcc-x86target.py` (167): 594 lines, five premerge steps (`src/ci-tests.cmake:88, 94, 99,
   103, 146`), each setting `VCC_DR=1 VCC_DR_GAIN=0` (and `VCC_DRCHECK=1`) to run the
   replay path as one of two modes.  Four of them (x86 and tail-control ones) compare
   replay against no replay for their own feature; `vcc-bitint-replay.py` is
-  snapshot-vs-replay only (not checked in detail for the others).  `bench/vbench.py` only names `VCC_NODC` (not replay).
+  snapshot-vs-replay only (not checked in detail for the others).  `src/scripts/vbench.py` only names `VCC_NODC` (not replay).
 - **Memory**: 514 MB of entries on a kernel build, 128 MB on PostgreSQL, never freed or
   evicted (review Q-cc-cache-21).
 - **What a new field or tag write must do** (review section 3): a new field in `sym`,

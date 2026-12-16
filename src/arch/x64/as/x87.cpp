@@ -4,7 +4,7 @@
  * Each returns X64_NEXT for a mnemonic that is not theirs; the order in which asm.c tries the
  * families is in x64as.h (x64_i_x87ar is tried late, after the SSE, system and bit families).
  * Memory forms go through x64_x87m, register forms through x64_x87r.  The bytes equal LLVM MC's
- * (bench/vas-enc.py). */
+ * (src/scripts/vas-enc.py). */
 #include <array>
 #include "x64as.h"
 

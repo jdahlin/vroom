@@ -88,13 +88,13 @@ Each step is one PR.  Proof for every step unless it says otherwise:
 ```
 nice -n 10 make -C src -j 3 OUT=$PWD/build/w vcc                      # unity
 nice -n 10 make -C src -j 3 VCC_UNITY= OUT=$PWD/build/w-parts vcc      # file by file
-VCC_BIN=$PWD/build/w bench/vcc-same.py --base DIR -j 3   # DIR: bench/vbench.py mkbase <branch point>
-bench/vcc-sema.py batch -j 3 --bin-dir build/w           # 878/879
-bench/vcc-sema.py run -j 3 --bin-dir build/w             # 878/879 (needs work/: else say so)
-bench/vcc-diag.py -j 3 --bin-dir build/w                 # snapshots unchanged
-bench/vcc-ctests.py -j 3 --suite vcc                     # VCC_BIN=$PWD/build/w
+VCC_BIN=$PWD/build/w src/scripts/vcc-same.py --base DIR -j 3   # DIR: src/scripts/vbench.py mkbase <branch point>
+src/scripts/vcc-sema.py batch -j 3 --bin-dir build/w           # 878/879
+src/scripts/vcc-sema.py run -j 3 --bin-dir build/w             # 878/879 (needs work/: else say so)
+src/scripts/vcc-diag.py -j 3 --bin-dir build/w                 # snapshots unchanged
+src/scripts/vcc-ctests.py -j 3 --suite vcc                     # VCC_BIN=$PWD/build/w
 ```
-`bench/vbench.py gate` where a step says so: it needs a quiet machine; the
+`src/scripts/vbench.py gate` where a step says so: it needs a quiet machine; the
 PR says "Proof not run: needs a quiet machine" and the integrator runs it.
 
 ### 1. Split (moves only)
@@ -137,7 +137,7 @@ new names sort as.
 stays as it is in every file.
 
 Proof adds: `git diff -M --stat` shows renames and cut files only;
-`bench/quality.py --clones 999` reports no new clone.
+`src/scripts/quality.py --clones 999` reports no new clone.
 
 ### 2. Rename (scripted)
 
@@ -232,7 +232,7 @@ sites `complex.c:84-88`, `:414-418`, `:485-489`, `:495-499`,
 stay as it is (that is what the identical-output proof checks).
 `builtin.c`'s copies are WORK-cc-cache's (its step 4).
 
-Proof adds: `bench/vcc-ctests.py -j 3 --cpu cortex-a53` (atomics as LL/SC).
+Proof adds: `src/scripts/vcc-ctests.py -j 3 --cpu cortex-a53` (atomics as LL/SC).
 
 ### 6. Small duplicates inside the area (identical output)
 
@@ -258,8 +258,8 @@ Proof adds: `bench/vcc-ctests.py -j 3 --cpu cortex-a53` (atomics as LL/SC).
   `:1194-1196`, `:1182-1185`), `cc_library_call_rewrite()` for the four
   rewrites (Q-ccexpr-14).
 
-Proof adds: `bench/vcc-ldconst.py`, `bench/vcc-f80.sh`,
-`bench/vcc-bflayout.py`.
+Proof adds: `src/scripts/vcc-ldconst.py`, `src/scripts/vcc-f80.sh`,
+`src/scripts/vcc-bflayout.py`.
 
 ### 7. Semantic actions out of the parse loops (identical output; Q-ccexpr-15)
 
@@ -273,7 +273,7 @@ each caller's behaviour, flag the difference in the PR), `cc_member_node_new`
 arm `:204-206` goes).  These are what a C++ front end hooks operator
 overloading on.
 
-Proof adds: `bench/vcc-mutate.py -j 3`, `bench/vbench.py gate` (quiet
+Proof adds: `src/scripts/vcc-mutate.py -j 3`, `src/scripts/vbench.py gate` (quiet
 machine: the postfix loop is hot).
 
 ### 8. The constant evaluator by job (identical output; Q-ccexpr-03, -02)
@@ -297,8 +297,8 @@ below, and `init_member`, `init_elem`, the range-triple scan and a
 `bitcast.c:83-131`, `:487-521`, `const.c:290-294`, `bitcast.c:120-124`,
 `:490-494`, `const.c:162-169`, `:335-340`, `:390-397`, `:563-570`).
 
-Proof adds: `bench/vcc-ldconst.py`, `bench/vcc-f80.sh`,
-`bench/vcc-mutate.py -j 3`, `bench/vbench.py gate` (quiet machine).
+Proof adds: `src/scripts/vcc-ldconst.py`, `src/scripts/vcc-f80.sh`,
+`src/scripts/vcc-mutate.py -j 3`, `src/scripts/vbench.py gate` (quiet machine).
 
 ### 9. Context as arguments (identical output; Q-ccexpr-18)
 
@@ -310,7 +310,7 @@ the stack, `layout.c:161`); `lit.c:497` asks `c->o->std` instead of
 comparing `kwmap == kwmap_c23`.  The replay hooks inside `ty_intern`,
 `ty_new`, `ty_func`, `lookup` stay (frozen).
 
-Proof adds: `bench/vcc-bflayout.py`, `bench/vcc-sema.py layout -j 3`.
+Proof adds: `src/scripts/vcc-bflayout.py`, `src/scripts/vcc-sema.py layout -j 3`.
 
 ### 10. Out of memory and table limits (changes behaviour on failure paths only; Q-ccexpr-13)
 
@@ -325,7 +325,7 @@ that ends the job with `vjob_fail("too many ...")` (`sym.c:196`, `:486`,
 
 Proof adds: `vtest suite stress` and `--vccd` with a new case per table
 limit that can be reached from input (a TU with more nodes than the table
-holds), the ASan suite (`make -C src vcc-asan`, `bench/vcc-sema.py run -j 3
+holds), the ASan suite (`make -C src vcc-asan`, `src/scripts/vcc-sema.py run -j 3
 --bin-dir build/src-asan`, or the CI asan job).
 
 ## Not in this order
@@ -376,7 +376,7 @@ this order got wrong.  The designer checks the result against STYLE.md and
 ## Adoption of common/ facilities
 
 Only after WORK-common step 5 has merged; one PR, identical output (common
-proof plus `bench/vcc-bflayout.py`).  Old file names; find them in the step 1
+proof plus `src/scripts/vcc-bflayout.py`).  Old file names; find them in the step 1
 files.
 
 | File | Site | Count | Facility |
@@ -415,5 +415,5 @@ No LEB128, byte load/store or file mapping in these files.
     at the end of the section the function came from, `struct vfixbuf;` is
     forward-declared for `type_str`.
   - `cc_SRC` keeps `keywords.c` out of the unity list as before.
-  - `bench/optaudit/coverage-ledger.json` still names `frontend/c/const.c`: it
+  - `src/scripts/optaudit/coverage-ledger.json` still names `frontend/c/const.c`: it
     is keyed by file hashes and belongs to the optimizer audit; not changed here.

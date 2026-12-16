@@ -1736,11 +1736,12 @@ int main(int argc, char **argv)
        run from the checkout, LLVM=DIR picks clang */
     if (argc > 2 && !strcmp(argv[1], "snapshot") &&
         !strcmp(argv[2], "cxx-sema"))
-        return system("python3 bench/cxx-sema-snapshot.py") != 0;
+        return system("python3 src/scripts/cxx-sema-snapshot.py") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
         return system(
                    "CLANG_TD_VERSION=${CLANG_TD_VERSION:-$(ls work/clang-td | "
-                   "sort -V | tail -1)} python3 bench/clangdiag.py names") != 0;
+                   "sort -V | tail -1)} python3 src/scripts/clangdiag.py "
+                   "names") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "eh-lsda"))
         return vtest_suite::eh_lsda_snapshot(".");
     if (argc > 1 && !strcmp(argv[1], "msvc-run"))
