@@ -41,7 +41,7 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
             sz = cc::type_size(c, f->ty);
         }
 
-        bits |= f->bitfield;
+        bits |= f->bitfield != 0;
         flex |= !f->bitfield && cc::type_is_array(c, f->ty) &&
                 !cc::type_complete(c, f->ty);
         if (!(g->flags & cc::AstRecordFlagUnion) && !f->bitfield &&

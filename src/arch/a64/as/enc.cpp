@@ -2973,7 +2973,7 @@ static int k_movi(Ctx *c, const Mn *m)
             if (msl) {
                 if (sh != 8 && sh != 16)
                     BADOPS;
-                cmode = 12 | (sh == 16);
+                cmode = 12U | static_cast<unsigned>(sh == 16);
             } else {
                 if (sh & 7 || sh > 24)
                     BADOPS;

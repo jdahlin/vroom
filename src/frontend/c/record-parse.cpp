@@ -247,7 +247,8 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                  * into infinite brace elision */
                 f.ty = cc::type_basic(cc::AstTypeInt);
             }
-            f.invalid |= ds.invalid;
+            if (ds.invalid)
+                f.invalid = 1;
             if (nf >= (1u << 20))
                 cc::report_fatal(c, d.loc, "too many members");
             for (uint32_t i = 0; f.name && i < nf; i++)

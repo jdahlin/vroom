@@ -42,9 +42,9 @@ int main()
     {
         port::OwnedThread m([&sum](MoveOnly a) { sum += a.v; }, MoveOnly(14));
         port::OwnedThread n(static_cast<port::OwnedThread &&>(m));
-        bad |= m.joinable() || !n.joinable();
+        bad |= static_cast<int>(m.joinable() || !n.joinable());
         n.join();
-        bad |= n.joinable();
+        bad |= static_cast<int>(n.joinable());
     }
     bad |= sum != 42 || counted_destructions != 1;
     bad |= port::OwnedThread::hardware_concurrency() == 0;

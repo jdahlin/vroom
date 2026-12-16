@@ -698,7 +698,7 @@ int main(int argc, char **argv)
                 viralloc_mutants_run(&f, &u, &lp, regs.data(), x86, pool, &out);
         if (mut) {
             vir::SyntheticTarget t;
-            vir::AllocOut o;
+            vir::AllocOut o{};
             vir::AllocOptions opt = {.pool = pool};
             std::array<char, 200> err;
             uint32_t caught = 0, tried = 0, seed = 12345;
@@ -777,7 +777,7 @@ int main(int argc, char **argv)
         }
         if (rep) {
             vir::SyntheticTarget t;
-            vir::AllocOut o;
+            vir::AllocOut o{};
             vir::AllocOptions opt = {.pool = pool};
             std::array<char, 200> err;
             double t0{}, best = 1e30, bestl = 1e30;

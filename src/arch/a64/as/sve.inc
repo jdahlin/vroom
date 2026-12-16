@@ -342,6 +342,7 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 	int k = c->n;
 	uint32_t b{};
 #define MN(s) (n == sizeof s - 1 && !memcmp(mn, s, sizeof s - 1))
+#undef OUT /* windows.h's */
 #define OUT(v) do { *c->out = (v); return 0; } while (0)
 	if ((k && o[0].kind == A64oList && o[0].cls == A64Z) || (n == 4 && mn[0] == 'p')) {
 		int r = sve_ldst2(c, mn, n);

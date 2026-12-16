@@ -30,7 +30,8 @@ template <bool Signed> struct Wide { /* Int128 and UInt128 below */
     template <class T, class = std::enable_if_t<std::is_integral_v<T>>>
     constexpr Wide(T v)
         : lo(static_cast<uint64_t>(v)),
-          hi(std::is_signed_v<T> && v < 0 ? ~uint64_t{0} : 0)
+          hi(std::is_signed_v<T> && static_cast<int64_t>(v) < 0 ? ~uint64_t{0}
+                                                                : 0)
     {
     }
     template <bool S2> constexpr Wide(Wide<S2> o) : lo(o.lo), hi(o.hi)

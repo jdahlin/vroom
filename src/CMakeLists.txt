@@ -162,9 +162,10 @@ if(MSVC)
   if(VCC_SANITIZE OR VCC_LTO OR VCC_PGO)
     message(FATAL_ERROR "VCC_SANITIZE, VCC_LTO and VCC_PGO are not supported with cl")
   endif()
+  # C4068: the sources' GCC and clang pragmas, which cl does not know
   set(MSVC_OPT "/O1" CACHE STRING "cl optimization flags")
   set(cxx_dialect /std:c++latest /permissive- /Zc:__cplusplus /Zc:preprocessor /utf-8 /EHs-c- /GR-)
-  set(vcc_cflags /nologo /Z7 /W1 /w14700 /w14701 /w14703 /FIhost/posix.h -D_CRT_SECURE_NO_WARNINGS -DNOMINMAX
+  set(vcc_cflags /nologo /Z7 /W1 /wd4068 /w14700 /w14701 /w14703 /FIhost/posix.h -D_CRT_SECURE_NO_WARNINGS -DNOMINMAX
     -D_CRT_NONSTDC_NO_DEPRECATE -DWIN32_LEAN_AND_MEAN "-DVCC_INCDIR=\"${SRC}/headers\"")
   set(san_flags "")
   set(san_ld "")
