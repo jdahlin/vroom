@@ -98,6 +98,15 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                          b->name);
         return cc::node_error_new(c, loc);
     }
+    /* one instruction without a row (the registry declares them beside the
+       table): an asm body, as the header's intrinsic */
+    if (row == count) {
+        uint32_t body = cc::x86_header_call_build(c, b->name, strlen(b->name),
+                                                  args->v, args->n, loc);
+
+        if (body)
+            return body;
+    }
     if (row == count ||
         args->n + 1 != strlen(x86_instruction_names[row].signature))
         return cc::node_error_new(c, loc);
