@@ -24,7 +24,15 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
                        const ld::RelocationTarget *t, uint64_t P,
                        ld::ElfRela *dyn, uint32_t *nd);
 /* the dynamic relocation types of the target (x86-64: R_X86_64_*, arm64: R_AARCH64_*) */
-enum class DynRelocKind { Abs64, Relative, GlobDat, JumpSlot, Copy, Irelative };
+enum class DynRelocKind {
+    Abs64,
+    Relative,
+    GlobDat,
+    JumpSlot,
+    Copy,
+    Irelative,
+    TpOffset /* a TLS symbol's offset from the thread pointer */
+};
 VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind);
 /* the offset in .plt of entry INDEX (after the header), and of .plt for COUNT entries */
 VPRIV uint64_t dyn_plt_offset(ld::Context *ctx, uint32_t index);

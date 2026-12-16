@@ -88,7 +88,7 @@ VPRIV void input_section_write(void *arg, size_t j)
                 ctx->symbols.globals[g].state == ld::LdSymbolStateUndefined ||
                 ctx->symbols.globals[g].demoted;
             uint64_t v = 0;
-            if (undef) {
+            if (undef || ld::got_slot_is_symbolic(ctx, g)) {
                 v = 0;
             } else {
                 v = ld::global_symbol_address(ctx, g);
@@ -98,10 +98,14 @@ VPRIV void input_section_write(void *arg, size_t j)
             ld::u64_store(dst + 8 * k, v);
             if (ld::got_slot_is_symbolic(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
+                auto kind = ld::DynRelocKind::GlobDat;
+
+                if (ctx->symbols.globals[g].type == ld::SttTls)
+                    kind = ld::DynRelocKind::TpOffset;
                 dyn[nd].r_info =
                     static_cast<uint64_t>(ctx->symbols.globals[g].dynamic_index)
                         << 32 |
-                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::GlobDat);
+                    ld::dyn_reloc_type(ctx, kind);
                 dyn[nd++].r_addend = 0;
             } else if (ctx->relocations.pic && !undef &&
                        !ld::global_symbol_is_absolute(ctx, g)) {

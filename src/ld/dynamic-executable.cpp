@@ -71,6 +71,8 @@ VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
             return RX8664Relative;
         case ld::DynRelocKind::GlobDat:
             return 6; /* R_X86_64_GLOB_DAT */
+        case ld::DynRelocKind::TpOffset:
+            return 18; /* R_X86_64_TPOFF64 */
         case ld::DynRelocKind::JumpSlot:
             return RX8664JumpSlot;
         case ld::DynRelocKind::Copy:
@@ -86,6 +88,8 @@ VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
         return RAarch64Relative;
     case ld::DynRelocKind::GlobDat:
         return RAarch64GlobDat;
+    case ld::DynRelocKind::TpOffset:
+        return 1030; /* R_AARCH64_TLS_TPREL64 */
     case ld::DynRelocKind::JumpSlot:
         return RAarch64JumpSlot;
     case ld::DynRelocKind::Copy:
@@ -493,6 +497,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                                            std::memory_order_relaxed);
             return 0;
         case RX8664Gottpoff:
+            return 0; /* a GOT slot with R_X86_64_TPOFF64 */
         case RX8664Tlsgd:
         case RX8664Tlsld:
         case RX8664Dtpoff32:
@@ -1409,6 +1414,10 @@ VPRIV void dyn_write(ld::Context *ctx)
         dt_flags |= 8; /* DF_BIND_NOW */
     if (ctx->dyn.shlib && ctx->options.bsymbolic)
         dt_flags |= static_cast<uint32_t>(ld::DfSymbolic);
+    if (ctx->dyn.shlib)
+        for (const auto entry : ctx->output.got_symbols)
+            if (ctx->symbols.globals[entry].type == ld::SttTls)
+                dt_flags |= 0x10; /* DF_STATIC_TLS */
     if (dt_flags)
         XDYN(30, dt_flags); /* DT_FLAGS */
     if (ctx->options.pie || ctx->options.znow)

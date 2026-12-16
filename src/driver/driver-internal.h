@@ -105,6 +105,7 @@ struct Job {
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int version; /* --version: the same banner on stdout, whatever else is given */
+    int linker_version; /* -Wl,--version: with no input, the linker's banner */
     const char *target_name; /* --target=T as given */
     char sysroot_directories
         [4]

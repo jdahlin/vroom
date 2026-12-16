@@ -82,7 +82,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
     FIXTURES_SETUP vlink-shared-program)
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   set_tests_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
-    "lib ctor\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+    "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
 endif()
 
 # A suite of `vtest suite NAME`: collected, built, run and judged by one tool, no Python, no other

@@ -804,6 +804,8 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             job->no_builtin_includes = 1;
         else if (!strcmp(a, "-v"))
             job->verbose = 1;
+        else if (!strcmp(a, "-Wl,--version"))
+            job->linker_version = 1;
         else if (!strcmp(a, "--version"))
             job->version = 1;
         else if ((v = common::cmdlib_value("-resource-dir", argc, argv, &i)))
@@ -1091,6 +1093,13 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
                 eq + 1, static_cast<int>(eq + 1 - job->bad_value_option),
                 job->bad_value_option);
         job->status = 1;
+        return 1;
+    }
+    if (!job->main_file && job->linker_version) {
+        /* (what meson identifies the linker by; vld --version's line) */
+        dprintf(outfd, "vld (vroom) LLD 23.1.4 (compatible with GNU "
+                       "linkers)\n");
+        job->status = 0;
         return 1;
     }
     if (job->version || (!job->main_file && job->verbose)) {

@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 int lib_data = 7;
+__thread int lib_tls __attribute__((tls_model("initial-exec"))) = 4;
 int *lib_ptr = &lib_data;
 static int hidden_counter;
 __attribute__((visibility("hidden"))) int secret(void) { return ++hidden_counter; }
@@ -15,6 +16,7 @@ extern int missing __attribute__((weak));
 static void __attribute__((constructor)) init(void) { puts("lib ctor"); }
 static void __attribute__((destructor)) fini(void) { puts("lib dtor"); }
 int lib_run(void) {
+	printf("tls=%d\n", ++lib_tls);
 	int v[3] = {3, 1, 2};
 	qsort(v, 3, sizeof *v, lib_cmp);
 	char buf[32];
