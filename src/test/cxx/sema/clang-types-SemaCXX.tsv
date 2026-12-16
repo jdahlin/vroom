@@ -2989,6 +2989,13 @@ E	258:25-258:33	lvalue	int
 E	259:3-259:24	prvalue	<builtin fn type>
 E	259:3-259:34	prvalue	void
 E	259:25-259:33	lvalue	int
+E	267:3-267:28	prvalue	<builtin fn type>
+E	267:29-267:33	lvalue	unsigned long
+E	267:35-267:38	lvalue	void *
+E	268:3-268:24	prvalue	<builtin fn type>
+E	268:3-268:35	prvalue	bool
+E	268:25-268:29	lvalue	unsigned long
+E	268:31-268:34	lvalue	void *
 E	286:3-286:6	lvalue	void (void *)
 E	286:3-286:13	prvalue	void
 E	296:11-296:12	lvalue	int

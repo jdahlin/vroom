@@ -5469,8 +5469,8 @@ D	3:13	const float
 E	3:17-3:48	prvalue	<builtin fn type>
 E	3:17-3:50	prvalue	bool
 E	4:15-4:35	prvalue	<builtin fn type>
-E	4:15-4:46	prvalue	int
-E	4:15-4:74	prvalue	bool
+E	4:15-4:46	prvalue	int	1
+E	4:15-4:74	prvalue	bool	1
 E	4:36-4:37	lvalue	const float
 E	4:36-4:45	prvalue	bool
 E	4:41-4:45	prvalue	float	f0x1.0000000000000p+0
