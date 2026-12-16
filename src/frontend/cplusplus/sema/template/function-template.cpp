@@ -882,24 +882,28 @@ uint32_t SemanticAnalysis::hold_template_defaults(uint32_t template_index)
     return count;
 }
 
-/* whether a lambda-expression ("[]" before '{' or '(') is written in d
-   before its function body */
+/* whether a lambda-expression is written in d outside its function body
+   and its default arguments, which are no part of the signature */
 bool SemanticAnalysis::writes_lambda(SyntaxRef d)
 {
-    SyntaxElement declaration = last_element(d.elements());
-    TokenIndex end = d.end_token();
-    if (declaration.is(SyntaxKind::FunctionDefinition))
-        end = last_element(declaration.elements()).first_token();
-    auto is = [&](TokenIndex t, PreprocessingOpOrPunc op) {
-        return tokens[t].kind == TokenKind::OperatorOrPunctuator &&
-               preprocessing_op_or_punc_primary(tokens[t].op_or_punc) == op;
-    };
-    for (TokenIndex t = d.first_token(); t + 2 < end; t++)
-        if (is(t, PreprocessingOpOrPunc::LeftBracket) &&
-            is(t + 1, PreprocessingOpOrPunc::RightBracket) &&
-            (is(t + 2, PreprocessingOpOrPunc::LeftBrace) ||
-             is(t + 2, PreprocessingOpOrPunc::LeftParenthesis)))
+    OwnedArray<SyntaxElement> pending;
+    pending.append(SyntaxElement(d));
+    while (!pending.empty()) {
+        SyntaxElement x = pending.back();
+        pending.resize(pending.size() - 1);
+        if (x.is_token() || x.is(SyntaxKind::FunctionBody) ||
+            x.is(SyntaxKind::CompoundStatement))
+            continue;
+        if (x.is(SyntaxKind::LambdaExpression))
             return true;
+        bool parameter = x.is(SyntaxKind::ParameterDeclaration) ||
+                         x.is(SyntaxKind::TypeParameter);
+        for (SyntaxElement child : x.elements()) {
+            if (parameter && child.is(PreprocessingOpOrPunc::Equal))
+                break;
+            pending.append(child);
+        }
+    }
     return false;
 }
 
@@ -949,8 +953,15 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
             }
             if (mapped)
                 continue;
-            /* a new name pair only in the template-head */
-            if (xi != yi && x >= a_head)
+            /* a new name pair only in the template-head, or a function
+               parameter's where it is declared */
+            bool parameter =
+                x + 1 < a_end &&
+                tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
+                (tokens[x + 1].op_or_punc == PreprocessingOpOrPunc::Comma ||
+                 tokens[x + 1].op_or_punc ==
+                     PreprocessingOpOrPunc::RightParenthesis);
+            if (xi != yi && x >= a_head && !parameter)
                 return false;
             if (xi != yi) {
                 from.append(xi);
