@@ -47,6 +47,7 @@ E	13:16-13:39	prvalue	bool	?
 E	16:3-16:11	prvalue	void
 E	28:15-28:40	prvalue	bool	0
 E	28:16-28:40	prvalue	bool	?
+E	34:15-34:34	prvalue	bool	?
 @	SemaCXX/GH37979.cpp	-std=gnu++17 -pedantic
 D	7:6	void ()
 E	5:37-5:38	-
@@ -73908,6 +73909,7 @@ D	198:14	bool
 D	220:40	int
 D	238:17	int *
 D	241:9	int
+D	280:19	int
 D	291:9	double *
 D	318:6	int
 D	319:6	int
@@ -73970,6 +73972,7 @@ D	198:14	bool
 D	220:40	int
 D	238:17	int *
 D	241:9	int
+D	280:19	int
 D	291:9	double *
 D	318:6	int
 D	319:6	int
@@ -74032,6 +74035,7 @@ D	198:14	bool
 D	220:40	int
 D	238:17	int *
 D	241:9	int
+D	280:19	int
 D	291:9	double *
 D	318:6	int
 D	319:6	int
@@ -74094,6 +74098,7 @@ D	198:14	bool
 D	220:40	int
 D	238:17	int *
 D	241:9	int
+D	280:19	int
 D	291:9	double *
 D	318:6	int
 D	319:6	int
@@ -74156,6 +74161,7 @@ D	198:14	bool
 D	220:40	int
 D	238:17	int *
 D	241:9	int
+D	280:19	int
 D	291:9	double *
 D	318:6	int
 D	319:6	int
@@ -74218,6 +74224,7 @@ D	198:14	bool
 D	220:40	int
 D	238:17	int *
 D	241:9	int
+D	280:19	int
 D	291:9	double *
 D	318:6	int
 D	319:6	int
@@ -74280,6 +74287,7 @@ D	198:14	bool
 D	220:40	int
 D	238:17	int *
 D	241:9	int
+D	280:19	int
 D	291:9	double *
 D	318:6	int
 D	319:6	int
