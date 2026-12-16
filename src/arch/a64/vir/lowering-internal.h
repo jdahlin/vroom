@@ -6,7 +6,7 @@
 
 #include "common/attributes.h"
 #include "../../../codegen/codegen-internal.h"
-#include "../../../codegen/vir/preir.h"
+#include "../../../codegen/vir/builder.h"
 #include "../../../codegen/vir/lowering-driver.h"
 #include "vir/layout.h"
 #include "common/span.h"

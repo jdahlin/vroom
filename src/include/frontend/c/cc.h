@@ -578,9 +578,7 @@ struct VirAids {
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */
-    bool
-        ssa_dominators; /* -fvir-ssa-dominators: every function's SSA by the dominators (codegen/vir/ssa-dominators.cpp) */
-    uint8_t ccmp;       /* -fvir-ccmp=select|all|none: CC_CCMP_* */
+    uint8_t ccmp; /* -fvir-ccmp=select|all|none: CC_CCMP_* */
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

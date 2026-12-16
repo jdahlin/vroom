@@ -2,7 +2,7 @@
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
-#include "preir.h"
+#include "builder.h"
 #include "simplify.h"
 #include "lowering-driver.h"
 #include "common/span.h"

@@ -30,7 +30,7 @@ endif()
 # found by vlink beside itself.  Also on Linux (a host that builds the Windows target's programs for Wine),
 # where the archive is ar's
 set(vccrt_msvc_dep "")
-if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if((MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NOT CMAKE_CROSSCOMPILING) # (it runs the v++ just built)
   set(vccrt_objects "")
   foreach(helper integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
       complex-arithmetic.c float-rounding.c float-encoding.c quad-arithmetic.c quad-compare.c quad-convert.c
