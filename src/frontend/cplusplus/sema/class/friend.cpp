@@ -632,6 +632,17 @@ EntityIndex SemanticAnalysis::overload_with_parameters(EntityIndex first,
     return 0;
 }
 
+EntityIndex SemanticAnalysis::last_overload(EntityIndex first,
+                                            EntityIndex of) const
+{
+    for (;;) {
+        EntityIndex next = entity_table[first].details().next_overload;
+        if (!next || (of && entity_table[next].enclosing != of))
+            return first;
+        first = next;
+    }
+}
+
 bool SemanticAnalysis::same_signature(EntityIndex f, QualifiedType type) const
 {
     return entity_table[f].kind == Entity::Kind::Function &&

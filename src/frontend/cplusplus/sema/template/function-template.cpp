@@ -552,11 +552,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
            (instantiate_definition binds the template's own), so a
            definition takes the record's parameters; a declaration leaves
            them ([temp.over.link]/6: names do not matter) */
-        bool renamed = false;
-        for (uint32_t i = 0; i < f.parameter_count; i++)
-            if (entity_table[template_parameter_entities[first + i]].name !=
-                entity_table[template_parameters_of(f)[i]].name)
-                renamed = true;
+        const bool renamed = renames_parameters(f, first);
         /* [dcl.inline]/5: an inline declaration after the definition is
            ill-formed; one before it makes the template inline */
         if (s.inline_ && !old.inline_ && f.definition)
@@ -604,16 +600,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                    specializations whose scope binds the first
                    declaration's parameter names; the definition's names,
                    which its body uses, are bound to the same arguments */
-                for (uint32_t k = 0; k < instantiations.size(); k++) {
-                    const InstantiationRecord &x = instantiations.at_index(k);
-                    if (x.template_entity != f.entity ||
-                        x.argument_count != f.parameter_count)
-                        continue;
-                    for (uint32_t i = 0; i < x.argument_count; i++)
-                        bind_template_argument(
-                            x.scope, template_parameter_entities[first + i],
-                            template_arguments[x.first_argument + i]);
-                }
+                bind_renamed_parameters(f, first);
                 record.first_parameter = first;
                 entity_table[f.entity].type = type;
             }

@@ -2044,6 +2044,34 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
     return result;
 }
 
+/* the parameters from first on, of another declaration of f, are named
+   otherwise than f's own */
+bool SemanticAnalysis::renames_parameters(const FunctionTemplate &f,
+                                          uint32_t first) const
+{
+    for (uint32_t i = 0; i < f.parameter_count; i++)
+        if (entity_table[template_parameter_entities[first + i]].name !=
+            entity_table[template_parameters_of(f)[i]].name)
+            return true;
+    return false;
+}
+
+/* ... and are bound in the scopes of f's specializations to their arguments */
+void SemanticAnalysis::bind_renamed_parameters(const FunctionTemplate &f,
+                                               uint32_t first)
+{
+    for (uint32_t k = 0; k < instantiations.size(); k++) {
+        const InstantiationRecord &x = instantiations.at_index(k);
+        if (x.template_entity != f.entity ||
+            x.argument_count != f.parameter_count || !x.scope)
+            continue;
+        for (uint32_t i = 0; i < x.argument_count; i++)
+            bind_template_argument(x.scope,
+                                   template_parameter_entities[first + i],
+                                   template_arguments[x.first_argument + i]);
+    }
+}
+
 /* a member's definition outside its class that is not known to be
    well-formed for a specialization of the class: unsupported, and the
    declaration already analysed (recorded) too */
@@ -2442,13 +2470,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         TemplateRef g = matched;
         const FunctionTemplate f = function_templates[g];
         const Entity old = entity_table[f.entity];
-        bool renamed = false;
-        for (uint32_t i = 0; i < f.parameter_count; i++) {
-            EntityIndex pe = template_parameter_entities[first + i];
-            EntityIndex de = template_parameters_of(f)[i];
-            if (entity_table[pe].name != entity_table[de].name)
-                renamed = true;
-        }
+        const bool renamed = renames_parameters(f, first);
         if (renamed) {
             VTRY(merged,
                  merge_template_defaults(declaration, f.first_parameter, first,
@@ -2513,16 +2535,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
                definition's, which its body uses, are bound to the same
                arguments (clang's SymbolManager::acquire<SymExprT> defined
                as acquire<T>) */
-            for (uint32_t k = 0; k < instantiations.size(); k++) {
-                const InstantiationRecord &x = instantiations.at_index(k);
-                if (x.template_entity != f.entity ||
-                    x.argument_count != f.parameter_count || !x.scope)
-                    continue;
-                for (uint32_t i = 0; i < x.argument_count; i++)
-                    bind_template_argument(
-                        x.scope, template_parameter_entities[first + i],
-                        template_arguments[x.first_argument + i]);
-            }
+            bind_renamed_parameters(f, first);
         }
         entity_table[f.entity].defined = true;
         return AnalysisResult::WellFormed;

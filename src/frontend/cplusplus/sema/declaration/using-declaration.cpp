@@ -1053,11 +1053,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             if (entity_table[own].enclosing != c)
                 /* the name is a base's already (another using-declaration) */
                 return using_join_chains(n, t, c, name, own, e);
-            EntityIndex last = own;
-            while (entity_table[last].details().next_overload &&
-                   entity_table[entity_table[last].details().next_overload]
-                           .enclosing == c)
-                last = entity_table[last].details().next_overload;
+            EntityIndex last = last_overload(own, c);
             if (entity_table[last].details().next_overload == e) {
                 /* [namespace.udecl]/9: again */
                 used(t, e);
@@ -1170,11 +1166,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             for (EntityIndex o : overloads_of(e))
                 if (o == prior && o != e)
                     return using_join_chains(n, t, scope, name, prior, e);
-            EntityIndex last = prior;
-            while (entity_table[last].details().next_overload &&
-                   entity_table[entity_table[last].details().next_overload]
-                           .enclosing == scope)
-                last = entity_table[last].details().next_overload;
+            EntityIndex last = last_overload(prior, scope);
             if (entity_table[last].details().next_overload == e) {
                 used(t, e);
                 return AnalysisResult::WellFormed;

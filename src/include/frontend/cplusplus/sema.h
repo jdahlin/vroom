@@ -4353,6 +4353,9 @@ class SemanticAnalysis
     /* [class.local]: the block scope around class c, 0 if it is not a
        local class or nested in one */
     EntityIndex local_scope_of(EntityIndex c) const;
+    /* the last function of the set from first on, of those of the class or
+       namespace of, if given (a base's follow a class's own) */
+    EntityIndex last_overload(EntityIndex first, EntityIndex of = {}) const;
     /* f is a function with the parameter-type-list of type */
     bool same_signature(EntityIndex f, QualifiedType type) const;
     /* class c's constructor with type's parameters, 0 if none */
@@ -9460,6 +9463,8 @@ class SemanticAnalysis
                                uint32_t words) const;
     void grow_argument_scopes();
     bool explicitly_specialized_class(EntityIndex c) const;
+    bool renames_parameters(const FunctionTemplate &f, uint32_t first) const;
+    void bind_renamed_parameters(const FunctionTemplate &f, uint32_t first);
     AnalysisResult extraneous_template_header(SyntaxRef n);
     /* whether declaration's decl-specifier-seq has static */
     bool declared_static(SyntaxRef declaration) const;
