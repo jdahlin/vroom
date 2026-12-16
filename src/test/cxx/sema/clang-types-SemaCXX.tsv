@@ -7004,6 +7004,78 @@ D	199:6	void ()
 D	212:6	void ()
 D	218:6	void ()
 D	223:6	void ()
+E	5:17-5:69	prvalue	bool	?
+E	5:42-5:58	prvalue	<builtin fn type>
+E	5:42-5:67	prvalue	bool
+E	5:59-5:66	prvalue	bool	0
+E	5:65-5:66	prvalue	int	0
+E	6:17-6:69	prvalue	bool	?
+E	6:42-6:58	prvalue	<builtin fn type>
+E	6:42-6:67	prvalue	char
+E	6:59-6:66	prvalue	char	0
+E	6:65-6:66	prvalue	int	0
+E	7:17-7:87	prvalue	bool	?
+E	7:51-7:67	prvalue	<builtin fn type>
+E	7:51-7:85	prvalue	unsigned char
+E	7:68-7:84	prvalue	unsigned char	0
+E	7:83-7:84	prvalue	int	0
+E	8:17-8:71	prvalue	bool	?
+E	8:43-8:59	prvalue	<builtin fn type>
+E	8:43-8:69	prvalue	short
+E	8:60-8:68	prvalue	short	0
+E	8:67-8:68	prvalue	int	0
+E	9:17-9:89	prvalue	bool	?
+E	9:52-9:68	prvalue	<builtin fn type>
+E	9:52-9:87	prvalue	unsigned short
+E	9:69-9:86	prvalue	unsigned short	0
+E	9:85-9:86	prvalue	int	0
+E	10:17-10:67	prvalue	bool	?
+E	10:41-10:57	prvalue	<builtin fn type>
+E	10:41-10:65	prvalue	int
+E	10:58-10:64	prvalue	int	0
+E	10:63-10:64	prvalue	int	0
+E	11:17-11:85	prvalue	bool	?
+E	11:50-11:66	prvalue	<builtin fn type>
+E	11:50-11:83	prvalue	unsigned int
+E	11:67-11:82	prvalue	unsigned int	0
+E	11:81-11:82	prvalue	int	0
+E	12:17-12:69	prvalue	bool	?
+E	12:42-12:58	prvalue	<builtin fn type>
+E	12:42-12:67	prvalue	long
+E	12:59-12:66	prvalue	long	0
+E	12:65-12:66	prvalue	int	0
+E	13:17-13:87	prvalue	bool	?
+E	13:51-13:67	prvalue	<builtin fn type>
+E	13:51-13:85	prvalue	unsigned long
+E	13:68-13:84	prvalue	unsigned long	0
+E	13:83-13:84	prvalue	int	0
+E	14:16-14:80	prvalue	bool	?
+E	14:34-14:35	-
+E	14:47-14:63	prvalue	<builtin fn type>
+E	14:73-14:74	-
+E	14:76-14:77	prvalue	int	0
+E	15:16-15:82	prvalue	bool	?
+E	15:34-15:36	-
+E	15:48-15:64	prvalue	<builtin fn type>
+E	15:74-15:76	-
+E	15:78-15:79	prvalue	int	0
+E	16:16-16:82	prvalue	bool	?
+E	16:34-16:36	-
+E	16:48-16:64	prvalue	<builtin fn type>
+E	16:74-16:76	-
+E	16:78-16:79	prvalue	int	0
+E	17:16-17:82	prvalue	bool	?
+E	17:34-17:36	-
+E	17:48-17:64	prvalue	<builtin fn type>
+E	17:74-17:76	-
+E	17:78-17:79	prvalue	int	0
+E	18:34-18:37	-
+E	18:75-18:78	-
+E	18:80-18:81	prvalue	int	0
+E	40:48-40:49	-
+E	41:48-41:50	-
+E	42:48-42:50	-
+E	43:48-43:50	-
 E	44:48-44:51	-
 E	52:22-52:34	prvalue	unsigned long	3026418949592973312
 E	52:29-52:33	prvalue	unsigned long	42
@@ -7061,6 +7133,38 @@ E	177:16-177:35	prvalue	int
 E	177:33-177:34	lvalue	const int
 E	178:17-178:49	prvalue	bool	?
 E	178:41-178:47	lvalue	int
+E	201:16-201:32	prvalue	<builtin fn type>
+E	201:16-201:50	prvalue	bool	1
+E	224:17-224:33	prvalue	<builtin fn type>
+E	224:43-224:44	-
+E	224:46-224:50	prvalue	int	18
+E	224:64-224:65	-
+E	224:67-224:71	prvalue	int	18
+E	225:17-225:33	prvalue	<builtin fn type>
+E	225:43-225:45	-
+E	225:47-225:53	prvalue	int	4660
+E	225:67-225:69	-
+E	225:71-225:77	prvalue	int	13330
+E	226:17-226:33	prvalue	<builtin fn type>
+E	226:43-226:45	-
+E	226:47-226:57	prvalue	int	4660
+E	226:71-226:73	-
+E	226:75-226:85	prvalue	int	873594880
+E	227:17-227:33	prvalue	<builtin fn type>
+E	227:43-227:45	-
+E	227:47-227:65	prvalue	int	4660
+E	227:79-227:81	-
+E	227:83-227:101	prvalue	long	3752061439553044480
+E	228:44-228:47	-
+E	228:49-228:50	prvalue	int	0
+E	229:17-229:33	prvalue	<builtin fn type>
+E	229:43-229:45	-
+E	229:47-229:53	prvalue	int	4660
+E	229:67-229:69	-
+E	229:71-229:77	prvalue	int	13330
+E	231:17-231:33	prvalue	<builtin fn type>
+E	231:43-231:44	-
+E	231:46-231:49	prvalue	int	7
 @	SemaCXX/builtin-classify-type.cpp	-std=gnu++17 -fblocks
 D	23:5	int
 D	25:6	void ()
