@@ -243,7 +243,7 @@ inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
 
 /* a set of the pass table's rows, a bit each */
 struct VirbuildRowSet {
-    uint64_t word[2];
+    std::array<uint64_t, 2> word;
 
     static constexpr VirbuildRowSet row(uint32_t i)
     {
