@@ -95,7 +95,7 @@ Major directories have a `README.md`; update it when what it says changes.
   straight to VIR through a shared, front-end-neutral building library
   instead of C's AST and the walker; the C walker follows, then the pre-IR goes.
 - `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
-  and CV8: typed symbols and data objects from sema in place of `lower/`.
+  and CV8: typed symbols and data objects from sema in place of the old `lower/`.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
   (`invoke`, landing pads, LSDA), and the AST nodes the C++
   front end will produce; RTTI and modules need nothing from VIR.
@@ -153,8 +153,9 @@ Major directories have a `README.md`; update it when what it says changes.
   `sema.h` (`vtest check cxx-layering`, in CI) and asks analysis through a VPRIV
   function in `cplusplus-internal.h`.  The driver compiles
   C++ through it (`driver/compile.cpp`: parse, analyse, lower, write; `include/frontend/cplusplus/compile.h`;
-  the lowering to C's AST is `lower/`, files by topic sharing `lower-internal.h`):
-  what the analysis or lowering does not handle yet
+  code generation is `emit/`, the unit's symbols and data objects (internal header
+  `emit-internal.h`), and `vir-build/`, functions straight to VIR):
+  what the analysis or code generation does not handle yet
   is an error with the reason.  There are no separate C++ tools: the front
   end's developer outputs (tokens, syntax tree, analysis, the claims the
   harnesses have clang check) are driver options, `v++ -x c++ -fsyntax-only
@@ -172,7 +173,7 @@ Major directories have a `README.md`; update it when what it says changes.
   in `port/`, host SIMD `#ifdef`s stay with their code).
   - `include/`: the headers another module includes, at the path of the
     module (`include/common/region.h`, `include/frontend/pp/pp.h`,
-    `include/arch/a64/a64.h`, `include/protocol.h`); code in `src/` includes
+    `include/arch/a64/a64.h`); code in `src/` includes
     them by that name with `-Isrc/include`.  A header only its own module uses
     stays next to its files, and a module's files include each other by
     relative path.
@@ -354,9 +355,8 @@ build/linux/src/vtest suite NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite 
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
-build/linux/src/vtest check host-portability [--check] [-v]   # what keeps vcc's sources buildable by MSVC (doc/PLAN-msvc-host.md; <0.2 s)
 build/linux/src/vtest check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest check all` runs every source check, `vtest check NAME --selftest` its fixtures (src/test/check/NAME)
-vtest check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy; src/scripts/host-syntax.py --compiler msvc|gcc is the compile (<1 s)
+vtest check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy (<1 s)
 src/scripts/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
 src/scripts/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
 src/scripts/vcc-diff.py cmp -j 6          # ... including host tools (scripts/)
@@ -417,7 +417,7 @@ build/linux/src/vtest suite debug-values   # the values gdb prints from -g progr
 build/linux/src/vtest suite debug-coverage   # how much of its function -g -O2 locates each variable for (src/test/debug-coverage floors, llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest suite cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest suite cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object; --clang: and in clang++'s, so the expectations are clang's (<2 s)
-build/linux/src/vtest suite cxx-mangle   # (the 15 passing files, clang's symbols in src/test/cxx/mangle-clang; fetch-testsuites.sh llvm) and, to find more: src/scripts/cxx-mangle.py -j 3 [-v] [--bless] [PAT]   # clang's Itanium mangling tests (CodeGenCXX/*mangl*.cpp, not Microsoft's; fetch-testsuites.sh llvm): per file v++ -c's _Z symbols = clang++ -O0's, or the first refusal; per symbol -fcxx-dump=symbols verified/refuted/unsupported/missing; passing list src/scripts/cxx-mangle.passing, a lost pass is an error; cache build/cxx-mangle.json; not in CI (needs work/testsuites)
+build/linux/src/vtest suite cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
 vtest check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler, and in sema/ none beyond src/scripts/cxx-syntax-audit.baseline (--bless) (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
 vtest check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
 build/linux/src/vtest suite cxx-spec [--bless] [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
@@ -435,7 +435,7 @@ v++ ... -fdiagnostics-add-output=html:file=F   # a standalone page of the TU's d
 v++ -fdiagnostics-style=vcc|clang|narrated -fdiagnostics-text-art-charset=ascii|unicode   # text styles (vcc default)
 src/scripts/fetch-testsuites.sh [NAME]    # external suites -> work/testsuites (clang, gcc, c-testsuite, ...; ~30 s)
 src/scripts/vcc-builtins.py [-v]          # clang builtins unknown to vcc, __has_builtin differences (<1 s)
-build/linux/src/vtest suite builtin-consistency [--bless] # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond src/test/builtins/consistency-failures.txt (--bless: src/scripts/vcc-builtins-consistency.py; ~1.5 s)
+build/linux/src/vtest suite builtin-consistency [--bless] # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond src/test/builtins/consistency-failures.txt (~1.5 s)
 src/scripts/clangdiag.py fetch|stats      # clang's Diagnostic*.td -> work/clang-td/VER/ (once); counts per language
 src/tools/gen-explain.py [--check]      # driver/explain.inc from doc/diag/*.md (vcc --explain ID)
 build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
