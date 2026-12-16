@@ -660,13 +660,25 @@ SemanticAnalysis::constructor_with_parameters(EntityIndex c,
     return 0;
 }
 
+/* [namespace.def]/8: space is scope or an element of its inline namespace
+   set */
+bool SemanticAnalysis::in_inline_namespace_set(EntityIndex space,
+                                               EntityIndex scope) const
+{
+    while (space && space != scope && entity_table[space].inline_)
+        space = entity_table[space].enclosing;
+    return space == scope;
+}
+
 EntityIndex SemanticAnalysis::function_beside_template(EntityIndex name,
                                                        QualifiedType type,
                                                        EntityIndex scope) const
 {
     for (const TemplateNameFunction &x : template_name_functions)
         if (x.name == name && same_signature(x.function, type) &&
-            (scope == any_scope || entity_table[x.function].enclosing == scope))
+            (scope == any_scope ||
+             in_inline_namespace_set(entity_table[x.function].enclosing,
+                                     scope)))
             return x.function;
     return 0;
 }

@@ -34,15 +34,9 @@ ConstantData::Verdict ConstantData::judged(OwnedArray<Verdict, EntityIndex> &of,
                                            SemanticIndex definition)
 {
     remembered(of, e) = Verdict::Building;
-    building++;
     RawObject unused;
     const Verdict known = built(object, definition, e, unused);
-    building--;
-    if (!building)
-        took_for_granted = false;
     remembered(of, e) = known;
-    if (took_for_granted)
-        remembered(of, e) = Verdict::Unknown;
     return known;
 }
 
@@ -73,10 +67,10 @@ bool ConstantData::constant_extended_temporary(EntityIndex e)
     if (n.kind != SemanticNode::Kind::BindReference)
         return false;
     const Verdict known = remembered(temporaries, e);
-    if (known == Verdict::Building)
-        took_for_granted = true;
+    /* (one that holds its own reference's address, or another's that holds
+       this one's: the reference is not bound yet, [expr.const]/5.12) */
     if (known != Verdict::Unknown)
-        return known != Verdict::RunTime;
+        return known != Verdict::RunTime && known != Verdict::Building;
     remembered(temporaries, e) = Verdict::RunTime;
     SemanticIndex of = n.as<SemanticNode::Kind::BindReference>().operand();
     if (!of)

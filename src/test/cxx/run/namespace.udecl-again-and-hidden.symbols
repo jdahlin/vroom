@@ -3,6 +3,7 @@ _Z1fi global
 _Z8declaresv global
 _ZN1N1fEd global
 _ZN2N21I1gEi global
+_ZN2N21I7calls_gEv global
 _ZN4BasedlEPv weak comdat
 _ZN4BasenwEm weak comdat
 freed global

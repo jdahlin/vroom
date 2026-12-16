@@ -24,6 +24,11 @@ void in_block()
     void c_hidden(int);
 }
 
+/* not where the attribute says it */
+int attributed(int) noexcept;
+int attributed(int) __attribute__((nothrow));
+__attribute__((nothrow)) int attributed(int);
+
 /* nor of a builtin, which the compiler declares */
 extern "C" int __builtin_abs(int);
 extern "C" int __builtin_abs(int);

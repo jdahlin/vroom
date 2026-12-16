@@ -54,8 +54,7 @@ class ConstantData
     SemanticIndex temporary_of_member(SemanticIndex glvalue) const;
 
   private:
-    /* Building: being asked for (a temporary that holds the address of the
-       reference extending it); AsWritten: the expression names the bytes,
+    /* Building: being asked for; AsWritten: the expression names the bytes,
        not only its value */
     enum class Verdict : uint8_t {
         Unknown,
@@ -75,10 +74,6 @@ class ConstantData
     /* each variable's initializer, and the temporary its reference extends */
     OwnedArray<Verdict, EntityIndex> initializers;
     OwnedArray<Verdict, EntityIndex> temporaries;
-    /* how many verdicts are being found, and whether one of them took
-       another that is for granted: then only the outermost is remembered */
-    uint32_t building = 0;
-    bool took_for_granted = false;
     /* a part of the address asked for depends on
        __builtin_is_constant_evaluated */
     bool differs_at_run_time = false;

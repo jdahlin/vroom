@@ -33,6 +33,17 @@ struct Fields {
     int bits : 4;
 } fields = {f(), double(f()), f()};
 
+/* a cast of an integer to a pointer is no constant expression
+   ([expr.const]/5.15) */
+int *cast = reinterpret_cast<int *>(4096ul * f());
+
+/* nor is the address of what a reference is not bound to yet */
+struct Self {
+    const void *self;
+    int value;
+};
+const Self &itself = Self{true ? &itself : nullptr, 3};
+
 int at_run_time()
 {
     return 7;
@@ -57,5 +68,9 @@ int main()
         return 4;
     if (!equal || calls != 1)
         return 5;
+    if (cast != reinterpret_cast<int *>(8192))
+        return 6;
+    if (itself.self || itself.value != 3)
+        return 7;
     return 0;
 }

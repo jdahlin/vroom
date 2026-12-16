@@ -491,17 +491,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             entity_table[holder].kind == Entity::Kind::None &&
             entity_table[holder].held_by_template) {
             beside_template = function_beside_template(holder, type, scope);
-            /* (a using-declaration of the name in N itself may hold the one
-               of an inline namespace of N) */
-            EntityIndex used = {};
-            if (!beside_template)
-                used = function_beside_template(holder, type);
-            EntityIndex in = entity_table[used].enclosing;
-            while (in && in != scope && entity_table[in].inline_)
-                in = entity_table[in].enclosing;
-            if (used && in == scope)
-                beside_template = used;
-            else if (used)
+            if (!beside_template && function_beside_template(holder, type))
                 return ill_formed_at_token(
                     id,
                     "the member a qualified declarator-id declares again "
@@ -1547,7 +1537,10 @@ AnalysisResult SemanticAnalysis::redeclares(
                     library = in_system_header(
                         tree[entity_table.declaration(e.first_declaration).node]
                             .first_token);
-                if (!e.c_language_linkage || !library) {
+                /* [ext:gnu_attributes] (nothrow says it too) */
+                if ((!e.c_language_linkage || !library) &&
+                    exceptions.allows !=
+                        ExceptionSpecification::Allowance::None) {
                     VTRY(r, mismatched_exceptions(id));
                 }
                 type = e.type;

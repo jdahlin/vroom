@@ -4366,6 +4366,7 @@ class SemanticAnalysis
     /* class c's constructor with type's parameters, 0 if none */
     EntityIndex constructor_with_parameters(EntityIndex c,
                                             QualifiedType type) const;
+    bool in_inline_namespace_set(EntityIndex space, EntityIndex scope) const;
     /* the non-template function with type's parameters of the name that
        function templates hold ([temp.over]/1), 0 if none */
     EntityIndex function_beside_template(EntityIndex name, QualifiedType type,

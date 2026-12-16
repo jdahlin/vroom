@@ -612,7 +612,8 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
         case ConversionKind::IntegralToPointer: {
             uint64_t bits = 0;
             if (x.conversion() == ConversionKind::IntegralToPointer) {
-                if (!evaluator.integer_constant(of, bits, true))
+                /* (no constant expression, [expr.const]/5.15) */
+                if (!evaluator.integer_constant(of, bits))
                     return false;
             } else if (node(of).evaluation != Constness::Constant) {
                 /* a call's effects happen when the program runs */

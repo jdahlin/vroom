@@ -53,13 +53,22 @@ void declares_limited()
 }
 
 /* [dcl.meaning]/1: a member of an element of N2's inline namespace set */
+namespace J
+{
+int g(int);
+}
 namespace N2
 {
 inline namespace I
 {
 template <class T> void g(T);
 int g(int);
+int calls_g()
+{
+    return g(1);
+}
 } // namespace I
+using J::g;
 using I::g;
 } // namespace N2
 int N2::g(int)
@@ -74,7 +83,7 @@ int main()
     delete new Derived;
     if (freed != 1)
         return 2;
-    if (N2::g(1) != 3)
+    if (N2::calls_g() != 3)
         return 3;
     return 0;
 }
