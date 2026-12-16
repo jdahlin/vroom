@@ -51250,12 +51250,6 @@ E	229:3-229:7	-
 E	229:13-229:17	-
 E	246:3-246:7	-
 E	247:3-247:8	-
-E	249:13-249:17	-
-E	250:20-250:24	-
-E	251:15-251:19	-
-E	255:15-255:19	-
-E	256:22-256:26	-
-E	257:17-257:21	-
 E	261:11-261:15	-
 E	262:18-262:22	-
 E	263:13-263:17	-
@@ -51290,7 +51284,12 @@ E	334:18-334:23	-
 E	335:13-335:18	-
 E	385:3-385:7	-
 E	386:3-386:8	-
-E	525:3-525:7	-
+E	504:10-504:14	-
+E	505:3-505:6	prvalue	<bound member function type>
+E	505:3-505:9	-
+E	508:11-508:16	-
+E	509:3-509:6	prvalue	<bound member function type>
+E	509:3-509:9	-
 E	573:9-573:10	prvalue	int	1
 E	574:9-574:10	prvalue	int	1
 E	575:9-575:10	prvalue	int	1
@@ -51485,12 +51484,6 @@ E	229:3-229:7	-
 E	229:13-229:17	-
 E	246:3-246:7	-
 E	247:3-247:8	-
-E	249:13-249:17	-
-E	250:20-250:24	-
-E	251:15-251:19	-
-E	255:15-255:19	-
-E	256:22-256:26	-
-E	257:17-257:21	-
 E	261:11-261:15	-
 E	262:18-262:22	-
 E	263:13-263:17	-
@@ -51525,7 +51518,12 @@ E	334:18-334:23	-
 E	335:13-335:18	-
 E	385:3-385:7	-
 E	386:3-386:8	-
-E	525:3-525:7	-
+E	504:10-504:14	-
+E	505:3-505:6	prvalue	<bound member function type>
+E	505:3-505:9	-
+E	508:11-508:16	-
+E	509:3-509:6	prvalue	<bound member function type>
+E	509:3-509:9	-
 E	573:9-573:10	prvalue	int	1
 E	574:9-574:10	prvalue	int	1
 E	575:9-575:10	prvalue	int	1
@@ -52169,6 +52167,8 @@ E	32:3-32:29	prvalue	void
 E	53:15-53:27	prvalue	int	123
 E	53:15-53:34	prvalue	bool	1
 E	53:31-53:34	prvalue	int	123
+E	65:3-65:13	prvalue	void
+E	65:10-65:12	prvalue	int	42
 E	87:3-91:34	prvalue	bool
 E	91:32-91:33	prvalue	int	0
 E	92:3-96:18	prvalue	bool
@@ -52378,8 +52378,10 @@ E	575:11-575:12	prvalue	int	0
 E	576:10-576:19	prvalue	unsigned long long
 E	576:17-576:18	lvalue	int
 E	622:3-627:6	prvalue	void
+E	700:3-700:19	-
 E	710:15-710:20	prvalue	void (*)()
 E	715:30-715:31	prvalue	int	0
+E	723:5-723:32	prvalue	void
 @	SemaCXX/cxx2b-consteval-propagate.cpp	-std=c++2b -Wno-unused-value
 D	6:15	int (int)
 D	7:16	char (char)
@@ -52534,8 +52536,10 @@ E	576:10-576:19	-
 E	576:17-576:18	lvalue	int
 E	612:18-612:23	-
 E	622:3-627:6	prvalue	void
+E	700:3-700:19	-
 E	710:15-710:20	prvalue	void (*)()
 E	715:30-715:31	prvalue	int	0
+E	723:5-723:32	prvalue	void
 @	SemaCXX/cxx2b-deducing-this-constexpr.cpp	-std=c++2b
 D	45:16	void ()
 D	69:5	int ()
