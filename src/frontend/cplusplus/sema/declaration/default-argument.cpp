@@ -164,8 +164,20 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         if (x.details().first_default && !new_set)
             nodes[i] = default_argument_nodes[x.details().first_default + i];
     }
+    /* /9: "Parameters of a function declared before a default argument
+       are in scope and can hide namespace and class member names": open one
+       parameter scope and bind each parameter incrementally */
+    ScopedValue outer_scope(current_scope);
+    EntityIndex param_scope = open_scope({}, true);
+    ScopedValue<EntityIndex> default_params(default_argument_param_scope,
+                                            param_scope);
     for (size_t i = 0; i < count; i++) {
         const ParameterMeaning &p = function_parameters[i];
+        if (p.id && !p.pack_name) {
+            uint32_t name = tokens.identifier(p.id);
+            EntityIndex e = make_automatic_variable(param_scope, name, p.type);
+            entity_table.bind(param_scope, name, e);
+        }
         if (!p.default_argument)
             continue;
         /* /4 (Note 2): "A default argument cannot be redefined by a later
@@ -192,21 +204,6 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                                   "the keyword this shall not be used in a "
                                   "default argument of a member function",
                                   "dcl.fct.default");
-        /* /9: "Parameters of a function declared before a default argument
-           are in scope and can hide namespace and class member names" */
-        ScopedValue outer_scope(current_scope);
-        EntityIndex param_scope = open_scope({}, true);
-        for (size_t q = 0; q <= i; q++) {
-            const ParameterMeaning &prior = function_parameters[q];
-            if (!prior.id || prior.pack_name)
-                continue;
-            uint32_t name = tokens.identifier(prior.id);
-            EntityIndex e =
-                make_automatic_variable(param_scope, name, prior.type);
-            entity_table.bind(param_scope, name, e);
-        }
-        ScopedValue<EntityIndex> default_params(default_argument_param_scope,
-                                                param_scope);
         QualifiedType type =
             type_table.parameters(entity_table[f].type.unqualified())[i];
         InitializedValue value;

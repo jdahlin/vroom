@@ -611,7 +611,6 @@ class ItaniumMangler
     Form requires_expression_of_written(SyntaxElement expression);
     Form unresolved_name_as_written(const OwnedArray<SyntaxElement> &names,
                                     bool global, SyntaxElement member);
-    Form fold_of_written_expression(SyntaxElement expression);
     Form vendor_type_trait_of_written(SyntaxElement expression);
     Form sizeof_of_written(SyntaxElement expression);
     Form template_id_of_written(SyntaxElement expression);

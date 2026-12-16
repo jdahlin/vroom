@@ -653,15 +653,6 @@ bool ItaniumMangler::expression_of_written_forms(SyntaxElement expression)
     return false;
 }
 
-/* [abi:expressions] a fold over a pack an alias template bound (fold_of_written) */
-ItaniumMangler::Form
-ItaniumMangler::fold_of_written_expression(SyntaxElement expression)
-{
-    if (expression.is(SyntaxKind::FoldExpression))
-        return written_form(fold_of_written(expression));
-    return Form::None;
-}
-
 ItaniumMangler::Form
 ItaniumMangler::vendor_type_trait_of_written(SyntaxElement expression)
 {

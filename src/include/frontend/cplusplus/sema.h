@@ -4356,9 +4356,6 @@ class SemanticAnalysis
            member-declaration */
         SyntaxElement member;
         uint32_t first_parameter = 0, parameter_count = 0;
-        /* written function-parameter identifier names (into
-           written_parameter_names), 0 for anonymous parameters */
-        uint32_t first_written_param = 0, written_param_count = 0;
         uint32_t first_pattern = 0, pattern_count = 0;
     };
     OwnedArray<MemberFriend> member_friends;
@@ -9028,9 +9025,6 @@ class SemanticAnalysis
     struct KeptAliasArguments {
         SyntaxRef template_id;
         uint32_t first_parameter = 0, parameter_count = 0;
-        /* written function-parameter identifier names (into
-           written_parameter_names), 0 for anonymous parameters */
-        uint32_t first_written_param = 0, written_param_count = 0;
     };
     KeptAliasArguments alias_arguments_kept;
     /* whether written, an argument of alias_arguments_kept's template-id,
@@ -10301,9 +10295,6 @@ class SemanticAnalysis
         bool free_function = false;
         /* its parameters (postponed_parameters), from its declarator */
         uint32_t first_parameter = 0, parameter_count = 0;
-        /* written function-parameter identifier names (into
-           written_parameter_names), 0 for anonymous parameters */
-        uint32_t first_written_param = 0, written_param_count = 0;
     };
     OwnedArray<ParameterMeaning> postponed_parameters;
     /* emitted_functions_needed's functions and variables not yet needed,
@@ -11531,9 +11522,6 @@ class SemanticAnalysis
         bool error = false;
         EntityIndex function = 0;
         uint32_t first_parameter = 0, parameter_count = 0;
-        /* written function-parameter identifier names (into
-           written_parameter_names), 0 for anonymous parameters */
-        uint32_t first_written_param = 0, written_param_count = 0;
     };
     OwnedArray<DiagnoseIfCondition> pending_diagnose_ifs;
     OwnedArray<DiagnoseIfCondition> diagnose_ifs;
