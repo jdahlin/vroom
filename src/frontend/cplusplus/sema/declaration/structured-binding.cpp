@@ -109,14 +109,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         d.declaration = current_declaration;
         d.entity = v;
         definitions.append(d);
-        DeclaredName name;
-        name.declaration = n;
-        name.outermost = current_declaration;
-        name.entity = v;
-        name.kind = Entity::Kind::Variable;
-        name.type = entity_table[v].type;
-        name.claimable = false;
-        declared_names.append(name);
+        declare_name(n, v, 0, entity_table[v].type, false);
     }
     return AnalysisResult::WellFormed;
 }

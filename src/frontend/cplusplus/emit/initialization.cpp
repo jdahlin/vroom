@@ -63,25 +63,6 @@ EntityIndex CEmitter::element_destructor(QualifiedType type,
     return analysis.element_destructor(type, element);
 }
 
-/* the data of the extended temporary s: the prvalue's bytes, else the
-   evaluator's tree of its value */
-bool CEmitter::temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
-                              SemanticIndex prvalue)
-{
-    RawObject raw;
-    RawObjectBuilder builder(analysis, constants, vtable_layout,
-                             member_function_adj_shift(), evaluator,
-                             PP_IS_X86_64(target_id),
-                             tokens.files.behavior.microsoft_abi);
-    bool bytes = builder.build(type, prvalue, true, raw);
-    SemanticIndex tree;
-    if (!bytes && evaluator.constant_tree(type, prvalue, e, tree)) {
-        raw = RawObject();
-        bytes = builder.build(type, tree, true, raw);
-    }
-    return bytes && raw_data_set(s, raw);
-}
-
 /* ... the temporary of a member access bound (LitType{}.value): the whole
    as data, the reference's value the member's address */
 CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
@@ -99,7 +80,7 @@ CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
     static_root = binding;
     static_temporaries = 0;
     uint32_t s = reference_temporary_symbol(t, n.at);
-    bool bytes = s && temporary_data(s, e, bound.type, whole);
+    bool bytes = s && raw_object(s, bound.type, whole, e);
     static_owner = {};
     static_root = {};
     if (!bytes)
@@ -157,7 +138,7 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
     static_root = binding;
     static_temporaries = 0;
     uint32_t s = reference_temporary_symbol(t, n.at);
-    bool bytes = s && temporary_data(s, e, bound.type, prvalue);
+    bool bytes = s && raw_object(s, bound.type, prvalue, e);
     static_owner = {};
     static_root = {};
     if (!bytes)

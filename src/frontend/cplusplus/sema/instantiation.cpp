@@ -2427,19 +2427,12 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
         entity_table.bind(e, name, entity_table.find(current_scope, name));
     }
     record.specialization = e;
-    DeclaredName d;
-    d.declaration = declaration;
-    d.outermost = current_declaration;
-    d.entity = e;
     /* (clang's specialization is declared where its template is defined,
        which a template declared before is not yet: no name to claim) */
-    d.id = id;
+    TokenIndex claimed = id;
     if (!ft.definition)
-        d.id = 0;
-    d.kind = Entity::Kind::Function;
-    d.type = type;
-    d.claimable = false;
-    declared_names.append(d);
+        claimed = 0;
+    declare_name(declaration, e, claimed, type, false);
     declared_entity = e;
     return AnalysisResult::WellFormed;
 }
@@ -2515,15 +2508,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     entity_table[e].instantiation = InstantiationRef::at(index);
     entity_table.add_declaration(e, declaration);
     set_instantiation_specialization(index, e);
-    DeclaredName d;
-    d.declaration = declaration;
-    d.outermost = current_declaration;
-    d.entity = e;
-    d.id = 0;
-    d.kind = Entity::Kind::Variable;
-    d.type = type;
-    d.claimable = false;
-    declared_names.append(d);
+    declare_name(declaration, e, 0, type, false);
     declared_entity = e;
     return AnalysisResult::WellFormed;
 }

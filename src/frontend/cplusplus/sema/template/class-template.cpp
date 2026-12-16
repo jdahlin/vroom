@@ -512,9 +512,9 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             } else {
                 only_gnu = false;
             }
-            if (only_gnu && !gnu.aligned && !gnu.section && !gnu.priority &&
-                !gnu.cleanup && gnu.flags &&
-                !gnu.flags.without(gnu_class_template_declaration_flags))
+            if (only_gnu && !gnu.aligned && !gnu.section && !gnu.gnu_priority &&
+                !gnu.gnu_cleanup && gnu.gnu_flags &&
+                !gnu.gnu_flags.without(gnu_class_template_declaration_flags))
                 at = 2;
         }
     }

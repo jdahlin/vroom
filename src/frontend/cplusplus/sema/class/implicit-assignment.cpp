@@ -129,11 +129,7 @@ EntityIndex SemanticAnalysis::declare_assignment(EntityIndex c,
         entity_table.bind(c, name, e);
         return e;
     }
-    EntityIndex last = head;
-    while (entity_table[last].details().next_overload &&
-           entity_table[entity_table[last].details().next_overload].enclosing ==
-               c)
-        last = entity_table[last].details().next_overload;
+    EntityIndex last = last_overload(head, c);
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);

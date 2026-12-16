@@ -217,11 +217,11 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             (class_specifier_before(seq, i) || leads_typedef_class)) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if (!g.flags.without(GnuFlag::Packed | gnu_visibility_flags) &&
+            if (!g.gnu_flags.without(GnuFlag::Packed | gnu_visibility_flags) &&
                 !g.section && !g.abi_tag && !g.mode && !g.vector_bytes) {
                 if (g.aligned > trailing_class_alignment)
                     trailing_class_alignment = static_cast<uint32_t>(g.aligned);
-                trailing_class_flags |= g.flags;
+                trailing_class_flags |= g.gnu_flags;
                 continue;
             }
         }
@@ -1368,15 +1368,10 @@ AnalysisResult SemanticAnalysis::named_member_type(
     }
     /* [namespace.udecl]/19: named in the class whose using-declaration
        introduced it, with that declaration's access */
-    Access introduced = Access::Public;
-    EntityIndex through = 0;
-    if (naming && entity_table.bound_by_using_access(
-                      naming, entity_table[e].name, introduced))
-        through = naming;
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        !accessible(e, through)) {
+        (!accessible(e, naming) || !accessible_through(e, naming))) {
         const char *rule = "a private or protected member's name can be used "
                            "only by members and friends of the class in "
                            "which it is declared";
@@ -1520,16 +1515,7 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
     if (entity_table[named].kind != Entity::Kind::ClassType)
         return not_supported_because(at, "basic.lookup.qual",
                                      "a base name that is no analysed class");
-    if (entity_table[e].enclosing &&
-        entity_table[entity_table[e].enclosing].kind ==
-            Entity::Kind::ClassType &&
-        !accessible(e)) {
-        VTRY(denied, access_error(id,
-                                  "a private or protected member's name can "
-                                  "be used only by members and friends of "
-                                  "the class in which it is declared",
-                                  "class.access"));
-    }
+    VTRY(allowed, member_access_allowed(id, e));
     used(id, e);
     c = named;
     return AnalysisResult::WellFormed;

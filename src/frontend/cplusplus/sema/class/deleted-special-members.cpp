@@ -22,6 +22,21 @@ bool SemanticAnalysis::temporary_destructor_unusable(EntityIndex c) const
     return destructor_deleted(c) || destructor_inaccessible(c);
 }
 
+/* ... and where the prvalue m becomes one ([class.temporary]/2: a member of
+   it is named, a reference is bound to it, its value is discarded) */
+AnalysisResult SemanticAnalysis::temporary_destroyed(TokenIndex at,
+                                                     const ExpressionMeaning &m)
+{
+    if (m.category == ValueCategory::Prvalue && is_class_type(m.type) &&
+        temporary_destructor_unusable(type_table[m.type.unqualified()].entity))
+        return ill_formed_at_token(at,
+                                   "the destructor of a temporary object is "
+                                   "potentially invoked and it is deleted or "
+                                   "inaccessible",
+                                   "class.temporary");
+    return AnalysisResult::WellFormed;
+}
+
 /*
  * [class.dtor]/6: "A defaulted destructor for a class X is defined as
  * deleted if: X is a union-like class that has a variant member with a

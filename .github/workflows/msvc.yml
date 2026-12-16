@@ -1,5 +1,5 @@
 # x86_64-pc-windows-msvc (doc/PLAN-msvc.md): vcc compiled by vcc for the MSVC target and run on a real Windows,
-# MSVC's own tools as the linker and clang for the same target as the oracle.  Three jobs:
+# MSVC's own tools as the linker.  Three jobs:
 #   headers  windows-2025: the MSVC and Windows SDK headers of the runner's Visual Studio, as a one-day artifact
 #            (not redistributable: never committed, never kept)
 #   cross    Linux (the CI image): builds v++, cross-compiles vcc's sources and the unit tests with
@@ -7,8 +7,8 @@
 #            src/test/cxx/run programs (cd src && cmake --workflow --preset msvc)
 #   windows  windows-2025: link.exe links vxx-self.exe, it runs, the unit tests (src/test/common, port) link and
 #            run, and vxx-self.exe compiles the cxx/run programs, which link.exe links and which run against the
-#            exit codes of clang++ -O2 for the same target (src/scripts/msvc-run-tests.ps1 -Oracle), then a Linux job judges
-#            its result lines against the rows of src/scripts/msvc-run-known.txt (vtest msvc-run judge)
+#            exit status of each test's .expect file (src/scripts/msvc-run-tests.ps1), then a Linux job judges
+#            its result lines: every program must pass (vtest msvc-run judge)
 # The same scripts run on the local Windows VM (src/scripts/msvc-self.py).
 name: msvc
 on:
@@ -138,12 +138,12 @@ jobs:
           $ErrorActionPreference = 'Continue'
           ./src/scripts/msvc-unit-tests.ps1 -Work "$env:RUNNER_TEMP\vccut" -Archive "$PWD\msvc-out\vccut.tgz"
           exit $LASTEXITCODE
-      - name: cxx/run programs, compiled by vxx-self.exe, against clang++ for the MSVC target
+      - name: cxx/run programs, compiled by vxx-self.exe
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
           $root = (Get-Location).Path
-          ./src/scripts/msvc-run-tests.ps1 -Compile -Oracle -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
+          ./src/scripts/msvc-run-tests.ps1 -Compile -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
             -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v7

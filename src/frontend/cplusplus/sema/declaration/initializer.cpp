@@ -966,7 +966,13 @@ SemanticAnalysis::reference_initialization(SyntaxRef at, ExpressionMeaning &m,
                                            InitializedValue &result)
 {
     result.evaluation = Constness::Unknown;
+    VTRY(written, temporary_destroyed(at.first_token(), m));
     VTRY(r, reference_binding(at, m, type));
+    if (m.node && semantics[m.node].category == ValueCategory::Prvalue) {
+        ExpressionMeaning made = m;
+        made.category = ValueCategory::Prvalue;
+        VTRY(converted_to, temporary_destroyed(at.first_token(), made));
+    }
     /* the reference's own type: what lowering makes an address of */
     ExpressionMeaning bound = m;
     bound.type = type;

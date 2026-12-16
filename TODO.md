@@ -1486,11 +1486,8 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
   `src/scripts/cxx-run.py object-size`.
 - Windows x64 (MSVC): the registers of small vectors of floating lanes, results
   and arguments apart, against clang for `x86_64-pc-windows-msvc`.
-- MSVC run harness: a `gap` row for a compile refusal matches any `COMPILE`
-  refusal of that source, because the refusal text is only on stderr
-  (`src/scripts/msvc-run-tests.ps1`); put the reason on the result line and store it
-  in the row.  A separate test should exit a worker thread to check thread-exit
-  destruction.  Validate: the runner's msvc job.
+- MSVC run harness: a separate test should exit a worker thread to check
+  thread-exit destruction.  Validate: the runner's msvc job.
 ## C++ sema: valid code the unsupported campaign rejects (2026-12-14, #1328)
 The campaign took C++11's unsupported declarations from 1532 to 964 and allowed
 more rejects while doing it.  Each of these is valid code that clang accepts and
