@@ -2354,6 +2354,12 @@ AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
         if (x.is_token())
             continue;
         if (x.is(SyntaxKind::LambdaExpression)) {
+            /* (an empty pack whose type needs no default fails before a
+               lambda in a later default is substituted) */
+            VTRY(early, empty_pack_types_substitute(function_template, values,
+                                                    set, failed));
+            if (failed)
+                return early;
             VTRY(d, default_template_arguments(at, function_template, values,
                                                set));
             return empty_pack_types_substitute(function_template, values, set,

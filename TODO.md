@@ -1596,6 +1596,28 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
   accepted; clang rejects the second ("class member cannot be
   redeclared").  Compare the conditions in `class-specifier.cpp`'s
   redeclaration check.  Validate: the two-line case against clang.
+
+## C++ sema: review follow-ups (CodeRabbit on #1429)
+
+Each found on a small file; validate with `vtest suite cxx-sema`.
+
+- A constant folded through `reinterpret_cast` in an enumerator or bit-field
+  width gives no `gnu-folding-constant` diagnostic, also under `-Werror`.
+  Validate with a `vtest suite diag` case (cxx-sema compares no warnings).
+- Two member functions with the same `enable_if` condition are refused as
+  unsupported, not diagnosed as a redeclaration.
+- `explicit(2)` is accepted: the condition is converted to `bool` before
+  narrowing is checked.
+- A static data member's lookup claim names the definition of an explicit
+  specialization declared before it, not the declaration.
+- A null pointer to member or `std::nullptr_t` template argument is not
+  checked to be a constant expression (`X<f()>`).
+- A compound literal is a prvalue only in an unevaluated operand, so
+  `decltype((int){0}) &&r = (int){0};` is refused: make the evaluated one a
+  prvalue too (clang's category), keeping file scope's address constants.
+- Past 1024 atoms or 4096 split disjunctions two constraints are left
+  unordered and the call is ambiguous: refuse as unsupported instead.
+
 - Two function template definitions with one `enable_if` condition that
   differ only in a parameter's name (`x`, `y`) are accepted; clang rejects
   the second (`template/function-template.cpp`,

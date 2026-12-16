@@ -3515,7 +3515,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
             /* [dcl.init.aggr]/3.1: the designators in declaration order,
                each element once: what clang's extensions accept otherwise
                is a substitution failure in a template's signature */
-            if (substituting && !is_array &&
+            if (substituting > overload_probes && !is_array &&
                 (first < pos || (is_union && active_set && first != active)))
                 return ill_formed(list,
                                   "the designators shall appear in "

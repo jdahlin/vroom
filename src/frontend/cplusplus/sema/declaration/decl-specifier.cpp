@@ -136,6 +136,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     };
     SimpleTypeKeywords k;
     Qualifiers cv = cv_none;
+    bool explicit_written = false;
     unsigned const_ = 0, volatile_ = 0, typedef_ = 0, static_ = 0, extern_ = 0,
              mutable_ = 0, inline_ = 0, constexpr_ = 0, virtual_ = 0,
              friend_ = 0, explicit_ = 0, consteval_ = 0, c11_thread_local = 0,
@@ -179,6 +180,14 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         /* [dcl.fct.spec]/2: explicit ( constant-expression ), a conversion
            function's (a constructor's are read in constructor.cpp) */
         if (c.is(SyntaxKind::ExplicitSpecifier) && explicit_allowed) {
+            /* [dcl.fct.spec]: one explicit-specifier, whatever its
+               value */
+            if (explicit_written)
+                return ill_formed(c,
+                                  "a decl-specifier-seq has at most one "
+                                  "explicit-specifier",
+                                  "dcl.fct.spec");
+            explicit_written = true;
             if (names_dependent_entity(c.first_token(), c.end_token()))
                 return not_supported_because(
                     c, "dcl.fct.spec",
@@ -913,6 +922,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     seq,
                     "explicit outside a constructor or conversion function",
                     specifier_subclause(kw));
+            /* (explicit(false) is one too, though it counts nothing) */
+            if (explicit_written && !explicit_)
+                return ill_formed_at_token(t,
+                                           "a decl-specifier-seq has at most "
+                                           "one explicit-specifier",
+                                           "dcl.fct.spec");
+            explicit_written = true;
             count(explicit_, t, "explicit");
             break;
         case StandardKeyword::Friend:

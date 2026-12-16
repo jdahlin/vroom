@@ -7401,6 +7401,7 @@ class SemanticAnalysis
     /* [over.ics.list]/5: no expression in list is without an implicit
        conversion to the class target */
     bool list_elements_convert(SyntaxRef list, QualifiedType target);
+    bool is_cast_to(SyntaxElement clause, uint32_t name) const;
     /* [over.ics.list]/5 and /8: whether the braced-init-list list can
        convert to the parameter type target (a class, an array): for
        std::initializer_list<X> and arrays of X with X an array, each
@@ -8911,6 +8912,9 @@ class SemanticAnalysis
        definitions instantiated meanwhile are outside the immediate
        context, their failures counted */
     unsigned substituting = 0;
+    /* of substituting, the overload candidates probing a list initialization,
+       which is no template signature's substitution */
+    unsigned overload_probes = 0;
     /* the part of a template's signature the last substitution failure
        was in (instantiate's stage) */
     uint8_t failed_stage = 0;

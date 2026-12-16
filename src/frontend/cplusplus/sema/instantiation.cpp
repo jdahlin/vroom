@@ -1462,7 +1462,16 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     class_instantiating = index + 1;
     postpone_member_bodies = context.defining_class != 0;
     TypeIndex type = 0;
+    uint32_t dependent_before = dependent_errors;
+    uint32_t independent_before = independent_errors;
     AnalysisResult r = class_specifier(definition.definition, type);
+    /* [temp.res]/8, [impl.clang]: errors that no template argument
+       takes part in are the template definition's own, reported where they
+       are; they do not make the specialization ill-formed */
+    if (r == AnalysisResult::IllFormed && !substituting &&
+        dependent_errors == dependent_before &&
+        independent_errors != independent_before)
+        r = AnalysisResult::WellFormed;
     postpone_member_bodies = false;
     leave_instantiation(context);
     instantiations.at_index(index).defining = false;

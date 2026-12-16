@@ -1850,7 +1850,7 @@ AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
             return AnalysisResult::WellFormed;
         }
     /* [ext:clang_bit_int] the _BitInt of the same width */
-    if (k.kind == Type::Kind::BitInt && !k.entity) {
+    if (k.kind == Type::Kind::BitInt && !k.entity && k.bound > 1) {
         type = QualifiedType::make(type_table.bit_int(k.bound, {}, !to_signed),
                                    t.cv());
         return AnalysisResult::WellFormed;

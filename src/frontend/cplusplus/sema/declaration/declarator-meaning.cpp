@@ -115,6 +115,10 @@ TypeIndex SemanticAnalysis::array_with_element(const struct Type &array,
     if (array.variable_bound)
         return type_table.array_of_variable_bound(element,
                                                   array.variable_bound);
+    /* (a bound that names a template parameter keeps naming it) */
+    if (array.entity)
+        return type_table.array_of_parameter_bound(element, array.entity,
+                                                   array.bound);
     if (array.bound_known)
         return type_table.array_of(element, array.bound);
     return type_table.array_of_unknown_bound_of(element);

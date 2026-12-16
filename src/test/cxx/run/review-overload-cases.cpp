@@ -53,4 +53,30 @@ template <class T> concept C28 = C27<T> || C27<T>;
 template <class T> concept C29 = C28<T> || C28<T>;
 template <class T> concept C30 = C29<T> || C29<T>;
 template <C30 T> int q(T) { return 0; }
+/* designators out of order leave a candidate viable */
+struct R { int x, y; };
+char rr(R);
+long rr(int, int);
+static_assert(sizeof(decltype(rr({.y = 1, .x = 2}))) == 1);
+/* a const array alias keeps its dependent bound */
+template <int N> using Arr = int[N];
+template <int N> char ar(const Arr<N> &);
+extern const int three[3];
+static_assert(sizeof(decltype(ar(three))) == 1);
+/* a braced cast of the member's class is that whole member */
+struct V { int n; };
+struct W { V b; V extra; };
+struct X { V first; V b; };
+char wx(W);
+long wx(X);
+static_assert(sizeof(decltype(wx({V{1}, .b = {2}}))) == sizeof(long));
+/* an expression that only begins with the member class's name */
+struct Y { int a, z; };
+struct Z { Y b; int extra; };
+char yz(Z);
+char yz(int, int);
+void over() {
+    int Y = 1;
+    static_assert(sizeof(decltype(yz({Y + 0, 3, .extra = 2}))) == 1);
+}
 int main() { return q(0); }
