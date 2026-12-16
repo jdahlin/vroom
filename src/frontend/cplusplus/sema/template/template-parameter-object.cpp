@@ -56,6 +56,29 @@ bool SemanticAnalysis::structural_member_type(QualifiedType t) const
     return is_floating(t) || structural_parameter_type(t);
 }
 
+/* the template parameter object of type that written, one name, denotes:
+   0 where it is something else */
+EntityIndex SemanticAnalysis::named_parameter_object(SyntaxElement written,
+                                                     QualifiedType type)
+{
+    TokenIndex first{}, end{};
+    if (written.is_token()) {
+        first = written.token();
+        end = first + 1;
+    } else {
+        first = written.first_token();
+        end = tree[written.index()].end_token;
+    }
+    if (end != first + 1 || tokens[first].kind != TokenKind::Identifier)
+        return 0;
+    EntityIndex e =
+        lookup_unqualified(tokens.identifier(first), LookupFilter::Any).entity;
+    if (e && entity_table[e].details().template_parameter_object &&
+        entity_table[e].type.unqualified() == type.unqualified())
+        return e;
+    return 0;
+}
+
 /*
  * [temp.arg.nontype]/2: "A template-argument for a non-type
  * template-parameter shall be a converted constant expression of the type of
@@ -72,6 +95,14 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
         return not_supported_because(
             at, "temp.param",
             "a parameter of a class type that is not structural");
+    /* [temp.arg.nontype]: an argument that names a template parameter
+       object of the type is that object, not copied again [impl.clang] */
+    if (EntityIndex named = named_parameter_object(written, type)) {
+        out.kind = TemplateArgument::KindT::Value;
+        out.type = type;
+        out.value = named.index();
+        return AnalysisResult::WellFormed;
+    }
     InitializedValue value;
     VTRY(r, initialize_from(at, written, type, InitForm::Copy, value));
     if (!value.node)

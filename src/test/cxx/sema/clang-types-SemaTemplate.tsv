@@ -2662,7 +2662,6 @@ E	34:20-34:22	-
 D	64:5	int (int)
 D	81:5	int
 E	45:15-45:57	prvalue	bool	1
-E	60:15-60:57	prvalue	bool	1
 E	65:15-65:17	lvalue	int
 E	81:9-81:16	prvalue	int
 E	81:13-81:15	prvalue	int	42
@@ -3475,6 +3474,13 @@ E	74:15-74:35	prvalue	bool	1
 E	74:16-74:28	prvalue	void
 E	74:16-74:34	prvalue	bool	1
 E	74:30-74:34	prvalue	bool	1
+E	83:15-83:60	prvalue	bool	1
+E	83:16-83:36	prvalue	void
+E	83:16-83:53	prvalue	void
+E	83:16-83:59	prvalue	bool	1
+E	83:38-83:51	prvalue	<bound member function type>
+E	83:38-83:53	prvalue	void
+E	83:55-83:59	prvalue	bool	1
 @	SemaTemplate/instantiate-requires-expr.cpp	-std=c++2a -Wno-unused-value
 D	278:8	int ()
 D	296:24	const int
@@ -4359,6 +4365,11 @@ D	101:8	void ()
 D	163:8	void (int, int)
 D	184:6	void ()
 D	190:5	int (...)
+E	27:5-27:9	prvalue	void
+E	28:5-28:15	prvalue	void
+E	29:5-29:22	prvalue	void
+E	38:11-38:45	prvalue	int
+E	38:43-38:44	prvalue	int	0
 E	51:13-51:32	prvalue	int
 E	51:30-51:31	prvalue	int	1
 E	58:28-58:29	prvalue	int	1
@@ -4786,6 +4797,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_arg_type.cpp	-std=c++20
 D	11:8	void ()
 D	21:8	void ()
@@ -4802,6 +4815,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_arg_type.cpp	-std=c++2c
 D	11:8	void ()
 D	21:8	void ()
@@ -4818,6 +4833,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_cxx11.cpp	-std=c++11
 D	6:8	void ()
 D	44:6	void ()
@@ -4965,6 +4982,12 @@ E	173:25-173:27	-
 E	175:25-175:27	-
 E	185:17-185:19	prvalue	int *
 E	185:18-185:19	lvalue	int
+E	186:14-186:24	-
+E	186:18-186:20	-
+E	186:19-186:20	-
+E	187:16-187:26	-
+E	187:20-187:22	-
+E	187:21-187:22	-
 E	189:34-189:36	-
 E	189:35-189:36	-
 E	190:34-190:48	-

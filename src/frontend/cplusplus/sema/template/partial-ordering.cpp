@@ -56,6 +56,32 @@ bool more_cv(Qualifiers a, Qualifiers b)
 /* typename X<T>::type, or a reference to one: as a parameter's type a
    non-deduced context ([temp.deduct.type]/5.1), as an argument's a unique
    type */
+/* whether t, or a type it is made of by a pointer, reference, array or
+   function, is a member of an unknown specialization */
+bool SemanticAnalysis::names_unknown_specialization(QualifiedType t) const
+{
+    if (member_of_unknown_specialization(t))
+        return true;
+    const struct Type &x = type_table[t.unqualified()];
+    switch (x.kind) {
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::Array:
+    case Type::Kind::PointerToMember:
+        return names_unknown_specialization(x.operand);
+    case Type::Kind::Function:
+        if (names_unknown_specialization(x.operand))
+            return true;
+        for (QualifiedType p : type_table.parameters(t.unqualified()))
+            if (names_unknown_specialization(p))
+                return true;
+        return false;
+    default:
+        return false;
+    }
+}
+
 bool SemanticAnalysis::member_of_unknown_specialization(QualifiedType t) const
 {
     if (is_reference(type_table, t))
@@ -825,6 +851,17 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
             type_table.parameters(ft.unqualified());
         CheckedSpan<const QualifiedType> gl =
             type_table.parameters(gt.unqualified());
+        /* (a member against a non-member: the member's inserted object
+           parameter stands first) */
+        OwnedArray<QualifiedType> fwith, gwith;
+        if (f_object) {
+            with_object_parameter(f, fl, gl, fwith);
+            fl = CheckedSpan<const QualifiedType>(fwith.data(), fwith.size());
+        }
+        if (g_object) {
+            with_object_parameter(g, gl, fl, gwith);
+            gl = CheckedSpan<const QualifiedType>(gwith.data(), gwith.size());
+        }
         if (fl.size() != gl.size())
             return 0;
         for (size_t i = 0; i < fl.size(); i++)
@@ -856,10 +893,10 @@ bool SemanticAnalysis::ordering_constrained(TemplateRef f)
     if (constructor.is(SyntaxKind::TemplateDeclaration))
         return template_head_constrained(ft.guide_constructor) ||
                trailing_constraint(ft.guide_constructor);
+    bool requires_clause = false;
     for (SyntaxElement c : constructor.elements())
-        if (c.is(SyntaxKind::RequiresClause))
-            return true;
-    return false;
+        requires_clause = requires_clause || c.is(SyntaxKind::RequiresClause);
+    return requires_clause;
 }
 
 /*
@@ -900,6 +937,7 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
     EntityIndex scope = entity_table[f].enclosing;
+    disjunctions_expanded = 0;
     constraint_atoms_truncated = false;
     constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
     constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
@@ -1059,9 +1097,10 @@ void SemanticAnalysis::constraint_atoms(
     if (e.is(SyntaxKind::LogicalOrExpression,
              SyntaxKind::ConstraintLogicalOrExpression) &&
         e.size() == 3) {
-        if (atoms.size() >= 64 || depth >= 8) {
+        if (atoms.size() >= 64 || disjunctions_expanded >= 4096) {
             constraint_atoms_truncated = true;
         } else {
+            disjunctions_expanded++;
             OwnedArray<uint64_t> other;
             for (uint64_t x : atoms)
                 other.append(x);
@@ -1224,6 +1263,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
+    disjunctions_expanded = 0;
     for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
              ft.first_parameter, ft.parameter_count))) {
         TemplateParameterParts parts;
