@@ -40,7 +40,8 @@ static void global_symbol_record_store(ld::Context *ctx, ld::ElfSymbol *d,
             shndx = ld::symbol_section_index_of_input_section(ctx,
                                                               s->input_section);
         }
-        val = ld::global_symbol_address(ctx, g);
+        val = ld::symbol_table_value(ctx, s->type,
+                                     ld::global_symbol_address(ctx, g));
     } else {
         shndx = ld::ShnUndef;
         val = 0;
@@ -75,7 +76,9 @@ static void local_symbols_write(void *arg, size_t i)
         } else {
             uint32_t sec = o->first_input_section + y->st_shndx;
             shndx = ld::symbol_section_index_of_input_section(ctx, sec);
-            val = ld::input_section_address(ctx, sec, y->st_value);
+            val = ld::symbol_table_value(
+                ctx, y->st_info & 0xf,
+                ld::input_section_address(ctx, sec, y->st_value));
         }
         memcpy(ctx->symbol_table.strtab + so, o->string_table + y->st_name,
                l + 1);

@@ -50,7 +50,7 @@ jobs:
       SEED: ${{ inputs.seed }}
       PROGRAMS: ${{ inputs.programs || '20000' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ci/setup-debian.sh
       - run: cd src && cmake --preset vcc && cmake --build --preset vcc
       - name: random programs
@@ -72,7 +72,7 @@ jobs:
             tail -n 1 build/linux/ci-logs/O$level.log
           done
           exit $failed
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: nightly-logs-${{ matrix.arch }}

@@ -65,6 +65,7 @@ struct InputArgument {
 struct Options {
     const char *output_path;
     const char *script;
+    VVEC(const char *) version_scripts; /* --version-script, in order */
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
     bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */
@@ -811,6 +812,10 @@ expression_value_in_section_make(ld::ExpressionValue a, bool fabs,
 VPRIV ld::ExpressionValue global_symbol_expression_value(ld::Context *ctx,
                                                          uint32_t g);
 VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g);
+/* a symbol table's st_value: a TLS symbol's is its offset in the PT_TLS
+   block, not its address */
+VPRIV uint64_t symbol_table_value(ld::Context *ctx, uint32_t type,
+                                  uint64_t address);
 VPRIV bool global_symbol_is_absolute(ld::Context *ctx, uint32_t g);
 /* expression-eval.c */
 VPRIV ld::ExpressionValue expression_value_add(ld::Context *ctx,
@@ -839,6 +844,7 @@ VPRIV ld::Expression *script_parenthesized_expression_parse(ld::Context *ctx);
 VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx);
 /* script-statements.c */
 VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name);
+VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len);
 VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len);
 /* glob-match.c */
 VPRIV bool glob_match(const char *p, const char *s);
@@ -993,6 +999,11 @@ VPRIV void headers_write(ld::Context *ctx);
 VPRIV void synthetic_sections_write(ld::Context *ctx);
 VPRIV void build_id_write(ld::Context *ctx);
 /* dynamic-sections.c */
+VPRIV bool symbol_is_preemptible(ld::Context *ctx, const ld::GlobalSymbol *s);
+VPRIV bool got_slot_is_symbolic(ld::Context *ctx, uint32_t g);
+VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
+                                     uint32_t soname_offset,
+                                     const uint32_t *name_offsets);
 VPRIV void symbol_versions_assign(ld::Context *ctx);
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec);
 VPRIV void dynamic_symbol_define(ld::Context *ctx);

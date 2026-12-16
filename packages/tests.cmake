@@ -64,6 +64,5 @@ if(VCPKG AND NOT MSVC)
     "-DARGS=bench;16;1;10" "-DPATTERN=Nodes searched  *: ([0-9]+)"
     -P ${PKG}/tests/compare-output.cmake)
   set_tests_properties(packages.stockfish.bench PROPERTIES LABELS "packages" TIMEOUT 600
-    DEPENDS "packages.stockfish.${pkg_arch}-linux-vcc;packages.stockfish.${pkg_arch}-linux"
-    WILL_FAIL TRUE) # xfail: TODO.md T-packages-stockfish (vcc's build throws std::bad_cast at start); remove with the fix
+    DEPENDS "packages.stockfish.${pkg_arch}-linux-vcc;packages.stockfish.${pkg_arch}-linux")
 endif()

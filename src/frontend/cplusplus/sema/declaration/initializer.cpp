@@ -1894,18 +1894,28 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
             /* [temp.variadic]/5: a class's constructor takes the
                expansion's elements as arguments (expression_list_meanings);
                other targets of one are not analysed */
-            if (target.kind != Type::Kind::ClassType &&
+            const bool scalar = target.kind != Type::Kind::ClassType;
+            if ((scalar ||
+                 (entity_table[target.entity].kind == Entity::Kind::ClassType &&
+                  !entity_table[target.entity].details().first_constructor &&
+                  !entity_table[target.entity]
+                       .details()
+                       .constructor_templates)) &&
                 has_pack_expansion(parts.list)) {
                 /* (in a specialization the expansion has its elements:
-                   one is the scalar's or reference's initializer, as
-                   T x(std::forward<Args>(args)...) with T = int) */
+                   one is the initializer, as T x(std::forward<Args>(args)...)
+                   with T = int, or a class with only implicit
+                   constructors) */
                 OwnedArray<ExpressionMeaning> arguments;
                 VTRY(r, expression_list_meanings(parts.list, arguments));
                 if (arguments.size() == 1)
                     return initialize_with(init, arguments[0], type,
                                            InitForm::Direct)
                         .into(result);
-                if (arguments.size() > 1)
+                /* none: value-initialized, as T x{} ([dcl.init]/11) */
+                if (arguments.empty())
+                    return omitted_element_value(init, type, {}, {}, result);
+                if (scalar)
                     return ill_formed(init,
                                       "if the entity being initialized does "
                                       "not have class type, the "
@@ -1913,9 +1923,6 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                                       "initializer shall be a single "
                                       "expression",
                                       "dcl.init");
-                return not_supported_because(
-                    init, "temp.variadic",
-                    "an empty pack expansion in a parenthesized initializer");
             }
             if (target.kind == Type::Kind::Array)
                 return not_supported_because(

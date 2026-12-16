@@ -355,7 +355,7 @@ static int cxx_delta(void *context, CplusplusDelta *out)
     j->pch_cwd = b->env->cwd;
     driver::searchpath_alloc(j, b->delta_argc, b->env);
     if (driver::cmdline_parse(j, b->delta_argc, b->delta_argv) ||
-        driver::cmdline_check(j))
+        driver::cmdline_check(j, b->env->outfd))
         return 0;
     driver::job_defaults(j);
     driver::pch_implicit(j);
@@ -871,10 +871,16 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     common::job_fail_fd = job->errfd; /*  */
     common::job_name = job->main_file;
     common::job_internal_error = false;
-    if (driver::cmdline_check(job))
+    if (driver::cmdline_check(job, env->outfd))
         goto out;
     if (driver::warning_groups_check(job))
         goto out;
+    if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
+        job->object_mode = 0;
+        job->emit_assembly = 0;
+        job->syntax_only = job->layout_checks || job->lint;
+        job->pch_build = 0;
+    }
     if (job->pch_build) { /* -emit-pch, -x c++-header: analysed, the recipe written */
         job->object_mode = 0;
         job->emit_assembly = 0;

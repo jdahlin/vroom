@@ -12,25 +12,33 @@ permissions:
   contents: read
 jobs:
   test:
-    name: macos
+    name: ${{ matrix.name }}
     runs-on: xcode-27
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos26-arm64-clang23,     preset: macos }
+          - { name: macos26-arm64-apple-clang, preset: apple-clang }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ci/setup-macos.sh
         id: setup
       # ccache and the harnesses' caches of work that does not depend on the
       # commit's vcc, as arm64.yml/x86.yml (no clang reference outputs here:
       # macOS has no kernel/qemu suites)
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/Library/Caches/ccache
-          key: ci-macos-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
-          restore-keys: ci-macos-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && cmake --workflow --preset macos
-      - uses: actions/upload-artifact@v4
+          key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
+        env:
+          CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: macos-logs
+          name: ${{ matrix.name }}-logs
           path: build/ci-logs/
           if-no-files-found: ignore

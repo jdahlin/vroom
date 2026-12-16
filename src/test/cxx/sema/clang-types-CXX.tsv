@@ -21322,13 +21322,6 @@ E	277:25-277:36	prvalue	unsigned long	4
 E	292:9-292:14	prvalue	<string literal initializing an array>
 E	293:9-293:14	prvalue	<string literal initializing an array>
 E	297:9-297:14	lvalue	const char[4]
-E	344:5-344:12	prvalue	void (*)(int)
-E	344:5-344:15	prvalue	void
-E	344:6-344:11	prvalue	void (*)(int)
-E	344:7-344:11	lvalue	void (int)
-E	344:13-344:14	prvalue	int	1
-E	345:5-345:20	prvalue	void
-E	345:18-345:19	prvalue	int	1
 @	CXX/drs/cwg26xx.cpp	-std=c++2c -pedantic-errors
 D	25:17	short
 D	26:26	unsigned short
@@ -21446,13 +21439,6 @@ E	277:25-277:36	prvalue	unsigned long	4
 E	292:9-292:14	prvalue	<string literal initializing an array>
 E	293:9-293:14	prvalue	<string literal initializing an array>
 E	297:9-297:14	lvalue	const char[4]
-E	344:5-344:12	prvalue	void (*)(int)
-E	344:5-344:15	prvalue	void
-E	344:6-344:11	prvalue	void (*)(int)
-E	344:7-344:11	lvalue	void (int)
-E	344:13-344:14	prvalue	int	1
-E	345:5-345:20	prvalue	void
-E	345:18-345:19	prvalue	int	1
 @	CXX/drs/cwg273.cpp	-std=c++98 -pedantic-errors -isystem @RESOURCE@
 D	20:13	std::__va_list
 @	CXX/drs/cwg273.cpp	-std=c++11 -pedantic-errors -isystem @RESOURCE@
@@ -39296,6 +39282,8 @@ E	125:13-125:29	prvalue	bool
 E	134:22-134:64	prvalue	bool
 E	139:18-139:54	prvalue	bool
 E	144:29-144:101	prvalue	bool
+E	152:25-152:35	prvalue	bool
+E	165:16-165:44	prvalue	bool
 E	172:11-172:21	prvalue	bool
 E	179:17-179:33	-
 E	180:18-180:34	-

@@ -42,11 +42,8 @@ and need rechecking against VIR.
   implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`
   run over 15 s without finishing.  The Stockfish port uses `-stdlib=libc++` for v++ meanwhile.
   *Validate:* remove the flag from packages/ports/stockfish/portfile.cmake and `ctest -R packages.stockfish`.
-- [ ] **T-packages-stockfish Stockfish built by vcc aborts at start.**  `packages.stockfish.bench` (`ctest -L packages`,
-  packages/): the x64-linux-vcc build (v++ with `-stdlib=libc++`) throws `std::bad_cast` from
-  `locale::use_facet` under `Position::set` (`ss >> int` on an istringstream, called from `Engine::Engine`);
-  the clang build's `bench` runs.  A plain `istringstream >> int` works, so the reduction is still to be found.
-  *Validate:* the ctest passes (it is marked WILL_FAIL until then: an XPASS fails it, remove the marker).
+- [x] **T-packages-stockfish Stockfish built by vcc runs.**  The `std::bad_cast` at start is gone:
+  `packages.stockfish.bench` searches the same nodes as clang's build (2026-12-16).
 - [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
   (1) `--failed` keeps earlier failures only when it selects them: a filtered
   run without it drops the others from `build/vtest-failed` (collect.cpp
@@ -920,8 +917,11 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   threads: a link was not reproducible).  `vtest suite vlink-dyn`: 24/24, clang's
   and v++'s objects in PIE, no-PIE and -z now run as with lld; vcc built by
   v++ and linked by vlink (no clang in the link) passes the vcc suite, and
-  rebuilds itself to byte-identical objects.)  Left: arm64; `-shared` on
-  x86-64; TLS relocations against shared-object symbols; IFUNC/IRELATIVE (a
+  rebuilds itself to byte-identical objects.)  Left: arm64; general-
+  and local-dynamic TLS in shared objects (initial-exec works, also against a shared object's
+  symbols); general-dynamic against shared-object symbols;
+  (x86-64 `-shared` without a script is done 2026-12-16, with `--version-script`:
+  ctest vlink-shared-*); IFUNC/IRELATIVE (a
   static glibc link); versioned references (foo@V); lld byte identity of the
   dynamic sections; `--gc-sections` with shared objects.
   *Validate:* `vtest suite vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a v++ + vlink wrapper).

@@ -34,7 +34,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: tag
         run: echo "tag=$(ci/image-tag.sh)" >> "$GITHUB_OUTPUT"
       - name: build and push unless present

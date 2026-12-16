@@ -241,16 +241,17 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         return AnalysisResult::WellFormed;
     if ((entity_table[e].operator_function &&
          entity_table[e].details().implemented ==
-             PreprocessingOpOrPunc::EqualEqual) ||
+             PreprocessingOpOrPunc::EqualEqual &&
+         declared_defaulted(e)) ||
         entity_table[c].union_)
-        /* a virtual operator==, which a defaulted operator<=> declares
-           again ([class.compare.default]/4), [class.union]/2's "A union
-           shall not have virtual functions": not analysed (a constexpr
-           virtual function is an inline one, [dcl.constexpr]/1) */
+        /* a defaulted virtual operator==, which a defaulted operator<=>
+           declares again ([class.compare.default]/4), [class.union]/2's "A
+           union shall not have virtual functions": not analysed (a
+           constexpr virtual function is an inline one, [dcl.constexpr]/1) */
         return not_supported_because(
             declaration, "class.virtual",
-            "a virtual operator== or three-way comparison, or a virtual "
-            "function of a union");
+            "a defaulted virtual operator==, or a virtual function of a "
+            "union");
     /* [over.ass]/3: an assignment operator may be virtual like any other
        member function.  A derived class D's implicit copy or move
        assignment takes a reference to D, and overrides a base's virtual

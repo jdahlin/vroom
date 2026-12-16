@@ -832,6 +832,8 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'v':
+        if (AS_DIRECTIVE_IS("value") && a->object->machine == obj::EmX8664)
+            return as::directive_data(a, p, e, 2);
         if (AS_DIRECTIVE_IS("variant_pcs")) { /* STO_AARCH64_VARIANT_PCS */
             as::Text nm;
             if (as::name_parse(a, &p, e, &nm))
@@ -957,6 +959,21 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         return rc;
     if (as::condition_is_ignored(a))
         return 0;
+    /* x86: {vex} and {evex} before a mnemonic choose its encoding */
+    if (*p == '{' && a->object->machine == obj::EmX8664) {
+        int encoding = 0;
+
+        if (e - p >= 5 && !memcmp(p, "{vex}", 5))
+            encoding = 1;
+        else if (e - p >= 6 && !memcmp(p, "{evex}", 6))
+            encoding = 2;
+        if (encoding) {
+            a->x64_encoding = encoding;
+            int r = statement_assemble(a, p + 4 + encoding, e);
+            a->x64_encoding = 0;
+            return r;
+        }
+    }
     /* a quoted label: "name": (names with bytes outside ASCII, as clang writes them) */
     while (p < e && *p == '"') {
         const char *t = p;
