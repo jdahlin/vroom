@@ -122,7 +122,6 @@ CXX/class.derived/class.virtual/p3-0x.cpp:96 -std=c++11
 CXX/class.derived/class.virtual/p6.cpp:17 -std=c++2a
 CXX/class.derived/class.virtual/p6.cpp:20 -std=c++2a
 CXX/class.derived/class.virtual/p6.cpp:3 -std=c++2a
-CXX/class/class.base/class.base.init/p5-0x.cpp:16 -std=c++11
 CXX/class/class.base/class.base.init/p5-0x.cpp:8 -std=c++11
 CXX/class/class.bit/p2.cpp:11 -std=c++11
 CXX/class/class.compare/class.compare.default/p1.cpp:132 -std=c++2a
@@ -271,6 +270,8 @@ CXX/dcl.dcl/dcl.spec/dcl.constexpr/p1.cpp:78 -std=c++17
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p3.cpp:275 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:138 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:138 -std=c++14 -DCXX14 -Werror=c++20-extensions
+CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:146 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
+CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:146 -std=c++14 -DCXX14 -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:246 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:246 -std=c++14 -DCXX14 -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:246 -std=c++20 -DCXX14 -DCXX2A
