@@ -881,13 +881,13 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
 
 /* ---------------- the canonical form (2.4, 22.5) ---------------- */
 
-bool canon(vir::Function *f)
+bool canon(vir::Function *f, bool reverse_postorder)
 {
     vir::analyses_invalidate(
         f); /* the order is read from this run's scratch (bs[2]), not from a cached result */
     if (!f->block_count || !f->insn_count || !vir::dominators_build(f))
         return false;
-    return vir::canon_dominated(f, nullptr);
+    return vir::canon_dominated(f, nullptr, reverse_postorder);
 }
 
 /* vir::canon after a dominators_build of f's present control flow that nothing ran after:
@@ -937,7 +937,8 @@ static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
         out[(*count)++] = d;
 }
 
-bool canon_dominated(vir::Function *f, const uint32_t *replaced)
+bool canon_dominated(vir::Function *f, const uint32_t *replaced,
+                     bool reverse_postorder)
 {
     vir::Context *x = vir::context_get();
     uint32_t n = f->block_count, np = 0, *rpo = nullptr, *order = nullptr,
@@ -949,10 +950,24 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
     bool keep = true;
 
     rpo = x->bs[2];
+    if (reverse_postorder) {
+        /* each block's last successor follows it where it can (an invoke's first, its
+           normal block: SPEC-vir.md 8.8), so successors are walked in operand order */
+        uint32_t *off = x->bs[0], *succ = x->sc;
+
+        if (!vir::successors_build(f, off, succ))
+            return false;
+        for (uint32_t b = 0; b < n; b++)
+            if (off[b + 1] != off[b] &&
+                f->insns[vir::block_terminator(f, b)].op != vir::Op::Invoke)
+                std::reverse(succ + off[b], succ + off[b + 1]);
+        blocks_reverse_postorder(f, off, succ, rpo, x->bs[3], x->bs[4]);
+    }
     np = 0;
     for (uint32_t b = 0; b < n; b++)
         np += f->blocks[b].immediate_dominator != VIR_BLOCK_NONE;
     /* keep the array order when every block comes after its immediate dominator */
+    keep = !reverse_postorder;
     for (uint32_t b = 1; b < n; b++)
         if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE &&
             f->blocks[b].immediate_dominator > b)

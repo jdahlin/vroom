@@ -1054,7 +1054,7 @@ void SemanticAnalysis::constraint_atoms(
        would grow large) */
     if (e.is(SyntaxKind::LogicalOrExpression,
              SyntaxKind::ConstraintLogicalOrExpression) &&
-        e.size() == 3 && atoms.size() < 64) {
+        e.size() == 3 && atoms.size() < 64 && depth < 8) {
         OwnedArray<uint64_t> other;
         for (uint64_t x : atoms)
             other.append(x);

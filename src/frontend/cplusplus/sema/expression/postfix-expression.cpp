@@ -1486,16 +1486,22 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
            initializer-list phase for a lone element whose class is a
            specialization of the template, or derived from one */
         bool copy_list = false;
-        if (arguments.size() == 1 &&
+        if (parts.braced_list() && arguments.size() == 1 &&
             type_table[arguments[0].type.unqualified()].kind ==
                 Type::Kind::ClassType) {
             OwnedArray<EntityIndex> classes;
             classes.append(type_table[arguments[0].type.unqualified()].entity);
             for (size_t i = 0; i < classes.size() && !copy_list; i++) {
                 copy_list = class_template_of(classes[i]) == ct;
-                for (EntityIndex b : bases_of(entity_table[classes[i]]))
-                    classes.append(
-                        type_table[entity_table[b].type.unqualified()].entity);
+                for (EntityIndex b : bases_of(entity_table[classes[i]])) {
+                    EntityIndex base =
+                        type_table[entity_table[b].type.unqualified()].entity;
+                    size_t at = 0;
+                    while (at < classes.size() && classes[at] != base)
+                        at++;
+                    if (at == classes.size())
+                        classes.append(base);
+                }
             }
         }
         SyntaxElement list;

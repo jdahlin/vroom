@@ -124,6 +124,16 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
         }
         if (at >= elements.size())
             return false;
+        /* brace elision: a clause without braces may initialize only a
+           part of an aggregate element; left to the initialization */
+        if (!d.count && !clauses[i].is(SyntaxKind::BracedInitList)) {
+            if (!elements[at].member)
+                return false;
+            const struct Type &e = type_table[entity_table[elements[at].member]
+                                                  .type.unqualified()];
+            if (e.kind == Type::Kind::Array || e.kind == Type::Kind::ClassType)
+                return false;
+        }
         if (initialized[at])
             return true;
         initialized[at++] = true;
@@ -934,7 +944,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             EntityIndex k = candidates[f].function;
             if (!k || at_best(f, width - 1).kind != Sequence::Form::UserDefined)
                 return false;
-            return copy_or_move_constructor(entity_table[k].enclosing, k);
+            return entity_table[k].special ==
+                       Entity::SpecialMember::Constructor &&
+                   copy_or_move_constructor(entity_table[k].enclosing, k);
         };
         if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
             !converting_copy(f2))

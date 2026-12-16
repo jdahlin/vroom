@@ -1215,6 +1215,11 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
     /* (a bool has one byte of storage, and swapping it changes nothing) */
     if (f == FundamentalType::Bool)
         width = 8;
+    if (bit_int && width != 8 && width % 16)
+        return ill_formed(n,
+                          "a _BitInt argument of __builtin_bswapg shall have "
+                          "a multiple of 16 bits",
+                          "ext.clang");
     if (width % 8 || width > 64)
         return not_supported_builtin(n, "ext.clang", called,
                                      "of an integer wider than 64 bits or of a "

@@ -68,8 +68,11 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
             first += delimiter + 1;
         }
         size_t last = first;
-        while (last < size && !(text[last] == '"' &&
-                                (!raw || text[last - delimiter - 1] == ')')))
+        while (last < size &&
+               !(text[last] == '"' &&
+                 (!raw || (text[last - delimiter - 1] == ')' &&
+                           !memcmp(&text[last - delimiter],
+                                   &text[first - delimiter - 1], delimiter)))))
             last++;
         size_t end = last;
         if (raw)

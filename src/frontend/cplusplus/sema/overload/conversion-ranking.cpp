@@ -152,9 +152,13 @@ int SemanticAnalysis::compare_standard_conversions(
         return prefer(!a.qualification_after, !b.qualification_after);
     /* [conv.fctptr]/1: using a noexcept pointer unchanged is also a
        proper subsequence of converting it to a potentially-throwing one. */
-    if (a.identity && !b.identity && function_pointer_convertible(ta, tb))
+    if (a.identity && !b.identity &&
+        (function_pointer_convertible(ta, tb) ||
+         member_function_pointer_convertible(ta, tb)))
         return -1;
-    if (b.identity && !a.identity && function_pointer_convertible(tb, ta))
+    if (b.identity && !a.identity &&
+        (function_pointer_convertible(tb, ta) ||
+         member_function_pointer_convertible(tb, ta)))
         return 1;
     /* /3.2.2: "the rank of S1 is better than the rank of S2" */
     if (a.rank != b.rank)
