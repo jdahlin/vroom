@@ -140,6 +140,18 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     }
     bool constant_width = false;
     VTRY_SET(r, integral_constant_expression(declaration, w, constant_width));
+    /* [ext:clang_vla] clang folds a width that reads nothing
+       ((long)(S *)6), with a warning */
+    ConstantValue folded;
+    if (!constant_width && w.node &&
+        evaluate_value(w.node, folded) == Constness::NotConstant &&
+        evaluation_rule_note() &&
+        strstr(evaluation_rule_note(), "reinterpret_cast") &&
+        fold_constant(w.node, folded) == Constness::Constant &&
+        folded.kind == ConstantValue::Kind::Integer) {
+        constant_width = true;
+        w.value = static_cast<uint64_t>(folded.integer);
+    }
     if (!constant_width)
         return not_a_constant_expression(declaration);
     common::Int128 width_value =
