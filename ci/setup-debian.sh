@@ -43,7 +43,7 @@ echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/trixie/ l
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
 	clang-$LLVM clang-tidy-$LLVM clang-tools-$LLVM libclang-$LLVM-dev python3-yaml lld-$LLVM llvm-$LLVM libclang-rt-$LLVM-dev libc++-$LLVM-dev libc++abi-$LLVM-dev \
-	make cmake ninja-build python3 ccache file procps qemu-system-arm qemu-user ipxe-qemu xz-utils gdb
+	g++ make cmake ninja-build python3 ccache file procps qemu-system-arm qemu-user ipxe-qemu xz-utils gdb
 fi
 # the harnesses find the tools through $LLVM (`$LLVM/bin`, default /usr) and PATH
 if [ -n "${GITHUB_ENV:-}" ]; then

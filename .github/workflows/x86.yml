@@ -30,9 +30,37 @@ permissions:
   contents: read
   packages: read
 jobs:
-  test:
-    name: ${{ matrix.job }}
-    runs-on: ${{ matrix.os }}
+  build:
+    name: debian13-x64-clang23-build
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: ci/setup-debian.sh
+        id: setup
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ccache
+          key: ci-debian13-x64-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-debian13-x64-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+      - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debian13-x64-clang23-build
+          path: |
+            build/linux/src
+            build/cmake/vcc
+          retention-days: 1
+
+  fanout:
+    name: ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-24.04
     # (gdb traces the programs of `vtest suite debug-values`)
     container:
       image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
@@ -45,43 +73,77 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { job: generic, os: ubuntu-24.04 }
-          - { job: x86,  os: ubuntu-24.04 }
-          - { job: checks, os: ubuntu-24.04 }
-          - { job: passes, os: ubuntu-24.04 }
-          - { job: asan, os: ubuntu-24.04 }
-          - { job: tsan, os: ubuntu-24.04 }
+          - { name: debian13-x64-clang23-generic,    preset: generic }
+          - { name: debian13-x64-clang23-x86,        preset: x86 }
+          - { name: debian13-x64-clang23-vir-checks, preset: checks }
+          - { name: debian13-x64-clang23-vir-passes, preset: passes }
     steps:
-      - uses: actions/checkout@v4
-      # the runner's hardware (a pool of different CPU models: the native intrinsics programs behave per CPU)
+      - uses: actions/checkout@v7
       - run: |
           echo "cores $(nproc), $(awk '/MemAvailable/ {printf "%d MB", $2/1024}' /proc/meminfo) available"
           grep -m1 'model name' /proc/cpuinfo
           grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx512[a-z_0-9]*|avx2|waitpkg|mwaitx|rdrand|rdseed|rtm|hle|sha_ni|vaes|gfni|amx[a-z_0-9]*)$' | sort | tr '\n' ' '; echo
       - run: ci/setup-debian.sh
         id: setup
-      # ccache and the harnesses' caches of work that does not depend on the
-      # commit's vcc: clang's reference results (ctests/ref, dwarfref) and
-      # vcc objects byte-identical to ones that passed (ctests/pass).  They
-      # check their own keys (source, flags, runtime); toolfp covers the tool
-      # versions, runner.arch the host (ccache holds host objects).  A PR
-      # restores from its own earlier runs, else from main's.
-      - uses: actions/cache@v4
+      - uses: actions/download-artifact@v8
+        with:
+          name: debian13-x64-clang23-build
+          path: build
+      - run: chmod +x build/linux/src/*
+      - uses: actions/cache@v6
+        with:
+          path: |
+            build/linux/src/ctests/ref
+            build/linux/src/ctests/pass
+            build/linux/src/dwarfref
+          key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+      - run: cd src && ctest --preset ${{ matrix.preset }} --no-tests=error
+        env:
+          CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ${{ matrix.name }}-logs
+          path: build/linux/ci-logs/
+          if-no-files-found: ignore
+
+  standalone:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: debian13-x64-clang23-asan, preset: asan }
+          - { name: debian13-x64-clang23-tsan, preset: tsan }
+          - { name: debian13-x64-gcc14,        preset: gcc }
+    steps:
+      - uses: actions/checkout@v7
+      - run: ci/setup-debian.sh
+        id: setup
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cache/ccache
             build/linux/src/ctests/ref
             build/linux/src/ctests/pass
             build/linux/src/dwarfref
-          key: ci-${{ matrix.job }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
-          restore-keys: ci-${{ matrix.job }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && cmake --workflow --preset ${{ matrix.job }}
+          key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
         env:
-          # pushes to main run every level (ci-tests.cmake CXX_RUN_LEVELS)
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: ${{ matrix.job }}-logs
+          name: ${{ matrix.name }}-logs
           path: build/linux/ci-logs/
           if-no-files-found: ignore

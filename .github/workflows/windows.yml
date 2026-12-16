@@ -10,15 +10,25 @@ permissions:
   contents: read
 jobs:
   test:
-    name: windows
+    name: windows2025-x64-msvc19
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Install ccache
+        shell: pwsh
+        run: choco install -y ccache
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}\ccache
+          key: ci-windows2025-x64-msvc19-${{ github.sha }}
+          restore-keys: ci-windows2025-x64-msvc19-
       - run: cd src && cmake --workflow --preset windows
-      - uses: actions/upload-artifact@v4
+        env:
+          CCACHE_DIR: ${{ runner.temp }}\ccache
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: windows-logs
+          name: windows2025-x64-msvc19-logs
           path: build/cmake/vcc/Testing/Temporary/
           if-no-files-found: ignore

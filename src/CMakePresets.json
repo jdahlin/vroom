@@ -28,6 +28,27 @@
       "cacheVariables": {
         "VCC_SANITIZE": "thread"
       }
+    },
+    {
+      "name": "vcc-gcc",
+      "inherits": "vcc",
+      "displayName": "GCC host build",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_ASM_COMPILER": "gcc",
+        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON",
+        "VCC_WERROR": "OFF"
+      }
+    },
+    {
+      "name": "vcc-apple-clang",
+      "inherits": "vcc",
+      "displayName": "Apple Clang host build",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/usr/bin/clang",
+        "CMAKE_CXX_COMPILER": "/usr/bin/clang++"
+      }
     }
   ],
   "buildPresets": [
@@ -51,6 +72,14 @@
       "configurePreset": "vcc-tsan"
     },
     {
+      "name": "vcc-gcc",
+      "configurePreset": "vcc-gcc"
+    },
+    {
+      "name": "vcc-apple-clang",
+      "configurePreset": "vcc-apple-clang"
+    },
+    {
       "name": "windows",
       "configurePreset": "vcc",
       "targets": [
@@ -71,7 +100,31 @@
       },
       "filter": {
         "exclude": {
-          "label": "^(arm64|generic|asan|tsan|musl|macos|msvc)$"
+          "label": "^(arm64|generic|asan|tsan|musl|macos|msvc|gcc|apple-clang)$"
+        }
+      }
+    },
+    {
+      "name": "gcc",
+      "configurePreset": "vcc-gcc",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "label": "^gcc$"
+        }
+      }
+    },
+    {
+      "name": "apple-clang",
+      "configurePreset": "vcc-apple-clang",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "label": "^apple-clang$"
         }
       }
     },
@@ -445,6 +498,40 @@
         {
           "type": "test",
           "name": "windows"
+        }
+      ]
+    },
+    {
+      "name": "gcc",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc-gcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc-gcc"
+        },
+        {
+          "type": "test",
+          "name": "gcc"
+        }
+      ]
+    },
+    {
+      "name": "apple-clang",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc-apple-clang"
+        },
+        {
+          "type": "build",
+          "name": "vcc-apple-clang"
+        },
+        {
+          "type": "test",
+          "name": "apple-clang"
         }
       ]
     }
