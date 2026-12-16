@@ -14,6 +14,18 @@
       "cacheVariables": {}
     },
     {
+      "name": "aarch64-linux-gnu",
+      "inherits": "vcc",
+      "displayName": "Cross build for arm64 Linux",
+      "binaryDir": "${sourceDir}/../build/${presetName}/cmake",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-aarch64-linux.cmake",
+      "cacheVariables": {
+        "VCC_OUT": "${sourceDir}/../build/${presetName}",
+        "VCC_HOST_CPU": "-mcpu=cortex-a76",
+        "VCC_BUILTIN_READER_CXX": "clang++"
+      }
+    },
+    {
       "name": "vcc-asan",
       "inherits": "vcc",
       "displayName": "ASan + UBSan (make vcc-asan)",
@@ -50,6 +62,10 @@
     }
   ],
   "buildPresets": [
+    {
+      "name": "aarch64-linux-gnu",
+      "configurePreset": "aarch64-linux-gnu"
+    },
     {
       "name": "vcc",
       "configurePreset": "vcc"

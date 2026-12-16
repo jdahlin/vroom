@@ -1,0 +1,21 @@
+# Cross-compile vcc for arm64 Linux (preset aarch64-linux-gnu).  The sysroot is
+# VCC_SYSROOT: the target's /usr/include, gcc and C libraries, with lib -> usr/lib.
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(VCC_SYSROOT "${CMAKE_CURRENT_LIST_DIR}/../../build/aarch64-linux-gnu/sysroot" CACHE PATH "The target's root")
+set(CMAKE_SYSROOT "${VCC_SYSROOT}")
+foreach(lang C CXX ASM)
+  set(CMAKE_${lang}_COMPILER_TARGET aarch64-linux-gnu)
+endforeach()
+# -DCMAKE_CXX_COMPILER=.../v++ (self-hosting) wins
+foreach(lang C CXX ASM)
+  if(NOT DEFINED CMAKE_${lang}_COMPILER)
+    set(CMAKE_${lang}_COMPILER clang)
+  endif()
+endforeach()
+if(CMAKE_CXX_COMPILER STREQUAL "clang")
+  set(CMAKE_CXX_COMPILER clang++)
+endif()
+set(CMAKE_EXE_LINKER_FLAGS_INIT -fuse-ld=lld)
+# (try_compile reads this file again)
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES VCC_SYSROOT)
