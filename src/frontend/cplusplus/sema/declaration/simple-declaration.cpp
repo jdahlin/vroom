@@ -1457,11 +1457,11 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     if (entity_table[variable].automatic || !value.node ||
         value.evaluation == Constness::Constant)
         return;
-    /* one construction, or an array's list of them */
+    /* one construction, an aggregate's list (whose default member
+       initializers may name its other members) or an array's */
     const SemanticNode::Kind made = semantics[value.node].kind;
-    const bool array = type_table[type.unqualified()].kind == Type::Kind::Array;
     if (made != SemanticNode::Kind::Construct &&
-        !(array && made == SemanticNode::Kind::InitializerList))
+        made != SemanticNode::Kind::InitializerList)
         return;
     const EntityIndex record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
