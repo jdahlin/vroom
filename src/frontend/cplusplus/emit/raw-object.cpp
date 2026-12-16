@@ -261,6 +261,16 @@ bool RawObjectBuilder::bytes_of(
     bool integral = r.kind == Type::Kind::Enumeration ||
                     (r.kind == Type::Kind::Fundamental &&
                      fundamental_type_is_integral(r.fundamental));
+    /* the old offsetof's distance, which only a fold evaluates */
+    if (!constant && integral && size <= 8 &&
+        constants.null_offset_constant(index)) {
+        ConstantValue folded;
+        if (evaluator.fold_constant(index, folded) != Constness::Constant ||
+            folded.kind != ConstantValue::Kind::Integer)
+            return false;
+        value = static_cast<uint64_t>(folded.integer);
+        constant = true;
+    }
     if (!constant) {
         /* an integer the analysis evaluates (a conversion, an operator) */
         bool floating = r.kind == Type::Kind::Fundamental &&

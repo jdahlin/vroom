@@ -4804,6 +4804,11 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     if (!context)
         context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, context);
+    ClassHeadContext template_qualifier = declarator_template_qualifier(n);
+    if (!template_qualifier.name)
+        template_qualifier = friend_head;
+    ScopedValue<ClassHeadContext> qualifier_context(friend_head,
+                                                    template_qualifier);
     AnalysisResult r = declarator(n, first_element(n.elements(at)), type, m);
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)

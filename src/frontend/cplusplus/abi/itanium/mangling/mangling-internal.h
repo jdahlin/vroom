@@ -302,17 +302,21 @@ class ItaniumMangler
     }
     /* [abi:mangling-special-thunks]:
            <special-name> ::= T <call-offset> <base encoding>
+                         ::= Tc <call-offset> <call-offset> <base encoding>
            <call-offset> ::= h <nv-offset> _
                          ::= v <v-offset> _
            <nv-offset> ::= <offset number>
            <v-offset> ::= <offset number> _ <virtual offset number>
        a this-adjusting thunk of function f (its variant): h and the
        adjustment, or v, the adjustment and the vcall offset's offset in
-       the virtual table */
-    bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall)
+       the virtual table; a covariant one ("c") then has the result's */
+    bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall,
+                    int64_t result)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TThunk);
+        if (result)
+            enc.write(Terminal::CCovariant);
         if (vcall) {
             enc.write(Terminal::VVirtualOffset);
             enc.signed_number(adjustment);
@@ -323,6 +327,11 @@ class ItaniumMangler
             enc.signed_number(adjustment);
         }
         enc.write(Terminal::Underscore);
+        if (result) {
+            enc.write(Terminal::HNonVirtualOffset);
+            enc.signed_number(result);
+            enc.write(Terminal::Underscore);
+        }
         return encoding(f);
     }
     /* [abi:rtti-layout]: the virtual table of the run-time library's
@@ -377,6 +386,9 @@ class ItaniumMangler
     bool constraint_clause = false;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
+    /* writing the type after "Tn" of a template argument */
+    bool in_argument_parameter_type = false;
+    bool callee_of_dependent_call = false;
     /* writing a specialization's return and parameter types, whose own
        template parameters are at depth 0 ([abi:mangle.template-param]) */
     bool in_specialization_signature = false;
@@ -609,6 +621,8 @@ class ItaniumMangler
     Form prefix_operator_of_written(SyntaxElement expression);
     Form operator_of_written(SyntaxElement expression);
     Form unresolved_name_of_written(SyntaxElement expression);
+    bool mentions_identifier(SyntaxElement e) const;
+    bool names_dependent_parameter(SyntaxElement e) const;
     Form postfix_of_written(SyntaxElement expression);
     Form primary_of_written(SyntaxElement expression);
     bool fold_of_written(SyntaxElement fold);
@@ -629,6 +643,8 @@ class ItaniumMangler
     bool type_of_written_operand(SyntaxElement a, QualifiedType &t,
                                  FundamentalType &keyword_type) const;
     bool type_operand_of_written(SyntaxElement a);
+    SyntaxElement written_array_bound(SyntaxElement a, QualifiedType t) const;
+    bool array_type_of_written(QualifiedType t, SyntaxElement bound);
     bool cast_arguments_of_written(SyntaxElement list);
     bool written_argument_is_primary(SyntaxElement a) const;
     bool template_args_of_written(SyntaxElement id, bool &dependent);
