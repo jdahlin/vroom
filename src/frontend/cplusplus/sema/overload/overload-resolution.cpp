@@ -930,8 +930,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            conversion: clang does not take that one, pr28050) */
         auto converting_copy = [&](size_t f) {
             EntityIndex k = candidates[f].function;
-            if (!k || width != 1 ||
-                at_best(f, 0).kind != Sequence::Form::UserDefined)
+            if (!k || at_best(f, width - 1).kind != Sequence::Form::UserDefined)
                 return false;
             return copy_or_move_constructor(entity_table[k].enclosing, k);
         };
