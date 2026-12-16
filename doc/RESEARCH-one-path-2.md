@@ -3,7 +3,7 @@
 2026-12-16, at `94604397f` (PR 1402's head, steps A to D of `RESEARCH-one-path.md` done).
 Question: where else can code go, because several paths answer one question, because it
 predicts what a general operation would say, or because nothing needs its answer?
-Nothing here is implemented.
+Steps 7 to 11a are done (2026-12-16, "What 7 to 11a gave" below); the rest is not.
 
 **Answer.** The surest reductions are now outside the C++ front end:
 
@@ -45,6 +45,42 @@ Smaller, each a guess: the C walker as a template over its only target (-500 to 
 skip it if 13 is near), `x64_function_print` beside `x64_function_commit` (-300), the LSDA
 writer per CPU (-170 to -200), dynamic sections in the linker twice (-200), constant helpers
 repeated per VIR pass (-150 to -200), `ld/objcopy.cpp`'s own string table (-130).
+
+## What 7 to 11a gave
+
+Lines of `src/frontend` and `src/include`, without tests and documents.
+
+| Step | Estimated | Achieved | What is one now |
+|---|---:|---:|---|
+| 7 | -150 | **-115** | `member_access_allowed`, the access check of every use of a member's name |
+| 8 | -200 | **-159** | `GnuAttributeSet`, with one join and one function that writes it to an entity |
+| 9 | -450 | **-174** | `redeclares`, `defines_member`, `declare_name`, `same_signature`, `linked_function` |
+| 10 | -200 | **-100** | `declarator_apart`, for a declarator whose entity is not known yet |
+| 11a | -250 | **-329** | `ConstantData`: the verdict on constant data is the bytes themselves |
+| Together | -1,250 | **-877** | |
+
+Step 9 stopped where a shared function no longer removed lines: a friend function's own
+lookup keeps its messages and its Microsoft rules, and most of `member_redeclaration` is the
+choice among constrained members, which no other declaration makes.
+
+They also corrected behaviour: access checks that were forgotten (a temporary's destructor,
+allocation functions, public members of a private base), initializers that clang makes
+constant data and vcc did not compile, explicit instantiation of a member conversion
+function, and a redeclaration without the first's `noexcept` (27 of 5,600 generated pairs
+of declarations, none in the other direction).
+
+Found and left:
+
+- An explicitly specialized constructor or destructor followed by the template's own
+  out-of-class definition is called a redefinition.
+- An explicit instantiation of a member conversion function that the template defines
+  outside the class is not implemented.
+- `enable_if(false)` on a conversion function, and an overloaded static member function
+  called through a privately inheriting class, are accepted.
+
+**11b was measured and is not worth doing.** With constant data taken from the evaluator's
+value only, 26 of 3,018 run programs lose their constant initialization, and OpenTTD takes
+0.28 % more instructions. The tree stays in any case, because the evaluator reads it.
 
 ## How it was checked
 
@@ -340,6 +376,4 @@ the tools (57,000 lines). Clang comparisons were C++20 only.
 2. Step 4's first half: the header cache off outside `--batch`.
 3. The owner decides on 3 and on the rest of 4: -7,900 together.
 4. Steps 5 and 6, independent of everything else.
-5. In the front end, 11a first: the best measured, and independent. Then 7, 8, 10, and 9 in
-   the steps listed there.
-6. Step 13 as its own project. 11b only if the variable's value is stored for another reason.
+5. Step 13 as its own project. (7 to 11a are done; 11b is not worth doing.)
