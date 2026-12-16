@@ -4272,7 +4272,9 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
           gnu_builtin_at(entity_table[called].details().gnu_builtin_row).fold !=
               BuiltinFold::None) &&
         /* (the evaluator answers __builtin_is_constant_evaluated) */
-        !entity_table[called].gnu_flags.has(GnuFlag::IsConstantEvaluated))
+        !entity_table[called].gnu_flags.has(GnuFlag::IsConstantEvaluated) &&
+        /* (and __builtin_assume_aligned: its pointer) */
+        !named(called, "__builtin_assume_aligned"))
         m.evaluation = Constness::NotConstant;
     /* a constexpr member function's invocation is the evaluator's */
     if (called && entity_table[called].constexpr_) {

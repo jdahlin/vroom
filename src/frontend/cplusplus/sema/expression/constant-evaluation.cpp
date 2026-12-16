@@ -9193,6 +9193,36 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             v.integer = 0;
         return Constness::Constant;
     }
+    /* __builtin_assume_aligned (p, alignment [, offset]): p, which clang
+       also checks against the asserted alignment.  Only a null p with no
+       offset is answered: the evaluator does not know an object's
+       alignment */
+    if (!x.as<SemanticNode::Kind::Call>().object() &&
+        x.as<SemanticNode::Kind::Call>().arguments_count() >= 2 &&
+        named(called, "__builtin_assume_aligned")) {
+        auto call = x.as<SemanticNode::Kind::Call>();
+        ConstantValue offset;
+        for (uint32_t i = 1; i < call.arguments_count(); i++) {
+            Constness c = evaluate_node(
+                state, semantics.nodes(call.arguments_first())[i], offset);
+            if (c != Constness::Constant)
+                return c;
+            /* (clang refuses an alignment that is no power of 2) */
+            if (i == 1 &&
+                (offset.kind != ConstantValue::Kind::Integer ||
+                 !offset.integer || (offset.integer & (offset.integer - 1))))
+                return CONST_NOT_CONSTANT_RULE;
+        }
+        if (call.arguments_count() == 2)
+            offset = ConstantValue();
+        Constness c =
+            evaluate_node(state, semantics.nodes(call.arguments_first())[0], v);
+        if (c != Constness::Constant)
+            return c;
+        if (v.kind != ConstantValue::Kind::Pointer || v.count || offset.integer)
+            return CONST_UNKNOWN;
+        return Constness::Constant;
+    }
     /* [ext:gnu_library_builtins] clang evaluates the bit counts */
     if (uint16_t row = entity_table[called].details().gnu_builtin_row) {
         const GnuBuiltin &b = gnu_builtin_at(row);
@@ -9232,24 +9262,6 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         default:
             return evaluate_builtin_fold(state, b, x, v);
         }
-    }
-    /* __builtin_assume_aligned (p, alignment [, offset]): p, which clang
-       also checks against the asserted alignment (not done here: the call
-       is a constant expression, whose pointer is the first argument) */
-    if (!x.as<SemanticNode::Kind::Call>().object() &&
-        x.as<SemanticNode::Kind::Call>().arguments_count() >= 2) {
-        static constexpr char assume_aligned[] = "__builtin_assume_aligned";
-        const Entity &callee_entity = entity_table[called];
-        if (callee_entity.name &&
-            callee_entity.name ==
-                tokens.pp.identifier(assume_aligned,
-                                     sizeof assume_aligned - 1) +
-                    1)
-            return evaluate_node(
-                state,
-                semantics.nodes(
-                    x.as<SemanticNode::Kind::Call>().arguments_first())[0],
-                v);
     }
     /* [impl.clang] __builtin_memmove and __builtin_memcpy, which libc++'s
        char_traits and __constexpr_memmove call in constant evaluation */
