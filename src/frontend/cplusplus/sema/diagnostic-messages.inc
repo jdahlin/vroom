@@ -24,7 +24,7 @@ DIAGNOSTIC(SemaExtraQualification, "sema_extra_qualification", Warning, Warning,
    class after typename, -Winjected-class-name */
 DIAGNOSTIC(SemaInjectedClassNameAfterTypename, "sema_injected_class_name_after_typename", ExtensionWarning, Warning, "injected-class-name",
            "ISO C++ specifies that qualified reference to '%0' is a constructor name rather than a template name in this context, despite preceding 'template' keyword ([class.qual]/2)")
-DIAGNOSTIC(SemaUsingScopedEnumerator, "sema_using_scoped_enumerator", ExtensionWarning, Error, "c++20-extensions",
+DIAGNOSTIC(SemaUsingScopedEnumerator, "sema_using_scoped_enumerator", ExtensionWarning, Warning, "c++20-extensions",
            "using declaration naming a scoped enumerator is a C++20 extension ([namespace.udecl])")
 DIAGNOSTIC(SemaDynamicExceptionSpecification, "sema_dynamic_exception_specification", ExtensionWarning, Error, "dynamic-exception-spec",
            "ISO C++17 does not allow dynamic exception specifications ([except.spec])")
