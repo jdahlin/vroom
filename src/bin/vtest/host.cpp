@@ -259,6 +259,20 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
         h->native_triple = "x86_64-pc-windows-msvc";
         h->dynamic_linker = nullptr;
     }
+    /* the arm64 sysroot is a cross toolchain's (include/, lib/) or a whole root (usr/include, usr/lib), as
+       copied from the machine that runs the images: then its headers and libraries, none of this host's */
+    const bool root_layout =
+        h->sysroot &&
+        access(text_format("%s/usr/include", h->sysroot), F_OK) == 0;
+    h->arch_include = text_dup("/usr/include/aarch64-linux-gnu");
+    h->system_include = text_dup("/usr/include");
+    if (root_layout) {
+        h->arch_include =
+            text_format("%s/usr/include/aarch64-linux-gnu", h->sysroot);
+        h->system_include = text_format("%s/usr/include", h->sysroot);
+    } else if (h->sysroot) {
+        h->arch_include = text_format("%s/include", h->sysroot);
+    }
     static constexpr std::array<const char *, 5> x86_lib_dirs = {
         "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",
         "/lib64", "/usr/lib"};
@@ -285,6 +299,12 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
                         "/usr/lib/gcc/aarch64-redhat-linux/*",
                         "/usr/lib/gcc-cross/aarch64-linux-gnu/*"};
         }
+    }
+    if (root_layout) {
+        for (const char *&dir : lib_dirs)
+            dir = text_format("%s%s", h->sysroot, dir);
+        for (const char *&dir : gcc_dirs)
+            dir = text_format("%s%s", h->sysroot, dir);
     }
     h->crt1 = find_file("crt1.o", lib_dirs);
     h->scrt1 = find_file("Scrt1.o", lib_dirs);
