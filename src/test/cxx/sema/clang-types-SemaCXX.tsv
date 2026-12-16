@@ -267,6 +267,7 @@ E	325:15-325:33	lvalue	long (int)
 E	326:14-326:26	lvalue	long (*)(int)
 @	SemaCXX/MicrosoftCompatibilityNoExceptions.cpp	-std=gnu++17 -fms-compatibility
 D	7:6	void ()
+E	8:3-8:20	prvalue	void
 @	SemaCXX/MicrosoftExtensions.cpp	-std=c++17 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1
 D	76:6	void (int *)
 D	78:6	void (int)
@@ -60494,7 +60495,9 @@ E	423:5-423:12	prvalue	void
 E	491:3-491:9	-
 E	491:3-491:11	-
 E	525:33-525:42	prvalue	void
+E	533:18-533:25	prvalue	void
 E	540:18-540:25	prvalue	void
+E	546:18-546:25	prvalue	void
 @	SemaCXX/destructor.cpp	-std=c++11 -DMSABI -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -pedantic
 D	160:8	void ()
 D	258:6	void ()
@@ -60559,7 +60562,9 @@ E	423:5-423:12	prvalue	void
 E	491:3-491:9	-
 E	491:3-491:11	-
 E	525:33-525:42	prvalue	void
+E	533:18-533:25	prvalue	void
 E	540:18-540:25	prvalue	void
+E	546:18-546:25	prvalue	void
 @	SemaCXX/devirtualize-vtable-marking.cpp	-std=c++11
 D	24:6	void ()
 E	28:3-28:7	prvalue	<bound member function type>
