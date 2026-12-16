@@ -10254,6 +10254,10 @@ class SemanticAnalysis
                             SemanticIndex &built, EntityIndex conflicts = {});
     /* [class.base.init]: a constructor's member initializations, the
        statements of a block (function_body's b) */
+    /* [class.union.anon]: whether e and p, initialized members of one
+       class, are one member or members of different alternatives of a
+       union */
+    bool exclusive_initializers(EntityIndex e, EntityIndex p) const;
     AnalysisResult
     ctor_initializer(SyntaxElement list, SemanticIndex &built,
                      Optional<const struct InheritedCall &> inherited = {});
