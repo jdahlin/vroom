@@ -47,7 +47,9 @@ constexpr Pair pair = bc<Pair>(derived);
 static_assert(pair.x == 1 && pair.y == 2);
 constexpr Derived again = bc<Derived>(pair);
 static_assert(again.x == 1 && again.y == 2);
+#if __LDBL_MANT_DIG__ == 64 || __LDBL_MANT_DIG__ == 113
 long double run(unsigned __int128 b) { return __builtin_bit_cast(long double, b); }
+#endif
 int main()
 {
 #if __LDBL_MANT_DIG__ == 64 || __LDBL_MANT_DIG__ == 113

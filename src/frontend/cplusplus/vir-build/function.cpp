@@ -11272,17 +11272,29 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
                 x, n.as<SemanticNode::Kind::Conversion>().operand());
         case ConversionKind::MemberPointerToDerived:
         case ConversionKind::MemberPointerToBase: {
-            if (!initialize_member_function(
-                    x, n.as<SemanticNode::Kind::Conversion>().operand()))
+            auto conversion = n.as<SemanticNode::Kind::Conversion>();
+            uint64_t from = a.size_of_type(node(conversion.operand()).type);
+            /* (Windows x64: a class of one base at most has a word where one
+               of more has two.  A base of the latter gets the function
+               alone: its pointers carry no adjustment, so it is built in
+               full and the adjustment dropped) */
+            if (r.windows && member_function_size == 8 && from == 16) {
+                Address whole = {.at = b->slot(16, 8), .align = 8};
+                member_function_size = from;
+                bool built =
+                    initialize_member_function(whole, conversion.operand());
+                member_function_size = 8;
+                if (!built)
+                    return false;
+                b->copy(x.at, x.align, whole.at, whole.align, 8);
+                return true;
+            }
+            if (!initialize_member_function(x, conversion.operand()))
                 return false;
-            /* (a base's pointer is a word where a derived class's is two) */
-            if (r.windows && member_function_size == 16 &&
-                a.size_of_type(
-                    node(n.as<SemanticNode::Kind::Conversion>().operand())
-                        .type) == 8)
+            if (r.windows && member_function_size == 16 && from == 8)
                 b->store(pair_word(x, 1), b->integer(vir::Type::I64, 0));
             if (r.windows && member_function_size != 16) {
-                if (n.as<SemanticNode::Kind::Conversion>().offset())
+                if (conversion.offset())
                     return refuse("a pointer to member function moved to "
                                   "another class on Windows x64");
                 return true;
@@ -16658,7 +16670,9 @@ bool Emitter::build_thunk(vir::Function *f)
     Value adjusted = self;
     if (r.synthesis.adjustment)
         adjusted = b->offset(self, r.synthesis.adjustment);
-    if (r.synthesis.vcall) {
+    /* (a Microsoft vcall thunk's `vcall` is the slot it calls through, not an
+       adjustment of this) */
+    if (r.synthesis.vcall && !r.synthesis.through_table) {
         Value table =
             b->load({.address = self, .scalar = Scalar::Ptr, .align = 8});
         Value by = b->load({.address = b->offset(table, r.synthesis.vcall),

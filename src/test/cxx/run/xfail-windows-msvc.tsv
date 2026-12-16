@@ -1,18 +1,13 @@
 # Windows (x86_64-pc-windows-msvc) only: tests vcc does not pass there yet.  NAME TAB xfail TAB why (the first diagnostic); "xfail:01" holds at those -O levels only.  Remove a line when its test passes (an unexpected pass is an error).
-bit.cast-constant-class-array-wide	xfail	Microsoft: long double is 8 bytes (no x87 80-bit type), so the test bit-casts a 16-byte value to it; needs a run-msvc variant
 class.friend-class-named-through-using-directive	xfail	clang rejects it for this target too (friend lookup under Microsoft compatibility); vcc refuses the friend name
 constexpr-empty-bases-of-members	xfail	Windows compile: src/test/cxx/run/constexpr-empty-bases-of-members.cpp:16:1: error: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is no
 ext-clang-builtin-thread-pointer	xfail	clang has no __builtin_thread_pointer on Windows either (nothing to test)
-ext.gnu-float128-arithmetic	xfail	Windows compile: src/test/cxx/run/ext.gnu-float128-arithmetic.cpp:9:1: error: __float128 is not supported on this target ([ext.gnu])
-ext.gnu-float128-type-traits	xfail	Windows compile: src/test/cxx/run/ext.gnu-float128-type-traits.cpp:5:40: error: __float128 is not supported on this target ([ext.gnu])
+ext.gnu-float128-arithmetic	xfail	clang has no __float128 on x86_64-pc-windows-msvc either
+ext.gnu-float128-type-traits	xfail	clang has no __float128 on x86_64-pc-windows-msvc either
 ext.gnu-vector-lax-integer-conversion-overload	xfail	Windows compile: src/test/cxx/run/ext.gnu-vector-lax-integer-conversion-overload.cpp:9:15: error: C++ code generation does not handle a parameter or result of a type o
-float128-literal-and-cast	xfail	Windows compile: src/test/cxx/run/float128-literal-and-cast.cpp:11:24: error: __float128 is not supported on this target ([ext.gnu])
+float128-literal-and-cast	xfail	clang has no __float128 on x86_64-pc-windows-msvc either
 gnu-complex-types	xfail	Windows compile: src/test/cxx/run-msvc/gnu-complex-types.cpp:40:1: error: the rules of [impl.msvc.layout] are not implemented yet: a class whose layout is not computed
-member-pointers	xfail	Windows compile: src/test/cxx/run/member-pointers.cpp:61:1: error: C++ code generation does not handle a pointer to member function moved to another class on Windows x
-over.best.ics-float128-to-double-overload	xfail	Windows compile: src/test/cxx/run/over.best.ics-float128-to-double-overload.cpp:12:19: error: __float128 is not supported on this target ([ext.gnu])
+over.best.ics-float128-to-double-overload	xfail	clang has no __float128 on x86_64-pc-windows-msvc either
 packed-bit-fields	xfail	Windows compile: src/test/cxx/run-msvc/packed-bit-fields.cpp:28:1: error: C++ code generation does not handle a bit-field of an odd shape yet
-vir-direct-member-function-adjust	xfail	Windows compile: src/test/cxx/run/vir-direct-member-function-adjust.cpp:21:1: error: C++ code generation does not handle a pointer to member function moved to another 
-vir-direct-placement-delete	xfail	Windows compile: src/test/cxx/run/vir-direct-placement-delete.cpp:40:5: error: the first parameter of an allocation function shall have type std::size_t ([basic.stc.dy
-vir-direct-wide-arithmetic	xfail	Microsoft: long double is 8 bytes (no x87 80-bit type), so the test bit-casts a 16-byte value to it; needs a run-msvc variant
 vir-direct-exception-specification	xfail	dynamic exception specifications and std::set_unexpected are not on the MSVC target (doc/PLAN-msvc.md EW4)
 vir-direct-handlers	xfail	output: one copy more per caught object, __vccxx_handler copies it to the heap before unwinding (doc/PLAN-msvc.md EW2); cl.exe catches it in place
