@@ -83,6 +83,13 @@ static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
 /* whether c is a class within a block scope, directly or as a class
    nested in such a class ([class.local]: its members have <local-name>
    symbols); not a class of namespace scope or nested in one */
+bool SemanticAnalysis::names_local_class(SyntaxRef qualifier)
+{
+    auto q = nested_name_specifier(qualifier);
+    return q.result() == AnalysisResult::WellFormed &&
+           !is_namespace(q.value().entity) && is_local_class(q.value().entity);
+}
+
 bool SemanticAnalysis::is_local_class(EntityIndex c) const
 {
     for (EntityIndex s = entity_table[c].enclosing; s;
@@ -673,7 +680,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            class-specifier shall appear in a namespace enclosing the
            previous declaration."  A member of a namespace; a nested class
            defined outside its class has no rules yet */
-        if (outer || at_block_scope() || function_state.active)
+        /* [class.local]/3: a nested class of a local class may be defined
+           in the function's block too */
+        const bool in_function = at_block_scope() || function_state.active;
+        if (outer || (in_function && !names_local_class(head_qualifier)))
             return ill_formed(
                 n, "a qualified class definition inside a class or function",
                 "class.pre");

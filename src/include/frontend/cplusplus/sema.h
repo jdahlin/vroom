@@ -7427,6 +7427,7 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> classes_defined_with_errors;
     bool class_defined_with_errors(EntityIndex c) const;
     bool is_local_class(EntityIndex c) const;
+    bool names_local_class(SyntaxRef qualifier);
     /* [class.static.data]: the definition of a static data member */
     AnalysisResult static_member_definition(SyntaxRef declaration,
                                             TokenIndex id,
