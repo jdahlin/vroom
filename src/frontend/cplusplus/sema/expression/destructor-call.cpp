@@ -377,14 +377,22 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         }
     } else {
         bool matches = false;
+        bool ambiguous = false;
         if (c) {
             VTRY(r4, destructor_type_name(n, name, true, c, named, found));
-            matches = found && (named == object_type || !named);
+            matches = found && named == object_type;
+            ambiguous = found && !named;
         }
         if (!matches) {
             VTRY(r3, destructor_type_name(n, name, false, 0, named, found));
-            matches = found && (named == object_type || !named);
+            matches = found && named == object_type;
+            ambiguous = ambiguous || (found && !named);
         }
+        /* [basic.lookup.classref]/2: whether a declaration of an ambiguous
+           name denotes the object's type (clang then warns) is not known */
+        if (!matches && ambiguous)
+            return not_supported_because(n, "basic.lookup.classref",
+                                         "an ambiguous type name after ~");
         if (!matches)
             return ill_formed(n,
                               "the type-name of a destructor's name shall "
