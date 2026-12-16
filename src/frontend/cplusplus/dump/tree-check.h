@@ -134,6 +134,12 @@ struct TreeChecker {
         walk(c);
     }
 
+    bool is_binding(SemanticIndex c) const
+    {
+        return c && analysis.semantics.contains(c) &&
+               analysis.semantics[c].kind == SemanticNode::Kind::BindReference;
+    }
+
     void prvalue(SemanticIndex parent, SemanticIndex c, const char *what)
     {
         if (!c || !analysis.semantics.contains(c))
@@ -332,8 +338,11 @@ struct TreeChecker {
                                        .left()]
                         .category != ValueCategory::Lvalue)
                 problem(n, "the left operand is not an lvalue");
-            prvalue(n, node.as<SemanticNode::Kind::Assignment>().right(),
-                    "right operand");
+            /* (a reference member's initialization binds it) */
+            if (!node.as<SemanticNode::Kind::Assignment>().initializes() ||
+                !is_binding(node.as<SemanticNode::Kind::Assignment>().right()))
+                prvalue(n, node.as<SemanticNode::Kind::Assignment>().right(),
+                        "right operand");
             break;
         case SemanticNode::Kind::Conditional:
             child(n, node.as<SemanticNode::Kind::Conditional>().condition(),

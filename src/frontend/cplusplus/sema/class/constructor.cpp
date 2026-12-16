@@ -3269,8 +3269,10 @@ SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
        places under initialization) */
     /* (c: Assignment's bits, initializes 1 and member_store 2) */
     NodeOperands store = {.c = 2};
-    /* a zero (a(), [dcl.init]/11) is stored only to initialize */
-    if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
+    /* a zero (a(), [dcl.init]/11) is stored only to initialize, and a
+       reference is only bound */
+    if (initializes || semantics[value].kind == SemanticNode::Kind::Zero ||
+        semantics[value].kind == SemanticNode::Kind::BindReference)
         store.c.bits |= 1;
     SemanticIndex assigned = expression_node(
         SemanticNode::Kind::Assignment, stored, at, object.node, value,
