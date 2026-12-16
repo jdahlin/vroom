@@ -1842,6 +1842,44 @@ bool SemanticAnalysis::exact_constructor(
     return false;
 }
 
+/* whether a function among candidates takes each argument by the value
+   category and type it has: a reference bound to it, or (a prvalue or a
+   non-class lvalue) a parameter of its own type */
+bool SemanticAnalysis::exact_function(
+    const OwnedArray<OverloadCandidate> &candidates,
+    CheckedSpan<const ExpressionMeaning> arguments)
+{
+    for (const OverloadCandidate &one : candidates) {
+        if (!one.function ||
+            entity_table[one.function].gnu_flags.has(GnuFlag::EnableIf) ||
+            constraint_unsatisfied_now(one.function))
+            continue;
+        const struct Type &f = type_table[one.type.unqualified()];
+        if (f.kind != Type::Kind::Function || f.variadic ||
+            f.parameter_count != arguments.size() ||
+            entity_table[one.function].nonstatic_member)
+            continue;
+        bool exact = true;
+        for (uint32_t i = 0; i < f.parameter_count && exact; i++) {
+            QualifiedType p = type_table.parameters(one.type.unqualified())[i];
+            const struct Type &pr = type_table[p.unqualified()];
+            const ExpressionMeaning &a = arguments[i];
+            Type::Kind binds = Type::Kind::RvalueReference;
+            if (a.category == ValueCategory::Lvalue)
+                binds = Type::Kind::LvalueReference;
+            if (pr.kind == binds)
+                exact = pr.operand == a.type;
+            else
+                exact =
+                    p.unqualified() == a.type.unqualified() &&
+                    type_table[p.unqualified()].kind == Type::Kind::Fundamental;
+        }
+        if (exact)
+            return true;
+    }
+    return false;
+}
+
 /*
  * [expr.const]/13: an invocation of an immediate constructor outside an
  * immediate function context "shall be a constant expression": its value

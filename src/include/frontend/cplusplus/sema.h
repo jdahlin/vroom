@@ -7979,6 +7979,8 @@ class SemanticAnalysis
         EntityIndex named;
     };
     OwnedArray<PlaceholderConstraintEntry> placeholder_constraints;
+    /* two placeholders of one kind, each constrained by the same concept */
+    bool same_constrained_placeholder(QualifiedType x, QualifiedType y) const;
     AnalysisResult inheriting_using(UsingDeclarator n, TokenIndex at,
                                     EntityIndex base);
     AnalysisResult inherit_constructors(EntityIndex c, SyntaxRef n);
@@ -9420,6 +9422,8 @@ class SemanticAnalysis
     /* template-parameter-object.cpp: a class type's, its members' */
     bool structural_class(EntityIndex c) const;
     bool structural_member_type(QualifiedType t) const;
+    EntityIndex named_parameter_object(SyntaxElement written,
+                                       QualifiedType type);
     AnalysisResult class_argument(SyntaxRef at, QualifiedType to,
                                   SyntaxElement written, TemplateArgument &out);
     SemanticIndex parameter_object_node(const ConstantEvaluation &state,
@@ -9462,7 +9466,7 @@ class SemanticAnalysis
                                     const FunctionTemplate &given,
                                     TemplateRef outer, uint32_t position,
                                     const TemplateArgument *before,
-                                    bool &narrowing);
+                                    SyntaxRef &narrowed);
     /* [temp.arg]/4, [temp.param]/12: the arguments not given (set[i]
        false) from the parameters' default template-arguments */
     AnalysisResult
@@ -10026,6 +10030,9 @@ class SemanticAnalysis
     };
     /* constraint_atoms kept a large disjunction as one atom */
     bool constraint_atoms_truncated = false;
+    /* the disjunctions constraint_atoms has split into clauses, bounded
+       because each doubles them */
+    uint32_t disjunctions_expanded = 0;
     void constraint_atoms(SyntaxElement e, EntityIndex scope,
                           const OwnedArray<ConstraintBinding> &env,
                           OwnedArray<uint64_t> &atoms, unsigned depth);
@@ -10044,6 +10051,7 @@ class SemanticAnalysis
     bool non_deduced(QualifiedType t) const;
     bool pointer_to_non_deduced(QualifiedType t) const;
     bool member_of_unknown_specialization(QualifiedType t) const;
+    bool names_unknown_specialization(QualifiedType t) const;
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
        arguments */
@@ -10078,6 +10086,7 @@ class SemanticAnalysis
     bool pack_base_aggregate(const FunctionTemplate &record,
                              ClassSpecifier specifier) const;
     bool placeholder_type_deduces(QualifiedType x, QualifiedType y) const;
+    bool deduces_placeholder_pointer(QualifiedType x, QualifiedType y) const;
     bool deduce_argument(const TemplateArgument &x, const TemplateArgument &y,
                          OwnedArray<TemplateArgument> &d,
                          OwnedArray<bool> &set);
@@ -11375,6 +11384,8 @@ class SemanticAnalysis
                         Optional<const ExpressionMeaning &> known = {});
     int compare_standard_conversions(const ConversionSequence &a,
                                      const ConversionSequence &b) const;
+    bool exact_function(const OwnedArray<OverloadCandidate> &candidates,
+                        CheckedSpan<const ExpressionMeaning> arguments);
     bool exact_constructor(
         const OwnedArray<OverloadCandidate> &candidates,
         const OwnedArray<ExpressionMeaning> &arguments,
