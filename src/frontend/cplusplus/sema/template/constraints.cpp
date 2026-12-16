@@ -1299,33 +1299,6 @@ EntityIndex SemanticAnalysis::constraint_concept(EntityIndex scope,
     return 0;
 }
 
-EntityIndex SemanticAnalysis::constraint_template(EntityIndex scope,
-                                                  TokenIndex i) const
-{
-    EntityIndex e = constraint_name(scope, i);
-    if (!e && scope &&
-        entity_table[scope].kind == Entity::Kind::NamespaceEntity)
-        e = constraint_member(scope, i);
-    if (e && (concept_of(e) || variable_template_of(e)))
-        return e;
-    return 0;
-}
-
-/* a static data member template of class c named by token i (V8's
-   GraphProcessor::SupportsSplice in a member's requires-clause): the class
-   holds it as the unknown entity of the name */
-EntityIndex SemanticAnalysis::constraint_member_template(EntityIndex c,
-                                                         TokenIndex i) const
-{
-    uint32_t name = tokens.identifier(i);
-    if (!c || !name)
-        return 0;
-    LookupResult x = lookup_qualified(c, name, LookupFilter::Any);
-    if (x.unknown_entity && variable_template_of(x.unknown_entity))
-        return x.unknown_entity;
-    return 0;
-}
-
 /* what token i names as a member of namespace ns, held there by the
    namespace that declares it: ns or one of its inline namespaces */
 EntityIndex SemanticAnalysis::constraint_member(EntityIndex ns,
@@ -1344,15 +1317,6 @@ EntityIndex SemanticAnalysis::constraint_member(EntityIndex ns,
     if (found)
         e = entity_table.find(entity_table[found].enclosing, name);
     return e;
-}
-
-EntityIndex SemanticAnalysis::constraint_namespace_template(EntityIndex ns,
-                                                            TokenIndex i) const
-{
-    EntityIndex e = constraint_member(ns, i);
-    if (e && (concept_of(e) || variable_template_of(e)))
-        return e;
-    return 0;
 }
 
 EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,

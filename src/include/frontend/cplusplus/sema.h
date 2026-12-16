@@ -10753,13 +10753,6 @@ class SemanticAnalysis
     EntityIndex constraint_qualifier(EntityIndex scope, uint32_t name) const;
     /* the concept token i names, looked up from scope outward (0: none) */
     EntityIndex constraint_concept(EntityIndex scope, TokenIndex i) const;
-    /* the concept or variable template token i names in a requires-clause
-       ([temp.names]/8, [abi:expressions]'s <unresolved-name>), looked up from
-       scope outward (0: none) */
-    EntityIndex constraint_template(EntityIndex scope, TokenIndex i) const;
-    /* ... a static data member template of class c (a member's own
-       requires-clause) */
-    EntityIndex constraint_member_template(EntityIndex c, TokenIndex i) const;
     /* the class token i names, looked up from scope outward (0: none) */
     EntityIndex constraint_class(EntityIndex scope, TokenIndex i) const;
     /* the class template token i names, looked up from scope outward (0:
@@ -10770,8 +10763,6 @@ class SemanticAnalysis
        ns::v<args> in a requires-clause ([basic.lookup.qual], its inline
        namespaces too; 0: none) */
     EntityIndex constraint_member(EntityIndex ns, TokenIndex i) const;
-    EntityIndex constraint_namespace_template(EntityIndex ns,
-                                              TokenIndex i) const;
     /* [abi:mangle.type]: the concept a placeholder type's type-constraint
        names alone (C auto) for the placeholder's constraint position
        (0: with arguments or a qualifier) */

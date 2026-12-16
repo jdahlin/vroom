@@ -373,6 +373,8 @@ class ItaniumMangler
     /* the local parameters of the requires-expression being mangled */
     Optional<const OwnedArray<SemanticAnalysis::RequirementParameter> &>
         requirement_parameters;
+    /* a requires-clause is being mangled */
+    bool constraint_clause = false;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
     /* writing a specialization's return and parameter types, whose own
@@ -392,6 +394,13 @@ class ItaniumMangler
        be written as its type: non_type_parameter_type) */
     uint64_t template_params_written = 0;
     bool alias_value_refused = false, alias_value_trial = false;
+
+    /* whether the expression being written is a requires-clause's, whose
+       names the analysis has not recorded (written_bindings) */
+    bool in_constraint() const
+    {
+        return constraint_clause && !written_count;
+    }
 
     const struct Type &record(QualifiedType t) const
     {
@@ -563,18 +572,9 @@ class ItaniumMangler
     /* ---- expressions-constraint.cpp: a requires-clause ---- */
     bool expression_of_constraint(EntityIndex t, SyntaxElement c);
     bool constraint_written_type(EntityIndex t, SyntaxElement written);
-    uint64_t size_of_keyword_type(SyntaxElement type);
-    bool read_type_keywords(SyntaxElement type, uint32_t &longs,
-                            FundamentalType &named) const;
     bool compound_requirement(EntityIndex t, SyntaxElement req);
-    bool unresolved_name_of_constraint_member(EntityIndex t,
-                                              SyntaxElement qualifier,
-                                              SyntaxElement id);
-    bool function_id_of_constraint(EntityIndex t, SyntaxElement id);
-    bool call_of_constraint(EntityIndex t, SyntaxElement c);
-    bool unresolved_name_of_namespace_template_member(EntityIndex t,
-                                                      SyntaxElement qualifier,
-                                                      SyntaxElement name);
+    bool simple_id_of_written(SyntaxElement id, bool &dependent);
+    EntityIndex constraint_callee(SyntaxElement callee) const;
     bool type_argument_of_constraint(EntityIndex t, SyntaxElement written);
     bool template_args_of_constraint(EntityIndex t, SyntaxElement c);
     bool constraint_namespace(EntityIndex t, SyntaxElement qualifier,
@@ -596,6 +596,9 @@ class ItaniumMangler
             return Form::Mangled;
         return Form::Failed;
     }
+    Form requires_expression_of_written(SyntaxElement expression);
+    Form unresolved_name_as_written(const OwnedArray<SyntaxElement> &names,
+                                    bool global, SyntaxElement member);
     Form fold_of_written_expression(SyntaxElement expression);
     Form vendor_type_trait_of_written(SyntaxElement expression);
     Form sizeof_of_written(SyntaxElement expression);
@@ -713,43 +716,6 @@ inline SyntaxElement only_child(SyntaxElement e)
     for (SyntaxElement x : e.elements())
         return x;
     return {};
-}
-
-/* how many names nested-name-specifier e has (::X::Y:: two) */
-inline uint32_t qualifier_names(SyntaxElement e)
-{
-    NestedNameSpecifier q;
-    if (e.is_node())
-        q = e.nested_name_specifier();
-    uint32_t count = 0;
-    if (q)
-        for (NestedNameSpecifier::Part part : q.parts()) {
-            (void)part;
-            count++;
-        }
-    return count;
-}
-
-/* the name of a nested-name-specifier of one name and its ::, X:: (not
-   ::X:: nor template X::), {} otherwise */
-inline SyntaxElement sole_qualifier(SyntaxElement e)
-{
-    NestedNameSpecifier q;
-    if (e.is_node())
-        q = e.nested_name_specifier();
-    if (!q || q.global())
-        return {};
-    SyntaxElement name;
-    uint32_t count = 0;
-    for (NestedNameSpecifier::Part part : q.parts()) {
-        if (part.has_template)
-            return {};
-        name = part.name;
-        count++;
-    }
-    if (count != 1)
-        return {};
-    return name;
 }
 
 /* the names of nested-name-specifier e in order (N::M:: N and M); false
