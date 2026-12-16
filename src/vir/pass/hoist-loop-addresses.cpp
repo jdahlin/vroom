@@ -146,11 +146,12 @@ void reassociate(const LoopFinder &L, const Work *W, const uint8_t *uses,
     }
 }
 
-/* a swap whose inner sum the plan does not move would read a later definition: undone */
+/* a swap whose inner sum the plan does not move would read a later definition: undone,
+   the latest first (a swap may move on what an earlier one swapped in) */
 void reassociate_undo(vir::Function *f, const Work *W, uint32_t first,
                       const Swaps &swaps)
 {
-    for (uint32_t s = 0; s < swaps.count; s++) {
+    for (uint32_t s = swaps.count; s-- > 0;) {
         vir::Insn &in = f->insns[swaps.insn[s]];
         bool moved = false;
 
