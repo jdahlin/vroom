@@ -579,7 +579,7 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
             if (record(node(pointer).type).kind != Type::Kind::Pointer)
                 std::swap(pointer, count);
             uint64_t moved = 0;
-            if (!evaluator.integer_constant(count, moved, true))
+            if (!address_constant(count, moved))
                 return false;
             moved *= analysis.size_of_type(element);
             if (minus)
@@ -592,8 +592,7 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
         case SemanticNode::Kind::Conditional: {
             auto chosen = x.as<SemanticNode::Kind::Conditional>();
             uint64_t condition = 0;
-            if (!evaluator.integer_constant(chosen.condition(), condition,
-                                            true))
+            if (!address_constant(chosen.condition(), condition))
                 return false;
             place = chosen.when_false();
             if (condition)
@@ -732,11 +731,30 @@ bool ConstantData::as_written(QualifiedType object, SemanticIndex definition,
     return true;
 }
 
+bool ConstantData::address_constant(SemanticIndex n, uint64_t &value)
+{
+    uint64_t later = 0;
+    if (!evaluator.integer_constant(n, value, true))
+        return false;
+    if (!evaluator.integer_constant(n, later) || later != value)
+        differs_at_run_time = true;
+    return true;
+}
+
 ConstantData::Verdict ConstantData::built(QualifiedType object,
                                           SemanticIndex definition,
                                           EntityIndex variable, RawObject &out)
 {
-    if (as_written(object, definition, out))
+    /* (a reference's referent is read again at run time: AsWritten only if
+       it is the same then) */
+    const bool outer = differs_at_run_time;
+    differs_at_run_time = false;
+    const bool written = as_written(object, definition, out);
+    const bool differs = differs_at_run_time;
+    differs_at_run_time = outer;
+    if (written && differs)
+        return Verdict::Evaluated;
+    if (written)
         return Verdict::AsWritten;
     out = RawObject();
     SemanticIndex tree;

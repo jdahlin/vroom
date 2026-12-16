@@ -79,6 +79,9 @@ class ConstantData
        another that is for granted: then only the outermost is remembered */
     uint32_t building = 0;
     bool took_for_granted = false;
+    /* a part of the address asked for depends on
+       __builtin_is_constant_evaluated */
+    bool differs_at_run_time = false;
 
     const struct Type &record(QualifiedType t) const
     {
@@ -99,6 +102,8 @@ class ConstantData
                    QualifiedType object, SemanticIndex definition);
     Verdict built(QualifiedType object, SemanticIndex definition,
                   EntityIndex variable, RawObject &out);
+    /* the value of a condition or offset in an address */
+    bool address_constant(SemanticIndex n, uint64_t &value);
     bool as_written(QualifiedType object, SemanticIndex definition,
                     RawObject &out);
     bool bytes_of(SemanticIndex index, QualifiedType object, uint64_t base,

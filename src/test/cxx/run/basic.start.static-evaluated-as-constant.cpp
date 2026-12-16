@@ -10,6 +10,22 @@ constexpr int f()
     return __builtin_is_constant_evaluated() ? 1 : 2;
 }
 int elements[4];
+/* a reference stays bound to what it was initialized with */
+int &bound = __builtin_is_constant_evaluated() ? one : two;
+int &offset = elements[f()];
+
+/* the null pointer constant's call is made */
+struct S {
+    int member;
+};
+int calls;
+decltype(nullptr) null()
+{
+    calls++;
+    return nullptr;
+}
+bool equal = static_cast<int S::*>(null()) == nullptr;
+
 int *second = elements + f();
 struct Fields {
     int whole;
@@ -37,5 +53,9 @@ int main()
         return 2;
     if (a.value != 7 || b.value != 1 || b.other != &a)
         return 3;
+    if (&bound != &one || &offset != elements + 1)
+        return 4;
+    if (!equal || calls != 1)
+        return 5;
     return 0;
 }

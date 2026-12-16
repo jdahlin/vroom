@@ -491,7 +491,17 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             entity_table[holder].kind == Entity::Kind::None &&
             entity_table[holder].held_by_template) {
             beside_template = function_beside_template(holder, type, scope);
-            if (!beside_template && function_beside_template(holder, type))
+            /* (a using-declaration of the name in N itself may hold the one
+               of an inline namespace of N) */
+            EntityIndex used = {};
+            if (!beside_template)
+                used = function_beside_template(holder, type);
+            EntityIndex in = entity_table[used].enclosing;
+            while (in && in != scope && entity_table[in].inline_)
+                in = entity_table[in].enclosing;
+            if (used && in == scope)
+                beside_template = used;
+            else if (used)
                 return ill_formed_at_token(
                     id,
                     "the member a qualified declarator-id declares again "
@@ -867,7 +877,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [ext:microsoft_declspec] dllimport (ignored on clang's target)
            still makes a declaration without an initializer a
            non-definition */
-        if ((s.gnu_flags.has(GnuFlag::Dllimport) || declarator_dllimport) &&
+        if ((s.gnu_flags | declarator_flags).has(GnuFlag::Dllimport) &&
             !initialized)
             definition = false;
         /* [dcl.link]/7: "A declaration directly contained in a
@@ -1671,7 +1681,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     uint32_t name = tokens.identifier(id);
     EntityIndex block = current_scope;
     EntityIndex space = enclosing_namespace(block);
-    const bool enable_if = s.gnu_flags.has(GnuFlag::EnableIf);
+    const bool enable_if =
+        (s.gnu_flags | declarator_flags).has(GnuFlag::EnableIf);
     /* [dcl.stc]/4: "There can be no static function declarations within a
        block" */
     if (kind == Entity::Kind::Function && s.static_)

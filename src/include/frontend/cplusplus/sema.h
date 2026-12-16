@@ -4558,7 +4558,7 @@ class SemanticAnalysis
     bool qualified_declarator = false;
     /* the declarator being declared has dllimport (gnu_dllimport): the
        decl-specifiers' flag is in specified::gnu_flags */
-    bool declarator_dllimport = false;
+    GnuFlags declarator_flags = {};
     /* the declarator being declared has require_constant_initialization
        (gnu_require_constant_initialization) */
     bool declarator_constinit = false;
@@ -7086,6 +7086,8 @@ class SemanticAnalysis
                                 uint32_t b, bool relational, int &order);
     Constness evaluate_condition(ConstantEvaluation &state, SemanticIndex node,
                                  ConstantValue &v);
+    Constness evaluate_own_initializer(ConstantEvaluation &state,
+                                       const Entity &e, uint32_t object);
     /* the object of type t at place initialized by init (0: none, its
        value indeterminate), arrays and class objects with their elements
        in state.elements.  The evaluator's own values: a pointer is

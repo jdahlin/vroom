@@ -1942,11 +1942,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     } else {
         qualified_declarator = m.qualified_namespace;
         qualified_scope = m.namespace_qualifier;
-        declarator_dllimport = m.gnu_flags.has(GnuFlag::Dllimport);
+        declarator_flags = m.gnu_flags;
         declarator_constinit = require_constant_initialization;
         r = declare(declaration, m.id, kind, type, s, m.exceptions, definition,
                     initialized, declared_entity);
-        declarator_dllimport = false;
+        declarator_flags = {};
         declarator_constinit = false;
         qualified_declarator = false;
         if (r == AnalysisResult::WellFormed && m.qualified_namespace)

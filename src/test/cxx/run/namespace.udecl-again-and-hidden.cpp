@@ -45,6 +45,27 @@ void declares()
 {
     void limited(int);
 }
+void plain(int);
+__attribute__((enable_if(true, "enabled"))) int plain(int);
+void declares_limited()
+{
+    int plain(int) __attribute__((enable_if(true, "enabled")));
+}
+
+/* [dcl.meaning]/1: a member of an element of N2's inline namespace set */
+namespace N2
+{
+inline namespace I
+{
+template <class T> void g(T);
+int g(int);
+} // namespace I
+using I::g;
+} // namespace N2
+int N2::g(int)
+{
+    return 3;
+}
 
 int main()
 {
@@ -53,5 +74,7 @@ int main()
     delete new Derived;
     if (freed != 1)
         return 2;
+    if (N2::g(1) != 3)
+        return 3;
     return 0;
 }
