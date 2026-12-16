@@ -217,6 +217,13 @@ study), then classification (`gen::classify` for `virbuild_classify` and
 `x64w_classify`), atomics, va_arg, aggregates.  No total is claimed until the
 first two are done.
 
+Status (2026-12-16): va_arg done, out of order (the simple builtins turned out
+to have no duplicate worth removing: one instruction each).  The walker makes
+a `gen::Passing` from its own classification and calls
+`FunctionBuilder::next_argument` in a block of its own (the attaching
+constructor, `finish_fragment`); C's AAPCS64 and System V copies are gone
+(-230 lines in src without tests).  Classification is still C's own.
+
 CV9's full rewrite of the walker is then a separate, optional decision; this
 plan does not need it.
 

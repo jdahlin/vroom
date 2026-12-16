@@ -322,6 +322,7 @@ static uint32_t virbuild_address_make(CodegenContext *e, const CodegenLvalue *l,
            (the store table then knows what it holds: a record result stored
            by a call and loaded back to be returned) */
         if (k->op == vir::Op::Slotaddr &&
+            V->slot_of[k->a] != VIRBUILD_BLOCK_NONE &&
             !V->slots[V->slot_of[k->a]].incoming_object) {
             int64_t at =
                 static_cast<int64_t>(static_cast<uint64_t>(k->b) |
@@ -548,7 +549,8 @@ VPRIV uint32_t virbuild_vector_load(CodegenContext *e, vir::Type vt, int lane,
 
     if (at) {
         vir::Insn base = e->vir_builder->f.insns[a];
-        if (base.op == vir::Op::Slotaddr) {
+        if (base.op == vir::Op::Slotaddr &&
+            e->vir_builder->slot_of[base.a] != VIRBUILD_BLOCK_NONE) {
             uint64_t offset = static_cast<uint64_t>(base.c) << 32 | base.b;
             a = virbuild_slot_address(e, e->vir_builder->slot_of[base.a],
                                       static_cast<int64_t>(offset) +
@@ -844,7 +846,8 @@ VPRIV int virbuild_laddr(CodegenContext *e, const CodegenLvalue *l)
 static uint32_t virbuild_copy_high_word(CodegenContext *e, uint32_t value)
 {
     vir::Insn base = e->vir_builder->f.insns[value];
-    if (base.op == vir::Op::Slotaddr) {
+    if (base.op == vir::Op::Slotaddr &&
+        e->vir_builder->slot_of[base.a] != VIRBUILD_BLOCK_NONE) {
         uint64_t offset = static_cast<uint64_t>(base.c) << 32 | base.b;
         return virbuild_slot_address(e, e->vir_builder->slot_of[base.a],
                                      static_cast<int64_t>(offset + 8));

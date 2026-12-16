@@ -138,6 +138,17 @@ static uint32_t virbuild_slot_final(CodegenContext *e, uint32_t s)
     return k.final_slot;
 }
 
+VPRIV void virbuild_slots_note(CodegenContext *e, uint32_t first)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    V->slot_of = static_cast<uint32_t *>(
+        common::vector_reserve(V->slot_of, &V->slot_of_capacity,
+                               V->f.slot_count + 1, sizeof *V->slot_of));
+    for (uint32_t s = first; s < V->f.slot_count; s++)
+        V->slot_of[s] = VIRBUILD_BLOCK_NONE;
+}
+
 /* (a Slotaddr's a: the walker's slot here, the VIR slot in the constant) */
 VPRIV uint32_t virbuild_constant_make(CodegenContext *e, vir::Op op,
                                       vir::Type ty, uint32_t a, uint32_t b,

@@ -302,6 +302,8 @@ VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes);
 VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e);
 VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why);
 VPRIV void virbuild_function_start(CodegenContext *e);
+/* the VIR slots from first on were made by a gen::FunctionBuilder: none is the walker's */
+VPRIV void virbuild_slots_note(CodegenContext *e, uint32_t first);
 VPRIV uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b,
                                           vir::Op op, vir::Type ty, uint32_t fl,
                                           uint32_t a, uint32_t bb, uint32_t c);
@@ -507,11 +509,6 @@ VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
                                     cc::AstQualifiedType rt,
                                     const cc::AstQualifiedType *types,
                                     const uint32_t *values, int n);
-/* lower-control.cpp: va_arg by AAPCS64's and System V's rules */
-VPRIV int virbuild_va_arg_aapcs64(CodegenContext *e, int rap,
-                                  cc::AstQualifiedType t);
-VPRIV int virbuild_va_arg_sysv(CodegenContext *e, int rap,
-                               cc::AstQualifiedType t);
 
 } // namespace codegen
 #endif
