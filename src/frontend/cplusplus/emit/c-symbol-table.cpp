@@ -215,7 +215,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
         t = structor_type(e, at);
     if (symbol_object_const(analysis, e) &&
         symbol_object_written(analysis, e,
-                              constants.constant_initializer(x.definition)))
+                              constants.static_initialized(e, x.definition)))
         t = writable_type(x.type, at);
     OwnedBuffer name;
     uint32_t s = 0;

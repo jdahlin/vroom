@@ -70,16 +70,16 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
             VTRY(r, gnu_attribute_specifier(c, g));
             /* (require_constant_initialization applies to global
                variables alone, clang's error elsewhere) */
-            if (g.flags.has(GnuFlag::RequireConstantInitialization))
+            if (g.gnu_flags.has(GnuFlag::RequireConstantInitialization))
                 return ill_formed(n,
                                   "require_constant_initialization only "
                                   "applies to variables with static or "
                                   "thread storage duration",
                                   "ext.gnu");
             /* (pass_object_size: the function's, as after the declarator) */
-            if (g.flags.has(GnuFlag::PassObjectSize))
+            if (g.gnu_flags.has(GnuFlag::PassObjectSize))
                 pass_object_size_seen = true;
-            if ((g.flags.without(GnuFlag::DefaultVisibility)
+            if ((g.gnu_flags.without(GnuFlag::DefaultVisibility)
                      .without(GnuFlag::PassObjectSize)) ||
                 g.aligned || g.section || g.abi_tag)
                 break;

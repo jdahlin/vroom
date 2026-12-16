@@ -4,7 +4,7 @@ cxx_explicit_specialization_enclosing_namespace.cpp:13:1: error: an explicit spe
 cxx_explicit_specialization_enclosing_namespace.cpp:14:1: error: an explicit specialization of a member shall be declared in a namespace that encloses the class ([temp.expl.spec])
    14 | template <> struct N0::X0<unsigned>::Inner {};
       | ^
-cxx_explicit_specialization_enclosing_namespace.cpp:19:1: error: extraneous 'template<>' in the definition of a member template of an explicitly specialized class ([temp.expl.spec])
+cxx_explicit_specialization_enclosing_namespace.cpp:19:1: error: extraneous 'template<>' in the declaration of a member of an explicitly specialized class ([temp.expl.spec])
    19 | template <> template <typename U> void A<char>::g(char, U) {}
       | ^
 3 errors generated.

@@ -101,13 +101,13 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             /* (visibility: its members' [impl.clang]) */
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if (g.flags.without(gnu_visibility_flags | GnuFlag::AbiTag) ||
+            if (g.gnu_flags.without(gnu_visibility_flags | GnuFlag::AbiTag) ||
                 g.aligned || g.section)
                 return not_supported_because(
                     n, "dcl.attr",
                     "a GNU attribute on a namespace that has an effect");
-            if (g.flags)
-                namespace_visibility = g.flags;
+            if (g.gnu_flags)
+                namespace_visibility = g.gnu_flags;
             continue;
         }
         if (!c.is_token()) {

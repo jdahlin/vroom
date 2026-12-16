@@ -1,0 +1,19 @@
+_ZN1AIcE1fEv weak comdat
+_ZN1AIcEC2Ev weak comdat
+_ZN1AIcED2Ev weak comdat
+_ZN1AIcEcvcEv weak comdat
+_ZN1AIiE1fEv global
+_ZN1AIiE1hIcEEiT_S2_ global
+_ZN1AIiE1hIlEEiT_ global
+_ZN1AIiE1vE global
+_ZN1AIiEC1Ev global
+_ZN1AIiEC2Ei weak comdat
+_ZN1AIiEC2Ev global
+_ZN1AIiED1Ev global
+_ZN1AIiED2Ev global
+_ZN1AIiEcviEv global
+_ZN1B1gIcEEiv weak comdat
+_ZN1B1gIiEEiv global
+_ZN1CIcEcvcEv weak comdat
+destroyed global
+main global

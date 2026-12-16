@@ -181,8 +181,8 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
             VTRY(r, gnu_attribute_specifier(attributed, g));
         }
         /* (nodebug: no line rows of a function's own, nothing for a type) */
-        if (g.flags.without(GnuFlag::Mode | GnuFlag::VectorSize |
-                            GnuFlag::Nodebug) ||
+        if (g.gnu_flags.without(GnuFlag::Mode | GnuFlag::VectorSize |
+                                GnuFlag::Nodebug) ||
             g.section || g.abi_tag)
             return not_supported_because(
                 n, "dcl.attr",
@@ -1645,11 +1645,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 "a sealed or abstract class specifier");
     }
     /* [ext:gnu_attributes] the declaration's and the declarator's */
-    uint64_t aligned = m.aligned;
-    common::keep_max(aligned, s.aligned);
-    GnuFlags gnu_flags = (m.gnu_flags | s.gnu_flags)
-                             .without(GnuFlag::Aligned | GnuFlag::Packed |
-                                      GnuFlag::Mode | GnuFlag::VectorSize);
+    GnuAttributeSet g = m;
+    join_gnu_attributes(g, s);
+    uint64_t &aligned = g.aligned;
+    g.gnu_flags -= GnuFlag::Aligned | GnuFlag::Packed | GnuFlag::Mode |
+                   GnuFlag::VectorSize;
+    const GnuFlags gnu_flags = g.gnu_flags;
     if (m.mode) {
         /* mode: the type of a typedef-name or of a variable */
         if (m.qualifier || m.qualified_namespace)
@@ -1668,32 +1669,16 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (r != AnalysisResult::WellFormed)
             return r;
     }
-    if (m.ext_vector.given() || s.ext_vector.given()) {
+    if (g.ext_vector.given()) {
         /* [ext:clang_ext_vector_type] only a typedef-name's */
         if (!s.typedef_ || m.qualifier || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.clang",
                 "ext_vector_type on a declaration that is no typedef");
-        GnuAttributeSet g;
-        g.ext_vector = m.ext_vector;
-        if (!g.ext_vector.given())
-            g.ext_vector = s.ext_vector;
         r = clang_ext_vector_type(declaration, g, type);
         if (r != AnalysisResult::WellFormed)
             return r;
     }
-    TokenIndex section = m.section;
-    if (!section)
-        section = s.section;
-    TokenIndex abi_tag = m.abi_tag;
-    if (!abi_tag)
-        abi_tag = s.abi_tag;
-    uint32_t gnu_priority = m.gnu_priority;
-    if (!gnu_priority)
-        gnu_priority = s.gnu_priority;
-    EntityIndex cleanup_function = m.gnu_cleanup;
-    if (!cleanup_function)
-        cleanup_function = s.gnu_cleanup;
     bool is_function_type =
         type_table[type.unqualified()].kind == Type::Kind::Function;
     uint32_t typedef_alignment = 0;
@@ -1713,60 +1698,34 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         VTRY(checked, array_element_alignment(declaration, type,
                                               typedef_alignment_of(s, type)));
     }
-    /* (a member defined outside its class may repeat the declaration's
-       abi_tag and visibility: checked against the member below; and
-       exclude_from_explicit_instantiation and noinline, which only mark
-       the member) */
-    GnuFlags others = gnu_flags.without(
-        GnuFlag::AbiTag | gnu_visibility_flags | GnuFlag::AlwaysInline |
-        GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::Noinline |
-        GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::NoInstrument |
-        GnuFlag::NoStackProtector |
-        /* [dcl.attr.noreturn]/1: repeated from the member's first
-           declaration */
-        GnuFlag::Noreturn);
-    /* (a static data member defined outside its class takes its section
-       and used there) */
-    GnuFlags qualified_others = others;
-    if (!is_function_type && !s.typedef_ && m.qualifier)
-        qualified_others -= GnuFlag::Section | GnuFlag::Used |
-                            GnuFlag::RequireConstantInitialization;
-    /* (noreturn repeated on a member function's definition:
-       partition_alloc's [[noreturn]] void C::f()) */
-    /* (nodebug on a member function's definition: no line rows of its
-       own, which lowering reads from the definition) */
-    /* (nothrow on a member function's definition: its exception
-       specification, which member_redeclaration matches against the
-       member's; [ext:microsoft_declspec] dllimport, ignored on clang's
-       target) */
-    if (is_function_type && m.qualifier)
-        qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug |
-                            GnuFlag::Nothrow | GnuFlag::Dllimport |
-                            GnuFlag::EnableIf;
-    /* [dcl.align]/6: the defining declaration of a variable may have an
-       alignment its other declarations have not (partition_alloc's static
-       member); [ext:gnu_attributes] visibility on the definition of a
-       namespace's variable (boringssl's OPENSSL_ia32cap_P) */
-    bool defines_variable = !is_function_type && !s.typedef_;
-    /* (weak on a namespace's or a class's member function definition:
-       abseil's ABSL_ATTRIBUTE_WEAK StatusBuilder& StatusBuilder::SetCode) */
-    if (is_function_type && (m.qualified_namespace || m.qualifier))
-        qualified_others -= GnuFlag::Weak;
-    GnuFlags qualified_ns_allowed;
-    if (defines_variable)
-        qualified_ns_allowed = gnu_visibility_flags;
-    else if (is_function_type)
-        /* (noreturn repeated on the definition of a namespace's function:
-           llvm-objdump's [[noreturn]] void objdump::reportError,
-           [dcl.attr.noreturn]/1) */
-        qualified_ns_allowed = gnu_visibility_flags | GnuFlag::Noinline |
-                               GnuFlag::AlwaysInline | GnuFlag::Weak |
-                               GnuFlag::Noreturn | GnuFlag::NoInstrument |
-                               GnuFlag::NoStackProtector;
-    if ((aligned && (s.typedef_ || is_function_type)) ||
-        ((qualified_others || (aligned && !defines_variable)) &&
-         (m.qualifier || m.qualified_namespace)) ||
-        (m.qualified_namespace && gnu_flags.without(qualified_ns_allowed)))
+    /* what a definition outside its class or namespace may repeat or add:
+       [dcl.attr.noreturn]/1 noreturn, the marks its first declaration has,
+       a symbol's attributes (abseil's ABSL_ATTRIBUTE_WEAK SetCode), and for a
+       member function nodebug, nothrow (its exception specification,
+       member_redeclaration) and [ext:microsoft_declspec] dllimport */
+    const bool qualified = m.qualifier || m.qualified_namespace;
+    const bool defines_variable = !is_function_type && !s.typedef_;
+    GnuFlags allowed = gnu_visibility_flags;
+    if (is_function_type)
+        allowed |= GnuFlag::Noinline | GnuFlag::AlwaysInline | GnuFlag::Weak |
+                   GnuFlag::Noreturn | GnuFlag::NoInstrument |
+                   GnuFlag::NoStackProtector;
+    if (m.qualifier)
+        allowed |= GnuFlag::AbiTag | GnuFlag::AlwaysInline | GnuFlag::Noinline |
+                   GnuFlag::ExcludeFromExplicitInstantiation |
+                   GnuFlag::PreserveMost | GnuFlag::PreserveAll |
+                   GnuFlag::NoInstrument | GnuFlag::NoStackProtector |
+                   GnuFlag::Noreturn;
+    if (m.qualifier && is_function_type)
+        allowed |= GnuFlag::Nodebug | GnuFlag::Nothrow | GnuFlag::Dllimport |
+                   GnuFlag::EnableIf;
+    if (m.qualifier && defines_variable)
+        allowed |= GnuFlag::Section | GnuFlag::Used |
+                   GnuFlag::RequireConstantInitialization;
+    /* ([dcl.align]/6: the defining declaration of a variable may have an
+       alignment its other declarations have not) */
+    if ((aligned && !defines_variable) ||
+        (qualified && gnu_flags.without(allowed)))
         return not_supported_because(
             declaration, "ext.gnu",
             "a GNU attribute on this typedef, function or qualified name");
@@ -2045,16 +2004,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             weak_static_members.append(declared_entity);
         /* (lowered from here: clang defines it, internal in an unnamed
            namespace, whether it is used or not) */
-        DeclaredName redeclared;
-        redeclared.declaration = declaration;
-        redeclared.outermost = current_declaration;
-        redeclared.entity = declared_entity;
-        redeclared.id = m.id;
-        redeclared.kind = Entity::Kind::Variable;
-        redeclared.type = type;
-        redeclared.claimable = declarations_claimable;
         if (!entity_table[m.qualifier].instantiation)
-            declared_names.append(redeclared);
+            declare_name(declaration, declared_entity, m.id, type,
+                         declarations_claimable);
         current_scope = m.qualifier;
     } else if (m.qualifier && (instantiating || variable_instantiating)) {
         bool var_inst = variable_instantiating != 0;
@@ -2078,11 +2030,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     } else {
         qualified_declarator = m.qualified_namespace;
         qualified_scope = m.namespace_qualifier;
-        declarator_dllimport = m.gnu_flags.has(GnuFlag::Dllimport);
+        declarator_flags = m.gnu_flags;
         declarator_constinit = require_constant_initialization;
         r = declare(declaration, m.id, kind, type, s, m.exceptions, definition,
                     initialized, declared_entity);
-        declarator_dllimport = false;
+        declarator_flags = {};
         declarator_constinit = false;
         qualified_declarator = false;
         if (r == AnalysisResult::WellFormed && m.qualified_namespace)
@@ -2162,7 +2114,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].placeholder_return = true;
     if (r == AnalysisResult::WellFormed)
         set_typedef_alignment(declared_entity, typedef_alignment);
-    if (r == AnalysisResult::WellFormed && gnu_priority && !s.typedef_ &&
+    if (r == AnalysisResult::WellFormed && g.gnu_priority && !s.typedef_ &&
         !(gnu_flags & (GnuFlag::Constructor | GnuFlag::Destructor))) {
         /* [ext:gnu_attributes] init_priority(N): "the order of dynamic
            initialization of namespace-scope objects" (GCC, Attribute
@@ -2181,7 +2133,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "init_priority applies only to file-scope "
                               "definitions of objects of class type",
                               "ext.gnu");
-        entity_table.set(x, &EntityDetails::gnu_priority, gnu_priority);
+        entity_table.set(x, &EntityDetails::gnu_priority, g.gnu_priority);
     }
     if (r == AnalysisResult::WellFormed && pass_object_size_seen &&
         declared_entity &&
@@ -2214,8 +2166,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "ext.gnu");
         if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
             (x.automatic ||
-             (x.abi_tag && abi_tag && !same_abi_tag(x.abi_tag, abi_tag)) ||
-             (m.qualifier && abi_tag != 0 && x.abi_tag == 0)))
+             (x.abi_tag && g.abi_tag && !same_abi_tag(x.abi_tag, g.abi_tag)) ||
+             (m.qualifier && g.abi_tag && !x.abi_tag)))
             /* a local's, a second tag, or a tag the member's declaration
                lacks (clang: it must precede the definition) */
             return not_supported_because(
@@ -2237,32 +2189,16 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             EntityIndex k = element_class(x.type);
             if (x.kind != Entity::Kind::Variable || !x.automatic ||
                 (k && !trivial_class(k)) ||
-                !gnu_cleanup_takes_pointer(cleanup_function))
+                !gnu_cleanup_takes_pointer(g.gnu_cleanup))
                 return not_supported_because(
                     declaration, "ext.gnu",
                     "a cleanup attribute on this variable or function");
-            entity_table.set(x, &EntityDetails::gnu_cleanup, cleanup_function);
+            entity_table.set(x, &EntityDetails::gnu_cleanup, g.gnu_cleanup);
             /* [basic.def.odr]: leaving the scope calls it (a header's
                inline function is analysed only when used) */
-            mark_needed(cleanup_function);
+            mark_needed(g.gnu_cleanup);
         }
-        x.gnu_flags |= gnu_flags;
-        uint64_t nonnull_mask = s.nonnull_mask | m.nonnull_mask;
-        if (nonnull_mask)
-            entity_table.set(x, &EntityDetails::nonnull_mask,
-                             x.details().nonnull_mask | nonnull_mask);
-        uint32_t enable_if = enable_if_joined(s.enable_if, m.enable_if);
-        if (enable_if)
-            entity_table.set(x, &EntityDetails::enable_if, enable_if);
-        if (gnu_flags & (GnuFlag::Constructor | GnuFlag::Destructor))
-            entity_table.set(x, &EntityDetails::gnu_priority, gnu_priority);
-        if (section)
-            entity_table.set(x, &EntityDetails::section, section);
-        if (abi_tag)
-            x.abi_tag = abi_tag;
-        if (aligned > x.details().alignment)
-            entity_table.set(x, &EntityDetails::alignment,
-                             static_cast<uint32_t>(aligned));
+        set_gnu_attributes(declared_entity, g, gnu_flags);
         if (object_alignment > x.details().alignment)
             entity_table.set(x, &EntityDetails::alignment, object_alignment);
         if (gnu_flags.has(GnuFlag::DiagnoseIf))

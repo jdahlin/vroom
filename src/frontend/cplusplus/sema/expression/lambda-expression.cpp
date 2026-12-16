@@ -612,13 +612,8 @@ bool SemanticAnalysis::names_init_capture(SyntaxElement part,
 AnalysisResult SemanticAnalysis::lambda_gnu_attributes(SyntaxRef part)
 {
     GnuAttributeSet g;
-    AnalysisResult a = gnu_attribute_specifier(part, g);
-    if (a != AnalysisResult::WellFormed)
-        return a;
-    GnuFlags flags = g.flags;
-    if (g.aligned)
-        flags |= GnuFlag::Aligned;
-    return refuse_unapplied_attributes(part, flags, g.section);
+    VTRY(a, gnu_attribute_specifier(part, g));
+    return refuse_unapplied_attributes(part, g);
 }
 
 /*

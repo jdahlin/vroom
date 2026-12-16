@@ -1,0 +1,10 @@
+cxx_declares_no_member.cpp:7:1: error: a destructor shall have no parameters ([class.dtor])
+    7 | template <> A<int>::~A(int);
+      | ^
+cxx_declares_no_member.cpp:15:8: warning: extra qualification on member 'f' [-Wextra-qualification]
+   15 | void ::f(int)
+      |        ^
+cxx_declares_no_member.cpp:15:8: error: the member a qualified declarator-id declares again shall not merely have been introduced by a using-declaration ([dcl.meaning])
+   15 | void ::f(int)
+      |        ^
+1 warning and 2 errors generated.

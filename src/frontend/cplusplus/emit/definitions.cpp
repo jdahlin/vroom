@@ -139,7 +139,7 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     EntityIndex destructor = element_destructor(x.type, object);
     SemanticIndex init =
         n.as<SemanticNode::Kind::DeclarationStatement>().initializer();
-    bool constant = !init || constants.constant_initializer(init);
+    bool constant = constants.static_initialized(e, init);
     uint32_t s = symbol(e, n.at);
     if (!s)
         return;
@@ -1063,6 +1063,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
             at);
     ::codegen::gen::NamedBlocks named_blocks;
     codegen::FunctionRequest request{.analysis = analysis,
+                                     .constants = constants,
                                      .behavior = tokens.files.behavior,
                                      .named_blocks = named_blocks,
                                      .unit = *this};
@@ -1246,23 +1247,13 @@ bool CEmitter::function_definition(EntityIndex e)
 }
 
 /* [basic.start.static]/2: the object as bytes (raw-object.h), its relocations'
-   symbols made here: false for anything RawObjectBuilder does not handle */
+   symbols made here: false for one initialized at run time */
 bool CEmitter::raw_object(uint32_t s, QualifiedType object,
                           SemanticIndex definition, EntityIndex variable)
 {
-    RawObject raw, from_tree;
-    RawObjectBuilder builder(analysis, constants, vtable_layout,
-                             member_function_adj_shift(), evaluator,
-                             PP_IS_X86_64(target_id),
-                             tokens.files.behavior.microsoft_abi);
-    if (!builder.build(object, definition, true, raw)) {
-        /* what the evaluator makes of it: constants, address trees */
-        SemanticIndex tree;
-        if (!evaluator.constant_tree(object, definition, variable, tree) ||
-            !builder.build(object, tree, true, from_tree))
-            return false;
-        return raw_data_set(s, from_tree);
-    }
+    RawObject raw;
+    if (!constants.build(object, definition, variable, raw))
+        return false;
     return raw_data_set(s, raw);
 }
 
@@ -1336,7 +1327,7 @@ bool CEmitter::variable_definition(EntityIndex e)
     uint32_t s = symbol(e, {});
     if (!s)
         return false;
-    if (!static_zero_initialization(x, s, {}))
+    if (!static_zero_initialization(e, s, {}))
         return false;
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
@@ -1370,7 +1361,7 @@ bool CEmitter::variable_definition(EntityIndex e)
         return true;
     }
     if (x.definition && !x.c11_thread_local &&
-        constants.constant_extended_temporary(x.definition)) {
+        constants.constant_extended_temporary(e)) {
         DataAddress target = extended_temporary_data(e, x.definition);
         if (!target.symbol)
             return false;
@@ -1392,11 +1383,9 @@ bool CEmitter::variable_definition(EntityIndex e)
     if (x.definition) {
         /* [basic.start.static]/2: constant initialization; anything else is
            dynamic initialization, which needs code before main */
-        if (!constants.constant_initializer(x.definition) &&
-            !needs_run_time(x.definition))
-            return fail("a constant whose value analysis does not know",
-                        node(x.definition).at);
-        bool constant = constants.constant_initializer(x.definition);
+        bool constant = raw_object(s, x.type, x.definition, e);
+        if (*failure.what)
+            return false;
         /* clang: "initializer for thread-local variable must be a constant
            expression", "type of thread-local variable has non-trivial
            destruction" */
@@ -1418,9 +1407,6 @@ bool CEmitter::variable_definition(EntityIndex e)
             }
             return global_initializer(e, false);
         }
-        if (!raw_object(s, x.type, x.definition, e))
-            return fail("a constant initializer that is not emitted as data",
-                        node(x.definition).at);
         if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: constant-initialized, its destructor
                registered at start-up */

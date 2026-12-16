@@ -239,12 +239,11 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     if (s.constexpr_ && !s.static_ && !constructor &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus14)
         function_cv |= cv_const;
-    GnuFlags gnu_flags;
-    TokenIndex abi_tag = 0;
+    GnuAttributeSet attributes;
     VTRY_SET(r, function_template_attributes(
                     n, s, m,
                     gnu_inline_flags | GnuFlag::EnableIf | GnuFlag::Unavailable,
-                    "temp.mem", gnu_flags, abi_tag));
+                    "temp.mem", attributes));
     uint32_t name = tokens.identifier(m.id);
     /* [temp.over]/1: other member function templates of the name are
        overloads; a non-template member of the name too ([temp.mem]/2):
@@ -361,9 +360,9 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         else
             record.default_arguments++;
     }
-    record.gnu_flags = gnu_flags;
-    record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
-    record.abi_tag = abi_tag;
+    record.gnu_flags = attributes.gnu_flags;
+    record.enable_if = attributes.enable_if;
+    record.abi_tag = attributes.abi_tag;
     if (defines)
         record.definition = definition;
     record.declarator = definition;
@@ -899,17 +898,9 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
     EntityIndex named_in = object_class;
     if (through)
         named_in = through;
-    if (!accessible(f, named_in))
     /* [class.access]/4: "access control is applied to the function
-           selected by overload resolution" */
-    {
-        VTRY(denied,
-             access_error(n,
-                          "a private or protected member's name can be used "
-                          "only by members and friends of the class in which "
-                          "it is declared",
-                          "class.access"));
-    }
+       selected by overload resolution" */
+    VTRY(allowed, member_access_allowed(at, f, named_in));
     if (object && object.value().category == ValueCategory::Prvalue &&
         entity_table[object_class].details().destructor)
         /* the temporary's destruction ([class.temporary]/4) */
@@ -969,17 +960,11 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
     /* [class.protected]: a protected member named through a base class
        (I::f, naming class I) is used on an object of the using class's
        type: the object's class is the one the access is checked for */
-    if (!accessible(f, named_in) && !(through && accessible(f, object_class)))
+    if (through && accessible(f, object_class))
+        named_in = object_class;
     /* [class.access]/4: "access control is applied to the function
-           selected by overload resolution" */
-    {
-        VTRY(denied,
-             access_error(n,
-                          "a private or protected member's name can be used "
-                          "only by members and friends of the class in which "
-                          "it is declared",
-                          "class.access"));
-    }
+       selected by overload resolution" */
+    VTRY(allowed, member_access_allowed(at, f, named_in));
     if (x.enclosing != object_class) {
         /* [class.access.base]/6: the object converts to the naming class;
            access to the member through it was checked above (a public
