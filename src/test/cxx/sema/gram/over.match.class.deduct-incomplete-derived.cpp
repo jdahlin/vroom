@@ -1,6 +1,13 @@
 // The bases of a specialization not yet complete count for the copy-list
 // check of class template argument deduction.
-#include <initializer_list>
+namespace std {
+template <class E>
+class initializer_list {
+    const E *first;
+    decltype(sizeof 0) count;
+};
+}
+
 template <class T>
 struct Box {
     Box(int);
