@@ -132,6 +132,44 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
         if (!entity_table[e].details().default_initializer)
             continue;
         bool throws = false;
+        /* a complete class's initializer not analysed yet (its implicit
+           constructor is defined on use): analysed now, for what it throws
+           (<utility>'s pair<const string, J>() noexcept, asked from J's own
+           member function) */
+        if (!default_initializer_throws(e, throws) && entity_table[c].defined &&
+            entity_table[e].details().default_initializer) {
+            DiagnosticsSuppressedIf hush(diagnostics, true);
+            size_t unsupported_before = unsupported.size();
+            /* (what default_member_initializer does for the value: one that
+               names no member needs no object) */
+            QualifiedType member_type = entity_table[e].type;
+            SyntaxRef init = entity_table[e].details().default_initializer;
+            InitializedValue value;
+            AnalysisResult analysed = AnalysisResult::WellFormed;
+            if (!entity_table[e].initializer_active) {
+                entity_table[e].initializer_active = true;
+                {
+                    ScopedValue<TokenIndex> horizon(
+                        lookup_horizon, member_initializer_horizon(c));
+                    ScopedValue member(initialized_member, e);
+                    analysed = initializer(init, member_type, value);
+                }
+                entity_table[e].initializer_active = false;
+                bool throwing = false;
+                if (analysed == AnalysisResult::WellFormed &&
+                    potentially_throwing(init, value.node, throwing) ==
+                        AnalysisResult::WellFormed) {
+                    auto outcome =
+                        EntityDetails::InitializerException::CannotThrow;
+                    if (throwing)
+                        outcome = EntityDetails::InitializerException::MayThrow;
+                    entity_table.set(entity_table[e],
+                                     &EntityDetails::initializer_throws,
+                                     outcome);
+                }
+            }
+            unsupported.resize(unsupported_before);
+        }
         if (!default_initializer_throws(e, throws)) {
             known = false;
             return false;

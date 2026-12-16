@@ -274,6 +274,29 @@ bool RawObjectBuilder::bytes_of(
                          r.fundamental == FundamentalType::Bfloat16 ||
                          r.fundamental == FundamentalType::LongDouble ||
                          r.fundamental == FundamentalType::Float128);
+        /* a long double or __float128 literal that a double does not hold
+           ([lex.fcon]): the bits the lexer made, in the target's format */
+        if (n.kind == SemanticNode::Kind::Constant && size == 16 &&
+            r.kind == Type::Kind::Fundamental &&
+            (r.fundamental == FundamentalType::LongDouble ||
+             r.fundamental == FundamentalType::Float128) &&
+            analysis.floating_literal_at(n.at)) {
+            const LiteralValue &literal = analysis.literal_value(n.at);
+            common::F128U q =
+                (static_cast<common::F128U>(literal.wide_bits_high) << 64) |
+                literal.wide_bits_low;
+            if (x87_long_double &&
+                r.fundamental == FundamentalType::LongDouble) {
+                std::array<uint8_t, 10> x87{};
+                common::softfloat_to_x87(q, x87.data());
+                for (uint32_t i = 0; i < 10; i++)
+                    bytes[base + i] = x87[i];
+            } else {
+                for (uint32_t i = 0; i < 16; i++)
+                    bytes[base + i] = static_cast<uint8_t>(q >> (8 * i));
+            }
+            return true;
+        }
         if (n.kind == SemanticNode::Kind::Constant || (!integral && !floating))
             return false;
         /* an address converted to a 64-bit integer: its relocation */

@@ -1776,6 +1776,13 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     LookupResult visible;
     if (!target)
         visible = lookup_unqualified(name, LookupFilter::Any);
+    /* [basic.scope.pdecl]: a variable the namespace declares after this
+       block (OpenTTD's table/signal_data.h defines _signal_on_track after
+       the inline function declaring it extern) is not there yet: the lookup
+       of an inline function's body at the end of the unit finds it
+       unknown, which it is not for a declaration of the block */
+    if (visible.unknown && visible.declared_late && !visible.ambiguous)
+        visible = LookupResult();
     if (visible.unknown || visible.ambiguous)
         return not_supported_because(
             declaration, "basic.link",
@@ -1880,6 +1887,33 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         if (!target && other_overload)
             overloading = true;
         EntityIndex member = entity_table.find(space, name);
+        /* [basic.link]/7: the function the block declares is the
+           namespace's, one that lookup did not find because the
+           namespace declares it after the inline function whose body this
+           is (libstdc++'s std::__terminate declaring std::terminate before
+           <exception> does): the one of its signature */
+        if (!target && !overloading && member && !using_ignored &&
+            kind == Entity::Kind::Function &&
+            entity_table[member].kind == Entity::Kind::Function) {
+            OwnedArray<EntityIndex> declared;
+            overload_set(member, declared);
+            for (EntityIndex f : declared)
+                if (entity_table[f].kind == Entity::Kind::Function &&
+                    entity_table[f].enclosing == space &&
+                    same_parameters(type_table,
+                                    entity_table[f].type.unqualified(),
+                                    type.unqualified()))
+                    target = f;
+            if (!target)
+                overloading = true;
+        }
+        /* the variable the block declares is the namespace's, declared
+           after the inline function (visible.declared_late) */
+        if (!target && !overloading && member && !using_ignored &&
+            kind == Entity::Kind::Variable &&
+            entity_table[member].kind == Entity::Kind::Variable &&
+            entity_table[member].enclosing == space)
+            target = member;
         if (!target && !overloading && member && !using_ignored)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */

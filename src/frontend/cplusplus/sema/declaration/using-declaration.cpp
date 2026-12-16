@@ -1183,6 +1183,14 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         if (is_namespace(scope)) {
             if (entity_table[prior].enclosing != scope)
                 return using_join_chains(n, t, scope, name, prior, e);
+            /* (a chain that ends with this scope's own function, which an
+               earlier using-declaration of it appended to the other
+               namespace's overloads: <cmath>'s std::abs after ::abs, then
+               math.h's using std::abs; linking it back would close the
+               chain on itself) */
+            for (EntityIndex o : overloads_of(e))
+                if (o == prior && o != e)
+                    return using_join_chains(n, t, scope, name, prior, e);
             EntityIndex last = prior;
             while (entity_table[last].details().next_overload &&
                    entity_table[entity_table[last].details().next_overload]

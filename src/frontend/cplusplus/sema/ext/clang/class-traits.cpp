@@ -975,6 +975,21 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         }
         if (gnu_member_trait(which, c, answer))
             return true;
+        /* a user-provided default constructor beside constructor templates
+           (std::pair's constrained pair(), whose defaulted copy and move
+           members make the class's triviality unknown below): clang
+           answers false by it, as for a class without templates */
+        if (static_cast<UnaryTraitKind>(which) ==
+                UnaryTraitKind::HasTrivialConstructor &&
+            clang_template_default_constructor_of(entity_table[c]) &&
+            !entity_table[c].defaulted_default_constructor)
+            for (EntityIndex k : constructors_of(c))
+                if (!entity_table[k].implicit && !declared_deleted(k) &&
+                    !type_table[entity_table[k].type.unqualified()]
+                         .parameter_count) {
+                    answer = false;
+                    return true;
+                }
         if (triviality_unknown(c))
             return false;
         /* a declared move constructor or assignment deletes the implicit
@@ -1190,12 +1205,13 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
             bool copyable = class_trivially_copyable(c, known);
             if (!known)
                 return false;
-            if (clang_template_default_constructor_of(entity_table[c])) {
-                /* [ext:clang_type_traits] __is_trivial: a constructor
-                   template is no default constructor to be trivial
-                   (beside an X() = default or = delete: not followed) */
-                if (entity_table[c].defaulted_default_constructor)
-                    return false;
+            /* [ext:clang_type_traits] __is_trivial: a constructor template
+               is no default constructor to be trivial (llvm-project issue
+               59206): with X() = default beside it the defaulted one is
+               the default constructor, as below (clang: struct A { A() =
+               default; template <class I> A(I, I); } is trivial) */
+            if (clang_template_default_constructor_of(entity_table[c]) &&
+                !entity_table[c].defaulted_default_constructor) {
                 return std::ranges::none_of(
                     constructors_of(c), [&](EntityIndex k) {
                         return declared_deleted(k) &&

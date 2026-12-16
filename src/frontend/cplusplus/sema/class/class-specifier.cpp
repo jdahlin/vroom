@@ -467,12 +467,19 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        (postpone_member_bodies, define_class_instantiation) */
     bool postpone = postpone_member_bodies;
     postpone_member_bodies = false;
+    ScopedValue<bool> postponed_class(defining_class_postponed, postpone);
     EntityIndex postponed_scope = current_scope;
     SyntaxRef postponed_declaration = current_declaration;
     /* (one instantiated while a member's declarator is analysed: that
        member's virt-specifiers and pure-specifier are not its members') */
     ScopedValue<bool> own_override(virt_override, false);
     ScopedValue<bool> own_final(virt_final, false);
+    /* (nor is it in that member function template's declarator: a
+       specialization's declarator completing a class, vector<_State>
+       for _Compiler::_M_insert_bracket_matcher's local, leaves this
+       class's noexcept-specifiers to its closing }) */
+    ScopedValue<uint8_t> own_template_declarator(in_member_template_declarator,
+                                                 0);
     ScopedValue<bool> own_pure(virt_pure, false);
     auto head = n.class_specifier().class_head();
     if (!head)
@@ -2288,7 +2295,8 @@ bool SemanticAnalysis::is_aggregate(EntityIndex c) const
        X(const X&) = default and X(X&&) = default are user-declared too) */
     if (b.has(LanguageFeature::AggregatesWithoutUserDeclaredConstructors) &&
         (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
-         x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor))
+         x.defaulted_nonconst_copy_constructor ||
+         (x.defaulted_move_constructor && !x.implicit_move_constructor)))
         return false;
     /* [dcl.init.aggr]/1.1 before C++20: "no ... explicit ...
        constructors" */
@@ -2926,6 +2934,63 @@ SemanticAnalysis::member_declaration(EntityIndex c, MemberDeclaration m,
 }
 
 /*
+ * [class.dtor]/4: "At the end of the definition of a class, overload
+ * resolution is performed among the prospective destructors declared in
+ * that class with an empty argument list to select the destructor for the
+ * class, also known as the selected destructor": one whose constraints are
+ * not satisfied is not eligible, so the class has the destructor of the
+ * eligible one, the defaulted (trivial) one when that is declared too
+ * (libstdc++'s optional storage union at C++20).  It is no destructor the
+ * class calls.
+ */
+bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
+{
+    if (!entity_table[f].constraint_pending)
+        return entity_table[f].constraint_unsatisfied;
+    entity_table[f].constraint_pending = false;
+    SyntaxElement clause(entity_table[f].details().trailing_constraint);
+    if (!clause)
+        return false;
+    SyntaxElement constraint = clause.requires_clause().clause().constraint();
+    EntityIndex c = entity_table[f].enclosing;
+    ScopedValue<EntityIndex> scope(current_scope, c);
+    ScopedValue<QualifiedType> self(declarator_this, declarator_this);
+    declarator_this =
+        QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                entity_table[c].type.unqualified(), cv_none)),
+                            cv_none);
+    bool satisfied = true;
+    if (constraint_satisfied(constraint, c, TokenIndex{}, satisfied) !=
+        AnalysisResult::WellFormed)
+        satisfied = true;
+    entity_table[f].constraint_unsatisfied = !satisfied;
+    if (satisfied) {
+        /* its exception specification, left for now (member_noexcept_specifiers) */
+        OwnedArray<PendingNoexcept> keep;
+        for (const PendingNoexcept &p : lazy_noexcepts) {
+            if (p.function == f)
+                pending_noexcepts.append(p);
+            else
+                keep.append(p);
+        }
+        lazy_noexcepts.clear();
+        for (const PendingNoexcept &p : keep)
+            lazy_noexcepts.append(p);
+        (void)member_noexcept_specifiers(c);
+    }
+    return !satisfied;
+}
+
+void SemanticAnalysis::unsatisfied_destructor_is_none(EntityIndex c,
+                                                      EntityIndex declared)
+{
+    if (entity_table[declared].special == Entity::SpecialMember::Destructor &&
+        entity_table[c].details().destructor == declared)
+        entity_table.set(entity_table[c], &EntityDetails::destructor,
+                         EntityIndex{});
+}
+
+/*
  * A member-declaration that is a simple declaration or a
  * function-definition, with the decl-specifier-seq and the declarators it
  * has: a constructor, a destructor, a conversion function, a friend, or a
@@ -3113,6 +3178,12 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                     node, c,
                     "a requires-clause on a special member outside a "
                     "template specialization");
+            /* ([expr.prim.this]/2: as for an ordinary member below) */
+            ScopedValue<QualifiedType> self(declarator_this, declarator_this);
+            declarator_this = QualifiedType::make(
+                type_table.pointer_to(QualifiedType::make(
+                    entity_table[c].type.unqualified(), cv_none)),
+                cv_none);
             VTRY(r, constraint_satisfied(member.constraint(), current_scope,
                                          lookup_horizon, satisfied));
         }
@@ -3123,8 +3194,10 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                 c, node, special(member.declarator), access, false,
                 constexpr_specified, virtual_specified, explicit_specified,
                 inline_specified);
-            if (r == AnalysisResult::WellFormed)
+            if (r == AnalysisResult::WellFormed) {
                 entity_table[last_declared].constraint_unsatisfied = true;
+                unsatisfied_destructor_is_none(c, last_declared);
+            }
             return r;
         }
         if (body.defaulted() || body.deleted()) {
@@ -3134,7 +3207,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             return defaulted_or_deleted_special_member(
                 c, node, special(member.declarator), member.last, access,
                 constexpr_specified, virtual_specified || override_ || final_,
-                explicit_specified);
+                explicit_specified, constrained);
         }
         AnalysisResult r = special_member_declarator(
             c, node, special(member.declarator), access, true,
@@ -3144,6 +3217,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
             if (satisfied)
                 bodies.append(node);
+            else
+                unsatisfied_destructor_is_none(c, last_declared);
         }
         return r;
     }
@@ -3370,8 +3445,22 @@ AnalysisResult SemanticAnalysis::member_declarators(
                     n, c,
                     "a requires-clause on a member function outside a "
                     "template specialization");
-            VTRY(cr, constraint_satisfied(member.constraint(), current_scope,
+            /* [expr.prim.this]/2: this is usable in the trailing
+               requires-clause of a non-static member function (libstdc++'s
+               view_interface: requires requires { empty(_M_derived()); }) */
+            ScopedValue<QualifiedType> self(declarator_this, declarator_this);
+            declarator_this = QualifiedType::make(
+                type_table.pointer_to(QualifiedType::make(
+                    entity_table[c].type.unqualified(), cv_none)),
+                cv_none);
+            /* [temp.constr.decl]/3: checked where the function is used, so
+               a class that names this one as its base (base<derived>) is
+               complete then */
+            if (!defining_class_postponed) {
+                VTRY(cr,
+                     constraint_satisfied(member.constraint(), current_scope,
                                           lookup_horizon, satisfied));
+            }
         }
         bool compared = false;
         bool unadorned = !member.virt_count;
@@ -3424,9 +3513,11 @@ AnalysisResult SemanticAnalysis::member_declarators(
             if (!constrained && shadow_assignment(c, last_declared))
                 satisfied = false;
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
+            if (constrained && defining_class_postponed)
+                entity_table[last_declared].constraint_pending = true;
             if (satisfied)
                 bodies.append(n);
-            if (satisfied && constrained)
+            if (satisfied && constrained && !defining_class_postponed)
                 r = unordered_constraints(c, n, last_declared);
         }
         return r;

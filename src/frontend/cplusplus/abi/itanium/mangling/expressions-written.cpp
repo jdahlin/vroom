@@ -195,6 +195,23 @@ bool ItaniumMangler::type_of_written_operand(
             t = analysis.entity_table[pe].type;
             return true;
         }
+        /* a member typedef or alias of the class the template is a member
+           of, used by its name (`iterator{x}` in std::set::find's return
+           type): the type it names, as clang mangles it */
+        for (EntityIndex sc =
+                 analysis.entity_table[encoding_template].enclosing;
+             sc; sc = analysis.entity_table[sc].enclosing) {
+            if (analysis.entity_table[sc].kind != Entity::Kind::ClassType)
+                continue;
+            EntityIndex held = analysis.entity_table.find(
+                sc, analysis.token_identifier(inner.token()));
+            if (held &&
+                analysis.entity_table[held].kind == Entity::Kind::TypedefName) {
+                t = analysis.entity_table[held].type;
+                return true;
+            }
+            break;
+        }
         /* another name: the type recorded with the type-id's node */
     }
     if (!a.is_node())
@@ -556,6 +573,7 @@ bool ItaniumMangler::expression_of_written_forms(SyntaxElement expression)
         &ItaniumMangler::sizeof_of_written,
         &ItaniumMangler::template_id_of_written,
         &ItaniumMangler::cast_of_written,
+        &ItaniumMangler::new_of_written,
         &ItaniumMangler::prefix_operator_of_written,
         &ItaniumMangler::operator_of_written,
         &ItaniumMangler::unresolved_name_of_written,
@@ -797,6 +815,18 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
             return written_form(type_of_cast(b.type) &&
                                 expression_of_written(cast.operand()));
         }
+        /* a cast in a template's own requires-clause or noexcept-specifier:
+           its type-id, analysed in the template's scope */
+        QualifiedType written_type;
+        if (encoding_template && cast.type().is(SyntaxKind::TypeId) &&
+            analysis.constraint_type(encoding_template, cast.type(),
+                                     written_type)) {
+            enc.write(Terminal::CvCast);
+            if (analysis.type_depends_on_template_parameter(written_type))
+                operand_dependent = true;
+            return written_form(type_of_cast(written_type) &&
+                                expression_of_written(cast.operand()));
+        }
         return written_form(false);
     }
     /* [abi:expressions] the named casts,
@@ -877,18 +907,40 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
      */
     SyntaxElement braced_type;
     BracedInitListBraced braced = braced_conversion_of(expression, braced_type);
-    if (braced && braced_type.is_identifier() && !braced.elements()) {
+    if (braced && braced_type.is_identifier()) {
         QualifiedType operand;
         FundamentalType keyword_type = FundamentalType::None;
         if (type_of_written_operand(braced_type, operand, keyword_type)) {
             enc.write(Terminal::TlBracedCast);
             if (!type_operand_of_written(braced_type))
                 return written_form(false);
-            if (!default_constructor_arguments(operand))
+            /* (T{e, ...}: tl <type> <expression>* E) */
+            if (braced.elements()) {
+                if (!expression_list_of_written(braced.elements()))
+                    return written_form(false);
+            } else if (!default_constructor_arguments(operand)) {
                 return written_form(false);
+            }
             enc.write(Terminal::EEnd);
             return written_form(true);
         }
+    }
+    /* typename Q::name(...) and typename Q::name(): cv <type> ... */
+    SyntaxElement typename_head = head;
+    while (typename_head && typename_head.is_node() &&
+           !typename_head.is(SyntaxKind::TypenameSpecifier) &&
+           only_child(typename_head))
+        typename_head = only_child(typename_head);
+    if (typename_head && typename_head.is(SyntaxKind::TypenameSpecifier)) {
+        enc.write(Terminal::CvCast);
+        if (!typename_head_of_written(typename_head))
+            return written_form(false);
+        if (parenthesized.arguments)
+            return written_form(
+                cast_arguments_of_written(parenthesized.arguments));
+        enc.write(Terminal::Underscore);
+        enc.write(Terminal::EEnd);
+        return written_form(true);
     }
     /* T(), T an alias template's parameter or the template's own type
        parameter: cv <type> _ E */
@@ -934,6 +986,77 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
         }
     }
     return Form::None;
+}
+
+/* the expressions between the parentheses of a new-placement or a
+   new-initializer: one expression, or a list of them */
+bool ItaniumMangler::new_arguments_of_written(SyntaxElement parenthesized)
+{
+    bool mangled = true;
+
+    for (SyntaxElement child : parenthesized.elements()) {
+        if (!mangled || child.is(PreprocessingOpOrPunc::LeftParenthesis) ||
+            child.is(PreprocessingOpOrPunc::RightParenthesis))
+            continue;
+        if (child.is(SyntaxKind::InitializerList))
+            mangled = expression_list_of_written(child);
+        else
+            mangled = expression_of_written(child);
+    }
+    return mangled;
+}
+
+/* [abi:expressions] a new-expression of a single object,
+
+       <expression> ::= [gs] nw <expression>* _ <type> E
+                    ::= [gs] nw <expression>* _ <type> <initializer>
+
+   (<initializer> ::= pi <expression>* E)
+
+   the placement and the type as written ( ::new((void*)0) T(args...) ) */
+ItaniumMangler::Form ItaniumMangler::new_of_written(SyntaxElement expression)
+{
+    if (!expression.is(SyntaxKind::NewExpression))
+        return Form::None;
+    OwnedArray<SyntaxElement> part;
+    listed_elements(expression, part);
+    size_t i = 0;
+    bool global = false;
+    if (i < part.size() && part[i].is(PreprocessingOpOrPunc::ColonColon)) {
+        global = true;
+        i++;
+    }
+    i++; /* new */
+    SyntaxElement placement{};
+    if (i < part.size() && part[i].is(SyntaxKind::NewPlacement))
+        placement = part[i++];
+    if (i >= part.size() || !part[i].is(SyntaxKind::NewTypeId))
+        return written_form(false);
+    SyntaxElement type_id = only_child(part[i++]);
+    if (!type_id)
+        return written_form(false);
+    SyntaxElement initializer{};
+    if (i < part.size())
+        initializer = part[i++];
+    if (i < part.size())
+        return written_form(false);
+    if (global)
+        enc.write(Terminal::GsGlobalScope);
+    enc.write(ItaniumOperator::NwNew);
+    if (placement && !new_arguments_of_written(placement))
+        return written_form(false);
+    enc.write(Terminal::Underscore);
+    if (!type_operand_of_written(type_id))
+        return written_form(false);
+    if (initializer) {
+        if (!initializer.is(SyntaxKind::NewInitializer))
+            return written_form(false);
+        enc.write(Terminal::PiParenthesizedInitializer);
+        if (!new_arguments_of_written(initializer))
+            return written_form(false);
+    }
+    enc.write(Terminal::EEnd);
+    return written_form(true);
 }
 
 /* [impl.clang] T{} of a class whose default constructor has parameters
@@ -1213,6 +1336,26 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                     EntityIndex s =
                         analysis.entity_table[encoding_template].enclosing;
                     next = analysis.constraint_qualifier(s, id);
+                    /* (a name written where the template is not: in an alias
+                       template's default argument the signature names,
+                       v::as of std::__detail's __get_t; the one namespace
+                       of that name is meant, its names being all that is
+                       mangled) */
+                    if (!next) {
+                        for (size_t i = 0; i < analysis.entity_table.size();
+                             i++) {
+                            auto k = EntityIndex(static_cast<uint32_t>(i));
+                            if (analysis.entity_table[k].kind !=
+                                    Entity::Kind::NamespaceEntity ||
+                                analysis.entity_table[k].name != id)
+                                continue;
+                            if (next) {
+                                next = 0;
+                                break;
+                            }
+                            next = k;
+                        }
+                    }
                     first_lookup = false;
                 } else {
                     next = analysis.entity_table.find(scope, id);

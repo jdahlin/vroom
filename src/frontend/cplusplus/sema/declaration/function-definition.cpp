@@ -409,6 +409,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     for (const ParameterMeaning &parameter : function_parameters) {
         parameter_entities.append(0);
         if (parameter.pack_name) {
+            /* (a second pack of the list: the first one's elements are
+               bound under its own name) */
+            if (pack_name && pack_name != parameter.pack_name &&
+                !entity_table.find(parameters, pack_name)) {
+                make_bound_pack(parameters, pack_name,
+                                {pack.data(), pack.size()});
+                pack.clear();
+            }
             EntityIndex e = make_automatic_variable(
                 parameters, parameter.pack_name, parameter.type);
             entity_table[e].argument_bound = true;
@@ -447,10 +455,13 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     }
     if (current_lambda()) /* [expr.prim.lambda.capture]/6 */
         result = worse(result, bind_init_captures(parameters));
-    if (!pack_name && function_empty_pack)
-        make_bound_pack(parameters, function_empty_pack, {});
     if (pack_name && !entity_table.find(parameters, pack_name))
         make_bound_pack(parameters, pack_name, {pack.data(), pack.size()});
+    /* (a pack of no parameters beside one of some: sizeof...(us) of
+       `Ts &&...ts, Us &&...us` with Us empty) */
+    if (function_empty_pack &&
+        !entity_table.find(parameters, function_empty_pack))
+        make_bound_pack(parameters, function_empty_pack, {});
     /* [class.base.init]/2: "Lookup for an unqualified name in a
        mem-initializer-id ignores the constructor's function parameter
        scope" (the name is looked up in the class); the expressions are in

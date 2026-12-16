@@ -288,7 +288,8 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         bool initialized_var = item.is(SyntaxKind::MemberDeclarator) &&
                                item.size() == 2 &&
                                last_element(item.elements())
-                                   .is(SyntaxKind::BraceOrEqualInitializer);
+                                   .is(SyntaxKind::BraceOrEqualInitializer,
+                                       SyntaxKind::BracedInitList);
         bool declared_var = false;
         /* (or a partial specialization's template-id, declared only, after
            its ptr-operators) */
@@ -318,11 +319,11 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                                 item.is(SyntaxKind::SimpleTemplateId);
         if (item.is(SyntaxKind::MemberDeclarator) && item.size() == 2 &&
             first_element(item.elements(1))
-                .is(SyntaxKind::BraceOrEqualInitializer))
-            plain_declarator =
-                (first_element(item.elements()).is_token() &&
-                 first_element(item.elements()).is_identifier()) ||
-                first_element(item.elements()).is(SyntaxKind::SimpleTemplateId);
+                .is(SyntaxKind::BraceOrEqualInitializer,
+                    SyntaxKind::BracedInitList))
+            /* (a declarator with an initializer declares a variable,
+               whatever its form: int *p{}, int a[2]{}) */
+            plain_declarator = true;
         bool is_static = false;
         for (auto sp : first_element(inner.elements(at)).elements())
             if (sp.is(StandardKeyword::Static))
@@ -898,6 +899,17 @@ bool SemanticAnalysis::copy_or_move_constructor(EntityIndex c,
     const struct Type &p =
         type_table[type_table.parameters(entity_table[k].type.unqualified())[0]
                        .unqualified()];
+    /* [special]/6: a constructor that a constrained defaulted one of its
+       form superseded is no copy or move constructor of the class
+       (libstdc++'s _Optional_base) */
+    if (entity_table[k].constraint_unsatisfied) {
+        if (p.kind == Type::Kind::RvalueReference &&
+            entity_table[c].defaulted_move_constructor)
+            return false;
+        if (p.kind != Type::Kind::RvalueReference &&
+            entity_table[c].defaulted_copy_constructor)
+            return false;
+    }
     return (p.kind == Type::Kind::LvalueReference ||
             p.kind == Type::Kind::RvalueReference) &&
            p.operand.unqualified() == entity_table[c].type.unqualified();
@@ -999,6 +1011,11 @@ bool SemanticAnalysis::declares_copy_constructor(EntityIndex c) const
 {
     for (EntityIndex k : constructors_of(c)) {
         if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
+            continue;
+        /* (one a constrained defaulted copy constructor superseded: that
+           one is the declaration, with no entity) */
+        if (entity_table[k].constraint_unsatisfied &&
+            entity_table[c].defaulted_copy_constructor)
             continue;
         QualifiedType p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
@@ -1449,7 +1466,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
 AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     EntityIndex c, SyntaxRef n, SyntaxElement d, SyntaxElement body,
     Access access, bool constexpr_specified, bool virtual_specified,
-    bool explicit_specified)
+    bool explicit_specified, bool constrained)
 {
     auto form = body.function_body();
     if (form.deleted()) {
@@ -1579,11 +1596,31 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                                .parameters(
                                    entity_table[k].type.unqualified())[0]
                                .unqualified()]
-                        .kind == Type::Kind::LvalueReference)
+                        .kind == Type::Kind::LvalueReference) {
+                /* (only a constructor of this very signature is replaced:
+                   X(X&) and X(const X&, int = 0) stay candidates) */
+                /* ([over.match.best]/2.6: the parameter-type-lists
+                   are the same, whatever the exception specifications) */
+                if (constrained &&
+                    type_table.parameters(
+                        entity_table[k].type.unqualified())[0] !=
+                        type_table.parameters(type.unqualified())[0])
+                    continue;
+                /* [special]/6, [temp.constr.order]: this one is satisfied
+                   and more constrained than an unconstrained copy
+                   constructor, which is then no eligible one (libstdc++'s
+                   _Optional_base) */
+                if (constrained && !entity_table[k].trailing_requires &&
+                    !entity_table[k].constraint_unsatisfied) {
+                    entity_table[k].constraint_unsatisfied = true;
+                    entity_table[k].superseded = true;
+                    continue;
+                }
                 return not_supported_because(
                     n, "class.mem",
                     "a defaulted copy constructor in a class with an earlier "
                     "copy constructor");
+            }
         x.defaulted_copy_constructor = true;
         if (access > x.details().defaulted_constructor_access)
             entity_table.set(entity_table[c],
@@ -1596,7 +1633,38 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
        subobjects (implicit_special_members) */
     if (f.parameter_count == 1 && first.kind == Type::Kind::RvalueReference &&
         first.operand == QualifiedType::make(x.type.unqualified(), cv_none)) {
-        if (x.defaulted_move_constructor || declares_move_constructor(c))
+        if (constrained && !x.defaulted_move_constructor &&
+            declares_move_constructor(c)) {
+            /* (as the copy constructor above: an unconstrained move
+               constructor is no eligible one) */
+            bool superseded = true;
+
+            for (EntityIndex k : constructors_of(x))
+                if (copy_or_move_constructor(c, k) &&
+                    type_table[type_table
+                                   .parameters(
+                                       entity_table[k].type.unqualified())[0]
+                                   .unqualified()]
+                            .kind == Type::Kind::RvalueReference) {
+                    /* (another signature stays a candidate) */
+                    if (type_table.parameters(
+                            entity_table[k].type.unqualified())[0] !=
+                        type_table.parameters(type.unqualified())[0])
+                        continue;
+                    if (entity_table[k].trailing_requires ||
+                        entity_table[k].constraint_unsatisfied) {
+                        superseded = false;
+                        continue;
+                    }
+                    entity_table[k].constraint_unsatisfied = true;
+                    entity_table[k].superseded = true;
+                }
+            if (!superseded)
+                return not_supported_because(n, "class.mem",
+                                             "a defaulted move constructor in "
+                                             "a class that already declares "
+                                             "one");
+        } else if (x.defaulted_move_constructor || declares_move_constructor(c))
             return not_supported_because(n, "class.mem",
                                          "a defaulted move constructor in a "
                                          "class that already declares one");
@@ -1779,6 +1847,20 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
     /* a second one, or beside a user-declared copy assignment operator */
     LookupResult found = lookup_qualified(
         c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
+    /* [class.member.lookup]/4: c's own declaration hides its bases': two
+       bases that each declare operator= make no ambiguity for a class that
+       declares none yet (libstdc++'s variant: _Variant_base and
+       _Enable_copy_move) */
+    if (found.ambiguous) {
+        bool own = false;
+        for (EntityIndex f2 = entity_table.find(
+                 c, operator_name(PreprocessingOpOrPunc::Equal));
+             f2 && entity_table[f2].enclosing == c;
+             f2 = entity_table[f2].details().next_overload)
+            own = true;
+        if (!own)
+            found.ambiguous = false;
+    }
     /* [class.member.lookup]: an operator= found in a base class is not a
        declaration of c; one copy and one move assignment operator may be
        defaulted ([class.copy.assign]/2, /3) */
@@ -2233,6 +2315,9 @@ AnalysisResult SemanticAnalysis::construct(
     for (EntityIndex k = x.details().first_constructor; k && implicit_copy;
          k = entity_table[k].details().next_constructor)
         if (copy_or_move_constructor(c, k) &&
+            /* (one a constrained defaulted constructor superseded) */
+            !(entity_table[k].constraint_unsatisfied &&
+              (x.defaulted_copy_constructor || x.defaulted_move_constructor)) &&
             !(trivial_copy_beside_move &&
               type_table[type_table
                              .parameters(entity_table[k].type.unqualified())[0]
@@ -4088,7 +4173,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         bool trivial_move_only = !move_seen && sub.defaulted_move_constructor;
         if (move_seen && !copies_bytes(k))
             move_declared = true;
-        if (trivial_move_only && !copy_ok && !const_member)
+        /* ([class.copy.ctor]/11: the subobject's trivial X(X&&) = default
+           moves by its bytes whether or not its copy constructor, which a
+           user-provided one makes non-trivial, is usable) */
+        if (trivial_move_only && !const_member &&
+            (!copy_ok || !copies_bytes(k)))
             moved_by_bytes = true;
         else if (!copies_bytes(k))
             not_by_bytes = true;
@@ -4195,8 +4284,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool user_copy = false;
     /* entity_table[c], not x: declare_implicit may have moved it */
     for (EntityIndex k : constructors_of(c))
-        if (copy_or_move_constructor(c, k)) {
-            /* X(const X&) = default beside a user-declared X(X&): the
+        if (copy_or_move_constructor(c, k) &&
+            !(entity_table[k].constraint_unsatisfied &&
+              entity_table[k].superseded)) {
+            /* (a constructor whose constraint is unsatisfied still is a
+               user-declared one, [class.copy.ctor]/6: only the one a
+               defaulted constructor replaced is left out)
+               X(const X&) = default beside a user-declared X(X&): the
                defaulted one is an overload candidate too
                ([over.match.ctor]), declared as the implicit one */
             const struct Type &p = type_table
@@ -4244,8 +4338,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         entity_table[c].implicit_default_deleted = true;
     if (y.defaulted_move_constructor || y.defaulted_move_assignment) {
         bool trivial_move = !y.details().dynamic;
+        /* ([class.copy.ctor]/11: a subobject whose copy is deleted still
+           moves by its bytes when its own move is the trivial defaulted
+           one) */
         for (EntityIndex k : classes)
-            if (!copies_bytes(k))
+            if (!copies_bytes(k) && !entity_table[k].defaulted_move_constructor)
                 trivial_move = false;
         /* [class.default.ctor]/1: "If there is no user-declared
            constructor for class X, a non-explicit constructor having no
@@ -4271,9 +4368,33 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                is defined as deleted is ignored by overload resolution"
                ([over.match.funcs]/8) when a subobject can be neither
                moved nor copied: none is declared */
+            size_t moves_before = 0;
+            for (EntityIndex k : constructors_of(c))
+                if (copy_or_move_constructor(c, k) &&
+                    !entity_table[k].superseded)
+                    moves_before++;
             if (!move_deleted)
                 declare_implicit(c, ImplicitMember::MoveConstructor);
             move_declared = false;
+            /* [over.match.funcs]/8: a constrained defaulted move
+               constructor that is ignored leaves the earlier one it
+               superseded a candidate again */
+            size_t moves_after = 0;
+            for (EntityIndex k : constructors_of(c))
+                if (copy_or_move_constructor(c, k) &&
+                    !entity_table[k].superseded)
+                    moves_after++;
+            if (moves_after == moves_before)
+                for (EntityIndex k : constructors_of(c))
+                    if (entity_table[k].superseded &&
+                        type_table[type_table
+                                       .parameters(entity_table[k]
+                                                       .type.unqualified())[0]
+                                       .unqualified()]
+                                .kind == Type::Kind::RvalueReference) {
+                        entity_table[k].superseded = false;
+                        entity_table[k].constraint_unsatisfied = false;
+                    }
         }
     }
     /* [class.copy.ctor]/10.1: a union with a variant member that has a
@@ -4296,7 +4417,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                defaulted move constructor defined as deleted is ignored by
                overload resolution, [over.match.funcs]/8, so the copy
                serves) */
-            if (!trivial_special_members(k))
+            /* (a defaulted move constructor of the member that is kept is
+               trivial, [class.copy.ctor]/11: next to a deleted copy it
+               still moves the union's bytes) */
+            if (!trivial_special_members(k) &&
+                !entity_table[k].defaulted_move_constructor)
                 move_deleted = true;
         }
     }
@@ -4431,10 +4556,14 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     if (move_implicitly_declared && !written_move && moved_by_bytes &&
         !move_declared && !move_deleted &&
         tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
-        if (!not_by_bytes && !entity_table[c].details().dynamic &&
-            !entity_table[c].union_)
+        /* ([class.copy.ctor]/10: a union's implicit move constructor is
+           deleted for a variant member with a non-trivial move; with only
+           trivial ones it is trivial: libstdc++'s variant of a
+           move-only alternative) */
+        if (!not_by_bytes && !entity_table[c].details().dynamic) {
             entity_table[c].defaulted_move_constructor = true;
-        else if (!entity_table[c].union_)
+            entity_table[c].implicit_move_constructor = true;
+        } else if (!entity_table[c].union_)
             declare_implicit(c, ImplicitMember::MoveConstructor);
     }
     VTRY(accessible, defaulted_assignment_access(c, n));
@@ -5122,6 +5251,38 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     TokenIndex at = n.first_token();
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
+    /* [class.copy.ctor]/10: a defaulted copy constructor is deleted when a
+       subobject's copy constructor is: found before any subobject is
+       constructed, which would use the others' (variant<long, move_only>'s
+       _Move_ctor_base before its _Enable_copy_move) */
+    if (!move) {
+        for (EntityIndex e : order) {
+            QualifiedType sub = entity_table[e].type;
+            if (type_table[sub.unqualified()].kind != Type::Kind::ClassType)
+                continue;
+            EntityIndex k = type_table[sub.unqualified()].entity;
+            bool deleted_copy = false, other_copy = false;
+            for (EntityIndex ctor : constructors_of(k)) {
+                const struct Type &ct =
+                    type_table[entity_table[ctor].type.unqualified()];
+                if (ct.parameter_count != 1)
+                    continue;
+                QualifiedType p0 = type_table.parameters(
+                    entity_table[ctor].type.unqualified())[0];
+                if (type_table[p0.unqualified()].kind !=
+                        Type::Kind::LvalueReference ||
+                    type_table[type_table[p0.unqualified()]
+                                   .operand.unqualified()]
+                            .entity != k ||
+                    !entity_table[ctor].deleted)
+                    continue;
+                deleted_copy = true;
+            }
+            (void)other_copy;
+            if (deleted_copy)
+                return AnalysisResult::IllFormed;
+        }
+    }
     OwnedArray<SemanticIndex> statements;
     /* (read once: a virtual base's construct may add a dynamic class and
        move the table) */
@@ -5624,9 +5785,18 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     } else if (m.destructor) {
         e = entity_table[c].details().destructor;
     } else {
-        for (EntityIndex k : constructors_of(c))
-            if (entity_table[k].type == type)
+        /* [temp.inst]/15: a specialization's declaration whose
+           noexcept-specifier is not instantiated yet (C++17 puts it in the
+           type) is the one whose definition has the other */
+        for (EntityIndex k : constructors_of(c)) {
+            bool pending_spec =
+                entity_table[k].exceptions.allows ==
+                    ExceptionSpecification::Allowance::Unknown &&
+                without_noexcept(entity_table[k].type) ==
+                    without_noexcept(type);
+            if (entity_table[k].type == type || pending_spec)
                 e = k;
+        }
     }
     if (!e || (function_qualified() && !conversion))
         return ill_formed_at_token(m.id,

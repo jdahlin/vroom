@@ -1229,11 +1229,12 @@ Constness SemanticAnalysis::evaluate_value(SemanticIndex node, ConstantValue &v,
     /* (an immediate invocation of a function returning void has none;
        a prvalue of type std::nullptr_t has only the null pointer value) */
     if (c == Constness::Constant && !is_value(v) &&
+        v.kind != ConstantValue::Kind::LongDouble &&
         fundamental_of(semantics[node].type) != FundamentalType::Void &&
         fundamental_of(semantics[node].type) != FundamentalType::StdNullptrT)
         c = Constness::Unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
-    if (c == Constness::Constant &&
+    if (c == Constness::Constant && v.kind != ConstantValue::Kind::LongDouble &&
         !value_kept_exactly(semantics[node].type, v))
         c = Constness::Unknown;
     return c;
@@ -3499,8 +3500,74 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 QualifiedType::make(type_table.pointer_to(x.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::Unknown;
+            /* (a reference parameter bound to the static object, or a call returning
+               a reference to it (std::forward), names it
+               in the tree, which the lowering does not have: the object's
+               own name stands in its place) */
+            SemanticIndex part_node = node;
+            /* (the static object the whole is, or the part of: a base of a
+               base is a part of a part, each named by its member) */
+            OwnedArray<EntityIndex> keys;
+            uint32_t root_place = whole;
+            while (!(root_place & element_place) &&
+                   root_place < state.objects.size() &&
+                   state.objects[root_place].static_part &&
+                   state.objects[root_place].part_key) {
+                keys.append(state.objects[root_place].part_key);
+                root_place = state.objects[root_place].part_of;
+            }
+            EntityIndex root_entity;
+            if (!(root_place & element_place) &&
+                root_place < state.objects.size())
+                root_entity = state.objects[root_place].entity;
+            SemanticIndex named_object = member_node.object();
+            /* (each key the member the tree names too: an element of an
+               array is a part keyed by its subscript, which no member
+               names) */
+            size_t named_keys = 0;
+            while (named_keys < keys.size() &&
+                   semantics[named_object].kind == SemanticNode::Kind::Member &&
+                   semantics[named_object]
+                           .as<SemanticNode::Kind::Member>()
+                           .member() == keys[named_keys]) {
+                named_object = semantics[named_object]
+                                   .as<SemanticNode::Kind::Member>()
+                                   .object();
+                named_keys++;
+            }
+            if (named_keys != keys.size())
+                root_entity = EntityIndex();
+            if (root_entity && !state.objects[root_place].frame &&
+                !entity_table[root_entity].automatic &&
+                !entity_table[root_entity].nonstatic_member &&
+                !(semantics[named_object].kind == SemanticNode::Kind::Entity &&
+                  semantics[named_object].entity_a() == root_entity)) {
+                ExpressionMeaning named;
+                named.type = entity_table[root_entity].type;
+                named.category = ValueCategory::Lvalue;
+                named.entity = root_entity;
+                SemanticIndex named_tree =
+                    expression_node(SemanticNode::Kind::Entity, named, x.at,
+                                    root_entity.index());
+                for (size_t i = keys.size(); i-- > 0;) {
+                    ExpressionMeaning step;
+                    step.type = entity_table[keys[i]].type;
+                    step.category = ValueCategory::Lvalue;
+                    step.evaluation = Constness::Unknown;
+                    named_tree =
+                        expression_node(SemanticNode::Kind::Member, step, x.at,
+                                        named_tree, keys[i].index());
+                }
+                ExpressionMeaning part;
+                part.type = x.type;
+                part.category = x.category;
+                part.evaluation = Constness::Unknown;
+                part_node =
+                    expression_node(SemanticNode::Kind::Member, part, x.at,
+                                    named_tree, member_node.member().index());
+            }
             SemanticIndex address_tree = expression_node(
-                SemanticNode::Kind::Address, address, x.at, node);
+                SemanticNode::Kind::Address, address, x.at, part_node);
             if (designate_static_part(state, whole, object, address_tree,
                                       member_node.member()))
                 return Constness::Constant;
@@ -5742,7 +5809,9 @@ Constness SemanticAnalysis::first_element_pointer(ConstantEvaluation &state,
        that holds the pointer, whose value is the same each time it is
        read (clang: string == also_string): the literal's version */
     if (v.literal) {
-        v.stamp = ++state.serials;
+        /* (the object of the evaluation: a reference to it decays to the
+           same pointer each time, as fmt's consteval format string reads) */
+        v.stamp = state.objects[array].serial;
         if (!state.frame) {
             const TokenIndex made_at = state.literal_token(array);
             if (made_at)
@@ -6900,6 +6969,12 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         /* [basic.fundamental]: an integer or a double analysis folded;
            an object of class type (`E{}`) is made by the cases below */
         FundamentalType f = evaluated_type(x.type);
+        /* ([ext:gnu_float128] binary128, its value a double's here, as
+           bit_cast_store has it) */
+        if (f == FundamentalType::None &&
+            fundamental_of(x.type) == FundamentalType::Float128 &&
+            x.kind == SemanticNode::Kind::Constant)
+            f = FundamentalType::Double;
         if (f != FundamentalType::None) {
             v = value_of(f, x.value);
             return Constness::Constant;
@@ -8830,6 +8905,18 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             constant_node.constant() == 0) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::MemberPointer;
+            return Constness::Constant;
+        }
+        /* [lex.fcon]: a long double or __float128 literal that a double
+           does not hold (3.14159265358979323846L): the analysis keeps no
+           value, the evaluator no arithmetic on one; the value is only
+           copied (a constexpr variable's initialization), and anything
+           that reads it answers unknown */
+        FundamentalType wide = fundamental_of(x.type);
+        if (wide == FundamentalType::LongDouble ||
+            wide == FundamentalType::Float128) {
+            v = ConstantValue();
+            v.kind = ConstantValue::Kind::LongDouble;
             return Constness::Constant;
         }
         return CONST_UNKNOWN;

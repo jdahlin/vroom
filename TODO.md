@@ -23,6 +23,20 @@ and need rechecking against VIR.
   takes integer GCC versions only (not `11.2.1`) and the first triple that has one (clang takes the highest).
   *Validate:* a serialized `--batch` test with limit 1; a symbol longer than 129 bytes; a driver test with a
   dotted GCC directory.
+- [ ] **T-review-1396 Open CodeRabbit points of PR 1396 (each checked as valid or likely).**  A union-like destructor
+  specification from subobjects (`unary-expression.cpp` ~1459); `new T` without initializer in a
+  requires clause lacks clang's `pi` (`expressions-written.cpp` ~1010); a pointer/array member variable template
+  without `static` inside a class template is not rejected (outside one it is); packages: installs ignore the manifest baseline
+  (`--classic`), a rebuilt v++ does not invalidate installed vcc packages, the reference triplet does not select
+  clang, the install is no fixture of the smoke tests; docs: AGENTS.md and HOWTO-project-bringup.md vcpkg setup
+  directories and `PORT[tests]`.  *Validate:* a case in src/test/cxx/run per constructor point, ctest on a fresh
+  build tree for the packages.
+- [x] **T-packages-openttd openttd builds with v++ and passes.**  `packages.openttd.x64-linux-vcc` (debug and release, `openttd -h` and
+  `openttd_test`) and `packages.nlohmann-json-tests.x64-linux-vcc` (88 tests) pass.  Still wrong, found on the way: a member
+  template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) may mangle the bound types
+  (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).  A null glvalue's `typeid` does not throw
+  `std::bad_typeid` yet.
+  *Validate:* `ctest -L packages -R openttd` passes with the vcc triplet.
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish.**  Its headers are found as
   clang does; then `<iostream>` stops at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
   implemented yet", `sema/overload/operator-candidates.cpp`) and `engine.cpp`, `evaluate.cpp`, `score.cpp`, `search.cpp`

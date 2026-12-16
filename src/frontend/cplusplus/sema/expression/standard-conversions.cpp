@@ -1243,6 +1243,20 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                                  .entity_a()]
                         .kind == Entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
+            /* (a function call's result, std::declval<F *>(): its type is
+               the declared one, whatever pointer it is) */
+            if (fp.kind == Type::Kind::Function &&
+                tp.kind == Type::Kind::Function && m.node) {
+                SemanticIndex produced = m.node;
+                while (semantics[produced].kind ==
+                       SemanticNode::Kind::Conversion)
+                    produced = semantics[produced]
+                                   .as<SemanticNode::Kind::Conversion>()
+                                   .operand();
+                if (produced &&
+                    semantics[produced].kind == SemanticNode::Kind::Call)
+                    return ill_formed(at, rule, "dcl.init");
+            }
             /* (a function's name decayed: [conv.func]'s conversion node over
                the entity) */
             if (fp.kind == Type::Kind::Function &&

@@ -839,6 +839,11 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
                                 codegen::StaticTemporary *out)
 {
     CEmitter *l = this;
+    for (const MadeStaticTemporary &seen : made_static_temporaries)
+        if (seen.owner == owner && seen.taken == taken) {
+            *out = seen.made;
+            return true;
+        }
     const SemanticNode &x = l->node(n);
     EntityIndex outer_owner = l->static_owner;
     uint32_t outer_count = l->static_temporaries;
@@ -872,6 +877,8 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
              .per_thread = l->analysis.entity_table[owner].c11_thread_local});
     }
     *out = {.symbol = s, .destroyer = destroyer};
+    made_static_temporaries.append(
+        {.owner = owner, .taken = taken, .made = *out});
     return true;
 }
 
@@ -1141,6 +1148,10 @@ bool CEmitter::function_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
+    /* a definition whose analysis failed (a specialization asked for by an
+       exception specification that was never needed) has no body to lower */
+    if (body.kind != SemanticNode::Kind::FunctionBody)
+        return fail("a function whose definition was not analysed", body.at);
     /* [ext.clang] a function in several target_version versions: its
        resolver (an ifunc) and the versions' symbols are not made */
     for (EntityIndex f : analysis.multiversioned_functions)

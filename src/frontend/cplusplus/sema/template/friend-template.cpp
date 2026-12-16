@@ -880,6 +880,10 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
     /* (a declaration too: its specializations' declarations are analysed
        with its friend specifier, instantiate) */
     function_templates[last_function_template].friend_class = c;
+    /* (a later redeclaration keeps the in-class definition's flag) */
+    if (inner.is(SyntaxKind::FunctionDefinition))
+        function_templates[last_function_template].friend_defined_in_class =
+            true;
     /* (a record this declaration made: one redeclaring a template declared
        before leaves that one as visible as it was) */
     if (!inner.is(SyntaxKind::FunctionDefinition) &&

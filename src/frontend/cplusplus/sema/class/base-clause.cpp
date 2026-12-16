@@ -891,13 +891,11 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
     require_complete(c);
     const Entity &x = entity_table[c];
     EntityIndex found = 0;
-    bool found_public = false;
     EntityIndex found_of = 0;
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex of =
             type_table[entity_table[base_index].type.unqualified()].entity;
         EntityIndex one = class_member_lookup(of, name, ambiguous, filter);
-        bool public_base = entity_table[base_index].access == Access::Public;
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
@@ -916,9 +914,8 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
             entity_table[one].name == name &&
             entity_table[found].name == name && class_template_of(one) &&
             class_template_of(one) == class_template_of(found);
-        /* (direct bases that are the specializations, public: a name reached through another class or a private base has the access error) */
-        if (same_template && public_base && found_public &&
-            class_template_of(of) == class_template_of(one) &&
+        /* (direct bases that are the specializations: a name reached through another class has the access error) */
+        if (same_template && class_template_of(of) == class_template_of(one) &&
             class_template_of(found_of) == class_template_of(found))
             continue;
         /* [impl.clang] declarations of types in different bases that
@@ -953,7 +950,6 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
         if (one) {
             found = one;
             found_of = of;
-            found_public = public_base;
         }
     }
     /* [class.pre]/2: C's own injected-class-name is a declaration of the

@@ -977,6 +977,12 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     {
         /* (A...: the expansion of the pattern's type) */
         bool expansion = ends_in_ellipsis(written);
+        /* (a pointer or reference's pattern, Ts &..., has the ... as the
+           next element of the template-argument-list) */
+        if (written.is_node() && !expansion &&
+            is_operator(tokens[written.end_token()],
+                        PreprocessingOpOrPunc::Ellipsis))
+            expansion = true;
         ExpansionScope expanding_pattern(*this, expansion, 0, true);
         if (written.is(SyntaxKind::SimpleTemplateId)) {
             /* (the qualifier of TT<args>::name) */
@@ -984,6 +990,29 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
             r = template_type(written, 0, false, named);
             if (r == AnalysisResult::WellFormed)
                 type = QualifiedType::make(named, cv_none);
+        } else if (written.is(SyntaxKind::TypeRequirement)) {
+            /* (typename N::A<args>; a requirement's qualified template-id) */
+            SyntaxElement qualifier, id;
+            uint32_t at = 0;
+            for (SyntaxElement part : written.elements()) {
+                if (at == 1)
+                    qualifier = part;
+                if (at == 2)
+                    id = part;
+                at++;
+            }
+            NominatedScope nominated;
+            r = AnalysisResult::Unsupported;
+            if (qualifier.is(SyntaxKind::NestedNameSpecifier) &&
+                id.is(SyntaxKind::SimpleTemplateId) &&
+                nested_name_specifier(qualifier).into(nominated) ==
+                    AnalysisResult::WellFormed) {
+                TypeIndex named = 0;
+                Qualifiers cv = cv_none;
+                r = template_type(id, nominated.entity, true, named, cv);
+                if (r == AnalysisResult::WellFormed)
+                    type = QualifiedType::make(named, cv);
+            }
         } else if (written.is(SyntaxKind::SimpleTypeSpecifier)) {
             /* (a functional cast's N::C<args> in a requirement) */
             TypeIndex named = 0;
@@ -1335,10 +1364,10 @@ EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && class_template_of(e))
         return e;
-    /* a member alias template of the class: an <unresolved-qualifier-level>
-       the same way (sr 1AIT_E ...) */
-    if (e && alias_template_of(e) &&
-        entity_table[entity_table[e].enclosing].kind == Entity::Kind::ClassType)
+    /* an alias template of the class or of a namespace (libstdc++'s
+       std::__is_array_convertible): an <unresolved-qualifier-level> the
+       same way (sr 1AIT_E ...), the alias kept as written */
+    if (e && alias_template_of(e))
         return e;
     return 0;
 }
@@ -1398,6 +1427,12 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     }
     if (!constrained)
         return AnalysisResult::WellFormed;
+    /* [temp.class.spec.match]: a partial specialization is matched while
+       the class that asked for it is being defined: the type-constraints
+       are looked up from the template's namespace, not from that class
+       (std::indirectly_readable_traits<_Tp>'s __detail:: from a class
+       template's member alias) */
+    ScopedValue<EntityIndex> outside_class(defining_class, EntityIndex());
     EntityIndex scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
                        template_lexical_outer(ft));
@@ -1413,6 +1448,12 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         bool qualified = false;
         DeclarationTail written(SyntaxRef(q), 0);
         SyntaxElement concept_name = written.first;
+        /* [temp.res]/10: the type-constraint's names are looked up from the
+           template's declaration, not from the use that asked (ranges'
+           __detail::__different_from, asked by <concepts>' is_constructible_v
+           before that namespace's later reopenings) */
+        ScopedValue<TokenIndex> declared_horizon(lookup_horizon,
+                                                 horizon_of(ft.declaration));
         if (parts >= 2 && written.first.is(SyntaxKind::NestedNameSpecifier)) {
             NominatedScope ns;
             AnalysisResult nr = with_value(current_scope, lookup_scope, [&] {
@@ -1455,9 +1496,24 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             ct && rest == 1 && function_templates[ct].parameter_count == 2 &&
             template_parameter_is_pack(function_templates[ct].first_parameter +
                                        1);
+        /* [temp.param]/4: C<T> where C's other parameters have default
+           template-arguments (three_way_comparable<T, partially_ordered>) */
+        bool defaulted_tail =
+            ct && rest == 1 && function_templates[ct].parameter_count > 1;
+        for (uint32_t d = 1;
+             defaulted_tail && d < function_templates[ct].parameter_count;
+             d++) {
+            TemplateParameterParts parts_of;
+            defaulted_tail =
+                template_parameter_form(
+                    template_parameter_nodes
+                        [function_templates[ct].first_parameter + d],
+                    parts_of) &&
+                parts_of.has_default;
+        }
         if (!ct ||
             (rest == 1 && function_templates[ct].parameter_count != 1 &&
-             !trailing_empty_pack) ||
+             !trailing_empty_pack && !defaulted_tail) ||
             template_parameter_is_pack(function_templates[ct].first_parameter))
             return not_supported_because(x.constraint, "temp.param",
                                          "a constrained parameter whose "
@@ -1483,7 +1539,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             if (trailing_empty_pack)
                 arguments.append(make_pack({}));
             AnalysisResult r = AnalysisResult::WellFormed;
-            if (rest != 1)
+            if (rest != 1 || defaulted_tail)
                 r = template_id_arguments_in(x.constraint, ct, scope,
                                              arguments);
             if (r != AnalysisResult::WellFormed)

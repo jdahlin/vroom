@@ -101,6 +101,18 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         return expression_of_constraint(t, b.left) &&
                expression_of_constraint(t, b.right);
     }
+    case SyntaxKind::ConditionalExpression: {
+        /* [abi:expressions] c ? a : b is qu <expression> <expression>
+           <expression> */
+        ConditionalOperationConditional conditional =
+            ConditionalOperation(c).conditional();
+        if (!conditional || !conditional.then())
+            return false;
+        enc.write(ItaniumOperator::QuConditional);
+        return expression_of_constraint(t, conditional.condition()) &&
+               expression_of_constraint(t, conditional.then()) &&
+               expression_of_constraint(t, conditional.otherwise());
+    }
     case SyntaxKind::PrimaryExpression: {
         ParenthesizedOrThisParenthesized p =
             ParenthesizedOrThis(c).parenthesized();
@@ -293,6 +305,30 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                     return false;
             } else if (req.is(SyntaxKind::CompoundRequirement)) {
                 if (!compound_requirement(t, req))
+                    return false;
+            } else if (req.is(SyntaxKind::TypeRequirement)) {
+                /* [abi:expressions] <requirement> ::= T <type>: typename
+                   N<args>; (an alias template's specialization mangles as
+                   the type it names) */
+                SyntaxElement named;
+                uint32_t at = 0;
+                for (SyntaxElement part : req.elements()) {
+                    if (at++ == 1)
+                        named = part;
+                }
+                if (req.size() == 4 && named &&
+                    named.is(SyntaxKind::NestedNameSpecifier)) {
+                    /* (typename N::A<args>;) */
+                    enc.write(Terminal::TTypeRequirement);
+                    if (!constraint_written_type(t, req))
+                        return false;
+                    continue;
+                }
+                if (req.size() != 3 || !named ||
+                    !named.is(SyntaxKind::SimpleTemplateId))
+                    return false;
+                enc.write(Terminal::TTypeRequirement);
+                if (!constraint_written_type(t, named))
                     return false;
             } else {
                 return false;
@@ -843,9 +879,14 @@ bool ItaniumMangler::template_args_of_constraint(EntityIndex t, SyntaxElement c)
     /* (more than one argument: a template-argument-list) */
     OwnedArray<SyntaxElement> written;
     template_arguments_written(c, written);
-    for (SyntaxElement a : written)
+    for (SyntaxElement a : written) {
+        /* (the ... of a pattern Ts &... stands apart: constraint_type took
+           it with the pattern) */
+        if (a.is(PreprocessingOpOrPunc::Ellipsis))
+            continue;
         if (!type_argument_of_constraint(t, a))
             return false;
+    }
     enc.write(Terminal::EEnd);
     return true;
 }

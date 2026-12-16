@@ -679,9 +679,46 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
                           "type other than cv bool, or a pointer to a "
                           "completely-defined object type",
                           subclause);
+    /* a pointer to a class not defined (yet) or being defined (no size): not a pointer to a
+       completely-defined object type, ill-formed (in a requires-expression
+       the requirement is unsatisfied: libstdc++'s __cpp17_iterator of
+       basic_json*, inside basic_json) */
+    if (is_pointer(m.type) && is_object_pointer(m.type)) {
+        const struct Type &pointee =
+            type_table[type_table[m.type.unqualified()].operand.unqualified()];
+        /* ([temp.inst]/1: the class is completed, instantiated if it is a
+           specialization, where its completeness matters) */
+        if (pointee.kind == Type::Kind::ClassType)
+            require_complete(pointee.entity);
+        if (pointee.kind == Type::Kind::ClassType &&
+            (!entity_table[pointee.entity].defined ||
+             !size_of_type(type_table[m.type.unqualified()].operand)))
+            return ill_formed(n,
+                              "the type of the operand shall be an "
+                              "arithmetic type other than cv bool, or a "
+                              "pointer to a completely-defined object type",
+                              subclause);
+    }
+    /* [expr.pre.incr]/1: "a pointer to a completely-defined object type":
+       void and function pointers are not (clang: an error, so in a
+       requires-expression the requirement is unsatisfied) */
+    if (is_pointer(m.type) && !is_object_pointer(m.type))
+        return ill_formed(n,
+                          "the type of the operand shall be an arithmetic "
+                          "type other than cv bool, or a pointer to a "
+                          "completely-defined object type",
+                          subclause);
     if (is_pointer(m.type) &&
-        (!is_object_pointer(m.type) ||
-         !size_of_type(type_table[m.type.unqualified()].operand)))
+        type_table[type_table[m.type.unqualified()].operand.unqualified()]
+                .kind == Type::Kind::Array &&
+        !size_of_type(type_table[m.type.unqualified()].operand))
+        return ill_formed(n,
+                          "the type of the operand shall be an arithmetic "
+                          "type other than cv bool, or a pointer to a "
+                          "completely-defined object type",
+                          subclause);
+    if (is_pointer(m.type) &&
+        !size_of_type(type_table[m.type.unqualified()].operand))
         return not_supported_because(n, subclause,
                                      "an increment or decrement of a pointer "
                                      "without a sized object type");
@@ -949,8 +986,18 @@ AnalysisResult SemanticAnalysis::indirection_of(SyntaxRef n, TokenIndex at,
     VTRY(r, operand_value(n, m));
     if (!is_pointer(m.type)) {
         const struct Type &object = type_table[m.type.unqualified()];
+        /* [over.built]/6: a conversion function template gives the
+           built-in operator*(T*) no pointer type (clang), so a class with
+           templates alone has none either */
+        bool templates_alone = false;
+        if (object.kind == Type::Kind::ClassType) {
+            OwnedArray<EntityIndex> plain, templates;
+            templates_alone =
+                visible_conversion_functions(object.entity, plain, templates) &&
+                plain.empty();
+        }
         if (fundamental_of(m.type) == FundamentalType::None &&
-            object.kind != Type::Kind::Enumeration &&
+            object.kind != Type::Kind::Enumeration && !templates_alone &&
             !(object.kind == Type::Kind::ClassType &&
               !converts_to_non_class(object.entity, false)))
             return not_supported_because(
@@ -1444,6 +1491,25 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 work.append(built.object());
             for (uint32_t i = 0; i < built.arguments_count(); i++)
                 work.append(semantics.nodes(built.arguments_first())[i]);
+            break;
+        }
+        case SemanticNode::Kind::Destroy: {
+            /* [except.spec]/8: an explicit destructor call throws as the
+               destructor's specification says (an implicit one's: its
+               subobjects') */
+            auto destroyed = s.as<SemanticNode::Kind::Destroy>();
+            if (destroyed.destructor()) {
+                bool throws = false;
+
+                class_destructible(
+                    entity_table[destroyed.destructor()].enclosing, throws,
+                    true);
+                if (throws) {
+                    throwing = true;
+                    break;
+                }
+            }
+            work.append(destroyed.object());
             break;
         }
         case SemanticNode::Kind::MemberPointer:

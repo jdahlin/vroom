@@ -1235,6 +1235,14 @@ struct Entity {
     bool delegating : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
+    /* a member function of a class template specialization named while
+       another class is defined (a CRTP base): its trailing requires-clause is
+       not evaluated until the function is used ([temp.constr.decl]/3, as
+       clang: the derived class is complete by then) */
+    bool constraint_pending : 1 = false;
+    /* a constructor a satisfied, more constrained defaulted one of its signature
+       replaces ([special]/6): left out of overload resolution, still declared */
+    bool superseded : 1 = false;
     /* [over.load]/2: a member function declared with a trailing
        requires-clause (it overloads one that differs in it) */
     bool trailing_requires : 1 = false;
@@ -1336,6 +1344,10 @@ struct Entity {
        ([class.copy.ctor]/11, [class.copy.assign]/9): no entity; the move
        constructor copies the bytes (construct) */
     bool defaulted_move_constructor : 1 = false;
+    /* [class.copy.ctor]/11: defaulted_move_constructor is the implicit
+       one (trivial as a subobject's), declared by no one: no
+       user-declared constructor of an aggregate */
+    bool implicit_move_constructor : 1 = false;
     /* X(const X&) = default: no entity when trivial */
     bool defaulted_copy_constructor : 1 = false;
     /* X(X&) = default ([dcl.fct.def.default]/2): no entity when trivial; a
@@ -3322,6 +3334,7 @@ class SemanticAnalysis
        (class/triviality.cpp) */
     bool bases_construct_nothing(EntityIndex c) const;
     bool trivial_defaulted_default_constructor(EntityIndex c) const;
+    bool default_constructor_trivial(EntityIndex c) const;
     /* C++03 ([class.ctor]/5 there): the implicit default constructor
        would be trivial, whatever makes its definition ill-formed */
     bool cxx03_trivial_default(EntityIndex c) const;
@@ -3491,6 +3504,10 @@ class SemanticAnalysis
     const LiteralValue &literal_value(TokenIndex t) const
     {
         return tokens.files.value_of(tokens[t]);
+    }
+    bool floating_literal_at(TokenIndex t) const
+    {
+        return tokens[t].literal == LiteralKind::FloatingPointLiteral;
     }
 
     /* the closure numbers of the translation unit [impl.clang] gives a
@@ -4897,6 +4914,10 @@ class SemanticAnalysis
                                   OwnedArray<WrittenBinding> &found,
                                   bool every_name = false);
     bool names_nothing_dependent(SyntaxRef x);
+    void stand_in_packs(SyntaxRef n, OwnedArray<EntityIndex> &packs,
+                        OwnedArray<Entity> &saved);
+    void restore_packs(OwnedArray<EntityIndex> &packs,
+                       OwnedArray<Entity> &saved);
     void collect_written_casts(SyntaxElement x,
                                OwnedArray<WrittenBinding> &found);
     bool ends_in_ellipsis(SyntaxElement a) const;
@@ -6300,7 +6321,7 @@ class SemanticAnalysis
     bool pass_deferred_needs();
     bool emitted_functions_needed();
     bool static_member_destructor_needed(QualifiedType type);
-    bool deleting_destructor_needs(EntityIndex c);
+    bool deleting_destructor_needs(EntityIndex c, EntityIndex destructor);
     /* set by a default member initializer that is ill-formed: an error of
        the class itself ([class.mem]/6), not a reason a defaulted
        constructor is deleted */
@@ -6675,6 +6696,10 @@ class SemanticAnalysis
                                uint32_t name) const;
     bool names_parameter_of_class(SyntaxRef n, EntityIndex c);
     AnalysisResult member_noexcept_specifiers(EntityIndex c);
+    /* whether the class of t has no size and cannot get one before its
+       own definition ends: a class being defined, or a specialization one
+       of whose type arguments is (a pair<int, J> inside J) */
+    bool awaits_definition(QualifiedType t, unsigned depth = 0) const;
     /* the noexcept-specifiers left value-dependent in templates' own
        declarations */
     OwnedArray<SyntaxRef> dependent_exception_specifications;
@@ -7944,7 +7969,7 @@ class SemanticAnalysis
     AnalysisResult defaulted_or_deleted_special_member(
         EntityIndex c, SyntaxRef n, SyntaxElement d, SyntaxElement body,
         Access access, bool constexpr_specified, bool virtual_specified,
-        bool explicit_specified);
+        bool explicit_specified, bool constrained = false);
     AnalysisResult defaulted_copy_assignment(EntityIndex c, SyntaxRef n,
                                              SyntaxElement d,
                                              const Specified &s, Access access);
@@ -8166,6 +8191,18 @@ class SemanticAnalysis
                                         bool definition);
     /* [class.ctor], [class.dtor]: a member-declaration without a
        decl-specifier-seq: a constructor or destructor of c */
+    /* [class.dtor]/4: a prospective destructor whose constraints are not
+       satisfied is no destructor of the class */
+    void unsatisfied_destructor_is_none(EntityIndex c, EntityIndex declared);
+    /* whether the constraint of f, a member function whose trailing
+       requires-clause was left for its use (constraint_pending), is not
+       satisfied; evaluated now, once */
+    bool constraint_unsatisfied_now(EntityIndex f);
+    /* the class whose body is being defined was named while another class
+       is defined (class_definition_body's postpone) */
+    bool defining_class_postponed = false;
+    /* the exception specifications of members with a constraint_pending */
+    OwnedArray<PendingNoexcept> lazy_noexcepts;
     AnalysisResult special_member_declarator(
         EntityIndex c, SyntaxRef declaration, SyntaxElement d, Access access,
         bool definition, bool constexpr_specified = false,
@@ -8562,6 +8599,9 @@ class SemanticAnalysis
            an ordinary lookup until a declaration at namespace scope
            redeclares it ([namespace.memdef]/3) */
         bool friend_declaration = false;
+        /* defined by the friend declaration itself: one defined later in
+           its namespace is lexically there, not in the class */
+        bool friend_defined_in_class = false;
         SyntaxRef declaration = 0, definition = 0;
         /* a function template's function-definition or (declared, not
            yet defined: definition 0) simple-declaration, whose first two

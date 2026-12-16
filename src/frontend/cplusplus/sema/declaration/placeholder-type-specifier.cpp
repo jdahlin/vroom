@@ -967,7 +967,8 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
     ScopedValue<TokenIndex> target(overload_target_token,
                                    overload_target_token);
     if (defining_bodies && x.enclosing == defining_bodies_class &&
-        entity_table[x.enclosing].instantiation) {
+        (entity_table[x.enclosing].instantiation ||
+         templated_class(x.enclosing))) {
         for (size_t i = 0; i < defining_bodies->size(); i++) {
             SyntaxRef body = (*defining_bodies)[i];
             if (!body || !declared_by(e, body))

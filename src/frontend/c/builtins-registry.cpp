@@ -42,6 +42,16 @@ static constexpr cc::Builtin builtin_table[] = {
     {"__builtin_" name, cc::CcBuiltinX86Stencil, 0, signature},
 #include "frontend/x86-stencil-names.inc"
 #undef X86_STENCIL
+    /* one instruction without operands (clang's xmmintrin.h _mm_pause, libstdc++'s
+       __thread_relax): the C++ front end lowers them as asm (x86_instructions) */
+    {.name = "__builtin_ia32_pause",
+     .id = cc::CcBuiltinX86Instruction,
+     .flags = 0,
+     .sig = "v"},
+    {.name = "__builtin_ia32_rdtsc",
+     .id = cc::CcBuiltinX86Instruction,
+     .flags = 0,
+     .sig = "W"},
     {.name = "__builtin_ia32_pblendvb128",
      .id = cc::CcBuiltinX86Blendvb,
      .flags = 1,

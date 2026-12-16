@@ -182,7 +182,7 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
             if (m.details().default_initializer)
                 has_default_init = true;
             if (EntityIndex mc = element_class(m.type))
-                if (!trivial_special_members(mc))
+                if (!default_constructor_trivial(mc))
                     has_nontrivial = true;
         }
         return !has_default_init && has_nontrivial;
@@ -371,8 +371,14 @@ bool SemanticAnalysis::declares_move_assignment(EntityIndex c,
         return false;
     }
     for (EntityIndex overload : overloads_of(found.entity)) {
-        if (entity_table[overload].kind != Entity::Kind::Function)
+        if (entity_table[overload].kind != Entity::Kind::Function) {
+            /* a member function template is no move assignment operator
+               ("non-template", a base's too: std::pair's operator=(_UPair&&)
+               under a class derived from it) */
+            if (member_function_template_of(overload))
+                continue;
             return true;
+        }
         if (!entity_table[overload].implicit &&
             move_assignment_operator(overload, c))
             return true;
@@ -401,6 +407,19 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
        is deleted only if declared = delete (not because of a move
        constructor or subobject) */
     uint32_t eq = operator_name(PreprocessingOpOrPunc::Equal);
+    /* [over.match.best]/2.6, [over.load]/2: beside an unconstrained copy
+       assignment operator, a satisfied one with a requires-clause is the
+       more constrained and the one called (std::pair's `operator=(const
+       pair&) = delete` and the constrained definition after it) */
+    for (EntityIndex f = entity_table.find(c, eq);
+         f && entity_table[f].enclosing == c;
+         f = entity_table[f].details().next_overload) {
+        const Entity &constrained = entity_table[f];
+        if (constrained.kind == Entity::Kind::Function &&
+            constrained.trailing_requires && !constrained.implicit &&
+            copy_assignment_operator(f, c) && !constraint_unsatisfied_now(f))
+            return constrained.deleted;
+    }
     for (EntityIndex f = entity_table.find(c, eq);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {

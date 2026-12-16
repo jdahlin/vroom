@@ -1102,6 +1102,24 @@ AnalysisResult SemanticAnalysis::same_type_copy(SyntaxRef at,
         result.evaluation = c.evaluation;
         return AnalysisResult::WellFormed;
     }
+    /* a _Complex of another part type from any other operand (a call's
+       result, a member): one conversion that evaluates it once and
+       converts both parts ([conv.double] of each; libstdc++'s
+       complex<float>(const complex<double> &) of __z.__rep()) */
+    if (m.type.unqualified() != type.unqualified() &&
+        type_table[type.unqualified()].kind == Type::Kind::Complex &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Complex &&
+        m.node) {
+        m.type = QualifiedType::make(type.unqualified(), cv_none);
+        m.category = ValueCategory::Prvalue;
+        m.evaluation = Constness::Unknown;
+        m.beyond_integral_constant = true;
+        converted(m, ConversionKind::Floating);
+        result = InitializedValue();
+        result.node = m.node;
+        result.evaluation = m.evaluation;
+        return AnalysisResult::WellFormed;
+    }
     if (m.type.unqualified() != type.unqualified())
         return not_supported_because(
             at, "dcl.init", "an extension type initialized from another type");
@@ -2424,10 +2442,28 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                expansion's elements as arguments (expression_list_meanings);
                other targets of one are not analysed */
             if (target.kind != Type::Kind::ClassType &&
-                has_pack_expansion(parts.list))
+                has_pack_expansion(parts.list)) {
+                /* (in a specialization the expansion has its elements:
+                   one is the scalar's or reference's initializer, as
+                   T x(std::forward<Args>(args)...) with T = int) */
+                OwnedArray<ExpressionMeaning> arguments;
+                VTRY(r, expression_list_meanings(parts.list, arguments));
+                if (arguments.size() == 1)
+                    return initialize_with(init, arguments[0], type,
+                                           InitForm::Direct)
+                        .into(result);
+                if (arguments.size() > 1)
+                    return ill_formed(init,
+                                      "if the entity being initialized does "
+                                      "not have class type, the "
+                                      "expression-list in a parenthesized "
+                                      "initializer shall be a single "
+                                      "expression",
+                                      "dcl.init");
                 return not_supported_because(
                     init, "temp.variadic",
-                    "a pack expansion in a parenthesized initializer");
+                    "an empty pack expansion in a parenthesized initializer");
+            }
             if (target.kind == Type::Kind::Array)
                 return not_supported_because(
                     init, "dcl.init",

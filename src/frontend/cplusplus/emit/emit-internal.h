@@ -123,6 +123,15 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         int64_t addend{};
     };
     OwnedArray<ExtendedTemporarySymbol> extended_temporaries;
+    /* the objects of static storage the builder made for a static's
+       initialization, by owner and position: a function built again (the
+       conditional temporaries' flags) asks for the same ones */
+    struct MadeStaticTemporary {
+        EntityIndex owner;
+        uint32_t taken{};
+        codegen::StaticTemporary made;
+    };
+    OwnedArray<MadeStaticTemporary> made_static_temporaries;
     /* __tls_init and the calls it makes: the ordered ones' initializers
        ([basic.start.dynamic]/7) */
     uint32_t tls_init = 0;

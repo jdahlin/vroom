@@ -244,6 +244,8 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
                 std::bit_cast<uint64_t>(common::softfloat_to_double(exact));
             v.long_double_to_float_bits =
                 std::bit_cast<uint32_t>(common::softfloat_to_float(exact));
+            v.wide_bits_low = static_cast<uint64_t>(exact);
+            v.wide_bits_high = static_cast<uint64_t>(exact >> 64);
         }
     }
     v.floating_bits_low = static_cast<uint64_t>(bits);

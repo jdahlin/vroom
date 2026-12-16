@@ -35,6 +35,41 @@ bool SemanticAnalysis::trivial_defaulted_default_constructor(
     return true;
 }
 
+/* [class.default.ctor]/3: whether class c's default constructor is trivial:
+   no virtual functions or virtual bases, no default member initializer, and
+   each base and member of class type has a trivial one; a declared
+   X() = default beside other constructors counts as the implicit one
+   (X(const X&) = delete next to it does not make it non-trivial, which
+   trivial_special_members, all the special members at once, would say) */
+bool SemanticAnalysis::default_constructor_trivial(EntityIndex c) const
+{
+    const Entity &x = entity_table[c];
+    if (trivial_special_members(c))
+        return true;
+    if (x.details().dynamic ||
+        (x.details().first_constructor &&
+         !trivial_defaulted_default_constructor(c)) ||
+        x.details().constructor_templates)
+        return false;
+    bool trivial = true;
+    for (EntityIndex base_index : bases_of(x)) {
+        EntityIndex k = element_class(entity_table[base_index].type);
+        if (entity_table[base_index].virtual_base ||
+            (k && !default_constructor_trivial(k)))
+            trivial = false;
+    }
+    for (EntityIndex member_index : members_of(x)) {
+        const Entity &m = entity_table[member_index];
+        if (!m.nonstatic_member || m.base_subobject)
+            continue;
+        EntityIndex k = element_class(m.type);
+        if (m.details().default_initializer ||
+            (k && k != c && !default_constructor_trivial(k)))
+            trivial = false;
+    }
+    return trivial;
+}
+
 /* C++03 [class.ctor]/5: "A constructor is trivial if it is an
    implicitly-declared default constructor and if: its class has no virtual
    functions and no virtual base classes, and all the direct base classes

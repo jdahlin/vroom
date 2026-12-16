@@ -220,6 +220,14 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
     if (member)
         return not_supported_because(
             n, "dcl.fct", "a member's parameter of a qualified function type");
+    /* (a member function template's specialization's is a member's:
+       [temp.mem]; libstdc++'s default_delete<T[]>::operator() const) */
+    if (instantiating &&
+        !is_namespace(entity_table[instantiations[InstantiationRef::from_number(
+                                                      instantiating)]
+                                       .template_entity]
+                          .enclosing))
+        return AnalysisResult::WellFormed;
     return ill_formed(n,
                       "a function type with a cv-qualifier-seq or a "
                       "ref-qualifier shall appear only as the function type "
@@ -916,8 +924,17 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             value = dynamic_exception_value(dynamic_exceptions, types);
         }
     } else if (dynamic_exceptions) {
-        /* not analysed with the declaration ([temp.inst]/15) */
-        value.allows = ExceptionSpecification::Allowance::Unknown;
+        /* not analysed with the declaration ([temp.inst]/15): but throw()
+           lists nothing to analyse (an override of libstdc++'s
+           codecvt::do_encoding() const throw() compares with it) */
+        if (dynamic_exceptions.end_token() - dynamic_exceptions.first_token() ==
+            3) {
+            OwnedArray<uint32_t> none;
+            value = dynamic_exception_value(dynamic_exceptions, none);
+            value.written = specified_exceptions;
+        } else {
+            value.allows = ExceptionSpecification::Allowance::Unknown;
+        }
     }
     deferred_noexcept = deferred_dynamic;
     deferred_first_parameter = deferred_parameter_count = 0;
@@ -940,6 +957,12 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            the candidate viable (llvm's cl::apply(O, Ms...) finding
            std::apply by ADL, whose noexcept names tuple_size_v<M>) */
         bool tentative = substituting && substituting_function_declarator;
+        /* (a member of a specialization being instantiated: one nothing
+           needs is never analysed, libstdc++'s unique_ptr<void>::operator*
+           with noexcept(noexcept(*declval<void *>())) */
+        if (may_qualify && defining_class &&
+            entity_table[defining_class].instantiation)
+            tentative = true;
         SubstitutionMark noexcept_mark = mark_substitution();
         size_t unsupported_before = unsupported.size();
         /* (the expression may name a function type, whose declarator

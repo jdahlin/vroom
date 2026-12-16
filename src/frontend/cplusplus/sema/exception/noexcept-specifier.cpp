@@ -82,6 +82,11 @@ bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
 {
     if (!defining_class || entity_table[defining_class].details().size)
         return false;
+    /* (a parameter of the class's type: noexcept(Base(std::move(m), a)) of
+       libstdc++'s match_results(match_results&&, const _Alloc&), whose
+       conversion to its base needs the class's bases) */
+    if (names_parameter_of_class(n, defining_class))
+        return true;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
@@ -132,6 +137,30 @@ bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
     return false;
 }
 
+bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
+{
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind != Type::Kind::ClassType ||
+        entity_table[r.entity].kind != Entity::Kind::ClassType ||
+        entity_table[r.entity].details().size)
+        return false;
+    if (entity_table[r.entity].instantiation.number() == 0 || depth > 8)
+        return true;
+    const InstantiationRecord &x =
+        instantiations[entity_table[r.entity].instantiation];
+    /* (its member-specification is being analysed) */
+    if (x.defining)
+        return true;
+    for (uint32_t i = 0; i < x.argument_count; i++) {
+        const TemplateArgument &argument =
+            template_arguments[x.first_argument + i];
+        if (argument.kind == TemplateArgument::KindT::Type &&
+            awaits_definition(argument.type, depth + 1))
+            return true;
+    }
+    return false;
+}
+
 /*
  * [class.mem]/6: the noexcept-specifier of member functions of the class c
  * that name c, analysed with c complete: each function's type then says
@@ -149,7 +178,14 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
        instantiate a class, whose own run would edit it under the loop */
     OwnedArray<PendingNoexcept> others;
     for (const PendingNoexcept &p : pending_noexcepts) {
-        if (entity_table[p.function].enclosing == c)
+        /* [temp.inst]/15, [temp.constr.decl]/3: a member whose trailing
+           requires-clause is not evaluated yet has its specification
+           instantiated with it (constraint_unsatisfied_now), after the
+           class that named this one as a base is complete */
+        if (entity_table[p.function].enclosing == c &&
+            entity_table[p.function].constraint_pending)
+            lazy_noexcepts.append(p);
+        else if (entity_table[p.function].enclosing == c)
             mine.append(p);
         else
             others.append(p);
@@ -157,6 +193,22 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
     pending_noexcepts.clear();
     for (const PendingNoexcept &p : others)
         pending_noexcepts.append(p);
+    /* [temp.inst]/15: a specialization's specification is instantiated when
+       needed, and not while an argument class has no size yet (a vector of
+       pair<int, J> inside J: its specifications complete the pair, whose
+       traits ask J, being defined, for its size): left unknown */
+    if (entity_table[c].instantiation.number() != 0) {
+        const InstantiationRecord &x =
+            instantiations[entity_table[c].instantiation];
+        for (uint32_t i = 0; i < x.argument_count; i++) {
+            const TemplateArgument &argument =
+                template_arguments[x.first_argument + i];
+            if (argument.kind != TemplateArgument::KindT::Type)
+                continue;
+            if (awaits_definition(argument.type))
+                return result;
+        }
+    }
     for (const PendingNoexcept &p : mine) {
         function_parameters.clear();
         for (size_t i = 0; i < p.parameter_count; i++)
@@ -240,7 +292,10 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             f.exceptions.allows = ExceptionSpecification::Allowance::None;
         else
             f.exceptions.allows = ExceptionSpecification::Allowance::All;
-        if (!non_throwing)
+        /* [except.spec]/2: part of the type since C++17 only (as the
+           declarator's own type, whose definition must match) */
+        if (!non_throwing || !tokens.files.behavior.has(
+                                 LanguageFeature::ExceptionSpecificationInType))
             continue;
         const struct Type old = type_table[f.type.unqualified()];
         OwnedArray<QualifiedType> parameters;

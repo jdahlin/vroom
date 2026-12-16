@@ -13,6 +13,14 @@ vcpkg_cmake_configure(
         -DOPTION_USE_ASSERTS=ON
         -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=ON
 )
+# The *-vcc triplets configure as cross builds (vcpkg passes CMAKE_SYSTEM_NAME), where CMake
+# leaves the generator tools (`COMMAND strgen`, `settingsgen`) as bare names: put the directories
+# the tools are built in on PATH.
+foreach(config dbg rel)
+    foreach(tool strgen settingsgen)
+        vcpkg_add_to_path("${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-${config}/src/${tool}")
+    endforeach()
+endforeach()
 vcpkg_cmake_build()
 vcpkg_execute_required_process(
     COMMAND "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel/openttd" -h

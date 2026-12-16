@@ -183,6 +183,8 @@ struct Inlined {
     /* [class.copy.elision]/1.1: the body's variable that is the result */
     EntityIndex named;
     uint32_t cleanups = 0;
+    /* how many try blocks were open when it was entered */
+    uint32_t tries = 0;
 };
 
 /* what a classification builtin asks of a long double */
@@ -820,6 +822,13 @@ class Emitter
     {
         return a.semantics[n];
     }
+    /* [except.spec]/2: before C++17 the specification is no part of the
+       function's type: the entity's own says whether it cannot throw */
+    bool function_cannot_throw(const Entity &f) const
+    {
+        return record(f.type).non_throwing ||
+               f.exceptions.allows == ExceptionSpecification::Allowance::None;
+    }
     const Type &record(QualifiedType t) const
     {
         return a.type_table[t.unqualified()];
@@ -1096,7 +1105,7 @@ class Emitter
     OwnedArray<SemanticIndex> static_bindings;
     void static_extensions(SemanticIndex index);
     SemanticIndex static_backing_literal(SemanticIndex init) const;
-    bool nested_backing_array(SemanticIndex index) const;
+    void collect_static_literals(SemanticIndex init);
     Value next_static_temporary(uint32_t &destroyer, SemanticIndex n,
                                 bool backing);
     EntityIndex static_variable;
@@ -1129,9 +1138,10 @@ class Emitter
     }
     void register_destructor(const StaticGuard &g, uint32_t destroyer,
                              Value object);
-    /* the compound literal that is a static's initializer_list array, and
-       the guard that says where it is */
-    SemanticIndex static_literal;
+    /* the compound literals that are the initializer_list arrays of a
+       static's initializer (a list of lists has several), each made once
+       where it is met */
+    OwnedArray<SemanticIndex> static_literals;
     bool static_object(EntityIndex variable, SemanticIndex init,
                        const StaticGuard &g, Value object, Value aborted,
                        bool constant, EntityIndex destructor, Scalar s);
@@ -3803,7 +3813,7 @@ bool Emitter::complete_destructor(const SemanticNode &body)
     /* [class.dtor]/13: the virtual bases are destroyed though the base
        object destructor throws: each on the pad of the call, after the ones
        constructed after it */
-    bool throwing = r.exceptions && !record(x.type).non_throwing;
+    bool throwing = r.exceptions && !function_cannot_throw(x);
     bool cleaned =
         throwing &&
         subobject_cleanups(
@@ -4311,7 +4321,7 @@ struct X86Instruction {
     bool by_address;
 };
 
-static constexpr std::array<X86Instruction, 12> x86_instructions = {{
+static constexpr std::array<X86Instruction, 13> x86_instructions = {{
     {.name = "_mm_pause",
      .text = "pause",
      .arguments = 0,
@@ -4361,6 +4371,11 @@ static constexpr std::array<X86Instruction, 12> x86_instructions = {{
      .text = "rdtsc",
      .arguments = 0,
      .outputs = 2,
+     .by_address = false},
+    {.name = "__builtin_ia32_pause",
+     .text = "pause",
+     .arguments = 0,
+     .outputs = 0,
      .by_address = false},
     {.name = "__builtin_ia32_rdtsc",
      .text = "rdtsc",
@@ -4892,8 +4907,8 @@ bool Emitter::delete_object(const SemanticNode &n)
         const Entity &d =
             a.entity_table[node(deleted.destruction()).entity_b()];
         auto slot = static_cast<int64_t>(d.details().vtable_slot) + 1;
-        call_symbol(virtual_callee(p, slot), d.type,
-                    record(d.type).non_throwing, p, {});
+        call_symbol(virtual_callee(p, slot), d.type, function_cannot_throw(d),
+                    p, {});
         ok = !*why;
     } else if (deleted.virtual_destructor() == 2) {
         /* ::delete: the complete object destructor through the table, then
@@ -4911,13 +4926,13 @@ bool Emitter::delete_object(const SemanticNode &n)
             auto slot = static_cast<int64_t>(d.details().vtable_slot);
             /* [expr.delete]/7: freed when the destructor throws too */
             auto mark = cleanups.size();
-            if (deleted.deallocation() && !record(d.type).non_throwing)
+            if (deleted.deallocation() && !function_cannot_throw(d))
                 cleanups.append({.object = whole,
                                  .destructor = {},
                                  .deallocation = deleted.deallocation(),
                                  .eh_only = true});
             call_symbol(virtual_callee(p, slot), d.type,
-                        record(d.type).non_throwing, p, {});
+                        function_cannot_throw(d), p, {});
             cleanups.resize(mark);
             allocated = whole;
             ok = !*why &&
@@ -4954,7 +4969,7 @@ bool Emitter::delete_array(const SemanticNode &n)
     QualifiedType destroyed;
     EntityIndex destructor = a.element_destructor(element, destroyed);
     bool throwing = r.exceptions && destructor &&
-                    !record(a.entity_table[destructor].type).non_throwing;
+                    !function_cannot_throw(a.entity_table[destructor]);
     Value p = value(deleted.operand());
     if (!p)
         return false;
@@ -6717,25 +6732,22 @@ bool Emitter::static_reference(SemanticIndex init, Value object)
     return true;
 }
 
-/* whether a list inside init has a std::initializer_list's backing array:
-   it lives as the static does, which neither lowering does yet below the
-   initializer itself */
-bool Emitter::nested_backing_array(SemanticIndex index) const
+/* the backing arrays of the std::initializer_lists init initializes, the
+   lists of a list too: they live as the static does ([class.temporary]/6) */
+void Emitter::collect_static_literals(SemanticIndex init)
 {
-    while (index && (node(index).kind == SemanticNode::Kind::Conversion ||
-                     node(index).kind == SemanticNode::Kind::BindReference))
-        index = node(index).children()[0];
-    if (!index || node(index).kind != SemanticNode::Kind::InitializerList)
-        return false;
-    const SemanticNode &list = node(index);
-    NodeList items = a.semantics.nodes(
-        list.as<SemanticNode::Kind::InitializerList>().elements_first());
-    for (uint32_t i = 0;
-         i < list.as<SemanticNode::Kind::InitializerList>().elements_count();
-         i++)
-        if (static_backing_literal(items[i]) || nested_backing_array(items[i]))
-            return true;
-    return false;
+    if (SemanticIndex own = static_backing_literal(init))
+        static_literals.append(own);
+    while (init && (node(init).kind == SemanticNode::Kind::Conversion ||
+                    node(init).kind == SemanticNode::Kind::BindReference))
+        init = node(init).children()[0];
+    if (!init || node(init).kind != SemanticNode::Kind::InitializerList)
+        return;
+    auto list = node(init).as<SemanticNode::Kind::InitializerList>();
+    uint32_t count = list.elements_count();
+    NodeList items = a.semantics.nodes(list.elements_first());
+    for (uint32_t i = 0; i < count; i++)
+        collect_static_literals(items[i]);
 }
 
 /* the initialization of static variable n at object, its guard aborted by an
@@ -6755,18 +6767,17 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         uint32_t align = align_of(x.type);
         common::keep_max(align, x.details().alignment);
         QualifiedType referee;
-        if (nested_backing_array(init))
-            return refuse("a static class initialized by a list");
         /* (a static in this one's initializer has its own) */
         Optional<const StaticGuard &> outer_context = static_context;
         uint32_t outer_taken = static_taken;
-        SemanticIndex outer_literal = static_literal;
+        OwnedArray<SemanticIndex> outer_literals(std::move(static_literals));
         OwnedArray<SemanticIndex> outer_bindings(std::move(static_bindings));
         EntityIndex outer_variable = static_variable;
         static_variable = variable;
         static_context = g;
         static_taken = 0;
-        static_literal = static_backing_literal(init);
+        static_literals.clear();
+        collect_static_literals(init);
         static_bindings.clear();
         static_extensions(static_root);
         if (referee_of(x.type, referee)) {
@@ -6790,7 +6801,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         static_variable = outer_variable;
         static_context = outer_context;
         static_taken = outer_taken;
-        static_literal = outer_literal;
+        static_literals = std::move(outer_literals);
         static_bindings = std::move(outer_bindings);
         if (!r.static_temporaries && taken != g.temporaries.size())
             return refuse("a static class initialized by a list");
@@ -6917,7 +6928,7 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
         (!inlined.empty() && inlined.back().named == variable))
         return refuse("a cleanup attribute on a named return object");
     const Entity &f = a.entity_table[function];
-    if (!tries.empty() && !record(f.type).non_throwing)
+    if (!tries.empty() && !function_cannot_throw(f))
         return refuse("a cleanup function that may throw");
     SymbolIndex symbol = r.unit.symbol_of(function);
     if (!symbol)
@@ -6930,7 +6941,7 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
         return refuse("a variable with a cleanup attribute");
     cleanups.append({.object = object,
                      .destructor = {},
-                     .function_throws = !record(f.type).non_throwing,
+                     .function_throws = !function_cannot_throw(f),
                      .function = symbol.index});
     return true;
 }
@@ -7639,6 +7650,24 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         return true;
     }
     const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Conversion &&
+        n.conversion() == ConversionKind::TypeIdentification) {
+        /* [expr.typeid]/3, [abi:vtable-components]: the std::type_info of
+           the most derived object is the virtual table's typeinfo pointer,
+           the word before its first virtual function; (a null glvalue's
+           std::bad_typeid is not thrown yet) */
+        Address object;
+        if (!address_of(n.as<SemanticNode::Kind::Conversion>().operand(),
+                        object))
+            return false;
+        Value table =
+            b->load({.address = object.at, .scalar = Scalar::Ptr, .align = 8});
+        Value info = b->load({.address = b->offset(table, int64_t{-8}),
+                              .scalar = Scalar::Ptr,
+                              .align = 8});
+        x = {.at = info, .align = 8};
+        return true;
+    }
     switch (n.kind) {
     case SemanticNode::Kind::Entity: {
         EntityIndex e = n.entity_a();
@@ -7767,10 +7796,16 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         auto compound_literal_node =
             n.as<SemanticNode::Kind::CompoundLiteral>();
         /* [expr.type.conv]: the object of a braced list */
-        if (static_context && index == static_literal) {
+        size_t listed = static_literals.size();
+        for (size_t i = 0; i < static_literals.size() && static_context; i++)
+            if (static_literals[i] == index) {
+                listed = i;
+                break;
+            }
+        if (listed != static_literals.size()) {
             /* [class.temporary]/6: it lives as the static does */
             const StaticGuard &g = *static_context;
-            static_literal = {};
+            static_literals[listed] = {};
             uint32_t destroyer = 0;
             Value at = next_static_temporary(destroyer, index, true);
             if (!at)
@@ -8632,6 +8667,11 @@ bool Emitter::wide_constant(const Address &out, Wide w, const SemanticNode &n)
         if (d != d)
             return refuse("a NaN constant");
         q = common::softfloat_of_double(d);
+    } else if (a.floating_literal_at(n.at)) {
+        /* the lexer's exact value of a literal a double does not hold */
+        const LiteralValue &literal = a.literal_value(n.at);
+        q = (static_cast<common::F128U>(literal.wide_bits_high) << 64) |
+            literal.wide_bits_low;
     } else {
         OwnedBuffer spelled;
         a.token_spelling(n.at, spelled.get());
@@ -8805,6 +8845,13 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
                 d.category == ValueCategory::Prvalue &&
                 d.evaluation == Constness::Constant && wide_kind(d.type) == w)
                 return wide_constant(x, w, d);
+            /* a long double or __float128 initialized by a literal a double
+               does not hold: its data is the literal's bits, read as any
+               object */
+            if ((w == Wide::X87 || w == Wide::Quad) &&
+                d.kind == SemanticNode::Kind::Constant &&
+                d.evaluation != Constness::Constant)
+                break;
             return refuse("a read of a constant object of static storage "
                           "duration");
         }
@@ -9711,7 +9758,7 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         return refuse("a constructor without a symbol");
     pending_structor = true;
     call_symbol(b->symbol_address(symbol.index), f.type,
-                record(f.type).non_throwing, object, items, {}, vtt);
+                function_cannot_throw(f), object, items, {}, vtt);
     return !*why;
 }
 
@@ -9728,7 +9775,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
     /* (a destructor is noexcept unless declared otherwise,
        [except.spec]/8; a subobject's that is not would need the others'
        destruction on a pad: not built yet) */
-    bool non_throwing = record(f.type).non_throwing;
+    bool non_throwing = function_cannot_throw(f);
     if (r.exceptions && !non_throwing && destroying_subobjects)
         return refuse("a destructor that may throw");
     pending_structor = true;
@@ -9873,7 +9920,7 @@ bool Emitter::may_throw(const Cleanup &c) const
         return c.function_throws;
     if (c.deallocation || !c.destructor)
         return false;
-    return !record(a.entity_table[c.destructor].type).non_throwing;
+    return !function_cannot_throw(a.entity_table[c.destructor]);
 }
 
 bool Emitter::exit_cleanup(size_t i)
@@ -9914,7 +9961,7 @@ bool Emitter::exit_cleanup(size_t i)
    catch (...) there or around it, or the function is non-throwing */
 bool Emitter::stays_inside(size_t i) const
 {
-    if (!filtered() && record(a.entity_table[r.function].type).non_throwing)
+    if (!filtered() && function_cannot_throw(a.entity_table[r.function]))
         return true;
     for (size_t j = 0; j <= i; j++) {
         const SemanticNode &n = *tries[j].handlers;
@@ -9962,6 +10009,25 @@ bool Emitter::pad_runs(const Pad &p, uint32_t mark) const
 bool Emitter::unwind_pad(Label &pad)
 {
     store_homes();
+    /* [except.terminate] an exception leaving an inlined noexcept function
+       ends the program: from a call of its body that no try block of the
+       body is around, the pad is the terminate pad */
+    for (size_t k = inlined.size(); k-- > 0;) {
+        if (!function_cannot_throw(a.entity_table[inlined[k].function]))
+            continue;
+        if (tries.size() > inlined[k].tries)
+            break;
+        uint32_t personality = 0;
+        if (!r.unit.eh_symbols(&personality, &begin_catch_symbol,
+                               &terminate_symbol, &end_catch_symbol,
+                               &rethrow_symbol))
+            return false;
+        b->personality(personality);
+        if (!terminate_pad.id)
+            terminate_pad = b->label();
+        pad = terminate_pad;
+        return true;
+    }
     /* the innermost try block this point is in (a return's cleanups of
        what was made before a try are outside it) */
     for (size_t i = tries.size(); i-- > 0;) {
@@ -9976,7 +10042,7 @@ bool Emitter::unwind_pad(Label &pad)
             !stays_inside(i))
             return false;
         for (const Inlined &x : inlined)
-            if (record(a.entity_table[x.function].type).non_throwing)
+            if (function_cannot_throw(a.entity_table[x.function]))
                 return false;
         uint32_t personality = 0;
         if (!r.unit.eh_symbols(&personality, &begin_catch_symbol,
@@ -10001,13 +10067,13 @@ bool Emitter::unwind_pad(Label &pad)
         return true;
     }
     bool cannot_throw =
-        !filtered() && record(a.entity_table[r.function].type).non_throwing;
+        !filtered() && function_cannot_throw(a.entity_table[r.function]);
     if (!cannot_throw) {
         /* [except.terminate] the exception may not leave an inlined
            noexcept function: no terminate scope inside a function that can
            throw yet */
         for (const Inlined &x : inlined)
-            if (record(a.entity_table[x.function].type).non_throwing)
+            if (function_cannot_throw(a.entity_table[x.function]))
                 return false;
         /* a constructor's, placement new-expression's and some arrays'
            partial destruction: not built yet */
@@ -10173,7 +10239,7 @@ bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
         return refuse("typed handlers under a dynamic exception "
                       "specification");
     /* [except.spec]/5: nothing leaves a non-throwing function */
-    if (record(a.entity_table[r.function].type).non_throwing)
+    if (function_cannot_throw(a.entity_table[r.function]))
         clauses.append(0);
     return true;
 }
@@ -10349,7 +10415,7 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
             b->store(outer.exception, exception);
             b->store(outer.selector, b->load(t.selector));
             b->branch(outer.dispatch);
-        } else if (record(a.entity_table[r.function].type).non_throwing) {
+        } else if (function_cannot_throw(a.entity_table[r.function])) {
             Signature one, none;
             one.parameter(Scalar::Ptr);
             b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
@@ -10644,7 +10710,7 @@ bool Emitter::tail_possible(QualifiedType function_type, const Argument &result,
                             bool vtt)
 {
     const Entity &own = a.entity_table[r.function];
-    if (r.exceptions && !non_throwing && record(own.type).non_throwing)
+    if (r.exceptions && !non_throwing && function_cannot_throw(own))
         return refuse("a musttail call that needs a terminate pad");
     /* (Windows x64: the stack arguments go to the caller's own words, and a
        parameter by the address of a copy to the caller's own copy) */
@@ -12147,8 +12213,8 @@ Value Emitter::virtual_call(const SemanticNode &n,
     NodeList items = a.semantics.nodes(call_node.arguments_first());
     pending_tail = tail_node == n;
     psabi_calls({}, n.at, f.type, items);
-    return call_symbol(callee, f.type, record(f.type).non_throwing, object,
-                       items, into);
+    return call_symbol(callee, f.type, function_cannot_throw(f), object, items,
+                       into);
 }
 
 Value Emitter::virtual_callee(Value object, int64_t slot)
@@ -15417,6 +15483,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     frame.exit = b->label();
     frame.has_result = returns;
     frame.cleanups = cleanups.size();
+    frame.tries = tries.size();
     for (const ByCallee &parameter : by_callee) {
         if (parameter.cleanup != SIZE_MAX)
             cleanups[parameter.cleanup].handed_on = true;
@@ -15991,7 +16058,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     right_first = call_node.right_first() && !call_node.object();
     psabi_calls(symbol, node(named).at, f.type, items);
     return call_symbol(b->symbol_address(symbol.index), f.type,
-                       record(f.type).non_throwing, object, items, into);
+                       function_cannot_throw(f), object, items, into);
 }
 
 Value Emitter::atomic_bits(Value v, Scalar s)
@@ -16205,6 +16272,30 @@ bool Emitter::complex_initialize(const Address &x, QualifiedType t,
                  .has(cv_volatile)) {
             handled = false;
             return false;
+        }
+        /* [conv.double] of each part: the operand evaluated once, as bytes */
+        if (n.conversion() == ConversionKind::Floating &&
+            complex(
+                node(n.as<SemanticNode::Kind::Conversion>().operand()).type)) {
+            SemanticIndex operand =
+                n.as<SemanticNode::Kind::Conversion>().operand();
+            QualifiedType source = record(node(operand).type).operand;
+            Scalar from = Scalar::I64;
+            if (!scalar_of(source, from))
+                return refuse("a complex of a part that is not a scalar");
+            uint64_t from_size = a.size_of_type(source);
+            Address bytes;
+            if (!object_bytes(operand, bytes))
+                return false;
+            Value re = b->load(
+                {.address = bytes.at, .scalar = from, .align = bytes.align});
+            Value im = b->load({.address = b->offset(
+                                    bytes.at, static_cast<int64_t>(from_size)),
+                                .scalar = from,
+                                .align = align_at(bytes.align, from_size)});
+            b->store(real, b->convert(re, from, s));
+            b->store(second(), b->convert(im, from, s));
+            return true;
         }
         return refuse("a conversion to a complex");
     default:
@@ -16618,7 +16709,7 @@ bool Emitter::build_deleting(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     /* [expr.delete]/7: the storage of one that throws is released on the way
        out, by a pad */
-    bool throwing = r.exceptions && !record(x.type).non_throwing;
+    bool throwing = r.exceptions && !function_cannot_throw(x);
     Signature signature, one, released;
     signature.parameter(Scalar::Ptr);
     one.parameter(Scalar::Ptr);

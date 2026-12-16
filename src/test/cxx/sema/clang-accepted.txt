@@ -939,6 +939,12 @@ CXX/drs/cwg26xx.cpp:31 -std=c++98 -pedantic-errors
 CXX/drs/cwg26xx.cpp:310 -std=c++20 -pedantic-errors
 CXX/drs/cwg26xx.cpp:310 -std=c++23 -pedantic-errors
 CXX/drs/cwg26xx.cpp:310 -std=c++2c -pedantic-errors
+CXX/drs/cwg27xx.cpp:214 -std=c++11 -pedantic-errors
+CXX/drs/cwg27xx.cpp:214 -std=c++14 -pedantic-errors
+CXX/drs/cwg27xx.cpp:214 -std=c++17 -pedantic-errors
+CXX/drs/cwg27xx.cpp:214 -std=c++20 -pedantic-errors
+CXX/drs/cwg27xx.cpp:214 -std=c++23 -pedantic-errors
+CXX/drs/cwg27xx.cpp:214 -std=c++2c -pedantic-errors
 CXX/drs/cwg27xx.cpp:264 -std=c++20 -pedantic-errors
 CXX/drs/cwg27xx.cpp:264 -std=c++23 -pedantic-errors
 CXX/drs/cwg27xx.cpp:264 -std=c++2c -pedantic-errors
@@ -2372,6 +2378,9 @@ SemaCXX/constant-expression-cxx11.cpp:2691 -std=c++11 -isystem./Inputs -Wno-stri
 SemaCXX/constant-expression-cxx11.cpp:2691 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:2691 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:336 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:405 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:405 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:405 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:441 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:441 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:441 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
@@ -2393,6 +2402,9 @@ SemaCXX/constant-expression-cxx14.cpp:108 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++23 -Werror=return-type
+SemaCXX/constant-expression-cxx14.cpp:1330 -std=c++14 -Werror=return-type
+SemaCXX/constant-expression-cxx14.cpp:1330 -std=c++20 -Werror=return-type
+SemaCXX/constant-expression-cxx14.cpp:1330 -std=c++23 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++23 -Werror=return-type
@@ -2578,6 +2590,11 @@ SemaCXX/cxx0x-cursory-default-delete.cpp:201 -std=c++11
 SemaCXX/cxx0x-cursory-default-delete.cpp:206 -std=c++11
 SemaCXX/cxx0x-cursory-default-delete.cpp:207 -std=c++11
 SemaCXX/cxx0x-cursory-default-delete.cpp:212 -std=c++11
+SemaCXX/cxx0x-defaulted-functions.cpp:102 -std=c++11 -Wno-deprecated-builtins
+SemaCXX/cxx0x-defaulted-functions.cpp:112 -std=c++11 -Wno-deprecated-builtins
+SemaCXX/cxx0x-defaulted-functions.cpp:113 -std=c++11 -Wno-deprecated-builtins
+SemaCXX/cxx0x-defaulted-functions.cpp:114 -std=c++11 -Wno-deprecated-builtins
+SemaCXX/cxx0x-defaulted-functions.cpp:117 -std=c++11 -Wno-deprecated-builtins
 SemaCXX/cxx0x-defaulted-functions.cpp:131 -std=c++11 -Wno-deprecated-builtins
 SemaCXX/cxx0x-defaulted-functions.cpp:132 -std=c++11 -Wno-deprecated-builtins
 SemaCXX/cxx0x-defaulted-functions.cpp:133 -std=c++11 -Wno-deprecated-builtins

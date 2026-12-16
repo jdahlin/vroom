@@ -53,6 +53,10 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
        signature instantiates is not */
     bool candidate = collecting_candidates;
     ScopedValue<bool> nested(collecting_candidates, false);
+    /* (a member declarator analysed again, whose noexcept-specifier or
+       default argument names this specialization, is not this
+       declaration: its trailing return type is applied) */
+    ScopedValue<bool> own_declaration(reanalysing_member_declarator, false);
     specialization = 0;
     const Entity t = entity_table[template_entity];
     if (t.kind != Entity::Kind::TemplateEntity || !t.template_record)
@@ -201,7 +205,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             if (r == AnalysisResult::WellFormed && constructor)
                 entity_table[e].explicit_ = s.explicit_;
             if (r == AnalysisResult::WellFormed && ft.friend_class &&
-                ft.definition) {
+                ft.friend_defined_in_class && ft.definition) {
                 entity_table[e].inline_ = true;
                 friend_definitions.append({.definition = ft.definition,
                                            .function = e,
@@ -343,9 +347,16 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             "a use of a specialization whose substitution failed before");
     }
     specialization = instantiations.at_index(index).specialization;
-    if (!specialization)
+    if (!specialization) {
+        /* [temp.deduct]/8: the specialization's own declaration, whose
+           substitution asks for it again (nlohmann's from_json_fn through
+           a decltype of its return type): no function to call, so the
+           substitution fails */
+        if (substituting)
+            return AnalysisResult::IllFormed;
         return not_supported_because(
             at, "temp.inst", "an instantiation that left no specialization");
+    }
     InstantiationRecord &x = instantiations.at_index(index);
     /* [ext.clang] a call of a C++ library builtin is the builtin's: its
        definition is not instantiated */
@@ -2044,12 +2055,17 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
    destructor's class chose is odr-used where the destructor is defined:
    here by the deleting destructor, which the class's virtual table names.
    Whether it became needed */
-bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c)
+bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c,
+                                                 EntityIndex destructor)
 {
     Optional<const DynamicClass &> d = dynamic_of(c);
+    /* (a destructor defined here is emitted with its deleting destructor,
+       the table's or not: squirrel's SQCollectable, whose table waits for
+       the unit with its key function) */
     if (!d || !d->deallocation ||
         entity_table[d->deallocation].member_definition_needed ||
-        !virtual_table_needed(c))
+        !(virtual_table_needed(c) ||
+          entity_table[destructor].member_definition_needed))
         return false;
     entity_table[d->deallocation].member_definition_needed = true;
     return true;
@@ -2093,7 +2109,7 @@ bool SemanticAnalysis::emitted_functions_needed()
         }
         if (x.kind == Entity::Kind::Function && x.virtual_ &&
             x.special == Entity::SpecialMember::Destructor)
-            marked = deleting_destructor_needs(x.enclosing) || marked;
+            marked = deleting_destructor_needs(x.enclosing, f) || marked;
         if (x.kind != Entity::Kind::Function || !x.defined ||
             x.member_definition_needed || x.member_body_deferred ||
             x.details().unsupported_body || x.deleted || x.implicit ||

@@ -306,6 +306,11 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
             !x.nonstatic_member || !x.operator_function ||
             x.details().implemented != PreprocessingOpOrPunc::Equal)
             return AssignmentUse::Unknown;
+        /* [over.match.viable]/3: one whose requires-clause is not satisfied
+           is no candidate (std::pair's constrained copy assignment beside
+           the deleted one) */
+        if (x.constraint_unsatisfied)
+            continue;
         const struct Type &function = type_table[x.type.unqualified()];
         if (function.parameter_count != 1 || function.variadic ||
             x.details().default_arguments || x.member_cv.has(cv_const))
@@ -438,6 +443,31 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
         chosen = moving;
         count = movings;
     }
+    /* [over.match.best]/2.6: of two copy assignment operators that are
+       both viable, the more constrained is called (std::pair's
+       `operator=(const pair&) = delete` and the constrained definition) */
+    if (count > 1 && copy && !move) {
+        EntityIndex constrained;
+        uint32_t constrained_count = 0, other_count = 0;
+        for (EntityIndex overload : overloads_of(found.entity)) {
+            const Entity &x = entity_table[overload];
+            if (x.enclosing != k || x.kind != Entity::Kind::Function ||
+                x.constraint_unsatisfied ||
+                !copy_assignment_operator(overload, k))
+                continue;
+            if (x.trailing_requires) {
+                constrained = overload;
+                constrained_count++;
+            } else {
+                other_count++;
+            }
+        }
+        if (constrained_count == 1 && other_count == count - 1) {
+            copy = constrained;
+            count = 1;
+            copies = 1;
+        }
+    }
     if (count > 1)
         return AssignmentUse::Unknown;
     /* [class.copy.assign]/7.4, [temp.over]/1: an xvalue's corresponding
@@ -451,7 +481,15 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
     /* [over.match.best]/2.4, [over.ics.rank]/3.2: a non-template exact-match
        copy/move operator= beats member templates and operators taking another
        class; otherwise their viability is not analysed */
-    if ((has_templates && (!count || (move && !movings))) ||
+    /* (an xvalue beside a non-template copy and templates that take no X&&:
+       the templates bind it no better than const X&, which the non-template
+       wins, as std::pair's operator=(const pair<U1, U2>&) under a class
+       derived from it) */
+    bool templates_lose = false;
+    if (has_templates && move && !movings && count && !other_class_op &&
+        !from_base && !move_assigned_by_template(k, found.entity, non_throwing))
+        templates_lose = true;
+    if ((has_templates && (!count || (move && !movings && !templates_lose))) ||
         (other_class_op && !count) || (from_base && !count))
         return AssignmentUse::Unknown;
     /* an xvalue does not bind to X&: no viable function */

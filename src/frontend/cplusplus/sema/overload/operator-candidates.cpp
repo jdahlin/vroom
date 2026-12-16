@@ -1125,6 +1125,26 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 for (EntityIndex space : associated_spaces) {
                     if (space != found.found_in)
                         continue;
+                    /* [over.ics.rank]/3.2: where the operator takes each
+                       operand's own enumeration type by value, its exact
+                       match beats the built-in candidate's promotion
+                       (libstdc++'s operator& of _Ios_Fmtflags, declared
+                       after __ostream_insert) */
+                    bool exact = !any_class;
+                    {
+                        CheckedSpan<const QualifiedType> params =
+                            type_table.parameters(
+                                entity_table[e].type.unqualified());
+                        for (size_t k = 0; k < count && exact; k++)
+                            if (k >= params.size() ||
+                                params[k].unqualified() !=
+                                    operand(k).type.unqualified())
+                                exact = false;
+                    }
+                    if (exact) {
+                        others[kept++] = e;
+                        continue;
+                    }
                     /* a built-in candidate of an unscoped enumeration
                        would be the other viable one: not told apart */
                     for (size_t k = 0; k < count && !any_class; k++) {
@@ -1438,6 +1458,46 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                constraint: one more, defaulted, may restrict
                                T, cwg425's is_float<T>) */
                             const FunctionTemplate &ct = function_templates[g];
+                            /* [temp.deduct.conv], [temp.constr]: a
+                               constrained template that no arithmetic type
+                               satisfies converts to none of the built-in
+                               candidates' operands (OpenTTD's WindowNumber:
+                               operator T() requires an enum or a class) */
+                            if (!modifying &&
+                                type_table[bare.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter &&
+                                (head_constraint(ct.declaration) ||
+                                 trailing_constraint(ct.declaration))) {
+                                static constexpr std::array<FundamentalType, 10>
+                                    arithmetic_types = {
+                                        FundamentalType::Bool,
+                                        FundamentalType::Int,
+                                        FundamentalType::UnsignedInt,
+                                        FundamentalType::LongInt,
+                                        FundamentalType::UnsignedLongInt,
+                                        FundamentalType::LongLongInt,
+                                        FundamentalType::UnsignedLongLongInt,
+                                        FundamentalType::Float,
+                                        FundamentalType::Double,
+                                        FundamentalType::LongDouble};
+                                bool accepted = false;
+                                for (FundamentalType candidate :
+                                     arithmetic_types) {
+                                    OwnedArray<EntityIndex> one_template;
+                                    one_template.append(held);
+                                    OwnedArray<EntityIndex> deduced;
+                                    QualifiedType target = QualifiedType::make(
+                                        type_table.fundamental(candidate),
+                                        cv_none);
+                                    if (!deduce_conversion_templates(
+                                            one_template, target, deduced,
+                                            true) ||
+                                        !deduced.empty())
+                                        accepted = true;
+                                }
+                                if (!accepted)
+                                    continue;
+                            }
                             if (other && !modifying && !subscript &&
                                 ct.parameter_count == 1 &&
                                 !head_constraint(ct.declaration) &&
@@ -1472,7 +1532,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                 }
                     }
                 }
-                if (open_templates)
+                /* [over.built]/6: the candidates of the unary * are
+                   operator*(T*) for the pointer types the operand's
+                   conversion functions give; clang's candidate set takes
+                   none from a template (nlohmann's basic_json under
+                   libstdc++'s __cpp17_iterator concept: { *it }) */
+                bool pointer_types_only =
+                    op == PreprocessingOpOrPunc::Star && !other && !subscript;
+                if (open_templates && !pointer_types_only)
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class with conversion "
@@ -1751,6 +1818,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                             "a built-in operator on a class converting to "
                             "several types");
                 }
+                /* [over.built]/6: no conversion function gives a pointer
+                   (a template gives none, above): operator*(T*) has no
+                   candidate; the caller's built-in * finds the class
+                   operand no pointer */
+                if (!target.unqualified() &&
+                    op == PreprocessingOpOrPunc::Star && !other && !subscript &&
+                    fns.empty())
+                    return AnalysisResult::WellFormed;
                 if (!target.unqualified())
                     return not_supported_because(
                         n, "over.built",
@@ -1906,6 +1981,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             bool declares_move = false, const_move = false;
             for (const OverloadCandidate &k : candidates)
                 if (!k.rewritten && !k.reversed &&
+                    !entity_table[k.function].implicit &&
                     move_assignment_operator(k.function, c)) {
                     declares_move = true;
                     QualifiedType p = type_table.parameters(
