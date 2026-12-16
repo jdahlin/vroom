@@ -1,3 +1,10 @@
 cxx_access_error_once.cpp:12:15: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   12 | void g() { A::B::f(); }
+      |               ^
 cxx_access_error_once.cpp:13:43: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   13 | template <class U> struct C { typename U::T t; };
+      |                                           ^
 cxx_access_error_once.cpp:15:12: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   15 | int y = A::x;
+      |            ^
+3 errors generated.

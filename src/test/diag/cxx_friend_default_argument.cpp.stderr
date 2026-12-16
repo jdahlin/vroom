@@ -1,5 +1,16 @@
 cxx_friend_default_argument.cpp:7:3: error: a friend declaration specifying a default argument shall be the only declaration of the function ([dcl.fct.default])
+    7 |   friend void f(int, int = 0, int);
+      |   ^
 cxx_friend_default_argument.cpp:8:3: error: a friend declaration specifying a default argument shall be a definition ([dcl.fct.default])
+    8 |   friend void h(int, int, int = 0);
+      |   ^
 cxx_friend_default_argument.cpp:12:6: error: a friend declaration specifying a default argument shall be the only declaration of the function ([dcl.fct.default])
+   12 | void i(int, int, int);
+      |      ^
 cxx_friend_default_argument.cpp:15:12: error: a friend declaration specifying a default argument shall be the only declaration of the function ([dcl.fct.default])
+   15 | struct L { friend void k(int); };
+      |            ^
 cxx_friend_default_argument.cpp:16:36: error: a friend declaration specifying a default argument shall be a definition ([dcl.fct.default])
+   16 | void g() { void m(int); struct M { friend void m(int = 0); }; }
+      |                                    ^
+5 errors generated.

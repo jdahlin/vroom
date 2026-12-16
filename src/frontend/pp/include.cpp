@@ -529,6 +529,45 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
     p->next_location_base += f->size + 1;
 }
 
+uint32_t diag_source_add(pp::Context *p, const char *name, const char *text,
+                         size_t size)
+{
+    pp::FileEntry *e = &p->files[p->file_count++];
+    const char *copy = pp::string_copy(p, name, strlen(name));
+
+    memset(e, 0, sizeof(*e));
+    e->lex_file = lex::file_from_text(copy, text, size);
+    e->name = copy;
+    e->name_length = static_cast<uint32_t>(strlen(copy));
+    bool fresh = false;
+    e->skeleton = pp::skeleton_get(e->lex_file, &fresh); /* (its lines) */
+    /* (no spelled_path: not a dependency) */
+    e->location_base = p->next_location_base;
+    e->diagnostic_state = p->diagnostic_current;
+    p->next_location_base += e->lex_file->size + 1;
+    return e->location_base;
+}
+
+void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
+                           uint32_t physical_line, uint32_t line,
+                           const char *name)
+{
+    if (p->line_mark_count == 65536)
+        return;
+    const pp::FileEntry *e = pp::location_file_entry(p, base);
+    pp::LineMark *m = &p->line_marks[p->line_mark_count++];
+
+    m->file = static_cast<uint32_t>(e - p->files);
+    m->offset = offset;
+    m->physical_line = physical_line;
+    m->line = line;
+    m->name = nullptr;
+    if (name) {
+        m->name = pp::string_copy(p, name, strlen(name));
+        m->name_length = static_cast<uint32_t>(strlen(name));
+    }
+}
+
 /* a file skipped by its include guard or #pragma once: still a dependency,
  * under this spelling (clang's FileSkipped).  An entry with no file and a
  * one-byte span holds no location (pp_location_file_entry passes over it). */

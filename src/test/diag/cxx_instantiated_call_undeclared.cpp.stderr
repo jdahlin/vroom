@@ -1,1 +1,4 @@
 cxx_instantiated_call_undeclared.cpp:8:26: error: use of an undeclared identifier ([basic.lookup.unqual])
+    8 |     friend void h(A a) { g(a); }
+      |                          ^
+1 error generated.

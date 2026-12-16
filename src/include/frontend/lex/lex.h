@@ -155,6 +155,10 @@ size_t token_spell(const char *src, const lex::Token *t, char *buf);
  * and in lex_file_prefetch().
  */
 const lex::File *file_get(const char *path, size_t pathlen);
+/* text (copied) lexed into a new uncached file named path, which must live
+   as long as the file */
+const lex::File *file_from_text(const char *path, const char *text,
+                                size_t size);
 /* f with trigraphs replaced (C phase 1), lexed into a new uncached file;
  * f itself when it has none */
 const lex::File *file_trigraphs_replace(const lex::File *f);

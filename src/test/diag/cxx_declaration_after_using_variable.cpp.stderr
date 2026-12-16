@@ -1,2 +1,7 @@
 cxx_declaration_after_using_variable.cpp:8:12: error: a declaration conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])
+    8 | extern int a;
+      |            ^
 cxx_declaration_after_using_variable.cpp:9:5: error: a declaration conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])
+    9 | int f;
+      |     ^
+2 errors generated.

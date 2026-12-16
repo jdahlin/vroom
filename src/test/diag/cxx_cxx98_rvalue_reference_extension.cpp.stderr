@@ -1,4 +1,13 @@
 cxx_cxx98_rvalue_reference_extension.cpp:4:29: error: rvalue references are a C++11 extension [-Wc++11-extensions]
+    4 | class A { A(const A &); A(A &&); };
+      |                             ^
 cxx_cxx98_rvalue_reference_extension.cpp:5:16: error: rvalue references are a C++11 extension [-Wc++11-extensions]
+    5 | struct C { C(C &&); };
+      |                ^
 cxx_cxx98_rvalue_reference_extension.cpp:6:5: error: rvalue references are a C++11 extension [-Wc++11-extensions]
+    6 | int &&f();
+      |     ^
 cxx_cxx98_rvalue_reference_extension.cpp:8:13: error: use of an undeclared identifier ([basic.lookup.unqual])
+    8 | int error = undeclared;
+      |             ^
+4 errors generated.

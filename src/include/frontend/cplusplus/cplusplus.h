@@ -240,6 +240,24 @@ class SourceFile
        presumed line and file name a line directive gave ([cpp.line]/3-4);
        the file name lives until the next add_line_directive */
     SourcePosition position(SourceLocation location) const;
+    /* the line directives, in file order: from physical line `physical_line`
+       (from 0, at `offset`) the lines are numbered from `line` */
+    struct LineDirective {
+        uint32_t offset, physical_line, line;
+        const char *name;
+    };
+    size_t line_directive_count() const
+    {
+        return presumed_lines.size();
+    }
+    LineDirective line_directive(size_t i) const
+    {
+        const auto &d = presumed_lines[i];
+        return {.offset = physical_line_starts[d.physical_line],
+                .physical_line = d.physical_line,
+                .line = d.presumed_line,
+                .name = presumed_names.data() + d.name_offset};
+    }
     void add_line_directive(SourceLocation next_line, uint32_t line,
                             const char *presumed_name, size_t length);
 

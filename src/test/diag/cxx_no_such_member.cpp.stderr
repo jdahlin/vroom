@@ -1,1 +1,4 @@
 cxx_no_such_member.cpp:5:23: error: the id-expression shall name a member of the class ([expr.ref])
+    5 | int f(S s) { return s.b; }
+      |                       ^
+1 error generated.

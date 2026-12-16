@@ -1,1 +1,4 @@
 cxx_omitted_base_explicit.cpp:10:5: error: an omitted base's constructor is explicit ([over.match.list])
+   10 | B b{};
+      |     ^
+1 error generated.

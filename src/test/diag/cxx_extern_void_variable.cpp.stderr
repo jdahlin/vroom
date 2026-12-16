@@ -1,2 +1,7 @@
 cxx_extern_void_variable.cpp:3:13: error: a variable shall not have type void ([basic.types])
+    3 | extern void v;
+      |             ^
 cxx_extern_void_variable.cpp:4:19: error: a variable shall not have type void ([basic.types])
+    4 | extern const void cv;
+      |                   ^
+2 errors generated.

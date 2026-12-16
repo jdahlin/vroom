@@ -1,4 +1,13 @@
 cxx_qualified_class_definition_scope.cpp:9:18: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+    9 |   struct cwg417::E {};
+      |                  ^
 cxx_qualified_class_definition_scope.cpp:10:32: error: a qualified class definition shall appear in a namespace enclosing its declaration ([class.pre])
+   10 |   namespace M { struct cwg417::G {}; }
+      |                                ^
 cxx_qualified_class_definition_scope.cpp:11:13: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+   11 |   struct N::DT {};
+      |             ^
 cxx_qualified_class_definition_scope.cpp:12:13: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+   12 |   struct N::Q {};
+      |             ^
+4 errors generated.

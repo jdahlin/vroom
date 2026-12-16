@@ -1,2 +1,7 @@
 cxx_virtual_outside_member.cpp:5:1: error: the virtual specifier shall be used only in the initial declaration of a non-static member function ([dcl.fct.spec])
+    5 | virtual void A::f() {}
+      | ^
 cxx_virtual_outside_member.cpp:6:12: error: the virtual specifier shall be used only in the initial declaration of a non-static member function ([dcl.fct.spec])
+    6 | struct B { friend virtual void A::f(); };
+      |            ^
+2 errors generated.

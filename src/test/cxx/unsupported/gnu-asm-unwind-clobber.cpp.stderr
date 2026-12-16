@@ -1,1 +1,4 @@
 gnu-asm-unwind-clobber.cpp:12:18: error: C++ code generation does not handle an asm that may unwind yet
+   12 |     asm volatile("" ::: "unwind");
+      |                  ^
+1 error generated.

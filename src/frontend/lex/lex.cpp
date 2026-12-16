@@ -2039,6 +2039,19 @@ static void source_tokenize(lex::File *f, const char *src, size_t size)
     lex::source_tokenize_mode(f, src, size, true);
 }
 
+const lex::File *file_from_text(const char *path, const char *text, size_t size)
+{
+    auto *f = static_cast<lex::File *>(lex::region_allocate(sizeof(lex::File)));
+    auto *src = static_cast<char *>(lex::region_allocate(size + 256));
+
+    memset(f, 0, sizeof(*f));
+    memcpy(src, text, size);
+    memset(src + size, 0, 256);
+    f->path = path;
+    lex::source_tokenize(f, src, size);
+    return f;
+}
+
 /* Strict C90 uses private tokens; never change the shared cached file.
  * Retain source bytes and offsets, including digraph-looking text in strings
  * and comments and the spacing of adjacent tokens used by stringization. */

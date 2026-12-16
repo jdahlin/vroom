@@ -318,7 +318,8 @@ size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
         size_t l = 0;
         uint32_t k;
 
-        if (p->files[i].lex_file == &p->builtin_file ||
+        /* (no spelled path: diag_source_add's, not a dependency) */
+        if (!s || p->files[i].lex_file == &p->builtin_file ||
             (nosys && p->files[i].is_system))
             continue;
         for (; s[l]; l++)

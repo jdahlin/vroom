@@ -434,6 +434,7 @@ struct Context {
         diagnostic_track; /* VCC_TRACK_DIAG: vcc's call site after each diagnostic */
     bool
         diagnostic_finished; /* diag_finish ran (JSON flushed, SARIF written) */
+    bool diagnostic_fatal_returns; /* (diag_fatal_returns) */
     pp::DiagRecord *
         diagnostic_pending_structured; /* -fdiagnostics-format=json: the record not yet written */
     pp::DiagRecord *

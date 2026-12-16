@@ -163,6 +163,23 @@ pp::DiagRecord *diag_record_begin(pp::Context *p, int level, uint32_t loc,
     return d;
 }
 
+pp::DiagRecord *diag_record_text_begin(pp::Context *p, int level, uint32_t loc,
+                                       const char *text, size_t length,
+                                       const char *flag)
+{
+    pp::DiagRecord *d = pp::diag_record_begin(p, level, loc, "%s", "");
+
+    d->msg = dstr(p, text, length);
+    if (flag && *flag)
+        d->flag = dstr(p, flag, strlen(flag));
+    return d;
+}
+
+void diag_fatal_returns(pp::Context *p)
+{
+    p->diagnostic_fatal_returns = true;
+}
+
 void diag_record_label_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
                            uint32_t e, const char *label)
 {

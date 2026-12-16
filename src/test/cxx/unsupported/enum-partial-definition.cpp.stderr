@@ -1,2 +1,5 @@
 enum-partial-definition.cpp:4:25: error: the rules of [expr.prim.lambda] are not implemented yet: a lambda in a context that is not handled
+    4 | enum class M { kN, kL = [] { return 1; }(), kLast };
+      |                         ^ refused by vcc's frontend/cplusplus/sema/expression/lambda-expression.cpp:N (lambda_expression_analysed)
 enum-partial-definition.cpp:4:25: note: refused by vcc's frontend/cplusplus/sema/expression/lambda-expression.cpp:N (lambda_expression_analysed)
+1 error generated.
