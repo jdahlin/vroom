@@ -43922,6 +43922,7 @@ E	120:27-120:28	-
 E	121:24-121:25	-
 E	121:27-121:28	-
 E	121:30-121:31	-
+E	124:5-124:6	lvalue	void (const int (&)[2][2])
 E	129:17-129:18	-
 @	SemaCXX/cxx0x-initializer-constructor.cpp	-std=c++0x
 D	7:33	unsigned long
