@@ -33,3 +33,4 @@ temp.friend.namespace-qualified-template	cioracle	exit 0 want -2147483645	1L << 
 basic.start.dynamic-reference-bound-to-reference	cioracle	exit 0 want 1	clang++ for the MSVC target on the runner returns 1 (&B1 != &object): the reference is not bound to the object find() returns; vcc binds it and returns 0 as everywhere
 old-builtin-bit-count	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long is undefined: clang for the MSVC target on the runner gives another value (as old-class-templates)
 ext.gnu-enable-if-constructor	cioracle	exit 0 want 2	clang++ for the MSVC target on the runner returns 2; vcc's program returns 0 as it does everywhere (CI on #1396: reason not investigated)
+vir-direct-by-callee-argument-throws	cioracle	exit 0 want 1	clang++ for the MSVC target does not destroy an argument once when a later one throws (checked with Wine at -O0 to -O2); vcc returns 0 as it does everywhere
