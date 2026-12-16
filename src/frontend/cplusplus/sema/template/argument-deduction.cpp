@@ -1700,14 +1700,26 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
         values.append(v);
         set.append(i < given);
     }
-    if (given < specified && !explicit_prefix) {
+    /* (... with no function parameter pack, where another parameter,
+       tuple<Ts...>, deduces the pack: deduced whole, then held against
+       the specified elements) */
+    bool extended = false;
+    TemplateParameterParts pack_form;
+    if (given < specified && !explicit_prefix && fixed == parameter_count &&
+        !later_pack &&
+        template_parameter_form(
+            template_parameter_nodes[ft.first_parameter + pack], pack_form) &&
+        pack_form.type)
+        for (uint32_t i = 0; i < parameter_count; i++)
+            extended = extended || deduces_parameter_from(parameters[i], pack);
+    if (given < specified && !explicit_prefix && !extended) {
         values[pack] = make_pack({&deduced[pack], specified - pack});
         set[pack] = true;
     }
     /* A specified pack occupies one template parameter, regardless of
        the number of explicit arguments it takes. */
     uint32_t first_deducible = given + (given < specified);
-    if (explicit_prefix)
+    if (explicit_prefix || extended)
         first_deducible = pack;
     /* [temp.deduct.call]/1: the function parameter pack's elements deduce
        the template pack its pattern names: when explicit arguments filled
@@ -1990,9 +2002,30 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
             return AnalysisResult::WellFormed;
         }
     }
-    if (fpack < ft.parameter_count && !set[fpack]) {
+    if (fpack < ft.parameter_count && !set[fpack] && !extended) {
         values[fpack] = make_pack({elements.data(), elements.size()});
         set[fpack] = true;
+    }
+    if (extended) {
+        const uint32_t count_specified = specified - pack;
+        if (!set[pack]) {
+            values[pack] = make_pack({&deduced[pack], count_specified});
+            set[pack] = true;
+        }
+        bool agrees = values[pack].kind == TemplateArgument::KindT::Pack &&
+                      values[pack].count != UINT32_MAX &&
+                      values[pack].count >= count_specified;
+        for (uint32_t i = 0; agrees && i < count_specified; i++)
+            agrees =
+                pack_arguments[values[pack].value + i] == deduced[pack + i];
+        if (!agrees) {
+            if (!failed)
+                return not_supported_because(
+                    at, "temp.arg.explicit",
+                    "a pack deduced against its explicit elements");
+            failed.value() = true;
+            return AnalysisResult::WellFormed;
+        }
     }
     /* [temp.deduct]/5: "If a template argument has not been deduced and
        its corresponding template parameter has a default argument, the

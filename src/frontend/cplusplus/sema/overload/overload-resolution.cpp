@@ -1132,10 +1132,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             !y.template_index && entity_table[x.function].trailing_requires &&
             (!entity_table[y.function].trailing_requires ||
              member_constraint_order(x.function, y.function) > 0) &&
+            /* ([impl.clang]: the object parameter's qualifiers aside) */
             entity_table[x.function].nonstatic_member ==
-                entity_table[y.function].nonstatic_member &&
-            entity_table[x.function].same_qualifiers(
-                entity_table[y.function])) {
+                entity_table[y.function].nonstatic_member) {
             TypeIndex t1 = entity_table[x.function].type.unqualified();
             TypeIndex t2 = entity_table[y.function].type.unqualified();
             CheckedSpan<const QualifiedType> p1 = type_table.parameters(t1);
