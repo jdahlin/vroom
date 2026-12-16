@@ -18,6 +18,12 @@ static void usage_error_report(ld::Context *ctx, const char *a)
 
 /* -lNAME: libNAME.a in the -L directories in order (only static archives: no
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
+/* -L's and --version-script's arguments, in order */
+static void path_append(VVEC(const char *) & paths, const char *path)
+{
+    VVEC_PUSH(paths, path, ld::region_alloc);
+}
+
 VPRIV const char *library_find(ld::Context *ctx, const char *name)
 {
     for (const auto *library_directory : ctx->options.library_directories) {
@@ -272,7 +278,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         if ((v = LD_ARGUMENT_VALUE("--library-path")) ||
             (v = LD_ARGUMENT_VALUE("-L")) ||
             (!strncmp(a, "-L", 2) && a[2] && (v = a + 2))) {
-            VVEC_PUSH(ctx->options.library_directories, v, ld::region_alloc);
+            path_append(ctx->options.library_directories, v);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--library")) ||
@@ -291,7 +297,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--version-script"))) {
-            ctx->options.version_script = v;
+            path_append(ctx->options.version_scripts, v);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--script")) ||

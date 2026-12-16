@@ -50,6 +50,14 @@ VPRIV void script_whitespace_skip(ld::Context *ctx)
             }
             continue;
         }
+        /* a '#' comment runs to the end of its line, as ld.lld reads it */
+        if (ctx->script.cursor < ctx->script.end &&
+            *ctx->script.cursor == '#') {
+            while (ctx->script.cursor < ctx->script.end &&
+                   *ctx->script.cursor != '\n')
+                ctx->script.cursor++;
+            continue;
+        }
         break;
     }
 }

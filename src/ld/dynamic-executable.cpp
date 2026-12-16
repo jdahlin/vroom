@@ -1338,7 +1338,9 @@ VPRIV void dyn_write(ld::Context *ctx)
         XDYN(tag, ctx->dyn.rpath);
     }
     if (ctx->dyn.shlib) {
-        XDYN(14, ctx->dynamic.soname_offset); /* DT_SONAME */
+        /* (without -soname the name is the base version definition's alone) */
+        if (ctx->options.soname)
+            XDYN(14, ctx->dynamic.soname_offset); /* DT_SONAME */
         if (ctx->script.version_definition_count) {
             ld::version_definitions_write(
                 ctx, ld::isec_out(ctx, ctx->output.verdef_section),

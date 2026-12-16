@@ -79,9 +79,9 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         if (std::atomic_load(&ctx->diagnostics.error_count))
             return 1;
     }
-    if (ctx->options.version_script) {
+    for (uint32_t i = 0; i < ctx->options.version_scripts.n; i++) {
         size_t n = 0;
-        uint8_t *b = ld::file_map(ctx, ctx->options.version_script, &n);
+        uint8_t *b = ld::file_map(ctx, ctx->options.version_scripts.v[i], &n);
         if (!b)
             return 1;
         ld::version_script_parse(

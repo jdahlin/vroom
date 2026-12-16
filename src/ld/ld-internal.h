@@ -65,7 +65,7 @@ struct InputArgument {
 struct Options {
     const char *output_path;
     const char *script;
-    const char *version_script;
+    VVEC(const char *) version_scripts; /* --version-script, in order */
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
     bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */
