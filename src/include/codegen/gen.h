@@ -529,6 +529,10 @@ class FunctionBuilder
     /* the same bits as type to (i32 with f32, i64 with f64) */
     Value bitcast(Value a, vir::Type to);
     void fence();
+    /* no instruction; memory accesses are not moved across it */
+    void compiler_barrier();
+    /* x86-64: prefetch the line at address (vir::Op::Prefetch's kind) */
+    void prefetch(Value address, uint32_t kind);
     /* __builtin_frame_address, __builtin_return_address */
     Value frame_address(uint32_t level);
     Value return_address(uint32_t level);

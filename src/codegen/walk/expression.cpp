@@ -11,6 +11,7 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
+#include "vir/vir.h"
 #include "common/nonzero-or.h"
 #include "common/indexed-table.h"
 #include "common/int128.h"
@@ -4772,7 +4773,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
 
         if ((hint[0] & 1) && x86_feature_has(cc::x86_features_get(c, function),
                                              X86_FEATURE_PRFCHW))
-            kind = WALK_PREFETCH_WRITE;
+            kind = ::vir::prefetch_write;
         int r = walk_value_to_register_t<Target>(e, &v);
 
         Target::op_prefetch(e, r, kind);
@@ -5006,6 +5007,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         walk_value_free_t<Target>(e, &m);
         if (x->aux == cc::CcBuiltinAtomicThreadFence)
             Target::op_atomic(e, WalkAtomicFence, 8, -1, -1, -1);
+        else
+            Target::op_barrier(e); /* a signal fence: the compiler's order */
         return codegen_value_constant(0);
     }
     case cc::CcBuiltinAtomicLockFree: {

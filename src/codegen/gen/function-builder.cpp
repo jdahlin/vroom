@@ -505,6 +505,16 @@ void FunctionBuilder::fence()
     emit<vir::Op::Afence>(0);
 }
 
+void FunctionBuilder::compiler_barrier()
+{
+    emit<vir::Op::Barrier>(0);
+}
+
+void FunctionBuilder::prefetch(Value address, uint32_t kind)
+{
+    emit<vir::Op::Prefetch>(0, address, kind);
+}
+
 Value FunctionBuilder::frame_address(uint32_t level)
 {
     return emit<vir::Op::Frameaddr>(0, level);

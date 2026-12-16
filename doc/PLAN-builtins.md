@@ -590,3 +590,16 @@ constants; sharing them is left.  `__builtin_arm_clz`, `cls`, `rbit` and the
 the fold (1).  Where clang says 1 and vcc does not fold (`fmin`, `fmax`,
 `wcscmp`, the x86 `crc32` builtins, `cabs`, `carg`, ...), the claim is 0 until
 it does.
+
+## Sharing between the C and C++ front ends
+
+The two front ends share signatures (by spelling) and the integer folds, and
+lower builtins separately: the C walker through the pre-IR, C++ through
+`codegen::gen::FunctionBuilder`.
+
+| Step | What | Status |
+|---|---|---|
+| S0 | One source built as C and as C++ per family; fix the differences | done for atomics, `__sync`, overflow and bit, floating classification (`src/test/vcc/builtin-shared-families.c`); `__builtin_prefetch` in C++ and signal fences in both fixed; vectors and target builtins not covered |
+| S1 | One table of builtin ids, signatures and decoded facts, used by both | not started |
+| S2 | C++'s recipes moved to `codegen/gen/`, keyed by id | not started |
+| S3 | With CV9, C uses the same recipes | not started |

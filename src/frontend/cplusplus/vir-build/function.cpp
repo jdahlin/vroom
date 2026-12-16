@@ -14542,12 +14542,18 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             return b->convert(made, from, to);
         }
     }
-    /* a signal fence orders against a handler on the same thread only (a
-       compiler barrier); the full fence it is built as is stronger */
-    if (is("__c11_atomic_thread_fence") || is("__atomic_thread_fence") ||
-        is("__c11_atomic_signal_fence") || is("__atomic_signal_fence")) {
-        if (call_node.arguments_count() == 1 && discard(items[0]))
-            b->fence();
+    /* a signal fence orders against a handler on the same thread only: a
+       compiler barrier, no instruction */
+    bool signal_fence =
+        is("__c11_atomic_signal_fence") || is("__atomic_signal_fence");
+    if (signal_fence || is("__c11_atomic_thread_fence") ||
+        is("__atomic_thread_fence")) {
+        if (call_node.arguments_count() == 1 && discard(items[0])) {
+            if (signal_fence)
+                b->compiler_barrier();
+            else
+                b->fence();
+        }
         return {};
     }
     /* [ext:clang_atomic] the memory order is evaluated; every access is
@@ -15003,17 +15009,34 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
        are not evaluated, as clang's of one with side effects) */
     if (is("__builtin_assume"))
         return {};
-    /* [ext:clang_builtin_functions] hints: the arguments are evaluated */
-    bool signal_fence = is("__c11_atomic_signal_fence");
-    if (signal_fence || is("__builtin_assume_separate_storage") ||
-        is("__builtin_assume_dereferenceable") || is("__builtin_prefetch")) {
+    /* [ext:clang_builtin_functions] __builtin_prefetch (address, write = 0,
+       locality = 3): x86-64's instruction, as the C walker picks it */
+    if (is("__builtin_prefetch") && call_node.arguments_count()) {
+        Value address = value(items[0]);
+        if (!address)
+            return {};
+        std::array<int64_t, 2> hint = {0, 3};
+        for (uint32_t i = 1; i < call_node.arguments_count(); i++) {
+            if (!discard(items[i]))
+                return {};
+            if (i < 3 && node(items[i]).evaluation == Constness::Constant)
+                hint[i - 1] = static_cast<int64_t>(node(items[i]).value);
+        }
+        if (r.target != vir::Target::X8664linux)
+            return {};
+        auto kind = static_cast<uint32_t>(hint[1] & 3);
+        if ((hint[0] & 1) &&
+            r.unit.function_has_x86_feature({.index = r.symbol}, "prfchw"))
+            kind = ::vir::prefetch_write;
+        b->prefetch(address, kind);
+        return {};
+    }
+    /* hints: the arguments are evaluated */
+    if (is("__builtin_assume_separate_storage") ||
+        is("__builtin_assume_dereferenceable")) {
         for (uint32_t i = 0; i < call_node.arguments_count(); i++)
             if (!discard(items[i]))
                 return {};
-        /* (a signal fence keeps the compiler's order: VIR's only barrier
-           is the full one) */
-        if (signal_fence)
-            b->fence();
         return {};
     }
     /* [ext:gnu_library_builtins] a query the analysis did not decide: its

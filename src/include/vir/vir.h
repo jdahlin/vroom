@@ -329,6 +329,9 @@ enum class BarrierKind : uint16_t {
     Pause = 3,    /* x86-64 pause */
     Nop = 4,      /* nop */
 };
+/* Op::Prefetch's kind: 0-3 are __builtin_prefetch's localities, this one a
+   write with PRFCHW */
+inline constexpr uint32_t prefetch_write = 4;
 /* a Op::Barrier's kind, from its flags */
 inline constexpr vir::BarrierKind barrier_kind(uint32_t flags)
 {
