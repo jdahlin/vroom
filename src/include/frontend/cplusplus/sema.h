@@ -9436,6 +9436,25 @@ class SemanticAnalysis
                                uint32_t words) const;
     void grow_argument_scopes();
     bool explicitly_specialized_class(EntityIndex c) const;
+    AnalysisResult extraneous_template_header(SyntaxRef n);
+    /* whether declaration's decl-specifier-seq has static */
+    bool declared_static(SyntaxRef declaration) const;
+    /* the specifiers, declarator and type of a declaration whose entity is
+       found by them (declarator_apart) */
+    struct DeclaratorApart {
+        struct Of {
+            bool placeholder = false, specialization = false, friend_ = false;
+        };
+        Specified specified;
+        DeclaratorMeaning m;
+        QualifiedType type;
+        Qualifiers cv = cv_none;
+        RefQualifier ref = RefQualifier::None;
+        bool has_specifiers = false, defaults = false;
+    };
+    AnalysisResult declarator_apart(SyntaxRef declaration, uint32_t lead,
+                                    DeclaratorApart::Of of,
+                                    DeclaratorApart &apart);
     /* whether c is a class template's implicit instantiation (not an
        explicit specialization) */
     bool implicitly_instantiated_class(EntityIndex c) const;
@@ -9878,7 +9897,6 @@ class SemanticAnalysis
                                OwnedArray<QualifiedType> &out);
     bool function_type_at_least_as_specialized(TemplateRef f, TemplateRef g,
                                                OrderingDeduction &found);
-    bool sole_function_template(TemplateRef ft) const;
     /* [temp.deduct.decl]: the one of a name's templates that a declaration
        (an explicit specialization or instantiation) of function type type
        in scope owner refers to; id the declarator-id's template-id with

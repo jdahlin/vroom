@@ -1539,9 +1539,12 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         x.specialization) {
         TokenIndex function_name = member_definition_name(o);
         EntityIndex home = member_definition_owner(o, x.specialization);
-        if (function_name && home) {
-            EntityIndex mf =
-                entity_table.find(home, tokens.identifier(function_name));
+        if (home) {
+            EntityIndex mf;
+            if (conversion_function_id_of(o.definition))
+                mf = own_conversion_functions(home);
+            else if (function_name)
+                mf = entity_table.find(home, tokens.identifier(function_name));
             if (mf && entity_table[mf].kind == Entity::Kind::Function &&
                 !entity_table[mf].details().next_overload &&
                 entity_table[mf].details().explicitly_instantiated ==
