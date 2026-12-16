@@ -6,7 +6,7 @@
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
-#include "preir.h"
+#include "builder.h"
 namespace codegen
 {
 
@@ -636,7 +636,7 @@ VPRIV void virbuild_variadic_start(CodegenContext *e, int rap)
     /* (the lowering starts the function's own kind of va_list) */
     const VirbuildContext *V = e->vir_builder;
     if (CODEGEN_IS_X64(e->compile_context) &&
-        e->msabi != vir::signature_is_ms(V->extra[V->function_signature]))
+        e->msabi != vir::signature_is_ms(V->f.extra[V->function_signature]))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_start));
     virbuild_insn_append(e, vir::Op::VaStart, vir::Type::Void, 0,
                          virbuild_register_read(e, rap, vir::Type::Ptr), 0, 0);
@@ -913,8 +913,7 @@ VPRIV void virbuild_label(CodegenContext *e, uint32_t l)
     uint32_t b = virbuild_label_block(e, l);
 
     e->is_reachable = true;
-    V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
-        e, vir::Op::Br, vir::Type::Void, 0, b, 0, 0, V->current_block);
+    virbuild_insn_append(e, vir::Op::Br, vir::Type::Void, 0, b, 0, 0);
     V->current_block = b;
     virbuild_walk_array_elements_clear(e, UINT32_MAX);
 }

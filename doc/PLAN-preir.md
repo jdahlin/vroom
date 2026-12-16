@@ -177,7 +177,7 @@ plus SQLite at `-O2` are 0.7% smaller.  Against main, SQLite `-O2` compiles
 with 2.1% more instructions (PI1 and PI2 together; expected to come back with
 PI3, not measured).
 
-### PI3 Write VIR directly (-1,500 to -1,900)
+### PI3 Write VIR directly (done, -726)
 `virbuild_insn_append` and friends call `vir::insn_add`; labels map to blocks
 at the end, as `FunctionBuilder::finish` does (share that code).  SPEC-vir
 2.6 allows blocks in any order and unreachable ones; a block's instructions
@@ -190,17 +190,23 @@ and more through helpers) reads `vir::Insn` instead.
 The largest step; split by slots, `-g`, asm, exceptions only if each half
 builds alone.
 
-Started 2026-12-16: `preir-check.cpp` is deleted.  Looked at, not done:
+Done (2026-12-16).  The walker appends VIR itself (`builder.cpp`): a walker
+block is a VIR block from the start, and at the end of the walk
+(`pipeline.cpp`) jumps to empty blocks are threaded, the join stores are
+inserted (`vir::Editor`), and the `canon` row puts the blocks in reverse
+postorder (`vir::canon`'s new argument, which visits successors in the order
+the old `rpo` row did).  `to-vir.cpp` is what is left of it,
+`debug-values.cpp`; `cfg.cpp`, the pre-IR structs, the pass table's facts
+(needs, makes, keeps) and the rows `thread`, `rpo`, `preds`, `joins` and
+`to-vir` are gone.
 
-- The walker appends strictly in order.  The only appends to a finished block
-  are the join stores (8,433 over the suites' files and SQLite), so they need
-  inserting by rebuilding those blocks (`vir/edit.h`) or another design.
-- Nothing rewrites an emitted instruction except the slot and alias tags set
-  at creation, and five places set a block's terminator.
-- What stays in some form when `to-vir` goes: branch targets patched from
-  walker block ids, block order and unreachable blocks (`cfg.cpp`'s threading
-  and reverse postorder), and the debug-value code, most of `to-vir.cpp`.  The
-  -1,500 to -1,900 above is too high; a guess from reading is -400 to -900.
+PI3 removed 726 lines of `src/` without tests (the plan said 1,500 to 1,900:
+the debug-value code and the threading stay).  Against PI2, on SQLite:
+`.text` identical at `-O2`, +64 bytes at `-O0`, +0.8% at `-O1`; compile
+instructions -1.5% at `-O0`, +0.5% at `-O2`.  ctest (but
+`packages.stockfish.bench`, which failed before PI1), the C suites at
+`-O1` to `-O3` with `-fvir-verify -fvir-check` and at `-O2` on arm64 under
+qemu pass.  Not run: the kernel, PostgreSQL, run-time speed.
 
 ### PI4 One implementation per feature in `gen` (negative per PR)
 With C writing VIR directly, a walker operation can wrap the current function

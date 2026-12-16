@@ -5242,7 +5242,7 @@ Value Emitter::new_array(const SemanticNode &n)
 }
 
 /* the descriptor kinds of SPEC-vir.md 8.6 (codegen-internal.h's
-   A64AsmOperand*), and a descriptor (preir.h's vir_asm_descriptor) */
+   A64AsmOperand*), and a descriptor (builder.h's vir_asm_descriptor) */
 enum class AsmKind : uint8_t {
     Register = 0,
     Immediate = 1,

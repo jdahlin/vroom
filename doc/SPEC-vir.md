@@ -623,7 +623,7 @@ with respect to memory but never removed or duplicated.
 
 In the compiler (arm64 and x86-64) the template id is the AST's asm statement and
 the builder resolves the constraints itself (codegen/vir/lower-asm.cpp,
-the words in codegen/vir/preir.h): a descriptor also holds the register it
+the words in codegen/vir/builder.h): a descriptor also holds the register it
 fixed the operand to and the operand's kind (register, vector register,
 memory, immediate, zero), immediates and zero are constant inputs that need
 no register, an in-out output is an input with its output's register, and
@@ -1042,12 +1042,9 @@ refinement of it, in canonical form. This section first says what exists
 
 14.0 **What exists** (`doc/quality/DESIGN-vir-optimizer.md` has the design).
 
-- *The builder's passes* (`src/codegen/vir/pass-table.cpp`) work on the builder's
-  pre-IR, before `to-vir`: `thread`, `rpo`, `preds`, `seal`, `promote`,
-  `trivial`, `dead-params`, `simplify` (with its `-again` rows),
-  `condition-merge`, `if-conversion`, `vectorize`, `split`, `slot-uses`; then
-  `to-vir` and `canon` produce the function the rest of this specification is
-  about. They stay until each is ported to VIR, one row at a time.
+- *The builder* (`src/codegen/vir/`) makes VIR directly, for C from the
+  walker and for C++ from `codegen::gen::FunctionBuilder`; every pass in its
+  table (`pass-table.cpp`) is a pass on VIR.
 - *Passes on VIR* are `vir_pass_info` rows of the registry
   (`src/include/vir/pass.h`, `src/vir/pass-list.cpp`; one pass per file, to
   go in `src/vir/pass/`), each `bool run(vir_fn *f, vir_pass_context *ctx)`: it gets

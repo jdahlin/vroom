@@ -1,10 +1,12 @@
 /* The walker's registers across blocks.  A variable is a value per block; a read in a block that
    has not written it is a load from a slot of its own, and after the walk the nearest writing
    predecessors store into that slot.  `promote` makes the slots SSA again. */
+#include <algorithm>
+#include "vir/edit.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "common/vector.h"
-#include "preir.h"
+#include "builder.h"
 #include "common/span.h"
 namespace codegen
 {
@@ -97,8 +99,9 @@ VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
 VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
                                    uint32_t v)
 {
+    /* (the block writes a variable: not empty, whatever its instructions) */
+    e->vir_builder->f.blocks[b].pad |= VIRBUILD_BLOCK_WRITES;
     *virbuild_variable_slot(e, b, var, true) = v;
-    e->vir_builder->blocks[b].has_definition = 1;
 }
 
 /* the type a read of type ty is made with: the walker's writes of an int may be wider */
@@ -138,20 +141,17 @@ VPRIV uint32_t virbuild_slot_load(CodegenContext *e, uint32_t b, uint32_t slot,
     uint32_t v = virbuild_block_insn_append(e, b, vir::Op::Load, ty,
                                             virbuild_slot_access(ty), a, 0, 0);
 
-    e->vir_builder->insns[v].slot_plus_one = slot + 1;
     return v;
 }
 
 VPRIV void virbuild_slot_store(CodegenContext *e, uint32_t b, uint32_t slot,
                                uint32_t v)
 {
-    uint32_t flags = virbuild_slot_access(e->vir_builder->insns[v].insn.type);
+    uint32_t flags = virbuild_slot_access(e->vir_builder->f.insns[v].type);
     uint32_t a = virbuild_constant_make(e, vir::Op::Slotaddr, vir::Type::Ptr,
                                         slot, 0, 0);
-    uint32_t s = virbuild_block_insn_append(e, b, vir::Op::Store,
-                                            vir::Type::Void, flags, a, v, 0);
-
-    e->vir_builder->insns[s].slot_plus_one = slot + 1;
+    virbuild_block_insn_append(e, b, vir::Op::Store, vir::Type::Void, flags, a,
+                               v, 0);
 }
 
 VPRIV uint32_t virbuild_undefined_value(CodegenContext *e, vir::Type ty)
@@ -183,39 +183,29 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
     return v;
 }
 
-/* join's slot gets v at the end of block q, on the line of q's branch */
-static void virbuild_join_store(CodegenContext *e, uint32_t q,
-                                const VirbuildJoin &join, uint32_t v)
+/* each join's slot is stored at the end of the writing blocks that reach it first: what is to
+   be stored, by block (the predecessors are vir::dominators_build's) */
+static void virbuild_joins_find(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
-    uint32_t first = V->insn_count;
-
-    virbuild_slot_store(e, q, join.slot,
-                        virbuild_value_convert_in_block(e, q, v, join.type));
-    for (uint32_t i = first; i < V->insn_count; i++)
-        V->insns[i].location = V->insns[V->blocks[q].terminator].location;
-}
-
-/* each join's slot is stored at the end of the writing blocks that reach it first */
-VPRIV void virbuild_joins_store(CodegenContext *e)
-{
-    VirbuildContext *V = e->vir_builder;
-    size_t blocks = V->block_count;
+    const vir::Function *f = &V->f;
+    size_t blocks = f->block_count;
     /* per block: the join (+1) that last visited it; and the blocks left to visit */
     auto *visited =
         static_cast<uint32_t *>(virbuild_pass_scratch_get(e, 8 * blocks));
     uint32_t *work = visited + blocks;
 
     memset(visited, 0, 4 * blocks);
+    V->store_count = 0;
     for (uint32_t i = 0; i < V->join_count; i++) {
         VirbuildJoin join = V->joins[i];
         uint32_t n = 0, b = join.block;
 
         for (;;) {
-            const VirbuildPreirBlock &k = V->blocks[b];
+            const vir::Block &k = f->blocks[b];
 
             for (uint32_t j = 0; j < k.predecessor_count; j++) {
-                uint32_t q = V->predecessors[k.predecessor_first + j];
+                uint32_t q = f->extra[k.predecessor_first + j];
 
                 if (visited[q] != i + 1) {
                     visited[q] = i + 1;
@@ -223,21 +213,72 @@ VPRIV void virbuild_joins_store(CodegenContext *e)
                 }
             }
             /* store in the blocks that write var; go on up from one that does not */
-            uint32_t *d = nullptr;
-
             b = VIRBUILD_BLOCK_NONE;
             while (n && b == VIRBUILD_BLOCK_NONE) {
                 uint32_t q = work[--n];
+                const uint32_t *d =
+                    virbuild_variable_slot(e, q, join.var, false);
 
-                d = virbuild_variable_slot(e, q, join.var, false);
-                if (d)
-                    virbuild_join_store(e, q, join, *d);
-                else
+                if (!d) {
                     b = q;
+                    continue;
+                }
+                V->stores = static_cast<VirbuildStore *>(common::vector_reserve(
+                    V->stores, &V->store_capacity, V->store_count + 1,
+                    sizeof *V->stores));
+                V->stores[V->store_count++] = {.block = q,
+                                               .value = *d,
+                                               .slot = join.slot,
+                                               .type = join.type};
             }
             if (b == VIRBUILD_BLOCK_NONE)
                 break;
         }
     }
+}
+
+/* the joins' stores, each block that takes some rebuilt with them before its branch (the
+   `canon` row puts the function in canonical form) */
+VPRIV bool virbuild_joins_store(CodegenContext *e)
+{
+    VirbuildContext *V = e->vir_builder;
+    vir::Function *f = &V->f;
+
+    virbuild_joins_find(e);
+    if (!V->store_count)
+        return true;
+    std::sort(V->stores, V->stores + V->store_count,
+              [](const VirbuildStore &x, const VirbuildStore &y) {
+                  if (x.block != y.block)
+                      return x.block < y.block;
+                  return x.slot < y.slot;
+              });
+    vir::Editor editor(f);
+
+    V->editor = &editor;
+    for (uint32_t i = 0; i < V->store_count;) {
+        uint32_t q = V->stores[i].block;
+        uint32_t first = f->blocks[q].first,
+                 last = first + f->blocks[q].insn_count - 1;
+
+        editor.block_restart(q);
+        for (uint32_t v = first; v < last; v++)
+            if (!vir::opcode_is_constant(f->insns[v].op))
+                editor.copy(v);
+        V->edit_at = last;
+        for (; i < V->store_count && V->stores[i].block == q; i++) {
+            const VirbuildStore &s = V->stores[i];
+
+            virbuild_slot_store(
+                e, q, s.slot,
+                virbuild_value_convert_in_block(e, q, s.value, s.type));
+        }
+        editor.copy(last);
+    }
+    V->editor = nullptr;
+    /* (only finish moves the debug values with the instructions) */
+    if (f->debug_value_count)
+        return editor.finish();
+    return editor.rename();
 }
 } // namespace codegen

@@ -11,7 +11,7 @@
 #include "common/softfloat.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
-#include "preir.h"
+#include "builder.h"
 #include "codegen/gen.h"
 #include <math.h>
 namespace codegen
@@ -906,21 +906,19 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
         bool negated = false;
         uint32_t known = x;
         /* (-1.0: the negation of a constant) */
-        if (e->vir_builder->insns[x].insn.op == vir::Op::Fneg &&
-            e->vir_builder->insns[x].insn.type == ty)
-            known = e->vir_builder->insns[x].insn.a, negated = true;
-        const VirbuildPreirInsn &k = e->vir_builder->insns[known];
-        if (k.insn.op == vir::Op::Fconst && k.block == VIRBUILD_BLOCK_NONE &&
-            k.insn.type == ty) {
+        if (e->vir_builder->f.insns[x].op == vir::Op::Fneg &&
+            e->vir_builder->f.insns[x].type == ty)
+            known = e->vir_builder->f.insns[x].a, negated = true;
+        const vir::Insn &k = e->vir_builder->f.insns[known];
+        if (k.op == vir::Op::Fconst && k.type == ty) {
             double d = 0.0;
             if (ty == vir::Type::F32) {
                 float f = 0.0;
-                uint32_t fb = k.insn.b;
+                uint32_t fb = k.b;
                 memcpy(&f, &fb, 4);
                 d = f;
             } else {
-                uint64_t bits = k.insn.b | static_cast<uint64_t>(k.insn.c)
-                                               << 32;
+                uint64_t bits = k.b | static_cast<uint64_t>(k.c) << 32;
                 memcpy(&d, &bits, 8);
             }
             /* (a NaN keeps its conversion: its payload) */

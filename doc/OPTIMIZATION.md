@@ -119,13 +119,13 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    `inline` or is a C++ template or in-class function. An external
    function of the unit is a candidate too, as in clang, unless it is `weak`
    or `noinline` (`-O1` inlines only `static` and `inline` ones).
-2. **CFG clean-up** (`thread`, `rpo`, `preds`; `cfg.c`): jumps to
-   jumps threaded, unreachable blocks dropped.
-3. **Joins** (`joins`; `variables.cpp`): a walker register read in another
-   block than its writer goes through a slot, which `promote` turns into a
+2. **The end of the walk** (`pipeline.cpp`): jumps to empty blocks that only
+   jump on are threaded, and a walker register read in another block than its
+   writer goes through a slot (`variables.cpp`), which `promote` turns into a
    block parameter from `-O1`.
-4. **Conversion to VIR** and its canonical form (`to-vir`, `canon`).
-5. **Promotion and slot memory** on VIR, in this order: `promote`
+3. **Canonical form** (`canon`): blocks in reverse postorder, unreachable
+   ones dropped.
+4. **Promotion and slot memory** on VIR, in this order: `promote`
    (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
    values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
    bytes the value the last store wrote (at `-O2` also 0 for bytes a zero memset still
@@ -133,7 +133,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    load of its slot reads, when the slot's address does not escape, except volatile stores
    and stores to a pinned slot.  A dump after `canon` still has the stores `dead-stores`
    removes.
-6. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
+5. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
    `simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp`, on VIR after `canon`):
    algebraic rules, value numbering over the dominator tree (a load's entry is keyed by its
    address, width and sign extension, not its result type: an i32 and an i64 load of the same
@@ -174,19 +174,19 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    at most 8 rounds and 480 instructions (a LEB128 decoder's byte loop); the
    values read after it go through slots that `promote-again` makes values
    again.
-7. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
+6. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
    result is a value become one compare chain (arm64: `ccmp`).
-8. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
+7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).
 8b. **x86-64's operator rules** (`x86-operators`, `arch/x64/vir/operators.cpp`, a VIR pass of
    the x86-64 target's own, after `join-blocks`): the elementwise max and min as `pmaxsw` and
    `pminsw`, `x + (y - z)` on integer lanes as `(x + y) - z` with z's load behind the sum (each
    load a memory operand), `pand` with all ones dropped, a shift by a constant vector count
    by an immediate.
-9. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
+8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
-10. **Carry placement** (`vir/pass/carry-placement.cpp`, on VIR): the compare that asks whether
+9. **Carry placement** (`vir/pass/carry-placement.cpp`, on VIR): the compare that asks whether
    an unsigned addition wrapped (`s < x` after `s = x + y`) or an unsigned
    subtraction borrowed (`x < y` beside `x - y`) moves to right behind it, and
    the lowerings read it from that instruction's flags (`adds`/`subs` and a
@@ -200,14 +200,14 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    before `compact` and `redundant-extensions`): a shift reads its count from in front of an
    extension or truncation, which the simplifier's rules make; its dump is the first that
    shows the narrowed counts.
-11. **Register allocation** (`vir/alloc.c`, `SPEC-vir.md` 15): greedy, in block
+10. **Register allocation** (`vir/alloc.c`, `SPEC-vir.md` 15): greedy, in block
    order, on SSA, with parallel moves on edges; callee-saved registers chosen
    per function.
-12. **Lowering** (`arch/a64/vir/`, `arch/x64/vir/`): block layout with loop
+11. **Lowering** (`arch/a64/vir/`, `arch/x64/vir/`): block layout with loop
     rotation (the test at the bottom of a loop) and duplication of a loop's
     entry test; on arm64, shrink-wrapping (the prologue only on the paths
     that need a frame; not with `-fasynchronous-unwind-tables` on ELF).
-13. **Records**: the same clean-up passes as `-O1`.
+12. **Records**: the same clean-up passes as `-O1`.
 
 ### The vectorizer (`-O2` and up)
 
