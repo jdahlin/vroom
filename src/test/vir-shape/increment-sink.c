@@ -4,7 +4,7 @@
 // ROW: increment-sink
 // STAGE: increment-sink
 // CHECK: copy: i32 = load.1u v11
-// CHECK-NEXT: copy: ptradd v4, 3
+// CHECK-NEXT: copy: ptradd v5, 3
 void copy(unsigned char *out, const unsigned char *from, unsigned len)
 {
     do {

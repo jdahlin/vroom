@@ -204,6 +204,20 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
     free(order);
 }
 
+/* a slot object, owning no range yet: its index */
+static uint32_t virbuild_slot_new(CodegenContext *e, int64_t off, uint64_t size,
+                                  uint32_t align)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    VIRBUILD_ARRAY_GROW(V->slots, V->slot_count, V->slot_capacity, 1);
+    if (!align)
+        align = 1;
+    V->slots[V->slot_count] = VCC_LITERAL(VirbuildPreirSlot, off, size, align,
+                                          0, VIRBUILD_BLOCK_NONE, 0, 0);
+    return V->slot_count++;
+}
+
 VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
                          uint32_t align, int kind)
 {
@@ -223,19 +237,16 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
         V->active_slots[n++] = active_slot;
     }
     V->active_slot_count = n;
-    VIRBUILD_ARRAY_GROW(V->slots, V->slot_count, V->slot_capacity, 1);
-    V->slots[V->slot_count] =
-        VCC_LITERAL(VirbuildPreirSlot, off, size, align ? align : 1, 0,
-                    VIRBUILD_BLOCK_NONE, 0, 0);
+    uint32_t made = virbuild_slot_new(e, off, size, align);
     /* -O0: a local's or parameter's value is where a debugger looks for it, so its slot is
        never promoted, forwarded from or written less than the source does */
-    V->slots[V->slot_count].is_pinned =
+    V->slots[made].is_pinned =
         (!e->unit->options->opt ||
          codegen::virbuild_function_has_builtin_setjmp(e)) &&
         (kind == WalkSlotLocal || kind == WalkSlotParameter);
     VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
                         V->active_slot_capacity, 1);
-    V->active_slots[V->active_slot_count++] = V->slot_count++;
+    V->active_slots[V->active_slot_count++] = made;
 }
 
 /* the slot that owns frame offset off now, and off's offset in it */
@@ -342,6 +353,37 @@ VPRIV uint32_t virbuild_memory_flags_make(int size, uint32_t align, bool sgn)
     return w | (sgn ? vir::VirInsnFlagMs : 0) | a << 4;
 }
 
+/* the address of the slot of the local of a CODEGEN_LVALUE_VARIABLE, and its size */
+static uint32_t virbuild_local_address(CodegenContext *e,
+                                       const CodegenLvalue *l, uint32_t *slot)
+{
+    *slot =
+        e->vir_builder->locations[l->reference - VIRBUILD_LOCAL_VARIABLE_FIRST]
+            .slot;
+    return virbuild_constant_make(e, vir::Op::Slotaddr, vir::Type::Ptr, *slot,
+                                  0, 0);
+}
+
+static uint32_t virbuild_type_bytes(vir::Type ty)
+{
+    if (ty == vir::Type::I32 || ty == vir::Type::F32)
+        return 4;
+    return 8;
+}
+
+static void virbuild_local_write(CodegenContext *e, const CodegenLvalue *l,
+                                 uint32_t v)
+{
+    VirbuildContext *V = e->vir_builder;
+    uint32_t slot = 0, a = virbuild_local_address(e, l, &slot);
+    auto bytes = static_cast<uint32_t>(V->slots[slot].size);
+    uint32_t s = virbuild_insn_append(
+        e, vir::Op::Store, vir::Type::Void,
+        virbuild_memory_flags_make(static_cast<int>(bytes), bytes, false), a, v,
+        0);
+    V->insns[s].slot_plus_one = slot + 1;
+}
+
 /* the variable of a local (CODEGEN_LVALUE_VARIABLE): its type */
 static vir::Type virbuild_lvalue_type(CodegenContext *e, const CodegenLvalue *l)
 {
@@ -361,8 +403,15 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
     if (l->is_bitfield)
         virbuild_fail(e, VIRBUILD_FAILURE(bit_field_lvalue));
     if (l->kind == CodegenLvalueVariable) {
-        v = virbuild_variable_read(e, l->reference, V->current_block,
-                                   virbuild_lvalue_type(e, l));
+        uint32_t at = 0;
+        a = virbuild_local_address(e, l, &at);
+        ty = virbuild_lvalue_type(e, l);
+        v = virbuild_insn_append(e, vir::Op::Load, ty,
+                                 virbuild_memory_flags_make(
+                                     static_cast<int>(virbuild_type_bytes(ty)),
+                                     virbuild_type_bytes(ty), false),
+                                 a, 0, 0);
+        V->insns[v].slot_plus_one = at + 1;
         if (f && size == 2) /* a half: an i32 (SPEC-vir.md 7.6) */
             v = virbuild_value_convert(e, v, vir::Type::I32);
         else if (f)
@@ -476,9 +525,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
                     v, 0, 0);
             v = virbuild_value_convert(e, v, lt);
         }
-        virbuild_variable_write(e, l->reference, V->current_block, v);
-        codegen::debug_value_note(e, l->reference, v, V->current_block,
-                                  V->blocks[V->current_block].last_insn);
+        virbuild_local_write(e, l, v);
         return;
     }
     {
@@ -1106,7 +1153,13 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
                         V->variable_type_capacity, 1);
     VIRBUILD_ARRAY_GROW(V->variable_is_signed, V->location_count,
                         V->variable_is_signed_capacity, 1);
-    V->locations[V->location_count] = VCC_LITERAL(VirbuildLocation, s, inst);
+    uint32_t bytes = virbuild_type_bytes(ty);
+    /* (an offset of its own, far below the walker's: no slot shares its bytes) */
+    V->locations[V->location_count] = VCC_LITERAL(
+        VirbuildLocation, s, inst,
+        virbuild_slot_new(
+            e, INT64_MIN / 2 + 16 * static_cast<int64_t>(V->location_count),
+            bytes, bytes));
     /* -g: the function's own local is described where it is first given its variable (its
        declaration, or a parameter's first use) */
     if (!inst && e->unit->options->debug) {
@@ -1123,9 +1176,10 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
             codegen_debug_local_add(e, s, 0, false, false);
         before = found;
         if (e->debug_local_count > before) {
-            e->debug_locals[before].is_variable = true;
-            e->debug_locals[before].variable =
-                VIRBUILD_LOCAL_VARIABLE_FIRST + V->location_count;
+            /* a slot local to -g: `promote` turns its records into values */
+            e->debug_locals[before].is_variable = false;
+            e->debug_locals[before].offset =
+                V->slots[V->locations[V->location_count].slot].off;
         }
     }
     V->variable_types[V->location_count] = ty;
@@ -1151,11 +1205,8 @@ VPRIV void virbuild_undecl(CodegenContext *e, const CodegenLvalue *l,
     int64_t rel = 0;
 
     if (l->kind == CodegenLvalueVariable) {
-        virbuild_variable_write(
-            e, l->reference, V->current_block,
-            virbuild_undefined_value(e, virbuild_lvalue_type(e, l)));
-        codegen::debug_value_note(e, l->reference, 0, V->current_block,
-                                  V->blocks[V->current_block].last_insn);
+        virbuild_local_write(
+            e, l, virbuild_undefined_value(e, virbuild_lvalue_type(e, l)));
         return;
     }
     if (l->kind != CodegenLvalueFrame || !size || size > INT32_MAX)

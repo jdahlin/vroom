@@ -256,26 +256,6 @@ bool debug_note_place(const CodegenContext *e, uint32_t *b, uint32_t *after)
 }
 } // namespace
 
-VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
-                            uint32_t b, uint32_t after)
-{
-    VirbuildContext *V = e->vir_builder;
-
-    if (!e->unit->options->debug || !e->unit->options->opt)
-        return;
-    const VirbuildLocation &l =
-        V->locations[var - VIRBUILD_LOCAL_VARIABLE_FIRST];
-
-    if (l.instance)
-        return;
-    debug_value_push(e, VirbuildDebugValue{.block = b,
-                                           .after = after,
-                                           .symbol = l.symbol,
-                                           .value = v,
-                                           .sequence = 0,
-                                           .local = 0});
-}
-
 VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
 {
     uint32_t b = 0, after = 0;
@@ -286,7 +266,6 @@ VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
                      VirbuildDebugValue{.block = b,
                                         .after = after,
                                         .symbol = e->debug_locals[local].symbol,
-                                        .value = 0,
                                         .sequence = 0,
                                         .local = local + 1});
 }
@@ -314,7 +293,6 @@ VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
         e, VirbuildDebugValue{.block = b,
                               .after = after,
                               .symbol = e->debug_locals[before].symbol,
-                              .value = 0,
                               .sequence = 0,
                               .local = 0,
                               .constant = value,
@@ -329,7 +307,6 @@ static void debug_value_add_noted(CodegenContext *e,
 {
     VirbuildContext *V = e->vir_builder;
     vir::Function *f = &V->f;
-    uint32_t v = d.value;
 
     if (d.local) {
         if (e->debug_locals[d.local - 1].is_variable)
@@ -352,7 +329,7 @@ static void debug_value_add_noted(CodegenContext *e,
         return;
     }
     vir::debug_value_add(f, d.symbol, 0);
-    if (d.constant_bytes) {
+    {
         auto bits = static_cast<uint64_t>(d.constant);
         vir::Type type = vir::Type::I32;
 
@@ -365,17 +342,6 @@ static void debug_value_add_noted(CodegenContext *e,
                       .type = type,
                       .b = static_cast<uint32_t>(bits),
                       .c = static_cast<uint32_t>(bits >> 32)};
-        return;
-    }
-    if (!v)
-        return;
-    v = virbuild_value_resolve(V, v);
-    const VirbuildPreirInsn &q = V->insns[v];
-
-    if (q.block != VIRBUILD_BLOCK_NONE) {
-        f->debug_values[f->debug_value_count - 1].value = V->value_map[v];
-    } else if (q.insn.op != vir::Op::Slotaddr) {
-        f->debug_values[f->debug_value_count - 1].constant = q.insn;
     }
 }
 
@@ -588,7 +554,6 @@ VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope)
             e, VirbuildDebugValue{.block = b,
                                   .after = after,
                                   .symbol = e->debug_locals[i - 1].symbol,
-                                  .value = 0,
                                   .sequence = 0,
                                   .local = 0});
 }

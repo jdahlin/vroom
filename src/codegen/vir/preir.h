@@ -89,16 +89,18 @@ struct VirbuildPreirSlot {
     0x8000u /* a memset's flag: the start of a local's lifetime (virbuild_undecl) */
 struct VirbuildLocation {
     uint32_t symbol, instance;
+    uint32_t
+        slot; /* the frame slot the local lives in, `promote` makes it SSA */
 };
 
-/* -g at -O1 and up (PLAN-debuginfo D5b): a named local's variable written in block `block`
-   after its instruction `after` (0: none yet), to value (pre-IR; 0: none) */
+/* -g at -O1 and up (PLAN-debuginfo D5b): a note of a named local in block `block` after its
+   instruction `after` (0: none yet): the slot it is in, or its constant value */
 struct VirbuildDebugValue {
-    uint32_t block, after, symbol, value;
+    uint32_t block, after, symbol;
     uint32_t sequence; /* the order noted (the last of equal ones wins) */
     uint32_t
         local; /* not 0: the variable is in the slot of local local - 1 (e->debug_locals) */
-    /* the variable is this constant (value and local are 0) */
+    /* the variable is this constant (local is 0) */
     int64_t constant = 0;
     uint8_t constant_bytes = 0; /* 4 or 8; 0: no constant */
 };
@@ -434,10 +436,6 @@ VPRIV void virbuild_variable_table_clear(VirbuildContext *V);
 VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
                                        uint32_t var, bool add);
 struct VirbuildLowering;
-/* D5b: local variable var (VIRBUILD_LOCAL_VARIABLE_FIRST + k) has value v in block b after its
-   instruction after (0: from the top) */
-VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
-                            uint32_t b, uint32_t after);
 /* D5b: the noted values and the named locals left in slots as VIR debug values */
 VPRIV void debug_values_emit(CodegenContext *e, uint32_t b, uint32_t *next,
                              uint32_t q);

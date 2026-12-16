@@ -146,6 +146,18 @@ Extra gate: `-O2` `.text` size and instructions on SQLite and zlib;
 `debug-coverage`; compile instructions (budget +1%).  `promote` has its own
 limits (inferred; check `VIR_MAX_BPARAM` on the kernel's largest functions).
 
+Done 2026-12-16, in a narrower form than written above: `virbuild_local`
+stays (it holds the local's VIR type), and a local's read and write are a
+typed slot load and store that `promote` turns back into values.  Simply
+returning false from it cost 7.6% of SQLite's `.text` at `-O2`: the walker's
+loads and stores carry no C type, so pointers became integers and `int`s were
+sign-extended early.  As done: SQLite `.text` +0.2%, the suites' files +0.04%
+together; `-g -O2` records come from `promote` (the local is a slot local to
+the debug machinery), `debug_value_note` is gone.  -33 lines.  The C suites
+pass at -O1..-O3 (x86-64) and -O2 (arm64, qemu) and `ctest` 243/244
+(`packages.stockfish.bench`, a C++ build).  Not run: kernel, PostgreSQL,
+run-time speed.
+
 ### PI2 Delete SSA construction (-900 to -1,100)
 Names become a flat `name -> value` array (a name is written once per path;
 dominance makes the value usable in later blocks).  Joins found by PI0 write

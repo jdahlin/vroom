@@ -99,12 +99,8 @@ VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
 }
 
 /* the type a parameter of var gets when its value has type ty */
-static vir::Type virbuild_parameter_type(CodegenContext *e, uint32_t var,
-                                         vir::Type ty)
+static vir::Type virbuild_parameter_type(vir::Type ty)
 {
-    if (var >= VIRBUILD_LOCAL_VARIABLE_FIRST)
-        return e->vir_builder
-            ->variable_types[var - VIRBUILD_LOCAL_VARIABLE_FIRST];
     if (ty == vir::Type::I32)
         return vir::Type::I64;
     return ty;
@@ -123,10 +119,6 @@ VPRIV uint32_t virbuild_parameter_new(CodegenContext *e, uint32_t b,
     else
         k->first_parameter = i;
     k->last_parameter = i;
-    /* (D5b: a local's parameter is its value from the block's top; a trivial one is forwarded
-       to its value, which the record then names) */
-    if (var >= VIRBUILD_LOCAL_VARIABLE_FIRST)
-        codegen::debug_value_note(e, var, i, b, 0);
     return i;
 }
 
@@ -172,26 +164,24 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
         return *d;
     }
     if (!V->sealing) { /* during the walk every block is open: a placeholder */
-        v = virbuild_parameter_new(e, b, var,
-                                   virbuild_parameter_type(e, var, ty));
+        v = virbuild_parameter_new(e, b, var, virbuild_parameter_type(ty));
         virbuild_variable_write(e, var, b, v);
         return v;
     }
     if (V->dominator_ssa_active)
         return virbuild_dominator_ssa_read(e, var, b, ty,
-                                           virbuild_parameter_type(e, var, ty));
+                                           virbuild_parameter_type(ty));
     /* one level per block between a read and the definition it reaches (through virbuild_parameter_operands_fill
 	 * at a join): a function of tens of thousands of blocks in a row goes the ordinary way */
     if (port::stack_guard_low())
         virbuild_fail(e, VIRBUILD_FAILURE(variable_read_distance));
     if (!V->blocks[b].predecessor_count) {
-        v = virbuild_undefined_value(e, virbuild_parameter_type(e, var, ty));
+        v = virbuild_undefined_value(e, virbuild_parameter_type(ty));
     } else if (V->blocks[b].predecessor_count == 1) {
         v = virbuild_variable_read(
             e, var, V->predecessors[V->blocks[b].predecessor_first], ty);
     } else {
-        v = virbuild_parameter_new(e, b, var,
-                                   virbuild_parameter_type(e, var, ty));
+        v = virbuild_parameter_new(e, b, var, virbuild_parameter_type(ty));
         virbuild_variable_write(e, var, b, v);
         virbuild_parameter_operands_fill(e, v, b);
         return virbuild_value_resolve(V, v);
