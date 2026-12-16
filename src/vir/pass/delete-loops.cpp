@@ -6,7 +6,7 @@
  * amount each round (`for (...) s += 3;`), as clang's indvars.
  *
  * A loop here has one back edge and no cycle inside (an inner loop goes first, then the outer
- * one).  It ends: either an exit is a test marked finite (the source's language lets a loop
+ * one).  It ends: either the back edge is marked finite (the source's language lets a loop
  * without effects be taken to end, C11 6.8.5p6), or a test every round passes is on a header
  * parameter the latch advances by a constant, compared with a value from outside.
  */
@@ -454,20 +454,13 @@ void finals_emit(vir::Editor &ed, const Loop *L, const vir::Block &header,
     }
 }
 
-/* whether a test that leaves the loop is one the language lets be taken to do so: the loop,
-   having no effect, ends */
+/* whether the language lets the loop be taken to end: its back edge is that of a source loop
+   marked so (not an inner test's: that one may leave an outer loop that never ends) */
 bool assumed_to_end(const vir::Function *f, const Loop *L)
 {
-    for (uint32_t i = 0; i < L->count; i++) {
-        const vir::Insn &branch =
-            f->insns[vir::block_terminator(f, L->list[i])];
+    const vir::Insn &latch = f->insns[vir::block_terminator(f, L->latch)];
 
-        if (branch.op == vir::Op::Brif &&
-            (branch.flags & vir::VirInsnFlagFinite) &&
-            (L->mark[branch.b] == OUTSIDE) != (L->mark[branch.c] == OUTSIDE))
-            return true;
-    }
-    return false;
+    return latch.op == vir::Op::Br && (latch.flags & vir::VirInsnFlagFinite);
 }
 
 /* the header passes nothing on and branches to the exit */

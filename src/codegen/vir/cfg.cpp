@@ -92,6 +92,9 @@ VPRIV void virbuild_empty_blocks_thread(CodegenContext *e)
                 if (*t == 0 || q->first_insn || q->first_parameter ||
                     q->has_definition || !q->terminator ||
                     V->insns[q->terminator].insn.op != vir::Op::Br ||
+                    /* (a marked back edge is delete-loops' to read) */
+                    (V->insns[q->terminator].insn.flags &
+                     vir::VirInsnFlagFinite) ||
                     V->insns[q->terminator].insn.a == *t)
                     break;
                 *t = V->insns[q->terminator].insn.a;

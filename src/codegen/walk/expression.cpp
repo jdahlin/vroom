@@ -1344,7 +1344,10 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
 
     if ((T(c, t)->flags & cc::AstTypeFlagAtomic) && !l->is_bitfield) {
         width = codegen_type_size(c, t);
-        if (width == 1 || width == 2 || width == 4 || width == 8) {
+        if (l->align && l->align < width) {
+            vol =
+                1; /* packed: no atomic access of an odd address (arm64 faults) */
+        } else if (width == 1 || width == 2 || width == 4 || width == 8) {
             auto size = static_cast<int>(width);
 
             snapshot = {.kind = CodegenLvalueFrame,

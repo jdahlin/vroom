@@ -330,7 +330,8 @@ terminator.
 | `icmp fcmp` | 0-3 condition code |
 | `memcpy memset` | 4-7 log2 alignment of `a`; 8-11 of `b` (memcpy) |
 | `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `TAIL` (reserved, 0) |
-| `brif` | 0 `LIKELY`, 1 `UNLIKELY`, 2 `FINITE` (the test of a source loop that may be taken to end if it has no effect) |
+| `br` | 2 `FINITE`: the back edge of a source loop that may be taken to end if it has no effect |
+| `brif` | 0 `LIKELY`, 1 `UNLIKELY` |
 
 The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
 is the type-based alias class of the access (C11 6.5p7, set by the C front end

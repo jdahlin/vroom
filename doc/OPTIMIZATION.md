@@ -160,7 +160,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
    From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has
-   no effect and ends: its test is marked `finite` (C11 and later and C++ let a loop whose
+   no effect and ends: its back edge is marked `finite` (C11 and later and C++ let a loop whose
    condition is not constant be taken to end, as clang; `-f[no-]finite-loops`), or a counter
    provably reaches a value from outside.  A value read after the loop is computed first
    only when the loop counts in steps of one to its bound and the value grows by the same

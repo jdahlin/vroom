@@ -170,6 +170,10 @@ VPRIV void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
 
 VPRIV void virbuild_branch_emit(CodegenContext *e, uint32_t blk)
 {
-    virbuild_block_terminate(e, vir::Op::Br, blk, 0, 0, 0);
+    uint32_t flags = 0;
+
+    if (e->finite_back_edge)
+        flags = vir::VirInsnFlagFinite;
+    virbuild_block_terminate(e, vir::Op::Br, blk, 0, 0, flags);
 }
 } // namespace codegen

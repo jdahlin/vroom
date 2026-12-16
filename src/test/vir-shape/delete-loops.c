@@ -16,6 +16,11 @@
 // CHECK-NOT: assumed_inclusive: brif
 // CHECK-NOT: assumed_string: brif
 // CHECK-NOT: assumed_list: brif
+// CHECK-NOT: assumed_do: brif
+// CHECK-NOT: assumed_empty_body: brif
+// (the loop that does not end is not the one whose test is marked)
+// CHECK: keep_inner_return: brif
+// CHECK: keep_inlined_goto: brif
 // CHECK-NOT: final_count: br b\d+\(v
 // CHECK-NOT: final_sum: br b\d+\(v
 // CHECK: final_sum: mul
@@ -23,6 +28,8 @@
 // CHECK: keep_volatile: brif
 // CHECK: keep_atomic: brif
 // CHECK: keep_atomic: aload
+// (a packed _Atomic is at an odd address: no atomic load, which faults on arm64)
+// CHECK-NOT: read_packed: aload
 // CHECK: keep_timed_wait: brif
 // (a read of an _Atomic is an atomic load: as an ordinary one it left the loop that waits)
 // CHECK: keep_spin: aload\.4
@@ -195,6 +202,38 @@ void assumed_list(struct node *p)
     while (p)
         p = p->next;
 }
+void assumed_do(const char *s)
+{
+    int i = 0;
+    do {
+    } while (s[i++]);
+}
+void assumed_empty_body(const char *s, int i)
+{
+    while (s[i++])
+        ;
+}
+int keep_inner_return(int x)
+{
+    for (;;) {
+        while (x) {
+            return 7;
+        }
+    }
+}
+static __attribute__((always_inline)) inline int spin(unsigned x)
+{
+again:
+    if (x)
+        goto again;
+    return 0;
+}
+int keep_inlined_goto(unsigned x, volatile unsigned *v)
+{
+    while (spin(x) || *v) {
+    }
+    return 7;
+}
 /* i != n in steps of 2 may never hold */
 void assumed_unsigned_wrap(unsigned n)
 {
@@ -211,4 +250,12 @@ void assumed_inclusive(unsigned n)
 {
     for (unsigned i = 0; i <= n; ++i)
         ;
+}
+struct __attribute__((packed)) packed {
+    char c;
+    _Atomic int x;
+};
+int read_packed(struct packed *p)
+{
+    return p->x;
 }

@@ -682,8 +682,8 @@ struct CodegenContext {
     uint32_t slot_allocation_count;
     uint32_t *live_slots,
         live_slot_count; /* the live ones (indices into sla, deepest last) */
-    /* the branches made now test a loop's condition that may be taken to end it */
-    bool finite_condition;
+    /* the jump made now is the back edge of a loop that may be taken to end */
+    bool finite_back_edge;
     int volatile_untag_depth; /* inside a volatile access: its records stay untagged */
     uint32_t
         access_alias_class; /* the typed load or store being lowered: its alias class
