@@ -250,6 +250,10 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
     if (x.union_ && x.member_count)
         members = Constness::NotConstant;
     for (EntityIndex member_index : members_of(x)) {
+        /* (a base is judged below: once, or a tuple of n elements, a chain
+           of n bases, takes 2^n steps) */
+        if (entity_table[member_index].base_subobject)
+            continue;
         QualifiedType m = entity_table[member_index].type;
         Constness literal = Constness::NotConstant;
         if (!m.cv().has(cv_volatile))
