@@ -64,6 +64,8 @@ inline constexpr uint16_t DW_AT_prototyped = 0x27;
 inline constexpr uint16_t DW_AT_abstract_origin = 0x31;
 inline constexpr uint16_t DW_AT_artificial = 0x34;
 inline constexpr uint16_t DW_AT_count = 0x37;
+inline constexpr uint16_t DW_AT_decl_file = 0x3a;
+inline constexpr uint16_t DW_AT_decl_line = 0x3b;
 inline constexpr uint16_t DW_AT_data_member_location = 0x38;
 inline constexpr uint16_t DW_AT_declaration = 0x3c;
 inline constexpr uint16_t DW_AT_encoding = 0x3e;
@@ -92,6 +94,8 @@ inline constexpr uint8_t DW_FORM_udata = 0x0f;
 inline constexpr uint8_t DW_FORM_ref4 = 0x13;
 inline constexpr uint8_t DW_FORM_sec_offset = 0x17;
 inline constexpr uint8_t DW_FORM_exprloc = 0x18;
+inline constexpr uint8_t DW_FORM_data16 = 0x1e;
+inline constexpr uint8_t DW_FORM_line_strp = 0x1f;
 
 /* DWARF5 7.7.1, table 7.9: operation encodings (the operations: 2.5, 2.6) */
 inline constexpr uint8_t DW_OP_addr = 0x03;
