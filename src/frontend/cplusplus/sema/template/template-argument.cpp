@@ -581,7 +581,14 @@ bool SemanticAnalysis::template_parameters_accept(
     bool &narrowing)
 {
     narrowing = false;
-    if (!outer || wanted.parameter_count != given.parameter_count)
+    if (!outer)
+        return false;
+    /* [temp.arg.template]/3 (P0522): P's one non-type pack T... takes each
+       of A's parameters whose type holds its values */
+    const bool pack_of_values =
+        wanted.parameter_count == 1 && given.parameter_count > 1 &&
+        template_parameter_is_pack(wanted.first_parameter);
+    if (!pack_of_values && wanted.parameter_count != given.parameter_count)
         return false;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* whether every value of type from is one of type to */
@@ -608,10 +615,13 @@ bool SemanticAnalysis::template_parameters_accept(
     };
     /* (non-type parameters alone, whose types name the template's earlier
        parameters only: P's own type parameters are not substituted here) */
-    for (uint32_t i = 0; i < wanted.parameter_count; i++) {
-        uint32_t wi = wanted.first_parameter + i;
+    for (uint32_t i = 0; i < given.parameter_count; i++) {
+        uint32_t wi = wanted.first_parameter;
+        if (!pack_of_values)
+            wi += i;
         uint32_t gi = given.first_parameter + i;
-        if (template_parameter_is_pack(wi) || template_parameter_is_pack(gi) ||
+        if ((!pack_of_values && (template_parameter_is_pack(wi) ||
+                                 template_parameter_is_pack(gi))) ||
             entity_table[template_parameter_entities[wi]].kind !=
                 Entity::Kind::None ||
             entity_table[template_parameter_entities[gi]].kind !=
@@ -621,10 +631,11 @@ bool SemanticAnalysis::template_parameters_accept(
     const FunctionTemplate ft = function_templates[outer];
     EntityIndex scope = argument_scope(ft.first_parameter, position, before,
                                        template_lexical_outer(ft));
-    for (uint32_t i = 0; i < wanted.parameter_count; i++) {
-        const Entity &x =
-            entity_table[template_parameter_entities[wanted.first_parameter +
-                                                     i]];
+    for (uint32_t i = 0; i < given.parameter_count; i++) {
+        uint32_t wi = wanted.first_parameter;
+        if (!pack_of_values)
+            wi += i;
+        const Entity &x = entity_table[template_parameter_entities[wi]];
         const Entity &y =
             entity_table[template_parameter_entities[given.first_parameter +
                                                      i]];
@@ -632,8 +643,7 @@ bool SemanticAnalysis::template_parameters_accept(
             return false;
         QualifiedType from = x.type;
         if (depends_on_template_parameter(from)) {
-            SyntaxRef node =
-                template_parameter_nodes[wanted.first_parameter + i];
+            SyntaxRef node = template_parameter_nodes[wi];
             TemplateParameterParts form;
             if (!template_parameter_form(node, form) || form.has_declarator)
                 return false;

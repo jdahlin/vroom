@@ -56,7 +56,11 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
          list_initialization(first_element(n.elements(3)), to, true, result));
     m = ExpressionMeaning();
     m.type = to;
+    /* [ext:clang] in C++ a compound literal outside file scope is a
+       prvalue; (decltype((char){0}) is char) */
     m.category = ValueCategory::Lvalue;
+    if (unevaluated_operator)
+        m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
     m.node = expression_node(SemanticNode::Kind::CompoundLiteral, m,
