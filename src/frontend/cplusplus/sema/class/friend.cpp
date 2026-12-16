@@ -686,13 +686,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     /* [impl.clang]: its visibility is the function's, as of any later
        declaration (hidden before friend, libc++'s _LIBCPP_HIDE_FROM_ABI) */
     GnuAttributeSet leading_written;
-    uint32_t to_apply = leading;
-    for (SyntaxElement part : n.elements()) {
-        if (!to_apply)
-            break;
-        to_apply--;
-        VTRY(a, gnu_attribute_specifier(part, leading_written));
-    }
+    VTRY(a, leading_gnu_attribute_set(n, leading_written));
     SyntaxTail tail(n, leading);
     uint32_t count = n.size() - leading;
     bool defines = n.is(SyntaxKind::FunctionDefinition);
@@ -1093,7 +1087,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         block_declared.append(befriended);
     }
     apply_instantiation_visibility(befriended,
-                                   (s.gnu_flags | leading_written.flags) &
+                                   (s.gnu_flags | leading_written.gnu_flags) &
                                        gnu_visibility_flags);
     VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
     if (keeps_defaults) {

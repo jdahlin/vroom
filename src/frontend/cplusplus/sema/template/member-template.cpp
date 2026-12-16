@@ -239,12 +239,11 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     if (s.constexpr_ && !s.static_ && !constructor &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus14)
         function_cv |= cv_const;
-    GnuFlags gnu_flags;
-    TokenIndex abi_tag = 0;
+    GnuAttributeSet attributes;
     VTRY_SET(r, function_template_attributes(
                     n, s, m,
                     gnu_inline_flags | GnuFlag::EnableIf | GnuFlag::Unavailable,
-                    "temp.mem", gnu_flags, abi_tag));
+                    "temp.mem", attributes));
     uint32_t name = tokens.identifier(m.id);
     /* [temp.over]/1: other member function templates of the name are
        overloads; a non-template member of the name too ([temp.mem]/2):
@@ -361,9 +360,9 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         else
             record.default_arguments++;
     }
-    record.gnu_flags = gnu_flags;
-    record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
-    record.abi_tag = abi_tag;
+    record.gnu_flags = attributes.gnu_flags;
+    record.enable_if = attributes.enable_if;
+    record.abi_tag = attributes.abi_tag;
     if (defines)
         record.definition = definition;
     record.declarator = definition;

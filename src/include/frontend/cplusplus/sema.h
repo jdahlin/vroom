@@ -3703,21 +3703,38 @@ class SemanticAnalysis
     AnalysisResult init_declarators(SyntaxRef declaration, SyntaxRef specifiers,
                                     bool definition);
 
+    /* [ext:gnu_attributes] the GNU attributes written in one place: before a
+       declaration and among its decl-specifiers (Specified), on a
+       declarator (DeclaratorMeaning), or both (join_gnu_attributes) */
+    struct GnuAttributeSet {
+        /* aligned's strongest alignment, 0: none */
+        uint64_t aligned = 0;
+        GnuFlags gnu_flags;
+        TokenIndex section = 0, abi_tag = 0;
+        uint32_t gnu_priority = 0;
+        EntityIndex gnu_cleanup = 0;
+        uint64_t nonnull_mask = 0;
+        /* enable_if's conditions (enable_if_chains, plus one) */
+        uint32_t enable_if = 0;
+        /* mode (gnu_mode): the mode's identifier */
+        TokenIndex mode = 0;
+        /* vector_size's N, in bytes (gnu_vector_size), 0: none */
+        uint64_t vector_bytes = 0;
+        /* [ext:clang_ext_vector_type] taken where allowed: ext_vector_type(N)'s
+           N, or the entity of the non-type template-parameter N names */
+        ExtVectorAttribute ext_vector;
+    };
     /* [dcl.spec]: what a decl-specifier-seq says */
-    struct Specified {
+    struct Specified : GnuAttributeSet {
         QualifiedType type;
         /* [dcl.type]/3: a defining-type-specifier that is not a
            cv-qualifier was there */
         bool has_type = false;
         bool typedef_ = false, static_ = false, extern_ = false,
              inline_ = false, constexpr_ = false, virtual_ = false;
-        /* [ext:clang_ext_vector_type] ext_vector_type(N) among the specifiers
-           (only where the declaration applies it: ext_vector_allowed) */
-        ExtVectorAttribute ext_vector;
         /* [ext:gnu_vector_size] vector_size within the
            decl-specifier-seq: of the type it names (decl_specifier_seq,
            which says it takes one) */
-        uint64_t vector_bytes = 0;
         bool vector_size_allowed = false;
         /* [dcl.constexpr]/2: consteval (constexpr_ too) */
         bool consteval_ = false;
@@ -3748,18 +3765,9 @@ class SemanticAnalysis
         bool declares_class = false;
         /* ... and it was an enum-specifier */
         bool declares_enumeration = false;
-        /* [ext:gnu_attributes] the GNU attributes among the
-           decl-specifiers and before them */
-        GnuFlags gnu_flags;
-        TokenIndex section = 0, abi_tag = 0;
-        uint32_t gnu_priority = 0;
-        EntityIndex gnu_cleanup = 0;
-        uint64_t nonnull_mask = 0;
-        uint32_t enable_if = 0;
         /* [dcl.align]/5: the strongest alignas before the
            decl-specifier-seq, 0 if none */
         uint64_t alignas_lead = 0;
-        uint64_t aligned = 0;
         /* [ext:gnu_attributes] the alignment a typedef-name among the
            type-specifiers was declared with (aligned), 0 if none: a
            declared object or member of that type, not a pointer to it,
@@ -3826,7 +3834,7 @@ class SemanticAnalysis
                                 unsigned keywords, TypeIndex &type);
 
     /* [dcl.meaning]: the type a declarator gives its declarator-id */
-    struct DeclaratorMeaning {
+    struct DeclaratorMeaning : GnuAttributeSet {
         bool has_id = false;
         TokenIndex id = 0;
         /* a reference the declarator made, rather than a typedef-name's
@@ -3839,11 +3847,6 @@ class SemanticAnalysis
            declared again outside it ([namespace.memdef]/2) */
         bool qualified_namespace = false;
         EntityIndex namespace_qualifier = 0;
-        /* [ext:gnu_attributes] the alignment an aligned attribute of the
-           declarator asks for, 0 if none; the other GNU attributes of the
-           declarator (gnu_attribute_flag) and a section attribute's
-           string-literal */
-        uint64_t aligned = 0;
         /* [dcl.align]/1: an alignas after the declarator-id appertains to
            the entity; declare_with_initializer allows it (alignas_allowed)
            and checks what it appertains to (alignas_suffix) */
@@ -3853,19 +3856,6 @@ class SemanticAnalysis
            the declared entity must be a function */
         TokenIndex noreturn_suffix = 0;
         uint64_t alignas_suffix_value = 0;
-        GnuFlags gnu_flags;
-        TokenIndex section = 0, abi_tag = 0;
-        uint32_t gnu_priority = 0;
-        EntityIndex gnu_cleanup = 0;
-        uint64_t nonnull_mask = 0;
-        uint32_t enable_if = 0;
-        /* mode (gnu_mode): the mode's identifier */
-        TokenIndex mode = 0;
-        /* vector_size's N, in bytes (gnu_vector_size), 0: none */
-        uint64_t vector_bytes = 0;
-        /* [ext:clang_ext_vector_type] a typedef's ext_vector_type(N): N, or
-           the template parameter */
-        ExtVectorAttribute ext_vector;
         /* [ext:gnu_asm_labels] the asm label's string-literal, 0 if none */
         TokenIndex asm_label = 0;
         /* the declarator-id is ~ class-name: a destructor ([class.dtor]/1) */
@@ -4823,32 +4813,22 @@ class SemanticAnalysis
     AnalysisResult function(SyntaxRef parameters, QualifiedType &type);
     AnalysisResult
     misplaced_function_qualifiers(SyntaxRef n, QualifiedType type, bool member);
-    /* [ext:gnu_attributes] the attributes of a gnu-attribute-specifier
-       (or a gnu-attribute-specifier-seq) analysis has rules for */
-    struct GnuAttributeSet {
-        uint64_t aligned = 0;
-        GnuFlags flags;
-        TokenIndex section = 0, abi_tag = 0;
-        uint32_t priority = 0;
-        EntityIndex cleanup = 0;
-        uint64_t nonnull_mask = 0;
-        /* enable_if's conditions (enable_if_chains, plus one) */
-        uint32_t enable_if = 0;
-        /* mode (gnu_mode): the mode's identifier */
-        TokenIndex mode = 0;
-        /* vector_size's N, in bytes (gnu_vector_size), 0: none */
-        uint64_t vector_bytes = 0;
-        /* [ext:clang_ext_vector_type] taken where allowed (an
-           alias-declaration): ext_vector_type(N)'s N, or the entity of the
-           non-type template-parameter N names */
-        ExtVectorAttribute ext_vector;
-    };
     AnalysisResult gnu_attribute_specifier(SyntaxRef n, GnuAttributeSet &g);
+    /* ... of each of those before a declaration (leading_gnu_attributes) */
+    AnalysisResult leading_gnu_attribute_set(SyntaxRef declaration,
+                                             GnuAttributeSet &g);
+    /* a declarator's attributes with its declaration's, whose section,
+       abi_tag and the like give way */
+    void join_gnu_attributes(GnuAttributeSet &declarator,
+                             const GnuAttributeSet &declaration);
+    /* what of g describes the entity e, of the flags those in kept */
+    void set_gnu_attributes(EntityIndex e, const GnuAttributeSet &g,
+                            GnuFlags kept);
     /* a declaration that takes no attributes of the symbol or its layout
        (a friend, a special member, a lambda): one among flags, or a
        section, is refused rather than left out */
-    AnalysisResult refuse_unapplied_attributes(SyntaxRef at, GnuFlags flags,
-                                               TokenIndex section);
+    AnalysisResult refuse_unapplied_attributes(SyntaxRef at,
+                                               const GnuAttributeSet &g);
     /* the same for the GNU attributes before a declaration */
     AnalysisResult refuse_unapplied_leading_attributes(SyntaxRef declaration);
     /* [impl.clang] enable_if's condition kept for the symbol: appended to
@@ -4872,7 +4852,6 @@ class SemanticAnalysis
     StatementAttribute statement_attribute_at(TokenIndex t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
-    AnalysisResult gnu_attribute_specifier(SyntaxRef n, DeclaratorMeaning &m);
     AnalysisResult gnu_attribute_specifier(SyntaxRef n, Specified &s);
     /* [expr.const]: why an evaluation could not tell, when a function it
        calls was refused (its reason), else the evaluation's own; cleared
@@ -7576,8 +7555,7 @@ class SemanticAnalysis
                                                 const DeclaratorMeaning &m,
                                                 GnuFlags allowed,
                                                 const char *subclause,
-                                                GnuFlags &gnu_flags,
-                                                TokenIndex &abi_tag);
+                                                GnuAttributeSet &g);
     bool nested_class_awaits(EntityIndex c, SyntaxRef declaration,
                              Access access);
     AnalysisResult member_declaration(EntityIndex c, MemberDeclaration m,

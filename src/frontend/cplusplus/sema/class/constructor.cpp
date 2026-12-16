@@ -1056,13 +1056,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         return r;
     /* [ext:gnu_attributes] before the declaration (libc++'s
        _LIBCPP_HIDE_FROM_ABI) */
-    uint32_t attributes = leading_gnu_attributes(declaration);
-    for (SyntaxElement part : declaration.elements()) {
-        if (!attributes)
-            break;
-        attributes--;
-        VTRY_SET(r, gnu_attribute_specifier(part, m));
-    }
+    VTRY_SET(r, leading_gnu_attribute_set(declaration, m));
     /* ... and between the function-specifiers */
     uint32_t lead = leading_gnu_attributes(declaration);
     bool consteval_specified = false;
@@ -1093,8 +1087,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
             declaration, "class.ctor",
             "a constructor or destructor with a qualified or missing name, "
             "alignment, packed or used");
-    VTRY_SET(r,
-             refuse_unapplied_attributes(declaration, m.gnu_flags, m.section));
+    VTRY_SET(r, refuse_unapplied_attributes(declaration, m));
     if (function_qualified())
         /* [class.ctor]/5: "A constructor shall not be declared const,
            volatile, or const volatile"; [class.dtor]/3 likewise */
@@ -1293,13 +1286,14 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     if (m.id)
         used(m.id, c);
     /* [ext:gnu_attributes] its symbol's */
-    x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags | GnuFlag::EnableIf |
-                                 GnuFlag::Unavailable);
+    GnuAttributeSet own = m;
     /* (a condition evaluated per call has no mangled form kept, so the
        constructor's symbol is refused: all of them or none) */
-    if (m.enable_if && !enable_ifs_deferred)
-        entity_table.set(x, &EntityDetails::enable_if, m.enable_if);
-    x.abi_tag = m.abi_tag;
+    if (enable_ifs_deferred)
+        own.enable_if = 0;
+    set_gnu_attributes(e, own,
+                       gnu_function_symbol_flags | GnuFlag::EnableIf |
+                           GnuFlag::Unavailable);
     x.explicit_ = explicit_specified;
     /* [class.mfct]/1: defined in its class, an inline member function;
        [dcl.constexpr]/1: "A function or static data member declared with
@@ -4752,7 +4746,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     for (const ParameterMeaning &p : function_parameters)
         if (p.default_argument)
             added_defaults = true;
-    VTRY_SET(r, refuse_unapplied_attributes(n, m.gnu_flags, m.section));
+    VTRY_SET(r, refuse_unapplied_attributes(n, m));
     EntityIndex c = m.qualifier;
     if (!c || !m.has_id || m.aligned ||
         (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))

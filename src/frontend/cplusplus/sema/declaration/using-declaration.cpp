@@ -95,8 +95,8 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
                 if (r != AnalysisResult::WellFormed)
                     return worse(result, r);
             }
-            if ((g.flags.without(GnuFlag::UsingIfExists |
-                                 GnuFlag::DefaultVisibility)) ||
+            if ((g.gnu_flags.without(GnuFlag::UsingIfExists |
+                                     GnuFlag::DefaultVisibility)) ||
                 g.aligned || g.section)
                 return worse(result, not_supported_because(
                                          n, "namespace.udecl",
@@ -108,13 +108,13 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
                 after++;
             if (after < items.size() &&
                 items[after].is(PreprocessingOpOrPunc::Ellipsis))
-                result =
-                    worse(result, using_declarator_pack(
-                                      d, g.flags.has(GnuFlag::UsingIfExists)));
+                result = worse(result,
+                               using_declarator_pack(
+                                   d, g.gnu_flags.has(GnuFlag::UsingIfExists)));
             else
-                result = worse(
-                    result,
-                    using_declarator(d, g.flags.has(GnuFlag::UsingIfExists)));
+                result = worse(result,
+                               using_declarator(
+                                   d, g.gnu_flags.has(GnuFlag::UsingIfExists)));
             any = true;
         } else if (d.is(SyntaxKind::GnuAttributeSpecifier) ||
                    d.is(PreprocessingOpOrPunc::Ellipsis)) {

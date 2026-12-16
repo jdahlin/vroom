@@ -217,11 +217,11 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             (class_specifier_before(seq, i) || leads_typedef_class)) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if (!g.flags.without(GnuFlag::Packed | gnu_visibility_flags) &&
+            if (!g.gnu_flags.without(GnuFlag::Packed | gnu_visibility_flags) &&
                 !g.section && !g.abi_tag && !g.mode && !g.vector_bytes) {
                 if (g.aligned > trailing_class_alignment)
                     trailing_class_alignment = static_cast<uint32_t>(g.aligned);
-                trailing_class_flags |= g.flags;
+                trailing_class_flags |= g.gnu_flags;
                 continue;
             }
         }

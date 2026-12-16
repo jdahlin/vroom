@@ -493,38 +493,28 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     /* [ext:gnu_attributes] before the declaration (e.g. SK_API /
        visibility("default")) */
     uint32_t lead = leading_gnu_attributes(inner);
+    GnuAttributeSet lead_written;
     uint32_t unread = lead;
     for (SyntaxElement attribute : inner.elements()) {
         if (!unread--)
             break;
-        bool without = false;
+        bool without = attributes_without_effect(attribute);
         if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
-            without = gnu_attributes_without_effect(attribute);
-            if (!without) {
-                /* [ext:gnu_attributes] inlining hints (partition_alloc's
-                   PA_ALWAYS_INLINE): a member's below, otherwise unused */
-                GnuAttributeSet hints;
-                VTRY(a, gnu_attribute_specifier(attribute, hints));
-                without =
-                    hints.flags && !(hints.flags.without(GnuFlag::Noinline |
-                                                         GnuFlag::AlwaysInline |
-                                                         GnuFlag::Dllimport));
-            }
-        } else
-            without = attributes_without_effect(attribute);
+            /* [ext:gnu_attributes] inlining hints (partition_alloc's
+               PA_ALWAYS_INLINE): a member's below, otherwise unused */
+            GnuAttributeSet hints;
+            VTRY(a, gnu_attribute_specifier(attribute, hints));
+            join_gnu_attributes(lead_written, hints);
+            without = gnu_attributes_without_effect(attribute) ||
+                      (hints.gnu_flags &&
+                       !hints.gnu_flags.without(GnuFlag::Noinline |
+                                                GnuFlag::AlwaysInline |
+                                                GnuFlag::Dllimport));
+        }
         if (!without)
             return not_supported_because(n, "temp.expl.spec",
                                          "an explicit specialization with an "
                                          "attribute that has an effect");
-    }
-    GnuAttributeSet lead_written;
-    unread = lead;
-    for (SyntaxElement attribute : inner.elements()) {
-        if (!unread--)
-            break;
-        if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
-            VTRY(a, gnu_attribute_specifier(attribute, lead_written));
-        }
     }
     bool defines = inner.is(SyntaxKind::FunctionDefinition);
     bool deleted_body =
@@ -712,10 +702,10 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        template<> R C<T>::f()) is the symbol's */
                     apply_instantiation_visibility(
                         match,
-                        (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
+                        (ms.gnu_flags | m.gnu_flags | lead_written.gnu_flags) &
                             gnu_visibility_flags);
                     entity_table[match].gnu_flags |=
-                        (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
+                        (ms.gnu_flags | m.gnu_flags | lead_written.gnu_flags) &
                         (GnuFlag::Noinline | GnuFlag::AlwaysInline);
                     /* the template's body, queued with the class, is no
                        longer this function's */
@@ -989,7 +979,7 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
                     VTRY(g, gnu_attribute_specifier(each, written));
                 }
             }
-            class_visibility = written.flags & gnu_visibility_flags;
+            class_visibility = written.gnu_flags & gnu_visibility_flags;
         }
         ElaboratedParts parts(e, attribute);
         bool pair = !parts.others && parts.count == 2 && parts.qualifier;
@@ -1123,17 +1113,9 @@ AnalysisResult SemanticAnalysis::function_explicit_instantiation(SyntaxRef n,
        template of a hidden function template) decides the specialization's
        symbol, over the template's own */
     GnuAttributeSet written;
-    uint32_t unread = lead;
-    for (SyntaxElement attribute : d.elements()) {
-        if (!unread--)
-            break;
-        VTRY(a, gnu_attribute_specifier(attribute, written));
-    }
-    GnuFlags visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
-    if (visibility) {
-        entity_table[e].gnu_flags -= gnu_visibility_flags;
-        entity_table[e].gnu_flags |= visibility;
-    }
+    VTRY(leading, leading_gnu_attribute_set(d, written));
+    apply_instantiation_visibility(e, (s.gnu_flags | written.gnu_flags) &
+                                          gnu_visibility_flags);
     return AnalysisResult::WellFormed;
 }
 
@@ -2158,18 +2140,14 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [ext:gnu_attributes] a specialization's own symbol may carry
        visibility, abi_tag and exclude_from_explicit_instantiation
        (libc++'s _LIBCPP_HIDE_FROM_ABI); they are the specialization's */
+    GnuAttributeSet g = m;
+    join_gnu_attributes(g, s);
     GnuFlags symbol_flags;
-    TokenIndex symbol_abi_tag = 0;
-    if (specialization) {
-        symbol_flags = (s.gnu_flags | m.gnu_flags) &
-                       (gnu_function_symbol_flags | gnu_inline_flags);
-        symbol_abi_tag = s.abi_tag;
-        if (m.abi_tag)
-            symbol_abi_tag = m.abi_tag;
-    }
+    if (specialization)
+        symbol_flags = gnu_function_symbol_flags | gnu_inline_flags;
     if (s.typedef_ || s.static_ || s.extern_ ||
-        (s.gnu_flags | m.gnu_flags).without(symbol_flags) || s.aligned ||
-        m.aligned || s.section || m.section || m.asm_label)
+        g.gnu_flags.without(symbol_flags) || g.aligned || g.section ||
+        m.asm_label)
         return not_supported_because(n, rule,
                                      "a storage class, typedef or attribute");
     /* [temp.explicit]/3: "An explicit instantiation of a function
@@ -2626,9 +2604,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
            "= delete" (instantiate) is not its definition; its own
            deleted definition sets the flag again */
         entity_table[e].deleted = false;
-        entity_table[e].gnu_flags |= symbol_flags;
-        if (symbol_abi_tag)
-            entity_table[e].abi_tag = symbol_abi_tag;
+        set_gnu_attributes(e, g, symbol_flags);
         /* its first declaration is this one, not the template's
            (clang's name of it, which a lookup claim gives) */
         entity_table[e].first_declaration = 0;
@@ -3066,14 +3042,10 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        explicit instantiation of a member (libc++'s extern template
        _LIBCPP_EXPORTED_FROM_ABI) is the member's, over its class's */
     GnuAttributeSet written_lead;
-    uint32_t unread = lead;
-    for (SyntaxElement attribute : declaration.elements()) {
-        if (!unread--)
-            break;
-        VTRY(a, gnu_attribute_specifier(attribute, written_lead));
-    }
+    VTRY(leading, leading_gnu_attribute_set(declaration, written_lead));
     GnuFlags member_visibility =
-        (s.gnu_flags | m.gnu_flags | written_lead.flags) & gnu_visibility_flags;
+        (s.gnu_flags | m.gnu_flags | written_lead.gnu_flags) &
+        gnu_visibility_flags;
     const Entity c = entity_table[m.qualifier];
     /* [temp.deduct.decl]: no member function of the declared type, but
        member templates of the name: one of their specializations */

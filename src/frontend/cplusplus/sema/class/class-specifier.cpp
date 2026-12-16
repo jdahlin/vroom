@@ -534,15 +534,15 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        brace */
     /* (require_constant_initialization applies to global variables
        alone, clang's error elsewhere) */
-    if (gnu.flags.has(GnuFlag::RequireConstantInitialization))
+    if (gnu.gnu_flags.has(GnuFlag::RequireConstantInitialization))
         return ill_formed(n,
                           "require_constant_initialization only applies to "
                           "variables with static or thread storage duration",
                           "ext.gnu");
-    if (gnu.section || gnu.priority || gnu.cleanup ||
-        gnu.flags.without(gnu_visibility_flags | GnuFlag::AbiTag |
-                          GnuFlag::ExcludeFromExplicitInstantiation |
-                          GnuFlag::Packed | GnuFlag::Dllimport))
+    if (gnu.section || gnu.gnu_priority || gnu.gnu_cleanup ||
+        gnu.gnu_flags.without(gnu_visibility_flags | GnuFlag::AbiTag |
+                              GnuFlag::ExcludeFromExplicitInstantiation |
+                              GnuFlag::Packed | GnuFlag::Dllimport))
         return not_supported_because(
             n, "ext.gnu",
             "a class-head attribute other than the handled ones, such as "
@@ -889,7 +889,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             !entity_table[member].defined) {
             /* (the class-head's attributes are the declaration's: a use that
                never defines it still mangles its abi_tag) */
-            entity_table[member].gnu_flags |= gnu.flags;
+            entity_table[member].gnu_flags |= gnu.gnu_flags;
             if (gnu.abi_tag)
                 entity_table[member].abi_tag = gnu.abi_tag;
             deferred_member_classes.append(
@@ -1099,7 +1099,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         entity_table[c].access = declaration_access;
     }
     entity_table.add_declaration(c, current_declaration);
-    entity_table[c].gnu_flags |= gnu.flags;
+    entity_table[c].gnu_flags |= gnu.gnu_flags;
     if (gnu.abi_tag)
         entity_table[c].abi_tag = gnu.abi_tag;
     entity_table[c].defined = true;
@@ -1201,7 +1201,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        definition waits for the specialization's (nested_class_awaits) */
     struct AwaitingMemberClass {
         SyntaxRef declaration;
-        Access access;
+        Access access = Access::Public;
     };
     OwnedArray<AwaitingMemberClass> awaiting;
     {
@@ -1799,11 +1799,11 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         flagless =
             flagless || (name.size() == 19 &&
                          !memcmp(name.data(), "__type_visibility__", 19));
-        if (!gnu.aligned && !gnu.section && !gnu.priority && !gnu.cleanup &&
-            (gnu.flags || flagless) &&
-            !gnu.flags.without(gnu_visibility_flags)) {
+        if (!gnu.aligned && !gnu.section && !gnu.gnu_priority &&
+            !gnu.gnu_cleanup && (gnu.gnu_flags || flagless) &&
+            !gnu.gnu_flags.without(gnu_visibility_flags)) {
             passed_over = true;
-            visibility = gnu.flags;
+            visibility = gnu.gnu_flags;
         }
     }
     bool trivial_abi = attribute && names_trivial_abi(attribute);
@@ -3804,24 +3804,18 @@ AnalysisResult SemanticAnalysis::member_declarator(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
     /* [ext:gnu_attributes] the declaration's and the declarator's */
-    common::keep_max(m.aligned, s.aligned);
+    join_gnu_attributes(m, s);
     /* clang's layout of a data member keeps alignments up to 2^28 only */
     if (m.aligned > (static_cast<uint64_t>(1) << 28))
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
-    m.gnu_flags |= s.gnu_flags;
     if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id && !m.qualifier &&
         !s.typedef_ && !s.static_ && !s.extern_ && !s.inline_)
         return held_property(declaration, c, m.id);
-    m.enable_if = enable_if_joined(s.enable_if, m.enable_if);
-    if (!m.section)
-        m.section = s.section;
     /* [ext:gnu_asm_labels] a member's: not yet */
     if (m.asm_label)
         return not_supported_because(declaration, "ext.gnu",
                                      "an asm label on a member");
-    if (!m.abi_tag)
-        m.abi_tag = s.abi_tag;
     /* [class.mem]/1 (n4861 [dcl.type]/2): only a constructor, destructor
        or conversion function omits the decl-specifier-seq's type: a member
        named by a plain identifier that is no constructor (static member();)
@@ -3838,25 +3832,20 @@ AnalysisResult SemanticAnalysis::member_declarator(
             "a member declaration without a type specifier");
     if (s.typedef_) {
         if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
-            (s.gnu_flags | m.gnu_flags)
-                .without(GnuFlag::DefaultVisibility | GnuFlag::Nodebug) ||
+            m.gnu_flags.without(GnuFlag::DefaultVisibility |
+                                GnuFlag::Nodebug) ||
             m.section)
             return not_supported_because(declaration, "dcl.typedef",
                                          "a member typedef with a specifier "
                                          "or attribute");
-        uint64_t aligned = m.aligned;
-        common::keep_max(aligned, s.aligned);
-        if (m.ext_vector.given() || s.ext_vector.given()) {
-            GnuAttributeSet g;
-            g.ext_vector = m.ext_vector;
-            if (!g.ext_vector.given())
-                g.ext_vector = s.ext_vector;
-            VTRY(vr, clang_ext_vector_type(declaration, g, type));
+        if (m.ext_vector.given()) {
+            VTRY(vr, clang_ext_vector_type(declaration, m, type));
         }
-        VTRY_VALUE(t, typedef_declarator(declaration, m.id, type, s, aligned));
+        VTRY_VALUE(t,
+                   typedef_declarator(declaration, m.id, type, s, m.aligned));
         return member_typedef(c, declaration, t, access);
     }
-    if (m.ext_vector.given() || s.ext_vector.given())
+    if (m.ext_vector.given())
         return not_supported_because(
             declaration, "ext.clang",
             "ext_vector_type on a declaration that is no typedef");
@@ -4246,19 +4235,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's; and unavailable, which a
            use answers */
-        entity_table[e].gnu_flags |=
-            m.gnu_flags &
-            (gnu_function_symbol_flags | gnu_inline_flags | GnuFlag::EnableIf |
-             GnuFlag::Used | GnuFlag::Unavailable);
-        entity_table[e].abi_tag = m.abi_tag;
-        if (m.section) {
-            entity_table[e].gnu_flags |= GnuFlag::Section;
-            entity_table.set(entity_table[e], &EntityDetails::section,
-                             m.section);
-        }
-        if (m.enable_if)
-            entity_table.set(entity_table[e], &EntityDetails::enable_if,
-                             m.enable_if);
+        set_gnu_attributes(e, m,
+                           gnu_function_symbol_flags | gnu_inline_flags |
+                               GnuFlag::EnableIf | GnuFlag::Used |
+                               GnuFlag::Unavailable | GnuFlag::Section);
         diagnose_if_declared(declaration, e);
         if (pending_enable_ifs.size() != pending)
             enable_if_declared(declaration, e);
@@ -4351,10 +4331,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         entity_table[e].c11_thread_local = s.c11_thread_local;
         entity_table[e].cxx_thread_local = s.cxx_thread_local;
         entity_table[e].constinit_ = s.constinit_;
-        entity_table.set(entity_table[e], &EntityDetails::alignment,
-                         static_cast<uint32_t>(m.aligned));
-        entity_table[e].gnu_flags |= m.gnu_flags & static_member_symbol_flags;
-        entity_table[e].abi_tag = m.abi_tag;
+        set_gnu_attributes(e, m, static_member_symbol_flags);
         /* its first declaration, which a name found refers to (the
            definition outside the class is a later one) */
         DeclaredName first;

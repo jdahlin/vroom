@@ -168,10 +168,10 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
  */
 AnalysisResult SemanticAnalysis::function_template_attributes(
     SyntaxRef n, const Specified &s, const DeclaratorMeaning &m,
-    GnuFlags allowed, const char *subclause, GnuFlags &gnu_flags,
-    TokenIndex &abi_tag)
+    GnuFlags allowed, const char *subclause, GnuAttributeSet &g)
 {
-    gnu_flags = s.gnu_flags | m.gnu_flags;
+    g = m;
+    join_gnu_attributes(g, s);
     /* [temp.pre]/5 ([dcl.spec.auto]/3 for a placeholder parameter): a
        template declares no typedef-name ([impl.clang] "a typedef cannot be
        a template", "'auto' not allowed in function prototype that is not
@@ -185,16 +185,13 @@ AnalysisResult SemanticAnalysis::function_template_attributes(
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
        function template has anyway ([basic.link]/3) */
     if (s.typedef_ ||
-        gnu_flags.without(gnu_function_symbol_flags | allowed |
-                          GnuFlag::Dllimport) ||
-        s.aligned || m.aligned || s.section || m.section || m.asm_label ||
+        g.gnu_flags.without(gnu_function_symbol_flags | allowed |
+                            GnuFlag::Dllimport) ||
+        g.aligned || g.section || m.asm_label ||
         (s.abi_tag && m.abi_tag && s.abi_tag != m.abi_tag))
         return not_supported_because(
             n, subclause,
             "a function template with an unhandled specifier or attribute");
-    abi_tag = m.abi_tag;
-    if (!abi_tag)
-        abi_tag = s.abi_tag;
     return AnalysisResult::WellFormed;
 }
 
@@ -321,12 +318,11 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     if (defines && !defining_class && is_namespace(outer))
         definition_checks(n, tail[1], tail[2 + trailing], first,
                           parameters.size());
-    GnuFlags gnu_flags;
-    TokenIndex abi_tag = 0;
+    GnuAttributeSet attributes;
     VTRY_SET(r,
              function_template_attributes(
                  n, s, m, gnu_inline_flags | GnuFlag::EnableIf | GnuFlag::Used,
-                 "temp.fct", gnu_flags, abi_tag));
+                 "temp.fct", attributes));
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
     uint32_t defaults = 0;
@@ -471,7 +467,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         /* [ext:gnu_attributes] [impl.clang] one with clang's enable_if is
            another template than one without */
         bool same = f.gnu_flags.has(GnuFlag::EnableIf) ==
-                        gnu_flags.has(GnuFlag::EnableIf) &&
+                        attributes.gnu_flags.has(GnuFlag::EnableIf) &&
                     equivalent_template(f, n, first, parameters.size(), type);
         /* [namespace.udecl]/13: one a using-declaration introduced joins
            the overload set with this one unless they are equivalent */
@@ -549,9 +545,9 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                 "a redeclaration with a different scope, constexpr or linkage");
         /* [except.spec]/4 */
         VTRY(compatible,
-             compatible_exceptions(
-                 m.id, f.entity,
-                 resolved_exceptions(m.exceptions, type, gnu_flags)));
+             compatible_exceptions(m.id, f.entity,
+                                   resolved_exceptions(m.exceptions, type,
+                                                       attributes.gnu_flags)));
         /* different names: the definition's are the ones its body uses
            (instantiate_definition binds the template's own), so a
            definition takes the record's parameters; a declaration leaves
@@ -572,11 +568,11 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         entity_table.add_declaration(f.entity, n);
         last_function_template = earlier;
         /* [ext:gnu_attributes] used, on any declaration */
-        if (gnu_flags.has(GnuFlag::Used))
+        if (attributes.gnu_flags.has(GnuFlag::Used))
             function_templates[earlier].gnu_flags |= GnuFlag::Used;
         /* [ext:gnu_attributes] unavailable on a redeclaration holds for the
            specializations instantiated from now on */
-        if (gnu_flags.has(GnuFlag::Unavailable))
+        if (attributes.gnu_flags.has(GnuFlag::Unavailable))
             function_templates[earlier].gnu_flags |= GnuFlag::Unavailable;
         if (first_defaults)
             function_templates[earlier].default_arguments =
@@ -627,17 +623,17 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     }
     FunctionTemplate record =
         new_template(name, outer, n, index, first, parameters.size());
-    record.gnu_flags = gnu_flags;
+    record.gnu_flags = attributes.gnu_flags;
     record.unanalysed_enable_if = enable_ifs_unanalysed != 0;
-    record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
+    record.enable_if = attributes.enable_if;
     record.hidden_friend = s.friend_ && defines;
-    record.abi_tag = abi_tag;
+    record.abi_tag = attributes.abi_tag;
     record.default_arguments = defaults;
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;
     entity_table[t].exceptions =
-        resolved_exceptions(m.exceptions, type, gnu_flags);
+        resolved_exceptions(m.exceptions, type, attributes.gnu_flags);
     entity_table[t].inline_ = s.inline_;
     entity_table[t].constexpr_ = s.constexpr_;
     entity_table[t].immediate = s.consteval_;
