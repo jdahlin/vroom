@@ -5,82 +5,24 @@
  * (doc/PLAN-debuginfo.md); the line table is the assembler's, from the .loc rows
  * (debug-rows.cpp).  An entry's attributes are collected, then its abbreviation is found or made
  * from their shape; types are queued where referred to and written once, referred to by label.
+ *
+ * DWARF5 https://dwarfstd.org/doc/DWARF5.pdf: 7.5.1 unit headers, 7.5.2 entries, 7.5.3
+ * abbreviations, 7.5.4 attributes, 7.5.6 forms, 2.5 expressions, 2.6 location descriptions and
+ * lists, 2.17 address ranges.  The names (dwarf::DW_*) are the specification's, in common/dwarf.h.
  */
 #include "common/indexed-table.h"
 #include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"
+#include "common/dwarf.h"
 #include "common/span.h"
 namespace codegen
 {
 
+/* what an attribute's value is: one of DWARF's forms (dwarf::DW_FORM_*), or one of these, written
+   otherwise: a function's length (data4) and, below DWARF 4, its end (addr) */
 enum {
-    DebugTagArrayType = 0x01,
-    DebugTagEnumerationType = 0x04,
-    DebugTagFormalParameter = 0x05,
-    DebugTagLexicalBlock = 0x0b,
-    DebugTagInlinedSubroutine = 0x1d,
-    DebugTagMember = 0x0d,
-    DebugTagReferenceType = 0x10,
-    DebugTagInheritance = 0x1c,
-    DebugTagRvalueReferenceType = 0x42,
-    DebugTagPointerType = 0x0f,
-    DebugTagStructureType = 0x13,
-    DebugTagSubroutineType = 0x15,
-    DebugTagTypedef = 0x16,
-    DebugTagUnionType = 0x17,
-    DebugTagUnspecifiedParameters = 0x18,
-    DebugTagSubrangeType = 0x21,
-    DebugTagBaseType = 0x24,
-    DebugTagConstType = 0x26,
-    DebugTagEnumerator = 0x28,
-    DebugTagSubprogram = 0x2e,
-    DebugTagVariable = 0x34,
-    DebugTagNamespace = 0x39,
-    DebugTagVolatileType = 0x35,
-    DebugTagRestrictType = 0x37,
-    DebugTagUnspecifiedType = 0x3b,
-    DebugTagAtomicType = 0x47,
-};
-enum {
-    DebugAtLocation = 0x02,
-    DebugAtName = 0x03,
-    DebugAtByteSize = 0x0b,
-    DebugAtBitSize = 0x0d,
-    DebugAtLowPc = 0x11,
-    DebugAtHighPc = 0x12,
-    DebugAtConstValue = 0x1c,
-    DebugAtInline = 0x20,
-    DebugAtAbstractOrigin = 0x31,
-    DebugAtRanges = 0x55,
-    DebugAtCallColumn = 0x57,
-    DebugAtCallFile = 0x58,
-    DebugAtCallLine = 0x59,
-    DebugAtPrototyped = 0x27,
-    DebugAtCount = 0x37,
-    DebugAtDataMemberLocation = 0x38,
-    DebugAtDeclaration = 0x3c,
-    DebugAtEncoding = 0x3e,
-    DebugAtExternal = 0x3f,
-    DebugAtFrameBase = 0x40,
-    DebugAtType = 0x49,
-    DebugAtDataBitOffset = 0x6b,
-    DebugAtArtificial = 0x34,
-    DebugAtSpecification = 0x47,
-    DebugAtVirtuality = 0x4c,
-    DebugAtEnumClass = 0x6d,
-    DebugAtLinkageName = 0x6e,
-};
-/* DWARF's forms, and two that are written otherwise: a function's length (data4) and, below
-   DWARF 4, its end (addr) */
-enum {
-    DebugFormAddress = 0x01,
-    DebugFormString = 0x08,
-    DebugFormFlag = 0x0c,
-    DebugFormSdata = 0x0d,
-    DebugFormUdata = 0x0f,
-    DebugFormReference = 0x13, /* ref4 */
     DebugFormLength = 0xf0,
     DebugFormEnd = 0xf1,
     /* expressions (exprloc, below DWARF 4 block1): a register as the frame base, an offset from
@@ -235,7 +177,7 @@ static void debug_die_number(DebugDie *d, int attribute, int form,
 static void debug_die_text(DebugDie *d, int attribute, const char *text,
                            size_t length)
 {
-    DebugAttribute *a = debug_die_add(d, attribute, DebugFormString);
+    DebugAttribute *a = debug_die_add(d, attribute, dwarf::DW_FORM_string);
 
     a->text = text;
     a->number = length;
@@ -244,11 +186,11 @@ static void debug_die_text(DebugDie *d, int attribute, const char *text,
 static void debug_die_identifier(DebugDie *d, uint32_t name)
 {
     if (name)
-        debug_die_text(d, DebugAtName, common::intern_ents[name].s,
+        debug_die_text(d, dwarf::DW_AT_name, common::intern_ents[name].s,
                        common::intern_ents[name].len);
 }
 
-/* the abbreviation code of d's shape (code 1 is the compile unit's) */
+/* DWARF5 7.5.3: the abbreviation code of d's shape (code 1 is the compile unit's) */
 static uint32_t debug_abbreviation_find(DebugWriter *w, const DebugDie *d)
 {
     for (uint32_t i = 0; i < w->shape_count; i++) {
@@ -278,7 +220,7 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
         const DebugAttribute *a = &attribute;
 
         switch (a->form) {
-        case DebugFormString:
+        case dwarf::DW_FORM_string:
             common::vtext_string_append(b, "\t.asciz\t\"");
             for (auto entry : common::vspan(a->text, a->number)) {
                 if (entry == '"' || entry == '\\')
@@ -287,26 +229,26 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             }
             common::vtext_string_append(b, "\"\n");
             break;
-        case DebugFormFlag:
+        case dwarf::DW_FORM_flag:
             common::vtext_format_append(
                 b, "\t.byte\t%llu\n",
                 static_cast<unsigned long long>(a->number));
             break;
-        case DebugFormUdata:
+        case dwarf::DW_FORM_udata:
             common::vtext_format_append(
                 b, "\t.uleb128\t%llu\n",
                 static_cast<unsigned long long>(a->number));
             break;
-        case DebugFormSdata:
+        case dwarf::DW_FORM_sdata:
             common::vtext_format_append(b, "\t.sleb128\t%lld\n",
                                         static_cast<long long>(a->number));
             break;
-        case DebugFormReference:
+        case dwarf::DW_FORM_ref4:
             common::vtext_format_append(
                 b, "\t.%s\t.Ldbg_t%llu-.Ldbg_cu\n", w->word,
                 static_cast<unsigned long long>(a->number));
             break;
-        case DebugFormAddress: /* a function's start */
+        case dwarf::DW_FORM_addr: /* a function's start */
             common::vtext_format_append(b, "\t.%s\t", w->quad);
             codegen::function_begin_append(w->c, b,
                                            static_cast<uint32_t>(a->number));
@@ -329,20 +271,23 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             break;
         case DebugFormFrameRegister: /* DW_OP_reg0 + n, or the CFA */
             if (a->number == CODEGEN_DEBUG_CFA_FRAME_BASE)
-                common::vtext_string_append(b, "\t.byte\t1, 156\n");
+                common::vtext_format_append(b, "\t.byte\t1, %u\n",
+                                            dwarf::DW_OP_call_frame_cfa);
             else
                 common::vtext_format_append(
                     b, "\t.byte\t1, %u\n",
-                    0x50 + static_cast<unsigned>(a->number));
+                    dwarf::DW_OP_reg0 + static_cast<unsigned>(a->number));
             break;
         case DebugFormThread:
-            common::vtext_string_append(b, "\t.byte\t10, 14\n");
+            common::vtext_format_append(b, "\t.byte\t10, %u\n",
+                                        dwarf::DW_OP_const8u);
             common::vtext_format_append(b, "\t.%s\t", w->quad);
             codegen_symbol_name_append(w->c, b,
                                        static_cast<uint32_t>(a->number));
             if (!CODEGEN_IS_WIN64(w->c))
                 common::vtext_string_append(b, "@DTPOFF");
-            common::vtext_string_append(b, "\n\t.byte\t224\n");
+            common::vtext_format_append(b, "\n\t.byte\t%u\n",
+                                        dwarf::DW_OP_GNU_push_tls_address);
             break;
         case DebugFormAbstract:
             common::vtext_format_append(
@@ -379,7 +324,7 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
                 bytes++;
             common::vtext_format_append(
                 b, "\t.byte\t%u, %u\n\t.sleb128\t%lld\n", bytes + 1,
-                0x70 + static_cast<unsigned>(a->number & 0xff),
+                dwarf::DW_OP_breg0 + static_cast<unsigned>(a->number & 0xff),
                 static_cast<long long>(offset));
             break;
         }
@@ -393,10 +338,11 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             bool indirect = a->form == DebugFormFrameIndirect;
 
             common::vtext_format_append(
-                b, "\t.byte\t%u, 145\n\t.sleb128\t%lld\n", bytes + 1 + indirect,
-                static_cast<long long>(offset));
+                b, "\t.byte\t%u, %u\n\t.sleb128\t%lld\n", bytes + 1 + indirect,
+                dwarf::DW_OP_fbreg, static_cast<long long>(offset));
             if (indirect)
-                common::vtext_string_append(b, "\t.byte\t6\n");
+                common::vtext_format_append(b, "\t.byte\t%u\n",
+                                            dwarf::DW_OP_deref);
             break;
         }
         case DebugFormMember:
@@ -413,13 +359,16 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
                 bytes++;
             common::vtext_format_append(
                 b,
-                "\t.byte\t%u, 18, 6, 16\n\t.uleb128\t%llu\n"
-                "\t.byte\t28, 6, 34\n",
-                bytes + 6, static_cast<unsigned long long>(a->number));
+                "\t.byte\t%u, %u, %u, %u\n\t.uleb128\t%llu\n"
+                "\t.byte\t%u, %u, %u\n",
+                bytes + 6, dwarf::DW_OP_dup, dwarf::DW_OP_deref,
+                dwarf::DW_OP_constu, static_cast<unsigned long long>(a->number),
+                dwarf::DW_OP_minus, dwarf::DW_OP_deref, dwarf::DW_OP_plus);
             break;
         }
         case DebugFormSymbol: /* DW_OP_addr */
-            common::vtext_format_append(b, "\t.byte\t9, 3\n\t.%s\t", w->quad);
+            common::vtext_format_append(b, "\t.byte\t9, %u\n\t.%s\t",
+                                        dwarf::DW_OP_addr, w->quad);
             codegen_symbol_name_append(w->c, b,
                                        static_cast<uint32_t>(a->number));
             common::vtext_char_append(b, '\n');
@@ -451,10 +400,10 @@ static uint32_t debug_scope_open(DebugWriter *w, uint32_t scope)
 
         if (end)
             length = static_cast<size_t>(end - p);
-        DebugDie d = debug_die_new(DebugTagNamespace, true);
+        DebugDie d = debug_die_new(dwarf::DW_TAG_namespace, true);
 
         if (!(length == 1 && *p == '?'))
-            debug_die_text(&d, DebugAtName, p, length);
+            debug_die_text(&d, dwarf::DW_AT_name, p, length);
         debug_die_write(w, &d);
         depth++;
         p += length;
@@ -476,7 +425,7 @@ static void debug_die_source_name(cc::Context *c, DebugDie *d, uint32_t s)
     const Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a->debug_name)
-        debug_die_text(d, DebugAtName, c->strs[a->debug_name - 1].s,
+        debug_die_text(d, dwarf::DW_AT_name, c->strs[a->debug_name - 1].s,
                        strlen(c->strs[a->debug_name - 1].s));
     else
         debug_die_identifier(d, SymbolInfo::of(c, s, false).name_id);
@@ -544,7 +493,7 @@ static void debug_die_declared(DebugWriter *w, DebugDie *d,
     else
         label = debug_type_label(w, t, tdef);
     if (label)
-        debug_die_number(d, DebugAtType, DebugFormReference, label);
+        debug_die_number(d, dwarf::DW_AT_type, dwarf::DW_FORM_ref4, label);
 }
 
 /* the typedef to name a declaration's type by: tdef (the typedef name it was written with) when
@@ -563,7 +512,7 @@ static void debug_die_type(DebugWriter *w, DebugDie *d, cc::AstQualifiedType t,
     uint32_t label = debug_type_label(w, t, tdef);
 
     if (label)
-        debug_die_number(d, DebugAtType, DebugFormReference, label);
+        debug_die_number(d, dwarf::DW_AT_type, dwarf::DW_FORM_ref4, label);
 }
 
 static void debug_base_write(DebugWriter *w, cc::AstQualifiedType t)
@@ -575,57 +524,73 @@ static void debug_base_write(DebugWriter *w, cc::AstQualifiedType t)
     static const auto base = common::indexed_table<BaseType,
                                                    cc::AstTypeFloat128 + 1>(
         {{cc::AstTypeVoid, {.name = "void", .encoding = 0}},
-         {cc::AstTypeBool, {.name = "_Bool", .encoding = 2}},
-         {cc::AstTypeChar, {.name = "char", .encoding = 6}},
-         {cc::AstTypeSignedChar, {.name = "signed char", .encoding = 6}},
-         {cc::AstTypeUnsignedChar, {.name = "unsigned char", .encoding = 8}},
-         {cc::AstTypeShort, {.name = "short", .encoding = 5}},
-         {cc::AstTypeUnsignedShort, {.name = "unsigned short", .encoding = 7}},
-         {cc::AstTypeInt, {.name = "int", .encoding = 5}},
-         {cc::AstTypeUnsignedInt, {.name = "unsigned int", .encoding = 7}},
-         {cc::AstTypeLong, {.name = "long", .encoding = 5}},
-         {cc::AstTypeUnsignedLong, {.name = "unsigned long", .encoding = 7}},
-         {cc::AstTypeLongLong, {.name = "long long", .encoding = 5}},
+         {cc::AstTypeBool,
+          {.name = "_Bool", .encoding = dwarf::DW_ATE_boolean}},
+         {cc::AstTypeChar,
+          {.name = "char", .encoding = dwarf::DW_ATE_signed_char}},
+         {cc::AstTypeSignedChar,
+          {.name = "signed char", .encoding = dwarf::DW_ATE_signed_char}},
+         {cc::AstTypeUnsignedChar,
+          {.name = "unsigned char", .encoding = dwarf::DW_ATE_unsigned_char}},
+         {cc::AstTypeShort,
+          {.name = "short", .encoding = dwarf::DW_ATE_signed}},
+         {cc::AstTypeUnsignedShort,
+          {.name = "unsigned short", .encoding = dwarf::DW_ATE_unsigned}},
+         {cc::AstTypeInt, {.name = "int", .encoding = dwarf::DW_ATE_signed}},
+         {cc::AstTypeUnsignedInt,
+          {.name = "unsigned int", .encoding = dwarf::DW_ATE_unsigned}},
+         {cc::AstTypeLong, {.name = "long", .encoding = dwarf::DW_ATE_signed}},
+         {cc::AstTypeUnsignedLong,
+          {.name = "unsigned long", .encoding = dwarf::DW_ATE_unsigned}},
+         {cc::AstTypeLongLong,
+          {.name = "long long", .encoding = dwarf::DW_ATE_signed}},
          {cc::AstTypeUnsignedLongLong,
-          {.name = "unsigned long long", .encoding = 7}},
-         {cc::AstTypeInt128, {.name = "__int128", .encoding = 5}},
-         {cc::AstTypeUint128, {.name = "unsigned __int128", .encoding = 7}},
-         {cc::AstTypeBfloat16, {.name = "__bf16", .encoding = 4}},
-         {cc::AstTypeFloat16, {.name = "_Float16", .encoding = 4}},
-         {cc::AstTypeFloat, {.name = "float", .encoding = 4}},
-         {cc::AstTypeDouble, {.name = "double", .encoding = 4}},
-         {cc::AstTypeLongDouble, {.name = "long double", .encoding = 4}},
-         {cc::AstTypeFloat128, {.name = "__float128", .encoding = 4}}});
+          {.name = "unsigned long long", .encoding = dwarf::DW_ATE_unsigned}},
+         {cc::AstTypeInt128,
+          {.name = "__int128", .encoding = dwarf::DW_ATE_signed}},
+         {cc::AstTypeUint128,
+          {.name = "unsigned __int128", .encoding = dwarf::DW_ATE_unsigned}},
+         {cc::AstTypeBfloat16,
+          {.name = "__bf16", .encoding = dwarf::DW_ATE_float}},
+         {cc::AstTypeFloat16,
+          {.name = "_Float16", .encoding = dwarf::DW_ATE_float}},
+         {cc::AstTypeFloat, {.name = "float", .encoding = dwarf::DW_ATE_float}},
+         {cc::AstTypeDouble,
+          {.name = "double", .encoding = dwarf::DW_ATE_float}},
+         {cc::AstTypeLongDouble,
+          {.name = "long double", .encoding = dwarf::DW_ATE_float}},
+         {cc::AstTypeFloat128,
+          {.name = "__float128", .encoding = dwarf::DW_ATE_float}}});
     const cc::Ctype *y = T(w->c, t);
-    DebugDie d = debug_die_new(DebugTagBaseType, false);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = base[y->kind].encoding;
 
     /* plain char is unsigned on Linux arm64 */
     if (y->kind == cc::AstTypeChar && w->c->o->target == pp::PpLinuxAarch64)
-        encoding = 8;
-    debug_die_text(&d, DebugAtName, base[y->kind].name,
+        encoding = dwarf::DW_ATE_unsigned_char;
+    debug_die_text(&d, dwarf::DW_AT_name, base[y->kind].name,
                    strlen(base[y->kind].name));
-    debug_die_number(&d, DebugAtEncoding, DebugFormUdata,
+    debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
                      static_cast<uint64_t>(encoding));
-    debug_die_number(&d, DebugAtByteSize, DebugFormUdata, y->size);
+    debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata, y->size);
     debug_die_write(w, &d);
 }
 
 /* _Complex T, C's struct { T re, im; }: a base type, DW_ATE_complex_float (an integer element:
-   clang's lo_user) */
+   clang's DW_ATE_lo_user) */
 static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     const cc::Context *c = w->c;
     const cc::Tag *r = &c->types.tags[T(c, t)->aux];
-    DebugDie d = debug_die_new(DebugTagBaseType, false);
-    int encoding = 3;
+    DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
+    int encoding = dwarf::DW_ATE_complex_float;
 
     if (T(c, r->f[0].ty)->kind < cc::AstTypeBfloat16)
-        encoding = 0x80;
-    debug_die_text(&d, DebugAtName, "complex", 7);
-    debug_die_number(&d, DebugAtEncoding, DebugFormUdata,
+        encoding = dwarf::DW_ATE_lo_user; /* clang's integer complex */
+    debug_die_text(&d, dwarf::DW_AT_name, "complex", 7);
+    debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
                      static_cast<uint64_t>(encoding));
-    debug_die_number(&d, DebugAtByteSize, DebugFormUdata, r->size);
+    debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata, r->size);
     debug_die_write(w, &d);
 }
 
@@ -637,22 +602,23 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool function = y.kind == cc::AstSymbolFunction;
-    int tag_of = DebugTagVariable;
+    int tag_of = dwarf::DW_TAG_variable;
 
     if (function)
-        tag_of = DebugTagSubprogram;
+        tag_of = dwarf::DW_TAG_subprogram;
     else if (w->version < 5)
-        tag_of = DebugTagMember;
+        tag_of = dwarf::DW_TAG_member;
     const cc::Ctype *type = T(c, y.type);
     DebugDie d = debug_die_new(tag_of, function && type->n);
 
     common::vtext_format_append(w->b, ".Ldbg_m%u:\n", s);
     debug_die_source_name(c, &d, s);
     if (a->asmname)
-        debug_die_text(&d, DebugAtLinkageName, c->strs[a->asmname - 1].s,
+        debug_die_text(&d, dwarf::DW_AT_linkage_name, c->strs[a->asmname - 1].s,
                        strlen(c->strs[a->asmname - 1].s));
     else
-        debug_die_text(&d, DebugAtLinkageName, common::intern_ents[y.name_id].s,
+        debug_die_text(&d, dwarf::DW_AT_linkage_name,
+                       common::intern_ents[y.name_id].s,
                        common::intern_ents[y.name_id].len);
     if (function) {
         cc::AstQualifiedType result = type->base;
@@ -663,13 +629,13 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
     } else {
         debug_die_declared(w, &d, debug_type_of(c, s), 0, a->debug_kind);
     }
-    debug_die_number(&d, DebugAtDeclaration, DebugFormFlag, 1);
-    debug_die_number(&d, DebugAtExternal, DebugFormFlag, 1);
+    debug_die_number(&d, dwarf::DW_AT_declaration, dwarf::DW_FORM_flag, 1);
+    debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag, 1);
     debug_die_write(w, &d);
     if (!function || !type->n)
         return;
     for (uint32_t i = 0; i < type->n; i++) {
-        DebugDie p = debug_die_new(DebugTagFormalParameter, false);
+        DebugDie p = debug_die_new(dwarf::DW_TAG_formal_parameter, false);
         bool object = false;
 
         if (!i && y.parameter_count(c)) {
@@ -681,7 +647,8 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
         }
         debug_die_type(w, &p, c->types.params[type->aux + i], 0);
         if (object)
-            debug_die_number(&p, DebugAtArtificial, DebugFormFlag, 1);
+            debug_die_number(&p, dwarf::DW_AT_artificial, dwarf::DW_FORM_flag,
+                             1);
         debug_die_write(w, &p);
     }
     debug_children_end(w);
@@ -708,21 +675,22 @@ static void debug_record_write(DebugWriter *w, cc::AstQualifiedType t)
     cc::Context *c = w->c;
     const cc::Tag *r = &c->types.tags[T(c, t)->aux];
     bool complete = r->flags & cc::AstRecordFlagComplete;
-    int kind = DebugTagStructureType;
+    int kind = dwarf::DW_TAG_structure_type;
 
     if (r->flags & cc::AstRecordFlagUnion)
-        kind = DebugTagUnionType;
+        kind = dwarf::DW_TAG_union_type;
     DebugDie d = debug_die_new(kind, complete);
 
     if (r->debug_name)
-        debug_die_text(&d, DebugAtName, c->strs[r->debug_name - 1].s,
+        debug_die_text(&d, dwarf::DW_AT_name, c->strs[r->debug_name - 1].s,
                        strlen(c->strs[r->debug_name - 1].s));
     else
         debug_die_identifier(&d, r->name);
     if (complete)
-        debug_die_number(&d, DebugAtByteSize, DebugFormUdata, r->size);
+        debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata,
+                         r->size);
     else
-        debug_die_number(&d, DebugAtDeclaration, DebugFormFlag, 1);
+        debug_die_number(&d, dwarf::DW_AT_declaration, dwarf::DW_FORM_flag, 1);
     debug_die_write(w, &d);
     if (!complete)
         return;
@@ -731,10 +699,10 @@ static void debug_record_write(DebugWriter *w, cc::AstQualifiedType t)
 
         if ((f->bitfield && !f->name) || f->debug_kind == cc::AstDebugHidden)
             continue;
-        int tag_of = DebugTagMember;
+        int tag_of = dwarf::DW_TAG_member;
 
         if (f->debug_kind == cc::AstDebugBase)
-            tag_of = DebugTagInheritance;
+            tag_of = dwarf::DW_TAG_inheritance;
         DebugDie m = debug_die_new(tag_of, false);
 
         debug_die_identifier(&m, f->name);
@@ -747,22 +715,24 @@ static void debug_record_write(DebugWriter *w, cc::AstQualifiedType t)
         debug_die_declared(w, &m, type, debug_typedef_of(c, f->tdef, type),
                            f->debug_kind);
         if (f->bitfield) {
-            debug_die_number(&m, DebugAtBitSize, DebugFormUdata, f->width);
-            debug_die_number(&m, DebugAtDataBitOffset, DebugFormUdata, f->off);
+            debug_die_number(&m, dwarf::DW_AT_bit_size, dwarf::DW_FORM_udata,
+                             f->width);
+            debug_die_number(&m, dwarf::DW_AT_data_bit_offset,
+                             dwarf::DW_FORM_udata, f->off);
         } else {
-            debug_die_number(&m, DebugAtDataMemberLocation, DebugFormUdata,
-                             f->off / 8);
+            debug_die_number(&m, dwarf::DW_AT_data_member_location,
+                             dwarf::DW_FORM_udata, f->off / 8);
         }
         debug_die_write(w, &m);
     }
     for (uint32_t i = 0; i < r->debug_virtual_base_count; i++) {
         const uint32_t *pair = &c->lists[r->debug_virtual_bases + 2 * i];
-        DebugDie v = debug_die_new(DebugTagInheritance, false);
+        DebugDie v = debug_die_new(dwarf::DW_TAG_inheritance, false);
 
         debug_die_type(w, &v, pair[0], 0);
-        debug_die_number(&v, DebugAtDataMemberLocation, DebugFormVirtualBase,
-                         pair[1]);
-        debug_die_number(&v, DebugAtVirtuality, DebugFormUdata, 1);
+        debug_die_number(&v, dwarf::DW_AT_data_member_location,
+                         DebugFormVirtualBase, pair[1]);
+        debug_die_number(&v, dwarf::DW_AT_virtuality, dwarf::DW_FORM_udata, 1);
         debug_die_write(w, &v);
     }
     /* (members are sorted by class: this one's start where the search
@@ -787,31 +757,31 @@ static void debug_enum_write(DebugWriter *w, cc::AstQualifiedType t)
     cc::Context *c = w->c;
     const cc::Ctype *y = T(c, t);
     const cc::Tag *r = &c->types.tags[y->aux];
-    DebugDie d = debug_die_new(DebugTagEnumerationType, true);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_enumeration_type, true);
     bool negative = false;
 
     for (uint32_t i = 0; i < r->nenum; i++)
         negative = negative ||
                    SymbolInfo::of(c, c->lists[r->enums + i], false).value < 0;
     if (r->debug_name)
-        debug_die_text(&d, DebugAtName, c->strs[r->debug_name - 1].s,
+        debug_die_text(&d, dwarf::DW_AT_name, c->strs[r->debug_name - 1].s,
                        strlen(c->strs[r->debug_name - 1].s));
     else
         debug_die_identifier(&d, r->name);
-    debug_die_number(&d, DebugAtByteSize, DebugFormUdata, y->size);
+    debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata, y->size);
     debug_die_type(w, &d, y->base, 0);
     if (r->flags & cc::AstRecordFlagEnumScoped)
-        debug_die_number(&d, DebugAtEnumClass, DebugFormFlag, 1);
+        debug_die_number(&d, dwarf::DW_AT_enum_class, dwarf::DW_FORM_flag, 1);
     debug_die_write(w, &d);
     for (uint32_t i = 0; i < r->nenum; i++) {
         SymbolInfo s = SymbolInfo::of(c, c->lists[r->enums + i], false);
-        DebugDie v = debug_die_new(DebugTagEnumerator, false);
-        int form = DebugFormUdata;
+        DebugDie v = debug_die_new(dwarf::DW_TAG_enumerator, false);
+        int form = dwarf::DW_FORM_udata;
 
         if (negative)
-            form = DebugFormSdata;
+            form = dwarf::DW_FORM_sdata;
         debug_die_identifier(&v, s.name_id);
-        debug_die_number(&v, DebugAtConstValue, form,
+        debug_die_number(&v, dwarf::DW_AT_const_value, form,
                          static_cast<uint64_t>(s.value));
         debug_die_write(w, &v);
     }
@@ -822,7 +792,7 @@ static void debug_array_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Context *c = w->c;
     cc::AstQualifiedType element = t;
-    DebugDie d = debug_die_new(DebugTagArrayType, true);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_array_type, true);
 
     while (T(c, element)->kind == cc::AstTypeArray)
         element = T(c, element)->base;
@@ -831,10 +801,11 @@ static void debug_array_write(DebugWriter *w, cc::AstQualifiedType t)
     for (cc::AstQualifiedType a = t; T(c, a)->kind == cc::AstTypeArray;
          a = T(c, a)->base) {
         const cc::Ctype *y = T(c, a);
-        DebugDie r = debug_die_new(DebugTagSubrangeType, false);
+        DebugDie r = debug_die_new(dwarf::DW_TAG_subrange_type, false);
 
         if (!(y->flags & (cc::AstTypeFlagIncomplete | cc::AstTypeFlagVla)))
-            debug_die_number(&r, DebugAtCount, DebugFormUdata, y->n);
+            debug_die_number(&r, dwarf::DW_AT_count, dwarf::DW_FORM_udata,
+                             y->n);
         debug_die_write(w, &r);
     }
     debug_children_end(w);
@@ -844,20 +815,20 @@ static void debug_function_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Context *c = w->c;
     const cc::Ctype *y = T(c, t);
-    DebugDie d = debug_die_new(DebugTagSubroutineType, true);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_subroutine_type, true);
 
     debug_die_type(w, &d, y->base, 0);
     if (!(y->flags & cc::AstTypeFlagNoPrototype))
-        debug_die_number(&d, DebugAtPrototyped, DebugFormFlag, 1);
+        debug_die_number(&d, dwarf::DW_AT_prototyped, dwarf::DW_FORM_flag, 1);
     debug_die_write(w, &d);
     for (uint32_t i = 0; i < y->n; i++) {
-        DebugDie p = debug_die_new(DebugTagFormalParameter, false);
+        DebugDie p = debug_die_new(dwarf::DW_TAG_formal_parameter, false);
 
         debug_die_type(w, &p, c->types.params[y->aux + i], 0);
         debug_die_write(w, &p);
     }
     if (y->flags & cc::AstTypeFlagVariadic) {
-        DebugDie v = debug_die_new(DebugTagUnspecifiedParameters, false);
+        DebugDie v = debug_die_new(dwarf::DW_TAG_unspecified_parameters, false);
 
         debug_die_write(w, &v);
     }
@@ -873,7 +844,8 @@ static void debug_wrapper_write(DebugWriter *w, int kind,
 
     debug_die_identifier(&d, name);
     if (size)
-        debug_die_number(&d, DebugAtByteSize, DebugFormUdata, size);
+        debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata,
+                         size);
     debug_die_type(w, &d, under, 0);
     debug_die_write(w, &d);
 }
@@ -886,34 +858,34 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     int q = AST_QUALIFIED_TYPE_QUALIFIERS(t);
 
     if (w->types[w->writing].reference) {
-        int kind = DebugTagReferenceType;
+        int kind = dwarf::DW_TAG_reference_type;
 
         if (w->types[w->writing].reference == cc::AstDebugRvalueReference)
-            kind = DebugTagRvalueReferenceType;
+            kind = dwarf::DW_TAG_rvalue_reference_type;
         debug_wrapper_write(w, kind, y->base, 0, y->size);
     } else if (tdef) {
         /* the typedef's own qualifiers are in its type already */
-        debug_wrapper_write(w, DebugTagTypedef,
+        debug_wrapper_write(w, dwarf::DW_TAG_typedef,
                             SymbolInfo::of(c, tdef, false).type,
                             SymbolInfo::of(c, tdef, false).name_id, 0);
     } else if (q & cc::AstQualifierConst) {
         debug_wrapper_write(
-            w, DebugTagConstType,
+            w, dwarf::DW_TAG_const_type,
             t & ~static_cast<cc::AstQualifiedType>(cc::AstQualifierConst), 0,
             0);
     } else if (q & cc::AstQualifierVolatile) {
         debug_wrapper_write(
-            w, DebugTagVolatileType,
+            w, dwarf::DW_TAG_volatile_type,
             t & ~static_cast<cc::AstQualifiedType>(cc::AstQualifierVolatile), 0,
             0);
     } else if (q & cc::AstQualifierRestrict) {
-        debug_wrapper_write(w, DebugTagRestrictType,
+        debug_wrapper_write(w, dwarf::DW_TAG_restrict_type,
                             AST_QUALIFIED_TYPE_UNQUALIFIED(t), 0, 0);
     } else if (y->flags & cc::AstTypeFlagAtomic) {
-        debug_wrapper_write(w, DebugTagAtomicType, AST_QUALIFIED_TYPE(y->n, 0),
-                            0, 0);
+        debug_wrapper_write(w, dwarf::DW_TAG_atomic_type,
+                            AST_QUALIFIED_TYPE(y->n, 0), 0, 0);
     } else if (y->kind == cc::AstTypePointer) {
-        debug_wrapper_write(w, DebugTagPointerType, y->base, 0, y->size);
+        debug_wrapper_write(w, dwarf::DW_TAG_pointer_type, y->base, 0, y->size);
     } else if (y->kind == cc::AstTypeArray) {
         debug_array_write(w, t);
     } else if (y->kind == cc::AstTypeFunction) {
@@ -929,9 +901,9 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
         debug_base_write(w, t);
     } else {
         /* vectors, _BitInt, scalable types: not described yet */
-        DebugDie d = debug_die_new(DebugTagUnspecifiedType, false);
+        DebugDie d = debug_die_new(dwarf::DW_TAG_unspecified_type, false);
 
-        debug_die_text(&d, DebugAtName, "?", 1);
+        debug_die_text(&d, dwarf::DW_AT_name, "?", 1);
         debug_die_write(w, &d);
     }
 }
@@ -942,9 +914,9 @@ static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
     cc::Context *c = w->c;
 
     if (!(SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagThread))
-        debug_die_number(d, DebugAtLocation, DebugFormSymbol, s);
+        debug_die_number(d, dwarf::DW_AT_location, DebugFormSymbol, s);
     else if (CODEGEN_IS_X64(c))
-        debug_die_number(d, DebugAtLocation, DebugFormThread, s);
+        debug_die_number(d, dwarf::DW_AT_location, DebugFormThread, s);
 }
 
 /* a C object of file scope with storage here: where it is */
@@ -957,7 +929,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
         codegen_symbol_attributes(c, s)->debug_owner ||
         (coff && (y.flags & cc::AstSymbolFlagWeak)))
         return;
-    DebugDie d = debug_die_new(DebugTagVariable, false);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_variable, false);
 
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool member =
@@ -967,14 +939,14 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
 
     if (member) {
         debug_member_note(w, s, a->debug_class);
-        debug_die_number(&d, DebugAtSpecification, DebugFormMember, s);
+        debug_die_number(&d, dwarf::DW_AT_specification, DebugFormMember, s);
     } else {
         depth = debug_scope_open(w, a->debug_scope);
         debug_die_source_name(c, &d, s);
         debug_die_declared(w, &d, debug_type_of(c, s),
                            debug_typedef_of(c, y.typedef_symbol, y.type),
                            a->debug_kind);
-        debug_die_number(&d, DebugAtExternal, DebugFormFlag,
+        debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag,
                          y.storage != cc::AstStorageStatic);
     }
     debug_die_storage(w, &d, s);
@@ -1016,21 +988,21 @@ static void debug_abbreviations_write(const DebugWriter *w, common::Tbuf *b)
             int form = attribute.form;
 
             if (form == DebugFormLength)
-                form = 6; /* data4 */
+                form = dwarf::DW_FORM_data4;
             else if (form == DebugFormEnd)
-                form = DebugFormAddress;
+                form = dwarf::DW_FORM_addr;
             else if (form == DebugFormRow)
-                form = DebugFormAddress;
+                form = dwarf::DW_FORM_addr;
             else if (form == DebugFormMember || form == DebugFormAbstract)
-                form = DebugFormReference;
+                form = dwarf::DW_FORM_ref4;
             else if (form == DebugFormRanges || form == DebugFormLocationList) {
-                form = 6; /* data4 */
+                form = dwarf::DW_FORM_data4;
                 if (w->version >= 4)
-                    form = 0x17; /* sec_offset */
+                    form = dwarf::DW_FORM_sec_offset;
             } else if (form >= DebugFormFrameRegister) {
-                form = 0x0a; /* block1 */
+                form = dwarf::DW_FORM_block1;
                 if (w->version >= 4)
-                    form = 0x18; /* exprloc */
+                    form = dwarf::DW_FORM_exprloc;
             }
             common::vtext_format_append(b, "\t.uleb128\t%d\n\t.uleb128\t%d\n",
                                         attribute.attribute, form);
@@ -1100,7 +1072,8 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
         uint32_t list = debug_location_list_add(w, function, frame, s);
 
         if (list != UINT32_MAX)
-            debug_die_number(&d, DebugAtLocation, DebugFormLocationList, list);
+            debug_die_number(&d, dwarf::DW_AT_location, DebugFormLocationList,
+                             list);
     } else if (l) {
         int form = DebugFormFrameOffset;
         auto value = static_cast<uint64_t>(l->offset);
@@ -1111,7 +1084,7 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
             form = DebugFormRegisterOffset;
             value = value << 8 | l->base_register;
         }
-        debug_die_number(&d, DebugAtLocation, form, value);
+        debug_die_number(&d, dwarf::DW_AT_location, form, value);
     }
     debug_die_write(w, &d);
 }
@@ -1172,7 +1145,7 @@ static void debug_static_write(DebugWriter *w, uint32_t s)
 {
     cc::Context *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    DebugDie d = debug_die_new(DebugTagVariable, false);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_variable, false);
 
     debug_die_source_name(c, &d, s);
     debug_die_declared(w, &d, y.type,
@@ -1251,15 +1224,16 @@ static void debug_block_write(DebugWriter *w, uint32_t function,
                               const codegen::DebugInlineTree *inlines)
 {
     for (uint32_t i = t->first_local[scope]; i; i = t->next_local[i])
-        debug_object_write(w, DebugTagVariable, frame->locals[i - 1].symbol,
-                           &frame->locals[i - 1], function, frame);
+        debug_object_write(w, dwarf::DW_TAG_variable,
+                           frame->locals[i - 1].symbol, &frame->locals[i - 1],
+                           function, frame);
     for (uint32_t k = t->first_block[scope]; k; k = t->next_block[k]) {
         const CodegenDebugScope *s = &frame->scopes[k];
-        DebugDie d = debug_die_new(DebugTagLexicalBlock, true);
+        DebugDie d = debug_die_new(dwarf::DW_TAG_lexical_block, true);
 
-        debug_die_number(&d, DebugAtLowPc, DebugFormRow,
+        debug_die_number(&d, dwarf::DW_AT_low_pc, DebugFormRow,
                          static_cast<uint64_t>(function) << 32 | s->first_row);
-        debug_die_number(&d, DebugAtHighPc, DebugFormRow,
+        debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormRow,
                          static_cast<uint64_t>(function) << 32 | s->end_row);
         debug_die_write(w, &d);
         debug_block_write(w, function, frame, t, k, inlines);
@@ -1343,7 +1317,7 @@ static void debug_inlines_write(DebugWriter *w, uint32_t function,
         if (!node && debug_inline_block(frame, t, k) != block)
             continue;
         bool children = debug_inline_has_children(t, k);
-        DebugDie d = debug_die_new(DebugTagInlinedSubroutine, children);
+        DebugDie d = debug_die_new(dwarf::DW_TAG_inlined_subroutine, children);
         const uint32_t *range = &t->ranges[2 * call->first_range];
 
         if (!w->abstract_wanted[call->function]) {
@@ -1357,12 +1331,12 @@ static void debug_inlines_write(DebugWriter *w, uint32_t function,
             }
             w->abstracts[w->abstract_count++] = call->function;
         }
-        debug_die_number(&d, DebugAtAbstractOrigin, DebugFormAbstract,
+        debug_die_number(&d, dwarf::DW_AT_abstract_origin, DebugFormAbstract,
                          call->function);
         if (call->range_count == 1) {
-            debug_die_number(&d, DebugAtLowPc, DebugFormRow,
+            debug_die_number(&d, dwarf::DW_AT_low_pc, DebugFormRow,
                              static_cast<uint64_t>(function) << 32 | range[0]);
-            debug_die_number(&d, DebugAtHighPc, DebugFormRow,
+            debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormRow,
                              static_cast<uint64_t>(function) << 32 | range[1]);
         } else {
             if (w->inline_list_count == w->inline_list_capacity) {
@@ -1375,15 +1349,15 @@ static void debug_inlines_write(DebugWriter *w, uint32_t function,
             }
             w->inline_lists[w->inline_list_count] = {
                 .function = function, .tree = t, .node = k};
-            debug_die_number(&d, DebugAtRanges, DebugFormRanges,
+            debug_die_number(&d, dwarf::DW_AT_ranges, DebugFormRanges,
                              w->inline_list_count++);
         }
         if (call->call_line) {
-            debug_die_number(&d, DebugAtCallFile, DebugFormUdata,
+            debug_die_number(&d, dwarf::DW_AT_call_file, dwarf::DW_FORM_udata,
                              call->call_file);
-            debug_die_number(&d, DebugAtCallLine, DebugFormUdata,
+            debug_die_number(&d, dwarf::DW_AT_call_line, dwarf::DW_FORM_udata,
                              call->call_line);
-            debug_die_number(&d, DebugAtCallColumn, DebugFormUdata,
+            debug_die_number(&d, dwarf::DW_AT_call_column, dwarf::DW_FORM_udata,
                              call->call_column);
         }
         debug_die_write(w, &d);
@@ -1400,28 +1374,30 @@ static void debug_abstract_write(DebugWriter *w, uint32_t function)
     cc::Context *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, function, false);
     const Attrs *a = codegen_symbol_attributes(c, function);
-    DebugDie d = debug_die_new(DebugTagSubprogram, false);
+    DebugDie d = debug_die_new(dwarf::DW_TAG_subprogram, false);
 
     if (!c->describe_location) {
         debug_die_identifier(&d, y.name_id);
     } else {
         if (a->debug_name)
-            debug_die_text(&d, DebugAtName, c->strs[a->debug_name - 1].s,
+            debug_die_text(&d, dwarf::DW_AT_name, c->strs[a->debug_name - 1].s,
                            strlen(c->strs[a->debug_name - 1].s));
         if (a->asmname)
-            debug_die_text(&d, DebugAtLinkageName, c->strs[a->asmname - 1].s,
+            debug_die_text(&d, dwarf::DW_AT_linkage_name,
+                           c->strs[a->asmname - 1].s,
                            strlen(c->strs[a->asmname - 1].s));
         else
-            debug_die_text(&d, DebugAtLinkageName,
+            debug_die_text(&d, dwarf::DW_AT_linkage_name,
                            common::intern_ents[y.name_id].s,
                            common::intern_ents[y.name_id].len);
     }
-    debug_die_number(&d, DebugAtInline, DebugFormUdata, 1); /* DW_INL_inlined */
+    debug_die_number(&d, dwarf::DW_AT_inline, dwarf::DW_FORM_udata,
+                     dwarf::DW_INL_inlined);
     common::vtext_format_append(w->b, ".Ldbg_a%u:\n", function);
     debug_die_write(w, &d);
 }
 
-/* a location expression's bytes: a register, an offset from the frame base, a constant */
+/* DWARF5 2.5, 2.6.1: a location expression's bytes: a register, an offset from the frame base, a constant */
 static void debug_range_expression_append(common::Tbuf *b,
                                           const codegen::DebugRange &r,
                                           bool two_byte_length,
@@ -1446,10 +1422,9 @@ static void debug_range_expression_append(common::Tbuf *b,
     switch (r.kind) {
     case codegen::DebugRangeKind::Register:
         if (r.reg < 32) {
-            bytes[n++] =
-                static_cast<uint8_t>(0x50 + r.reg); /* DW_OP_reg0 + n */
+            bytes[n++] = static_cast<uint8_t>(dwarf::DW_OP_reg0 + r.reg);
         } else {
-            bytes[n++] = 0x90; /* DW_OP_regx */
+            bytes[n++] = dwarf::DW_OP_regx;
             bytes[n++] = r.reg;
             if (r.reg >= 128) {
                 bytes[n - 1] = static_cast<uint8_t>(r.reg | 0x80);
@@ -1458,13 +1433,13 @@ static void debug_range_expression_append(common::Tbuf *b,
         }
         break;
     case codegen::DebugRangeKind::Frame:
-        bytes[n++] = 0x91; /* DW_OP_fbreg */
+        bytes[n++] = dwarf::DW_OP_fbreg;
         sleb(r.value);
         break;
     case codegen::DebugRangeKind::Constant:
-        bytes[n++] = 0x11; /* DW_OP_consts, DW_OP_stack_value */
+        bytes[n++] = dwarf::DW_OP_consts;
         sleb(r.value);
-        bytes[n++] = 0x9f;
+        bytes[n++] = dwarf::DW_OP_stack_value;
         break;
     }
     /* the length (uleb128 in DWARF 5, here one byte; 2 bytes below), then the expression */
@@ -1478,7 +1453,7 @@ static void debug_range_expression_append(common::Tbuf *b,
     common::vtext_char_append(b, '\n');
 }
 
-/* D5d: the variables' location lists: .debug_loclists (DW_LLE_start_end, 7), below DWARF 5
+/* D5d, DWARF5 2.6.2, 7.29: the variables' location lists: .debug_loclists (DW_LLE_start_end, 7), below DWARF 5
    .debug_loc (a base address selection of 0, then begin, end pairs, each with a 2-byte
    expression length) */
 static void debug_location_lists_write(const DebugWriter *w, common::Tbuf *b,
@@ -1513,7 +1488,8 @@ static void debug_location_lists_write(const DebugWriter *w, common::Tbuf *b,
             if (w->version < 4 && r.kind == codegen::DebugRangeKind::Constant)
                 continue;
             if (w->version >= 5)
-                common::vtext_string_append(b, "\t.byte\t7\n");
+                common::vtext_format_append(b, "\t.byte\t%u\n",
+                                            dwarf::DW_LLE_start_end);
             common::vtext_format_append(
                 b, "\t.%s\t.Ldbg_v%u_%u\n\t.%s\t.Ldbg_v%u_%u\n", w->quad,
                 l.function, r.start, w->quad, l.function, r.end);
@@ -1529,7 +1505,7 @@ static void debug_location_lists_write(const DebugWriter *w, common::Tbuf *b,
         common::vtext_string_append(b, ".Ldbg_loclists_end:\n");
 }
 
-/* the range lists of the inlined calls written with DW_AT_ranges */
+/* DWARF5 2.17.3, 7.28: the range lists of the inlined calls written with DW_AT_ranges */
 static void debug_inline_lists_write(const DebugWriter *w, common::Tbuf *b)
 {
     for (uint32_t i = 0; i < w->inline_list_count; i++) {
@@ -1545,7 +1521,8 @@ static void debug_inline_lists_write(const DebugWriter *w, common::Tbuf *b)
                                         w->quad);
         for (uint32_t r = 0; r < call->range_count; r++) {
             if (w->version >= 5)
-                common::vtext_format_append(b, "\t.byte\t6\n\t.%s\t", w->quad);
+                common::vtext_format_append(b, "\t.byte\t%u\n\t.%s\t",
+                                            dwarf::DW_RLE_start_end, w->quad);
             else
                 common::vtext_format_append(b, "\t.%s\t", w->quad);
             debug_row_address_append(w->c, b, l->function, range[2 * r]);
@@ -1578,7 +1555,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
     bool has_statics =
         first < w->static_count && w->statics[first].type == function;
     DebugDie d = debug_die_new(
-        DebugTagSubprogram,
+        dwarf::DW_TAG_subprogram,
         parameters || variadic || (frame && frame->count) || has_statics ||
             (inlines && codegen::debug_inline_has_children(inlines, 0)));
 
@@ -1590,28 +1567,30 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
 
     if (member) {
         debug_member_note(w, function, a->debug_class);
-        debug_die_number(&d, DebugAtSpecification, DebugFormMember, function);
+        debug_die_number(&d, dwarf::DW_AT_specification, DebugFormMember,
+                         function);
     } else if (!other) {
         debug_die_identifier(&d, y.name_id);
     } else {
         if (a->debug_name)
-            debug_die_text(&d, DebugAtName, c->strs[a->debug_name - 1].s,
+            debug_die_text(&d, dwarf::DW_AT_name, c->strs[a->debug_name - 1].s,
                            strlen(c->strs[a->debug_name - 1].s));
         if (a->asmname)
-            debug_die_text(&d, DebugAtLinkageName, c->strs[a->asmname - 1].s,
+            debug_die_text(&d, dwarf::DW_AT_linkage_name,
+                           c->strs[a->asmname - 1].s,
                            strlen(c->strs[a->asmname - 1].s));
         else
-            debug_die_text(&d, DebugAtLinkageName,
+            debug_die_text(&d, dwarf::DW_AT_linkage_name,
                            common::intern_ents[y.name_id].s,
                            common::intern_ents[y.name_id].len);
     }
-    debug_die_number(&d, DebugAtLowPc, DebugFormAddress, function);
+    debug_die_number(&d, dwarf::DW_AT_low_pc, dwarf::DW_FORM_addr, function);
     if (version >= 4)
-        debug_die_number(&d, DebugAtHighPc, DebugFormLength, function);
+        debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormLength, function);
     else
-        debug_die_number(&d, DebugAtHighPc, DebugFormEnd, function);
+        debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormEnd, function);
     if (!member)
-        debug_die_number(&d, DebugAtExternal, DebugFormFlag,
+        debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag,
                          y.storage != cc::AstStorageStatic);
     if (!member) {
         cc::AstQualifiedType result = type->base;
@@ -1620,10 +1599,11 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
             result = a->debug_type;
         debug_die_type(w, &d, result, 0);
         if (!(type->flags & cc::AstTypeFlagNoPrototype))
-            debug_die_number(&d, DebugAtPrototyped, DebugFormFlag, 1);
+            debug_die_number(&d, dwarf::DW_AT_prototyped, dwarf::DW_FORM_flag,
+                             1);
     }
     if (frame && frame->frame_register != CODEGEN_DEBUG_NO_FRAME_BASE)
-        debug_die_number(&d, DebugAtFrameBase, DebugFormFrameRegister,
+        debug_die_number(&d, dwarf::DW_AT_frame_base, DebugFormFrameRegister,
                          frame->frame_register);
     uint32_t scope = a->debug_scope;
 
@@ -1640,10 +1620,11 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
         for (uint32_t k = 0; frame && !l && k < frame->count; k++)
             if (frame->locals[k].symbol == p)
                 l = &frame->locals[k];
-        debug_object_write(w, DebugTagFormalParameter, p, l, function, frame);
+        debug_object_write(w, dwarf::DW_TAG_formal_parameter, p, l, function,
+                           frame);
     }
     if (variadic) {
-        DebugDie v = debug_die_new(DebugTagUnspecifiedParameters, false);
+        DebugDie v = debug_die_new(dwarf::DW_TAG_unspecified_parameters, false);
 
         debug_die_write(w, &v);
     }
@@ -1709,36 +1690,28 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     } else {
         selected = "\"\",@progbits";
     }
-    const char *selected_2 = nullptr;
-    if (v >= 4) {
-        selected_2 = "23";
-    } else {
-        selected_2 = "6";
-    }
-    const char *selected_3 = nullptr;
+    /* DWARF5 7.5.3: the compile unit's abbreviation (code 1), the rest follow */
+    unsigned line_table_form = dwarf::DW_FORM_data4;
+    if (v >= 4)
+        line_table_form = dwarf::DW_FORM_sec_offset;
+    unsigned range_attribute = dwarf::DW_AT_high_pc;
+    unsigned range_form = dwarf::DW_FORM_addr;
     if (ranges) {
-        if (v >= 4) {
-            selected_3 = "23";
-        } else {
-            selected_3 = "6";
-        }
+        range_attribute = dwarf::DW_AT_ranges;
+        range_form = line_table_form;
     } else if (v >= 4) {
-        selected_3 = "6";
-    } else {
-        selected_3 = "1";
+        range_form = dwarf::DW_FORM_data4;
     }
-    const char *selected_4 = nullptr;
-    if (ranges) {
-        selected_4 = "85";
-    } else {
-        selected_4 = "18";
-    }
-    common::vtext_format_append(tail,
-                                "\t.text\n.Ldbg_text1:\n\t.section\t.debug_"
-                                "abbrev,%s\n.Ldbg_abbrev:\n"
-                                "\t.byte\t1, 17, 1, 37, 8, 19, 5, 3, 8, 16, "
-                                "%s, 27, 8, 17, 1, %s, %s, 0, 0\n",
-                                selected, selected_2, selected_4, selected_3);
+    common::vtext_format_append(
+        tail,
+        "\t.text\n.Ldbg_text1:\n\t.section\t.debug_abbrev,%s\n.Ldbg_abbrev:\n"
+        "\t.byte\t1, %u, 1, %u, %u, %u, %u, %u, %u, %u, "
+        "%u, %u, %u, %u, %u, %u, %u, 0, 0\n",
+        selected, dwarf::DW_TAG_compile_unit, dwarf::DW_AT_producer,
+        dwarf::DW_FORM_string, dwarf::DW_AT_language, dwarf::DW_FORM_data2,
+        dwarf::DW_AT_name, dwarf::DW_FORM_string, dwarf::DW_AT_stmt_list,
+        line_table_form, dwarf::DW_AT_comp_dir, dwarf::DW_FORM_string,
+        dwarf::DW_AT_low_pc, dwarf::DW_FORM_addr, range_attribute, range_form);
     const char *selected_5 = nullptr;
     if (w) {
         selected_5 = "\"dr\"";
@@ -1753,16 +1726,17 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
         "start:\n\t.%s\t%d\n",
         word, half, v);
     if (v >= 5)
-        common::vtext_format_append(
-            tail, "\t.byte\t1, 8\n\t.%s\t.Ldbg_abbrev\n", offset);
+        common::vtext_format_append(tail,
+                                    "\t.byte\t%u, 8\n\t.%s\t.Ldbg_abbrev\n",
+                                    dwarf::DW_UT_compile, offset);
     else
         common::vtext_format_append(tail, "\t.%s\t.Ldbg_abbrev\n\t.byte\t8\n",
                                     offset);
-    /* DW_LANG_C11, DW_LANG_C_plus_plus_14 (debuggers demangle by it) */
-    int language = 29;
+    /* debuggers demangle by it */
+    int language = dwarf::DW_LANG_C11;
 
     if (c->describe_location)
-        language = 33;
+        language = dwarf::DW_LANG_C_plus_plus_14;
     common::vtext_format_append(
         tail, "\t.byte\t1\n\t.asciz\t\"vcc\"\n\t.%s\t%d\n\t.asciz\t", half,
         language);
@@ -1904,7 +1878,8 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
 
                 if (!debug_chunk_is_function(c, &chunk))
                     continue;
-                /* DWARF 5: DW_RLE_start_end (6); below: a begin, end pair (the base is the unit's 0) */
+                /* DWARF 5: DW_RLE_start_end; below: a begin, end pair (the base is the unit's 0) */
+                static_assert(dwarf::DW_RLE_start_end == 6);
                 const char *selected_9 = nullptr;
                 if (v >= 5) {
                     selected_9 = "\t.byte\t6\n\t.quad\t";
