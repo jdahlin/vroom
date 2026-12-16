@@ -61,14 +61,14 @@ cc::AstQualifiedType CEmitter::structor_type(EntityIndex e, TokenIndex at)
  * elsewhere.
  */
 uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
-                         int64_t vcall, int variant)
+                         int64_t vcall, int variant, int64_t result)
 {
     for (const ThunkRecord &t : thunks)
         if (t.f == f && t.adjustment == adjustment && t.vcall == vcall &&
-            t.variant == variant)
+            t.variant == variant && t.result == result)
             return t.symbol;
     OwnedBuffer name;
-    if (!abi().thunk(f, variant, adjustment, vcall, name.get()))
+    if (!abi().thunk(f, variant, adjustment, vcall, result, name.get()))
         return fail("a thunk whose function's symbol is not mangled", at);
     /* f's linkage, as symbol() gives it */
     int storage = cc::AstStorageNone;
@@ -83,6 +83,7 @@ uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
     r.f = f;
     r.adjustment = adjustment;
     r.vcall = vcall;
+    r.result = result;
     r.variant = variant;
     r.symbol = s;
     thunks.append(r);
@@ -166,7 +167,9 @@ bool CEmitter::thunk_definitions(EntityIndex f, TokenIndex at)
             uint32_t slot = group.first_slot + i;
             int64_t adjustment = analysis.vtable_adjustments[slot];
             int64_t vcall = vtable_layout.vcall_offset_offset(group, i);
-            if (analysis.vtable_slots[slot] != f || (!adjustment && !vcall))
+            int64_t result = analysis.vtable_return_adjustments[slot];
+            if (analysis.vtable_slots[slot] != f ||
+                (!adjustment && !vcall && !result))
                 continue;
             int variant = 2;
             if (x.special == Entity::SpecialMember::Destructor) {
@@ -176,7 +179,7 @@ bool CEmitter::thunk_definitions(EntityIndex f, TokenIndex at)
             }
             if (!variant && !deleting_destructor(f, at, false))
                 return false;
-            uint32_t s = thunk(f, adjustment, at, vcall, variant);
+            uint32_t s = thunk(f, adjustment, at, vcall, variant, result);
             if (!s)
                 return false;
             ThunkRecord r;
@@ -196,7 +199,8 @@ bool CEmitter::thunk_definitions(EntityIndex f, TokenIndex at)
 
 /* the thunk's definition: return f(adjusted this, arguments...), this
    adjusted by ((char *)this + adjustment) and then by the vcall offset
-   *(ptrdiff_t *)(*(char **)this + vcall) */
+   *(ptrdiff_t *)(*(char **)this + vcall); a covariant one adds result to
+   what f returns, a null pointer excepted */
 bool CEmitter::thunk_body(const ThunkRecord &r, TokenIndex at)
 {
     EntityIndex f = r.f;
@@ -222,6 +226,7 @@ bool CEmitter::thunk_body(const ThunkRecord &r, TokenIndex at)
              x.special == Entity::SpecialMember::Destructor && r.variant != 0,
          .adjustment = r.adjustment,
          .vcall = r.vcall,
+         .result_adjustment = r.result,
          .target = callee});
 }
 

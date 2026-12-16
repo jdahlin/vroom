@@ -335,6 +335,7 @@ class Emitter
     bool needs_flags = false;
     bool build(vir::Function *f);
     bool build_thunk(vir::Function *f);
+    void return_adjusted(Value v, QualifiedType function);
     bool build_deleting(vir::Function *f);
     bool build_calls(vir::Function *f);
     bool build_destroy_array(vir::Function *f);
@@ -16704,7 +16705,9 @@ bool Emitter::build_thunk(vir::Function *f)
     } else {
         Value v = b->call(callee, called, arguments.data(), count,
                           result.scalar, returns);
-        if (returns)
+        if (returns && r.synthesis.result_adjustment)
+            return_adjusted(v, x.type);
+        else if (returns)
             b->return_value(b->to_piece(v, result.scalar));
         else
             b->return_void();
@@ -16712,6 +16715,23 @@ bool Emitter::build_thunk(vir::Function *f)
     if (!b->finish())
         return refuse("a VIR limit");
     return true;
+}
+
+/* a covariant thunk's return of v, the overrider's pointer or reference:
+   the base's address in it; [class.virtual]/8's pointer may be null, which
+   stays null */
+void Emitter::return_adjusted(Value v, QualifiedType function)
+{
+    const struct Type &returned =
+        a.type_table[record(function).operand.unqualified()];
+    if (returned.kind == Type::Kind::Pointer) {
+        Label adjust = b->label(), null = b->label();
+        b->branch_if(truth(v, Scalar::Ptr), adjust, null);
+        b->place(null);
+        b->return_value(v);
+        b->place(adjust);
+    }
+    b->return_value(b->offset(v, r.synthesis.result_adjustment));
 }
 
 bool Emitter::build_deleting(vir::Function *f)

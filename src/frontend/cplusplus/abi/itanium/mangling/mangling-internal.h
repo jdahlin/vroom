@@ -302,17 +302,21 @@ class ItaniumMangler
     }
     /* [abi:mangling-special-thunks]:
            <special-name> ::= T <call-offset> <base encoding>
+                         ::= Tc <call-offset> <call-offset> <base encoding>
            <call-offset> ::= h <nv-offset> _
                          ::= v <v-offset> _
            <nv-offset> ::= <offset number>
            <v-offset> ::= <offset number> _ <virtual offset number>
        a this-adjusting thunk of function f (its variant): h and the
        adjustment, or v, the adjustment and the vcall offset's offset in
-       the virtual table */
-    bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall)
+       the virtual table; a covariant one ("c") then has the result's */
+    bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall,
+                    int64_t result)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TThunk);
+        if (result)
+            enc.write(Terminal::CCovariant);
         if (vcall) {
             enc.write(Terminal::VVirtualOffset);
             enc.signed_number(adjustment);
@@ -323,6 +327,11 @@ class ItaniumMangler
             enc.signed_number(adjustment);
         }
         enc.write(Terminal::Underscore);
+        if (result) {
+            enc.write(Terminal::HNonVirtualOffset);
+            enc.signed_number(result);
+            enc.write(Terminal::Underscore);
+        }
         return encoding(f);
     }
     /* [abi:rtti-layout]: the virtual table of the run-time library's
