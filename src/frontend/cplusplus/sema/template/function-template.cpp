@@ -473,6 +473,10 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         bool same = f.gnu_flags.has(GnuFlag::EnableIf) ==
                         gnu_flags.has(GnuFlag::EnableIf) &&
                     equivalent_template(f, n, first, parameters.size(), type);
+        /* (two definitions with conditions written unalike are two) */
+        if (same && gnu_flags.has(GnuFlag::EnableIf) && f.definition &&
+            defines && !template_parameters_renamed(f.declaration, n))
+            same = false;
         /* [namespace.udecl]/13: one a using-declaration introduced joins
            the overload set with this one unless they are equivalent */
         /* [namespace.udecl]/14: in a namespace, a declaration of the
