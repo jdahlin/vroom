@@ -652,8 +652,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
         for (auto &member : class_members.run(first, count))
             if (member_designated(member, designated))
                 variant_designated = true;
-    for (uint32_t i = 0; i < count; i++) {
-        EntityIndex m = class_members[first + i];
+    for (EntityIndex m : class_members.run(first, count)) {
         if (entity_table[m].kind != Entity::Kind::Variable ||
             !entity_table[m].nonstatic_member)
             continue;

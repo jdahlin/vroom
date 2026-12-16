@@ -296,8 +296,11 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
        entity carries that name, unbound in the namespace */
     uint32_t symbol_name = 0;
     if (in_namespace) {
-        for (uint32_t i = 0; i < x.member_count && !symbol_name; i++)
-            symbol_name = entity_table[class_members[x.first_member + i]].name;
+        for (EntityIndex member : members_of(x)) {
+            symbol_name = entity_table[member].name;
+            if (symbol_name)
+                break;
+        }
     }
     EntityIndex e = entity_table.make(Entity::Kind::Variable, symbol_name, c);
     /* [impl.defects] const union { ... }; as a member: the members are
@@ -338,9 +341,8 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     if (entity_table[c].union_ && variant_initialized(e))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (uint32_t i = 0; i + 1 < entity_table[c].member_count; i++)
-            if (variant_initialized(
-                    class_members[entity_table[c].first_member + i]))
+        for (EntityIndex member : members_of(c))
+            if (member != e && variant_initialized(member))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
     return bind_anonymous_members(c, n, u);

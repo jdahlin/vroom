@@ -585,10 +585,8 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(EntityIndex c,
 {
     EntityIndex own = vtable_slots[bg.first_slot + k];
     EntityIndex found = own;
-    uint32_t first = entity_table[c].details().first_base;
-    for (uint32_t i = first; i < first + entity_table[c].details().base_count;
-         i++) {
-        EntityIndex b = element_class(entity_table[class_bases[i]].type);
+    for (EntityIndex base_spec : bases_of(c)) {
+        EntityIndex b = element_class(entity_table[base_spec].type);
         Optional<const DynamicClass &> bd = dynamic_of(b);
         if (b == v || !bd)
             continue;

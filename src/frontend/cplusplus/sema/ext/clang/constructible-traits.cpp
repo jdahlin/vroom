@@ -107,20 +107,26 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
    class whose definition is not complete */
 bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
     bool has = false;
-    for (uint32_t i = 0; i < x.member_count && !has; i++) {
-        const Entity &m = entity_table[class_members[x.first_member + i]];
-        if (m.details().default_initializer)
+    for (EntityIndex member : cls->members()) {
+        if (entity_table[member].details().default_initializer) {
             has = true;
+            break;
+        }
     }
     if (!has)
         return false;
-    for (EntityIndex e = x.enclosing;
-         e && entity_table[e].kind == Entity::Kind::ClassType;
-         e = entity_table[e].enclosing)
-        if (!entity_table[e].details().size)
+    for (EntityIndex e = entity_table[c].enclosing; e;
+         e = entity_table[e].enclosing) {
+        Optional<sema::Class> enc = as_class(e);
+        if (!enc)
+            break;
+        if (!enc->complete())
             return true;
+    }
     return false;
 }
 
