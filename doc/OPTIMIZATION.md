@@ -162,7 +162,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has
    no effect, computes nothing read after it and is proven to end (a counter advanced by a
    constant towards a value from outside); it does not assume that a loop ends, and it
-   does not yet compute a final value to make a loop dead.
+   computes a value read after the loop only when the loop counts in steps of one to its
+   bound and the value grows by the same amount each round.
    Before `simplify`, `unroll` (`vir/pass/unroll.cpp`, on VIR after `canon`) unrolls in full a straight-line
    loop without calls whose counter, step and bound are constants, up to 16
    iterations and 640 instructions;

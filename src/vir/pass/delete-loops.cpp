@@ -1,7 +1,9 @@
 /*
- * delete-loops: a loop that ends, has no effect and computes nothing read after it goes, as
- * clang's loop-deletion: `for (i = 0; i < n; ++i);`, a sum nothing reads.  The header branches
- * to the loop's exit instead, and canon drops what is no longer reached.
+ * delete-loops: a loop that ends and has no effect goes, as clang's loop-deletion:
+ * `for (i = 0; i < n; ++i);`, a sum nothing reads.  The header branches to the loop's exit
+ * instead, and canon drops what is no longer reached.  A value read after the loop is computed
+ * first when the loop counts in steps of one to its bound and the value grows by the same
+ * amount each round (`for (...) s += 3;`), as clang's indvars.
  *
  * A loop here has one back edge and no cycle inside (an inner loop goes first, then the outer
  * one).  That it ends is proven, not assumed (VIR does not say whether the source's language
@@ -23,9 +25,18 @@ namespace
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 /* a larger loop is left alone (has_inner_cycle recurses once per block) */
 constexpr uint32_t LOOP_BLOCKS = 64;
+/* header parameters read after the loop, whose final values are computed */
+constexpr uint32_t FINALS = 16;
 
 /* a block's state in Loop::mark */
 constexpr uint32_t OUTSIDE = 0, INSIDE = 1, ON_PATH = 2, DONE = 3;
+
+/* a header parameter read after the loop, and what a round adds to it (subtracts) */
+struct Final {
+    uint32_t parameter = 0; /* its index */
+    uint32_t addend = 0;
+    bool subtracts = false;
+};
 
 struct Loop {
     uint32_t header = 0, latch = 0;
@@ -34,6 +45,13 @@ struct Loop {
     uint32_t count = 0;
     uint32_t exit = NONE,
              exit_branch = 0; /* the block behind it and a br or brif to it */
+    std::array<Final, FINALS> finals = {};
+    uint32_t final_count = 0;
+    /* with finals: the header leaves when `counter <stay> bound` fails, the counter a header
+       parameter stepping by +1 or -1 */
+    uint32_t counter = 0, bound = 0;
+    int64_t step = 0;
+    vir::IntCondition stay = vir::IntCondition::Eq;
 };
 
 uint32_t predecessor(const vir::Function *f, uint32_t b, uint32_t i)
@@ -98,6 +116,13 @@ bool has_inner_cycle(vir::Function *f, Loop *L, uint32_t b)
     return false;
 }
 
+bool header_parameter(const vir::Function *f, const Loop *L, uint32_t v)
+{
+    const vir::Block &k = f->blocks[L->header];
+
+    return v >= k.first && v < k.first + k.parameter_count;
+}
+
 /* whether the loop only computes, and every edge out of it goes to one block */
 bool effect_free(vir::Function *f, Loop *L)
 {
@@ -132,18 +157,37 @@ bool effect_free(vir::Function *f, Loop *L)
     }
     if (L->exit == NONE)
         return false;
-    /* what the exit is given is from before the loop */
+    /* what the exit is given is from before the loop, or a header parameter's final value */
     const vir::Insn &out = f->insns[L->exit_branch];
 
     for (uint32_t i = 0; i < f->blocks[L->exit].parameter_count; i++)
-        if (out.op != vir::Op::Br || in_loop(f, L, f->extra[out.c + i]))
+        if (out.op != vir::Op::Br ||
+            (in_loop(f, L, f->extra[out.c + i]) &&
+             !header_parameter(f, L, f->extra[out.c + i])))
             return false;
     return true;
 }
 
-/* nothing outside the loop reads what it defines */
-bool values_unused_outside(vir::Function *f, const Loop *L)
+/* v, read after the loop: false if it is not a header parameter or there are too many */
+bool final_add(const vir::Function *f, Loop *L, uint32_t v)
 {
+    if (!header_parameter(f, L, v))
+        return false;
+    uint32_t index = v - f->blocks[L->header].first;
+
+    for (uint32_t j = 0; j < L->final_count; j++)
+        if (L->finals[j].parameter == index)
+            return true;
+    if (L->final_count == FINALS)
+        return false;
+    L->finals[L->final_count++] = {.parameter = index};
+    return true;
+}
+
+/* what is read after the loop of what it defines: header parameters alone */
+bool values_read_outside(vir::Function *f, Loop *L)
+{
+    L->final_count = 0;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &k = f->blocks[b];
 
@@ -154,9 +198,17 @@ bool values_unused_outside(vir::Function *f, const Loop *L)
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                if (in_loop(f, L, *o))
+                if (in_loop(f, L, *o) && !final_add(f, L, *o))
                     return false;
         }
+    }
+    const vir::Insn &out = f->insns[L->exit_branch];
+
+    for (uint32_t i = 0; i < f->blocks[L->exit].parameter_count; i++) {
+        uint32_t v = f->extra[out.c + i];
+
+        if (in_loop(f, L, v) && !final_add(f, L, v))
+            return false;
     }
     return true;
 }
@@ -275,6 +327,133 @@ bool loop_ends(const vir::Function *f, const Loop *L)
     return false;
 }
 
+/* what the latch adds to header parameter i each round, when it is the same every round */
+bool round_addend(const vir::Function *f, const Loop *L, uint32_t i, Final *out)
+{
+    uint32_t p = f->blocks[L->header].first + i;
+    const vir::Insn &latch = f->insns[vir::block_terminator(f, L->latch)];
+
+    if (latch.op != vir::Op::Br)
+        return false;
+    const vir::Insn &next = f->insns[f->extra[latch.c + i]];
+    vir::Type type = f->insns[p].type;
+
+    if ((type != vir::Type::I32 && type != vir::Type::I64) ||
+        (next.op != vir::Op::Add && next.op != vir::Op::Sub) || next.a != p ||
+        in_loop(f, L, next.b))
+        return false;
+    out->addend = next.b;
+    out->subtracts = next.op == vir::Op::Sub;
+    return true;
+}
+
+/* whether the values read after the loop can be computed before it: the loop is left from the
+   header alone, after as many rounds as its counter is from the bound */
+bool finals_computable(vir::Function *f, Loop *L)
+{
+    if (!L->final_count)
+        return true;
+    uint32_t edges = 0;
+
+    for (uint32_t i = 0; i < L->count; i++) {
+        uint32_t t = vir::block_terminator(f, L->list[i]);
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+            edges += L->mark[*o] == OUTSIDE;
+    }
+    const vir::Insn &branch = f->insns[vir::block_terminator(f, L->header)];
+
+    if (edges != 1 || branch.op != vir::Op::Brif ||
+        (L->mark[branch.b] == OUTSIDE) == (L->mark[branch.c] == OUTSIDE))
+        return false;
+    const vir::Insn &compare = f->insns[branch.a];
+
+    if (compare.op != vir::Op::Icmp || in_loop(f, L, compare.b) ||
+        !header_parameter(f, L, compare.a))
+        return false;
+    L->counter = compare.a - f->blocks[L->header].first;
+    L->bound = compare.b;
+    L->stay = vir::int_condition(&compare);
+    if (L->mark[branch.b] == OUTSIDE)
+        L->stay = inverse(L->stay);
+    Final counter = {};
+
+    if (!round_addend(f, L, L->counter, &counter) ||
+        !vir::alias::integer_constant(f, counter.addend, &L->step) ||
+        (L->step != 1 && L->step != -1))
+        return false;
+    if (counter.subtracts)
+        L->step = -L->step;
+    using enum vir::IntCondition;
+    bool up = L->step == 1 &&
+              (L->stay == Ne || L->stay == Slt || L->stay == Ult),
+         down = L->step == -1 &&
+                (L->stay == Ne || L->stay == Sgt || L->stay == Ugt);
+
+    if (!up && !down)
+        return false;
+    for (uint32_t j = 0; j < L->final_count; j++)
+        if (!round_addend(f, L, L->finals[j].parameter, &L->finals[j]))
+            return false;
+    return true;
+}
+
+vir::Insn instruction(vir::Op op, vir::Type type, uint32_t a, uint32_t b = 0,
+                      uint32_t c = 0, uint16_t flags = 0)
+{
+    return vir::Insn{
+        .op = op, .type = type, .flags = flags, .a = a, .b = b, .c = c};
+}
+
+/* at the end of the header, which only the entry reaches now: each value read after the loop
+   is its value on entry plus the rounds times what a round adds.  entry: the parameters'
+   copies */
+void finals_emit(vir::Editor &ed, const Loop *L, const vir::Block &header,
+                 const std::array<uint32_t, FINALS> &entry, uint32_t counter,
+                 uint32_t at)
+{
+    vir::Function *f = ed.f;
+    vir::Type wide = f->insns[counter].type;
+    uint32_t from = counter, to = L->bound;
+
+    if (L->step < 0)
+        from = L->bound, to = counter;
+    uint32_t rounds = ed.insert(instruction(vir::Op::Sub, wide, to, from), at);
+
+    if (L->stay != vir::IntCondition::Ne) {
+        uint32_t runs = ed.insert(
+            instruction(vir::Op::Icmp, vir::Type::I32, counter, L->bound, 0,
+                        static_cast<uint16_t>(std::to_underlying(L->stay))),
+            at);
+        uint32_t zero = ed.insert(instruction(vir::Op::Iconst, wide, 0), at);
+
+        rounds = ed.insert(
+            instruction(vir::Op::Select, wide, runs, rounds, zero), at);
+    }
+    for (uint32_t j = 0; j < L->final_count; j++) {
+        const Final &last = L->finals[j];
+        uint32_t p = entry[j], times = rounds;
+        vir::Type type = f->insns[p].type;
+
+        if (type == vir::Type::I64 && wide == vir::Type::I32)
+            times =
+                ed.insert(instruction(vir::Op::Ext, type, rounds, 0, 0, 2), at);
+        else if (type != wide)
+            times = ed.insert(instruction(vir::Op::Trunc, type, rounds), at);
+        uint32_t total =
+            ed.insert(instruction(vir::Op::Mul, type, times, last.addend), at);
+        vir::Op op = vir::Op::Add;
+
+        if (last.subtracts)
+            op = vir::Op::Sub;
+        uint32_t value = ed.insert(instruction(op, type, p, total), at);
+
+        ed.replace(header.first + last.parameter, value);
+    }
+}
+
 /* the header passes nothing on and branches to the exit */
 bool loop_delete(vir::Function *f, const Loop *L)
 {
@@ -290,8 +469,20 @@ bool loop_delete(vir::Function *f, const Loop *L)
     for (uint32_t i = 0; i < L->count; i++)
         ed.debug_values_none(L->list[i], false);
     ed.block_restart(L->header);
-    for (uint32_t i = 0; i < header.parameter_count; i++)
-        ed.copy(header.first + i);
+    std::array<uint32_t, FINALS> entry = {};
+    uint32_t counter = 0;
+
+    for (uint32_t i = 0; i < header.parameter_count; i++) {
+        uint32_t copy = ed.copy(header.first + i);
+
+        if (i == L->counter)
+            counter = copy;
+        for (uint32_t j = 0; j < L->final_count; j++)
+            if (L->finals[j].parameter == i)
+                entry[j] = copy;
+    }
+    if (L->final_count)
+        finals_emit(ed, L, header, entry, counter, terminator);
     ed.insert(vir::Insn{.op = vir::Op::Br,
                         .type = vir::Type::Void,
                         .a = L->exit,
@@ -323,7 +514,8 @@ bool delete_one(vir::Function *f)
             L.mark[b] = OUTSIDE;
         loop_collect(f, &L);
         if (L.count > LOOP_BLOCKS || !effect_free(f, &L) || !loop_ends(f, &L) ||
-            has_inner_cycle(f, &L, L.header) || !values_unused_outside(f, &L))
+            has_inner_cycle(f, &L, L.header) || !values_read_outside(f, &L) ||
+            !finals_computable(f, &L))
             continue;
         return loop_delete(f, &L);
     }

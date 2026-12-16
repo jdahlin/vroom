@@ -10,6 +10,10 @@
 // CHECK-NOT: dead_sum: brif
 // CHECK-NOT: dead_load: brif
 // CHECK-NOT: dead_nest: brif
+// CHECK-NOT: final_count: br b\d+\(v
+// CHECK-NOT: final_sum: br b\d+\(v
+// CHECK: final_sum: mul
+// CHECK: keep_gauss: brif
 // CHECK: keep_volatile: brif
 // CHECK: keep_atomic: brif
 // CHECK: keep_atomic: aload
@@ -26,7 +30,6 @@
 // CHECK: keep_constant_condition: brif
 // CHECK: keep_asm: brif
 // CHECK: keep_store: brif
-// CHECK: keep_result: brif
 // CHECK: keep_unsigned_wrap: brif
 // CHECK: keep_stride: brif
 // CHECK: keep_inclusive: brif
@@ -153,12 +156,27 @@ void keep_store(int n)
     for (int i = 0; i < n; ++i)
         g = i;
 }
-int keep_result(int n)
+int final_count(int n)
 {
     int i;
     for (i = 0; i < n; ++i)
         ;
     return i;
+}
+int final_sum(int n)
+{
+    int s = 0;
+    for (int i = 0; i < n; ++i)
+        s += 3;
+    return s;
+}
+/* what a round adds changes with the round */
+int keep_gauss(int n)
+{
+    int s = 0;
+    for (int i = 0; i < n; ++i)
+        s += i;
+    return s;
 }
 /* i != n in steps of 2 may never hold */
 void keep_unsigned_wrap(unsigned n)
