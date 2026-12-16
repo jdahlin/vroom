@@ -1611,3 +1611,8 @@ Each found on a small file; validate with `vtest suite cxx-sema`.
   specialization declared before it, not the declaration.
 - A null pointer to member or `std::nullptr_t` template argument is not
   checked to be a constant expression (`X<f()>`).
+- A compound literal is a prvalue only in an unevaluated operand, so
+  `decltype((int){0}) &&r = (int){0};` is refused: make the evaluated one a
+  prvalue too (clang's category), keeping file scope's address constants.
+- Past 1024 atoms or 4096 split disjunctions two constraints are left
+  unordered and the call is ambiguous: refuse as unsupported instead.

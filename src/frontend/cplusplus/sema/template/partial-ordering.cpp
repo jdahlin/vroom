@@ -1097,7 +1097,7 @@ void SemanticAnalysis::constraint_atoms(
     if (e.is(SyntaxKind::LogicalOrExpression,
              SyntaxKind::ConstraintLogicalOrExpression) &&
         e.size() == 3) {
-        if (atoms.size() >= 64 || disjunctions_expanded >= 4096) {
+        if (atoms.size() >= 1024 || disjunctions_expanded >= 4096) {
             constraint_atoms_truncated = true;
         } else {
             disjunctions_expanded++;

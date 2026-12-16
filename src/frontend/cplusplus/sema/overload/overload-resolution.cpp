@@ -131,7 +131,14 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
                 return false;
             const struct Type &e = type_table[entity_table[elements[at].member]
                                                   .type.unqualified()];
-            if (e.kind == Type::Kind::Array || e.kind == Type::Kind::ClassType)
+            /* (B{1} for a member of class B is that whole member) */
+            TokenIndex first = clauses[i].first_token();
+            bool whole =
+                e.kind == Type::Kind::ClassType && !clauses[i].is_token() &&
+                tokens[first].kind == TokenKind::Identifier &&
+                tokens.identifier(first) == entity_table[e.entity].name;
+            if (e.kind == Type::Kind::Array ||
+                (e.kind == Type::Kind::ClassType && !whole))
                 return false;
         }
         if (initialized[at])

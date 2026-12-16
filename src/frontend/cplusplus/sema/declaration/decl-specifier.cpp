@@ -921,6 +921,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     seq,
                     "explicit outside a constructor or conversion function",
                     specifier_subclause(kw));
+            /* (explicit(false) is one too, though it counts nothing) */
+            if (explicit_written && !explicit_)
+                return ill_formed_at_token(t,
+                                           "a decl-specifier-seq has at most "
+                                           "one explicit-specifier",
+                                           "dcl.fct.spec");
+            explicit_written = true;
             count(explicit_, t, "explicit");
             break;
         case StandardKeyword::Friend:

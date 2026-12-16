@@ -892,7 +892,8 @@ bool SemanticAnalysis::writes_lambda(SyntaxRef d)
         SyntaxElement x = pending.back();
         pending.resize(pending.size() - 1);
         if (x.is_token() || x.is(SyntaxKind::FunctionBody) ||
-            x.is(SyntaxKind::CompoundStatement))
+            x.is(SyntaxKind::CompoundStatement) ||
+            x.is(SyntaxKind::FunctionTryBlock))
             continue;
         if (x.is(SyntaxKind::LambdaExpression))
             return true;
@@ -960,8 +961,13 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
                 continue;
             /* a new name pair only in the template-head, or a function
                parameter's where it is declared */
+            /* (a declared name follows its type; an identifier after ( or
+               , is an expression's, as enable_if(left, ""), or a type's) */
             bool parameter =
                 x + 1 < a_end &&
+                !is_operator(tokens[x - 1],
+                             PreprocessingOpOrPunc::LeftParenthesis) &&
+                !is_operator(tokens[x - 1], PreprocessingOpOrPunc::Comma) &&
                 tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
                 (tokens[x + 1].op_or_punc == PreprocessingOpOrPunc::Comma ||
                  tokens[x + 1].op_or_punc ==

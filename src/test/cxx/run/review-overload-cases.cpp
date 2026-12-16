@@ -63,4 +63,11 @@ template <int N> using Arr = int[N];
 template <int N> char ar(const Arr<N> &);
 extern const int three[3];
 static_assert(sizeof(decltype(ar(three))) == 1);
+/* a braced cast of the member's class is that whole member */
+struct V { int n; };
+struct W { V b; V extra; };
+struct X { V first; V b; };
+char wx(W);
+long wx(X);
+static_assert(sizeof(decltype(wx({V{1}, .b = {2}}))) == sizeof(long));
 int main() { return q(0); }
