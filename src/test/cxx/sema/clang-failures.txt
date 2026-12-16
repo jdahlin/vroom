@@ -32,7 +32,6 @@ claims SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set
 claims SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=gnu++17: the declaration at 329:26: `array_alias_int_ptr` is no `int (*)[1]`, clang `int *`
 layout CXX/expr/expr.const/p2-0x.cpp -std=c++11 -pedantic: 503: layout of `NewDelete::T`: sizeof, dsize, align (1, 1, 1), clang (4, 4, 4)
 layout CXX/expr/expr.const/p2-0x.cpp -std=c++2a -pedantic: 503: layout of `NewDelete::T`: bits 0 2 m, clang bits 0 4 n
-layout SemaCXX/align-x86.cpp -std=c++11: 43: layout of `(unnamed at 43:20)`: sizeof, dsize, align (4, 4, 2), clang (3, 3, 1)
 layout SemaCXX/constant-expression-cxx11.cpp -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 339: layout of `PointerComparison::Str`: 2 bases and members, clang 7
 layout SemaCXX/constant-expression-cxx11.cpp -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 339: layout of `PointerComparison::Str`: 2 bases and members, clang 7
 layout SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 339: layout of `PointerComparison::Str`: 2 bases and members, clang 7
@@ -173,7 +172,6 @@ verdict SemaCXX/PR7410.cpp -std=gnu++17: ill-formed for us, accepted by clang: l
 verdict SemaCXX/PR75221.cpp -std=c++11: ill-formed for us, accepted by clang: line 6 (1 declarations)
 verdict SemaCXX/__try.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 76 (1 declarations)
 verdict SemaCXX/aarch64-sve-resolve-type.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 10 (1 declarations)
-verdict SemaCXX/align-x86.cpp -std=c++11: ill-formed for us, accepted by clang: line 47 (1 declarations)
 verdict SemaCXX/alignof-sizeof-reference.cpp -std=c++11: ill-formed for us, accepted by clang: line 6 (1 declarations)
 verdict SemaCXX/ast-print.cpp -std=gnu++11: ill-formed for us, accepted by clang: line 266 (1 declarations)
 verdict SemaCXX/attr-cxx0x.cpp -pedantic -std=c++11: ill-formed for us, accepted by clang: line 37 (1 declarations)
