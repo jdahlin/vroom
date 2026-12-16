@@ -41838,6 +41838,9 @@ E	52:32-52:33	prvalue	int	3
 E	53:15-53:24	prvalue	int	1
 E	53:15-53:29	prvalue	bool	1
 E	53:28-53:29	prvalue	int	1
+E	85:15-85:31	prvalue	unsigned long	4
+E	85:21-85:31	prvalue	int
+E	85:22-85:30	prvalue	int
 E	92:15-92:32	prvalue	unsigned long	4
 E	92:21-92:32	prvalue	int
 E	92:22-92:31	prvalue	int
@@ -42124,6 +42127,8 @@ E	88:13-88:14	-
 E	88:16-88:17	-
 E	126:11-126:12	-
 E	128:11-128:12	-
+E	172:20-172:27	prvalue	void
+E	172:22-172:23	prvalue	int	0
 @	CXX/temp/temp.decls/temp.fct/temp.over.link/p4-neg.cpp	-std=gnu++17
 D	9:13	int
 @	CXX/temp/temp.decls/temp.fct/temp.over.link/p4.cpp	-std=gnu++17

@@ -15354,6 +15354,11 @@ D	74:8	void ()
 E	74:21-74:22	prvalue	int	1
 @	SemaCXX/concepts-subsumption.cpp	-std=c++20
 D	15:6	void ()
+E	15:15-15:23	prvalue	void
+E	194:15-194:21	prvalue	int	30
+E	194:15-194:27	prvalue	bool	1
+E	194:19-194:20	prvalue	int	0
+E	194:25-194:27	prvalue	int	30
 E	290:15-290:21	prvalue	int	2
 E	290:15-290:26	prvalue	bool	1
 E	290:19-290:20	prvalue	int	0

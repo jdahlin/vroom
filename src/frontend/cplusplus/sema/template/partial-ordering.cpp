@@ -1065,13 +1065,15 @@ void SemanticAnalysis::constraint_atoms(
             return;
         }
     }
-    uint64_t key = 0;
+    /* [temp.constr.atomic]/2: identical only from the same appearance of
+       the expression, a lone `true` too */
+    TokenIndex at{};
     if (e.is_token())
-        key = constraint_mapping(e, env);
+        at = e.token();
     else
-        key = (static_cast<uint64_t>(e.first_token().index()) *
-               0x9e3779b97f4a7c15ull) ^
-              constraint_mapping(e, env);
+        at = e.first_token();
+    uint64_t key = (static_cast<uint64_t>(at.index()) * 0x9e3779b97f4a7c15ull) ^
+                   constraint_mapping(e, env);
     atoms.append(key);
 }
 
