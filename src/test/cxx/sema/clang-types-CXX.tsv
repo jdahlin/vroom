@@ -37952,48 +37952,6 @@ D	46:29	int *
 D	47:32	int *
 D	48:32	void (*)(int)
 D	59:8	void ()
-E	16:5-16:16	-
-E	16:5-16:19	-
-E	16:17-16:18	-
-E	17:5-17:16	lvalue	void (int)
-E	17:5-17:19	prvalue	void
-E	17:17-17:18	prvalue	int	1
-E	18:23-18:34	-
-E	19:23-19:34	lvalue	void (int)
-E	20:14-20:25	-
-E	20:33-20:40	lvalue	<dependent type>
-E	21:14-21:25	-
-E	21:33-21:40	prvalue	std::nullptr_t
-E	36:5-36:17	lvalue	void (int)
-E	36:5-36:20	prvalue	void
-E	36:18-36:19	prvalue	int	1
-E	37:5-37:17	-
-E	37:5-37:20	-
-E	37:18-37:19	-
-E	39:5-39:20	-
-E	39:5-39:23	-
-E	39:12-39:13	-
-E	39:21-39:22	-
-E	40:5-40:20	lvalue	void (int)
-E	40:5-40:23	prvalue	void
-E	40:12-40:13	-
-E	40:21-40:22	prvalue	int	1
-E	41:23-41:35	lvalue	void (int)
-E	42:23-42:35	-
-E	43:23-43:38	-
-E	43:30-43:31	-
-E	44:23-44:38	lvalue	void (int)
-E	44:30-44:31	-
-E	45:14-45:26	-
-E	45:34-45:41	prvalue	std::nullptr_t
-E	46:14-46:26	-
-E	46:34-46:41	lvalue	<dependent type>
-E	47:14-47:29	-
-E	47:21-47:22	-
-E	47:37-47:44	lvalue	<dependent type>
-E	48:14-48:29	-
-E	48:21-48:22	-
-E	48:37-48:44	prvalue	std::nullptr_t
 @	CXX/expr/expr.prim/expr.prim.lambda/default-arguments.cpp	-std=c++11
 D	4:6	void ()
 D	6:7	int
@@ -38522,12 +38480,6 @@ E	159:15-159:24	lvalue	bool ()
 E	159:15-159:26	prvalue	bool
 E	159:17-159:18	-
 E	187:10-189:4	prvalue	bool	1
-E	238:3-238:16	-
-E	238:3-238:18	-
-E	239:17-239:32	lvalue	int ()
-E	239:17-239:34	prvalue	int
-E	239:17-239:39	prvalue	bool
-E	239:38-239:39	prvalue	int	1
 @	CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	-std=c++2a
 D	3:7	int
 D	12:23	int

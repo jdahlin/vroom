@@ -1488,11 +1488,6 @@ D	36:7	int
 D	44:7	int
 D	48:7	int
 E	11:12-11:20	prvalue	bool	0
-E	23:11-23:29	-
-E	23:12-23:23	-
-E	23:12-23:25	-
-E	23:12-23:28	-
-E	23:27-23:28	-
 @	SemaTemplate/deduction-crash.cpp	-std=c++1z
 D	82:6	void ()
 D	93:7	int ()
@@ -3484,6 +3479,10 @@ E	74:30-74:34	prvalue	bool	1
 D	278:8	int ()
 D	296:24	const int
 D	300:24	const int
+E	179:17-179:30	-
+E	179:17-179:32	-
+E	179:17-179:37	-
+E	179:36-179:37	prvalue	int	0
 E	268:6-268:7	prvalue	int	0
 E	278:21-278:22	prvalue	int	0
 E	279:17-279:43	prvalue	bool	0
