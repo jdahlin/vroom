@@ -3,7 +3,8 @@
    its usual operator delete; a template is never a usual deallocation
    function */
 #include <stddef.h>
-#include <stdlib.h>
+extern "C" void *malloc(size_t);
+extern "C" void free(void *);
 static int deleted = 0;
 struct S {
     virtual ~S() {}

@@ -53,6 +53,8 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
        class prvalue), unlike a statement that initializes a subobject */
     built = statement_node(SemanticNode::Kind::ExpressionStatement,
                            n.first_token(), m.node, 0, 1);
+    if (r == AnalysisResult::WellFormed)
+        return temporary_destroyed(n.first_token(), m);
     return r;
 }
 

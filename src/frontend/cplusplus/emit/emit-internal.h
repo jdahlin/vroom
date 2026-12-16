@@ -141,8 +141,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     {
         return {.analysis = analysis, .tokens = tokens};
     }
-    bool needs_thread_wrapper(EntityIndex e) const;
-    bool exports_thread_wrapper(EntityIndex e) const;
+    bool needs_thread_wrapper(EntityIndex e);
+    bool exports_thread_wrapper(EntityIndex e);
     cc::AstQualifiedType thread_result(EntityIndex e, cc::AstQualifiedType t);
     size_t thread_entry(EntityIndex e, TokenIndex at);
     uint32_t thread_symbol(EntityIndex e, const char *prefix,
@@ -492,8 +492,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         int64_t addend = 0;
     };
     DataAddress extended_temporary_data(EntityIndex e, SemanticIndex binding);
-    bool temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
-                        SemanticIndex prvalue);
     DataAddress extended_member_data(EntityIndex e, SemanticIndex binding,
                                      SemanticIndex whole);
     OwnedArray<uint32_t> temporaries, destructions;
@@ -524,17 +522,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     };
     OwnedArray<EmittedSourceLocation> source_locations;
     /* pointers to members ([dcl.mptr], [abi:member-pointers]) */
-    /* [abi:member-function-pointers]: x86-64 has the generic
-       representation (a virtual function's ptr is its vtable offset plus
-       one, adj the this adjustment), arm64 the 32-bit ARM one: this is
-       how many bits of adj the virtual flag takes there */
-    int member_function_adj_shift() const
-    {
-        if (PP_IS_X86_64(target_id))
-            return 0;
-        return 1;
-    }
-    bool static_zero_initialization(const Entity &x, uint32_t s, TokenIndex at);
+    bool static_zero_initialization(EntityIndex e, uint32_t s, TokenIndex at);
 
     /* detached: the record alone (its template, constraints and clobbers),
        for the direct builder's inlined copy of a body this lowering did not
@@ -600,7 +588,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t ms_throw_info(QualifiedType object, TokenIndex at, uint64_t size);
     bool raw_data_set(uint32_t s, const RawObject &raw);
     bool null_object_data(QualifiedType t, uint32_t s, TokenIndex at);
-    bool needs_run_time(SemanticIndex n) const;
 };
 
 } // namespace cplusplus::emission

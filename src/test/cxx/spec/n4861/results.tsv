@@ -529,7 +529,7 @@ dcl/dcl.type.cv.1.cpp:33	pass
 dcl/dcl.type.cv.1.cpp:6	pass
 dcl/dcl.type.decltype.1.cpp:0	pass
 dcl/dcl.type.decltype.2.cpp:16	pass
-dcl/dcl.type.decltype.2.cpp:24	wrong
+dcl/dcl.type.decltype.2.cpp:24	pass
 dcl/dcl.type.elab.1.cpp:5	pass
 dcl/dcl.type.elab.1.cpp:7	pass
 dcl/dcl.typedef.1.cpp:0	pass

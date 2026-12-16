@@ -371,11 +371,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 if (is_class_entity(ns.entity) &&
                     !nested_explicit_specialization &&
                     explicitly_specialized_class(ns.entity))
-                    return ill_formed(n,
-                                      "extraneous 'template<>' in the "
-                                      "definition of a member class of an "
-                                      "explicitly specialized class",
-                                      "temp.expl.spec");
+                    return extraneous_template_header(n);
                 if (is_class_entity(ns.entity) &&
                     entity_table[ns.entity].instantiation &&
                     !explicitly_specialized_class(ns.entity)) {
@@ -441,11 +437,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 if (is_class_entity(ns.entity) &&
                     !nested_explicit_specialization &&
                     explicitly_specialized_class(ns.entity))
-                    return ill_formed(n,
-                                      "extraneous 'template<>' in the "
-                                      "definition of a member template of an "
-                                      "explicitly specialized class",
-                                      "temp.expl.spec");
+                    return extraneous_template_header(n);
                 if (is_class_entity(ns.entity))
                     return define_member_template_of(ns.entity, n, inner, def,
                                                      false, true);
@@ -467,15 +459,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             const FunctionTemplate &primary =
                 function_templates[variable_template_of(named)];
             /* (static on a member is no linkage: [class.static]/1) */
-            bool internal = false;
-            if (primary.declarator &&
+            const bool internal =
                 !is_class_entity(entity_table[primary.entity].enclosing) &&
-                first_element(primary.declarator.elements())
-                    .is(SyntaxKind::DeclSpecifierSeq))
-                for (auto sp :
-                     first_element(primary.declarator.elements()).elements())
-                    if (sp.is(StandardKeyword::Static))
-                        internal = true;
+                declared_static(primary.declarator);
             if (nested_explicit_specialization || internal)
                 return not_supported_because(
                     n, "temp.expl.spec",
@@ -493,38 +479,28 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     /* [ext:gnu_attributes] before the declaration (e.g. SK_API /
        visibility("default")) */
     uint32_t lead = leading_gnu_attributes(inner);
+    GnuAttributeSet lead_written;
     uint32_t unread = lead;
     for (SyntaxElement attribute : inner.elements()) {
         if (!unread--)
             break;
-        bool without = false;
+        bool without = attributes_without_effect(attribute);
         if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
-            without = gnu_attributes_without_effect(attribute);
-            if (!without) {
-                /* [ext:gnu_attributes] inlining hints (partition_alloc's
-                   PA_ALWAYS_INLINE): a member's below, otherwise unused */
-                GnuAttributeSet hints;
-                VTRY(a, gnu_attribute_specifier(attribute, hints));
-                without =
-                    hints.flags && !(hints.flags.without(GnuFlag::Noinline |
-                                                         GnuFlag::AlwaysInline |
-                                                         GnuFlag::Dllimport));
-            }
-        } else
-            without = attributes_without_effect(attribute);
+            /* [ext:gnu_attributes] inlining hints (partition_alloc's
+               PA_ALWAYS_INLINE): a member's below, otherwise unused */
+            GnuAttributeSet hints;
+            VTRY(a, gnu_attribute_specifier(attribute, hints));
+            join_gnu_attributes(lead_written, hints);
+            without = gnu_attributes_without_effect(attribute) ||
+                      (hints.gnu_flags &&
+                       !hints.gnu_flags.without(GnuFlag::Noinline |
+                                                GnuFlag::AlwaysInline |
+                                                GnuFlag::Dllimport));
+        }
         if (!without)
             return not_supported_because(n, "temp.expl.spec",
                                          "an explicit specialization with an "
                                          "attribute that has an effect");
-    }
-    GnuAttributeSet lead_written;
-    unread = lead;
-    for (SyntaxElement attribute : inner.elements()) {
-        if (!unread--)
-            break;
-        if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
-            VTRY(a, gnu_attribute_specifier(attribute, lead_written));
-        }
     }
     bool defines = inner.is(SyntaxKind::FunctionDefinition);
     bool deleted_body =
@@ -558,65 +534,17 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
               tail[1 + has_spec].is(PreprocessingOpOrPunc::Semicolon))) &&
             is_namespace(current_scope) && !defining_class &&
             !function_state.active) {
-            size_t expressions_before = expressions.size();
-            size_t uses_before = name_uses.size();
-            EntityIndex outer = current_scope;
-            Qualifiers saved_cv = function_cv;
-            RefQualifier saved_ref = function_ref;
-            OwnedArray<ParameterMeaning> saved_parameters =
-                static_cast<OwnedArray<ParameterMeaning> &&>(
-                    function_parameters);
-            Specified ms;
-            DeclaratorMeaning m;
-            QualifiedType type;
-            AnalysisResult mr = AnalysisResult::WellFormed;
-            SyntaxRef conv_id = conversion_function_id_of(inner);
-            if (has_spec) {
-                /* [dcl.fct]/2: auto before a trailing-return-type */
-                placeholder_allowed = true;
-                mr = decl_specifier_seq(tail[0], ms, false);
-            }
-            Qualifiers cv = cv_none;
-            RefQualifier ref = RefQualifier::None;
-            if (mr == AnalysisResult::WellFormed) {
-                if (conv_id) {
-                    if (ms.has_type)
-                        mr = AnalysisResult::IllFormed;
-                    else
-                        mr = qualified_conversion_type(inner, conv_id, type);
-                } else {
-                    type = ms.type;
-                    /* [class.ctor]/1: a constructor beside `inline` or
-                       `constexpr` has no type specifier */
-                    if (has_spec && !ms.has_type)
-                        type = QualifiedType::make(
-                            type_table.fundamental(FundamentalType::Void),
-                            cv_none);
-                }
-            }
-            if (mr == AnalysisResult::WellFormed) {
-                function_cv = cv_none;
-                function_ref = RefQualifier::None;
-                function_parameters.clear();
-                declarator_template_id = true;
-                ScopedValue<bool> of_specialization(specialization_declarator,
-                                                    true);
-                mr = declarator(inner, tail[has_spec], type, m);
-                declarator_template_id = false;
-                cv = function_cv;
-                ref = function_ref;
-            }
-            bool defaults = false;
-            for (const ParameterMeaning &p : function_parameters)
-                if (p.default_argument)
-                    defaults = true;
-            current_scope = outer;
-            function_cv = saved_cv;
-            function_ref = saved_ref;
-            function_parameters =
-                static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
-            expressions.resize(expressions_before);
-            name_uses.resize(uses_before);
+            DeclaratorApart apart;
+            AnalysisResult mr = declarator_apart(
+                inner, lead, {.placeholder = true, .specialization = true},
+                apart);
+            if (mr == AnalysisResult::IllFormed)
+                return mr;
+            const Specified &ms = apart.specified;
+            const DeclaratorMeaning &m = apart.m;
+            const QualifiedType type = apart.type;
+            const Qualifiers cv = apart.cv;
+            const RefQualifier ref = apart.ref;
             /* [temp.expl.spec]/5: the members of an explicitly specialized
                class are defined as a normal class's, without template<>;
                so are those of a member class explicitly specialized for an
@@ -632,15 +560,11 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 (explicitly_specialized_class(m.qualifier) ||
                  specialized_member_class) &&
                 !m.template_id)
-                return ill_formed(n,
-                                  "extraneous 'template<>' in the "
-                                  "declaration of a member of an explicitly "
-                                  "specialized class",
-                                  "temp.expl.spec");
+                return extraneous_template_header(n);
             if (mr == AnalysisResult::WellFormed &&
                 (m.has_id || m.conversion_function) && m.qualifier &&
                 !m.template_id && m.allocation == AllocationFunction::None &&
-                !m.literal_operator && !defaults &&
+                !m.literal_operator && !apart.defaults &&
                 entity_table[m.qualifier].kind == Entity::Kind::ClassType &&
                 !explicitly_specialized_class(m.qualifier) &&
                 type_table[type.unqualified()].kind == Type::Kind::Function &&
@@ -648,15 +572,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 !m.aligned && !ms.section && !m.section && !m.asm_label) {
                 EntityIndex match = 0;
                 if (m.conversion_function) {
-                    QualifiedType ret = type_table[type.unqualified()].operand;
-                    for (EntityIndex o = own_conversion_functions(m.qualifier);
-                         o && !match;
-                         o = entity_table[o].details().next_overload)
-                        if (entity_table[o].conversion_function &&
-                            entity_table[o].has_qualifiers(cv, ref) &&
-                            type_table[entity_table[o].type.unqualified()]
-                                    .operand == ret)
-                            match = o;
+                    match = overload_of_type(
+                        own_conversion_functions(m.qualifier), type, cv, ref);
                 } else {
                     /* [over.oper]/1: an operator function is entered under
                        its operator's name, the definition's tokens give it */
@@ -682,17 +599,15 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        waiting with the class: made now, so the one
                        specialized here is replaced */
                     define_waiting_members(m.qualifier, m.id, true);
-                    EntityIndex o =
-                        entity_table[m.qualifier].details().first_constructor;
-                    if (m.destructor)
-                        o = destructor_of(m.qualifier);
-                    for (; o && !match;
-                         o = entity_table[o].details().next_constructor)
-                        if (entity_table[o].kind == Entity::Kind::Function &&
-                            same_parameters(type_table,
-                                            entity_table[o].type.unqualified(),
-                                            type.unqualified()))
-                            match = o;
+                    if (m.destructor) {
+                        match = destructor_of(m.qualifier);
+                        if (match && !same_signature(match, type))
+                            return ill_formed(
+                                n, "a destructor shall have no parameters",
+                                "class.dtor");
+                    } else {
+                        match = constructor_with_parameters(m.qualifier, type);
+                    }
                 }
                 if (match) {
                     entity_table[match].member_body_deferred = false;
@@ -712,10 +627,10 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        template<> R C<T>::f()) is the symbol's */
                     apply_instantiation_visibility(
                         match,
-                        (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
+                        (ms.gnu_flags | m.gnu_flags | lead_written.gnu_flags) &
                             gnu_visibility_flags);
                     entity_table[match].gnu_flags |=
-                        (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
+                        (ms.gnu_flags | m.gnu_flags | lead_written.gnu_flags) &
                         (GnuFlag::Noinline | GnuFlag::AlwaysInline);
                     /* the template's body, queued with the class, is no
                        longer this function's */
@@ -792,11 +707,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                'template<>'") */
             if (v && is_explicit_specialization(ns.entity) &&
                 entity_table[v].kind == Entity::Kind::Variable)
-                return ill_formed(
-                    n,
-                    "extraneous 'template<>' in the definition of a member "
-                    "of an explicitly specialized class",
-                    "temp.expl.spec");
+                return extraneous_template_header(n);
             if (v && !declares_only &&
                 entity_table[v].kind == Entity::Kind::Variable)
                 specialization_names.append({.entity = v, .id = member_name});
@@ -1003,7 +914,7 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
                     VTRY(g, gnu_attribute_specifier(each, written));
                 }
             }
-            class_visibility = written.flags & gnu_visibility_flags;
+            class_visibility = written.gnu_flags & gnu_visibility_flags;
         }
         ElaboratedParts parts(e, attribute);
         bool pair = !parts.others && parts.count == 2 && parts.qualifier;
@@ -1137,17 +1048,9 @@ AnalysisResult SemanticAnalysis::function_explicit_instantiation(SyntaxRef n,
        template of a hidden function template) decides the specialization's
        symbol, over the template's own */
     GnuAttributeSet written;
-    uint32_t unread = lead;
-    for (SyntaxElement attribute : d.elements()) {
-        if (!unread--)
-            break;
-        VTRY(a, gnu_attribute_specifier(attribute, written));
-    }
-    GnuFlags visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
-    if (visibility) {
-        entity_table[e].gnu_flags -= gnu_visibility_flags;
-        entity_table[e].gnu_flags |= visibility;
-    }
+    VTRY(leading, leading_gnu_attribute_set(d, written));
+    apply_instantiation_visibility(e, (s.gnu_flags | written.gnu_flags) &
+                                          gnu_visibility_flags);
     return AnalysisResult::WellFormed;
 }
 
@@ -1665,13 +1568,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
     if (specialized)
         return ill_formed(n, "a variable instantiation of mismatched type",
                           "temp.explicit");
-    bool internal = false;
-    if (!member && primary.declarator &&
-        first_element(primary.declarator.elements())
-            .is(SyntaxKind::DeclSpecifierSeq))
-        for (auto sp : first_element(primary.declarator.elements()).elements())
-            if (sp.is(StandardKeyword::Static))
-                internal = true;
+    const bool internal = !member && declared_static(primary.declarator);
     if (!(entity_table[e].type == s.type) || internal ||
         /* (a definition may follow a declaration, [temp.explicit]/12) */
         (entity_table[e].details().explicitly_instantiated !=
@@ -1899,12 +1796,16 @@ SemanticAnalysis::declared_template_matches(SyntaxRef at, TemplateRef candidate,
     return AnalysisResult::WellFormed;
 }
 
-/* ft is the only function template of its name */
-bool SemanticAnalysis::sole_function_template(TemplateRef ft) const
+bool SemanticAnalysis::declared_static(SyntaxRef declaration) const
 {
-    OwnedArray<TemplateRef> group;
-    function_template_overloads(function_templates[ft].name, group);
-    return group.size() <= 1;
+    if (!declaration)
+        return false;
+    SyntaxElement seq = first_element(declaration.elements());
+    if (seq.is(SyntaxKind::DeclSpecifierSeq))
+        for (SyntaxElement specifier : seq.elements())
+            if (specifier.is(StandardKeyword::Static))
+                return true;
+    return false;
 }
 
 /*
@@ -2092,82 +1993,18 @@ AnalysisResult SemanticAnalysis::named_specialization(
          function_state.active) &&
         !(specialization && defining_class && !function_state.active))
         return not_supported_because(n, rule, "not at namespace scope");
-    /* the declared type; what the declarator records for claims is the
-       specialization's, which the definition (if any) records again */
-    size_t expressions_before = expressions.size();
-    size_t uses_before = name_uses.size();
-    EntityIndex outer = current_scope;
-    Qualifiers saved_cv = function_cv;
-    RefQualifier saved_ref = function_ref;
-    OwnedArray<ParameterMeaning> saved_parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
-    DeclaratorMeaning m;
-    QualifiedType type;
+    DeclaratorApart apart;
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (has_spec) {
-        ScopedValue allowed(explicit_allowed, explicit_allowed || conversion);
-        /* a friend's deduction would instantiate a template whose
-           argument is the class being defined: not yet */
-        placeholder_allowed = !friend_of;
-        r = decl_specifier_seq(tail[0], s, false);
-    }
-    Qualifiers cv = cv_none;
-    RefQualifier ref = RefQualifier::None;
-    if (r == AnalysisResult::WellFormed) {
-        type = s.type;
-        /* [class.ctor]/4: no return type is written for a constructor,
-           whose templates' type returns void (as
-           constructor_template_declarator makes it) */
-        if (!conversion && !s.has_type && (specialization || !has_spec))
-            type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::Void), cv_none);
-        if (conversion)
-            r = qualified_conversion_type(declaration, conversion, type);
-    }
-    if (r == AnalysisResult::WellFormed) {
-        function_cv = cv_none;
-        function_ref = RefQualifier::None;
-        function_parameters.clear();
-        declarator_template_id = true;
-        ScopedValue<bool> of_specialization(specialization_declarator,
-                                            specialization);
-        ScopedValue<bool> of_friend(friend_declarator,
-                                    friend_declarator || friend_of);
-        r = declarator(declaration, tail[has_spec], type, m);
-        declarator_template_id = false;
-        /* (in a class, a member's qualifiers, which the type holds) */
-        const struct Type &f = type_table[type.unqualified()];
-        if (r == AnalysisResult::WellFormed && !friend_of && !s.static_ &&
-            defining_class && f.kind == Type::Kind::Function &&
-            (f.function_cv || f.function_ref != RefQualifier::None)) {
-            function_cv = f.function_cv;
-            function_ref = f.function_ref;
-            type = QualifiedType::make(
-                type_table.function_qualified(type.unqualified(), cv_none,
-                                              RefQualifier::None),
-                type.cv());
-        }
-        cv = function_cv;
-        ref = function_ref;
-        if (r == AnalysisResult::WellFormed)
-            r = misplaced_function_qualifiers(
-                declaration, type,
-                entity_table[current_scope].kind == Entity::Kind::ClassType ||
-                    m.qualifier != 0);
-    }
-    bool defaults = false;
-    for (const ParameterMeaning &p : function_parameters)
-        if (p.default_argument)
-            defaults = true;
-    current_scope = outer;
-    function_cv = saved_cv;
-    function_ref = saved_ref;
-    function_parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
-    expressions.resize(expressions_before);
-    name_uses.resize(uses_before);
-    if (r != AnalysisResult::WellFormed)
-        return r;
+    VTRY_SET(r, declarator_apart(declaration, lead,
+                                 {.placeholder = !friend_of,
+                                  .specialization = specialization,
+                                  .friend_ = friend_of != EntityIndex{}},
+                                 apart));
+    s = apart.specified;
+    const DeclaratorMeaning &m = apart.m;
+    const QualifiedType type = apart.type;
+    const Qualifiers cv = apart.cv;
+    const RefQualifier ref = apart.ref;
     /* [temp.expl.spec]/14 and [temp.explicit]/2's kinds of declaration;
        default arguments are [dcl.fct.default]/4's error */
     /* [dcl.meaning]/1: an explicit instantiation may name the template by
@@ -2175,7 +2012,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
     if (!m.has_id || m.literal_operator ||
         (!m.qualifier && !defining_class &&
          (cv || ref != RefQualifier::None)) ||
-        defaults || type_table[type.unqualified()].kind != Type::Kind::Function)
+        apart.defaults ||
+        type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, rule, "not a function with a named declarator-id");
     if (m.qualifier &&
@@ -2185,18 +2023,14 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [ext:gnu_attributes] a specialization's own symbol may carry
        visibility, abi_tag and exclude_from_explicit_instantiation
        (libc++'s _LIBCPP_HIDE_FROM_ABI); they are the specialization's */
+    GnuAttributeSet g = m;
+    join_gnu_attributes(g, s);
     GnuFlags symbol_flags;
-    TokenIndex symbol_abi_tag = 0;
-    if (specialization) {
-        symbol_flags = (s.gnu_flags | m.gnu_flags) &
-                       (gnu_function_symbol_flags | gnu_inline_flags);
-        symbol_abi_tag = s.abi_tag;
-        if (m.abi_tag)
-            symbol_abi_tag = m.abi_tag;
-    }
+    if (specialization)
+        symbol_flags = gnu_function_symbol_flags | gnu_inline_flags;
     if (s.typedef_ || s.static_ || s.extern_ ||
-        (s.gnu_flags | m.gnu_flags).without(symbol_flags) || s.aligned ||
-        m.aligned || s.section || m.section || m.asm_label)
+        g.gnu_flags.without(symbol_flags) || g.aligned || g.section ||
+        m.asm_label)
         return not_supported_because(n, rule,
                                      "a storage class, typedef or attribute");
     /* [temp.explicit]/3: "An explicit instantiation of a function
@@ -2263,23 +2097,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
         }
         if (held)
             ft = member_function_template_of(held);
-        /* (of several templates of the name, the arguments are the one's
-           chosen below) */
-        if (ft && m.template_id && m.template_id.size() > 3 &&
-            sole_function_template(ft)) {
-            OwnedArray<SyntaxElement> written;
-            OwnedArray<bool> expansion;
-            VTRY(wr, written_arguments_of(m.template_id, written, expansion));
-            VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
-                                                 expansion, values));
-        }
     } else if (m.qualified_namespace) {
         owner_scope = m.namespace_qualifier;
         /* [temp.explicit]/3: in an enclosing namespace of the template */
         /* ([impl.clang] before C++11 an instantiation from another
            namespace is accepted) */
         if (!friend_of && !namespace_encloses(current_scope, owner_scope) &&
-            (!strcmp(rule, "temp.expl.spec") ||
+            (specialization ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
             return ill_formed_at_token(
                 m.id, "outside the template's enclosing namespaces", rule);
@@ -2287,16 +2111,6 @@ AnalysisResult SemanticAnalysis::named_specialization(
                                                       tokens.identifier(m.id),
                                                       LookupFilter::Any)
                                       .unknown_entity);
-        /* (of several templates of the name, the arguments are the one's
-           chosen below) */
-        if (ft && m.template_id && m.template_id.size() > 3 &&
-            sole_function_template(ft)) {
-            OwnedArray<SyntaxElement> written;
-            OwnedArray<bool> expansion;
-            VTRY(wr, written_arguments_of(m.template_id, written, expansion));
-            VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
-                                                 expansion, values));
-        }
     } else {
         SyntaxElement callee = SyntaxElement::from_token(m.id);
         if (m.template_id)
@@ -2365,7 +2179,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
             entity_table[member_of].defined &&
             !entity_table[member_of].details().first_constructor &&
             !entity_table[member_of].details().constructor_templates &&
-            !strcmp(rule, "temp.expl.spec"))
+            specialization)
             return ill_formed_at_token(m.id,
                                        "an explicit specialization of a "
                                        "member of a specialization names a "
@@ -2378,6 +2192,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     {
         OwnedArray<TemplateRef> group;
         function_template_overloads(function_templates[ft].name, group);
+        SyntaxRef arguments_of;
         if (group.size() > 1) {
             DeclaredTemplateId declared;
             if (m.template_id && m.template_id.size() > 3)
@@ -2387,15 +2202,19 @@ AnalysisResult SemanticAnalysis::named_specialization(
             declared.cv = cv;
             declared.ref = ref;
             VTRY(chosen, deduce_declared_template(n, group, declared, ft));
-            if (declared.id) {
-                values.clear();
-                OwnedArray<SyntaxElement> written;
-                OwnedArray<bool> expansion;
-                VTRY(wr,
-                     written_arguments_of(m.template_id, written, expansion));
-                VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
-                                                     expansion, values));
-            }
+            if (declared.id)
+                arguments_of = declared.id;
+        } else if ((member_of || m.qualified_namespace) && m.template_id &&
+                   m.template_id.size() > 3) {
+            arguments_of = m.template_id;
+        }
+        if (arguments_of) {
+            values.clear();
+            OwnedArray<SyntaxElement> written;
+            OwnedArray<bool> expansion;
+            VTRY(wr, written_arguments_of(arguments_of, written, expansion));
+            VTRY(ar, explicit_function_arguments(arguments_of, ft, written,
+                                                 expansion, values));
         }
     }
     const FunctionTemplate f = function_templates[ft];
@@ -2653,9 +2472,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
            "= delete" (instantiate) is not its definition; its own
            deleted definition sets the flag again */
         entity_table[e].deleted = false;
-        entity_table[e].gnu_flags |= symbol_flags;
-        if (symbol_abi_tag)
-            entity_table[e].abi_tag = symbol_abi_tag;
+        set_gnu_attributes(e, g, symbol_flags);
         /* its first declaration is this one, not the template's
            (clang's name of it, which a lookup claim gives) */
         entity_table[e].first_declaration = 0;
@@ -2765,24 +2582,17 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     /* [temp.explicit]: an explicit instantiation of a class that was
        explicitly specialized, declared only or defined, has no effect
        (clang warns, -Winstantiation-after-specialization) */
-    for (size_t k = 0; k < function_templates.size(); k++) {
-        const FunctionTemplate &o = function_templates.at_index(k);
-        if (o.primary != ct || o.parameter_count ||
-            o.pattern_count != arguments.size())
-            continue;
-        bool same = true;
-        for (uint32_t i = 0; i < o.pattern_count && same; i++)
-            same = template_arguments[o.first_pattern + i] == arguments[i];
-        if (!same)
-            continue;
+    if (uint32_t k = explicit_specialization(
+            ct, CheckedSpan<const TemplateArgument>(arguments.data(),
+                                                    arguments.size()))) {
         /* a second one: a duplicate or an extern one after it is an error
            ([temp.spec]/5): not judged */
         for (uint32_t done : specializations_instantiated)
-            if (done == k + 1)
+            if (done == k)
                 return not_supported_because(
                     n, "temp.explicit",
                     "a repeated instantiation of an explicit specialization");
-        specializations_instantiated.append(static_cast<uint32_t>(k + 1));
+        specializations_instantiated.append(k);
         return AnalysisResult::WellFormed;
     }
     return explicitly_instantiate_class(n, c, extern_, prior, visibility);
@@ -2805,14 +2615,7 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
                 GnuFlag::ExcludeFromExplicitInstantiation))
             continue;
         mark_explicit_instantiation(e, false);
-        DeclaredName x;
-        x.declaration = n;
-        x.outermost = n;
-        x.entity = e;
-        x.kind = Entity::Kind::Variable;
-        x.type = entity_table[e].type;
-        x.claimable = false;
-        declared_names.append(x);
+        declare_name(n, e, 0, entity_table[e].type, false, n);
     }
 }
 
@@ -2999,6 +2802,88 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
 }
 
 /*
+ * The declared type of declaration, an explicit specialization's or
+ * instantiation's or a friend's, before the entity it names is known: in a
+ * scope of its own, and without the claims its analysis records, which are
+ * the specialization's (its definition records them again).
+ */
+AnalysisResult SemanticAnalysis::declarator_apart(SyntaxRef declaration,
+                                                  uint32_t lead,
+                                                  DeclaratorApart::Of of,
+                                                  DeclaratorApart &apart)
+{
+    SyntaxTail tail(declaration, lead);
+    SyntaxRef conversion = conversion_function_id_of(declaration);
+    Specified &s = apart.specified;
+    apart.has_specifiers = tail[0].is(SyntaxKind::DeclSpecifierSeq);
+    const size_t expressions_before = expressions.size();
+    const size_t uses_before = name_uses.size();
+    ScopedValue in_scope(current_scope);
+    ScopedValue outer_cv(function_cv, Qualifiers(cv_none));
+    ScopedValue outer_ref(function_ref, RefQualifier::None);
+    OwnedArray<ParameterMeaning> written_outside =
+        static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
+    AnalysisResult r = AnalysisResult::WellFormed;
+    if (apart.has_specifiers) {
+        ScopedValue allowed(explicit_allowed, explicit_allowed || conversion);
+        /* [dcl.fct]/2: auto before a trailing-return-type */
+        placeholder_allowed = of.placeholder;
+        r = decl_specifier_seq(tail[0], s, false);
+    }
+    if (r == AnalysisResult::WellFormed) {
+        apart.type = s.type;
+        /* [class.ctor]/4: no return type is written for a constructor,
+           whose type returns void here (as constructor_template_declarator
+           makes it) */
+        if (conversion && s.has_type)
+            r = ill_formed(declaration,
+                           "no return type can be specified for a conversion "
+                           "function",
+                           "class.conv.fct");
+        else if (conversion)
+            r = qualified_conversion_type(declaration, conversion, apart.type);
+        else if (!s.has_type && (of.specialization || !apart.has_specifiers))
+            apart.type = QualifiedType::make(
+                type_table.fundamental(FundamentalType::Void), cv_none);
+    }
+    if (r == AnalysisResult::WellFormed) {
+        function_parameters.clear();
+        ScopedValue template_id(declarator_template_id, true);
+        ScopedValue specializes(specialization_declarator, of.specialization);
+        ScopedValue befriends(friend_declarator,
+                              friend_declarator || of.friend_);
+        r = declarator(declaration, tail[apart.has_specifiers], apart.type,
+                       apart.m);
+        /* (in a class, a member's qualifiers, which the type holds) */
+        const struct Type &f = type_table[apart.type.unqualified()];
+        if (r == AnalysisResult::WellFormed && !of.friend_ && !s.static_ &&
+            defining_class && f.kind == Type::Kind::Function &&
+            (f.function_cv || f.function_ref != RefQualifier::None)) {
+            function_cv = f.function_cv;
+            function_ref = f.function_ref;
+            apart.type = QualifiedType::make(
+                type_table.function_qualified(apart.type.unqualified(), cv_none,
+                                              RefQualifier::None),
+                apart.type.cv());
+        }
+        apart.cv = function_cv;
+        apart.ref = function_ref;
+        if (r == AnalysisResult::WellFormed)
+            r = misplaced_function_qualifiers(
+                declaration, apart.type,
+                apart.m.qualifier || is_class_entity(current_scope));
+    }
+    for (const ParameterMeaning &p : function_parameters)
+        if (p.default_argument)
+            apart.defaults = true;
+    function_parameters =
+        static_cast<OwnedArray<ParameterMeaning> &&>(written_outside);
+    expressions.resize(expressions_before);
+    name_uses.resize(uses_before);
+    return r;
+}
+
+/*
  * [temp.explicit]/3: "If the explicit instantiation is for a function or
  * member function, the unqualified-id in the declarator shall be either a
  * template-id or, where all template arguments can be deduced, a
@@ -3010,54 +2895,15 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     bool &of_template)
 {
     of_template = false;
-    SyntaxTail tail(declaration, lead);
     size_t refusals_before = unsupported.size();
-    size_t expressions_before = expressions.size();
-    size_t uses_before = name_uses.size();
-    EntityIndex outer = current_scope;
-    Qualifiers saved_cv = function_cv;
-    RefQualifier saved_ref = function_ref;
-    OwnedArray<ParameterMeaning> saved_parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
-    Specified s;
-    DeclaratorMeaning m;
-    QualifiedType type;
-    /* (a constructor's or destructor's has none: its type is void's) */
-    bool has_specifiers = tail[0].is(SyntaxKind::DeclSpecifierSeq);
-    AnalysisResult r = AnalysisResult::WellFormed;
-    if (has_specifiers)
-        r = decl_specifier_seq(tail[0], s, false);
-    Qualifiers cv = cv_none;
-    RefQualifier ref = RefQualifier::None;
-    if (r == AnalysisResult::WellFormed) {
-        type = s.type;
-        if (!has_specifiers)
-            type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::Void), cv_none);
-        function_cv = cv_none;
-        function_ref = RefQualifier::None;
-        function_parameters.clear();
-        /* (a member template's template-id) */
-        ScopedValue<bool> with_arguments(declarator_template_id, true);
-        r = declarator(declaration, tail[has_specifiers], type, m);
-        cv = function_cv;
-        ref = function_ref;
-        if (r == AnalysisResult::WellFormed)
-            r = misplaced_function_qualifiers(
-                declaration, type,
-                entity_table[current_scope].kind == Entity::Kind::ClassType);
-    }
-    bool defaults = false;
-    for (const ParameterMeaning &p : function_parameters)
-        if (p.default_argument)
-            defaults = true;
-    current_scope = outer;
-    function_cv = saved_cv;
-    function_ref = saved_ref;
-    function_parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
-    expressions.resize(expressions_before);
-    name_uses.resize(uses_before);
+    DeclaratorApart apart;
+    AnalysisResult r = declarator_apart(declaration, lead, {}, apart);
+    Specified &s = apart.specified;
+    const DeclaratorMeaning &m = apart.m;
+    const QualifiedType type = apart.type;
+    const Qualifiers cv = apart.cv;
+    const RefQualifier ref = apart.ref;
+    const bool has_specifiers = apart.has_specifiers;
     if (r != AnalysisResult::WellFormed)
         return not_supported_since(
             n, "temp.explicit", "a member instantiation whose declarator fails",
@@ -3081,7 +2927,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                               "inline, constexpr, or consteval specifiers",
                               "temp.explicit");
     }
-    if (!m.has_id || !m.qualifier || m.literal_operator || defaults ||
+    if (!m.has_id || !m.qualifier || m.literal_operator || apart.defaults ||
         s.typedef_ || s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
         ((s.gnu_flags | m.gnu_flags).without(GnuFlag::DefaultVisibility)) ||
         s.aligned || m.aligned || s.section || m.section || m.asm_label)
@@ -3098,14 +2944,10 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        explicit instantiation of a member (libc++'s extern template
        _LIBCPP_EXPORTED_FROM_ABI) is the member's, over its class's */
     GnuAttributeSet written_lead;
-    uint32_t unread = lead;
-    for (SyntaxElement attribute : declaration.elements()) {
-        if (!unread--)
-            break;
-        VTRY(a, gnu_attribute_specifier(attribute, written_lead));
-    }
+    VTRY(leading, leading_gnu_attribute_set(declaration, written_lead));
     GnuFlags member_visibility =
-        (s.gnu_flags | m.gnu_flags | written_lead.flags) & gnu_visibility_flags;
+        (s.gnu_flags | m.gnu_flags | written_lead.gnu_flags) &
+        gnu_visibility_flags;
     const Entity c = entity_table[m.qualifier];
     /* [temp.deduct.decl]: no member function of the declared type, but
        member templates of the name: one of their specializations */
@@ -3223,14 +3065,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                                          "does not define");
         mark_explicit_instantiation(f, false);
         apply_instantiation_visibility(f, member_visibility);
-        DeclaredName x;
-        x.declaration = declaration;
-        x.outermost = n;
-        x.entity = f;
-        x.kind = Entity::Kind::Variable;
-        x.type = entity_table[f].type;
-        x.claimable = false;
-        declared_names.append(x);
+        declare_name(declaration, f, 0, entity_table[f].type, false, n);
         return AnalysisResult::WellFormed;
     }
     /* clang's "explicit instantiation of undefined function" (a
@@ -3347,9 +3182,7 @@ SemanticAnalysis::overload_of_type(EntityIndex first, QualifiedType type,
         if (ignore_exception_specification &&
             have.kind == Type::Kind::Function &&
             wanted.kind == Type::Kind::Function &&
-            have.operand == wanted.operand &&
-            same_parameters(type_table, entity_table[o].type.unqualified(),
-                            type.unqualified()))
+            have.operand == wanted.operand && same_signature(o, type))
             return o;
     }
     return 0;
@@ -3430,6 +3263,8 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
     if (m.operator_function)
         name = operator_name(m.implemented);
     f = entity_table.find(m.qualifier, name);
+    if (m.conversion_function)
+        f = own_conversion_functions(m.qualifier);
     if (variable) {
         if (f && entity_table[f].kind == Entity::Kind::Variable &&
             entity_table[f].type == type)

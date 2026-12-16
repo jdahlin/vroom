@@ -438,6 +438,17 @@ bool SemanticAnalysis::explicitly_specialized_class(EntityIndex c) const
                 .parameter_count;
 }
 
+/* [temp.expl.spec]/5: "Members of an explicitly specialized class template
+   are defined in the same manner as members of normal classes, and not using
+   the template<> syntax" */
+AnalysisResult SemanticAnalysis::extraneous_template_header(SyntaxRef n)
+{
+    return ill_formed(n,
+                      "extraneous 'template<>' in the declaration of a member "
+                      "of an explicitly specialized class",
+                      "temp.expl.spec");
+}
+
 /*
  * [temp.expl.spec]/17: "A member class of a class template may be
  * explicitly specialized for a given implicit instantiation of the class
@@ -488,13 +499,8 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         instantiations[InstantiationRef::from_number(record)].specialization !=
             ns.entity)
         return false;
-    /* [temp.expl.spec]/5: the members of an explicitly specialized class
-       are defined as a normal class's, without template<> */
     if (explicitly_specialized_class(ns.entity)) {
-        result = ill_formed(n,
-                            "extraneous 'template<>' in the declaration of "
-                            "a member of an explicitly specialized class",
-                            "temp.expl.spec");
+        result = extraneous_template_header(n);
         return true;
     }
     EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
@@ -590,13 +596,8 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         instantiations[InstantiationRef::from_number(record)].specialization !=
             ns.entity)
         return false;
-    /* [temp.expl.spec]/5: the members of an explicitly specialized class
-       are defined as a normal class's, without template<> */
     if (explicitly_specialized_class(ns.entity)) {
-        result = ill_formed(n,
-                            "extraneous 'template<>' in the declaration of "
-                            "a member of an explicitly specialized class",
-                            "temp.expl.spec");
+        result = extraneous_template_header(n);
         return true;
     }
     EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));

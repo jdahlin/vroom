@@ -216,13 +216,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
                 "a member of an aggregate prvalue at namespace scope");
         }
     }
-    if (aggregate_prvalue(m) && !unevaluated &&
-        temporary_destructor_unusable(object_class))
-        return ill_formed_at_token(at,
-                                   "the destructor of a temporary object is "
-                                   "potentially invoked and it is deleted or "
-                                   "inaccessible",
-                                   "class.temporary");
+    VTRY(destroyed, temporary_destroyed(at, m));
     /* [class.access]/4: of an overloaded function called, "access control
        is applied to the function selected by overload resolution"
        (call_function), not to the name's first declaration */
@@ -231,17 +225,8 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     EntityIndex accessed_through = object_class;
     if (written_class)
         accessed_through = written_class;
-    if (!overload_set_called(at, e) &&
-        (!accessible(e, accessed_through) ||
-         !accessible_through(e, accessed_through)))
-    /* [class.access]/1.1: "private; that is, its name can be used only
-           by members and friends of the class in which it is declared" */
-    {
-        VTRY(denied, access_error(at,
-                                  "a private or protected member's name can "
-                                  "be used only by members and friends of "
-                                  "the class in which it is declared",
-                                  "class.access"));
+    if (!overload_set_called(at, e)) {
+        VTRY(allowed, member_access_allowed(at, e, accessed_through));
     }
     /* a copy: a node's types are completed ([temp.inst]/2), and what that
        instantiates moves the entities */

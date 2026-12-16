@@ -157,16 +157,13 @@ char *judge(void *ctx, int index)
     Array<char *> a;
     a.add() = text_format("--target=%s", c->host.triple);
     if (!strcmp(c->host.cpu, "aarch64")) {
-        /* the system's glibc headers: the cross sysroot's, else the multiarch directory */
+        /* the target's glibc headers (host.cpp: the sysroot's, else this system's) */
         a.add() = text_dup("-isystem");
         a.add() = text_format("%s/freestanding", c->host.headers);
         a.add() = text_dup("-isystem");
-        if (c->host.sysroot)
-            a.add() = text_format("%s/include", c->host.sysroot);
-        else
-            a.add() = text_dup("/usr/include/aarch64-linux-gnu");
+        a.add() = text_dup(c->host.arch_include);
         a.add() = text_dup("-isystem");
-        a.add() = text_dup("/usr/include");
+        a.add() = text_dup(c->host.system_include);
     }
     a.add() = text_dup("-O1");
     a.add() = text_dup("-c");

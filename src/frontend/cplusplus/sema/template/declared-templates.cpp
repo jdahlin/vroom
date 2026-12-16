@@ -1919,16 +1919,9 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
     /* [class.access]/4: a member template named by a qualified template-id
        (A<short>::C::B<int*>) is access-checked like any member's name */
     if (qualified && named && scope && !is_namespace(scope) &&
-        entity_table[scope].kind == Entity::Kind::ClassType &&
-        entity_table[named].enclosing &&
-        entity_table[entity_table[named].enclosing].kind ==
-            Entity::Kind::ClassType &&
-        !accessible(named, scope)) {
-        VTRY(denied, access_error(template_name.token(),
-                                  "a private or protected member's name can "
-                                  "be used only by members and friends of "
-                                  "the class in which it is declared",
-                                  "class.access"));
+        entity_table[scope].kind == Entity::Kind::ClassType) {
+        VTRY(allowed,
+             member_access_allowed(template_name.token(), named, scope));
     }
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);

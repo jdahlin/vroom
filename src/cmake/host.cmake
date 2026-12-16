@@ -1,6 +1,6 @@
 # The host: its CPU and OS, the compiler's resource directory, the CPU flags.
 # ---- host ----
-set(host_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+set(host_arch "${CMAKE_SYSTEM_PROCESSOR}") # (the target: the host's own unless cross-compiling)
 if(host_arch STREQUAL "arm64")
   set(host_arch aarch64)
 elseif(host_arch STREQUAL "AMD64")

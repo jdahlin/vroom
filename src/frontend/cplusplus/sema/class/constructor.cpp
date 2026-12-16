@@ -1061,13 +1061,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         return r;
     /* [ext:gnu_attributes] before the declaration (libc++'s
        _LIBCPP_HIDE_FROM_ABI) */
-    uint32_t attributes = leading_gnu_attributes(declaration);
-    for (SyntaxElement part : declaration.elements()) {
-        if (!attributes)
-            break;
-        attributes--;
-        VTRY_SET(r, gnu_attribute_specifier(part, m));
-    }
+    VTRY_SET(r, leading_gnu_attribute_set(declaration, m));
     /* ... and between the function-specifiers */
     uint32_t lead = leading_gnu_attributes(declaration);
     bool consteval_specified = false;
@@ -1098,8 +1092,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
             declaration, "class.ctor",
             "a constructor or destructor with a qualified or missing name, "
             "alignment, packed or used");
-    VTRY_SET(r,
-             refuse_unapplied_attributes(declaration, m.gnu_flags, m.section));
+    VTRY_SET(r, refuse_unapplied_attributes(declaration, m));
     if (function_qualified())
         /* [class.ctor]/5: "A constructor shall not be declared const,
            volatile, or const volatile"; [class.dtor]/3 likewise */
@@ -1298,13 +1291,14 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     if (m.id)
         used(m.id, c);
     /* [ext:gnu_attributes] its symbol's */
-    x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags | GnuFlag::EnableIf |
-                                 GnuFlag::Unavailable);
+    GnuAttributeSet own = m;
     /* (a condition evaluated per call has no mangled form kept, so the
        constructor's symbol is refused: all of them or none) */
-    if (m.enable_if && !enable_ifs_deferred)
-        entity_table.set(x, &EntityDetails::enable_if, m.enable_if);
-    x.abi_tag = m.abi_tag;
+    if (enable_ifs_deferred)
+        own.enable_if = 0;
+    set_gnu_attributes(e, own,
+                       gnu_function_symbol_flags | GnuFlag::EnableIf |
+                           GnuFlag::Unavailable);
     x.explicit_ = explicit_specified;
     /* [class.mfct]/1: defined in its class, an inline member function;
        [dcl.constexpr]/1: "A function or static data member declared with
@@ -1534,9 +1528,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     every_constructor(c, declared);
     for (EntityIndex k : declared)
         if (!requires_clause && !entity_table[k].constraint_unsatisfied &&
-            !entity_table[k].trailing_requires &&
-            same_parameters(type_table, entity_table[k].type.unqualified(),
-                            type.unqualified()))
+            !entity_table[k].trailing_requires && same_signature(k, type))
             return ill_formed(n, "a member shall not be declared twice",
                               "class.mem");
     EntityIndex e = declare_implicit(c, kind, nonconst);
@@ -2078,14 +2070,8 @@ AnalysisResult SemanticAnalysis::construct(
     EntityIndex object_class = c;
     if (constructing_base)
         object_class = {};
-    if (!accessible(chosen, object_class)) {
-        VTRY(denied,
-             access_error(at,
-                          "a private or protected member's name can be used "
-                          "only by members and friends of the class in which "
-                          "it is declared",
-                          "class.access"));
-    }
+    VTRY(allowed,
+         member_access_allowed(at.first_token(), chosen, object_class));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
     if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(c)) ||
@@ -4787,7 +4773,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     for (const ParameterMeaning &p : function_parameters)
         if (p.default_argument)
             added_defaults = true;
-    VTRY_SET(r, refuse_unapplied_attributes(n, m.gnu_flags, m.section));
+    VTRY_SET(r, refuse_unapplied_attributes(n, m));
     EntityIndex c = m.qualifier;
     if (!c || !m.has_id || m.aligned ||
         (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))
@@ -4877,23 +4863,12 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    VTRY_SET(r, constexpr_redeclaration(m.id, e, constexpr_specified));
-    VTRY_SET(r, compatible_exceptions(
-                    m.id, e, resolved_exceptions(m.exceptions, type, {})));
-    /* [basic.def.odr]/1 */
-    if (entity_table[e].defined)
-        return ill_formed_at_token(m.id,
-                                   "no translation unit shall contain more "
-                                   "than one definition of any function",
-                                   "basic.def.odr");
+    VTRY_SET(r, defines_member(n, m.id, e,
+                               resolved_exceptions(m.exceptions, type, {}),
+                               constexpr_specified, inline_specified));
     if (added_defaults && !conversion && !m.destructor) {
         VTRY_SET(r, added_special_defaults(n, c, e));
     }
-    entity_table[e].defined = true;
-    if (inline_specified)
-        entity_table[e].inline_ = true;
-    entity_table.add_declaration(e, n);
-    last_declared = e;
     return special_member_body(n, body);
 }
 
