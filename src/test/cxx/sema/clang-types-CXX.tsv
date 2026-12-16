@@ -20733,6 +20733,7 @@ E	169:4-169:8	prvalue	<bound member function type>
 E	174:3-174:9	prvalue	<bound member function type>
 E	174:3-174:11	prvalue	void
 E	174:4-174:8	prvalue	<bound member function type>
+E	179:3-179:18	prvalue	void
 E	180:3-180:20	prvalue	void
 E	184:24-184:25	lvalue	<dependent type>
 @	CXX/drs/cwg24xx.cpp	-std=c++20 -pedantic-errors
@@ -20750,6 +20751,7 @@ E	169:4-169:8	prvalue	<bound member function type>
 E	174:3-174:9	prvalue	<bound member function type>
 E	174:3-174:11	prvalue	void
 E	174:4-174:8	prvalue	<bound member function type>
+E	179:3-179:18	prvalue	void
 E	180:3-180:20	prvalue	void
 E	184:24-184:25	lvalue	<dependent type>
 @	CXX/drs/cwg24xx.cpp	-std=c++23 -pedantic-errors
@@ -20768,6 +20770,7 @@ E	169:4-169:8	prvalue	<bound member function type>
 E	174:3-174:9	prvalue	<bound member function type>
 E	174:3-174:11	prvalue	void
 E	174:4-174:8	prvalue	<bound member function type>
+E	179:3-179:18	prvalue	void
 E	180:3-180:20	prvalue	void
 E	184:24-184:25	lvalue	<dependent type>
 @	CXX/drs/cwg24xx.cpp	-std=c++2c -pedantic-errors
@@ -20786,6 +20789,7 @@ E	169:4-169:8	prvalue	<bound member function type>
 E	174:3-174:9	prvalue	<bound member function type>
 E	174:3-174:11	prvalue	void
 E	174:4-174:8	prvalue	<bound member function type>
+E	179:3-179:18	prvalue	void
 E	180:3-180:20	prvalue	void
 E	184:24-184:25	lvalue	<dependent type>
 @	CXX/drs/cwg2504.cpp	-std=c++11 -pedantic-errors
