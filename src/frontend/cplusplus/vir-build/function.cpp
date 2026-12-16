@@ -5654,15 +5654,19 @@ bool Emitter::asm_statement(const SemanticNode &n)
                     operands[static_cast<uint32_t>(made.tied)];
                 if (out.type != made.type) {
                     /* (a narrower integer input is extended to its
-                       output's width, as clang does) */
+                       output's width, as clang does: with zeros) */
                     if (made.in_out || !made.value ||
                         ::codegen::gen::scalar_is_float(made.scalar) ||
                         ::codegen::gen::scalar_is_float(out.scalar) ||
                         ::codegen::gen::scalar_size(made.scalar) >
                             ::codegen::gen::scalar_size(out.scalar))
                         return refuse("a matching asm operand of another type");
-                    made.value =
-                        b->convert(made.value, made.scalar, out.scalar);
+                    /* (zero-extended, a signed input's too) */
+                    ::codegen::gen::Scalar from = made.scalar;
+                    if (::codegen::gen::scalar_is_signed(from))
+                        from = static_cast<::codegen::gen::Scalar>(
+                            static_cast<uint8_t>(from) + 1);
+                    made.value = b->convert(made.value, from, out.scalar);
                     made.scalar = out.scalar;
                     made.type = out.type;
                 }

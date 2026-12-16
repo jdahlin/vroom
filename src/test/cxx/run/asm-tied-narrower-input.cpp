@@ -1,5 +1,5 @@
 /* [ext:gnu_asm_statements] an input tied to a wider output is extended to
-   its width (linux_syscall_support.h's "0"(__NR_name)) */
+   its width with zeros (linux_syscall_support.h) */
 int main()
 {
 #ifdef __x86_64__
@@ -8,7 +8,7 @@ int main()
     long a, b;
     __asm__ __volatile__("" : "=a"(a) : "0"(small));
     __asm__ __volatile__("" : "=c"(b) : "0"(u));
-    return !(static_cast<int>(a) == -5 && b == 65535);
+    return !(a == 0xfffffffbL && b == 65535);
 #else
     return 0;
 #endif

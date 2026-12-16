@@ -1579,3 +1579,13 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
   refused, and `T` named inside `sizeof` there is not recorded as a
   substitution candidate (`ET_` where clang writes `ES0_`).  Validate with a
   run test whose symbols match clang's.
+- C++ overload resolution (found on harfbuzz's `hb_array_t<T>`): a class with
+  `operator arr<const T>()` and a `template <class U> operator U *()` compares
+  with no pointer (`[expr.type]`: the built-in candidates take no types from
+  conversion function templates there).  And where a sibling specialization's
+  constructor template competes with a non-explicit conversion function
+  (`arr<const T> c = m;`, or `m` as an argument), vcc calls the constructor
+  where clang calls the function: a miscompile.
+- C++ mangling: `names_dependent_parameter` maps a parameter by its written
+  position, wrong where an enclosing class pack expands to other than one
+  parameter before it (CodeRabbit on #1416).

@@ -1439,6 +1439,12 @@ bool ItaniumMangler::template_param_of_written(EntityIndex parameter)
 bool ItaniumMangler::names_dependent_parameter(SyntaxElement e) const
 {
     if (e.is_node()) {
+        /* (sizeof x and alignof x are never type-dependent,
+           [temp.dep.expr]/4) */
+        SyntaxElement head = first_element(SyntaxRef(e).elements());
+        if (head.is(StandardKeyword::Sizeof) ||
+            head.is(StandardKeyword::Alignof))
+            return false;
         bool found = false;
         for (SyntaxElement part : SyntaxRef(e).elements())
             found = found || names_dependent_parameter(part);
@@ -1451,7 +1457,10 @@ bool ItaniumMangler::names_dependent_parameter(SyntaxElement e) const
     if (!position)
         return false;
     QualifiedType f = analysis.entity_table[encoding_template].type;
-    if (record(f).kind != Type::Kind::Function)
+    /* (an enclosing class's expanded pack puts more or fewer entries in
+       the list than the parameters written) */
+    if (record(f).kind != Type::Kind::Function ||
+        position > record(f).parameter_count)
         return false;
     return analysis.type_depends_on_template_parameter(
         analysis.type_table.parameters(f.unqualified())[position - 1]);

@@ -9413,9 +9413,14 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             return CONST_UNKNOWN;
         for (EntityIndex step : rest)
             steps.append(step);
+        /* (a covariant reference is carried as an address) */
+        QualifiedType pointer = x.type;
+        if (!steps.empty() && !is_pointer(pointer))
+            pointer =
+                QualifiedType::make(type_table.pointer_to(x.type), cv_none);
         for (EntityIndex step : steps) {
             ConstantValue base;
-            c = convert_base_pointer(state, true, step, result, base, x.type,
+            c = convert_base_pointer(state, true, step, result, base, pointer,
                                      x.at);
             if (c != Constness::Constant)
                 return c;

@@ -786,7 +786,14 @@ SemanticAnalysis::declarator_template_qualifier(SyntaxRef declaration) const
         SyntaxElement id = first_element(part.name.elements());
         if (!id.is_identifier())
             break;
-        /* (a template named without qualification) */
+        /* (a template named without qualification: a qualified one is left,
+           its name looked up here may be another's) */
+        if (id.token() > 0 &&
+            tokens[id.token() - 1].kind == TokenKind::OperatorOrPunctuator &&
+            preprocessing_op_or_punc_primary(
+                tokens[id.token() - 1].op_or_punc) ==
+                PreprocessingOpOrPunc::ColonColon)
+            break;
         uint32_t name = tokens.identifier(id.token());
         LookupResult r = lookup_unqualified(name, LookupFilter::Scopes);
         named.scope = current_scope;
