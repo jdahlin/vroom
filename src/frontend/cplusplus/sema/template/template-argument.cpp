@@ -680,6 +680,11 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     const FunctionTemplate ft = function_templates[template_index];
     EntityIndex p = template_parameter_entities[ft.first_parameter + position];
     out = TemplateArgument();
+    /* (a lambda-expression in the argument, analysed to deduce a
+       placeholder and again to initialize, is one closure type) */
+    DeductionClosures closures(*this);
+    if (!written.is_token())
+        closures.keep(written.index());
     if (entity_table[p].kind == Entity::Kind::TemplateEntity)
         return template_template_argument(at, p, written, out, template_index,
                                           position, before);
