@@ -8569,13 +8569,17 @@ class SemanticAnalysis
         bool named_before_definition = false;
         /* ... and where it was named, for what its definition reports */
         SyntaxRef lazy_at = 0;
-        /* a class only named by a friend declaration: no pattern chosen */
+        /* a class only named (by a friend declaration, or where no
+           complete type is needed): no pattern chosen */
         bool unmatched = false;
     };
     /* the template's name while a friend declaration names its
        specialization, else 0 */
     uint32_t naming_friend = 0;
     AnalysisResult choose_pattern(SyntaxRef at, uint32_t index);
+    uint32_t
+    explicit_specialization(TemplateRef class_template,
+                            CheckedSpan<const TemplateArgument> arguments);
     bool aggregate_deduction(TemplateRef ct,
                              const OwnedArray<ExpressionMeaning> &arguments,
                              const OwnedArray<bool> &braced,
