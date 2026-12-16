@@ -23,6 +23,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/class.h"
+#include "frontend/cplusplus/sema/function.h"
 
 namespace cplusplus
 {

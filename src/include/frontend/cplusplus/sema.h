@@ -357,6 +357,11 @@ namespace sema
 {
 class Enum;
 class Class;
+class Function;
+class Method;
+class Constructor;
+class Destructor;
+class ConversionFunction;
 struct PriorDeclaration;
 } // namespace sema
 
@@ -2868,6 +2873,19 @@ class SemanticAnalysis
     sema::Class class_of(EntityIndex e) const;
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
+    /* e as a function, none if it is no function */
+    Optional<sema::Function> as_function(EntityIndex e) const;
+    /* e as a function, when e is already known to be a Function */
+    sema::Function function_of(EntityIndex e) const;
+    /* e as a non-static member function (including ctor/dtor/conversion) */
+    Optional<sema::Method> as_method(EntityIndex e) const;
+    sema::Method method_of(EntityIndex e) const;
+    /* e as a constructor, destructor, or conversion function */
+    Optional<sema::Constructor> as_constructor(EntityIndex e) const;
+    sema::Constructor constructor_of(EntityIndex e) const;
+    Optional<sema::Destructor> as_destructor(EntityIndex e) const;
+    Optional<sema::ConversionFunction>
+    as_conversion_function(EntityIndex e) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */
