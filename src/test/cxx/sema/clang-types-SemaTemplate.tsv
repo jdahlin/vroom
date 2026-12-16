@@ -5389,6 +5389,9 @@ D	85:10	void ()
 D	100:27	const bool
 E	31:14-31:15	prvalue	int	0
 E	53:15-53:17	-
+E	66:17-66:64	lvalue	const bool
+E	67:17-67:56	prvalue	bool	1
+E	67:18-67:56	lvalue	const bool
 E	75:14-75:48	lvalue	int
 E	75:30-75:47	lvalue	void () noexcept
 E	76:32-76:49	lvalue	void ()
@@ -5415,6 +5418,9 @@ D	85:10	void ()
 D	100:27	const bool
 E	31:14-31:15	prvalue	int	0
 E	53:15-53:17	-
+E	66:17-66:64	lvalue	const bool
+E	67:17-67:56	prvalue	bool	1
+E	67:18-67:56	lvalue	const bool
 E	75:14-75:48	lvalue	int
 E	75:30-75:47	lvalue	void () noexcept
 E	76:32-76:49	lvalue	void ()
