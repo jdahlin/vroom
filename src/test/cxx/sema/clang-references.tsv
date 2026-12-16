@@ -60583,7 +60583,16 @@
 @	SemaCXX/crash-GH67914.cpp	-std=c++17
 !none
 @	SemaCXX/crash-GH67914.cpp	-std=c++20
-!none
+34:8	34:8	34:8	34:8
+41:6	49:19	62:19
+41:12	40:32	40:32	40:32
+45:8	53:10	45:8
+45:37	44:33
+46:33	44:33	44:33
+50:36	49:30
+66:8	66:8
+73:34	71:33
+77:28	40:6
 @	SemaCXX/crash-GH67914.cpp	-std=c++23
 !none
 @	SemaCXX/crash-GH67914.cpp	-std=c++2c
@@ -151403,6 +151412,7 @@
 @	src/test/cxx/sema/gram/dcl.stc.register.cpp	-std=c++20
 3:47	3:25
 3:56	3:43
+@	src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	-std=c++20
 @	src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	-std=c++20
 10:34	2:12
 11:34	6:12
@@ -151584,6 +151594,10 @@
 15:21	14:14
 15:24	12:16
 17:19	16:18
+@	src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	-std=c++20
+3:21	3:21
+4:21	3:21
+5:21	3:21
 @	src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	-std=c++20
 4:21	4:21
 4:46	3:16

@@ -4868,6 +4868,16 @@ E	8:15-8:21	prvalue	bool	1
 E	8:20-8:21	lvalue	int *const
 E	15:20-15:25	prvalue	int *
 E	15:21-15:25	lvalue	int
+@	src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	-std=c++20
+D	3:17	void *const
+D	4:17	void *const
+D	5:17	void *const
+E	3:21-3:45	prvalue	<builtin fn type>
+E	3:21-3:83	prvalue	void *
+E	3:46-3:73	prvalue	int *
+E	3:65-3:72	prvalue	std::nullptr_t
+E	3:75-3:77	prvalue	int	16
+E	3:79-3:82	prvalue	double	f0x1.0000000000000p-1
 @	src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	-std=c++20
 D	3:16	int *const
 D	4:17	void *const

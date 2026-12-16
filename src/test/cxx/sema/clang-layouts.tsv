@@ -60201,6 +60201,7 @@ S	1,1,1
 @	src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	-std=c++20
 @	src/test/cxx/sema/gram/dcl.stc.register.cpp	-std=c++20
 S	4,4,4	field:0:member
+@	src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	-std=c++20
 @	src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	-std=c++20
 @	src/test/cxx/sema/gram/dcl.type.elab-template-keyword-variable-template-in-instantiation.cpp	-std=c++98 -Wno-c++11-extensions -Wno-c++14-extensions
 S	1,1,1
@@ -60294,6 +60295,7 @@ H	4,4,4	field:0:x
 S	4,4,4	field:0:v
 @	src/test/cxx/sema/gram/expr.const-array-unknown-bound.ill-formed.cpp	-std=c++20
 Y	4,4,4	field:0:a
+@	src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	-std=c++20
 @	src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	-std=c++20
 @	src/test/cxx/sema/gram/expr.const-atomic-evaluated-type.cpp	-std=c++14
 @	src/test/cxx/sema/gram/expr.const-atomic-simple-decl.cpp	-std=c++11
