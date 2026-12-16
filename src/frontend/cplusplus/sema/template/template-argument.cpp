@@ -683,7 +683,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     /* (a lambda-expression in the argument, analysed to deduce a
        placeholder and again to initialize, is one closure type) */
     DeductionClosures closures(*this);
-    if (!written.is_token())
+    if (written.is(SyntaxKind::LambdaExpression) && function_state.active)
         closures.keep(written.index());
     if (entity_table[p].kind == Entity::Kind::TemplateEntity)
         return template_template_argument(at, p, written, out, template_index,

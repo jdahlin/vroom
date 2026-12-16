@@ -179,7 +179,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
            function's (a constructor's are read in constructor.cpp) */
         if (c.is(SyntaxKind::ExplicitSpecifier) && explicit_allowed) {
             if (names_dependent_entity(c.first_token(), c.end_token()))
-                continue;
+                return not_supported_because(
+                    c, "dcl.fct.spec",
+                    "a conversion function's dependent explicit-specifier");
             bool constant = false, value = false;
             VTRY(er, bool_constant_expression(c, first_element(c.elements(2)),
                                               constant, value));
