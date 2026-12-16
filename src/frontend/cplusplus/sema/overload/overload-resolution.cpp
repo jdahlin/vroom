@@ -926,7 +926,17 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         }
         bool cxx03 =
             !tokens.files.behavior.has(LanguageFeature::ListInitialization);
-        if (writing1 != writing2 && !cxx03)
+        /* (but than a copy or move constructor fed by a user-defined
+           conversion: clang does not take that one, pr28050) */
+        auto converting_copy = [&](size_t f) {
+            EntityIndex k = candidates[f].function;
+            if (!k || width != 1 ||
+                at_best(f, 0).kind != Sequence::Form::UserDefined)
+                return false;
+            return copy_or_move_constructor(entity_table[k].enclosing, k);
+        };
+        if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
+            !converting_copy(f2))
             return writing2;
         bool some = false;
         for (size_t i = 0; i < width; i++) {
