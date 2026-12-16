@@ -1473,7 +1473,26 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         OwnedArray<TemplateArgument> all;
         OwnedArray<ExpressionMeaning> call_args;
         bool used_braced = false;
-        if (SyntaxElement list = parts.braced_list()) {
+        /* [over.match.class.deduct]/1, [over.match.list] (P0702): no
+           initializer-list phase for a lone element whose class is a
+           specialization of the template, or derived from one */
+        bool copy_list = false;
+        if (arguments.size() == 1 &&
+            type_table[arguments[0].type.unqualified()].kind ==
+                Type::Kind::ClassType) {
+            OwnedArray<EntityIndex> classes;
+            classes.append(type_table[arguments[0].type.unqualified()].entity);
+            for (size_t i = 0; i < classes.size() && !copy_list; i++) {
+                copy_list = class_template_of(classes[i]) == ct;
+                for (EntityIndex b : bases_of(entity_table[classes[i]]))
+                    classes.append(
+                        type_table[entity_table[b].type.unqualified()].entity);
+            }
+        }
+        SyntaxElement list;
+        if (!copy_list)
+            list = parts.braced_list();
+        if (list) {
             ExpressionMeaning braced_arg;
             if (braced_deduction_elements(list, braced_arg) ==
                     AnalysisResult::WellFormed &&
