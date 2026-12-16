@@ -944,10 +944,15 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
         return not_supported_because(
             n, "temp.explicit",
             "an explicit instantiation outside plain namespace scope");
-    if (!d.is(SyntaxKind::SimpleDeclaration))
-        return ill_formed(
+    if (!d.is(SyntaxKind::SimpleDeclaration)) {
+        AnalysisResult bad = ill_formed(
             n, "an explicit instantiation that is not a simple-declaration",
             "temp.explicit");
+        /* ([impl.clang] a function defined here is declared all the same) */
+        if (d.is(SyntaxKind::FunctionDefinition))
+            (void)declaration(SyntaxRef(d));
+        return bad;
+    }
     /* [ext:gnu_attributes] before the declaration, as libc++'s
        extern template _LIBCPP_EXPORTED_FROM_ABI void f<T>(T): only those
        that change nothing vcc generates (visibility("default")) */

@@ -1090,12 +1090,19 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             /* [impl.clang] an explicit specialization (no
                template-parameters): clang's "explicit specialization of
                ... after instantiation" */
-            if (match && parameters.empty())
+            if (match && parameters.empty()) {
+                /* (clang then holds the class as specialized: a later
+                   extern template is not judged) */
+                entity_table.set(
+                    entity_table[r2.specialization],
+                    &EntityDetails::explicitly_instantiated,
+                    EntityDetails::InstantiationKind::Specialization);
                 return ill_formed(n,
                                   "a specialization shall be declared "
                                   "before the first use that would cause "
                                   "an implicit instantiation",
                                   "temp.expl.spec");
+            }
             /* (a partial specialization declared after: no diagnostic is
                required, and the instantiation made stays) */
         }
