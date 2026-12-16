@@ -24,6 +24,10 @@ struct CplusplusDelta {
 
 struct CplusplusCompileOptions {
     const char *path; /* the main file, as the command line names it */
+    /* the main file's bytes when it is not read from path (standard input,
+       path "<stdin>"), or NULL */
+    const char *text;
+    size_t text_length;
     /* the directory relative paths are read from, or NULL: the process's */
     const char *directory;
     int edition; /* the standard's year as -std= gives it: 98 .. 26 */

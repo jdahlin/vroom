@@ -282,12 +282,16 @@ void Preprocessor::define_after_prefix(const char *text, size_t length)
 
 bool Preprocessor::enter_main(const char *path)
 {
-    main_file = files.open(path);
+    if (options.main_text)
+        main_file = files.add_text(path, options.main_text, options.main_length,
+                                   false, files.file_options);
+    else
+        main_file = files.open(path);
     if (!main_file)
         return false;
     main_file->main = true;
     port::FileStat st;
-    if (stat_file(path, &st) == 0)
+    if (!options.main_text && stat_file(path, &st) == 0)
         entered_files.append({.device = st.st_dev, .inode = st.st_ino});
     inclusions[0] = {.file = main_file,
                      .directory = -1,

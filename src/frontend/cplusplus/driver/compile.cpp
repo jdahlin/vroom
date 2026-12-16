@@ -730,6 +730,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             options.probe = PreprocessorHook<const char *>{
                 .call = o->probe, .context = o->probe_context};
     }
+    options.main_text = o->text;
+    options.main_length = o->text_length;
     compile_search_path(o->search, options);
     for (const auto &embed_directory :
          common::vspan(o->embed_directories, o->embed_directory_count))
@@ -783,6 +785,8 @@ static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
         .call = compile_dependency, .context = p};
     /* the unit's include path (the writer's strings are not here) */
     f.pp_options->include_directories.clear();
+    f.pp_options->main_text = o->text;
+    f.pp_options->main_length = o->text_length;
     compile_search_path(o->search, *f.pp_options);
     f.pp_options->embed_directories.clear();
     for (const char *embed_directory :

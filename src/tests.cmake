@@ -12,6 +12,11 @@ add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-linux
 add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
+# C++ from standard input, through the shell for the redirection
+add_test(NAME driver-cxx-stdin COMMAND sh -c "${OUT}/v++ -g -x c++ - -o ${OUT}/cxx-stdin < ${SRC}/test/driver/stdin.cpp")
+add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
+set_tests_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
+set_tests_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
 endif()
 # what a landing pad reads on Windows is in no register the unwinder loses: the allocation checker refuses it else
 foreach(level 0 2)

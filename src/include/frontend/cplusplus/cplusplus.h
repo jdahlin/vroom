@@ -989,6 +989,10 @@ struct PreprocessorOptions {
     /* the end of the command line's includes is an end of the tokens: the
        main file is opened and entered by enter_main (-fcxx-prefix=) */
     bool stop_before_main = false;
+    /* the main file's bytes when it is not read from its path (standard
+       input), or NULL */
+    const char *main_text = nullptr;
+    size_t main_length = 0;
     /* told of every path stat_file asks about, found or not */
     Optional<PreprocessorHook<const char *>> probe;
     /* for clang's -dM: keep definitions in the order made */
