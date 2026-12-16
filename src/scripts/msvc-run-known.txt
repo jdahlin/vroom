@@ -27,7 +27,6 @@ old-class-templates	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long i
 rtti-class-info	cioracle	exit 0 want 1	reads the Itanium type_info objects (vcc's object model on this target) with a 4-byte long: clang for the MSVC target has none of them and stops at the first check
 elementwise-scalar-saturation	cioracle	exit 0 want 27	clang for the MSVC target fails the signed and unsigned char checks (bits 1, 2, 8 and 16), vcc does not
 expr.dynamic.cast.pointer	cioracle	exit 0 want 3	counts the calls of its own __dynamic_cast: clang for the MSVC target does not call it (as vir-direct-dynamic-cast)
-member-pointers-initialization	gap		Microsoft pointers to virtual member functions (a thunk address, not a vtable offset) are not built: the emitter refuses them (PLAN-win64.md)
 basic.stc.thread.destructor	gap	exit 0 want 2	the test calls the callback that __cxa_thread_atexit recorded; none is recorded for the thread_local on Windows x64 (exit 2), so the registration is missing (PLAN-win64.md); thread-exit destruction itself is untested
 vir-direct-popcount-bit-int	gap		the direct builder refuses a call of a builtin on the Microsoft target (C++ code generation does not handle a call of a builtin or attributed function yet)
 vir-direct-x86-builtins	gap		the direct builder refuses a call of an instruction's header function on the Microsoft target
@@ -36,4 +35,5 @@ basic.start.dynamic-reference-bound-to-reference	cioracle	exit 0 want 1	clang++ 
 old-builtin-bit-count	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long is undefined: clang for the MSVC target on the runner gives another value (as old-class-templates)
 ext.gnu-enable-if-constructor	cioracle	exit 0 want 2	clang++ for the MSVC target on the runner returns 2; vcc's program returns 0 as it does everywhere (CI on #1396: reason not investigated)
 underlying-type	gap	exit 0 want 2	vcc gives an unscoped enum without a fixed type an 8-byte underlying type when its values need it; for the MSVC target it is always int
+predefined-pretty-function-clang	cioracle	exit 0 want 1	clang++ for the MSVC target spells __PRETTY_FUNCTION__ its Microsoft way; vcc keeps clang's Itanium spelling
 pretty-function-generic-lambda	gap	exit 0 want 1	__PRETTY_FUNCTION__ of a generic lambda is spelled differently for the MSVC target (newly picked by the shifted sample)
