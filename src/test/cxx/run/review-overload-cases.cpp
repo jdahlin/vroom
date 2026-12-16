@@ -70,4 +70,13 @@ struct X { V first; V b; };
 char wx(W);
 long wx(X);
 static_assert(sizeof(decltype(wx({V{1}, .b = {2}}))) == sizeof(long));
+/* an expression that only begins with the member class's name */
+struct Y { int a, z; };
+struct Z { Y b; int extra; };
+char yz(Z);
+char yz(int, int);
+void over() {
+    int Y = 1;
+    static_assert(sizeof(decltype(yz({Y + 0, 3, .extra = 2}))) == 1);
+}
 int main() { return q(0); }

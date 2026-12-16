@@ -85,6 +85,33 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
  * never converts to an array X: brace elision belongs to the
  * initialization ([dcl.init.aggr]/15), not to the conversion sequence.
  */
+/* whether the clause is, the whole of it, name{...} or name(...) */
+bool SemanticAnalysis::is_cast_to(SyntaxElement clause, uint32_t name) const
+{
+    if (clause.is_token())
+        return false;
+    TokenIndex first = clause.first_token();
+    TokenIndex end = tree[clause].end_token;
+    if (end - first < 3 || tokens[first].kind != TokenKind::Identifier ||
+        tokens.identifier(first) != name ||
+        (!is_operator(tokens[first + 1], PreprocessingOpOrPunc::LeftBrace) &&
+         !is_operator(tokens[first + 1],
+                      PreprocessingOpOrPunc::LeftParenthesis)))
+        return false;
+    unsigned depth = 0;
+    for (TokenIndex t = first + 1; t < end; t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis))
+            depth++;
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::RightBrace) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::RightParenthesis))
+            depth--;
+        if (!depth)
+            return t + 1 == end;
+    }
+    return false;
+}
+
 /* [impl.clang] a candidate is not viable when a list mixing designated and
    positional clauses initializes a member of its aggregate twice */
 bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
@@ -132,11 +159,8 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
             const struct Type &e = type_table[entity_table[elements[at].member]
                                                   .type.unqualified()];
             /* (B{1} for a member of class B is that whole member) */
-            TokenIndex first = clauses[i].first_token();
-            bool whole =
-                e.kind == Type::Kind::ClassType && !clauses[i].is_token() &&
-                tokens[first].kind == TokenKind::Identifier &&
-                tokens.identifier(first) == entity_table[e.entity].name;
+            bool whole = e.kind == Type::Kind::ClassType &&
+                         is_cast_to(clauses[i], entity_table[e.entity].name);
             if (e.kind == Type::Kind::Array ||
                 (e.kind == Type::Kind::ClassType && !whole))
                 return false;
