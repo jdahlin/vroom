@@ -4801,8 +4801,8 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
             bool pending_spec =
                 entity_table[k].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown &&
-                without_noexcept(entity_table[k].type) ==
-                    without_noexcept(type);
+                with_non_throwing(entity_table[k].type, false) ==
+                    with_non_throwing(type, false);
             if (entity_table[k].type == type || pending_spec)
                 e = k;
         }

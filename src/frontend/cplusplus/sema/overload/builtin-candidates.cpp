@@ -282,8 +282,8 @@ void SemanticAnalysis::same_type_builtin_candidates(
         add_builtin_candidate(t, t, candidates);
 }
 
-/* /11-/18, /23, /27-/28, /18-/22: the candidates of a binary operator and of
-   the second and third operands of ?: */
+/* [over.built]/11-/18, /23, /27-/28, /18-/22: the candidates of a binary
+   operator and of the second and third operands of ?: */
 void SemanticAnalysis::binary_builtin_candidates(
     PreprocessingOpOrPunc op, const BuiltinOperand &left,
     const BuiltinOperand &right, OwnedArray<OverloadCandidate> &candidates)

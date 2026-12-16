@@ -1,1 +1,1 @@
-cxx_volatile_result_copy.cpp:9:6: error: the copy of the conversion's result has no viable constructor ([class.copy.ctor])
+cxx_volatile_result_copy.cpp:9:6: error: overload resolution fails when there is no viable function, and the invocation is ill-formed ([over.match])

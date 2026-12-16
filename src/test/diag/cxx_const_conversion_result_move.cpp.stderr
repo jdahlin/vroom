@@ -1,1 +1,1 @@
-cxx_const_conversion_result_move.cpp:7:19: error: the copy of the conversion's result has no viable constructor ([class.copy.ctor])
+cxx_const_conversion_result_move.cpp:7:19: error: a program that refers to a deleted function, other than to declare it, is ill-formed ([dcl.fct.def.delete])
