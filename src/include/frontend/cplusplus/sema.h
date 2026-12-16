@@ -3522,11 +3522,9 @@ class SemanticAnalysis
     AnalysisResult recovered_error_at(TokenIndex at, const char *rule,
                                       const char *subclause);
     void record_recovered_error();
-    /* the recovered errors the declaration under analysis has reported:
-       a rule found again at the same token (a qualifier resolved once per
+    /* the recovered errors reported: a rule found again at the same token (a qualifier resolved once per
        candidate, an access check repeated by a later step) is one error */
     struct RecoveredError {
-        SyntaxRef in;
         TokenIndex at;
         const char *rule{};
     };
