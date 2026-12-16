@@ -1,1 +1,4 @@
 cxx_conversion_result_deleted_copy.cpp:7:19: error: a program that refers to a deleted function, other than to declare it, is ill-formed ([dcl.fct.def.delete])
+    7 | void f(S s) { T t = s; }
+      |                   ^
+1 error generated.

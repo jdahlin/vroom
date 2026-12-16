@@ -132,6 +132,10 @@ SemanticAnalysis::static_assert_declaration(StaticAssertDeclaration n)
                      static_cast<int>(length), words);
         else
             snprintf(text.data(), sizeof text, "static assertion failed");
+        /* (an expression of one token, `false`, has no node) */
+        if (asserted.is_token())
+            return ill_formed_at_token(asserted.token(), text.data(),
+                                       "dcl.pre");
         return ill_formed(asserted, text.data(), "dcl.pre");
     }
     return AnalysisResult::WellFormed;

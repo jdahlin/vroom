@@ -1,2 +1,7 @@
 cxx-non-type-parameter-not-structural.cpp:3:10: error: a non-type template-parameter shall have a structural type ([temp.param])
+    3 | template<double d> class X;
+      |          ^
 cxx-non-type-parameter-not-structural.cpp:4:10: error: a non-type template-parameter shall have a structural type ([temp.param])
+    4 | template<int &&R> struct rval_ref;
+      |          ^
+2 errors generated.

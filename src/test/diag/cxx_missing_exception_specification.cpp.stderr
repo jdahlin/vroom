@@ -1,2 +1,7 @@
 cxx_missing_exception_specification.cpp:5:5: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+    5 | int f(int);
+      |     ^
 cxx_missing_exception_specification.cpp:9:9: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+    9 |     int h(int);
+      |         ^
+2 errors generated.

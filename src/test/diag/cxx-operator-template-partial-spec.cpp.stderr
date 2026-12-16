@@ -1,1 +1,4 @@
 cxx-operator-template-partial-spec.cpp:5:27: error: a template-id shall not be the name of a primary function template's declaration ([temp.decls])
+    5 | template<typename T> void operator+<T*>(S, T*) {}
+      |                           ^
+1 error generated.

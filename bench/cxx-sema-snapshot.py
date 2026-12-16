@@ -526,7 +526,13 @@ def place_key(p):
 # the nodes that stand for the expression they wrap: an implicit conversion, a temporary, an implicit copy
 # construction, the constant a context evaluated; the written expression is the first node of a range that is none
 WRAPPERS = ('ImplicitCastExpr', 'ConstantExpr', 'ExprWithCleanups', 'MaterializeTemporaryExpr', 'CXXBindTemporaryExpr',
-            'CXXConstructExpr', 'CXXDefaultArgExpr', 'SubstNonTypeTemplateParmExpr')
+            'CXXConstructExpr', 'CXXDefaultArgExpr', 'SubstNonTypeTemplateParmExpr', 'ArrayInitLoopExpr')
+
+
+def unparenthesized_kind(node):
+    while node.get('kind') == 'ParenExpr' and node.get('inner'):
+        node = node['inner'][0]
+    return node.get('kind')
 
 
 def categories(test, opts, wanted):
@@ -586,7 +592,7 @@ def categories(test, opts, wanted):
         if cat and node.get('kind') not in WRAPPERS and begin and end and begin[0] == main and end[0] == main:
             key = f'{begin[1]}:{begin[2]}-{end[1]}:{end[2] + end[3]}'
             if key in wanted and key not in found:
-                found[key] = [cat, node.get('type', {}).get('qualType', ''), node.get('kind')]
+                found[key] = [cat, node.get('type', {}).get('qualType', ''), unparenthesized_kind(node)]
         stack.append(iter(children))
     return found
 
@@ -737,7 +743,7 @@ def clang_types(job):
     if 'error' in got:
         return ['!libclang']
     wanted = sorted(k for k, _ in exprs)
-    cats = cxxparse.cached('claim-categories-3:' + hashlib.sha256('\n'.join(wanted).encode()).hexdigest(), clang,
+    cats = cxxparse.cached('claim-categories-5:' + hashlib.sha256('\n'.join(wanted).encode()).hexdigest(), clang,
                            test, opts, lambda: categories(test, opts, set(wanted)))
     if cats is None:
         return ['!json']
@@ -756,6 +762,9 @@ def clang_types(job):
             lines.append(f'E\t{key}\t-')
             continue
         category, canonical, value = found[0], chosen[1], chosen[2]
+        if found[2] == 'TypeTraitExpr':
+            # libclang's evaluator answers 0 for every type trait, true or false
+            value = '?'
         if found[2] == 'StringLiteral' and category != 'lvalue':
             # a string literal that initialises an array is a prvalue of the array's type, not what the literal alone is
             canonical = '<string literal initializing an array>'

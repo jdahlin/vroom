@@ -1,1 +1,4 @@
 cxx_offsetof_virtual_base.cpp:5:22: error: offsetof of a field of a virtual base ([ext.gnu])
+    5 |   void Fun() { (void)__builtin_offsetof(Derived, Field); }
+      |                      ^
+1 error generated.

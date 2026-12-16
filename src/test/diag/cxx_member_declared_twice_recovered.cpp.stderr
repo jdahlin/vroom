@@ -1,3 +1,10 @@
 cxx_member_declared_twice_recovered.cpp:7:8: error: a member shall not be declared twice in the member-specification ([class.mem])
+    7 |   void k(int) {}
+      |        ^
 cxx_member_declared_twice_recovered.cpp:10:23: error: a member shall not be declared twice in the member-specification ([class.mem])
+   10 | struct C { int y; int y = 1; };
+      |                       ^
 cxx_member_declared_twice_recovered.cpp:12:9: error: use of an undeclared identifier ([basic.lookup.unqual])
+   12 | int x = undeclared;
+      |         ^
+3 errors generated.

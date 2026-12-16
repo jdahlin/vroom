@@ -1,0 +1,7 @@
+cxx-source-line.cpp:8:13: error: the object expression of a class member access shall be of class type ([expr.ref])
+    8 |     return s.a;
+      |             ^
+virtual.h:100:15: error: static assertion failed: no ([dcl.pre])
+  100 | static_assert(false, "no");
+      |               ^
+2 errors generated.

@@ -7,6 +7,7 @@
 #define VLEX_SCALAR 1
 #define tokenize vlex_ref
 #define file_get vlex_get_ref
+#define file_from_text vlex_from_text_ref
 #define file_get_hook vlex_get_hook_ref
 #define cache_flush vlex_cache_flush_ref
 #define vcache_epoch vcache_epoch_ref

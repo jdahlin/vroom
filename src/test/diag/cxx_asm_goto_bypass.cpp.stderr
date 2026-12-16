@@ -1,1 +1,4 @@
 cxx_asm_goto_bypass.cpp:7:5: error: it is possible to transfer into a block, but not in a way that bypasses declarations with initialization ([stmt.dcl])
+    7 |     asm goto("" ::::done);
+      |     ^
+1 error generated.

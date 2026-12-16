@@ -94,7 +94,8 @@ void diag_record_emit(pp::Context *p, pp::DiagRecord *d)
         p->error_count++;
     else if (d->level == pp::DiagLevelWarning)
         p->warning_count++;
-    if (d->level == pp::DiagLevelFatal && !p->options->fatal_continue) {
+    if (d->level == pp::DiagLevelFatal && !p->options->fatal_continue &&
+        !p->diagnostic_fatal_returns) {
         pp::diag_finish(p);
         if (p->fatal_jump)
             longjmp(*p->fatal_jump, 1);

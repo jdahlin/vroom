@@ -1,2 +1,5 @@
 equivalent-partial-specializations.cpp:17:9: error: the rules of [temp.names] are not implemented yet: trait is declared by a declaration with no rules yet
+   17 | int x = trait<B>::value;
+      |         ^ refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:N (template_type)
 equivalent-partial-specializations.cpp:17:9: note: refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:N (template_type)
+1 error generated.
