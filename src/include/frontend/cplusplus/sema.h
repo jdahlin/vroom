@@ -4558,7 +4558,7 @@ class SemanticAnalysis
     bool qualified_declarator = false;
     /* the declarator being declared has dllimport (gnu_dllimport): the
        decl-specifiers' flag is in specified::gnu_flags */
-    GnuFlags declarator_flags = {};
+    GnuFlags declarator_flags;
     /* the declarator being declared has require_constant_initialization
        (gnu_require_constant_initialization) */
     bool declarator_constinit = false;
