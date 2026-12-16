@@ -46,7 +46,7 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         Case &c = case_add(out, "cfi", text_format("%s/%s", label, names[i]),
-                           path, o, true);
+                           path, o, true, false);
         c.cwd = text_dup(directory);
         for (char *q = c.id; *q; q++)
             if (*q == '/' || *q == '.')

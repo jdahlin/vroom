@@ -57,6 +57,7 @@ struct JobRegion {
     size_t cap;
     const char *name;
     int busy; /* got, not yet put (a job that never put it: map afresh) */
+    uint32_t scratch_releases; /* throttle non-lazy scratch trims */
 };
 
 #define VJOB_REGION_SCRATCH ((size_t)-1)
@@ -134,9 +135,12 @@ static inline void job_region_release(port::JobRegion *r, size_t used)
         port::job_region_debug_release(r, used);
     if (used == VJOB_REGION_SCRATCH) {
         /* a process that runs many jobs and cares for its memory more than for
-           the page faults of the next one (vtest): give back what is past the keep */
+           the page faults of the next one (vtest): give back what is past the keep.
+           Throttle trims on 64 MB base regions so tiny compiles don't pay mmap/munmap
+           on every single job; oversized regions still trim immediately. */
         if (port::job_region_trim_scratch &&
-            r->cap > port::job_region_keep_bytes)
+            r->cap > port::job_region_keep_bytes &&
+            (r->cap > VJOB_REGION_MIN || (++r->scratch_releases & 63u) == 0))
             port::vaddress_drop(r->p + port::job_region_keep_bytes,
                                 r->cap - port::job_region_keep_bytes);
         return;

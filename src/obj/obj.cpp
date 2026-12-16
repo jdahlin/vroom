@@ -7,6 +7,7 @@
 #include "port/memory.h"
 #include "common/literal.h"
 #include "objimpl.h"
+#include "port/job-regions.h"
 
 constexpr auto FRAG_CAP =
     1u << 20; /* frag ids: sections grow up, subsections down */
@@ -73,6 +74,17 @@ void elf_free(obj::ElfObj *o)
 
 void elf_reset(obj::ElfObj *o)
 {
+    if (port::job_region_trim_scratch) {
+        size_t page = port::page_size();
+        size_t keep = (port::job_region_keep_bytes + page - 1) & ~(page - 1);
+        for (common::Region *r : {&o->arena, &o->syms, &o->secs, &o->fixes}) {
+            if (r->used > keep) {
+                size_t drop = ((r->used - keep) + page - 1) & ~(page - 1);
+                if (keep + drop <= r->cap)
+                    port::vaddress_drop(r->base + keep, drop);
+            }
+        }
+    }
     vregion_truncate(&o->arena, 0);
     vregion_truncate(&o->syms, sizeof(obj::ElfSym)); /* entry 0 of each: null */
     vregion_truncate(&o->secs, sizeof(obj::ElfSec));

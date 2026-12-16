@@ -13,6 +13,7 @@
 #include "port/clock.h"
 #include "port/memory.h"
 #include "port/fd.h"
+#include "port/job-regions.h"
 #include "port/sync.h"
 #include <array>
 #include "driver-internal.h"
@@ -211,6 +212,14 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
     r = driver::output_write(
         cwd, out, outfd, reinterpret_cast<const char *>(driver::object_buffer),
         n, errfd);
+    if (port::job_region_trim_scratch) {
+        size_t page = port::page_size();
+        size_t keep = (port::job_region_keep_bytes + page - 1) & ~(page - 1);
+        if (n > keep) {
+            size_t drop = ((n - keep) + page - 1) & ~(page - 1);
+            port::vaddress_drop(driver::object_buffer + keep, drop);
+        }
+    }
     driver::object_nanoseconds += driver::clock_nanoseconds() - t0;
     driver::phase_add(driver::DriverPhaseObject, v0);
     driver::object_bytes += n;

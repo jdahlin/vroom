@@ -377,6 +377,7 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                 probe_add(&c, argv.v, argv.n, expect);
             }
             c.probes.v[2].verify = onboarding_verify;
+            c.probes.v[2].verify_reads_streams = true;
             const char *gap = "0";
             if (has_line(meta, "known-gap ", target))
                 gap = "1";

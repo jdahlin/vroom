@@ -231,6 +231,7 @@ void rendered_probe_add(Case *c, const char *argument, const char *expect)
     p.format = ProbeFormat::Rendered;
     p.render = link_render;
     p.render_argument = text_dup(argument);
+    p.verify_reads_streams = true;
 }
 
 void collect_vlink_opts(const Host &h, const Options &o, Collected *out)

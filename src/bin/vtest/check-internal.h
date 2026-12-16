@@ -16,7 +16,10 @@ struct Pool {
     CheckCases *cases = nullptr;
     Array<int> picked;
     Array<Verdict> verdicts;
-    bool first = false; /* -x */
+    bool first = false;   /* -x */
+    bool isolate = false; /* --isolate: one forked child per case */
+    const char *journal_dir =
+        nullptr; /* where worker-W.log is written on failure */
     std::atomic<bool> stop{
         false}; /* -x: a case failed, the rest are not judged */
 };

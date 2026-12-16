@@ -97,6 +97,88 @@ Test *tests;
 int test_count;
 const char *out_directory;
 std::atomic<long long> compile_nanoseconds, link_nanoseconds, scan_nanoseconds;
+int shared_devnull = -1;
+
+struct SharedObject {
+    char **argv;
+    int argc;
+    std::array<char, 4096> object_path;
+    bool ok;
+};
+constexpr int max_shared_objects = 16;
+std::array<SharedObject, max_shared_objects> shared_objects;
+int shared_object_count;
+
+bool argv_equal(char **a, int an, char **b, int bn)
+{
+    if (an != bn)
+        return false;
+    for (int i = 0; i < an; i++)
+        if (strcmp(a[i], b[i]))
+            return false;
+    return true;
+}
+
+const char *shared_object_find(char **argv, int argc)
+{
+    for (int i = 0; i < shared_object_count; i++) {
+        if (shared_objects[static_cast<size_t>(i)].ok &&
+            argv_equal(shared_objects[static_cast<size_t>(i)].argv,
+                       shared_objects[static_cast<size_t>(i)].argc, argv, argc))
+            return shared_objects[static_cast<size_t>(i)].object_path.data();
+    }
+    return nullptr;
+}
+
+void shared_objects_precompile()
+{
+    shared_object_count = 0;
+    for (int ti = 0;
+         ti < test_count && shared_object_count < max_shared_objects; ti++) {
+        Test *t = &tests[ti];
+        for (int first = 0; first < t->argc;) {
+            int last = first;
+            while (last < t->argc && strcmp(t->argv[last], "--and"))
+                last++;
+            if (first > 0 && last > first &&
+                strstr(t->argv[last - 1], "/src/test/rt/")) {
+                int len = last - first;
+                bool exists = false;
+                for (int s = 0; s < shared_object_count; s++)
+                    if (argv_equal(shared_objects[static_cast<size_t>(s)].argv,
+                                   shared_objects[static_cast<size_t>(s)].argc,
+                                   t->argv + first, len))
+                        exists = true;
+                if (!exists && shared_object_count < max_shared_objects) {
+                    SharedObject &so = shared_objects[static_cast<size_t>(
+                        shared_object_count)];
+                    so.argv = t->argv + first;
+                    so.argc = len;
+                    snprintf(so.object_path.data(), so.object_path.size(),
+                             "%s/_rt_%d.o", out_directory, shared_object_count);
+                    char **av = static_cast<char **>(
+                        calloc(static_cast<size_t>(len) + 6, sizeof(char *)));
+                    int n = 0;
+                    av[n++] = t->argv[0];
+                    for (int k = 0; k < len; k++)
+                        av[n++] = so.argv[k];
+                    av[n++] = const_cast<char *>("-c");
+                    av[n++] = const_cast<char *>("-o");
+                    av[n++] = so.object_path.data();
+                    av[n] = nullptr;
+                    driver::Environment e = {.cwd = t->cwd,
+                                             .outfd = shared_devnull,
+                                             .errfd = shared_devnull,
+                                             .direct_output = true};
+                    so.ok = driver::job_run(n, av, &e) == 0;
+                    free(av);
+                    shared_object_count++;
+                }
+            }
+            first = last + 1;
+        }
+    }
+}
 
 long long clock_nanoseconds()
 {
@@ -229,6 +311,30 @@ int external_link(const char *program, char **args, int count,
 
 static const char *wine_program = nullptr; /* --wine: runs Windows images */
 
+void flush_scratch_to_file(int fd, const char *path)
+{
+    auto end = port::file_seek(fd, 0, SEEK_END);
+    if (end <= 0) {
+        unlink(path);
+        return;
+    }
+    int out = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (out < 0)
+        return;
+    std::array<char, 8192> buf{};
+    int64_t off = 0;
+    while (off < end) {
+        auto r = port::file_pread_bytes(fd, buf.data(), buf.size(), off);
+        if (r <= 0)
+            break;
+        auto w = write(out, buf.data(), static_cast<size_t>(r));
+        if (w <= 0)
+            break;
+        off += r;
+    }
+    close(out);
+}
+
 void test_build_one(Test *t)
 {
     std::array<char, 4096> object{}, image{}, errfile{};
@@ -236,12 +342,16 @@ void test_build_one(Test *t)
     test_path(object.data(), object.size(), t, ".o");
     test_path(image.data(), image.size(), t, ".exe");
     test_path(errfile.data(), errfile.size(), t, ".err");
-    int errfd = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
-#ifdef _WIN32
-    int devnull = open("NUL", O_WRONLY);
-#else
-    int devnull = open("/dev/null", O_WRONLY);
-#endif
+    static thread_local int scratch_err = -1;
+    if (scratch_err < 0) {
+        std::array<char, 4096> spath = {};
+        scratch_err =
+            port::file_temporary("build-err", spath.data(), spath.size());
+    }
+    int errfd = scratch_err;
+    if (ftruncate(errfd, 0) == 0)
+        port::file_seek(errfd, 0, SEEK_SET);
+    int devnull = shared_devnull;
     /* the arguments hold one compile, or several (a test of more than one
        source) apart by "--and": each its own object, all linked */
     constexpr int max_sources = 8;
@@ -293,6 +403,15 @@ void test_build_one(Test *t)
             break;
         }
         char *path = objects[static_cast<size_t>(object_count)].data();
+        const char *precompiled = nullptr;
+        if (first > 0)
+            precompiled = shared_object_find(t->argv + first, last - first);
+        if (precompiled) {
+            snprintf(path, 4096, "%s", precompiled);
+            object_count++;
+            first = last + 1;
+            continue;
+        }
         if (object_count == 0)
             snprintf(path, 4096, "%s", object.data());
         else {
@@ -336,8 +455,6 @@ void test_build_one(Test *t)
     if (compile_only && !status) {
         t->status = "compiled";
         t->code = 0;
-        close(errfd);
-        close(devnull);
         return;
     }
     if (link_msvc)
@@ -345,17 +462,15 @@ void test_build_one(Test *t)
             nullptr; /* (every image is a Windows loader's: "--vtest-native" has nothing to ask for) */
     if (reason && !exe_post_count) { /* (no C runtime files given for it) */
         dprintf(errfd, "vtest: not run in this process: %s\n", reason);
+        flush_scratch_to_file(errfd, errfile.data());
         t->status = "unsupported";
         t->code = 0;
-        close(errfd);
-        close(devnull);
         return;
     }
     if (status) {
+        flush_scratch_to_file(errfd, errfile.data());
         t->status = "compile";
         t->code = status;
-        close(errfd);
-        close(devnull);
         return;
     }
     char **lv = static_cast<char **>(calloc(
@@ -408,7 +523,10 @@ void test_build_one(Test *t)
     lv[n] = nullptr;
     t0 = clock_nanoseconds();
     port::Directory dir(out_directory);
-    FILE *err = fdopen(errfd, "a");
+    int dup_err = dup(errfd);
+    FILE *err = nullptr;
+    if (dup_err >= 0)
+        err = fdopen(dup_err, "a");
     if (!dir || !err) {
         status = 1;
     } else {
@@ -421,9 +539,11 @@ void test_build_one(Test *t)
     link_nanoseconds += clock_nanoseconds() - t0;
     if (err)
         fclose(err);
+    else if (dup_err >= 0)
+        close(dup_err);
     free(lv);
-    close(devnull);
     if (status) {
+        flush_scratch_to_file(errfd, errfile.data());
         t->status = "link";
         t->code = status;
         return;
@@ -1010,9 +1130,16 @@ void test_run(Test *t)
         return;
     }
     test_path(outfile.data(), outfile.size(), t, ".out");
-    test_path(errfile.data(), errfile.size(), t, ".runerr");
-    int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    static int run_scratch_out = -1, run_scratch_err = -1;
+    if (run_scratch_out < 0) {
+        std::array<char, 4096> sp = {};
+        run_scratch_out = port::file_temporary("run-out", sp.data(), sp.size());
+        run_scratch_err = port::file_temporary("run-err", sp.data(), sp.size());
+    }
+    for (int fd : {run_scratch_out, run_scratch_err}) {
+        if (ftruncate(fd, 0) == 0)
+            port::file_seek(fd, 0, SEEK_SET);
+    }
     RunSettings settings;
     run_settings_read(t, &settings);
     fflush(nullptr);
@@ -1023,10 +1150,8 @@ void test_run(Test *t)
         close(in);
     }
     int saved1 = dup(1), saved2 = dup(2);
-    dup2(out, 1);
-    dup2(rerr, 2);
-    close(out);
-    close(rerr);
+    dup2(run_scratch_out, 1);
+    dup2(run_scratch_err, 2);
     itimerval timer = {
         .it_interval = {},
         .it_value = {.tv_sec = settings.timeout / 1000,
@@ -1071,6 +1196,7 @@ void test_run(Test *t)
     dup2(saved2, 2);
     close(saved1);
     close(saved2);
+    flush_scratch_to_file(run_scratch_out, outfile.data());
     if (jumped == 1) {
         t->status = "ok";
         t->code = test_exit_code & 255;
@@ -1128,14 +1254,9 @@ char *file_read(const char *path)
 
 int build_main(const char *manifest, int nthr)
 {
-    /* memory before the page faults of the next test: 6 threads kept 1.1 GB of
-       zeroed regions at 4 MB each; VTEST_KEEP_KB sets it */
-    port::job_region_keep_bytes = 256 << 10;
     if (const char *kb = getenv("VTEST_KEEP_KB"))
         port::job_region_keep_bytes =
             (static_cast<size_t>(atoi(kb)) << 10) + 4095 & ~size_t{4095};
-    port::job_region_trim_scratch =
-        true; /* memory before the faults of the next test */
     std::array<char, 4096> stale{};
     snprintf(stale.data(), stale.size(), "%s/results.tsv", out_directory);
     unlink(
@@ -1164,9 +1285,19 @@ int build_main(const char *manifest, int nthr)
             t->argv[t->argc++] = strsep(&line, "\x1f");
         line = end + 1;
     }
+#ifdef _WIN32
+    shared_devnull = open("NUL", O_WRONLY);
+#else
+    shared_devnull = open("/dev/null", O_WRONLY);
+#endif
+    shared_objects_precompile();
     port::task_budget_set(nthr);
     port::task_parallel_for(static_cast<size_t>(test_count), nthr, test_build,
                             nullptr, 0);
+    if (shared_devnull >= 0) {
+        close(shared_devnull);
+        shared_devnull = -1;
+    }
     results_write("build.tsv");
     if (getenv("VTEST_TIMES")) {
         port::ResourceUsage ru = port::resource_usage();
@@ -1592,6 +1723,10 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    /* keep RSS bounded across all vtest modes (build, snapshot, check): trim scratch
+       and zeroed job regions past 512 KB between compiles */
+    port::job_region_keep_bytes = 512 << 10;
+    port::job_region_trim_scratch = true;
 #ifdef SIGCHLD
     signal(
         SIGCHLD,
@@ -1645,7 +1780,8 @@ int main(int argc, char **argv)
     if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
         return vtest_suite::suite_main(argc, argv);
     const char *manifest = nullptr;
-    int nthr = port::task_jobs_from_environment(6);
+    int nthr =
+        port::task_jobs_from_environment(port::task_cpus_probe().granted);
     int only_count = 0;
     bool resume = false;
     char **only =

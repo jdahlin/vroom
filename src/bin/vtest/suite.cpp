@@ -206,14 +206,7 @@ void rows_read(const char *path, Array<Row> *rows)
             if (line)
                 r.milliseconds = atof(line);
         }
-        bool replaced = false;
-        for (int i = 0; i < rows->n; i++)
-            if (!strcmp(rows->v[i].id, r.id)) {
-                rows->v[i] = r;
-                replaced = true;
-            }
-        if (!replaced)
-            rows->add() = r;
+        rows->add() = r;
         line = end + 1;
     }
 }
@@ -377,12 +370,24 @@ int all_main(int argc, char **argv)
         fprintf(stderr, "vtest all: cannot find my own path\n");
         return 2;
     }
-    int slots = port::task_jobs_from_environment(6);
+    int slots =
+        port::task_jobs_from_environment(port::task_cpus_probe().granted);
+    Options::Order order = Options::Order::Lpt;
     Array<char *> passed_on;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "-j") && i + 1 < argc)
             slots = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "-d")) {
+        else if (!strcmp(argv[i], "--order") && i + 1 < argc) {
+            const char *ord = argv[++i];
+            if (!strcmp(ord, "canonical"))
+                order = Options::Order::Canonical;
+            else if (!strcmp(ord, "lpt"))
+                order = Options::Order::Lpt;
+            else {
+                passed_on.add() = argv[i - 1];
+                passed_on.add() = argv[i];
+            }
+        } else if (!strcmp(argv[i], "-d")) {
             /* (every suite would reset the same directory) */
             fprintf(stderr, "vtest all: -d is for one suite\n");
             return 2;
@@ -402,24 +407,31 @@ int all_main(int argc, char **argv)
             a.last_time = atof(text);
     }
     std::sort(suites.v, suites.v + suites.n,
-              [](const AllSuite &a, const AllSuite &b) {
-                  if (a.last_time != b.last_time)
+              [order](const AllSuite &a, const AllSuite &b) {
+                  if (order == Options::Order::Lpt &&
+                      a.last_time != b.last_time)
                       return a.last_time > b.last_time;
                   return strcmp(a.name, b.name) < 0;
               });
-    int passed = 0, skipped = 0, failed = 0, next = 0, running = 0;
+    int passed = 0, skipped = 0, failed = 0, next = 0, running_slots = 0;
     Array<int> active;
+    Array<int> active_jobs;
     Array<const char *> failures;
     double t0 = port::clock_seconds();
-    while (next < suites.n || running) {
-        while (next < suites.n && running < slots) {
+    while (next < suites.n || active.n) {
+        while (next < suites.n && running_slots < slots) {
             AllSuite &a = suites[next];
+            int remaining = suites.n - next;
+            int free_slots = slots - running_slots;
+            int suite_jobs = 1;
+            if (remaining < free_slots)
+                suite_jobs = std::max(1, free_slots / remaining);
             Array<char *> args;
             args.add() = self.data();
             args.add() = text_dup("suite");
             args.add() = const_cast<char *>(a.name);
             args.add() = text_dup("-j");
-            args.add() = text_dup("1");
+            args.add() = text_format("%d", suite_jobs);
             for (int i = 0; i < passed_on.n; i++)
                 args.add() = passed_on[i];
             args.add() = nullptr;
@@ -430,13 +442,39 @@ int all_main(int argc, char **argv)
             if (fd >= 0)
                 port::file_close(fd);
             active.add() = next++;
-            running++;
+            active_jobs.add() = suite_jobs;
+            running_slots += suite_jobs;
         }
+        int finished_k = -1;
+        port::ChildExit how{};
+#ifndef _WIN32
+        if (active.n > 0) {
+            int st = 0;
+            pid_t done = waitpid(-1, &st, 0);
+            if (done > 0) {
+                if (WIFSIGNALED(st))
+                    how.signal = WTERMSIG(st);
+                else
+                    how.code = WEXITSTATUS(st);
+                for (int k = 0; k < active.n; k++) {
+                    if (suites[active[k]].running &&
+                        suites[active[k]].child.pid == done) {
+                        finished_k = k;
+                        break;
+                    }
+                }
+            }
+        }
+#endif
         for (int k = 0; k < active.n; k++) {
             AllSuite &a = suites[active[k]];
-            port::ChildExit how;
+#ifndef _WIN32
+            if (a.running && k != finished_k)
+                continue;
+#else
             if (a.running && !port::process_wait(&a.child, 2, &how))
                 continue;
+#endif
             double t = port::clock_seconds() - a.started;
             int status = 1;
             if (a.running)
@@ -474,8 +512,10 @@ int all_main(int argc, char **argv)
             }
             printf("%-4s %-24s %5.1fs  %.100s\n", verdict, a.name, t, last);
             fflush(stdout);
-            active[k--] = active[--active.n];
-            running--;
+            running_slots -= active_jobs[k];
+            active[k] = active[--active.n];
+            active_jobs[k] = active_jobs[--active_jobs.n];
+            k--;
         }
     }
     printf("\n%d passed, %d skipped, %d failed (%.0f s, %d at a time)\n",
@@ -520,7 +560,7 @@ int suite_main(int argc, char **argv)
         return 2;
     }
     Options o;
-    o.jobs = port::task_jobs_from_environment(6);
+    o.jobs = port::task_jobs_from_environment(port::task_cpus_probe().granted);
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "-j") && i + 1 < argc)
             o.jobs = atoi(argv[++i]);
@@ -566,7 +606,22 @@ int suite_main(int argc, char **argv)
             o.isolate = true;
         else if (!strcmp(argv[i], "--coverage") && i + 1 < argc)
             o.coverage = argv[++i];
-        else if (!strcmp(argv[i], "-q"))
+        else if (!strcmp(argv[i], "--replay") && i + 1 < argc)
+            o.replay = argv[++i];
+        else if (!strcmp(argv[i], "--order") && i + 1 < argc) {
+            const char *ord = argv[++i];
+            if (!strcmp(ord, "canonical"))
+                o.order = Options::Order::Canonical;
+            else if (!strcmp(ord, "lpt"))
+                o.order = Options::Order::Lpt;
+            else if (!strncmp(ord, "seed:", 5)) {
+                o.order = Options::Order::Seed;
+                o.seed = strtoull(ord + 5, nullptr, 10);
+            } else {
+                usage();
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "-q"))
             o.quiet = true;
         else if (!strcmp(argv[i], "-x"))
             o.first = true;
@@ -828,9 +883,15 @@ int suite_main(int argc, char **argv)
         r.detail = text_dup("");
         r.milliseconds = 0;
         Row *row = nullptr;
-        for (int k = 0; k < rows.n; k++)
-            if (!strcmp(rows[k].id, c.id))
-                row = &rows[k];
+        if (i < rows.n && !strcmp(rows[i].id, c.id))
+            row = &rows[i];
+        else {
+            for (int k = 0; k < rows.n; k++)
+                if (!strcmp(rows[k].id, c.id)) {
+                    row = &rows[k];
+                    break;
+                }
+        }
         bool passed = false;
         if (!row) {
             r.stage = "run";

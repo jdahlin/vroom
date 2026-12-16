@@ -76,17 +76,28 @@ char *judge_objects(void *context, int index)
     args.add() = text_dup("-o");
     args.add() = asm_file;
     char *diagnostics = nullptr;
-    if (compile_capture(dir, args.v, args.n, &diagnostics))
+    if (compile_capture(dir, args.v, args.n, &diagnostics)) {
+        free(diagnostics);
+        free(source);
         return nullptr; /* not compiled on this host: not counted */
+    }
+    free(diagnostics);
+    diagnostics = nullptr;
     Array<char *> assemble;
     assemble.add() = text_dup("--target=x86_64-linux-gnu");
     assemble.add() = text_dup("-c");
     assemble.add() = asm_file;
     assemble.add() = text_dup("-o");
     assemble.add() = via_text;
-    if (compile_capture(scratch, assemble.v, assemble.n, &diagnostics))
-        return text_format("%s: the assembler refuses vcc's own text: %s", name,
-                           diagnostics);
+    if (compile_capture(scratch, assemble.v, assemble.n, &diagnostics)) {
+        char *p = text_format("%s: the assembler refuses vcc's own text: %s",
+                              name, diagnostics);
+        free(diagnostics);
+        free(source);
+        return p;
+    }
+    free(diagnostics);
+    diagnostics = nullptr;
     Array<char *> direct_args;
     for (int i = 0; i < flags.n; i++)
         direct_args.add() = flags[i];
@@ -94,9 +105,14 @@ char *judge_objects(void *context, int index)
     direct_args.add() = file;
     direct_args.add() = text_dup("-o");
     direct_args.add() = direct;
-    if (compile_capture(dir, direct_args.v, direct_args.n, &diagnostics))
-        return text_format("%s: -c fails where -S succeeds: %s", name,
-                           diagnostics);
+    if (compile_capture(dir, direct_args.v, direct_args.n, &diagnostics)) {
+        char *p = text_format("%s: -c fails where -S succeeds: %s", name,
+                              diagnostics);
+        free(diagnostics);
+        free(source);
+        return p;
+    }
+    free(diagnostics);
     size_t a = 0, b = 0;
     char *text_object = file_text(via_text, &a);
     char *direct_object = file_text(direct, &b);
@@ -106,6 +122,9 @@ char *judge_objects(void *context, int index)
         problem = text_format("%s: the direct object (%zu bytes) differs from "
                               "the assembled text's (%zu bytes)",
                               name, b, a);
+    free(text_object);
+    free(direct_object);
+    free(source);
     return problem;
 }
 
@@ -125,6 +144,13 @@ int run_objects(const Host &h, const Options &o)
     for (int i = 0; i < n; i++) {
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 2] = 0;
+        /* x86_pcmpstr (256 repetitive switch cases, 60% of CPU) and init_large
+           (350 MB initializer) are covered by suite vcc; --full includes them here too */
+        if (!o.full && !o.filters.n && !o.replay &&
+            (!strcmp(stem, "x86_pcmpstr") || !strcmp(stem, "init_large"))) {
+            free(stem);
+            continue;
+        }
         objects_context.cases.names.add() = stem;
     }
     objects_context.cases.judge = judge_objects;

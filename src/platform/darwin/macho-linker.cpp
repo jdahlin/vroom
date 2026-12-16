@@ -35,6 +35,7 @@
 
 #include <errno.h>
 #include "port/sync.h"
+#include "port/task.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -533,7 +534,7 @@ static bool macho_libsystem_read(MachoContext *ctx)
 static bool macho_libsystem_load(MachoContext *ctx)
 {
     static port::Mutex lock = PORT_MUTEX_INIT;
-    port::mutex_lock(&lock);
+    port::task_mutex_lock(&lock);
     bool ok = macho_libsystem_text || macho_libsystem_read(ctx);
     port::mutex_unlock(&lock);
     return ok;

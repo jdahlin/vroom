@@ -32,7 +32,8 @@ void compile_add(Case *c, const char *const *argv, int argc)
 }
 
 Case &case_add(Collected *c, const char *suite, const char *name,
-               const char *path, const Options &, bool plain_ok)
+               const char *path, const Options &, bool plain_ok,
+               bool read_expect)
 {
     Case &k = c->cases.add();
     k.id = text_format("%s__%s", suite, name);
@@ -46,18 +47,21 @@ Case &case_add(Collected *c, const char *suite, const char *name,
     if (slash)
         *slash = 0;
     k.cwd = dir;
-    const char *dot = strrchr(path, '.');
-    size_t stem = strlen(path);
-    if (dot)
-        stem = static_cast<size_t>(dot - path);
-    k.expect_path = text_format("%.*s.expect", static_cast<int>(stem), path);
-    if (expect_arch) { /* NAME.aarch64.expect: what an arm64 run prints where it differs from x86-64's (long double, NaN signs) */
-        char *own = text_format("%.*s.%s.expect", static_cast<int>(stem), path,
-                                expect_arch);
-        if (file_exists(own))
-            k.expect_path = own;
+    if (read_expect) {
+        const char *dot = strrchr(path, '.');
+        size_t stem = strlen(path);
+        if (dot)
+            stem = static_cast<size_t>(dot - path);
+        k.expect_path =
+            text_format("%.*s.expect", static_cast<int>(stem), path);
+        if (expect_arch) { /* NAME.aarch64.expect: what an arm64 run prints where it differs from x86-64's (long double, NaN signs) */
+            char *own = text_format("%.*s.%s.expect", static_cast<int>(stem),
+                                    path, expect_arch);
+            if (file_exists(own))
+                k.expect_path = own;
+        }
+        expectation_read(k.expect_path, &k.expect, plain_ok);
     }
-    expectation_read(k.expect_path, &k.expect, plain_ok);
     return k;
 }
 

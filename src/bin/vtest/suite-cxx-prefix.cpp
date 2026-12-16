@@ -74,7 +74,7 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         bool hosted = false;
         for (int k = 0; k < own.n; k++)
             hosted |= !strcmp(own[k], "-fexceptions");
-        Case &c = case_add(out, "cxx-prefix", names[i], path, o, true);
+        Case &c = case_add(out, "cxx-prefix", names[i], path, o, true, false);
         c.cwd = text_dup(h.source_root);
         Array<char *> flags;
         flags.add() = text_dup("v++");
@@ -94,7 +94,7 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", cases, names[i]);
         char *header = text_dup(path);
         strcpy(header + strlen(header) - 3, "h");
-        Case &c = case_add(out, "cxx-prefix", names[i], path, o, true);
+        Case &c = case_add(out, "cxx-prefix", names[i], path, o, true, false);
         c.cwd = text_dup(h.source_root);
         c.id = text_format("cxx-prefix__case-%s", names[i]);
         Array<char *> flags;
