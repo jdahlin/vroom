@@ -1793,11 +1793,11 @@ E	651:24-651:25	-
 E	651:34-651:35	-
 E	651:37-651:38	-
 E	651:40-651:41	-
-E	652:5-652:14	-
-E	653:5-653:16	-
-E	654:5-654:17	-
-E	655:5-655:16	-
-E	673:12-673:22	-
+E	652:5-652:14	prvalue	void
+E	653:5-653:16	prvalue	void
+E	654:5-654:17	prvalue	void
+E	655:5-655:16	prvalue	void
+E	673:12-673:22	prvalue	int
 E	673:18-673:19	-
 E	688:21-688:22	-
 E	688:31-688:32	-
@@ -1809,8 +1809,8 @@ E	689:21-689:22	-
 E	689:31-689:32	-
 E	689:40-689:41	-
 E	689:43-689:44	-
-E	697:26-697:30	-
-E	701:26-701:30	-
+E	697:26-697:30	prvalue	void
+E	701:26-701:30	prvalue	void
 @	SemaTemplate/dedup-types-builtin.cpp	-std=gnu++17 -Wno-c++20-extensions
 D	58:7	int
 D	59:7	const int
@@ -2310,7 +2310,7 @@ E	9:17-9:19	-
 @	SemaTemplate/dependent-template-recover.cpp	-std=gnu++17
 D	93:6	void ()
 D	93:19	void (*)(int)
-E	93:29-93:33	-
+E	93:29-93:33	lvalue	void (int)
 @	SemaTemplate/dependent-type-identity.cpp	-std=c++11
 D	148:8	void ()
 E	134:25-134:26	-
@@ -3469,17 +3469,17 @@ E	74:30-74:34	prvalue	bool	1
 D	278:8	int ()
 D	296:24	const int
 D	300:24	const int
-E	179:17-179:30	-
-E	179:17-179:32	-
-E	179:17-179:37	-
+E	179:17-179:30	prvalue	<bound member function type>
+E	179:17-179:32	prvalue	int	0
+E	179:17-179:37	prvalue	bool	1
 E	179:36-179:37	prvalue	int	0
 E	268:6-268:7	prvalue	int	0
 E	278:21-278:22	prvalue	int	0
-E	279:17-279:43	prvalue	bool	0
-E	279:30-279:31	-
+E	279:17-279:43	prvalue	bool	1
+E	279:30-279:31	lvalue	int ()
 E	279:30-279:33	-
-E	280:17-280:43	prvalue	bool	0
-E	280:30-280:31	-
+E	280:17-280:43	prvalue	bool	1
+E	280:30-280:31	lvalue	int ()
 E	280:30-280:33	-
 E	296:32-296:33	prvalue	int	2
 E	300:32-300:33	prvalue	int	3
@@ -3809,8 +3809,7 @@ E	12:11-12:22	prvalue	int
 E	12:13-12:14	-
 E	12:20-12:21	prvalue	int	0
 @	SemaTemplate/instantiation-depth-subst-2.cpp	-std=gnu++17
-D	7:5	int
-E	6:3-6:4	-
+!libclang
 @	SemaTemplate/instantiation-depth-subst.cpp	-std=c++11
 D	10:5	int
 @	SemaTemplate/instantiation-depth.cpp	-std=gnu++17
@@ -4152,8 +4151,8 @@ E	28:5-28:11	prvalue	void
 E	28:9-28:10	prvalue	int	3
 E	154:3-154:9	prvalue	void
 E	203:3-203:33	prvalue	bool
-E	570:3-570:11	-
-E	570:3-570:13	-
+E	570:3-570:11	prvalue	<bound member function type>
+E	570:3-570:13	prvalue	void
 @	SemaTemplate/ms-lookup-template-base-classes.cpp	-std=c++20 -fms-compatibility
 D	25:6	void ()
 D	125:6	void ()
@@ -4168,8 +4167,8 @@ E	28:5-28:11	prvalue	void
 E	28:9-28:10	prvalue	int	3
 E	154:3-154:9	prvalue	void
 E	203:3-203:33	prvalue	bool
-E	570:3-570:11	-
-E	570:3-570:13	-
+E	570:3-570:11	prvalue	<bound member function type>
+E	570:3-570:13	prvalue	void
 @	SemaTemplate/ms-sizeof-missing-typename.cpp	-std=c++11 -fms-compatibility
 D	15:20	const int
 D	17:5	int ()
@@ -4355,27 +4354,27 @@ E	58:28-58:29	prvalue	int	1
 E	58:31-58:32	prvalue	int	2
 E	65:28-65:29	prvalue	int	1
 E	65:31-65:32	prvalue	int	2
-E	119:17-119:25	prvalue	int	?
-E	119:17-119:30	prvalue	bool	?
+E	119:17-119:25	prvalue	int	0
+E	119:17-119:30	prvalue	bool	1
 E	119:29-119:30	prvalue	int	0
-E	120:17-120:31	-
-E	120:17-120:36	-
+E	120:17-120:31	prvalue	int	1
+E	120:17-120:36	prvalue	bool	1
 E	120:27-120:28	-
-E	120:35-120:36	-
-E	127:17-127:31	-
-E	127:17-127:36	-
+E	120:35-120:36	prvalue	int	1
+E	127:17-127:31	prvalue	int	1
+E	127:17-127:36	prvalue	bool	1
 E	127:27-127:28	-
-E	127:35-127:36	-
+E	127:35-127:36	prvalue	int	1
 E	155:13-155:14	-
 E	155:21-155:22	-
 E	155:36-155:37	-
 E	155:44-155:45	-
-E	185:3-185:36	-
+E	185:3-185:36	prvalue	void
 E	185:22-185:23	-
-E	185:32-185:33	-
-E	185:34-185:35	-
-E	200:15-200:75	prvalue	int	?
-E	200:15-200:80	prvalue	bool	?
+E	185:32-185:33	prvalue	int	1
+E	185:34-185:35	prvalue	int	1
+E	200:15-200:75	prvalue	int	1
+E	200:15-200:80	prvalue	bool	1
 E	200:23-200:24	-
 E	200:31-200:32	-
 E	200:39-200:40	-
@@ -4383,8 +4382,8 @@ E	200:47-200:49	-
 E	200:58-200:60	-
 E	200:69-200:71	-
 E	200:79-200:80	prvalue	int	1
-E	225:15-225:89	-
-E	232:15-232:91	-
+E	225:15-225:89	prvalue	bool	?
+E	232:15-232:91	prvalue	bool	?
 @	SemaTemplate/partial-order.cpp	-std=c++26
 D	9:23	const bool
 D	62:27	const bool
@@ -4712,7 +4711,7 @@ E	151:13-151:14	-
 E	152:26-152:27	-
 E	162:6-162:15	-
 E	172:23-172:24	-
-E	201:21-201:31	-
+E	201:21-201:31	lvalue	void (int *)
 E	223:8-223:11	-
 E	228:8-228:11	-
 E	256:16-256:35	prvalue	void
@@ -4733,18 +4732,18 @@ E	449:17-449:18	-
 E	449:20-449:21	-
 E	484:18-484:19	-
 E	487:11-487:16	prvalue	<string literal initializing an array>
-E	488:14-488:25	-
-E	488:14-488:27	-
+E	488:14-488:25	prvalue	<bound member function type>
+E	488:14-488:27	prvalue	void
 E	488:17-488:20	-
 E	497:11-497:22	-
 E	501:14-501:24	prvalue	void
-E	513:13-513:39	-
+E	513:13-513:39	lvalue	int
 E	513:34-513:35	-
 E	513:37-513:38	prvalue	int
 E	515:11-515:30	-
 E	515:17-515:30	-
 E	515:18-515:29	-
-E	518:13-518:42	-
+E	518:13-518:42	lvalue	int
 E	518:35-518:38	-
 E	518:40-518:41	prvalue	int
 E	528:29-528:30	prvalue	int
@@ -4846,11 +4845,11 @@ D	135:7	int
 D	143:7	int
 D	144:7	int
 D	151:7	int
-D	171:11	-
+D	171:11	int
 D	172:11	int
-D	173:11	-
+D	173:11	bool
 D	174:11	bool
-D	175:11	-
+D	175:11	char
 D	176:11	char
 D	185:9	int
 D	185:13	int *
@@ -4859,8 +4858,8 @@ D	187:12	float &
 D	202:11	char &
 D	203:12	short &
 D	228:11	long
-D	229:11	-
-D	236:11	-
+D	229:11	long
+D	236:11	unsigned long
 D	237:11	unsigned long
 D	241:10	void (void *)
 D	248:20	const char[5]
@@ -4870,11 +4869,11 @@ D	287:12	double (int, bool)
 D	309:11	unsigned long
 D	337:9	int
 D	339:8	int *
-D	340:9	-
+D	340:9	int
 D	342:8	void (int)
-D	343:9	-
+D	343:9	int
 D	345:8	void (int, int)
-D	346:9	-
+D	346:9	int
 D	396:8	void ()
 D	408:8	int *
 D	430:8	void () noexcept
@@ -4898,7 +4897,7 @@ D	622:7	int
 D	635:16	const double
 D	644:7	int
 D	661:9	long
-D	662:9	-
+D	662:9	long
 E	15:12-15:13	-
 E	17:18-17:21	-
 E	18:19-18:20	-
@@ -4943,16 +4942,16 @@ E	124:17-124:18	-
 E	124:22-124:23	-
 E	151:11-151:22	prvalue	int
 E	151:18-151:19	-
-E	166:15-166:26	-
+E	166:15-166:26	lvalue	const int
 E	166:24-166:25	-
-E	167:15-167:29	-
+E	167:15-167:29	lvalue	const bool
 E	167:24-167:28	-
-E	168:15-168:28	-
+E	168:15-168:28	lvalue	const char
 E	168:24-168:27	-
 E	169:24-169:27	-
-E	171:25-171:27	-
-E	173:25-173:27	-
-E	175:25-175:27	-
+E	171:25-171:27	lvalue	int
+E	173:25-173:27	lvalue	bool
+E	175:25-175:27	lvalue	char
 E	185:17-185:19	prvalue	int *
 E	185:18-185:19	lvalue	int
 E	189:34-189:36	-
@@ -4973,10 +4972,10 @@ E	236:28-236:30	-
 E	237:25-237:33	prvalue	unsigned long	4
 E	237:32-237:33	prvalue	int	0
 E	242:16-242:17	-
-E	243:9-243:15	-
+E	243:9-243:15	prvalue	int
 E	248:26-248:32	prvalue	<string literal initializing an array>
 E	250:7-250:8	-
-E	254:19-254:40	-
+E	254:19-254:40	prvalue	void
 E	254:35-254:36	-
 E	262:14-262:15	prvalue	int	0
 E	265:8-265:11	-
@@ -5005,9 +5004,9 @@ E	435:20-435:21	-
 E	445:19-445:28	-
 E	445:26-445:28	-
 E	445:27-445:28	-
-E	503:17-503:27	-
-E	503:17-503:29	-
-E	503:17-503:34	-
+E	503:17-503:27	prvalue	<bound member function type>
+E	503:17-503:29	prvalue	int
+E	503:17-503:34	prvalue	bool
 E	503:33-503:34	prvalue	int	1
 E	509:14-509:15	-
 E	510:14-510:15	-
@@ -5016,22 +5015,22 @@ E	521:52-521:59	lvalue	const char[6]
 E	522:34-522:35	prvalue	int	2
 E	525:15-525:21	-
 E	526:17-526:23	-
-E	527:5-527:13	-
+E	527:5-527:13	prvalue	void
 E	586:17-586:18	prvalue	int	0
 E	587:16-587:17	prvalue	int	0
-E	588:17-588:22	-
-E	588:17-588:31	-
-E	588:18-588:22	-
+E	588:17-588:22	prvalue	int *
+E	588:17-588:31	prvalue	bool
+E	588:18-588:22	lvalue	int
 E	588:20-588:21	-
-E	588:26-588:31	-
-E	588:27-588:31	-
+E	588:26-588:31	prvalue	int *
+E	588:27-588:31	lvalue	int
 E	588:29-588:30	-
-E	589:17-589:23	-
-E	589:17-589:32	-
-E	589:18-589:23	-
+E	589:17-589:23	prvalue	int *
+E	589:17-589:32	prvalue	bool
+E	589:18-589:23	lvalue	int
 E	589:20-589:22	-
-E	589:27-589:32	-
-E	589:28-589:32	-
+E	589:27-589:32	prvalue	int *
+E	589:28-589:32	lvalue	int
 E	589:30-589:31	-
 E	592:19-592:20	lvalue	int
 E	593:13-593:14	lvalue	int
@@ -5039,32 +5038,32 @@ E	594:20-594:22	-
 E	596:17-596:18	lvalue	int
 E	597:20-597:22	-
 E	598:20-598:22	-
-E	623:27-623:28	-
-E	623:30-623:31	-
+E	623:27-623:28	lvalue	int
+E	623:30-623:31	lvalue	int
 E	635:20-635:24	prvalue	double	f0x1.4000000000000p+3
-E	636:17-636:30	-
-E	636:17-636:35	-
+E	636:17-636:30	lvalue	const int
+E	636:17-636:35	prvalue	bool	1
 E	636:19-636:23	-
 E	636:25-636:26	-
-E	636:34-636:35	-
-E	637:17-637:32	-
-E	637:17-637:37	-
+E	636:34-636:35	prvalue	int	1
+E	637:17-637:32	lvalue	const int
+E	637:17-637:37	prvalue	bool	1
 E	637:19-637:23	-
 E	637:25-637:28	-
 E	637:26-637:27	-
-E	637:36-637:37	-
-E	645:17-645:31	-
-E	645:17-645:37	-
-E	645:18-645:31	-
+E	637:36-637:37	prvalue	int	1
+E	645:17-645:31	prvalue	int *
+E	645:17-645:37	prvalue	bool
+E	645:18-645:31	lvalue	int
 E	645:24-645:27	-
 E	645:25-645:26	-
 E	645:35-645:37	prvalue	int *
 E	645:36-645:37	lvalue	int
-E	649:17-649:29	-
-E	649:17-649:34	-
+E	649:17-649:29	lvalue	const int
+E	649:17-649:34	prvalue	bool	1
 E	649:21-649:24	-
 E	649:22-649:23	-
-E	649:33-649:34	-
+E	649:33-649:34	prvalue	int	1
 E	662:17-662:18	-
 @	SemaTemplate/temp_arg_nontype_cxx2c.cpp	-std=c++2c -Wconversion
 D	128:7	int (int)
@@ -5998,14 +5997,14 @@ E	30:3-30:11	prvalue	void
 E	30:9-30:10	lvalue	float
 E	48:19-48:20	prvalue	int	3
 E	211:10-211:22	prvalue	int
-E	273:3-273:19	-
+E	273:3-273:19	prvalue	void
 @	SemaTemplate/template-id-expr.cpp	-std=c++03
 D	272:6	void ()
 E	15:29-15:44	prvalue	void
 E	30:3-30:11	prvalue	void
 E	30:9-30:10	lvalue	float
 E	48:19-48:20	prvalue	int
-E	273:3-273:19	-
+E	273:3-273:19	prvalue	void
 @	SemaTemplate/template-id-expr.cpp	-std=c++11
 D	210:5	int ()
 D	272:6	void ()
@@ -6014,7 +6013,7 @@ E	30:3-30:11	prvalue	void
 E	30:9-30:10	lvalue	float
 E	48:19-48:20	prvalue	int	3
 E	211:10-211:22	prvalue	int
-E	273:3-273:19	-
+E	273:3-273:19	prvalue	void
 @	SemaTemplate/template-id-printing.cpp	-std=gnu++17
 D	7:6	void ()
 D	12:10	void (*)(int)

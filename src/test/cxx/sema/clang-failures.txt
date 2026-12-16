@@ -1,35 +1,21 @@
 # failures of vtest suite cxx-sema on clang's C++ tests that are known (xfail): KIND TEST OPTIONS: reason.
 # --check fails on a failure not listed here and on a listed one that passes now: fix it, then
 # `vtest suite cxx-sema --bless` in the same commit.  Never add a line to hide a regression.
-claims CXX/temp/temp.decls/temp.variadic/p5.cpp -std=c++11 -fblocks -fms-extensions: the declaration at 497:35: `n` is no `int (int, char)`, clang `int`
-claims CXX/temp/temp.decls/temp.variadic/p5.cpp -std=c++23 -fblocks -fms-extensions: the declaration at 497:35: `n` is no `int (int, char)`, clang `int`
-claims SemaCXX/alias-template.cpp -std=c++14: the declaration at 121:25: `ignore` is no `void (*)(int)`, clang `int`
-claims SemaCXX/alias-template.cpp -std=c++14: the declaration at 141:10: `f` is no `void (int)`, clang `int (int)`
-claims SemaCXX/alias-template.cpp -std=c++14: the declaration at 142:11: `g` is no `void ()`, clang `int (int)`
 claims SemaCXX/constant-expression-cxx2b.cpp -std=c++20 -Wno-c++23-extensions: the declaration at 148:22: `m` is no `int`, clang `const int`
 claims SemaCXX/constant-expression-cxx2b.cpp -std=c++23 -Wpre-c++23-compat: the declaration at 148:22: `m` is no `int`, clang `const int`
-claims SemaCXX/cxx1z-class-template-argument-deduction.cpp -std=c++1z -DERRORS -Wundefined-func-template: the declaration at 618:8: `bar2` is no `void (void (*)(const char *))`, clang `void (int)`
-claims SemaCXX/cxx1z-class-template-argument-deduction.cpp -std=c++1z -DERRORS -Wundefined-func-template: the declaration at 628:8: `bar4` is no `void (void (*)(char *))`, clang `void (int)`
 claims SemaCXX/deduced-return-type-cxx14.cpp -std=c++14 -DDELAYED_TEMPLATE_PARSING: the declaration at 119:12: `void_ret_4` is no `const int ()`, clang `const void ()`
 claims SemaCXX/deduced-return-type-cxx14.cpp -std=c++14: the declaration at 119:12: `void_ret_4` is no `const int ()`, clang `const void ()`
 claims SemaCXX/deduced-return-type-cxx14.cpp -std=c++20 -DDELAYED_TEMPLATE_PARSING: the declaration at 119:12: `void_ret_4` is no `const int ()`, clang `const void ()`
 claims SemaCXX/deduced-return-type-cxx14.cpp -std=c++20: the declaration at 119:12: `void_ret_4` is no `const int ()`, clang `const void ()`
 claims SemaCXX/deduced-return-type-cxx14.cpp -std=c++23 -DDELAYED_TEMPLATE_PARSING: the declaration at 119:12: `void_ret_4` is no `const int ()`, clang `const void ()`
 claims SemaCXX/deduced-return-type-cxx14.cpp -std=c++23: the declaration at 119:12: `void_ret_4` is no `const int ()`, clang `const void ()`
-claims SemaCXX/friend.cpp -std=c++14: the declaration at 378:5: `array0_pr6954` is no `int [1]`, clang `int`
-claims SemaCXX/friend.cpp -std=c++14: the declaration at 379:5: `array1_pr6954` is no `int [1]`, clang `int`
 claims SemaCXX/init-priority-attr.cpp -std=gnu++17 -DSYSTEM: the declaration at 50:5: `main` is no `int ()`, clang `int`
 claims SemaCXX/microsoft-varargs.cpp -std=gnu++17 -fms-compatibility: the declaration at 7:6: `__va_start` is no `void (char **, ...)`, clang `void (char **, ...) noexcept`
 claims SemaCXX/ms-ptr-qualifiers.cpp -std=gnu++17 -fms-extensions: the declaration at 5:22: `B` is no `int * const`, clang `int *`
 claims SemaCXX/ms-ptr-qualifiers.cpp -std=gnu++17 -fms-extensions: the declaration at 8:22: `C` is no `int * const`, clang `__sptr __ptr32 int *`
 claims SemaCXX/nullability.cpp -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs: the declaration at 39:37: `nonnull_int_ptr_3` is no `std::nullptr_t`, clang `int`
-claims SemaCXX/paren-list-agg-init.cpp -Wc++20-extensions -std=c++20: the declaration at 353:22: `e` is no `int [1]`, clang `int`
-claims SemaCXX/paren-list-agg-init.cpp -std=c++20: the declaration at 353:22: `e` is no `int [1]`, clang `int`
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++17: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++20: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
-claims SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++11: the declaration at 329:26: `array_alias_int_ptr` is no `int (*)[1]`, clang `int *`
-claims SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++17: the declaration at 329:26: `array_alias_int_ptr` is no `int (*)[1]`, clang `int *`
-claims SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=gnu++17: the declaration at 329:26: `array_alias_int_ptr` is no `int (*)[1]`, clang `int *`
 layout CXX/expr/expr.const/p2-0x.cpp -std=c++11 -pedantic: 503: layout of `NewDelete::T`: sizeof, dsize, align (1, 1, 1), clang (4, 4, 4)
 layout CXX/expr/expr.const/p2-0x.cpp -std=c++2a -pedantic: 503: layout of `NewDelete::T`: bits 0 2 m, clang bits 0 4 n
 layout SemaCXX/constant-expression-cxx11.cpp -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 339: layout of `PointerComparison::Str`: 2 bases and members, clang 7
@@ -66,8 +52,6 @@ symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1bv is not a symbol clang -O0 define
 symbols SemaCXX/attr-exclude_from_explicit_instantiation.explicit_instantiation.cpp -std=gnu++17: _ZN3FooIiE18static_data_memberE is not a symbol clang -O0 defines
 types SemaCXX/enable_if.cpp -std=c++2a: 597:14-597:15: `h` is no lvalue `int &()`, clang lvalue `float &()`
 types SemaCXX/lambda-invalid-capture.cpp -std=gnu++17: 18:17-18:26: `sizeof ( q )` is not the constant 100ULL, clang 1
-types SemaTemplate/instantiate-requires-expr.cpp -std=c++2a -Wno-unused-value: 279:17-279:43: `requires { { f ( ) } -> C ; }` is not the constant 1ULL, clang 0
-types SemaTemplate/instantiate-requires-expr.cpp -std=c++2a -Wno-unused-value: 280:17-280:43: `requires { { f ( ) } -> D ; }` is not the constant 1ULL, clang 0
 verdict CXX/basic/basic.lookup/basic.lookup.qual/class.qual/p2.cpp -std=c++98: ill-formed for us, accepted by clang: line 134 (1 declarations)
 verdict CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp -std=c++17: ill-formed for us, accepted by clang: line 44 (1 declarations)
 verdict CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 44 (1 declarations)

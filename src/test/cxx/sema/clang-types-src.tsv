@@ -3784,12 +3784,12 @@ E	14:29-14:30	lvalue	int
 E	14:29-14:34	lvalue	int
 E	14:33-14:34	lvalue	int
 E	229:24-229:25	prvalue	int	2
-E	286:9-286:14	-
-E	287:9-287:14	-
-E	288:15-288:28	prvalue	unsigned long	?
-E	288:15-288:43	prvalue	bool	?
-E	288:21-288:28	-
-E	288:22-288:27	-
+E	286:9-286:14	prvalue	int
+E	287:9-287:14	prvalue	int
+E	288:15-288:28	prvalue	unsigned long	4
+E	288:15-288:43	prvalue	bool	1
+E	288:21-288:28	prvalue	int
+E	288:22-288:27	prvalue	int
 E	288:32-288:43	prvalue	unsigned long	4
 @	src/test/cxx/sema/gram/class.mem-error-keeps-class.cpp	-std=c++98
 E	9:28-9:29	lvalue	int
