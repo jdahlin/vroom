@@ -1016,6 +1016,11 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
          m.category == ValueCategory::Xvalue)) {
         m.type = referenced;
         m.category = category;
+        if (m.node)
+            m.node = semantics.with(m.node, [&](SemanticNode &named) {
+                named.type = referenced;
+                named.category = category;
+            });
         return AnalysisResult::WellFormed;
     }
     /* [expr.reinterpret.cast]/11: a function lvalue to a reference to a
