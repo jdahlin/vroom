@@ -233,6 +233,20 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
             exit(2);
         }
     }
+    /* the arm64 sysroot is a cross toolchain's (include/, lib/) or a whole root (usr/include, usr/lib), as
+       copied from the machine that runs the images: then its headers and libraries, none of this host's */
+    const bool root_layout =
+        h->sysroot &&
+        access(text_format("%s/usr/include", h->sysroot), F_OK) == 0;
+    h->arch_include = text_dup("/usr/include/aarch64-linux-gnu");
+    h->system_include = text_dup("/usr/include");
+    if (root_layout) {
+        h->arch_include =
+            text_format("%s/usr/include/aarch64-linux-gnu", h->sysroot);
+        h->system_include = text_format("%s/usr/include", h->sysroot);
+    } else if (h->sysroot) {
+        h->arch_include = text_format("%s/include", h->sysroot);
+    }
     if (!strcmp(h->os, "darwin")) {
         /* macOS: arm64 images of the Mach-O linker, libSystem through -lc, the SDK's headers; no crt files */
         h->cpu = "aarch64";
@@ -258,20 +272,6 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
             "windows")) { /* COFF objects, linked by vlink's PE mode against the MSVC libraries (LIB) */
         h->native_triple = "x86_64-pc-windows-msvc";
         h->dynamic_linker = nullptr;
-    }
-    /* the arm64 sysroot is a cross toolchain's (include/, lib/) or a whole root (usr/include, usr/lib), as
-       copied from the machine that runs the images: then its headers and libraries, none of this host's */
-    const bool root_layout =
-        h->sysroot &&
-        access(text_format("%s/usr/include", h->sysroot), F_OK) == 0;
-    h->arch_include = text_dup("/usr/include/aarch64-linux-gnu");
-    h->system_include = text_dup("/usr/include");
-    if (root_layout) {
-        h->arch_include =
-            text_format("%s/usr/include/aarch64-linux-gnu", h->sysroot);
-        h->system_include = text_format("%s/usr/include", h->sysroot);
-    } else if (h->sysroot) {
-        h->arch_include = text_format("%s/include", h->sysroot);
     }
     static constexpr std::array<const char *, 5> x86_lib_dirs = {
         "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",
