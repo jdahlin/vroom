@@ -1021,7 +1021,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
                 return not_supported_because(current_declaration, "class.mi",
                                              "a conversion to a base with no "
                                              "route through a virtual base");
-            VTRY(r, to_virtual_base(at, c, v, m));
+            VTRY(r, to_virtual_base(at, c, v, m, check_access));
             continue;
         }
         step = nonvirtual_step(c, base);
