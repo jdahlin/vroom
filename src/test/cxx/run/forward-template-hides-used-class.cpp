@@ -1,5 +1,5 @@
-/* a class template declared, not yet defined, hides an enclosing or
-   using-directive class of its name (harfbuzz AAT::Lookup) */
+/* a class template declared, not yet defined, hides a using-directive's
+   class of its name (harfbuzz AAT::Lookup) */
 namespace OT { struct Lookup {}; }
 namespace AAT {
 using namespace OT;

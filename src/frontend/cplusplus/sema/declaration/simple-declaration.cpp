@@ -780,6 +780,13 @@ SemanticAnalysis::declarator_template_qualifier(SyntaxRef declaration) const
     auto nested = first.id.qualified_id().nested_name_specifier();
     if (!nested)
         return named;
+    /* (the qualifier's last template-id alone: S<R::Inline>::f, and not
+       A<T>::B<U>::f, a member of a member) */
+    size_t templates = 0;
+    for (auto part : nested.parts())
+        templates += part.name.is(SyntaxKind::SimpleTemplateId);
+    if (templates != 1)
+        return named;
     for (auto part : nested.parts()) {
         if (!part.name.is(SyntaxKind::SimpleTemplateId))
             continue;
