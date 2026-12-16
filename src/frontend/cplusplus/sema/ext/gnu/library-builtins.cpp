@@ -1189,6 +1189,12 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
                           "ext.clang");
     QualifiedType t = semantics[nodes[0]].type;
     FundamentalType f = fundamental_of(t);
+    /* an unscoped enumeration as its underlying integer */
+    if (type_table[t.unqualified()].kind == Type::Kind::Enumeration &&
+        !scoped_enumeration(t))
+        f = as_enumeration(type_table[t.unqualified()].entity)
+                ->properties()
+                .underlying;
     if (depends_on_template_parameter(t))
         return not_supported_because(
             n, "temp.dep.constexpr",
@@ -2003,6 +2009,8 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     const struct Type &written = type_table[call.type.unqualified()];
     bool bit_int = written.kind == Type::Kind::BitInt;
     FundamentalType f = fundamental_of(call.type);
+    if (written.kind == Type::Kind::Enumeration)
+        f = as_enumeration(written.entity)->properties().underlying;
     unsigned width = 0;
     if (bit_int)
         width = static_cast<unsigned>(written.bound);

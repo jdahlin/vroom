@@ -47,6 +47,12 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
         bool raw = text[at] == 'R';
         if (raw)
             at++;
+        /* [impl.clang] an encoding prefix is ignored with a warning */
+        if (at < size && (text[at] == 'u' || text[at] == 'U' ||
+                          text[at] == 'L' || text[at] == '8')) {
+            at++;
+            continue;
+        }
         if (at >= size || text[at] != '"') {
             /* (space between literals; an encoding prefix or a suffix is
                no language's name) */
