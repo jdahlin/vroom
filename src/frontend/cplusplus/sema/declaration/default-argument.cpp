@@ -168,7 +168,11 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
        are in scope and can hide namespace and class member names": open one
        parameter scope and bind each parameter incrementally */
     ScopedValue outer_scope(current_scope);
+    ScopedValue outer_claims(claim_scope);
+    bool claims = claim_scope == current_scope;
     EntityIndex param_scope = open_scope({}, true);
+    if (claims)
+        claim_scope = param_scope;
     ScopedValue<EntityIndex> default_params(default_argument_param_scope,
                                             param_scope);
     for (size_t i = 0; i < count; i++) {

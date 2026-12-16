@@ -1003,6 +1003,10 @@ bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
        template-parameter T" (T i in T[i]): T is deduced as the array
        bound's type, std::size_t ([dcl.array]/1), or bool for noexcept(B) */
     const struct Type declared = type_table[to.unqualified()];
+    /* [dcl.type.auto.deduct]: template <auto B>, deduced from the value */
+    if (declared.kind == Type::Kind::Placeholder &&
+        source_type != FundamentalType::None)
+        to = QualifiedType::make(type_table.fundamental(source_type), cv_none);
     if (declared.kind == Type::Kind::TemplateParameter) {
         auto t = static_cast<uint32_t>(entity_table[declared.entity].value);
         if (t >= deduced.size())

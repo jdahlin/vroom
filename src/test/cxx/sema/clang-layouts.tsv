@@ -60109,6 +60109,11 @@ L	1,1,1
 LocalClass	1,1,1
 Other	4,4,4	field:0:m
 Other::(lambda at dcl.fct.default-lambda-local-class-member-names.cpp:17:20)	1,0,1
+@	src/test/cxx/sema/gram/dcl.fct.default-scope-and-lambdas.cpp	-std=c++20
+(lambda at dcl.fct.default-scope-and-lambdas.cpp:11:30)	1,0,1
+(lambda at dcl.fct.default-scope-and-lambdas.cpp:7:23)	1,0,1
+MemberDefault	4,4,4	field:0:x
+MemberDefault::(lambda at dcl.fct.default-scope-and-lambdas.cpp:14:20)	1,0,1
 @	src/test/cxx/sema/gram/dcl.fct.default.source-location-object.cpp	-std=c++20
 std::source_location	1,1,1
 std::source_location::__impl	4,4,4	field:0:line
@@ -60909,6 +60914,11 @@ R	1,0,1	base:0:E
 B	4,4,4	bits:0:3:f
 P	8,8,4	field:0:x	field:4:y
 S	4,4,4	field:0:m
+@	src/test/cxx/sema/gram/meta.traits-unrelated-access-and-aggregate-dmi.cpp	-std=c++20
+AggregateWithRefDMI	16,16,8	field:0:n	field:8:r
+Base	1,1,1
+Derived	1,0,1	base:0:Base
+PrivateCtor	1,0,1
 @	src/test/cxx/sema/gram/namespace.qual-functions-of-several-nominated-namespaces.cpp	-std=c++98
 Numbers::Number	1,0,1
 @	src/test/cxx/sema/gram/namespace.qual.function-template-id.cpp	-std=c++17
@@ -61224,6 +61234,13 @@ enable_if<true>	1,1,1
 is_const<const int>	1,1,1
 is_const<int>	1,1,1
 @	src/test/cxx/sema/gram/temp.deduct.decl-ambiguous-specialization.cpp	-std=c++98
+@	src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	-std=c++20
+One<int (*)(void) noexcept>	1,1,1
+One<int (*)(void)>	1,1,1
+Two<void (*)(void) noexcept, void (*)(void) noexcept>	1,1,1
+Two<void (*)(void) noexcept, void (*)(void)>	1,1,1
+Two<void (*)(void), void (*)(void) noexcept>	1,1,1
+Two<void (*)(void), void (*)(void)>	1,1,1
 @	src/test/cxx/sema/gram/temp.dep-member-class-dependent-base.cpp	-std=c++98
 A<int>	1,1,1
 A<int>::E	1,1,1

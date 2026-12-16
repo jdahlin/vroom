@@ -5086,6 +5086,15 @@ class SemanticAnalysis
        below this */
     EntityIndex default_argument_entities_from;
     EntityIndex default_argument_param_scope;
+    /* the scope an expression is in, a default argument's that of its
+       function's declaration */
+    EntityIndex expression_context() const
+    {
+        if (default_argument_param_scope &&
+            current_scope == default_argument_param_scope)
+            return entity_table[current_scope].enclosing;
+        return current_scope;
+    }
     /* an init-capture's initializer in a default argument is analysed */
     bool init_capture_in_default = false;
     AnalysisResult member_default_arguments(EntityIndex c);
@@ -5411,6 +5420,10 @@ class SemanticAnalysis
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
+    /* a trait's initialization is judged "in a context unrelated to" its
+       types ([meta.unary.prop]/9): no class grants it access.  What that
+       initialization asks to be analysed (a template's declaration, a
+       default member initializer) has its own class's access again */
     bool unrelated_access_context = false;
     EntityIndex access_enclosing_class() const
     {
@@ -6569,9 +6582,6 @@ class SemanticAnalysis
        own definition ends: a class being defined, or a specialization one
        of whose type arguments is (a pair<int, J> inside J) */
     bool awaits_definition(QualifiedType t, unsigned depth = 0) const;
-    /* the noexcept-specifiers left value-dependent in templates' own
-       declarations */
-
     /* [expr.const]/5: the evaluation of the semantic tree node as a core
        constant expression (expression/constant-evaluation.cpp): well_formed
        with its value in v and constant true; constant false if it is not one;
@@ -8794,6 +8804,7 @@ class SemanticAnalysis
         unsigned default_argument_unevaluated = 0,
                  default_argument_substituting = 0;
         Access access = Access::Public;
+        bool unrelated_access = false;
         bool in_condition = false, claimable = false, expanding = false;
         FunctionContext function;
         FunctionDeclarator declarator;
@@ -10187,9 +10198,6 @@ class SemanticAnalysis
     /* a template parameter pack: template_parameter_entities[i]'s */
     bool template_parameter_is_pack(uint32_t i) const;
     bool template_parameter_entity_is_pack(EntityIndex p) const;
-    /* by entity: its place plus one in template_parameter_entities, 0 not
-       looked up yet */
-
     bool names_template_parameter_pack(QualifiedType t) const;
     /* [temp.variadic]/1: an instantiation's packs (entity::Kind::pack, the
        elements pack_elements[value .. + member_count)), and the element

@@ -1324,6 +1324,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
        (std::indirectly_readable_traits<_Tp>'s __detail:: from a class
        template's member alias) */
     ScopedValue<EntityIndex> outside_class(defining_class, EntityIndex());
+    ScopedValue own_access(unrelated_access_context, false);
     EntityIndex scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
                        template_lexical_outer(ft));

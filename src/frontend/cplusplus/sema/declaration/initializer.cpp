@@ -3004,6 +3004,8 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     member_defaults_analysed.append(default_initializer);
     ScopedValue<TokenIndex> horizon(lookup_horizon,
                                     member_initializer_horizon(owner));
+    /* (its names are the class's uses, whoever initializes the aggregate) */
+    ScopedValue own_access(unrelated_access_context, false);
     AnalysisResult r = initializer(default_initializer, member_type, one);
     member_defaults_analysed.resize(member_defaults_analysed.size() - 1);
     function_state = std::move(outer);

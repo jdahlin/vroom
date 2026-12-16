@@ -1463,6 +1463,12 @@ VPRIV bool made_of_template_parameter(const Types &table, QualifiedType t,
     case Type::Kind::BlockPointer:
         return made_of_template_parameter(table, r.operand, parameters, from);
     case Type::Kind::Function: {
+        /* [temp.dep.type]/9: noexcept(B), B a non-type template-parameter or
+           (no entity) an expression of one */
+        if (r.dependent_noexcept &&
+            (!parameters ||
+             (r.entity && parameters.value()[r.entity].value >= from)))
+            return true;
         if (made_of_template_parameter(table, r.operand, parameters, from))
             return true;
         CheckedSpan<const QualifiedType> p = table.parameters(t.unqualified());
@@ -1624,6 +1630,10 @@ bool SemanticAnalysis::depends_on_parameter_from(QualifiedType t,
     /* (a function type's, as std::function<Node<T>()>'s argument: each of
        its types so, [temp.arg.explicit]/7) */
     if (r.kind == Type::Kind::Function) {
+        /* [temp.deduct.type]/8: the B of noexcept(B) is deduced */
+        if (r.dependent_noexcept && r.entity &&
+            entity_table[r.entity].value >= from)
+            return true;
         if (depends_on_parameter_from(r.operand, from))
             return true;
         CheckedSpan<const QualifiedType> p =
@@ -1795,6 +1805,9 @@ bool SemanticAnalysis::deduces_parameter_from(QualifiedType t,
             return true;
         return deduces_parameter_from(r.operand, from);
     case Type::Kind::Function: {
+        if (r.dependent_noexcept && r.entity &&
+            entity_table[r.entity].value >= from)
+            return true;
         if (deduces_parameter_from(r.operand, from))
             return true;
         CheckedSpan<const QualifiedType> p =

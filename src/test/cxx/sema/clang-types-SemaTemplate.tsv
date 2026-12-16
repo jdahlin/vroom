@@ -4172,6 +4172,8 @@ D	579:6	void ()
 E	28:5-28:8	prvalue	<bound member function type>
 E	28:5-28:11	prvalue	void
 E	28:9-28:10	prvalue	int	3
+E	128:2-128:6	prvalue	<bound member function type>
+E	129:2-129:6	prvalue	<bound member function type>
 E	154:3-154:9	prvalue	void
 E	203:3-203:33	prvalue	bool
 E	570:3-570:11	prvalue	<bound member function type>
@@ -4188,6 +4190,8 @@ D	579:6	void ()
 E	28:5-28:8	prvalue	<bound member function type>
 E	28:5-28:11	prvalue	void
 E	28:9-28:10	prvalue	int	3
+E	128:2-128:6	prvalue	<bound member function type>
+E	129:2-129:6	prvalue	<bound member function type>
 E	154:3-154:9	prvalue	void
 E	203:3-203:33	prvalue	bool
 E	570:3-570:11	prvalue	<bound member function type>
@@ -5438,7 +5442,6 @@ E	67:18-67:56	lvalue	const bool
 E	75:14-75:48	lvalue	int
 E	75:30-75:47	lvalue	void () noexcept
 E	76:32-76:49	lvalue	void ()
-E	85:16-85:28	prvalue	void
 E	85:20-85:21	-
 E	85:26-85:27	lvalue	void ()
 E	100:31-100:35	prvalue	bool	1
@@ -5467,7 +5470,6 @@ E	67:18-67:56	lvalue	const bool
 E	75:14-75:48	lvalue	int
 E	75:30-75:47	lvalue	void () noexcept
 E	76:32-76:49	lvalue	void ()
-E	85:16-85:28	prvalue	void
 E	85:20-85:21	-
 E	85:26-85:27	lvalue	void ()
 E	100:31-100:35	prvalue	bool	1

@@ -766,6 +766,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
             lookup_horizon,
             member_initializer_horizon(entity_table[e].enclosing));
         ScopedValue member(initialized_member, e);
+        ScopedValue own_access(unrelated_access_context, false);
         r = initializer(init, type, value);
     }
     entity_table[e].initializer_active = false;

@@ -139,6 +139,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
            substitution process", in the template's context: the template
            is a friend of the class that befriends it ([temp.friend]/3) */
         ScopedValue<EntityIndex> access(access_class, template_entity);
+        ScopedValue own_access(unrelated_access_context, false);
         if (guide && ft.implicit_guide) {
             stage = GuideType;
             r = implicit_guide_type(ft, arguments, at, lambda_type);
@@ -2698,6 +2699,8 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     default_argument_unevaluated = 0;
     default_argument_substituting = 0;
     c.access = declaration_access;
+    c.unrelated_access = unrelated_access_context;
+    unrelated_access_context = false;
     c.in_condition = in_condition;
     c.claimable = declarations_claimable;
     c.expanding = expanding;
@@ -2797,6 +2800,7 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     default_argument_unevaluated = c.default_argument_unevaluated;
     default_argument_substituting = c.default_argument_substituting;
     declaration_access = c.access;
+    unrelated_access_context = c.unrelated_access;
     in_condition = c.in_condition;
     declarations_claimable = c.claimable;
     expanding = c.expanding;

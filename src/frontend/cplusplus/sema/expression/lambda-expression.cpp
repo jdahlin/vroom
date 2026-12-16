@@ -127,11 +127,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        member_default_in_aggregate) */
     bool in_member_default =
         !function_state.active && function_state.this_class;
-    EntityIndex lambda_context = current_scope;
-    if (default_argument_param_scope &&
-        lambda_context == default_argument_param_scope)
-        lambda_context = entity_table[lambda_context].enclosing;
-    if ((!function_state.active && !is_namespace(lambda_context) &&
+    if ((!function_state.active && !is_namespace(expression_context()) &&
          !in_default && !in_member_default) ||
         (substituting && !function_state.active && !in_member_default &&
          !closure_reuse) ||
@@ -437,7 +433,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     if (!tokens.files.behavior.has(Extension::ClangBlocks))
         return ill_formed(n, "a block literal needs blocks support (-fblocks)",
                           "ext.clang");
-    if ((!function_state.active && !is_namespace(current_scope)) ||
+    if ((!function_state.active && !is_namespace(expression_context())) ||
         current_lambda() || substituting || instantiation_depth)
         return not_supported_because(
             n, "ext.clang", "a block literal in a context that is not handled");

@@ -20,3 +20,6 @@ void arrays() {
   int (^first)(void) = ^{ return a[0]; }; // expected-error {{cannot refer to declaration with an array type inside block}}
 }
 int (^defaulted)(int) = ^(int x = "x") { return x; }; // expected-error {{cannot initialize a parameter of type 'int' with an lvalue of type 'const char[2]'}} expected-note {{passing argument to parameter 'x' here}}
+// [dcl.fct.default] in a default argument at namespace scope
+int in_default(int (^p)(void) = ^{ return 1; });
+int in_later_default(int n, int (^p)(void) = ^{ return 1; });
