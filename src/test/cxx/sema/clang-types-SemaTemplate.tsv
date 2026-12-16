@@ -2985,6 +2985,13 @@ E	45:5-45:19	prvalue	void
 E	45:16-45:18	prvalue	int	42
 E	55:22-55:28	prvalue	void
 E	117:22-117:23	-
+E	171:5-171:26	prvalue	void
+E	172:5-172:20	prvalue	void
+E	172:7-172:11	-
+E	172:13-172:17	-
+E	173:5-173:21	prvalue	void
+E	173:7-173:11	-
+E	173:13-173:18	-
 @	SemaTemplate/instantiate-exception-spec.cpp	-std=gnu++17 -DERRORS
 D	28:6	void ()
 E	9:3-9:12	prvalue	void
