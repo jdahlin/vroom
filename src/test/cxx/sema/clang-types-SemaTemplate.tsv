@@ -4365,6 +4365,11 @@ D	101:8	void ()
 D	163:8	void (int, int)
 D	184:6	void ()
 D	190:5	int (...)
+E	27:5-27:9	prvalue	void
+E	28:5-28:15	prvalue	void
+E	29:5-29:22	prvalue	void
+E	38:11-38:45	prvalue	int
+E	38:43-38:44	prvalue	int	0
 E	51:13-51:32	prvalue	int
 E	51:30-51:31	prvalue	int	1
 E	58:28-58:29	prvalue	int	1

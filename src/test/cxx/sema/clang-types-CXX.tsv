@@ -39387,6 +39387,8 @@ E	31:10-31:11	prvalue	int	0
 D	10:8	bool
 D	15:8	bool
 D	27:7	int ()
+E	31:22-31:25	prvalue	<bound member function type>
+E	31:22-31:27	prvalue	int
 @	CXX/over/over.match/over.match.funcs/over.match.class.deduct/p2.cpp	-std=c++1z
 D	14:8	int *
 D	77:5	int ()
@@ -43488,11 +43490,17 @@ E	43:42-43:43	prvalue	int	0
 E	43:45-43:46	prvalue	int	0
 E	44:17-44:32	prvalue	double *
 E	44:29-44:31	lvalue	double *
+E	54:3-54:19	prvalue	void
+E	55:3-55:39	prvalue	void
+E	56:3-56:24	prvalue	void
+E	57:3-57:31	prvalue	void
 E	64:3-64:26	prvalue	void
 E	64:23-64:25	lvalue	int (*)(int, float, double)
 E	65:3-65:31	prvalue	void
 E	65:28-65:30	lvalue	int (*)(int, float, double)
+E	66:3-66:36	prvalue	void
 E	66:33-66:35	lvalue	int (*)(int, float, double)
+E	67:3-67:43	prvalue	void
 E	67:40-67:42	lvalue	int (*)(int, float, double)
 E	68:3-68:51	prvalue	void
 E	68:48-68:50	lvalue	int (*)(int, float, double)
