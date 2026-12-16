@@ -118,7 +118,7 @@ class Class
     bool has_virtual_destructor() const;
     /* [class.derived]/2: whether base is a direct or indirect base class of
        it, virtual ones included */
-    bool derives_from(EntityIndex base) const;
+    bool derives_from(Class base) const;
 
     /* its non-static data members in declaration order, without the base
        subobjects class_members lists among them; with the unnamed

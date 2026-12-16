@@ -54,10 +54,10 @@ bool Class::has_virtual_destructor() const
     return false;
 }
 
-bool Class::derives_from(EntityIndex base) const
+bool Class::derives_from(Class base) const
 {
     for (Class direct : base_classes())
-        if (direct.index() == base || direct.derives_from(base))
+        if (direct == base || direct.derives_from(base))
             return true;
     return false;
 }

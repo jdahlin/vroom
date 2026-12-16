@@ -8,6 +8,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -811,14 +812,15 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
         if (!derived_from(derived, base))
             continue;
         /* (through a virtual base: not judged) */
-        if (!single_nonvirtual_path(derived, base)) {
+        sema::Class from = class_of(derived), to = class_of(base);
+        if (!single_nonvirtual_path(from, to)) {
             OwnedArray<EntityIndex> any;
-            if (!nonvirtual_path(derived, base, any))
+            if (!nonvirtual_path(from, to, any))
                 result = -1;
             continue;
         }
         OwnedArray<EntityIndex> steps;
-        if (!nonvirtual_path(derived, base, steps)) {
+        if (!nonvirtual_path(from, to, steps)) {
             result = -1;
             continue;
         }

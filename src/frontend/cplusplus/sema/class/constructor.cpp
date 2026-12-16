@@ -2580,7 +2580,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                    base class and an inherited virtual base class, the
                    mem-initializer is ill-formed." */
                 if (e && !entity_table[e].virtual_base &&
-                    virtual_base_of(c, base))
+                    virtual_base_of(class_of(c), class_of(base)))
                     return ill_formed_at_token(
                         id,
                         "if a mem-initializer-id is ambiguous because it "
@@ -2591,7 +2591,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType)
-                    e = virtual_base_of(c, base);
+                    e = virtual_base_of(class_of(c), class_of(base));
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType) {
                     bool ambiguous = false;

@@ -131,9 +131,11 @@ AnalysisResult SemanticAnalysis::class_specifier(ClassSpecifier n,
             e = entity_table.make(Entity::Kind::None, name, held_in);
             entity_table.bind(held_in, name, e);
             note_held(e);
-        } else if (entity_table[e].kind == Entity::Kind::ClassType) {
+        } else if (Optional<sema::Class> declared = as_class(e);
+                   declared && !declared->complete()) {
+            /* (a complete class, a second definition of which is the
+               error, stays the class it is: others derive from it) */
             entity_table[e].kind = Entity::Kind::None;
-            entity_table.set(entity_table[e], &EntityDetails::size, 0);
             note_held(e);
         }
         break;
@@ -1370,7 +1372,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     } else
         layout_rule = itanium_class_layout(*this, c);
     if (!layout_rule[0] && result == AnalysisResult::WellFormed)
-        dynamic_class_offsets(c);
+        dynamic_class_offsets(class_of(c));
     resume_outer();
     if (layout_rule[0] && result == AnalysisResult::WellFormed)
         result = not_supported_because(n, layout_rule,

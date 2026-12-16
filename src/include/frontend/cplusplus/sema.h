@@ -2998,23 +2998,25 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> vbase_entries;
     /* the virtual base subobject of class c whose class is v, 0 if v is
        no virtual base of c */
-    EntityIndex virtual_base_of(EntityIndex c, EntityIndex v) const;
+    EntityIndex virtual_base_of(sema::Class c, sema::Class v) const;
     /* [abi:class-types] III: whether the virtual base class v is the
        primary base of class k, of its primary base, and so on (an
        indirect primary base): it is allocated with that base, not as a
        virtual base of the class k is a base of */
-    bool primary_chain_has(EntityIndex k, EntityIndex v) const;
+    bool primary_chain_has(sema::Class k, sema::Class v) const;
     /* the virtual bases of class c in inheritance graph order (preorder,
-       [abi:class-types] III), classes */
-    void virtual_bases_in_graph_order(EntityIndex c,
-                                      OwnedArray<EntityIndex> &out) const;
+       [abi:class-types] III) */
+    void virtual_bases_in_graph_order(sema::Class c,
+                                      OwnedArray<sema::Class> &out) const;
     /* the base class subobjects of class base in an object of class c:
        through non-virtual bases only, and in all ([class.mi]/4: a virtual
        base is one subobject however many paths lead to it) */
-    uint32_t nonvirtual_subobjects(EntityIndex c, EntityIndex base) const;
+    uint32_t nonvirtual_subobjects(sema::Class c, sema::Class base) const;
+    uint32_t base_subobjects(sema::Class c, sema::Class base) const;
+    /* ... of two entities a name or a type gave, 0 unless both are classes */
     uint32_t base_subobjects(EntityIndex c, EntityIndex base) const;
     /* the direct non-virtual base of c on a non-virtual path to base */
-    EntityIndex nonvirtual_step(EntityIndex c, EntityIndex base) const;
+    EntityIndex nonvirtual_step(sema::Class c, sema::Class base) const;
     /* the dynamic classes (entity::dynamic) and their virtual tables'
        functions (dynamic_class::first_slot) */
     OwnedArray<DynamicClass> dynamic_classes;
@@ -3028,7 +3030,7 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> vtable_returns;
     OwnedArray<int64_t> vtable_return_adjustments;
     EntityIndex returned_class(EntityIndex f) const;
-    uint64_t base_path_offset(EntityIndex c, EntityIndex base) const;
+    uint64_t base_path_offset(sema::Class c, sema::Class base) const;
     OwnedArray<VtableGroup> vtable_groups;
     /* while a class's group is made: per slot, whether the class itself
        overrides it (its thunk's adjustment is the group's offset, known
@@ -3040,7 +3042,7 @@ class SemanticAnalysis
         uint64_t offset = 0;
     };
     OwnedArray<GroupSource> vtable_group_sources;
-    void dynamic_class_offsets(EntityIndex c);
+    void dynamic_class_offsets(sema::Class c);
     Optional<const DynamicClass &> dynamic_of(EntityIndex c) const
     {
         if (!entity_table[c].details().dynamic)
@@ -5459,8 +5461,8 @@ class SemanticAnalysis
     Optional<bool> returned_at_start(EntityIndex k, EntityIndex base,
                                      EntityIndex c, EntityIndex primary) const;
     AnalysisResult dynamic_class_record(EntityIndex c, SyntaxRef n);
-    bool primary_base_choice(EntityIndex c, EntityIndex &primary) const;
-    EntityIndex virtual_base_overrider(EntityIndex c, EntityIndex v,
+    EntityIndex primary_base_choice(sema::Class c) const;
+    EntityIndex virtual_base_overrider(sema::Class c, sema::Class v,
                                        const VtableGroup &bg, uint32_t k,
                                        bool &ambiguous) const;
     AnalysisResult virtual_member(EntityIndex c, EntityIndex e,
@@ -6392,8 +6394,8 @@ class SemanticAnalysis
     /* [conv.mem]/2 (to_base false), [expr.static.cast]/12 (to_base): the
        pointer to member m between class derived and its base on their
        non-virtual path, to type type; access checked if access */
-    AnalysisResult member_pointer_along_path(TokenIndex at, EntityIndex derived,
-                                             EntityIndex base,
+    AnalysisResult member_pointer_along_path(TokenIndex at, sema::Class derived,
+                                             sema::Class base,
                                              QualifiedType type, bool to_base,
                                              bool access, ExpressionMeaning &m);
     /* [expr.mptr.oper]: E1.*E2 (arrow false) and E1->*E2, the operands
@@ -7740,14 +7742,15 @@ class SemanticAnalysis
        the declaration causes; a function body is function_state.active */
     bool explicit_declaration_names = false;
     /* [class.derived]: class c's base class subobject of class base,
-       found through c's bases (0 if base is no base of c); ambiguous
-       when more than one path leads to it ([class.member.lookup]) */
+       found through c's bases (0 if base is no base of c, or either is no
+       class); ambiguous when more than one path leads to it
+       ([class.member.lookup]) */
     EntityIndex base_step(EntityIndex c, EntityIndex base,
                           bool &ambiguous) const;
-    EntityIndex virtual_route(EntityIndex c, EntityIndex base) const;
-    bool virtual_base_accessible(EntityIndex c, EntityIndex v) const;
-    bool public_path_to(EntityIndex c, EntityIndex v) const;
-    AnalysisResult to_virtual_base(TokenIndex at, EntityIndex c, EntityIndex v,
+    Optional<sema::Class> virtual_route(sema::Class c, sema::Class base) const;
+    bool virtual_base_accessible(sema::Class c, sema::Class v) const;
+    bool public_path_to(sema::Class c, sema::Class v) const;
+    AnalysisResult to_virtual_base(TokenIndex at, sema::Class c, sema::Class v,
                                    ExpressionMeaning &m,
                                    bool check_access = true);
     /* [class.member.lookup]: name looked up in class c and its bases;
@@ -7790,13 +7793,13 @@ class SemanticAnalysis
     AnalysisResult to_base(TokenIndex at, EntityIndex base,
                            ExpressionMeaning &m, bool check_access = true,
                            bool ambiguity_error = false);
-    EntityIndex direct_base_by_microsoft_extension(EntityIndex from,
-                                                   EntityIndex to) const;
+    EntityIndex direct_base_by_microsoft_extension(sema::Class from,
+                                                   sema::Class to) const;
     /* m as its class's own base class subobject e (a direct base's or a
        virtual base's entity), no conversion */
     AnalysisResult base_subobject_of(TokenIndex at, EntityIndex e,
                                      ExpressionMeaning &m);
-    AnalysisResult nonvirtual_base_subobject(TokenIndex at, EntityIndex c,
+    AnalysisResult nonvirtual_base_subobject(TokenIndex at, sema::Class c,
                                              EntityIndex step,
                                              ExpressionMeaning &m);
     /* the base-clause of class c ([class.derived]) */
@@ -7810,7 +7813,7 @@ class SemanticAnalysis
                                    EntityIndex to, QualifiedType type,
                                    ExpressionMeaning &m);
     /* [conv.ptr]/3: whether the base step of class c is accessible */
-    AnalysisResult base_pointer_access(TokenIndex at, EntityIndex c,
+    AnalysisResult base_pointer_access(TokenIndex at, sema::Class c,
                                        EntityIndex step);
     /* [expr.static.cast]/11: the pointer m to class from as a pointer to
        its derived class to, of type type */
@@ -7820,19 +7823,19 @@ class SemanticAnalysis
     /* the non-virtual bases from class c to its base, outermost first */
     bool covariant_override(TypeIndex base_function, TypeIndex function);
     bool base_step_accessible(EntityIndex step);
-    bool nonvirtual_path(EntityIndex c, EntityIndex base,
+    bool nonvirtual_path(sema::Class c, sema::Class base,
                          OwnedArray<EntityIndex> &steps) const;
-    AnalysisResult accessible_path(TokenIndex at, EntityIndex derived,
-                                   EntityIndex base, bool access,
+    AnalysisResult accessible_path(TokenIndex at, sema::Class derived,
+                                   sema::Class base, bool access,
                                    const char *label,
                                    OwnedArray<EntityIndex> &steps);
     /* [expr.cast]/4: whether class c has one base subobject base, on a
        non-virtual path */
-    bool single_nonvirtual_path(EntityIndex c, EntityIndex base) const;
+    bool single_nonvirtual_path(sema::Class c, sema::Class base) const;
     /* the pointer m between class derived and its base on a non-virtual
        path, to type, to the base or to the derived class */
-    AnalysisResult pointer_along_path(TokenIndex at, EntityIndex derived,
-                                      EntityIndex base, QualifiedType type,
+    AnalysisResult pointer_along_path(TokenIndex at, sema::Class derived,
+                                      sema::Class base, QualifiedType type,
                                       bool to_derived, bool access,
                                       ExpressionMeaning &m);
     AnalysisResult defaulted_or_deleted_special_member(

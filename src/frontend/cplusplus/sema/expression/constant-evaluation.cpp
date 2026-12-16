@@ -4900,14 +4900,13 @@ Constness SemanticAnalysis::downcast_static_base(
             Type::Kind::LvalueReference ||
         type_table[var_type.unqualified()].kind == Type::Kind::RvalueReference)
         var_type = type_table[var_type.unqualified()].operand;
-    const struct Type &complete = type_table[var_type.unqualified()];
     EntityIndex target = entity_table[base].enclosing;
-    if (complete.kind != Type::Kind::ClassType || !is_class_entity(target))
+    Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
+    if (!dynamic || !to)
         return CONST_UNKNOWN;
     OwnedArray<EntityIndex> steps;
-    if (complete.entity != target &&
-        !nonvirtual_path(complete.entity, target, steps)) {
-        if (base_subobjects(complete.entity, target))
+    if (!nonvirtual_path(dynamic.value(), to.value(), steps)) {
+        if (base_subobjects(dynamic.value(), to.value()))
             return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
     }
@@ -9414,28 +9413,29 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         return CONST_UNKNOWN;
     /* [class.virtual]/8: a covariant overrider's result converted to the
        class the function called returns */
-    EntityIndex expected = returned_class(called);
-    EntityIndex got = returned_class(function);
-    if (function != called && expected && got != expected &&
+    Optional<sema::Class> expected = as_class(returned_class(called));
+    Optional<sema::Class> got = as_class(returned_class(function));
+    if (function != called && expected && got &&
+        got.value() != expected.value() &&
         result.kind == ConstantValue::Kind::Pointer) {
         /* a class two overrides up may be twice in the final overrider's:
            converted as the thunk does, by way of the class its slot
            expects */
-        EntityIndex through = expected;
+        sema::Class through = expected.value();
         Optional<const DynamicClass &> d =
             dynamic_of(entity_table[function].enclosing);
-        if (d && !single_nonvirtual_path(got, expected))
+        if (d && !single_nonvirtual_path(got.value(), expected.value()))
             for (uint32_t k = 0; k < d->slot_count; k++) {
                 uint32_t slot = d->first_slot + k;
-                EntityIndex held = vtable_returns[slot];
+                Optional<sema::Class> held = as_class(vtable_returns[slot]);
                 if (vtable_slots[slot] == function && held &&
-                    single_nonvirtual_path(got, held) &&
-                    class_of(held).derives_from(expected))
-                    through = held;
+                    single_nonvirtual_path(got.value(), held.value()) &&
+                    held->derives_from(expected.value()))
+                    through = held.value();
             }
         OwnedArray<EntityIndex> steps, rest;
-        if (!nonvirtual_path(got, through, steps) ||
-            (through != expected && !nonvirtual_path(through, expected, rest)))
+        if (!nonvirtual_path(got.value(), through, steps) ||
+            !nonvirtual_path(through, expected.value(), rest))
             return CONST_UNKNOWN;
         for (EntityIndex step : rest)
             steps.append(step);
@@ -11595,8 +11595,8 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             base = owner;
         }
         OwnedArray<EntityIndex> steps;
-        if (accessible_path(at, derived, base, false, "conv.mem", steps) !=
-            AnalysisResult::WellFormed)
+        if (accessible_path(at, class_of(derived), class_of(base), false,
+                            "conv.mem", steps) != AnalysisResult::WellFormed)
             return {};
         uint64_t offset = 0;
         for (EntityIndex step : steps)

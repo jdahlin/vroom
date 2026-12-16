@@ -31,6 +31,7 @@
 #include "common/keep-extremum.h"
 
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -758,7 +759,7 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
 {
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(of);
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
-        EntityIndex p = class_of_component(analysis, table[dyn->primary_base]);
+        EntityIndex p = analysis.base_class_of(dyn->primary_base);
         bool claimed = false;
         for (const PrimaryClaim &k : claims)
             claimed = claimed || k.virtual_class == p;
@@ -792,8 +793,13 @@ const char *ClassLayout::virtual_base_allocation()
     table.set(x, &EntityDetails::nv_alignment, alignment);
     if (!x.details().virtual_base_count)
         return "";
-    OwnedArray<EntityIndex> order;
-    analysis.virtual_bases_in_graph_order(c, order);
+    const sema::Class cls = analysis.class_of(c);
+    OwnedArray<sema::Class> order;
+    analysis.virtual_bases_in_graph_order(cls, order);
+    /* the virtual base class subobject of class v */
+    auto subobject_of = [&](EntityIndex v) -> Entity & {
+        return table[analysis.virtual_base_of(cls, analysis.class_of(v))];
+    };
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
     OwnedArray<PrimaryClaim> claims;
     OwnedArray<EntityIndex> visited, placed, work;
@@ -806,13 +812,12 @@ const char *ClassLayout::virtual_base_allocation()
         while (!work.empty()) {
             EntityIndex a = work.back();
             work.resize(work.size() - 1);
-            uint64_t at =
-                table[analysis.virtual_base_of(c, a)].details().offset;
+            uint64_t at = subobject_of(a).details().offset;
             for (const PrimaryClaim &k : claims) {
                 if (k.anchor != a)
                     continue;
-                table.set(table[analysis.virtual_base_of(c, k.virtual_class)],
-                          &EntityDetails::offset, at + k.offset);
+                table.set(subobject_of(k.virtual_class), &EntityDetails::offset,
+                          at + k.offset);
                 placed.append(k.virtual_class);
                 work.append(k.virtual_class);
             }
@@ -821,14 +826,15 @@ const char *ClassLayout::virtual_base_allocation()
     /* the virtual bases allocated with the primary base chain come first,
        their empty subobjects known before the others are placed (clang
        lays the primary base's subobjects out at its start) */
-    auto with_primary_chain = [&](EntityIndex v) {
+    auto with_primary_chain = [&](sema::Class v) {
         if (!dyn || !dyn->primary_base)
             return false;
-        Entity &b = table[analysis.virtual_base_of(c, v)];
+        Entity &b = subobject_of(v.index());
         /* allocated with the primary base chain: at the offset of the
            primary base and of the virtual base within it */
         const Entity &pb = table[dyn->primary_base];
-        EntityIndex pk = class_of_component(analysis, pb);
+        sema::Class pk =
+            analysis.class_of(analysis.base_class_of(dyn->primary_base));
         if (dyn->primary_is_virtual && pk == v) {
             table.set(b, &EntityDetails::offset, pb.details().offset);
         } else if (analysis.primary_chain_has(pk, v)) {
@@ -839,14 +845,15 @@ const char *ClassLayout::virtual_base_allocation()
         } else {
             return false;
         }
-        record(v, b.details().offset, false);
-        place_with(v);
+        record(v.index(), b.details().offset, false);
+        place_with(v.index());
         return true;
     };
-    for (EntityIndex v : order)
+    for (sema::Class v : order)
         with_primary_chain(v);
-    for (EntityIndex v : order) {
-        Entity &b = table[analysis.virtual_base_of(c, v)];
+    for (sema::Class virtual_base : order) {
+        EntityIndex v = virtual_base.index();
+        Entity &b = subobject_of(v);
         bool done = false;
         for (EntityIndex p : placed)
             done = done || p == v;
@@ -898,13 +905,14 @@ const char *ClassLayout::virtual_base_allocation()
     }
     /* (an indirect primary base whose subobject was never placed: as any
        virtual base) */
-    for (EntityIndex v : order) {
+    for (sema::Class virtual_base : order) {
+        EntityIndex v = virtual_base.index();
         bool done = false;
         for (EntityIndex p : placed)
             done = done || p == v;
         if (done)
             continue;
-        const char *rule = base(table[analysis.virtual_base_of(c, v)]);
+        const char *rule = base(subobject_of(v));
         if (rule[0])
             return rule;
         place_with(v);

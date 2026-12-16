@@ -238,7 +238,6 @@ verdict SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-se
 verdict SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++17: ill-formed for us, accepted by clang: line 26 (7 declarations)
 verdict SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++98: ill-formed for us, accepted by clang: line 26 (7 declarations)
 verdict SemaCXX/sizeless-1.cpp -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=gnu++17: ill-formed for us, accepted by clang: line 26 (7 declarations)
-verdict SemaCXX/type-traits-unsatisfied-diags.cpp -Wno-vla-cxx-extension -Wno-c++26-extensions -std=c++20: ill-formed for us, accepted by clang: line 137 (1 declarations)
 verdict SemaCXX/typo-correction-crash.cpp -std=c++17: ill-formed for us, accepted by clang: line 18 (4 declarations)
 verdict SemaCXX/using-decl-1.cpp -std=c++11: ill-formed for us, accepted by clang: line 238 (1 declarations)
 verdict SemaCXX/using-if-exists.cpp -std=c++20: ill-formed for us, accepted by clang: line 129 (2 declarations)

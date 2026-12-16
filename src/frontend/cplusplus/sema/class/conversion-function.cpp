@@ -897,9 +897,10 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         }
         bool repeated = false;
         base_step(c, owner, repeated);
-        if (introduced && !repeated && nonvirtual_subobjects(c, owner)) {
-            VTRY_SET(r, pointer_along_path(t, c, owner, to_pointer, false,
-                                           false, address));
+        if (introduced && !repeated &&
+            nonvirtual_subobjects(class_of(c), class_of(owner))) {
+            VTRY_SET(r, pointer_along_path(t, class_of(c), class_of(owner),
+                                           to_pointer, false, false, address));
         } else {
             VTRY_SET(r, pointer_to_base(t, c, owner, to_pointer, address));
         }

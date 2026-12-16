@@ -23,6 +23,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -285,7 +286,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             if (!base_step(t.entity, f.entity, ambiguous))
                 return of_form(Sequence::Form::Bad);
             OwnedArray<EntityIndex> steps;
-            if (ambiguous || !nonvirtual_path(t.entity, f.entity, steps))
+            if (ambiguous ||
+                !nonvirtual_path(class_of(t.entity), class_of(f.entity), steps))
                 return of_form(Sequence::Form::Unknown);
             /* [over.ics.rank]/4.4.3 and /4.4.6 order these as /4.4.4
                and /4.4.5 order D* to B*: the derived class first */

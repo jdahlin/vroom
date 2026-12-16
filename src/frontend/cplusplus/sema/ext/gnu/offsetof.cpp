@@ -18,6 +18,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -138,8 +139,8 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             if (named.entity && !named.ambiguous && !named.unknown &&
                 entity_table[named.entity].kind == Entity::Kind::Variable &&
                 entity_table[named.entity].nonstatic_member &&
-                virtual_base_of(record.entity,
-                                entity_table[named.entity].enclosing))
+                virtual_base_of(class_of(record.entity),
+                                class_of(entity_table[named.entity].enclosing)))
                 return ill_formed(n, "offsetof of a field of a virtual base",
                                   "ext.gnu");
             return not_supported_because(

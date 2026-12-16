@@ -9,6 +9,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -558,7 +559,8 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
            even if the base class is inaccessible */
         if (kinds == CastKind::Static)
             return implicit_conversion(at, m, to, true);
-        if (base_subobjects(b, d) != 1 || !nonvirtual_subobjects(b, d))
+        if (base_subobjects(b, d) != 1 ||
+            !nonvirtual_subobjects(class_of(b), class_of(d)))
             return ill_formed(at,
                               "if B is an ambiguous or virtual base class of "
                               "D, or a base class of a virtual base class of "
@@ -566,7 +568,7 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
                               "conversion is ill-formed",
                               "conv.mem");
         r = member_pointer_along_path(
-            at.first_token(), b, d,
+            at.first_token(), class_of(b), class_of(d),
             QualifiedType::make(type_table.pointer_to_member(b, source.operand),
                                 cv_none),
             false, false, m);
@@ -578,7 +580,8 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
         return not_supported_because(at, "expr.static.cast",
                                      "a member pointer cast between classes "
                                      "not related as derived and base");
-    if (base_subobjects(d, b) != 1 || !nonvirtual_subobjects(d, b))
+    if (base_subobjects(d, b) != 1 ||
+        !nonvirtual_subobjects(class_of(d), class_of(b)))
         return ill_formed(at,
                           "if no valid standard conversion from \"pointer to "
                           "member of B of type T\" to \"pointer to member of "
@@ -587,8 +590,8 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
     /* [expr.cast]/4: "in performing a static_cast in the following
        situations the conversion is valid even if the base class is
        inaccessible" */
-    return member_pointer_along_path(at.first_token(), d, b, to, true,
-                                     kinds == CastKind::Static, m);
+    return member_pointer_along_path(at.first_token(), class_of(d), class_of(b),
+                                     to, true, kinds == CastKind::Static, m);
 }
 
 /*
@@ -831,11 +834,10 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;
     handled = true;
-    EntityIndex derived = fp.entity;
-    EntityIndex base = tp.entity;
+    sema::Class derived = class_of(fp.entity), base = class_of(tp.entity);
     if (to_derived) {
-        derived = tp.entity;
-        base = fp.entity;
+        derived = class_of(tp.entity);
+        base = class_of(fp.entity);
     }
     /* [expr.cast]/4.2: a pointer to a virtual base is the static_cast's
        too, converted as [conv.ptr]/3's (one that is a public virtual base:

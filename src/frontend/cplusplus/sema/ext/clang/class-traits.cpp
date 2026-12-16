@@ -183,7 +183,8 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                 return not_supported_because(
                     n, "meta.rel",
                     "a base-of trait with a derived class that has no size");
-            value = class_of(dk.entity).derives_from(bk.entity);
+            Optional<sema::Class> base = as_class(bk.entity);
+            value = base && class_of(dk.entity).derives_from(base.value());
         }
         /* [meta.rel] is_pointer_interconvertible_base_of: "Derived is
            a standard-layout class and Base is Derived or one of its
