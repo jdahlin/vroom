@@ -440,12 +440,6 @@ NameClass Parser::classify_name(unsigned ahead, unsigned *length,
     return classify(*this, ahead, length, template_ids);
 }
 
-bool Parser::type_name_follows(unsigned ahead)
-{
-    unsigned length = 0;
-    return classify_name(ahead, &length) == NameClass::Type;
-}
-
 /* whether a decl-specifier-seq starts at the current token (for
    [dcl.ambig.res]: whether a parameter-declaration-clause could start) */
 bool Parser::at_decl_specifier(bool unknown_names)

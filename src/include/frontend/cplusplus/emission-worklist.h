@@ -153,10 +153,6 @@ class EmissionWorklist
         if (variant_slot[e])
             variants_ready.add(variant_slot[e] - 1);
     }
-    bool variants_wanted() const
-    {
-        return !variants_ready.empty();
-    }
     /* defines the complete object variant of each queued structor that is
        wanted, until none is left; a definition may queue more */
     template <class Define> bool drain_variants(Define define)

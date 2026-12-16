@@ -295,11 +295,6 @@ pp::DiagRecord *diag_record_note_add(pp::Context *p, pp::DiagRecord *d,
     return k;
 }
 
-const pp::DiagRecord *diag_records_first(const pp::Context *p)
-{
-    return p->diagnostic_head;
-}
-
 /* clang: a token from a macro expansion has the caret at the invocation and
    a range over all of it, and a note at the macro's body */
 

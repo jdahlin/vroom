@@ -127,11 +127,6 @@ void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
                                     ap));
 }
 
-int diag_warning_count(const pp::Context *p)
-{
-    return p->warning_count;
-}
-
 void diag_summary_print(pp::Context *p)
 {
     int fd;

@@ -109,16 +109,9 @@ void pressure()
                  * a saved numerator when needed, and the large multiplier. */
                 unsigned peak=materialize + (add || rem) + 1;
                 assert(walker_divide_unsigned_constant_check<PoolTarget>(&e,a,&r) == (count>=peak));
-                assert(a64_udivconst_ok(&e,a,&r) == (count>=peak));
             }
         }
     }
-    e.temporaries_in_use=0; e.temporaries_reserved=((1u<<CODEGEN_TEMPORARY_COUNT)-1) ^ 3u;
-    EmUdivconstRecipe corrected={.add=true};
-    CodegenValue in_register={.kind=CodegenValueRegister};
-    CodegenValue in_memory={.kind=CodegenValueAddress};
-    assert(a64_udivconst_ok(&e,in_register,&corrected));
-    assert(!a64_udivconst_ok(&e,in_memory,&corrected));
 }
 } // namespace
 int test_main()

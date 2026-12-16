@@ -88,7 +88,6 @@ enum class LanguageFeature : uint8_t {
 #undef LANGUAGE_FEATURE
     Count
 };
-const char *language_feature_name(LanguageFeature feature);
 
 /* [intro.compliance]/8: the extensions, by the implementation they come
    from (frontend/cplusplus/parser/ext/extensions.inc) */
@@ -99,10 +98,6 @@ enum class Extension : uint8_t {
 #undef EXTENSION
     Count
 };
-const char *extension_name(Extension e);
-ExtensionVendor extension_vendor_of(Extension e);
-const char *extension_reference(Extension e);
-const char *language_feature_reference(LanguageFeature feature);
 
 /*
  * [intro.defs] "implementation-defined behavior: behavior, for a well-formed
@@ -426,7 +421,6 @@ class DiagnosticConsumer
     mutable EnumArray<DiagnosticId, DiagnosticSeverity> severity_found = {};
 };
 
-const char *diagnostic_name(DiagnosticId id);
 const char *diagnostic_group(DiagnosticId id);
 /* whether -W<name> names a warning group (clang's __has_warning) */
 bool diagnostic_group_exists(const char *name);
@@ -716,7 +710,6 @@ class Lexer
     uint32_t scan_universal_character_name(uint32_t at, uint32_t *code_point,
                                            bool issue);
     uint32_t scan_identifier(uint32_t at, bool *spelling_differs);
-    uint32_t scan_white_space(uint32_t at);
     uint32_t scan_comment(uint32_t at);
     uint32_t scan_pp_number(uint32_t at, bool *spelling_differs);
     uint32_t scan_preprocessing_op_or_punc(uint32_t at,
@@ -903,7 +896,6 @@ class SourceFiles
     {
         return files.size();
     }
-    bool is_scratch(SourceLocation location) const;
     SourcePosition position(SourceLocation location) const;
     /* where a token's first character is: after any splices before it */
     SourceLocation first_character(const PreprocessingToken &token) const;

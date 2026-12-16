@@ -390,19 +390,6 @@ static inline uint32_t virbuild_value_resolve(VirbuildContext *V, uint32_t v)
     return r;
 }
 
-/* the bytes a load or store touches: its width, but all of a vector (whose
-   width field is the lane's, SPEC-vir 7.5.1) */
-static inline uint32_t virbuild_access_bytes(const VirbuildContext *V,
-                                             const vir::Insn *in)
-{
-    vir::Type type = in->type;
-    if (in->op == vir::Op::Store)
-        type = V->insns[in->b].insn.type;
-    if (vir::type_is_vector(type))
-        return vir::type_size(type);
-    return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
-}
-
 /* what the files share (each defined in the file named) */
 /* preir.c */
 VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes);

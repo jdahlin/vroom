@@ -6565,9 +6565,4 @@ VPRIV void walk_array_elements_clear(CodegenContext *e, uint32_t s)
     walk_array_elements_clear_t<VirbuildWalkTarget>(e, s);
 }
 
-VPRIV bool walk_parameter_constant_get(CodegenContext *e, uint32_t s,
-                                       CodegenValue *v)
-{
-    return walk_parameter_constant_get_t<VirbuildWalkTarget>(e, s, v);
-}
 } // namespace codegen

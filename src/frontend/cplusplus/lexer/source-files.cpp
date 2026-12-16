@@ -420,12 +420,6 @@ SourceFiles::find(SourceLocation location) const
     return files[lo];
 }
 
-bool SourceFiles::is_scratch(SourceLocation location) const
-{
-    Optional<const Entry &> e = find(location);
-    return e && e->scratch;
-}
-
 SourcePosition SourceFiles::position(SourceLocation location) const
 {
     Optional<const Entry &> e = find(location);

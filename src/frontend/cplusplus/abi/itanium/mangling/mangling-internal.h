@@ -696,15 +696,6 @@ inline PostfixOperationMemberAccess member_access_any(SyntaxElement e)
     return access;
 }
 
-/* ... whose name is an identifier */
-inline PostfixOperationMemberAccess member_access_written(SyntaxElement e)
-{
-    PostfixOperationMemberAccess access = member_access_any(e);
-    if (!access || !access.member().is_identifier())
-        return {};
-    return access;
-}
-
 /* the one child of node e, {} if e is a token or has more or fewer */
 inline SyntaxElement only_child(SyntaxElement e)
 {

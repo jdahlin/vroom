@@ -30,9 +30,6 @@ void claims_check(const char *rel, const char *opts, const char *name,
                   const Array<int> &error_lines, Array<ClaimFailure> *out,
                   ClaimCounts *counts);
 
-/* a claim as the clang type it says, in clang's spelling of a canonical type (tests, selftest) */
-char *claim_as_clang(const char *claim);
-
 /* the names an ELF64 object defines, one per line (llvm-nm --defined-only --just-symbol-name); null if unreadable */
 char *object_defined_names(const char *path);
 

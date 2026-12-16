@@ -35,16 +35,6 @@ bool ImplementationDefinedBehavior::has(LanguageFeature feature) const
     return edition >= f.since && edition < f.until;
 }
 
-const char *language_feature_name(LanguageFeature feature)
-{
-    return language_features[feature].name;
-}
-
-const char *language_feature_reference(LanguageFeature feature)
-{
-    return language_features[feature].reference;
-}
-
 } // namespace cplusplus
 
 namespace cplusplus
@@ -79,21 +69,6 @@ bool ImplementationDefinedBehavior::has(Extension e) const
     if (e == Extension::ClangBlocks)
         return blocks;
     return extension_vendors >> vendor & 1;
-}
-
-const char *extension_name(Extension e)
-{
-    return extensions[e].name;
-}
-
-ExtensionVendor extension_vendor_of(Extension e)
-{
-    return extensions[e].vendor;
-}
-
-const char *extension_reference(Extension e)
-{
-    return extensions[e].reference;
 }
 
 } // namespace cplusplus

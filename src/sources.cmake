@@ -58,7 +58,7 @@ endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
 # the C emitter (CEmitter: symbols, definitions, vtables, static storage), built apart
 set(cxxlower_SRC "")
-foreach(f definitions.cpp exceptions.cpp initialization.cpp member-pointers.cpp operators-and-calls.cpp psabi.cpp scopes.cpp statements.cpp static-storage.cpp symbols.cpp typeinfo.cpp values.cpp virtual-bases.cpp vtables.cpp)
+foreach(f definitions.cpp exceptions.cpp initialization.cpp psabi.cpp statements.cpp static-storage.cpp symbols.cpp typeinfo.cpp values.cpp virtual-bases.cpp vtables.cpp)
   list(APPEND cxxlower_SRC frontend/cplusplus/emit/${f})
 endforeach()
 set(cplusplus_SRC "")

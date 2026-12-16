@@ -165,8 +165,6 @@ int macros_dump(pp::Context *p, char **out, size_t *len);
 void header_cache_statistics_format(char *buf, size_t n);
 /* errors reported so far */
 int error_count(const pp::Context *p);
-/* the descriptor diagnostics are written to (the job's errfd; stderr when it has none) */
-int diagnostic_fd(const pp::Context *p);
 int diag_pragma_active(const pp::Context *p);
 int diag_pragma_count(
     const pp::Context *p); /* #pragma diagnostic transitions so far */
@@ -176,9 +174,6 @@ diag_warning_arguments(const pp::Context *p,
 const uint32_t *diag_warning_enabled_count_reference(
     const pp::Context *
         p); /* ... of them "warning" or "error": the count, for a test inline */
-/* a new build: forget the include answers; with lex_cache_flush and
- * pp_directory_cache_flush, every file is looked up and read again.  No TU may be running. */
-void include_cache_flush();
 
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
@@ -330,8 +325,6 @@ int diag_warning_level(pp::Context *p, const char *flag, bool on,
                        const char *const *groups, uint32_t loc);
 /* render (and keep) the record; a fatal error ends the TU */
 void diag_record_emit(pp::Context *p, pp::DiagRecord *d);
-/* the TU's records so far, in order (children under kids) */
-const pp::DiagRecord *diag_records_first(const pp::Context *p);
 /*
  * VCC_TRACK_DIAG=1 prints with each diagnostic where in vcc it was reported
  * (rustc's -Z track-diagnostics): each reporting function (cc_report_error, report,
@@ -360,8 +353,6 @@ int option_spell_limit(const pp::Context *p);
 int option_error_limit(const pp::Context *p);
 /* "N errors generated." (clang's summary), if there were any */
 void diag_summary_print(pp::Context *p);
-/* warnings reported so far */
-int diag_warning_count(const pp::Context *p);
 /* the end of the token at loc (an identifier, number or punctuator; loc + 1 if unknown) */
 uint32_t token_end_find(const pp::Context *p, uint32_t loc);
 int location_char(const pp::Context *p, uint32_t loc);
@@ -374,13 +365,6 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
 /* the source text from loc b to loc e (one file), NULL if unknown */
 const char *source_text(const pp::Context *p, uint32_t b, uint32_t e,
                         size_t *len);
-/* the source text from loc b to the end of its file, NULL if unknown */
-const char *source_rest(const pp::Context *p, uint32_t b, size_t *len);
-/* loc is on a macro name: where an object-like macro's body tokens are (vcc gives them the
-   invocation's location and no PP_TOKEN_FLAG_FROM_MACRO) */
-int location_is_in_macro(const pp::Context *p, uint32_t loc);
-/* name is a defined macro now */
-int macro_name_is_defined(const pp::Context *p, const char *name);
 
 /*
  * Top-level regions (headers included from the main file, cached or being

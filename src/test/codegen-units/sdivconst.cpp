@@ -101,7 +101,6 @@ void pressure()
                 a.kind=CodegenValueAddress;
             unsigned needed=materialize+1+(add||rem);
             assert(walker_divide_signed_constant_check<PoolTarget>(&e,a,&r)==(count>=needed));
-            assert(a64_sdivconst_ok(&e,a,&r)==(count>=needed));
         }
     }
 }

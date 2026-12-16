@@ -61,10 +61,6 @@ inline int file_open_write(const char *path)
 {
     return file_open(path, OPEN_WRITE | OPEN_CLOEXEC);
 }
-inline int file_open_readwrite(const char *path)
-{
-    return file_open(path, OPEN_RDWR | OPEN_CLOEXEC);
-}
 inline int file_create(const char *path, int mode = 0666)
 {
     return file_open(path, OPEN_WRITE | OPEN_CREATE | OPEN_TRUNC | OPEN_CLOEXEC,
@@ -80,20 +76,11 @@ inline int file_create_exclusive(const char *path, int mode = 0666)
     return file_open(path, OPEN_WRITE | OPEN_CREATE | OPEN_EXCL | OPEN_CLOEXEC,
                      mode);
 }
-inline int file_create_readwrite(const char *path, int mode = 0666)
-{
-    return file_open(path, OPEN_RDWR | OPEN_CREATE | OPEN_CLOEXEC, mode);
-}
 inline int file_create_readwrite_exclusive_at(Dir dir, const char *path,
                                               int mode = 0666)
 {
     return file_open_at(
         dir, path, OPEN_RDWR | OPEN_CREATE | OPEN_EXCL | OPEN_CLOEXEC, mode);
-}
-inline int file_append(const char *path, int mode = 0666)
-{
-    return file_open(
-        path, OPEN_WRITE | OPEN_CREATE | OPEN_APPEND | OPEN_CLOEXEC, mode);
 }
 
 /*

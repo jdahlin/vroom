@@ -131,7 +131,6 @@ class CTypeTable
        is refused */
     void refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at);
     bool is_reference(QualifiedType t) const;
-    bool without_linkage(QualifiedType t) const;
     /* an entity's identifier, appended to out */
     void spelling(EntityIndex e, OwnedBuffer &out);
 

@@ -1084,16 +1084,6 @@ void statistics_get(const as::Context *a, uint64_t *stmts, uint64_t *bytes)
     *bytes = a->statement_bytes;
 }
 
-void as_free(as::Context *a)
-{
-    vregion_unpoison(&a->expansion_text);
-    vregion_unpoison(&a->definitions);
-    port::memory_unmap(a->expansion_text.base, a->expansion_text.cap);
-    port::memory_unmap(a->definitions.base, a->definitions.cap);
-    port::memory_unmap(a->statement_buffer.base, a->statement_buffer.cap);
-    port::memory_unmap(a, sizeof *a);
-}
-
 void include_directory_set(as::Context *a, const char *dir)
 {
     a->incbin_directory = dir;

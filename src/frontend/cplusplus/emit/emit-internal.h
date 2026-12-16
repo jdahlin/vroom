@@ -262,11 +262,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t vtt(EntityIndex k, TokenIndex at);
     uint32_t vtt_define(EntityIndex k, uint32_t table, int storage,
                         uint32_t flags, TokenIndex at);
-    /* the address of the virtual base v of the object of class k at the
-       address p (and again, a second copy of it): it plus
-       the vbase offset in its virtual table ([abi:vtable-components]) */
-    uint32_t virtual_base_address(uint32_t p, uint32_t again, EntityIndex k,
-                                  EntityIndex v, cc::AstQualifiedType t);
     /* lowering a constructor's or destructor's body as one variant
        ([abi:mangling-special-ctor-dtor]): 1 complete object, 2 base object
        (which takes the VTT after this and leaves the virtual bases out),
@@ -404,16 +399,12 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t vcall_thunk(EntityIndex f, TokenIndex at);
     bool vcall_thunk_definitions();
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
-    uint32_t virtual_function(EntityIndex f, uint32_t object, TokenIndex at,
-                              uint32_t next = 0);
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
     uint32_t call_unexpected_function = 0;
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
              cxa_begin_catch = 0, cxa_free_exception = 0;
-    uint32_t hand_over_arguments(size_t first, OwnedArray<uint32_t> &arguments,
-                                 Optional<uint32_t &> callee = {});
     /* the declaration lowered now: the owner of what it makes live */
     EntityIndex declaring;
 
@@ -431,12 +422,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     EntityIndex enclosing_function(EntityIndex e) const
     {
         return cplusplus::enclosing_function(analysis.entity_table, e);
-    }
-    /* the function a member of a local class (or of a class nested in
-       one) is in, 0 for any other entity */
-    EntityIndex local_class_function(EntityIndex e) const
-    {
-        return next_enclosing_function(analysis.entity_table, e);
     }
     /* [impl.clang] visibility (STV_*): what a visibility attribute of k,
        or of the nearest class (when classes) or namespace around it,
@@ -487,10 +472,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the same for the reference members an aggregate's braced list
        initializes */
     OwnedArray<const SemanticNode *> extended_members;
-    /* [dcl.init.list]/6: the backing array of the std::initializer_list a
-       variable is (or is bound to by reference): the array's initializer,
-       none if init makes none */
-    Optional<const SemanticNode &> backing_array(SemanticIndex init) const;
     void declare_atexit(bool thread_local_var);
     uint32_t reference_temporary_symbol(cc::AstQualifiedType t, TokenIndex at);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic
@@ -620,11 +601,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool null_object_data(QualifiedType t, uint32_t s, TokenIndex at);
     bool needs_run_time(SemanticIndex n) const;
 };
-
-/* the C token of an operator, and whether it is a comparison
-   (operators-and-calls.cpp) */
-int c_operator(PreprocessingOpOrPunc op);
-bool is_comparison(int op);
 
 } // namespace cplusplus::emission
 

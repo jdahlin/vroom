@@ -105,10 +105,6 @@ bool group_reaches(const char *setting, size_t length, const char *group,
 
 } // namespace
 
-const char *diagnostic_name(DiagnosticId id)
-{
-    return descriptions[id].name;
-}
 bool diagnostic_group_exists(const char *name)
 {
     return static_cast<bool>(find_group(name, strlen(name)));

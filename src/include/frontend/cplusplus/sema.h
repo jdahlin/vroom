@@ -3912,9 +3912,6 @@ class SemanticAnalysis
                                             uint32_t &elements,
                                             TokenIndex &ellipsis);
     bool depends_on_template_parameter(QualifiedType t) const;
-    /* [temp.deduct.type]/5.7: t names a function type or a specialization
-       with a pack expansion that is not the last parameter or argument */
-    bool pack_expansion_not_last(QualifiedType t, uint32_t depth = 0) const;
     /* the template parameters a pack pattern's structured type names
        through references, pointers, cv and array element and bound; false
        when it names another kind of type or a non-pack parameter */
@@ -6471,7 +6468,6 @@ class SemanticAnalysis
        outer pending entries valid */
     OwnedArray<ParameterMeaning> pending_noexcept_parameters;
     size_t deferred_first_parameter = 0, deferred_parameter_count = 0;
-    void defer_noexcept(EntityIndex function, PendingNoexcept &p);
     bool templated_class(EntityIndex c) const;
     bool namespace_scope_class(EntityIndex c) const;
     AnalysisResult untemplated_requires_clause(SyntaxRef n, EntityIndex c,
@@ -9768,9 +9764,6 @@ class SemanticAnalysis
     AnalysisResult specialization_matching_in_progress(
         SyntaxRef at, TemplateRef class_template,
         const TemplateArgument *arguments, uint32_t count);
-    /* a template's own parameters as arguments */
-    void own_arguments(const FunctionTemplate &ft,
-                       OwnedArray<TemplateArgument> &arguments);
     /* [temp.inst]/2: the class template specialization, instantiated */
     AnalysisResult instantiate_class(SyntaxRef at, TemplateRef class_template,
                                      const TemplateArgument *arguments,

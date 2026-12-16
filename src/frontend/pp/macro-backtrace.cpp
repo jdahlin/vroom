@@ -650,19 +650,6 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
     }
 }
 
-int location_is_in_macro(const pp::Context *p, uint32_t loc)
-{
-    return pp::fixit_is_in_macro(p, loc, loc + 1);
-}
-
-int macro_name_is_defined(const pp::Context *p, const char *name)
-{
-    size_t n = strlen(name);
-    uint32_t id = common::intern_find(name, n, common::intern_hash(name, n));
-
-    return id && static_cast<bool>(pp::macro_table_get(p, id));
-}
-
 VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
                                   pp::DiagRecord *d)
 {

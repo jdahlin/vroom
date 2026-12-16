@@ -49,7 +49,6 @@ enum {
     ((1u << Rax) | (1u << Rcx) | (1u << Rdx) | (1u << Rsi) | (1u << Rdi) |     \
      (1u << R8) | (1u << R9) | (1u << R10))
 /* floating point temporaries: xmm8-xmm14 (xmm0-7 carry arguments and results, xmm15 is scratch) */
-#define X64_FLOAT_TEMPORARIES (((1u << XMM15) - 1) & ~((1u << XMM8) - 1))
 /* xmm16-xmm31 (zmm16-zmm31): records 48-63.  Only VIR gives them out, to
  * 512-bit values, which only EVEX instructions touch.  No effects mask has
  * their bits (bit 63 is the flags'): a record writing one is never dead. */
@@ -221,7 +220,6 @@ struct X64LoweringContext {
     Record *records; /* the function's records */
     uint32_t record_count, record_capacity;
     Record *two_address_records; /* twoaddr.c's output */
-    uint32_t two_address_record_count;
     uint32_t temporaries_in_use; /* temporaries in use (bit = register) */
     bool
         asm_callee_saved; /* inside an asm: out of temporaries, take a callee-saved register (saved by the prologue) */
@@ -236,9 +234,6 @@ struct X64LoweringContext {
         stack_pointer_frame; /* allocated VIR: virtual frame base, leaving rbp allocatable */
     int64_t frame_size,
         stack_pointer_delta; /* printer's final frame and temporary outgoing arguments */
-    /* locals.c: persistent homes, disjoint from expression temporaries and R12. */
-    uint32_t local_symbols[4];
-    uint8_t local_registers[4], local_register_count;
     /* the function's incoming arguments (abi.c) */
     int interrupt; /* interrupt handler parameter count, zero for normal ABI */
     int general_register_arguments,
@@ -404,11 +399,6 @@ VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz);
 /* an x87 record (fp.c) */ /* fatal under -mgeneral-regs-only / -mno-sse */
 /* abi-win64.c: the Microsoft x64 convention */
 VPRIV int x64w_argreg(int i);
-/* the current function's helper calls (__divti3, __addtf3, ...) follow Microsoft's convention */
-static inline bool x64w_helpers(const CodegenContext *e)
-{
-    return CODEGEN_IS_WIN64(e->compile_context);
-}
 
 /* eh.cpp: C++ exceptions' landing pads and table */
 VPRIV uint32_t x64_eh_site_new(WalkState *W);
@@ -444,8 +434,7 @@ enum {
 }; /* X64_ASM_OPERAND_X87: on the x87 stack, reg 0 st(0) (t), 1 st(1) (u) */
 
 struct X64AsmOperand {
-    uint8_t kind, register_number, is_output, is_input_output, is_float, fixed,
-        is_stack_pointer; /* sp: register ... asm("rsp") (ASM_CALL_CONSTRAINT): %rsp itself, nothing moved */
+    uint8_t kind, register_number, is_output, is_input_output, is_float, fixed;
     int8_t
         tied_output; /* an input: the output it shares a register with, -1 none */
     int size;        /* the operand's size in bytes (register names) */
@@ -453,10 +442,6 @@ struct X64AsmOperand {
         value; /* X64_ASM_OPERAND_IMMEDIATE: the value; an input's value until it is placed */
     CodegenLvalue
         lvalue; /* X64_ASM_OPERAND_MEMORY: the memory; outputs: where the result goes */
-    int64_t
-        parked_slot; /* a fixed input's value parked in this slot (0: none) */
-    int32_t
-        address_parked_slot; /* a register output's address parked in this slot until the store (0: none) */
     cc::AstQualifiedType type;
     uint32_t name;
 };

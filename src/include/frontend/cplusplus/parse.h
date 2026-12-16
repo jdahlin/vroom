@@ -1359,7 +1359,6 @@ class Parser
        does not parse is kept as its tokens, erroneous or unparsed, and the
        next one starts after it */
     NodeIndex recover_declaration(NodeIndex (Parser::*alternative)());
-    bool starts_module_declaration();
     NodeIndex block_or_function_declaration();
     NodeIndex simple_declaration_rest(size_t mark, TokenIndex first,
                                       const DeclSpecifierFacts &specifiers,
@@ -1398,9 +1397,6 @@ class Parser
        name followed by < is unknown (a template-id is P7's) */
     NameClass classify_name(unsigned ahead, unsigned *length,
                             bool template_ids = true);
-    /* a type-name at the current token (after any nested-name-specifier):
-       the identifier names a type in the scope the lookup finds */
-    bool type_name_follows(unsigned ahead);
     NodeIndex simple_type_specifier_with_name();
     ScopeIndex last_type_region = 0;
     NodeIndex elaborated_or_class_specifier(DeclSpecifierFacts &facts);

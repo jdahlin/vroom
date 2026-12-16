@@ -200,21 +200,6 @@ cc::AstQualifiedType ast_builder_type_vla(cc::Context *c,
     return cc::type_vla(c, element, size);
 }
 
-uint32_t ast_builder_vla_bounds_evaluated(cc::Context *c,
-                                          cc::AstQualifiedType t,
-                                          uint32_t value)
-{
-    return cc::vla_bounds_capture(c, t, 0, value, AST_NODE(value)->loc);
-}
-
-uint32_t ast_builder_sizeof_vla(cc::Context *c, cc::AstQualifiedType t)
-{
-    uint32_t n = cc::node_new(c, cc::AstNodeSizeofVla, c->t_size, 0);
-
-    AST_NODE(n)->b = t;
-    return n;
-}
-
 cc::AstQualifiedType
 ast_builder_type_function(cc::Context *c, cc::AstQualifiedType result,
                           const cc::AstQualifiedType *parameters,
@@ -299,13 +284,6 @@ void ast_builder_type_record_no_data(cc::Context *c,
                                      cc::AstQualifiedType record)
 {
     c->types.tags[AST_TYPE(c, record)->aux].flags |= cc::AstRecordFlagNoData;
-}
-
-uint64_t ast_builder_type_record_offset(cc::Context *c,
-                                        cc::AstQualifiedType record,
-                                        uint32_t field)
-{
-    return c->types.tags[AST_TYPE(c, record)->aux].f[field].off / 8;
 }
 
 uint64_t ast_builder_type_record_bit_offset(cc::Context *c,
@@ -706,11 +684,6 @@ void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
     c->syms[s].raw = kept;
 }
 
-void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node)
-{
-    c->syms[s].body = node;
-}
-
 void ast_builder_symbol_define(cc::Context *c, uint32_t s,
                                const uint32_t *parameters, uint32_t count,
                                uint32_t location)
@@ -738,11 +711,6 @@ void ast_builder_toplevel(cc::Context *c, uint32_t s)
 
 /* ---- nodes ---- */
 
-bool ast_builder_node_is_call(cc::Context *c, uint32_t n)
-{
-    return c->nodes[n].op == cc::AstNodeCall;
-}
-
 void ast_builder_location_describer(
     cc::Context *c,
     bool (*describe)(void *context, uint32_t location, const char **name,
@@ -751,12 +719,6 @@ void ast_builder_location_describer(
 {
     c->describe_location = describe;
     c->describe_location_context = context;
-}
-
-void ast_builder_node_location(cc::Context *c, uint32_t n, uint32_t location)
-{
-    if (c->describe_location)
-        c->nodes[n].loc = location;
 }
 
 bool ast_builder_debugging(cc::Context *c)
@@ -784,20 +746,6 @@ uint32_t ast_builder_node(cc::Context *c, int op, cc::AstQualifiedType t,
     c->nodes[n].c = c_;
     c->nodes[n].aux = aux;
     c->nodes[n].flags = flags;
-    return n;
-}
-
-uint32_t ast_builder_member(cc::Context *c, uint32_t object, uint32_t field,
-                            cc::AstQualifiedType t)
-{
-    uint32_t n = cc::node_new(c, cc::AstNodeMember, t, 0);
-    cc::AstQualifiedType record =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(c->nodes[object].ty);
-
-    c->nodes[n].a = object;
-    c->nodes[n].b = AST_TYPE(c, record)->aux;
-    c->nodes[n].c = field;
-    c->nodes[n].flags = c->nodes[object].flags & cc::AstNodeFlagLvalue;
     return n;
 }
 
@@ -1025,31 +973,6 @@ int ast_builder_x86_header_params(const char *name, size_t length)
     return cc::x86_header_body_params(name, length);
 }
 
-uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
-                                     size_t length, const uint32_t *args,
-                                     uint32_t n)
-{
-    return cc::x86_header_call_build(c, name, length, args, n, 0);
-}
-
-uint32_t ast_builder_abs_call(cc::Context *c, const char *name, size_t length,
-                              uint32_t arg, bool builtin)
-{
-    if (!builtin && (c->o->no_builtin ||
-                     cc::library_builtin_is_disabled(c->o, name, length)))
-        return 0;
-    return cc::builtin_abs_build(c, name, length, arg, 0);
-}
-
-uint32_t ast_builder_math_call(cc::Context *c, const char *name, size_t length,
-                               uint32_t call, bool builtin)
-{
-    if (!builtin && (c->o->no_builtin ||
-                     cc::library_builtin_is_disabled(c->o, name, length)))
-        return 0;
-    return cc::builtin_math_inline_build(c, name, length, call, 0);
-}
-
 CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
                                        common::VspanRange<const uint32_t> args,
                                        uint32_t loc)
@@ -1084,53 +1007,6 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
     AST_NODE(call)->b = cc::id_list_freeze(c, &typed);
     AST_NODE(call)->c = typed.n;
     return call;
-}
-
-uint32_t ast_builder_library_forward(cc::Context *c, const char *name,
-                                     size_t length, cc::AstQualifiedType result,
-                                     const uint32_t *args, uint32_t n)
-{
-    if (c->o->no_builtin || cc::library_builtin_is_disabled(c->o, name, length))
-        return 0;
-    return cc::library_forward_build(c, name, length, result, args, n, 0);
-}
-
-uint32_t ast_builder_shuffle_vector(cc::Context *c, cc::AstQualifiedType t,
-                                    uint32_t a, uint32_t b,
-                                    const int32_t *indices, uint32_t count)
-{
-    std::array<uint32_t, 2 + 64> items;
-    uint32_t n = 0;
-    items[n++] = a;
-    items[n++] = b;
-    for (uint32_t i = 0; i < count && n < 2 + 64; i++)
-        items[n++] = cc::ast_builder_integer(
-            c, cc::ast_builder_type_basic(cc::AstTypeInt), indices[i]);
-    return cc::ast_builder_node(c, cc::AstNodeBuiltin, t, 0,
-                                cc::ast_builder_list(c, items.data(), n), n,
-                                cc::CcBuiltinShufflevector, 0);
-}
-
-uint32_t ast_builder_vector_saturate(cc::Context *c, bool sub, uint32_t a,
-                                     uint32_t b)
-{
-    return cc::vector_saturate(c, sub, a, b, 0);
-}
-
-uint32_t ast_builder_vector_minmax(cc::Context *c, bool max, uint32_t a,
-                                   uint32_t b)
-{
-    return cc::vector_minmax(c, max, a, b, 0);
-}
-
-uint32_t ast_builder_vector_abs(cc::Context *c, uint32_t a)
-{
-    return cc::vector_abs(c, a, 0);
-}
-
-uint32_t ast_builder_vector_reduce(cc::Context *c, int op, uint32_t a)
-{
-    return cc::vector_reduce(c, op, a, 0);
 }
 
 uint32_t ast_builder_x86_generic(cc::Context *c, const char *name,
@@ -1177,50 +1053,6 @@ uint32_t ast_builder_x86_generic_operands(cc::Context *c, const char *name,
     return ast_builder_x86_generic(c, name, nodes.data(), count);
 }
 
-uint32_t ast_builder_complex(cc::Context *c, cc::AstQualifiedType t,
-                             uint32_t re, uint32_t im)
-{
-    uint32_t p0 = 0, p1 = 0;
-    re = cc::lowering_once(c, cc::node_rvalue(c, re), &p0);
-    im = cc::lowering_once(c, cc::node_rvalue(c, im), &p1);
-    return cc::lowering_sequence(
-        c, p0,
-        cc::lowering_sequence(c, p1, cc::complex_node_new(c, t, re, im, 0)));
-}
-
-uint32_t ast_builder_complex_part(cc::Context *c, uint32_t v, int op)
-{
-    if (op == 0 || op == 1)
-        return cc::complex_part(c, v, op);
-    uint32_t pre = 0;
-    v = cc::lowering_once(c, cc::node_rvalue(c, v), &pre);
-    cc::AstQualifiedType vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(v)->ty);
-    cc::AstQualifiedType et = cc::complex_element_type(c, vt);
-    uint32_t re = cc::node_rvalue(c, cc::complex_part(c, v, 0));
-    uint32_t im = cc::node_rvalue(c, cc::complex_part(c, v, 1));
-    uint32_t neg_im = cc::node_new(c, cc::AstNodeUnary, et, 0);
-    AST_NODE(neg_im)->a = im;
-    AST_NODE(neg_im)->aux = lex::LexTokenMinus;
-    return cc::lowering_sequence(c, pre,
-                                 cc::complex_node_new(c, vt, re, neg_im, 0));
-}
-
-uint32_t ast_builder_convert_vector(cc::Context *c, cc::AstQualifiedType t,
-                                    uint32_t vector)
-{
-    return cc::vector_convert_node(c, t, vector, 0);
-}
-
-uint32_t ast_builder_atomic_load(cc::Context *c, cc::AstQualifiedType t,
-                                 uint32_t pointer, uint32_t order)
-{
-    std::array<uint32_t, 2> arguments = {pointer, order};
-
-    return cc::ast_builder_node(c, cc::AstNodeBuiltin, t, 0,
-                                cc::ast_builder_list(c, arguments.data(), 2), 2,
-                                cc::CcBuiltinAtomicLoadN, 0);
-}
-
 uint32_t ast_builder_integer(cc::Context *c, cc::AstQualifiedType t,
                              int64_t value)
 {
@@ -1232,22 +1064,6 @@ uint32_t ast_builder_integer(cc::Context *c, cc::AstQualifiedType t,
         return cc::node_integer_new(
             c, static_cast<I128>(static_cast<uint64_t>(value)), t, 0);
     return cc::node_integer_new(c, static_cast<I128>(value), t, 0);
-}
-
-uint32_t ast_builder_floating(cc::Context *c, cc::AstQualifiedType t,
-                              double value)
-{
-    return cc::node_float_new(c, value, t, 0);
-}
-
-uint32_t ast_builder_floating_literal(cc::Context *c, cc::AstQualifiedType t,
-                                      const char *spelling, size_t length)
-{
-    U128 q = common::softfloat_parse_with_precision(
-        spelling, length, cc::float_precision_bits(c, t));
-    if (cc::type_is_float128(c, t))
-        return cc::node_float128_new(c, q, t, 0);
-    return cc::node_float_new(c, common::softfloat_to_double(q), t, 0);
 }
 
 static uint32_t ast_builder_string_hash(const Cstr &s)
@@ -1344,26 +1160,6 @@ uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length)
     return l;
 }
 
-uint32_t ast_builder_label_define(cc::Context *c, uint32_t l,
-                                  uint32_t statement)
-{
-    uint32_t n = cc::statement_new(c, cc::AstNodeLabel, 0, l, 0, statement);
-
-    c->labels[l].defined = n;
-    return n;
-}
-
-uint32_t ast_builder_label_address(cc::Context *c, uint32_t l)
-{
-    uint32_t r =
-        cc::node_new(c, cc::AstNodeLabelAddress,
-                     cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid)), 0);
-
-    AST_NODE(r)->a = l;
-    c->labels[l].addr_taken = 1;
-    return r;
-}
-
 uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l)
 {
     if (!c->labels[l].addr_taken)
@@ -1375,11 +1171,6 @@ uint32_t ast_builder_label_address_taken(cc::Context *c, uint32_t l)
 {
     c->labels[l].addr_taken = 1;
     return codegen::codegen_label_reference(l);
-}
-
-uint32_t ast_builder_goto_indirect(cc::Context *c, uint32_t address)
-{
-    return cc::statement_new(c, cc::AstNodeGotoIndirect, 0, address, 0, 0);
 }
 
 /* a string of c->strs for text, its index + 1 (as the C parser's asm
@@ -1447,23 +1238,6 @@ void ast_builder_file_asm(cc::Context *c, cc::AstBuilderAsmText tmpl)
                                             nullptr, 0, 0, nullptr, 0);
 }
 
-uint32_t ast_builder_case_range(cc::Context *c, int64_t lo, int64_t hi,
-                                uint32_t s)
-{
-    uint32_t n =
-        cc::statement_new(c, cc::AstNodeCase, 0, c->nipool, c->nipool + 1, s);
-
-    c->ipool[c->nipool] = static_cast<I128>(lo);
-    c->ipool[c->nipool + 1] = static_cast<I128>(hi);
-    c->nipool += 2;
-    return n;
-}
-
-uint32_t ast_builder_case(cc::Context *c, int64_t value, uint32_t s)
-{
-    return cc::ast_builder_case_range(c, value, value, s);
-}
-
 uint32_t ast_builder_end_catch_function(cc::Context *c)
 {
     if (!c->eh_end_catch_sym)
@@ -1472,78 +1246,9 @@ uint32_t ast_builder_end_catch_function(cc::Context *c)
     return c->eh_end_catch_sym;
 }
 
-uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
-                         const cc::AstBuilderCatch *handlers, uint32_t count)
-{
-    cc::AstQualifiedType v = cc::ast_builder_type_basic(cc::AstTypeVoid);
-    uint32_t depth = c->syms[exception].depth, items[1 + 2 * 64], n = 0,
-             scope_items[2], block[1 + 4 * 64 + 4], m = 0;
-
-    if (count > 64)
-        return 0;
-    cc::ast_builder_exceptions_ready(c, true);
-    uint32_t end = cc::ast_builder_label(c, "", 0);
-    uint32_t scope = cc::ast_builder_symbol(
-        c, cc::AstSymbolVariable, "", 0,
-        cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstStorageAuto,
-        cc::AstSymbolFlagUsed, depth);
-    Attrs *a = ast_builder_attributes(c, scope);
-
-    c->syms[exception].flags |= cc::AstSymbolFlagAddressTaken;
-    items[n++] = exception;
-    block[m++] = cc::ast_builder_node(c, cc::AstNodeDeclaration, v, exception,
-                                      0, 0, 0, 0);
-    scope_items[0] =
-        cc::ast_builder_node(c, cc::AstNodeDeclaration, v, scope, 0, 0, 0, 0);
-    scope_items[1] = body;
-    std::array<uint32_t, 64> labels;
-
-    for (uint32_t i = 0; i < count; i++) {
-        labels[i] = cc::ast_builder_label(c, "", 0);
-        items[n++] = handlers[i].type;
-        items[n++] = labels[i];
-    }
-    a->catch_list = cc::ast_builder_list(c, items, n);
-    a->catch_count = count;
-    a->cleanup = exception;
-    block[m++] =
-        cc::ast_builder_node(c, cc::AstNodeBlock, v, 0,
-                             cc::ast_builder_list(c, scope_items, 2), 2, 0, 0);
-    block[m++] = cc::ast_builder_node(c, cc::AstNodeGoto, v, end, 0, 0, 0, 0);
-    for (uint32_t i = 0; i < count; i++) {
-        block[m++] =
-            cc::ast_builder_label_define(c, labels[i], handlers[i].body);
-        block[m++] =
-            cc::ast_builder_node(c, cc::AstNodeGoto, v, end, 0, 0, 0, 0);
-    }
-    block[m++] = cc::ast_builder_label_define(
-        c, end, cc::ast_builder_node(c, cc::AstNodeBlock, v, 0, 0, 0, 0, 0));
-    return cc::ast_builder_node(c, cc::AstNodeBlock, v, 0,
-                                cc::ast_builder_list(c, block, m), m, 0, 0);
-}
-
-uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
-                                  uint32_t count)
-{
-    std::array<uint32_t, 1 + 64> items;
-
-    if (count > 64)
-        return 0;
-    items[0] = count;
-    for (uint32_t i = 0; i < count; i++)
-        items[1 + i] = types[i];
-    return AST_CATCH_FILTER | cc::ast_builder_list(c, items.data(), 1 + count);
-}
-
 bool ast_builder_exceptions_enabled(cc::Context *c)
 {
     return c->o->eh != 0 || c->o->ms_eh != 0;
-}
-
-/* the Itanium run time's catch handlers, guards and terminate filters (not on the Microsoft ABI yet: EW3, EW4) */
-bool ast_builder_exceptions_itanium(cc::Context *c)
-{
-    return c->o->eh != 0;
 }
 
 /* [ext:microsoft] exceptions on x86_64-pc-windows-msvc: only the throw-expression is lowered (doc/PLAN-msvc.md EW1) */

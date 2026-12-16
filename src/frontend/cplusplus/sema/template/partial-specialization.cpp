@@ -1303,50 +1303,6 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
     }
 }
 
-bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
-                                               uint32_t depth) const
-{
-    if (depth > 8)
-        return false;
-    const struct Type &r = type_table[t.unqualified()];
-    if (r.kind == Type::Kind::Function) {
-        CheckedSpan<const QualifiedType> list =
-            type_table.parameters(t.unqualified());
-        for (uint32_t i = 0; i < r.parameter_count; i++) {
-            if (type_table[list[i].unqualified()].kind ==
-                    Type::Kind::PackExpansion &&
-                i + 1 != r.parameter_count)
-                return true;
-            if (pack_expansion_not_last(list[i], depth + 1))
-                return true;
-        }
-        return pack_expansion_not_last(r.operand, depth + 1);
-    }
-    if (r.kind == Type::Kind::PackExpansion)
-        return pack_expansion_not_last(r.operand, depth + 1);
-    if (r.kind == Type::Kind::Dependent &&
-        entity_table[r.entity].instantiation) {
-        uint32_t count = specialization_argument_count(r.entity);
-        for (uint32_t i = 0; i < count; i++) {
-            const TemplateArgument &a =
-                specialization_template_argument(r.entity, i);
-            if (a.kind == TemplateArgument::KindT::Type &&
-                pack_expansion_not_last(a.type, depth + 1))
-                return true;
-            if (a.kind != TemplateArgument::KindT::Pack)
-                continue;
-            for (auto [k, argument] :
-                 enumerate(pack_arguments.run(a.value, a.count))) {
-                const TemplateArgument &e = argument;
-                if (e.kind == TemplateArgument::KindT::Pack &&
-                    e.count == UINT32_MAX && k + 1 != a.count)
-                    return true;
-            }
-        }
-    }
-    return false;
-}
-
 /* [temp.deduct.type]/8: a partial specialization's argument x against
    the argument y it is matched with, the parameters it names deduced
    into d (set) */

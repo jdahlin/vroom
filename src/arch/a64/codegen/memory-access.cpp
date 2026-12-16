@@ -13,15 +13,6 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
                                       uint32_t align)
 {
     align = std::max<uint32_t>(align, 1);
-    if (align >
-        16) { /* x28: the base of the realigned frame if it turns out dynamic */
-        if (e->local_register_candidate_count)
-            VLONGJMP(
-                e->bail_jump,
-                2); /* it holds a register variable (they start at x28): again without */
-        e->temporaries_reserved |=
-            1u << codegen_temporary_index(A64_REGISTER_FRAME_BASE);
-    }
     e->frame_alignment = std::max(
         align,
         e->frame_alignment); /* over 16: a64_function_finish realigns sp to it */

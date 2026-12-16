@@ -598,7 +598,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     e->is_reachable = true;
     x64_begin(e, sym);
     e->x64_context->stack_pointer_frame = spframe;
-    e->x64_context->interrupt = e->x64_context->local_register_count = 0;
+    e->x64_context->interrupt = 0;
     if (interrupt)
         e->x64_context->interrupt = static_cast<int>(
             T(e->compile_context,

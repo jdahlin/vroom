@@ -534,14 +534,6 @@ bool claims_load(const char *dir)
     return blocks.n > 0;
 }
 
-char *claim_as_clang(const char *claim)
-{
-    ParsedType t;
-    if (!parse_claim(claim, &t))
-        return nullptr;
-    return render(t, t.root, "");
-}
-
 static void declarations_check(const Block &b, const char *name,
                                const char *declarations,
                                const Array<int> &error_lines,

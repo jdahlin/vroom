@@ -9,24 +9,6 @@ namespace cplusplus
 {
 
 /*
- * [lex.pptoken]/2: white space "consists of comments, or white-space
- * characters (space, horizontal tab, new-line, vertical tab, and form-feed),
- * or both".  The white-space characters from `at`; comments are scanned by
- * scan_comment.  A splice between them is part of the white space.
- */
-uint32_t Lexer::scan_white_space(uint32_t at)
-{
-    /* OPTIMIZATION: spaces and tabs, 16 or 32 at a time (simd-search.h) */
-    at = lex_search(LexStop::Blank, file.physical_characters, at);
-    for (;;) {
-        TranslationCharacter t = peek(at);
-        if (!t.extent || !is_white_space_character(t.character))
-            return at;
-        at += t.extent;
-    }
-}
-
-/*
  * [lex.comment]/1: "The characters /\* start a comment, which terminates with
  * the characters *\/.  These comments do not nest.  The characters // start a
  * comment, which terminates immediately before the next new-line character."

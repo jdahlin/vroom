@@ -221,33 +221,4 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
     AST_NODE(e)->aux = cc::AstCallMusttail;
 }
 
-/* C++'s lowering: mark the call whose value the return statement's operand is (through the casts
-   that change no bits, a reference's address of what it names and a comma's left operand);
-   false: it is no call */
-bool ast_builder_musttail(cc::Context *c, uint32_t value)
-{
-    while (value) {
-        const cc::Node *x = AST_NODE(value);
-
-        if (x->op == cc::AstNodeCall) {
-            AST_NODE(value)->aux = cc::AstCallMusttail;
-            return true;
-        }
-        if (x->op == cc::AstNodeCast &&
-            (x->aux == cc::AstCastNop ||
-             x->aux == cc::AstCastPointerToPointer ||
-             x->aux == cc::AstCastVoid)) {
-            value = x->a;
-        } else if (x->op == cc::AstNodeAddress &&
-                   AST_NODE(x->a)->op == cc::AstNodeDereference) {
-            value = AST_NODE(x->a)->a;
-        } else if (x->op == cc::AstNodeComma) {
-            value = x->b;
-        } else {
-            return false;
-        }
-    }
-    return false;
-}
-
 } // namespace cc

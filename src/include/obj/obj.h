@@ -238,7 +238,6 @@ static inline void set_coff_msvc(obj::ElfObj *o, int msvc)
 #include "common/fail.h" /* vjob_fail: input-driven overflow (an arena or region full) ends the job */
 namespace obj
 {
-void elf_free(obj::ElfObj *o);
 VFORMAT(2, 3) void elf_error(obj::ElfObj *o, const char *fmt, ...);
 
 /* Sections.  elf_section() returns the existing section for (name, group)
@@ -519,11 +518,6 @@ const char *coff_seh_handler_data(obj::ElfObj *o, uint32_t *section);
 /* .seh_endproc: *section is the function's section (MC switches back to it) */
 const char *coff_seh_end(obj::ElfObj *o, uint32_t label, uint32_t *section);
 int coff_seh_open(obj::ElfObj *o); /* a frame without .seh_endproc */
-
-/* Section-relative value of a defined symbol after layout (valid only in
- * elf_finish and later); for same-frag symbols at any time. */
-int elf_sym_frag_off(obj::ElfObj *o, uint32_t sym, uint32_t *frag,
-                     uint64_t *off);
 
 } // namespace obj
 #endif

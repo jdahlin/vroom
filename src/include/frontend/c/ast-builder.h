@@ -85,8 +85,6 @@ void ast_builder_location_describer(
 uint32_t ast_builder_location(cc::Context *c, uint32_t location);
 /* whether there is a describer: the debug setters do something */
 bool ast_builder_debugging(cc::Context *c);
-/* one node's */
-void ast_builder_node_location(cc::Context *c, uint32_t n, uint32_t location);
 /* the source's identifier of a symbol named by its linkage name, for the
    function's debug entry */
 void ast_builder_symbol_debug_kind(cc::Context *c, uint32_t s, int kind);
@@ -166,13 +164,6 @@ cc::AstQualifiedType ast_builder_type_array(cc::Context *c,
 cc::AstQualifiedType ast_builder_type_vla(cc::Context *c,
                                           cc::AstQualifiedType element,
                                           uint32_t size);
-/* value, after the bounds of the variable length arrays t has (it or what
-   it points to) are evaluated and kept for t's later uses */
-uint32_t ast_builder_vla_bounds_evaluated(cc::Context *c,
-                                          cc::AstQualifiedType t,
-                                          uint32_t value);
-/* sizeof of the variable length array type t: a size_t read at run time */
-uint32_t ast_builder_sizeof_vla(cc::Context *c, cc::AstQualifiedType t);
 cc::AstQualifiedType
 ast_builder_type_function(cc::Context *c, cc::AstQualifiedType result,
                           const cc::AstQualifiedType *parameters,
@@ -217,10 +208,6 @@ void ast_builder_type_record_complete(
     const cc::AstQualifiedType *fields, const char *const *names,
     const size_t *lengths, const uint32_t *aligned, const uint8_t *packed,
     const int32_t *widths, uint32_t count);
-/* the offset of field i of a complete record, in bytes */
-uint64_t ast_builder_type_record_offset(cc::Context *c,
-                                        cc::AstQualifiedType record,
-                                        uint32_t field);
 /* ... in bits (a bit-field's first bit) */
 uint64_t ast_builder_type_record_bit_offset(cc::Context *c,
                                             cc::AstQualifiedType record,
@@ -294,28 +281,9 @@ struct AstBuilderCatch {
     uint32_t type; /* _ZTI symbol, 0: catch (...) */
     uint32_t body; /* the handler's statement */
 };
-/* A try statement: body, then the handlers.  `exception` is a void * local the builder declares in the
-   statement's own block (the caller does not): when a handler is entered it holds the pointer the
-   unwinder delivered, the operand of __cxa_begin_catch.  The statement the handler runs to its end
-   continues after the try; a call in `body` that unwinds is matched against the handlers in order
-   (the selector against the type table, as [except.handle]), cleanup variables in between run, and none
-   matching continues the unwinding.  The back end matches types only through the LSDA: the handler's
-   body calls __cxa_begin_catch(exception) itself and keeps __cxa_end_catch on every exit by a
-   cleanup variable whose function is ast_builder_end_catch_function (the call [except.handle]
-   describes).  Returns the statement. */
-uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
-                         const cc::AstBuilderCatch *handlers, uint32_t count);
-/* A handler type that is a filter of the types (_ZTI symbols): the handler is entered, with a negative
-   selector, when an exception none of the types matches reaches it, and no handler outside it is
-   searched; one any type matches unwinds on (an LSDA filter, Itanium C++ ABI 2.5.3; a dynamic
-   exception specification, whose handler calls __cxa_call_unexpected).  The handler must be the last
-   of the outermost try of the function. */
-uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
-                                  uint32_t count);
 /* whether the translation unit has exceptions (landing pads are made) */
 bool ast_builder_exceptions_enabled(cc::Context *c);
 bool ast_builder_exceptions_ms(cc::Context *c);
-bool ast_builder_exceptions_itanium(cc::Context *c);
 /* whether function s may use a population count instruction: false for
    x86-64 without POPCNT */
 bool ast_builder_has_popcount(cc::Context *c, uint32_t s);
@@ -352,8 +320,6 @@ void ast_builder_symbol_visibility(cc::Context *c, uint32_t s, const char *name,
 /* GNU C's __attribute__((aligned(alignment))) on a variable: its least
    alignment in bytes */
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment);
-/* a function's body block, or a variable's initializer */
-void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node);
 /* s is a function defined by a front end that builds its code apart (as
    VIR): its parameter symbols and the location of its definition (0: none) */
 void ast_builder_symbol_define(cc::Context *c, uint32_t s,
@@ -377,11 +343,7 @@ uint32_t ast_builder_node(cc::Context *c, int op, cc::AstQualifiedType t,
                           uint8_t flags);
 uint32_t ast_builder_list(cc::Context *c, const uint32_t *items,
                           uint32_t count);
-/* musttail.cpp: mark the call a return statement's operand is (false: none) */
-bool ast_builder_musttail(cc::Context *c, uint32_t value);
 
-/* whether node n is a call (what AST_NODE_CALL_INTO takes) */
-bool ast_builder_node_is_call(cc::Context *c, uint32_t n);
 /* a builtin of the C front end's table named so (name[0..length)): its
    signature in the table's letters (the result, then the parameters), or
    NULL; ast_builder_builtin_call is its call of type t, the arguments
@@ -401,23 +363,6 @@ inline uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
    ...); 0 if it is not one */
 /* the parameters of the one name[0..length) is, -1 if it is none */
 int ast_builder_x86_header_params(const char *name, size_t length);
-uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
-                                     size_t length, const uint32_t *args,
-                                     uint32_t n);
-/* abs, labs or llabs (name[0..length)) of an argument of its type, as an
-   expression; 0 if it is not one, and with -fno-builtin unless `builtin`
-   (the __builtin_ name was called) */
-uint32_t ast_builder_abs_call(cc::Context *c, const char *name, size_t length,
-                              uint32_t arg, bool builtin);
-/* the call `call` of sqrt, fmin or fmax computed in place; 0 as for
-   ast_builder_abs_call */
-uint32_t ast_builder_math_call(cc::Context *c, const char *name, size_t length,
-                               uint32_t call, bool builtin);
-/* a library call written as what the front end computes (creal, bzero,
-   strlen of a literal, ...); 0 as for ast_builder_abs_call */
-uint32_t ast_builder_library_forward(cc::Context *c, const char *name,
-                                     size_t length, cc::AstQualifiedType result,
-                                     const uint32_t *args, uint32_t n);
 /* the C library function the builtin __builtin_NAME (name[0..length) is
    NAME) declares implicitly, as clang does: its prototype in the front
    end's builtin table letters (*clang_encoding false) or in clang's
@@ -432,20 +377,6 @@ bool ast_builder_library_builtin(const char *name, size_t length,
    points to, 3 int, 4 unsigned int */
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
                               int *result);
-/* __builtin_convertvector(vector, t): each element of vector converted
-   to the element type of t, a vector type of as many elements */
-/* __builtin_shufflevector(a, b, indices...): lanes of a then b, -1 any */
-uint32_t ast_builder_shuffle_vector(cc::Context *c, cc::AstQualifiedType t,
-                                    uint32_t a, uint32_t b,
-                                    const int32_t *indices, uint32_t count);
-/* __builtin_elementwise_min / _max of two vectors of one integer type */
-/* ... _add_sat / _sub_sat */
-uint32_t ast_builder_vector_saturate(cc::Context *c, bool sub, uint32_t a,
-                                     uint32_t b);
-uint32_t ast_builder_vector_minmax(cc::Context *c, bool max, uint32_t a,
-                                   uint32_t b);
-uint32_t ast_builder_vector_abs(cc::Context *c, uint32_t a);
-uint32_t ast_builder_vector_reduce(cc::Context *c, int op, uint32_t a);
 uint32_t ast_builder_x86_generic(cc::Context *c, const char *name,
                                  const uint32_t *values, uint32_t n);
 /* an operand of an x86 builtin whose code is a stencil: a constant (its
@@ -464,27 +395,10 @@ uint32_t ast_builder_x86_operands_call(cc::Context *c, const char *name,
 uint32_t ast_builder_x86_generic_operands(cc::Context *c, const char *name,
                                           const AstBuilderOperand *operands,
                                           uint32_t count);
-uint32_t ast_builder_complex(cc::Context *c, cc::AstQualifiedType t,
-                             uint32_t re, uint32_t im);
-uint32_t ast_builder_complex_part(cc::Context *c, uint32_t v, int op);
-uint32_t ast_builder_convert_vector(cc::Context *c, cc::AstQualifiedType t,
-                                    uint32_t vector);
-/* __atomic_load_n(pointer, order): a load of type t, pointer a node of
-   type t * */
-uint32_t ast_builder_atomic_load(cc::Context *c, cc::AstQualifiedType t,
-                                 uint32_t pointer, uint32_t order);
-/* field `field` of object, a node of record type: an lvalue if object is
-   one */
-uint32_t ast_builder_member(cc::Context *c, uint32_t object, uint32_t field,
-                            cc::AstQualifiedType t);
 /* value: the constant's 64 bits, sign-extended for a signed type and
    zero-extended for an unsigned one (unsigned __int128 included) */
 uint32_t ast_builder_integer(cc::Context *c, cc::AstQualifiedType t,
                              int64_t value);
-uint32_t ast_builder_floating(cc::Context *c, cc::AstQualifiedType t,
-                              double value);
-uint32_t ast_builder_floating_literal(cc::Context *c, cc::AstQualifiedType t,
-                                      const char *spelling, size_t length);
 /* a string literal of count elements of size bytes each, terminator
    included (bytes has them all); kind LEX_TOKEN_STRING .. */
 uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
@@ -512,17 +426,6 @@ uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length);
-uint32_t ast_builder_label_define(cc::Context *c, uint32_t label,
-                                  uint32_t statement);
-/* &&label (GNU): an AST_NODE_LABEL_ADDRESS of type void *; the label's
-   address is taken, so a computed goto may reach it */
-uint32_t ast_builder_label_address(cc::Context *c, uint32_t label);
-/* goto *address; (GNU): address a void * node */
-uint32_t ast_builder_goto_indirect(cc::Context *c, uint32_t address);
-/* AST_NODE_CASE for value (or GNU case range lo ... hi), its statement s */
-uint32_t ast_builder_case(cc::Context *c, int64_t value, uint32_t s);
-uint32_t ast_builder_case_range(cc::Context *c, int64_t lo, int64_t hi,
-                                uint32_t s);
 
 /* GNU asm: a string (the template, a constraint, a clobber) after its
    escape sequences, text[0..length) */
