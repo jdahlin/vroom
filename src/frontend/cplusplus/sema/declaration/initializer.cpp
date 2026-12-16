@@ -416,134 +416,20 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
     QualifiedType t1 = r.operand, t2 = m.type;
     const struct Type x = type_table[t1.unqualified()];
     const struct Type y = type_table[t2.unqualified()];
-    if (x.kind == Type::Kind::ClassType && y.kind == Type::Kind::ClassType) {
-        EntityIndex c1 = x.entity, c2 = y.entity;
-        bool ambiguous = false;
-        /* ([dcl.init.ref]/5.1: the same class binds directly) */
-        if (c1 != c2)
-            require_complete(c2);
-        if (entity_table[c1].kind == Entity::Kind::ClassType &&
-            entity_table[c2].kind == Entity::Kind::ClassType &&
-            entity_table[c2].details().size && c1 != c2 &&
-            !base_step(c2, c1, ambiguous))
-            return converted_temporary_binding(at, m, reference);
-        return class_reference_binding(at, m, reference);
-    }
-    if (x.kind == Type::Kind::ClassType && y.kind != Type::Kind::ClassType &&
-        y.kind != Type::Kind::None)
-        return converted_temporary_binding(at, m, reference);
-    if (y.kind == Type::Kind::ClassType &&
-        (x.kind == Type::Kind::Fundamental || x.kind == Type::Kind::Pointer ||
-         x.kind == Type::Kind::Enumeration || x.kind == Type::Kind::Function)) {
-        /* [dcl.init.ref]/5.1.2, /5.3.2, /5.4.1: "has a class type (i.e., T2
-           is a class type), where T1 is not reference-related to T2, and can
-           be converted to an lvalue [or rvalue] of type "cv3 T3", where "cv1
-           T1" is reference-compatible with "cv3 T3" (this conversion is
-           selected by enumerating the applicable conversion functions
-           ([over.match.ref]) and choosing the best one through overload
-           resolution)": the conversion function that converts to T1 (a
-           candidate set of [over.match.conv]'s), then the binding to its
-           result.  [over.match.ref]/1 has other candidates than
-           [over.match.conv] for a reference that is no const lvalue
-           reference: analysed when the class has one conversion function,
-           the candidate of both.  A function reference too: LLVM's
-           Callable<int (&)(int)> converts by operator T const &() */
-        bool const_lvalue = !rvalue_reference && t1.cv().has(cv_const) &&
-                            !t1.cv().has(cv_volatile);
-        if (!const_lvalue) {
-            /* (an explicit one is a candidate of neither here) */
-            uint32_t implicit_ones = 0;
-            for (EntityIndex f :
-                 overloads_of(own_conversion_functions(y.entity)))
-                if (!entity_table[f].explicit_)
-                    implicit_ones++;
-            /* [over.match.ref]/1.1: for a non-const lvalue reference the
-               candidates yield an lvalue of a reference-compatible type:
-               one such function among several (V8's LocalCursor:
-               operator const Char*&() beside operator const Char*() const)
-               is the choice, and the call must make it.  /1.2: for an
-               rvalue reference they yield a prvalue or xvalue of one
-               (LLVM's MachineInstrBuilder: operator MachineInstr*() beside
-               operator Register() for a MachineInstr *&&) */
-            uint32_t chosen_ones = 0;
-            for (EntityIndex f :
-                 overloads_of(own_conversion_functions(y.entity))) {
-                if (entity_table[f].explicit_)
-                    continue;
-                ExpressionMeaning result = conversion_function_result(f);
-                bool lvalue_result = result.category == ValueCategory::Lvalue;
-                if (lvalue_result != rvalue_reference &&
-                    reference_compatible(t1, result.type))
-                    chosen_ones++;
-            }
-            if (implicit_ones > 1 && chosen_ones != 1)
-                return not_supported_because(
-                    at, "over.match.ref",
-                    "a non-const reference with several conversion functions");
-            if (implicit_ones > 1) {
-                VTRY_VALUE(made,
-                           conversion_function_call(
-                               at, m,
-                               QualifiedType::make(t1.unqualified(), cv_none),
-                               false));
-                bool lvalue_made = m.category == ValueCategory::Lvalue;
-                if (!made || lvalue_made == rvalue_reference ||
-                    !reference_compatible(t1, m.type))
-                    return not_supported_because(
-                        at, "over.match.ref",
-                        "a non-const reference with several conversion "
-                        "functions");
-                return reference_binding(at, m, reference);
-            }
-        }
-        /* ([over.match.ref]/1.1: explicit conversion functions too in a
-           direct-initialization) */
-        bool direct = direct_reference_binding;
-        VTRY_VALUE(
-            converted,
-            conversion_function_call(
-                at, m, QualifiedType::make(t1.unqualified(), cv_none), direct));
-        require_complete(y.entity);
-        /* [over.match.ref]/1.1: a copy-initialization has only the
-           non-explicit conversion functions: a class with no base whose
-           own are all explicit has no candidate (clang: no viable
-           conversion) */
-        bool only_explicit = !converted && !direct &&
-                             entity_table[y.entity].details().size &&
-                             !entity_table[y.entity].details().base_count &&
-                             has_conversion_functions(y.entity);
-        for (EntityIndex f : overloads_of(own_conversion_functions(y.entity)))
-            if (!entity_table[f].explicit_)
-                only_explicit = false;
-        if (only_explicit)
-            return ill_formed(at,
-                              "a copy-initialization of a reference does not "
-                              "use an explicit conversion function",
-                              "over.match.ref");
-        if (!converted && entity_table[y.entity].details().size &&
-            !has_conversion_functions(y.entity))
-            /* [dcl.init.ref]/5.4: "Otherwise, ... the initializer expression
-               is implicitly converted to a prvalue of type "cv1 T1"": a
-               complete class without a conversion function has none */
-            return ill_formed(at,
-                              "a class without a conversion function to the "
-                              "referenced type does not initialize a "
-                              "reference to it",
-                              "dcl.init.ref");
-        if (!converted)
-            return not_supported_because(
-                at, "dcl.init.ref",
-                "no conversion function found for the reference");
-        return reference_binding(at, m, reference);
-    }
-    /* an enumeration has no conversion functions: its rules are a
-       fundamental type's (libc++'s byte& operator|=(byte&, byte) returns
-       the assignment's lvalue) */
-    if (x.kind == Type::Kind::ClassType || y.kind == Type::Kind::ClassType ||
-        x.kind == Type::Kind::None || y.kind == Type::Kind::None)
+    if (x.kind == Type::Kind::None || y.kind == Type::Kind::None)
         return not_supported_because(
-            at, "dcl.init.ref",
-            "a reference binding with a class or unknown type");
+            at, "dcl.init.ref", "a reference binding with an unknown type");
+    if (x.kind == Type::Kind::ClassType || y.kind == Type::Kind::ClassType) {
+        bool related_ambiguous = false;
+        bool class_related = x.kind == y.kind && x.entity == y.entity;
+        if (x.kind == y.kind && !class_related) {
+            require_complete(y.entity);
+            class_related = reference_related(t1, t2, related_ambiguous);
+        }
+        if (class_related)
+            return class_reference_binding(at, m, reference);
+        return converting_reference_binding(at, m, reference);
+    }
     bool compatible = reference_compatible(t1, t2);
     bool ambiguous = false;
     bool related = reference_related(t1, t2, ambiguous);
@@ -610,109 +496,51 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
 }
 
 /*
- * [dcl.init.ref]/5.4.1 and /5.4.4: the initializer is not reference-related
- * to the class T1, so it is "implicitly converted to a prvalue of type "cv1
- * T1"" (a user-defined conversion: a converting constructor of T1
- * ([class.conv.ctor], [over.match.copy]/1.1)), "the temporary
- * materialization conversion is applied and the reference is bound to the
- * result" ([class.temporary]/6: the temporary lives as long as the reference
- * or to the end of the full-expression).  A temporary made by a constructor
- * that binds one again nests: bounded, a clean refusal at 16.
+ * [dcl.init.ref]/5.1.2, /5.3.2, /5.4.1: T1 or T2 is a class and T1 is not
+ * reference-related to T2: the reference binds to what the user-defined
+ * conversion chosen yields, a temporary of T1 where that is a converting
+ * constructor ([class.temporary]/6: it lives as long as the reference, or to
+ * the end of the full-expression).  A temporary made by a constructor that
+ * binds one again nests: bounded, a clean refusal at 16.
  */
-AnalysisResult SemanticAnalysis::converted_temporary_binding(
+AnalysisResult SemanticAnalysis::converting_reference_binding(
     SyntaxRef at, ExpressionMeaning &m, QualifiedType reference)
 {
-    const struct Type r = type_table[reference.unqualified()];
-    bool rvalue_reference = r.kind == Type::Kind::RvalueReference;
-    QualifiedType t1 = r.operand;
-    /* /5.2: an lvalue reference to a non-const (or volatile) type binds to
-       nothing converted, but to the lvalue a conversion function returns
-       (/5.1.2) */
-    bool lvalue_only = !rvalue_reference &&
-                       (!t1.cv().has(cv_const) || t1.cv().has(cv_volatile));
-    if (converting_binds >= 16)
-        return not_supported_because(
-            at, "dcl.init.ref",
-            "too deeply nested converting reference binding");
-    QualifiedType made_type = QualifiedType::make(t1.unqualified(), cv_none);
-    /* (of this binding only, not of the ones the conversion makes) */
-    bool direct = direct_reference_binding;
+    /* ([over.match.ref]/1.1: of this binding only, not of the ones the
+       conversion makes) */
+    const bool direct = direct_reference_binding;
     direct_reference_binding = false;
-    const struct Type &source = type_table[m.type.unqualified()];
-    if (source.kind == Type::Kind::ClassType &&
-        has_conversion_functions(source.entity)) {
-        /* /5.1.2, /5.3.2: "can be converted to an lvalue [or rvalue] of
-           type "cv3 T3"" by a conversion function ([over.match.ref]/1.1:
-           explicit ones too in a direct-initialization) */
-        VTRY_VALUE(converted,
-                   conversion_function_call(at, m, made_type, direct));
-        if (converted && rvalue_reference) {
-            /* /5.3.2: the conversion must yield an rvalue "cv3 T3" with "cv1
-               T1" reference-compatible with it; an lvalue result, or one
-               with more cv-qualification than cv1, binds no rvalue
-               reference (/5.4.4: "cv1 shall be the same cv-qualification
-               as, or greater cv-qualification than, cv2"); [impl.clang] no
-               viable conversion */
-            if (m.category == ValueCategory::Lvalue)
-                return ill_formed(at,
-                                  "if the reference is an rvalue reference, "
-                                  "the initializer expression shall not be an "
-                                  "lvalue",
-                                  "dcl.init.ref");
-            if (m.type.cv().without(t1.cv()))
-                return ill_formed(at,
-                                  "cv1 shall be the same cv-qualification "
-                                  "as, or greater cv-qualification than, cv2",
-                                  "dcl.init.ref");
-        }
-        if (converted && m.type.cv().without(t1.cv()))
-            return not_supported_because(
-                at, "dcl.init.ref",
-                "a conversion function result more cv-qualified than the "
-                "reference");
-        if (converted && (!lvalue_only || m.category == ValueCategory::Lvalue))
-            return AnalysisResult::WellFormed;
-        if (converted)
-            return not_supported_because(
-                at, "dcl.init.ref",
-                "a conversion function result that is no lvalue");
+    const ConversionSequence s = user_defined_conversion(m, reference, direct);
+    if (s.kind == ConversionSequence::Form::Unknown || converting_binds >= 16)
+        return not_supported_because(
+            at, "over.match.ref",
+            "a reference bound by a user-defined conversion that is not known");
+    if (s.kind == ConversionSequence::Form::Bad)
+        return ill_formed(
+            at,
+            "no user-defined conversion yields what the reference "
+            "binds to",
+            "dcl.init.ref");
+    if (s.ambiguous)
+        return ill_formed(at, "an ambiguous user-defined conversion",
+                          "over.match.ref");
+    if (entity_table[s.function].conversion_function) {
+        VTRY(r, call_conversion_function(at, m, s.function, direct));
+        return reference_binding(at, m, reference);
     }
-    if (lvalue_only)
-        return ill_formed(at,
-                          "an lvalue reference to a type that is not "
-                          "const-qualified or is volatile-qualified binds "
-                          "only to a reference-compatible lvalue",
-                          "dcl.init.ref");
-    /* [over.best.ics]/4, [over.match.ctor]: the temporary of a binding
-       in progress, from the same type, needed again to make itself (B(const
-       A &) taking a const B through A(B), whose parameter is copied by
-       B(const A &) again): [impl.clang] a second user-defined conversion
-       is not considered, and no constructor is viable */
-    for (size_t i = 0; i < converting_made.size(); i++)
-        if (converting_made[i] == made_type.unqualified() &&
-            converting_from[i] == m.type.unqualified())
-            return ill_formed(at,
-                              "the conversion that binds the reference needs "
-                              "itself again: no constructor is viable for it",
-                              "over.best.ics");
+    const QualifiedType made_type =
+        QualifiedType::make(referenced_type(reference).unqualified(), cv_none);
     converting_binds++;
-    converting_made.append(made_type.unqualified());
-    converting_from.append(m.type.unqualified());
     InitializedValue value;
-    AnalysisResult a =
+    const AnalysisResult r =
         initialize_with(at, m, made_type, InitForm::Copy).into(value);
-    converting_made.resize(converting_made.size() - 1);
-    converting_from.resize(converting_from.size() - 1);
     converting_binds--;
-    if (a != AnalysisResult::WellFormed)
-        return a;
-    ExpressionMeaning made;
-    made.type = made_type;
-    made.category = ValueCategory::Prvalue;
-    made.evaluation = Constness::NotConstant;
-    made.node = value.node;
-    m = made;
-    return AnalysisResult::WellFormed;
+    m = ExpressionMeaning();
+    m.type = made_type;
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = Constness::NotConstant;
+    m.node = value.node;
+    return r;
 }
 
 /*
@@ -1248,454 +1076,72 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         return not_supported_because(
             at, "dcl.init", "initialization of a class that was not analysed");
     }
-    bool same = m.type.unqualified() == type.unqualified();
-    /* (the class came from a conversion function, [dcl.init]/17.6.3) */
-    bool converted_by_function = false;
-    bool related = false;
-    if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
-        !same) {
-        bool ambiguous = false;
-        related = base_step(type_table[m.type.unqualified()].entity,
-                            target.entity, ambiguous) != 0;
-    }
-    /* (a class's converting constructor template taking another
-       specialization of its own template, BigInt(const BigInt<O> &), is the
-       better candidate than a conversion function of the source, which
-       [over.match.best] then does not call) */
-    bool sibling_constructor = false;
-    if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType && !same)
-        sibling_constructor = sibling_specialization_constructor(
-            target.entity, type_table[m.type.unqualified()].entity);
-    if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
-        !same && !related && !sibling_constructor) {
-        /* [dcl.init]/17.6.3, [over.match.copy]/1.2: the conversion
-           functions of the source class are candidates too, and in a
-           direct-initialization ([over.match.ctor]) a constructor's
-           parameter may be initialized by one.  The one conversion
-           function that yields the class, no converting constructor
-           viable beside it, is called ([over.match.conv]), its result
-           initializing the object; else not analysed */
-        QualifiedType unqualified =
-            QualifiedType::make(type.unqualified(), cv_none);
-        ConversionSequence found;
-        bool cannot_tell = false;
-        bool to_class =
-            conversion_function_to_class(m, unqualified, found, cannot_tell);
-        /* [over.match.ctor], [over.best.ics]/4: in a direct-initialization
-           a converting constructor that [over.match.copy] finds beside the
-           conversion function binds the argument by a standard conversion
-           sequence, better than the copy constructor's user-defined one
-           through the conversion function: the constructors decide (cwg243's
-           A a1(b) with A(B) and B's operator A) */
-        if (to_class && direct) {
-            ScopedValue<bool> copying(copy_initializing_class, true);
-            ConversionSequence s = class_sequence(m, unqualified, true);
-            if (s.kind == ConversionSequence::Form::UserDefined &&
-                (s.ambiguous || s.function != found.function))
-                to_class = false;
-        }
-        /* before C++17 ([over.match.ctor], [over.best.ics]/4) the
-           constructors of a direct-initialization take the argument by
-           user-defined conversions too: one through another conversion
-           function (F(int) by operator int beside the copy constructor by
-           operator F) is indistinguishable from the copy, and the
-           initialization is ambiguous ([over.ics.rank]/3.3); one by a
-           standard conversion is better, and the constructors decide.  A
-           constructor template, or one of several parameters, is not
-           followed */
-        if (to_class && direct &&
-            tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
-            bool other_function = false, unknown = false;
-            if (has_user_constructor_template(target.entity))
-                unknown = true;
-            for (EntityIndex k =
-                     entity_table[target.entity].details().first_constructor;
-                 k; k = entity_table[k].details().next_constructor) {
-                if (copy_or_move_constructor(target.entity, k))
-                    continue;
-                const struct Type &signature =
-                    type_table[entity_table[k].type.unqualified()];
-                if (!signature.parameter_count && !signature.variadic)
-                    continue;
-                if (signature.parameter_count != 1 || signature.variadic) {
-                    unknown = true;
-                    continue;
-                }
-                ConversionSequence p = implicit_conversion_sequence(
-                    m,
-                    type_table.parameters(
-                        entity_table[k].type.unqualified())[0],
-                    true);
-                if (p.kind == ConversionSequence::Form::Bad)
-                    continue;
-                if (p.kind == ConversionSequence::Form::Standard &&
-                    !p.ambiguous) {
-                    to_class = false;
-                    break;
-                }
-                if (p.kind == ConversionSequence::Form::UserDefined &&
-                    !p.ambiguous && !p.user_defined_if_viable && p.function &&
-                    p.function != found.function)
-                    other_function = true;
-                else
-                    unknown = true;
-            }
-            if (to_class && unknown)
-                return not_supported_because(
-                    at, "over.match.ctor",
-                    "a direct-initialization whose constructors take the "
-                    "argument in ways not followed");
-            if (to_class && other_function)
-                return ill_formed(at,
-                                  "the direct-initialization is ambiguous: a "
-                                  "constructor taking the argument through "
-                                  "another conversion function is no worse "
-                                  "than the copy",
-                                  "over.match.best");
-        }
-        if (to_class) {
-            ScopedValue<bool> copying(copy_initializing_class, !direct);
-            ConversionSequence s = class_sequence(m, unqualified, true);
-            /* before C++17 the result, a prvalue, initializes the object
-               by its copy constructor (the move one since C++11), which
-               may be elided but shall be usable ([dcl.init]/17.6.3,
-               [class.copy.elision]/1); the elided call is the C++17
-               initialization.  One analysis does not follow: not
-               analysed */
-            bool temporary_copy_usable = true;
-            if (tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
-                bool non_throwing = true;
-                /* (a volatile result binds to no implicit copy
-                   constructor's const T&; a ref-qualified conversion
-                   function, [ext:clang_later_edition_features] before
-                   C++11, chosen for a returned local treated as an rvalue
-                   first) */
-                QualifiedType yielded =
-                    type_table[entity_table[found.function].type.unqualified()]
-                        .operand;
-                const struct Type &rt = type_table[yielded.unqualified()];
-                if (rt.kind == Type::Kind::LvalueReference ||
-                    rt.kind == Type::Kind::RvalueReference)
-                    yielded = rt.operand;
-                /* [class.copy.ctor]/7: the implicit copy constructor's
-                   const T& (and the move one's T&&) binds no volatile
-                   object ([dcl.init.ref]/5): CWG 59's convert_to<const
-                   volatile A>, clang's "no viable constructor copying" */
-                if (yielded.cv().has(cv_volatile) &&
-                    !has_user_constructor_template(target.entity) &&
-                    !declares_copy_constructor(target.entity) &&
-                    !user_declares_move_constructor(target.entity))
-                    return ill_formed(at,
-                                      "the copy of a volatile result has no "
-                                      "viable constructor",
-                                      "class.copy.ctor");
-                /* a const result binds to no T&&, and a user's move
-                   constructor deletes the implicit copy one */
-                if (yielded.cv().has(cv_const) &&
-                    !has_user_constructor_template(target.entity) &&
-                    !declares_copy_constructor(target.entity) &&
-                    user_declares_move_constructor(target.entity))
-                    return ill_formed(at,
-                                      "the copy of a const result has no "
-                                      "viable constructor",
-                                      "class.copy.ctor");
-                /* (a ref-qualifier chose the function: its result is
-                   copied as any other's) */
-                if (yielded.cv().has(cv_volatile))
-                    return not_supported_because(
-                        at, "over.match.copy",
-                        "a conversion function in this copy-initialization");
-                /* (a deleted implicit copy constructor copies no bytes,
-                   unless the implicit move one does) */
-                temporary_copy_usable =
-                    (copies_bytes(target.entity) &&
-                     (!entity_table[target.entity].implicit_copy_deleted ||
-                      trivial_implicit_move_declared(target.entity))) ||
-                    value_parameter_constructible(
-                        target.entity,
-                        /* a const result binds to no T&& */
-                        tokens.files.behavior.has(
-                            LanguageFeature::RvalueReferences) &&
-                            !yielded.cv().has(cv_const),
-                        non_throwing);
-            }
-            /* [class.copy.ctor]/1, [dcl.init.ref]/5: a class whose only
-               constructors are copy constructors taking X& (C(C&), CWG
-               177) has none the prvalue result binds to */
-            Type::Kind returned =
-                type_table
-                    [type_table[entity_table[found.function].type.unqualified()]
-                         .operand.unqualified()]
-                        .kind;
-            /* a reference to const binds to no X& either */
-            bool const_glvalue = false;
-            if (returned == Type::Kind::LvalueReference) {
-                const TypeIndex function_type =
-                    entity_table[found.function].type.unqualified();
-                const QualifiedType reference =
-                    type_table[function_type].operand;
-                const_glvalue =
-                    type_table[reference.unqualified()].operand.cv().has(
-                        cv_const);
-            }
-            if (!temporary_copy_usable &&
-                (const_glvalue || (returned != Type::Kind::LvalueReference &&
-                                   returned != Type::Kind::RvalueReference)) &&
-                !has_user_constructor_template(target.entity)) {
-                bool only_nonconst_copies = false, nonconst_copy = false;
-                for (EntityIndex f : constructors_of(target.entity)) {
-                    /* (a default constructor copies nothing; X(...) takes
-                       the result) */
-                    const struct Type &signature =
-                        type_table[entity_table[f].type.unqualified()];
-                    if (!signature.parameter_count && !signature.variadic)
-                        continue;
-                    only_nonconst_copies = false;
-                    if (!copy_or_move_constructor(target.entity, f)) {
-                        /* [over.best.ics]/4: the temporary's copy is a
-                           second step that takes no user-defined
-                           conversion, so a constructor whose parameter is
-                           of an unrelated class or of no class type (B(C)
-                           beside B's operator C, CWG84) is not viable */
-                        if (signature.parameter_count &&
-                            !constructor_parameter_related(target.entity, f)) {
-                            only_nonconst_copies = true;
-                            continue;
-                        }
-                        break;
-                    }
-                    const struct Type &p =
-                        type_table[type_table
-                                       .parameters(entity_table[f]
-                                                       .type.unqualified())[0]
-                                       .unqualified()];
-                    if (p.kind != Type::Kind::LvalueReference ||
-                        p.operand.cv().has(cv_const))
-                        break;
-                    only_nonconst_copies = nonconst_copy = true;
-                }
-                if (only_nonconst_copies && nonconst_copy)
-                    return ill_formed(at,
-                                      "the copy of the conversion's result "
-                                      "has no viable constructor",
-                                      "class.copy.ctor");
-            }
-            /* (a glvalue result is copied by the constructor overload
-               resolution below, [dcl.init]/17.6.2) */
-            bool glvalue_result = returned == Type::Kind::LvalueReference ||
-                                  returned == Type::Kind::RvalueReference;
-            /* [over.match.copy]/1, [over.best.ics]/10: a converting
-               constructor and a conversion function that neither is
-               better than: the copy-initialization is ambiguous */
-            if (!direct && s.kind == ConversionSequence::Form::UserDefined &&
-                s.ambiguous)
-                return ill_formed(at,
-                                  "the conversion to the class is ambiguous",
-                                  "over.match.copy");
-            if ((!temporary_copy_usable && !glvalue_result) ||
-                s.kind != ConversionSequence::Form::UserDefined ||
-                s.ambiguous || s.function != found.function)
-                return not_supported_because(
-                    at, "over.match.copy",
-                    "a conversion function in this copy-initialization");
-            VTRY_VALUE(converted,
-                       conversion_function_call(at, m, unqualified, direct));
-            /* [over.match.copy]/1.2: a conversion function yielding
-               "cv2 T or a class derived from T" (a reference to one): its
-               result's T subobject initializes the object (APSIntPtr's
-               operator const APSInt & for an APInt) */
-            const struct Type &yielded = type_table[m.type.unqualified()];
-            /* (a prvalue of the derived class too: the copy constructor's
-               const T& binds its T subobject, [dcl.init]/17.6.3) */
-            if (converted && m.type.unqualified() != type.unqualified() &&
-                yielded.kind == Type::Kind::ClassType &&
-                derived_from(yielded.entity, target.entity)) {
-                VTRY(b, to_base(first_token(at), target.entity, m));
-            }
-            if (!converted || m.type.unqualified() != type.unqualified())
-                return not_supported_because(
-                    at, "over.match.copy",
-                    "a conversion function that does not yield the class");
-            /* a volatile glvalue result is then copied by a constructor,
-               which the implicit ones are not viable for ([class.copy.ctor]/7):
-               not analysed */
-            if (m.category != ValueCategory::Prvalue &&
-                m.type.cv().has(cv_volatile))
-                return not_supported_because(
-                    at, "over.match.copy",
-                    "a conversion function yielding a volatile glvalue");
-            same = true;
-            /* /17.6.3: the call's result "is then used to direct-initialize"
-               the object: explicit constructors are candidates */
-            converted_by_function = true;
-        } else if (cannot_tell) {
-            return not_supported_because(
-                at, "over.match.copy",
-                "conversion functions that cannot be decided");
-        }
-    }
-    if (direct && !same &&
-        type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
-        /* [dcl.init]/17.6.2, CWG 2327: direct-initialization of a class
-           from a single expression of another class type with an explicit
-           conversion function to the target class (e.g. FMT_STRING) */
-        QualifiedType unqualified =
-            QualifiedType::make(type.unqualified(), cv_none);
-        bool ambiguous = false, unknown = false;
-        EntityIndex conv =
-            conversion_function_for(m, unqualified, true, ambiguous, unknown);
-        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown &&
-            !sibling_constructor) {
-            VTRY_VALUE(converted,
-                       conversion_function_call(at, m, unqualified, true));
-            if (converted && m.type.unqualified() == type.unqualified())
-                same = true;
-        }
-    }
+    const struct Type source = type_table[m.type.unqualified()];
+    if (source.kind == Type::Kind::None)
+        return not_supported_because(
+            at, "dcl.init", "a class initialized from an unknown type");
+    const bool same = m.type.unqualified() == type.unqualified();
+    bool ambiguous = false;
+    const bool related =
+        !same && source.kind == Type::Kind::ClassType &&
+        base_step(source.entity, target.entity, ambiguous) != 0;
+    const bool before17 =
+        tokens.files.behavior.edition < StandardEdition::Cplusplus17;
     /* before C++17 a prvalue of the class initializes the object by its
        copy or move constructor, which may be elided ([class.copy.elision]/1)
        but is called all the same: the default arguments it needs are
        instantiated ([temp.inst]/5, /13; clang's "in instantiation of
        default function argument expression") */
-    if (same && m.category == ValueCategory::Prvalue &&
-        tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+    if (same && m.category == ValueCategory::Prvalue && before17)
         VTRY_SET(r, elided_copy_default_arguments(at, target.entity));
+    /* /17.6.1, or a copy constructor that copies the bytes ([class.copy.ctor]
+       /11), of the base class subobject of a derived object */
+    const bool bytes =
+        (same || related) && !m.type.cv().has(cv_volatile) &&
+        !entity_table[target.entity].details().first_constructor &&
+        !entity_table[target.entity].details().constructor_templates &&
+        /* (a closure type being made has no size yet) */
+        (!entity_table[target.entity].details().size ||
+         copies_bytes(target.entity));
+    if (bytes || (same && m.category == ValueCategory::Prvalue)) {
+        if (related)
+            VTRY_SET(r,
+                     to_base(at.first_token(), target.entity, m, true, true));
+        VTRY_SET(r, operand_value(at, m));
+        result.evaluation = Constness::Unknown;
+        result.value = 0;
+        result.node = m.node;
+        return AnalysisResult::WellFormed;
     }
-    if (!(same && m.category == ValueCategory::Prvalue) &&
-        (entity_table[target.entity].details().first_constructor ||
-         entity_table[target.entity].details().constructor_templates ||
-         /* its deleted implicit copy constructor (construct) */
-         entity_table[target.entity].implicit_copy_deleted)) {
-        /* /17.6.2 by [over.match.ctor]; /17.6.3: a user-defined
-           conversion by a converting constructor ([class.conv.ctor]),
-           whose result initializes the object (the copy elided) */
-        OwnedArray<ExpressionMeaning> arguments;
-        arguments.append(m);
-        bool through_temporary =
-            !direct && !same && !related &&
-            tokens.files.behavior.edition < StandardEdition::Cplusplus17;
-        if (!through_temporary)
-            return construct(at, type, arguments, {}, result,
-                             !direct && !converted_by_function);
-        VTRY(converted, construct(at, type, arguments, {}, result, true));
-        /* before C++17 ([dcl.init]/17.6.3 of C++14, /14 of C++03) the
-           converting constructor's result is a temporary that then
-           direct-initializes the object: that copy (the move one since
-           C++11) may be elided ([class.copy.elision]/1) but shall be
-           accessible and not deleted ([class.temporary]/1 of C++03: "all
-           the semantic restrictions must be respected"); clang's "calling a
-           private constructor" */
-        ExpressionMeaning temporary =
-            declval_meaning(QualifiedType::make(type.unqualified(), cv_none));
-        /* (moved from since C++11: an xvalue tells construct so) */
-        temporary.category = ValueCategory::Prvalue;
-        if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-            temporary.category = ValueCategory::Xvalue;
-        OwnedArray<ExpressionMeaning> copied;
-        copied.append(temporary);
-        InitializedValue elided;
-        return construct(at, type, copied, {}, elided, false);
-    }
-    bool ambiguous = false;
-    if (!same &&
-        type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
-        base_step(type_table[m.type.unqualified()].entity, target.entity,
-                  ambiguous)) {
-        /* the implicit copy constructor's const T& bound to the base
-           class subobject of the derived object */
-        if (!copies_bytes(target.entity))
-            return not_supported_because(
-                at, "class.copy.ctor",
-                "a derived-to-base copy that is not a byte copy");
-        VTRY_SET(r, to_base(at.first_token(), target.entity, m, true, true));
-        same = true;
-    }
-    if (!same && direct &&
-        tokens.files.behavior.edition >= StandardEdition::Cplusplus20 &&
-        is_aggregate(target.entity)) {
-        OwnedArray<ExpressionMeaning> arguments;
-        arguments.append(m);
-        return parenthesized_aggregate_initialization(at, type, arguments,
-                                                      result);
-    }
-    if (!same && !direct &&
-        type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
-        /* [over.match.copy]/1.2: "When initializing a temporary to be bound
-           to the first parameter of a constructor ... or in copy-initialization
-           of a class by user-defined conversion, ... conversion functions
-           that are not explicit": the one explicit conversion function that
-           yields the class is no candidate, and nothing else is one
-           (no constructor above, no base class) */
-        QualifiedType unqualified =
-            QualifiedType::make(type.unqualified(), cv_none);
-        bool conv_ambiguous = false, unknown = false;
-        EntityIndex conv = conversion_function_for(m, unqualified, true,
-                                                   conv_ambiguous, unknown);
-        if (conv && entity_table[conv].explicit_ && !conv_ambiguous &&
-            !unknown && !entity_table[target.entity].details().base_count)
-            return ill_formed(at,
-                              "no conversion function candidate for "
-                              "copy-initialization: an explicit conversion "
-                              "function is not one",
-                              "over.match.copy");
-    }
-    /* /17.6.3: "If the conversion cannot be done or is ambiguous, the
-       initialization is ill-formed": a copy-initialization of a class
-       with no constructor from a non-class, or with no base class either
-       from an unrelated class none of whose conversion functions yields it
-       (above), where a
-       substitution is tried
-       (is_assignable<S&, const U> of libc++ and json: false; elsewhere an
-       overload candidate the analysis takes for this one may be the
-       cause); other forms not analysed */
-    /* (outside a substitution, one from a scalar, and in a translation unit
-       with no error yet: a class source's conversion functions are not all
-       analysed here, and clang [impl.clang] does not follow an error with this one when
-       a class it names is broken) */
-    bool scalar_source =
-        type_table[m.type.unqualified()].kind == Type::Kind::Fundamental ||
-        type_table[m.type.unqualified()].kind == Type::Kind::Pointer;
-    /* (one whose definition reported no error and that has no base: no
-       earlier error can have left it broken) */
-    bool plain = scalar_source &&
-                 !entity_table[target.entity].details().base_count &&
-                 entity_table[target.entity].details().size &&
-                 !class_defined_with_errors(target.entity);
-    if (!same && !direct &&
-        type_table[m.type.unqualified()].kind != Type::Kind::None &&
-        (substituting ||
-         (scalar_source && (!diagnostics.error_count || plain))) &&
-        (type_table[m.type.unqualified()].kind != Type::Kind::ClassType ||
-         !entity_table[target.entity].details().base_count))
-        return ill_formed(at,
-                          "the initialization is ill-formed if the "
-                          "conversion cannot be done",
-                          "dcl.init");
-    /* a class source that has no conversion function, to a class with
-       no constructor but the implicit ones and unrelated to it: no
-       conversion exists ([over.match.copy]/1, [class.conv]) */
-    if (!same && !related &&
-        type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
-        no_class_conversion(type_table[m.type.unqualified()].entity,
-                            target.entity, m.category))
-        return ill_formed(at,
-                          "the initialization is ill-formed if the "
-                          "conversion cannot be done",
-                          "dcl.init");
-    if (!same) {
-        AnalysisResult refused = not_supported_because(
-            at, "dcl.init", "a class initialized from this other type");
-        /* [impl.clang] a scalar to a class whose definition had errors
-           (a member it may have lacked): a follow-on of those errors */
-        if (scalar_source && class_defined_with_errors(target.entity))
-            unsupported[unsupported.size() - 1].follows_error = true;
-        return refused;
-    }
-    VTRY_SET(r, operand_value(at, m));
-    result.evaluation = Constness::Unknown;
-    result.value = 0;
-    result.node = m.node;
-    return AnalysisResult::WellFormed;
+    /* /17.6.2 by [over.match.ctor]; /17.6.3: a user-defined conversion, whose
+       result initializes the object (the copy elided) */
+    OwnedArray<ExpressionMeaning> arguments;
+    arguments.append(m);
+    VTRY_SET(r, construct(at, type, arguments, {}, result, !direct));
+    /* (a conversion function's glvalue result was copied just now) */
+    const bool by_function = same_or_derived_class(arguments[0], target.entity);
+    if (direct || same || related || !before17 ||
+        (by_function && arguments[0].category != ValueCategory::Prvalue))
+        return AnalysisResult::WellFormed;
+    /* before C++17 ([dcl.init]/17.6.3 of C++14, /14 of C++03) the
+       conversion's result is a temporary that then direct-initializes the
+       object: that copy (the move one since C++11) may be elided
+       ([class.copy.elision]/1) but shall be accessible and not deleted
+       ([class.temporary]/1 of C++03: "all the semantic restrictions must be
+       respected"); clang's "calling a private constructor" */
+    ExpressionMeaning temporary =
+        declval_meaning(QualifiedType::make(type.unqualified(), cv_none));
+    if (by_function)
+        temporary.type = arguments[0].type;
+    /* (moved from since C++11: an xvalue tells construct so) */
+    temporary.category = ValueCategory::Prvalue;
+    if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        temporary.category = ValueCategory::Xvalue;
+    OwnedArray<ExpressionMeaning> copied;
+    copied.append(temporary);
+    ScopedValue<bool> second(second_conversion, true);
+    InitializedValue elided;
+    return construct(at, type, copied, {}, elided, false);
 }
 
 /*
@@ -1734,6 +1180,13 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
         result.node = m.node;
         return AnalysisResult::WellFormed;
     }
+    /* [dcl.init]/17.5: an array is initialized by a list or a string
+       literal */
+    if (target.kind == Type::Kind::Array &&
+        type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
+        return ill_formed(at,
+                          "an array initialized from an object of class type",
+                          "dcl.init");
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&
@@ -2750,14 +2203,13 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             empty_list_uses_constructors(c))
             return constructor_list_initialization(list, clauses, type, direct,
                                                    result);
-        if (clauses.empty() && entity_table[c].details().first_constructor) {
+        if (clauses.empty()) {
             OwnedArray<ExpressionMeaning> none;
             AnalysisResult r = construct(list, type, none, {}, result);
             if (r == AnalysisResult::WellFormed)
                 result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
-                semantics[result.node].kind == SemanticNode::Kind::Construct &&
-                entity_table[semantics[result.node].entity_b()].explicit_)
+                explicit_default_constructor(c))
                 /* [over.match.list]/1 */
                 return ill_formed(list,
                                   "In copy-list-initialization, if an explicit "
@@ -2766,58 +2218,6 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                                   "over.match.list");
             return r;
         }
-        /* (3.5) without a user-provided default constructor (X() =
-           default, or an empty base class or a private member making it
-           no aggregate): [dcl.init]/8.2: "the object is zero-initialized
-           and ... if T has a non-trivial default constructor, the object
-           is default-initialized", the elements as an empty list
-           initializes an aggregate's ([dcl.init.aggr]/5); an empty base
-           class subobject ([class.derived]/4), no element, only when
-           trivial */
-        const Entity &x = entity_table[c];
-        bool trivial_empty_bases = true;
-        for (EntityIndex base_index : bases_of(x)) {
-            const Entity &b = entity_table[base_index];
-            if (b.field != UINT32_MAX)
-                continue;
-            /* (value-initializing it does nothing: a user-declared
-               assignment operator, say, is no matter) */
-            EntityIndex base = type_table[b.type.unqualified()].entity;
-            bool known = true;
-            if (b.virtual_base || !trivial_default_constructor(base, known) ||
-                !known || destroys(base))
-                trivial_empty_bases = false;
-        }
-        if (clauses.empty() && !x.details().first_constructor &&
-            !x.details().dynamic && trivial_empty_bases &&
-            !x.details().constructor_template &&
-            !x.details().constructor_templates) {
-            if (!direct && x.explicit_default_constructor)
-                /* [over.match.list]/1 */
-                return ill_formed(list,
-                                  "In copy-list-initialization, if an explicit "
-                                  "constructor is chosen, the initialization "
-                                  "is ill-formed",
-                                  "over.match.list");
-            size_t next = 0;
-            return aggregate_elements(list, clauses, next, type, result);
-        }
-        bool none_declared = !entity_table[c].details().first_constructor &&
-                             !entity_table[c].details().constructor_template &&
-                             !entity_table[c].details().constructor_templates;
-        /* [over.match.list], [over.match.ctor]: a class with neither bases
-           nor other constructors has the implicit and defaulted ones alone,
-           none of two parameters (std::allocator_arg_t) */
-        if (none_declared && clauses.size() > 1 &&
-            !entity_table[c].details().base_count)
-            return ill_formed(list, "no constructor takes the elements",
-                              "over.match.list");
-        if (clauses.empty() || none_declared)
-            return ill_formed(
-                list,
-                "list-initialization of a non-aggregate with no constructor "
-                "match",
-                "over.match.list");
         return constructor_list_initialization(list, clauses, type, direct,
                                                result);
     }
@@ -2828,7 +2228,8 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
         VTRY(r, clause_expression(clauses, 0, e));
         if (e.type.unqualified() == type.unqualified() ||
             same_or_derived_class(e, c))
-            return initialize_with(list, e, type, InitForm::CopyList)
+            return initialize_with(list, e, type,
+                                   initialization_form(direct, true))
                 .into(result);
         /* an element initialized from it: analysed again below */
     }
@@ -3017,35 +2418,6 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         result.value = arguments[0].value;
         return AnalysisResult::WellFormed;
     }
-    /* [dcl.init.list]/3.7, CWG 2327: direct-list-initialization of a class
-       from a single expression of another class type with an explicit
-       conversion function to the target class (e.g. local_days{ymd} in
-       libc++ <chrono>) */
-    if (direct && arguments.size() == 1 &&
-        !clauses[0].is(SyntaxKind::BracedInitList) &&
-        type_table[arguments[0].type.unqualified()].kind ==
-            Type::Kind::ClassType &&
-        arguments[0].type.unqualified() != type.unqualified()) {
-        QualifiedType unqualified =
-            QualifiedType::make(type.unqualified(), cv_none);
-        bool ambiguous = false, unknown = false;
-        EntityIndex conv = conversion_function_for(arguments[0], unqualified,
-                                                   true, ambiguous, unknown);
-        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown &&
-            !sibling_specialization_constructor(
-                type_table[type.unqualified()].entity,
-                type_table[arguments[0].type.unqualified()].entity)) {
-            VTRY_VALUE(converted, conversion_function_call(list, arguments[0],
-                                                           unqualified, true));
-            if (converted &&
-                arguments[0].type.unqualified() == type.unqualified()) {
-                result.node = arguments[0].node;
-                result.evaluation = arguments[0].evaluation;
-                result.value = arguments[0].value;
-                return AnalysisResult::WellFormed;
-            }
-        }
-    }
     /* the arguments before the conversions overload resolution adds */
     OwnedArray<ExpressionMeaning> before;
     for (const ExpressionMeaning &e : arguments)
@@ -3155,8 +2527,8 @@ bool SemanticAnalysis::may_be_default_constructible(EntityIndex c)
 {
     require_complete(c);
     const Entity &x = entity_table[c];
-    if (x.defaulted_default_constructor || x.details().constructor_templates ||
-        !x.details().first_constructor)
+    if (defaults_member(c, ImplicitMember::DefaultConstructor) ||
+        x.details().constructor_templates || !x.details().first_constructor)
         return true;
     for (EntityIndex k : constructors_of(x)) {
         const Entity &f = entity_table[k];
@@ -3326,9 +2698,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
             EntityIndex sub = type_table[destroyed.unqualified()].entity;
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(sub) ||
-                 (entity_table[sub].details().destructor &&
-                  !accessible(entity_table[sub].details().destructor))))
+                temporary_destructor_unusable(sub))
                 return ill_formed(list,
                                   "the destructor of an element of an "
                                   "aggregate is potentially invoked by its "
@@ -3380,7 +2750,16 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
                 VTRY(r,
                      initialize_with(at, arguments[i], element, InitForm::Copy)
                          .into(one));
+            } else {
+                VTRY(r, omitted_element_checks(at, element, false));
             }
+            EntityIndex base = type_table[element.unqualified()].entity;
+            if ((i < arguments.size() && !makes_no_effect(one.node)) ||
+                (i >= arguments.size() && !trivial_default_constructor(base)) ||
+                destroys(base))
+                return not_supported_because(
+                    at, "dcl.init.aggr",
+                    "an empty base initializer that has an effect");
             continue;
         }
         if (i < arguments.size()) {
@@ -3401,9 +2780,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
             EntityIndex sub = type_table[destroyed.unqualified()].entity;
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(sub) ||
-                 (entity_table[sub].details().destructor &&
-                  !accessible(entity_table[sub].details().destructor))))
+                temporary_destructor_unusable(sub))
                 return ill_formed(at,
                                   "the destructor of an element of an "
                                   "aggregate is potentially invoked by its "
@@ -3438,7 +2815,6 @@ AnalysisResult SemanticAnalysis::empty_base_element(
     EntityIndex base = type_table[element.unqualified()].entity;
     /* (an omitted one is only default-constructed and destroyed) */
     bool omitted = next >= clauses.size();
-    bool known = true;
     /* [dcl.init.aggr]/5 (C++20): value-initialization, which a deleted
        default constructor ill-forms */
     if (omitted &&
@@ -3450,8 +2826,8 @@ AnalysisResult SemanticAnalysis::empty_base_element(
                                            "call to deleted constructor of an "
                                            "omitted base",
                                            "dcl.init.aggr");
-    bool trivial = omitted && trivial_default_constructor(base, known) &&
-                   known && !destroys(base);
+    bool trivial =
+        omitted && trivial_default_constructor(base) && !destroys(base);
     if (!trivial && !trivial_special_members(base))
         return not_supported_because(
             list, "dcl.init.aggr",
@@ -3461,7 +2837,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
            constructor */
         /* (a class that is no aggregate is value-initialized by its own
            constructor, which may call it) */
-        if (aggregate && entity_table[base].explicit_default_constructor)
+        if (aggregate && explicit_default_constructor(base))
             return ill_formed_at_token(list.end_token() - 1,
                                        "an omitted base's constructor is "
                                        "explicit",
@@ -4419,111 +3795,6 @@ AnalysisResult SemanticAnalysis::designator_elements(
                           "array bounds",
                           "dcl.init.aggr");
     return AnalysisResult::WellFormed;
-}
-
-/* whether no conversion function of class from and no constructor of class
-   to (beside its implicit ones, which take only to itself) can convert a
-   from to a to: both defined, from with no conversion function (templates
-   included), to with no user-declared constructor or constructor template,
-   neither a base of the other */
-bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to,
-                                           ValueCategory category)
-{
-    require_complete(from);
-    require_complete(to);
-    const Entity &f = entity_table[from], &t = entity_table[to];
-    if (f.kind != Entity::Kind::ClassType ||
-        t.kind != Entity::Kind::ClassType || !f.details().size ||
-        !t.details().size || class_defined_with_errors(from) ||
-        class_defined_with_errors(to) || t.details().constructor_templates ||
-        t.details().constructor_template)
-        return false;
-    bool ambiguous = false;
-    if (base_step(from, to, ambiguous) || base_step(to, from, ambiguous))
-        return false;
-    /* (a closure type converts to a function pointer by a conversion
-       function not listed among its members) */
-    for (EntityIndex c : closure_entities)
-        if (c == from || c == to)
-            return false;
-    /* (two specializations of one class template taking a non-type or
-       template argument may be one specialization not yet told apart; a
-       pack's explicit arguments are not extended by deduction yet, so
-       the source's may be the one meant) */
-    TemplateRef template_from = class_template_of(from);
-    if (template_from && template_from == class_template_of(to)) {
-        const FunctionTemplate &ft = function_templates[template_from];
-        for (uint32_t i = 0; i < ft.parameter_count; i++)
-            if (!template_parameter_nodes[ft.first_parameter + i].is(
-                    SyntaxKind::TypeParameter) ||
-                template_parameter_is_pack(ft.first_parameter + i))
-                return false;
-    }
-    for (EntityIndex k : constructors_of(to))
-        if (!entity_table[k].implicit)
-            return false;
-    OwnedArray<EntityIndex> functions, templates;
-    if (!visible_conversion_functions(from, functions, templates) ||
-        !templates.empty())
-        return false;
-    /* [over.match.copy]/1.2: the candidates are the conversion functions
-       that yield the class or a class derived from it; one whose
-       ref-qualifier the source's value category does not bind
-       ([over.match.funcs]/5: & to an lvalue, && to an rvalue) is not
-       viable */
-    for (EntityIndex function : functions) {
-        QualifiedType yields =
-            type_table[entity_table[function].type.unqualified()].operand;
-        const struct Type &y = type_table[yields.unqualified()];
-        if (y.kind == Type::Kind::LvalueReference ||
-            y.kind == Type::Kind::RvalueReference)
-            yields = y.operand;
-        EntityIndex k = element_class(yields);
-        if (type_table[yields.unqualified()].kind != Type::Kind::ClassType ||
-            !k)
-            return false;
-        bool unrelated = k != to;
-        if (unrelated && base_step(k, to, ambiguous))
-            unrelated = false;
-        if (unrelated)
-            continue;
-        RefQualifier ref = entity_table[function].member_ref;
-        if (ref == RefQualifier::None)
-            return false;
-        if (ref == RefQualifier::Rvalue && category != ValueCategory::Lvalue)
-            return false;
-        if (ref == RefQualifier::Lvalue && category == ValueCategory::Lvalue)
-            return false;
-        /* (an & one on an rvalue: viable when const, which binds) */
-        if (ref == RefQualifier::Lvalue &&
-            entity_table[function].member_cv.has(cv_const))
-            return false;
-    }
-    return true;
-}
-
-/* whether constructor f of class c takes a c (or its base) in its first
-   parameter by a standard conversion: the parameter, or what it refers to,
-   is c or a base class of it */
-bool SemanticAnalysis::constructor_parameter_related(EntityIndex c,
-                                                     EntityIndex f)
-{
-    QualifiedType p =
-        type_table.parameters(entity_table[f].type.unqualified())[0];
-    const struct Type &pt = type_table[p.unqualified()];
-    if (pt.kind == Type::Kind::LvalueReference ||
-        pt.kind == Type::Kind::RvalueReference)
-        p = pt.operand;
-    const struct Type &named = type_table[p.unqualified()];
-    if (named.kind != Type::Kind::ClassType)
-        return named.kind == Type::Kind::Dependent ||
-               named.kind == Type::Kind::None;
-    if (named.entity == c)
-        return true;
-    bool ambiguous = false;
-    if (base_step(c, named.entity, ambiguous))
-        return true;
-    return ambiguous;
 }
 
 } // namespace cplusplus

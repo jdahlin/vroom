@@ -1,2 +1,1 @@
-cxx_conversion_result_deleted_copy.cpp:7:19: error: the rules of [over.match.copy] are not implemented yet: a conversion function in this copy-initialization
-cxx_conversion_result_deleted_copy.cpp:7:19: note: refused by vcc's frontend/cplusplus/sema/declaration/initializer.cpp:1498 (class_initialization)
+cxx_conversion_result_deleted_copy.cpp:7:19: error: a program that refers to a deleted function, other than to declare it, is ill-formed ([dcl.fct.def.delete])

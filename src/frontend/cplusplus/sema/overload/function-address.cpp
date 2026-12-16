@@ -45,26 +45,6 @@ SyntaxElement without_parentheses(SyntaxElement e)
 
 } // namespace
 
-EntityIndex SemanticAnalysis::named_overload_set(SyntaxElement e,
-                                                 TokenIndex &at) const
-{
-    auto name = without_parentheses(e);
-    if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
-        first_element(name.elements()).is(PreprocessingOpOrPunc::Ampersand))
-        name = without_parentheses(last_element(name.elements()));
-    if (!name.is_identifier())
-        return 0;
-    at = name.token();
-    LookupResult found =
-        lookup_unqualified(tokens.identifier(at), LookupFilter::Any);
-    if (!found.entity || found.unknown || found.ambiguous)
-        return 0;
-    const Entity &first = entity_table[found.entity];
-    if (first.kind != Entity::Kind::Function || !first.details().next_overload)
-        return 0;
-    return found.entity;
-}
-
 bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
 {
     /* (the name of N::f, the one qualified form named_function_set takes:

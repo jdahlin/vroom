@@ -1,1 +1,1 @@
-cxx_cxx98_implicit_assignment_used.cpp:13:5: error: the implicitly-declared copy assignment operator is defined as deleted ([class.copy.assign])
+cxx_cxx98_implicit_assignment_used.cpp:5:1: error: the implicit copy assignment operator's definition is ill-formed: a subobject's copy assignment operator is inaccessible, deleted or ambiguous ([class.copy.assign])

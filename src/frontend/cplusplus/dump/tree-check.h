@@ -77,11 +77,13 @@ struct TreeChecker {
     /* a class prvalue an initializer list builds where an expression is
        wanted: [expr.prim.lambda.closure]/2's closure object, which its
        captures initialize, and an aggregate's T{...} bound to a reference
-       ([dcl.init.ref]/5.4: held in a temporary) (class_object) */
+       ([dcl.init.ref]/5.4: held in a temporary) (class_object); one that is
+       zero-initialized, T() ([dcl.init]/8) */
     bool class_object(SemanticIndex c) const
     {
         const SemanticNode &node = analysis.semantics[c];
-        if (node.kind != SemanticNode::Kind::InitializerList)
+        if (node.kind != SemanticNode::Kind::InitializerList &&
+            node.kind != SemanticNode::Kind::Zero)
             return false;
         const struct Type &record =
             analysis.type_table[node.type.unqualified()];

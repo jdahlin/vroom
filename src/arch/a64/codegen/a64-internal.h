@@ -241,7 +241,6 @@ enum {
     A64RecordPassUnreachable,
     A64RecordPassFallthrough,
     A64RecordPassLiveness,
-    A64RecordPassSpillPairs,
     A64RecordPassCopiesFirst,
     A64RecordPassSlots,
     A64RecordPassExtensions,

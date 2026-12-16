@@ -62,12 +62,6 @@ constexpr auto PP_DIRECTORY_CACHE_SIZE = 64ull << 20;
 
 std::atomic<unsigned long> directory_probe_count; /* VXX_TIME */
 
-void directory_cache_flush() /* (lex.c's lex_cache_flush) */
-{
-    for (auto &i : pp::directory_cache_table)
-        std::atomic_store_explicit(&i, nullptr, std::memory_order_release);
-}
-
 static void *directory_cache_allocate(size_t n)
 {
     char *b0 = std::atomic_ref(pp::directory_cache_base)

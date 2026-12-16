@@ -58,10 +58,7 @@ bool SemanticAnalysis::parameter_destructor_unusable(
     EntityIndex sub = type_table[parameter.unqualified()].entity;
     if (entity_table[sub].kind != Entity::Kind::ClassType)
         return false;
-    if (destructor_deleted(sub))
-        return true;
-    EntityIndex destructor = entity_table[sub].details().destructor;
-    return destructor && !accessible(destructor, sub);
+    return temporary_destructor_unusable(sub);
 }
 
 AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
@@ -988,16 +985,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* [expr.sub]/1: "The other shall be a prvalue of unscoped
            enumeration or integral type" */
         promote_enumeration(*index);
-        /* (a complete class with no conversion function, or with ones that
-           yield classes only, converts to neither: no built-in subscript takes it, [over.built]/14) */
+        /* (a complete class the built-in candidates took no conversion of:
+           no built-in subscript takes it, [over.built]/14) */
         auto inconvertible = [&](QualifiedType t) {
             const struct Type &ct = type_table[t.unqualified()];
             return ct.kind == Type::Kind::ClassType &&
                    entity_table[ct.entity].kind == Entity::Kind::ClassType &&
                    entity_table[ct.entity].defined &&
-                   entity_table[ct.entity].details().size &&
-                   (!has_conversion_functions(ct.entity) ||
-                    conversion_functions_yield_classes(ct.entity));
+                   entity_table[ct.entity].details().size;
         };
         bool no_builtin =
             inconvertible(base->type) || inconvertible(index->type);
@@ -2332,7 +2327,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    be the name's only where this lookup sees it.  In an
                    instantiation the associated namespaces may declare it
                    later, below) */
-                bool none_later =
+                const bool none_later =
                     (classes.empty() && spaces.empty()) || !instantiation_depth;
                 if (associated && !implementation && none_later &&
                     !unparsed_may_declare_visible(name, spaces))
@@ -2467,41 +2462,14 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                                 operand_syntax, operands, handled, m);
         if (r != AnalysisResult::WellFormed || handled)
             return r;
-        /* [over.call.object]/2-3: the surrogate call function of the one
-           conversion to a pointer to function: the call is of the converted
-           object */
-        bool surrogate_converted = false;
-        bool several = false;
-        QualifiedType surrogate =
-            viable_surrogate_target(f, arguments.size(), several, operands);
-        if (surrogate.unqualified() &&
-            arguments.size() + 1 == operands.size()) {
-            VTRY_VALUE(converted,
-                       conversion_function_call(n, f, surrogate, false));
-            surrogate_converted = converted;
-        }
-        /* [over.call.object]/2: if the class has no viable operator() and no
-           conversion functions (no surrogate call functions), calling it is
-           ill-formed in a substitution context */
-        if (!surrogate_converted) {
-            /* (several conversions to functions: their surrogate call
-               functions are candidates together, which is not analysed) */
-            if (several)
-                return not_supported_because(
-                    n, "over.call.object",
-                    "a call of an object of a class with several surrogate "
-                    "call functions");
-            if (substituting &&
-                !converts_to_callable(type_table[f.type.unqualified()].entity))
-                return ill_formed(n,
-                                  "called object type is not a function or "
-                                  "function pointer",
-                                  "over.call.object");
+        /* [over.call.object]/3: a surrogate call function chosen: the call is
+           of the converted object */
+        f = operands[0];
+        if (class_operand(f))
             return ill_formed(n,
                               "no operator() or surrogate call function takes "
                               "these arguments",
                               "over.call.object");
-        }
     }
     QualifiedType function_type = f.type;
     /* [expr.call]/2: "For a call to a non-static member function, the
@@ -4344,7 +4312,6 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            semantics; a trivially copyable class is copied as for a
            parameter of that type (clang's behaviour) */
         const struct Type &argument_type = type_table[e.type.unqualified()];
-        bool known = false;
         /* (an enumeration left after the promotion of an unscoped one
            is scoped: [conv.prom]/3 does not apply; a pointer to member is "or
            pointer-to-member" of [expr.call]/12; each is passed as
@@ -4414,7 +4381,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            (C++03's non-POD one above covers it) */
         if (!builtin_call && !deferred_comparison &&
             argument_type.kind == Type::Kind::ClassType &&
-            !class_trivially_copyable(argument_type.entity, known) && known) {
+            !class_trivially_copyable(argument_type.entity)) {
             if (tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
                 VTRY(r, extension_used(DiagnosticId::SemaNonTrivialVarargs,
                                        n.first_token(), ""));
@@ -4431,22 +4398,14 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
             argument_type.kind == Type::Kind::ClassType &&
             argument_type.entity && !instantiation_depth && !substituting) {
             bool any = false, usable = false;
-            for (EntityIndex k :
-                 constructors_of(entity_table[argument_type.entity]))
+            OwnedArray<EntityIndex> constructors;
+            every_constructor(argument_type.entity, constructors);
+            for (EntityIndex k : constructors)
                 if (copy_or_move_constructor(argument_type.entity, k)) {
                     any = true;
                     usable =
                         usable || (!entity_table[k].deleted && accessible(k));
                 }
-            /* (a trivial defaulted copy or move constructor has no entity:
-               its access is the class's) */
-            const EntityIndex home = argument_type.entity;
-            if (entity_table[home].details().defaulted_constructor_access !=
-                    Access::Public &&
-                current_class() != home && !in_friend_of(home)) {
-                any = true;
-                usable = false;
-            }
             if (any && !usable)
                 return ill_formed(n,
                                   "an object whose copy and move "
@@ -4456,7 +4415,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
         }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
-            !class_trivially_copyable(argument_type.entity, known) || !known ||
+            !class_trivially_copyable(argument_type.entity) ||
             !passable_through_ellipsis(argument_type.entity))
             return not_supported_because(
                 n, "expr.call", "an ellipsis argument of an unhandled type");

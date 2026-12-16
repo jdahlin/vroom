@@ -129,6 +129,24 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
     return AnalysisResult::WellFormed;
 }
 
+/* [class.dtor]/14, [class.access]/1: the destructor of class c that a use at
+   `at` calls, 0 for a trivial one, which is checked as well */
+AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, EntityIndex c,
+                                                   EntityIndex &destructor)
+{
+    if (destructor_inaccessible(c)) {
+        VTRY(denied, access_error(at,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
+    destructor = entity_table[c].details().destructor;
+    if (!destructor)
+        return AnalysisResult::WellFormed;
+    return deleted_use(at, destructor);
+}
+
 /*
  * [expr.prim.id.dtor]/1: the destructor's name, /2: for a pseudo-destructor
  * "T shall be a scalar type and the id-expression shall appear as the right
@@ -382,21 +400,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     result.category = ValueCategory::Prvalue;
     result.evaluation = Constness::NotConstant;
     EntityIndex destructor = 0;
-    if (c && destroys(c)) {
-        destructor = entity_table[c].details().destructor;
-        if (!destructor)
-            return not_supported_because(
-                n, "class.dtor",
-                "a destructor call on a class with no destructor entity");
-        VTRY(r2, deleted_use(at, destructor));
-        if (!accessible(destructor, c)) {
-            VTRY(denied, access_error(at,
-                                      "a private or protected member's name "
-                                      "can be used only by members and "
-                                      "friends of the class in which it is "
-                                      "declared",
-                                      "class.access"));
-        }
+    if (c) {
+        VTRY(r2, called_destructor(at, c, destructor));
     }
     if (!destructor) {
         /* a pseudo-destructor, a trivial destructor: the object expression

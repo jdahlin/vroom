@@ -91,6 +91,7 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
             else if (k.kind == Type::Kind::ClassType &&
                      v.kind != SemanticNode::Kind::InitializerList &&
                      v.kind != SemanticNode::Kind::Call &&
+                     v.kind != SemanticNode::Kind::Zero &&
                      !(v.kind == SemanticNode::Kind::Conversion &&
                        v.op == static_cast<uint8_t>(
                                    ConversionKind::LvalueToRvalue)))

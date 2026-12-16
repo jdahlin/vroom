@@ -15,27 +15,6 @@
 namespace cplusplus
 {
 
-/* [ext:gnu_float128]: a name of an object, or a cast (which analysis
-   allows only to the type itself or void), is a value only passed on */
-bool SemanticAnalysis::passes_binary128(SyntaxElement e,
-                                        const ExpressionMeaning &m) const
-{
-    SyntaxElement operand = e;
-    while (operand.is(SyntaxKind::PrimaryExpression) && operand.size() == 3 &&
-           first_element(operand.elements())
-               .is(PreprocessingOpOrPunc::LeftParenthesis))
-        operand = first_element(operand.elements(1));
-    if (operand.is(SyntaxKind::CastExpression))
-        return true;
-    if (!m.node || m.category != ValueCategory::Lvalue)
-        return false;
-    const SemanticNode &n = semantics[m.node];
-    return (n.kind == SemanticNode::Kind::Entity &&
-            n.as<SemanticNode::Kind::Entity>().entity()) ||
-           (n.kind == SemanticNode::Kind::Member &&
-            n.as<SemanticNode::Kind::Member>().member());
-}
-
 /* [ext:gnu_float128], [ext:gnu_complex] */
 bool SemanticAnalysis::binary128_or_complex(QualifiedType t) const
 {

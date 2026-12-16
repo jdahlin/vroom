@@ -82,11 +82,6 @@ bool CTypeTable::is_reference(QualifiedType t) const
     return k == Type::Kind::LvalueReference || k == Type::Kind::RvalueReference;
 }
 
-bool CTypeTable::without_linkage(QualifiedType t) const
-{
-    return type_without_linkage(analysis, t);
-}
-
 /* the C type of a C++ type; a reference is a pointer to what it refers to */
 cc::AstQualifiedType CTypeTable::type(QualifiedType t, TokenIndex at)
 {

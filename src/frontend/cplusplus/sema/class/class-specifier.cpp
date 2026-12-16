@@ -2291,25 +2291,19 @@ bool SemanticAnalysis::is_aggregate(EntityIndex c) const
        (C++20); "no user-provided, explicit, or inherited constructors"
        before, where X() = default and = delete are not user-provided
        ([dcl.fct.def.default]/5) */
-    /* (the constructors declared = default are flags, not entities:
-       X(const X&) = default and X(X&&) = default are user-declared too) */
-    if (b.has(LanguageFeature::AggregatesWithoutUserDeclaredConstructors) &&
-        (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
-         x.defaulted_nonconst_copy_constructor ||
-         (x.defaulted_move_constructor && !x.implicit_move_constructor)))
-        return false;
-    /* [dcl.init.aggr]/1.1 before C++20: "no ... explicit ...
-       constructors" */
-    if (x.explicit_default_constructor)
-        return false;
     if (x.details().constructor_template || x.details().constructor_templates ||
         x.inherits_constructors)
         return false;
-    for (EntityIndex constructor : constructors_of(x))
-        if (!entity_table[constructor].implicit &&
-            (!entity_table[constructor].deleted ||
-             b.has(LanguageFeature::AggregatesWithoutUserDeclaredConstructors)))
+    OwnedArray<EntityIndex> constructors;
+    every_constructor(c, constructors);
+    for (EntityIndex constructor : constructors) {
+        const Entity &f = entity_table[constructor];
+        if (f.implicit && !f.defaulted)
+            continue;
+        if (b.has(LanguageFeature::AggregatesWithoutUserDeclaredConstructors) ||
+            f.explicit_ || (!f.implicit && !f.deleted))
             return false;
+    }
     /* [dcl.init.aggr]/1.4: "no virtual, private, or protected base
        classes" (C++17); "no base classes" before */
     if (x.details().base_count && !b.has(LanguageFeature::AggregatesWithBases))
@@ -2447,12 +2441,6 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
     }
     if (access == Access::Public)
         return true;
-    /* [class.copy.assign]/12: an implicit assignment operator's call of a
-       subobject's (checked where it was declared, subobject_assignment) */
-    if (entity_table[naming_class].assigned_by_implicit &&
-        x.kind == Entity::Kind::Function && x.operator_function &&
-        x.details().implemented == PreprocessingOpOrPunc::Equal)
-        return true;
     /* [impl.clang] a class whose access clang does not check (access_unchecked) */
     const Entity &k = entity_table[naming_class];
     if (k.kind == Entity::Kind::ClassType &&
@@ -2486,7 +2474,8 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
         bool ambiguous = false;
         if (!base_step(member_class, naming_class, ambiguous))
             return false;
-        if (!object_class || !x.nonstatic_member ||
+        /* (an implicit special member's subobject is one of its own class) */
+        if (!object_class || !x.nonstatic_member || special_member_of_base ||
             object_class == member_class)
             return true;
         return base_step(object_class, member_class, ambiguous) != 0;
@@ -2933,16 +2922,6 @@ SemanticAnalysis::member_declaration(EntityIndex c, MemberDeclaration m,
         }});
 }
 
-/*
- * [class.dtor]/4: "At the end of the definition of a class, overload
- * resolution is performed among the prospective destructors declared in
- * that class with an empty argument list to select the destructor for the
- * class, also known as the selected destructor": one whose constraints are
- * not satisfied is not eligible, so the class has the destructor of the
- * eligible one, the defaulted (trivial) one when that is declared too
- * (libstdc++'s optional storage union at C++20).  It is no destructor the
- * class calls.
- */
 bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
 {
     if (!entity_table[f].constraint_pending)
@@ -2979,15 +2958,6 @@ bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
         (void)member_noexcept_specifiers(c);
     }
     return !satisfied;
-}
-
-void SemanticAnalysis::unsatisfied_destructor_is_none(EntityIndex c,
-                                                      EntityIndex declared)
-{
-    if (entity_table[declared].special == Entity::SpecialMember::Destructor &&
-        entity_table[c].details().destructor == declared)
-        entity_table.set(entity_table[c], &EntityDetails::destructor,
-                         EntityIndex{});
 }
 
 /*
@@ -3156,11 +3126,15 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             virt_override = override_;
             virt_final = final_;
             virt_pure = pure_;
+            const EntityIndex prior = destructor_of(c);
             AnalysisResult r = special_member_declarator(
                 c, node, special(member.declarator), access, false,
                 constexpr_specified, virtual_specified, explicit_specified,
                 inline_specified);
             virt_override = virt_final = virt_pure = false;
+            if (r == AnalysisResult::WellFormed && prior &&
+                destructor_of(c) != prior)
+                return select_destructor(c, node, prior, last_declared);
             return r;
         }
         override_ = override_ || member.override_;
@@ -3187,39 +3161,33 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             VTRY(r, constraint_satisfied(member.constraint(), current_scope,
                                          lookup_horizon, satisfied));
         }
-        if (!satisfied && (body.defaulted() || body.deleted())) {
-            /* [temp.constr.constr], [over.match.viable]/3: declared, so
-               that no other is implicitly declared, and never viable */
-            AnalysisResult r = special_member_declarator(
-                c, node, special(member.declarator), access, false,
-                constexpr_specified, virtual_specified, explicit_specified,
-                inline_specified);
-            if (r == AnalysisResult::WellFormed) {
-                entity_table[last_declared].constraint_unsatisfied = true;
-                unsatisfied_destructor_is_none(c, last_declared);
-            }
-            return r;
-        }
-        if (body.defaulted() || body.deleted()) {
+        const EntityIndex prior = destructor_of(c);
+        const bool plain = !body.defaulted() && !body.deleted();
+        AnalysisResult r = AnalysisResult::WellFormed;
+        if (satisfied && !plain)
             /* = default, = delete: no user-provided function
                ([dcl.fct.def.default]/5), which the layout ([abi:pod]) and
                triviality need to know before the class is complete */
-            return defaulted_or_deleted_special_member(
+            r = defaulted_or_deleted_special_member(
                 c, node, special(member.declarator), member.last, access,
                 constexpr_specified, virtual_specified || override_ || final_,
-                explicit_specified, constrained);
-        }
-        AnalysisResult r = special_member_declarator(
-            c, node, special(member.declarator), access, true,
-            constexpr_specified, virtual_specified || override_ || final_,
-            explicit_specified, inline_specified);
-        if (r == AnalysisResult::WellFormed) {
-            entity_table[last_declared].constraint_unsatisfied = !satisfied;
-            if (satisfied)
-                bodies.append(node);
-            else
-                unsatisfied_destructor_is_none(c, last_declared);
-        }
+                explicit_specified);
+        else
+            /* ([temp.constr.constr], [over.match.viable]/3: one not satisfied
+               is declared, so that no other is implicitly declared, and never
+               viable) */
+            r = special_member_declarator(
+                c, node, special(member.declarator), access, plain,
+                constexpr_specified, virtual_specified || override_ || final_,
+                explicit_specified, inline_specified);
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        if (!satisfied)
+            entity_table[last_declared].constraint_unsatisfied = true;
+        else if (plain)
+            bodies.append(node);
+        if (prior && destructor_of(c) != prior)
+            return select_destructor(c, node, prior, last_declared);
         return r;
     }
     /* [ext:gnu_attributes] before the decl-specifier-seq: what follows
@@ -3272,44 +3240,6 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
         return r;
     common::keep_max(s.aligned, member_alignment);
     return member_declarators(c, node, s, access, lead + 1, bodies);
-}
-
-/* whether the assignment operator f has the signature of the implicit
-   copy (or move) one: no cv-qualifier, const X& (X&&) */
-bool SemanticAnalysis::implicit_assignment_signature(EntityIndex f,
-                                                     bool move) const
-{
-    const Entity &x = entity_table[f];
-    TypeIndex t = x.type.unqualified();
-    if (x.member_cv || x.member_ref != RefQualifier::None ||
-        type_table[t].parameter_count != 1)
-        return false;
-    const struct Type &p =
-        type_table[type_table.parameters(t)[0].unqualified()];
-    if (move)
-        return p.kind == Type::Kind::RvalueReference && !p.operand.cv();
-    return p.kind == Type::Kind::LvalueReference && p.operand.cv() == cv_const;
-}
-
-/* [over.match.best]/2.7: whether the unconstrained assignment operator f of
-   class c has the signature a more constrained defaulted one has, so is
-   never selected; it is then not counted */
-bool SemanticAnalysis::shadow_assignment(EntityIndex c, EntityIndex f)
-{
-    if (entity_table[f].kind != Entity::Kind::Function ||
-        entity_table[f].enclosing != c)
-        return false;
-    for (const ConstrainedDefault &d : constrained_defaults) {
-        if (d.class_ != c || !implicit_assignment_signature(f, d.move))
-            continue;
-        if (d.move && move_assignment_operator(f, c))
-            return true;
-        if (!d.move && copy_assignment_operator(f, c)) {
-            entity_table.edit(entity_table[c]).user_copy_assignments--;
-            return true;
-        }
-    }
-    return false;
 }
 
 /* [temp.pre]/8: class c is a specialization's or a member of one */
@@ -3455,8 +3385,9 @@ AnalysisResult SemanticAnalysis::member_declarators(
                 cv_none);
             /* [temp.constr.decl]/3: checked where the function is used, so
                a class that names this one as its base (base<derived>) is
-               complete then */
-            if (!defining_class_postponed) {
+               complete then; a defaulted assignment operator's here, as
+               which are eligible is asked at the end of this class */
+            if (!defining_class_postponed || body.defaulted()) {
                 VTRY(cr,
                      constraint_satisfied(member.constraint(), current_scope,
                                           lookup_horizon, satisfied));
@@ -3469,22 +3400,11 @@ AnalysisResult SemanticAnalysis::member_declarators(
             compared = defaulted_member_equality(c, member.declarator, s);
         }
         if (unadorned && body.defaulted() && !compared) {
-            if (!constrained)
-                return defaulted_copy_assignment(c, n, member.declarator, s,
-                                                 access);
-            /* [special]/6: of the assignment operators with one signature
-               the most constrained satisfied one is the class's; one whose
-               constraint is not satisfied is none */
+            /* (one whose constraint is not satisfied is none) */
             if (!satisfied)
                 return AnalysisResult::WellFormed;
-            bool had_move = entity_table[c].defaulted_move_assignment;
-            VTRY(assigned,
-                 defaulted_copy_assignment(c, n, member.declarator, s, access));
-            ConstrainedDefault made;
-            made.class_ = c;
-            made.move = !had_move && entity_table[c].defaulted_move_assignment;
-            constrained_defaults.append(made);
-            return AnalysisResult::WellFormed;
+            return defaulted_copy_assignment(c, n, member.declarator, s,
+                                             access);
         }
         /* = delete: member_function_definition's deleted_definition */
         if (!body.deleted() && !body.plain() && !body.try_handlers() &&
@@ -3510,8 +3430,6 @@ AnalysisResult SemanticAnalysis::member_declarators(
                   !entity_table.find(
                       c, operator_name(PreprocessingOpOrPunc::EqualEqual)))))
                 note_defaulted_equality(c, last_declared);
-            if (!constrained && shadow_assignment(c, last_declared))
-                satisfied = false;
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
             if (constrained && defining_class_postponed)
                 entity_table[last_declared].constraint_pending = true;
@@ -3572,11 +3490,6 @@ AnalysisResult SemanticAnalysis::member_declarators(
             entity_table[last_declared].constraint_unsatisfied = true;
         if (last_declared && satisfied && has_trailing_requires(n, d))
             result = worse(result, unordered_constraints(c, n, last_declared));
-        /* (declared only: with no requires-clause of its own) */
-        if (last_declared && !d.is_token() &&
-            !d.is(SyntaxKind::MemberDeclarator) &&
-            shadow_assignment(c, last_declared))
-            entity_table[last_declared].constraint_unsatisfied = true;
     }
     return result;
 }
@@ -4355,16 +4268,6 @@ AnalysisResult SemanticAnalysis::member_declarator(
             entity_table.set(entity_table[e], &EntityDetails::allocation,
                              m.allocation);
             VTRY(checked, operator_function_declaration(declaration, e));
-            /* (one deleted on this, its first, declaration: not counted,
-               layout's pod_for_layout reads the count at the class's end,
-               before the bodies) */
-            bool deleted_here =
-                definition &&
-                declaration.function_definition().function_body().deleted();
-            if (copy_assignment_operator(e, entity_table[e].enclosing) &&
-                !deleted_here)
-                entity_table.edit(entity_table[entity_table[e].enclosing])
-                    .user_copy_assignments++;
         }
         if (m.conversion_function) {
             /* [class.conv.fct]/1: "A conversion function shall have no
@@ -4893,7 +4796,10 @@ SemanticAnalysis::member_function_definition(EntityIndex c,
             return r;
         last_declared = 0;
         if (m.destructor) {
-            last_declared = entity_table[c].details().destructor;
+            last_declared = destructor_of(c);
+            /* (a prospective destructor not selected, select_destructor) */
+            if (last_declared && !declared_by(last_declared, definition))
+                return AnalysisResult::WellFormed;
         } else {
             for (EntityIndex k : constructors_of(c))
                 if (declared_by(k, definition))

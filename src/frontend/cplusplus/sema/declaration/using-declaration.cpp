@@ -588,6 +588,11 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 entity_table[q.entity].type.unqualified())
             return inheriting_using(n, t, q.entity);
     }
+    /* (the base's implicit assignment operators are named: entities) */
+    if (defining_class && !is_namespace(q.entity) &&
+        name == operator_name(PreprocessingOpOrPunc::Equal)) {
+        VTRY(declared, named_assignment_operators(q.entity, n));
+    }
     LookupResult found = lookup_qualified(q.entity, name, LookupFilter::Any);
     /* [temp.res]/5 (with [namespace.udecl]/20's typename): a qualifier
        that was dependent in the template (it names a template argument)
@@ -614,32 +619,6 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                               "a using-declarator whose dependent qualifier "
                               "names a type needs typename",
                               "temp.res");
-    }
-    /* [namespace.udecl]/4: "If a constructor or assignment operator brought
-       from a base class into a derived class has the signature of a
-       copy/move constructor or assignment operator for the derived class
-       ..., the using-declaration does not by itself suppress the implicit
-       declaration of the derived class member; the member from the base
-       class is hidden or overridden by the implicitly-declared copy/move
-       ... assignment operator of the derived class".  A defined class
-       whose only operator= are its implicit ones (which have no entity
-       when trivial, class/implicit-assignment.cpp) brings in nothing the
-       derived class does not hide: libc++'s <variant>, using
-       __base_type::operator= */
-    if (defining_class && !found.entity && !found.unknown && !found.ambiguous &&
-        name == operator_name(PreprocessingOpOrPunc::Equal) &&
-        !is_namespace(q.entity) &&
-        entity_table[q.entity].kind == Entity::Kind::ClassType &&
-        entity_table[q.entity].defined &&
-        entity_table[q.entity].details().size) {
-        /* (the base's implicit copy and move assignment operators remain
-           candidates for a right operand of a class derived from the base
-           that does not convert to the derived class: class_assignment) */
-        UsingAssignment brought;
-        brought.Derived = defining_class;
-        brought.Base = q.entity;
-        using_assignments.append(brought);
-        return AnalysisResult::WellFormed;
     }
     /* [namespace.udecl]/1: "If the using-declarator names ... a set of
        declarations, the using-declarator introduces the declarator's name

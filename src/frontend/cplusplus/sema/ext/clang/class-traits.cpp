@@ -117,29 +117,6 @@ bool SemanticAnalysis::virtual_destructor(EntityIndex c) const
     return false;
 }
 
-/* whether class c, or a subobject's class, has what the analysis does not
-   follow to its end in [class.prop]'s triviality: a deleted copy or move
-   constructor or destructor (which clang counts as it does not
-   the standard: "cwg1496: no"), a defaulted move */
-bool SemanticAnalysis::triviality_unknown(EntityIndex c) const
-{
-    const Entity &x = entity_table[c];
-    if (x.implicit_copy_deleted || x.defaulted_move_constructor ||
-        x.defaulted_move_assignment)
-        return true;
-    if (x.details().destructor && entity_table[x.details().destructor].deleted)
-        return true;
-    for (EntityIndex k : constructors_of(x))
-        if (entity_table[k].deleted && copy_or_move_constructor(c, k))
-            return true;
-    OwnedArray<EntityIndex> classes;
-    subobject_classes(c, classes);
-    for (EntityIndex k : classes)
-        if (triviality_unknown(k))
-            return true;
-    return false;
-}
-
 /* whether member function f is declared = default in its class
    ([dcl.fct.def.default]/5: not user-provided on its first declaration) */
 bool SemanticAnalysis::declared_defaulted(EntityIndex f) const
@@ -151,210 +128,42 @@ bool SemanticAnalysis::declared_defaulted(EntityIndex f) const
     return definition && definition.function_body().defaulted();
 }
 
-/* [class.prop]/3 as clang answers __is_trivial: no user-provided
-   constructor of the default or the copy and move kinds, no user-provided
-   copy assignment or destructor, no virtual function, no default member
-   initializer, in the class and its subobjects; a special member declared
-   deleted or defaulted is trivial (trivial_special_members counts them) */
-bool SemanticAnalysis::clang_trivial_special_members(EntityIndex c,
-                                                     bool as_subobject)
+/* [class.prop]/1: whether class c is trivially copyable.
+   [ext:clang_type_traits] clang's answer (CXXRecordDecl::isTriviallyCopyable):
+   no non-trivial copy or move constructor or assignment operator and a trivial
+   destructor, where a deleted special member is trivial (cwg1734 is not
+   applied: a class whose copy and move are all deleted is trivially
+   copyable) */
+bool SemanticAnalysis::class_trivially_copyable(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    bool const_copy = false;
-    for (EntityIndex k : constructors_of(x))
-        if (copy_or_move_constructor(c, k) &&
-            !first_parameter_rvalue_reference(k) &&
-            type_table[type_table
-                           .parameters(entity_table[k].type.unqualified())[0]
-                           .unqualified()]
-                .operand.cv()
-                .has(cv_const))
-            const_copy = true;
-    for (EntityIndex k : constructors_of(x)) {
-        if (entity_table[k].implicit ||
-            entity_table[k].constraint_unsatisfied || declared_deleted(k) ||
-            declared_defaulted(k))
-            continue;
-        const struct Type &f = type_table[entity_table[k].type.unqualified()];
-        if (as_subobject && const_copy && f.parameter_count &&
-            copy_or_move_constructor(c, k) &&
-            type_table[type_table
-                           .parameters(entity_table[k].type.unqualified())[0]
-                           .unqualified()]
-                    .kind == Type::Kind::LvalueReference &&
-            !type_table[type_table
-                            .parameters(entity_table[k].type.unqualified())[0]
-                            .unqualified()]
-                 .operand.cv()
-                 .has(cv_const))
-            continue;
-        if (!f.parameter_count || copy_or_move_constructor(c, k))
-            return false;
-    }
-    if (x.details().dynamic ||
-        (x.details().destructor && !declared_deleted(x.details().destructor) &&
-         !declared_defaulted(x.details().destructor)))
-        return false;
-    LookupResult found = lookup_qualified(
-        c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
-    if (found.unknown || found.ambiguous)
-        return false;
-    for (EntityIndex overload : overloads_of(found.entity))
-        if (entity_table[overload].kind == Entity::Kind::Function &&
-            (copy_assignment_operator(overload, c) ||
-             move_assignment_operator(overload, c)) &&
-            !entity_table[overload].constraint_unsatisfied &&
-            !entity_table[overload].trivial_assignment &&
-            !declared_deleted(overload) && !declared_defaulted(overload))
-            return false;
-    for (EntityIndex member_index : members_of(x))
-        if (entity_table[member_index].details().default_initializer)
-            return false;
-    OwnedArray<EntityIndex> classes;
-    OwnedArray<bool> from_const;
-    subobject_copy_contexts(c, classes, from_const);
-    for (size_t i = 0; i < classes.size(); i++)
-        if (!clang_trivial_special_members(classes[i], from_const[i]))
-            return false;
-    return true;
+    bool trivial = trivial_or_deleted_destructor(c);
+    for (ImplicitMember kind :
+         {ImplicitMember::CopyConstructor, ImplicitMember::MoveConstructor,
+          ImplicitMember::CopyAssignment, ImplicitMember::MoveAssignment})
+        trivial &= trivially_declared(c, kind);
+    return trivial;
 }
 
-/* what the subobject classes of a class are copied from: from a const
-   object only when the class's implicit copy constructor takes a const
-   reference, and a mutable member's class from a non-const one */
-void SemanticAnalysis::subobject_copy_contexts(
-    EntityIndex c, OwnedArray<EntityIndex> &classes,
-    OwnedArray<bool> &from_const) const
+/* [class.dtor]/8, [ext:clang_type_traits] clang's hasTrivialDestructor: a
+   deleted destructor is trivial too, a virtual one never */
+bool SemanticAnalysis::trivial_or_deleted_destructor(EntityIndex c) const
 {
+    EntityIndex d = entity_table[c].details().destructor;
+    if (d && (entity_table[d].virtual_ ||
+              (!entity_table[d].implicit && !declared_deleted(d))))
+        return false;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    OwnedArray<EntityIndex> mutable_classes;
-    mutable_member_classes(c, mutable_classes);
-    bool const_parameter = true;
-    for (EntityIndex k : classes)
-        if (!has_const_copy_constructor(k))
-            const_parameter = false;
-    for (EntityIndex k : classes) {
-        bool constant = const_parameter;
-        for (EntityIndex m : mutable_classes)
-            if (m == k)
-                constant = false;
-        from_const.append(constant);
-    }
-}
-
-void SemanticAnalysis::mutable_member_classes(
-    EntityIndex c, OwnedArray<EntityIndex> &out) const
-{
-    for (EntityIndex member : members_of(entity_table[c])) {
-        const Entity &m = entity_table[member];
-        if (m.base_subobject || !m.mutable_member)
-            continue;
-        QualifiedType t = m.type;
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
-        if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
-            out.append(type_table[t.unqualified()].entity);
-    }
-}
-
-/* [class.prop]/1: whether class c is trivially copyable; known is false
-   when the analysis cannot tell.  [ext:clang_type_traits] clang's answer
-   (CXXRecordDecl::isTriviallyCopyable): no non-trivial copy or move
-   constructor or assignment operator and a trivial destructor, where a
-   deleted special member is trivial (cwg1734 is not applied: a class whose
-   copy and move are all deleted is trivially copyable) */
-bool SemanticAnalysis::class_trivially_copyable(EntityIndex c, bool &known,
-                                                bool as_subobject)
-{
-    known = true;
-    const Entity &x = entity_table[c];
-    if (x.details().dynamic)
-        return false;
-    /* a user-provided destructor (a deleted one is trivial) */
-    if (x.details().destructor && !declared_deleted(x.details().destructor) &&
-        !declared_defaulted(x.details().destructor))
-        return false;
-    /* [class.copy.ctor]/11: a subobject's copy is made from a const object
-       by the containing class's implicit copy constructor, which selects
-       the base's const T& constructor ([over.match.best]) and not its
-       T& one (cwg683): that one does not make the containing class
-       non-trivial when the base also has a const one */
-    bool const_copy = false;
-    for (EntityIndex k : constructors_of(x))
-        if (copy_or_move_constructor(c, k) &&
-            !first_parameter_rvalue_reference(k) &&
-            type_table[type_table
-                           .parameters(entity_table[k].type.unqualified())[0]
-                           .unqualified()]
-                .operand.cv()
-                .has(cv_const))
-            const_copy = true;
-    for (EntityIndex k : constructors_of(x)) {
-        if (!copy_or_move_constructor(c, k) || entity_table[k].implicit ||
-            declared_deleted(k) || declared_defaulted(k) ||
-            entity_table[k].constraint_unsatisfied)
-            continue;
-        const struct Type &p =
-            type_table[type_table
-                           .parameters(entity_table[k].type.unqualified())[0]
-                           .unqualified()];
-        if (as_subobject && const_copy &&
-            p.kind == Type::Kind::LvalueReference &&
-            !p.operand.cv().has(cv_const))
-            continue;
-        return false;
-    }
-    LookupResult found = lookup_qualified(
-        c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
-    /* [class.copy.assign]/1: "A user-declared copy assignment operator
-       X::operator= is a non-static non-template member function of class
-       X": a name held by member function templates only (move_iterator's
-       operator=(const move_iterator<U>&)) declares none, and leaves the
-       implicit ones (as trivial_assignment, operator-function.cpp) */
-    OwnedArray<EntityIndex> assignments;
-    if (found.unknown && found.unknown_entity &&
-        member_function_template_of(found.unknown_entity) && !found.ambiguous) {
-        for (const TemplateNameFunction &named : template_name_functions)
-            if (named.name == found.unknown_entity)
-                assignments.append(named.function);
-    } else if (found.unknown || found.ambiguous) {
-        known = false;
-        return false;
-    } else {
-        for (EntityIndex o : overloads_of(found.entity))
-            assignments.append(o);
-    }
-    for (EntityIndex o : assignments)
-        if (entity_table[o].kind == Entity::Kind::Function &&
-            (copy_assignment_operator(o, c) ||
-             move_assignment_operator(o, c)) &&
-            !entity_table[o].constraint_unsatisfied &&
-            !entity_table[o].trivial_assignment && !declared_deleted(o) &&
-            !declared_defaulted(o))
-            return false;
-    OwnedArray<EntityIndex> classes;
-    OwnedArray<bool> from_const;
-    subobject_copy_contexts(c, classes, from_const);
     for (size_t i = 0; i < classes.size(); i++) {
-        if (entity_table[classes[i]].kind != Entity::Kind::ClassType) {
-            known = false;
-            return false;
-        }
-        if (!class_trivially_copyable(classes[i], known, from_const[i]) ||
-            !known)
+        /* (each class once: two members of one class at each of many levels
+           are exponentially many) */
+        bool seen = false;
+        for (size_t k = 0; k < i; k++)
+            seen |= classes[k] == classes[i];
+        if (!seen && !trivial_or_deleted_destructor(classes[i]))
             return false;
     }
     return true;
-}
-
-/* [ext:clang_type_traits] __has_trivial_constructor and __is_trivial on a
-   class with a constructor template: clang does not answer by the
-   constructor [over.match.best] selects (llvm-project issue 59206); not
-   followed */
-static bool clang_template_default_constructor_of(const Entity &x)
-{
-    return x.details().constructor_template ||
-           x.details().constructor_templates;
 }
 
 /* [class.derived]/2: whether class d has class b among its direct or
@@ -498,236 +307,16 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
     return AnalysisResult::WellFormed;
 }
 
-/* the traits; known is false when the analysis cannot tell */
 /*
- * [impl.clang] what clang's deprecated GNU traits (__has_trivial_*,
- * __has_nothrow_*) read of a class's special member of one kind, as its
- * CXXRecordDecl's bits say:
- *   exists: the kind is user-declared, or declared implicitly ([class.
- *     default.ctor]/1, [class.copy.ctor]/6 and /8, [class.copy.assign]/2
- *     and /4);
- *   trivial: none user-provided (defaulted or deleted on the first
- *     declaration is not), no virtual function or base, and each base and
- *     member of class type with that member trivial ([class.copy.ctor]/11,
- *     [class.copy.assign]/9, [class.default.ctor]/3: no default member
- *     initializer either);
- *   nothrow: each declared one non-throwing, an implicit one when the
- *     subobjects' are ([except.spec]/8).
- * false (not known) for a constructor template, a defaulted one whose
- * deletion is not followed, and the like.
+ * [impl.clang] a deprecated GNU trait of class c (__has_trivial_*,
+ * __has_nothrow_*), which clang answers by the declarations of c's special
+ * members of one kind: __has_trivial_* each of them trivial, and (but for a
+ * copy, which clang does not ask) one there; __has_nothrow_* trivial so, or
+ * one there and each that is not deleted non-throwing.  false when not known
  */
-bool SemanticAnalysis::gnu_special_member(EntityIndex c, GnuMember kind,
-                                          GnuMemberFacts &facts,
-                                          bool selected_only)
-{
-    facts = {};
-    require_complete(c);
-    const Entity &x = entity_table[c];
-    if (!x.details().size || x.details().constructor_templates ||
-        x.details().constructor_template)
-        return false;
-    /* the user-declared members of each kind */
-    EnumArray<GnuMember, bool> declared = {};
-    bool any_constructor = false;
-    bool user_provided = false, throwing = false, found = false;
-    bool all_deleted = true, defaulted_here = false;
-    /* selected_only: as a subobject, assigned by its owner's implicit
-       operator through const X& or X&&, which a defaulted one takes over
-       any other operator= (X&, const X&&) */
-    bool defaulted_assignment =
-        (kind == GnuMember::CopyAssignment && x.defaulted_copy_assignment) ||
-        (kind == GnuMember::MoveAssignment && x.defaulted_move_assignment);
-    auto note = [&](EntityIndex f, GnuMember k) {
-        declared[k] = true;
-        if (k != kind || (selected_only && defaulted_assignment))
-            return;
-        found = true;
-        if (!declared_deleted(f))
-            all_deleted = false;
-        if (!declared_defaulted(f) && !declared_deleted(f))
-            user_provided = true;
-        if (!declared_deleted(f) && !declared_non_throwing(f))
-            throwing = true;
-    };
-    for (EntityIndex f : constructors_of(x)) {
-        if (entity_table[f].implicit)
-            continue;
-        any_constructor = true;
-        auto parameters =
-            type_table.parameters(entity_table[f].type.unqualified());
-        if (parameters.size() == trailing_default_arguments(f)) {
-            note(f, GnuMember::DefaultConstructor);
-            /* [impl.clang] one with default arguments is no trivial or
-               nothrow default constructor (clang's HasNoThrowConstructor
-               asks for no parameters) */
-            if (!parameters.empty() && kind == GnuMember::DefaultConstructor) {
-                user_provided = true;
-                throwing = true;
-            }
-            /* [impl.clang] X(...) = delete: its parameters are not the
-               implicit declaration's, so it is never trivial */
-            if (type_table[entity_table[f].type.unqualified()].variadic &&
-                kind == GnuMember::DefaultConstructor)
-                user_provided = true;
-        } else if (copy_or_move_constructor(c, f)) {
-            if (type_table[parameters[0].unqualified()].kind ==
-                Type::Kind::RvalueReference)
-                note(f, GnuMember::MoveConstructor);
-            else
-                note(f, GnuMember::CopyConstructor);
-        }
-    }
-    /* the members declared = default on their first declaration, which
-       the class keeps as flags, not entities: user-declared, not
-       user-provided */
-    auto defaulted = [&](bool flag, GnuMember k) {
-        if (!flag)
-            return;
-        declared[k] = true;
-        if (k == kind) {
-            found = true;
-            all_deleted = false;
-            defaulted_here = true;
-        }
-    };
-    defaulted(x.defaulted_default_constructor, GnuMember::DefaultConstructor);
-    defaulted(x.defaulted_copy_constructor ||
-                  x.defaulted_nonconst_copy_constructor,
-              GnuMember::CopyConstructor);
-    defaulted(x.defaulted_move_constructor, GnuMember::MoveConstructor);
-    defaulted(x.defaulted_copy_assignment, GnuMember::CopyAssignment);
-    defaulted(x.defaulted_move_assignment, GnuMember::MoveAssignment);
-    if (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
-        x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor)
-        any_constructor = true;
-    for (EntityIndex overload : overloads_of(entity_table.find(
-             c, operator_name(PreprocessingOpOrPunc::Equal)))) {
-        if (entity_table[overload].kind != Entity::Kind::Function)
-            return false;
-        if (entity_table[overload].implicit)
-            continue;
-        auto parameters =
-            type_table.parameters(entity_table[overload].type.unqualified());
-        if (parameters.size() != 1)
-            continue;
-        QualifiedType p = parameters[0];
-        const struct Type &pk = type_table[p.unqualified()];
-        bool reference = pk.kind == Type::Kind::LvalueReference ||
-                         pk.kind == Type::Kind::RvalueReference;
-        QualifiedType of = p;
-        if (reference)
-            of = pk.operand;
-        if (of.unqualified() != x.type.unqualified())
-            continue;
-        if (pk.kind == Type::Kind::RvalueReference)
-            note(overload, GnuMember::MoveAssignment);
-        else
-            note(overload, GnuMember::CopyAssignment);
-    }
-    bool destructor_declared = x.details().destructor &&
-                               !entity_table[x.details().destructor].implicit;
-    auto user = [&](GnuMember k) { return declared[k]; };
-    switch (kind) {
-    case GnuMember::DefaultConstructor:
-        facts.exists = found || !any_constructor;
-        break;
-    case GnuMember::CopyConstructor:
-    case GnuMember::CopyAssignment:
-        facts.exists = true;
-        break;
-    case GnuMember::MoveConstructor:
-    case GnuMember::MoveAssignment:
-        facts.exists =
-            found || (!user(GnuMember::CopyConstructor) &&
-                      !declares_copy_constructor(c) &&
-                      !user(GnuMember::CopyAssignment) &&
-                      !user(GnuMember::MoveConstructor) &&
-                      !user(GnuMember::MoveAssignment) && !destructor_declared);
-        break;
-    }
-    bool trivial = !user_provided && !x.details().virtual_base_count &&
-                   !polymorphic_class(c);
-    bool implicit_throws = false, subobject_missing = false;
-    /* the subobjects: bases, and members of class type (array elements) */
-    auto subobject = [&](QualifiedType t) {
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
-        const struct Type &k = type_table[t.unqualified()];
-        if (k.kind != Type::Kind::ClassType)
-            return true;
-        GnuMemberFacts inner;
-        GnuMember asked = kind;
-        /* a member without a move member is moved by its copy one */
-        if (!gnu_special_member(k.entity, asked, inner, true))
-            return false;
-        if (!inner.exists && (kind == GnuMember::MoveConstructor ||
-                              kind == GnuMember::MoveAssignment)) {
-            asked = GnuMember::CopyAssignment;
-            if (kind == GnuMember::MoveConstructor)
-                asked = GnuMember::CopyConstructor;
-            if (!gnu_special_member(k.entity, asked, inner, true))
-                return false;
-        }
-        /* none to call: the class's own is deleted ([class.default.ctor]/2,
-           [class.copy.ctor]/10) */
-        if (!inner.exists || inner.deleted)
-            subobject_missing = true;
-        if (!inner.trivial || !inner.exists)
-            trivial = false;
-        /* (an X& operator hands the subobject a non-const lvalue) */
-        if (kind == GnuMember::CopyAssignment &&
-            copy_assignment_needs_non_const(c) &&
-            non_const_source_calls_function(k.entity))
-            trivial = false;
-        if (!inner.nothrow)
-            implicit_throws = true;
-        return true;
-    };
-    for (EntityIndex base : bases_of(x))
-        if (!subobject(entity_table[base].type))
-            return false;
-    for (EntityIndex member_index : members_of(x)) {
-        const Entity &m = entity_table[member_index];
-        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
-            m.base_subobject)
-            continue;
-        if (kind == GnuMember::DefaultConstructor &&
-            m.details().default_initializer)
-            trivial = false;
-        if (!subobject(m.type))
-            return false;
-    }
-    facts.trivial = trivial;
-    /* deleted: every declared one; an implicit copy one beside a declared
-       move member ([class.copy.ctor]/6, [class.copy.assign]/2); an
-       implicit one a subobject cannot do */
-    if (defaulted_here)
-        facts.deleted = subobject_missing;
-    else if (found)
-        facts.deleted = all_deleted;
-    else if ((kind == GnuMember::CopyConstructor ||
-              kind == GnuMember::CopyAssignment) &&
-             (user(GnuMember::MoveConstructor) ||
-              user(GnuMember::MoveAssignment)))
-        facts.deleted = true;
-    else
-        facts.deleted = subobject_missing;
-    if (found && !defaulted_here)
-        facts.nothrow = !throwing;
-    else if (defaulted_here)
-        facts.nothrow = !throwing && !implicit_throws;
-    else
-        facts.nothrow = !implicit_throws;
-    return true;
-}
-
-/* a GNU trait of class c from gnu_special_member: __has_trivial_* is
-   the member existing (but for copy, which clang does not ask) and
-   trivial; __has_nothrow_* trivial so, or existing and non-throwing.
-   false when not known */
 bool SemanticAnalysis::gnu_member_trait(int which, EntityIndex c, bool &answer)
 {
-    GnuMember kind = GnuMember::DefaultConstructor;
+    ImplicitMember kind = ImplicitMember::DefaultConstructor;
     bool nothrow = false, needs_existence = true;
     switch (static_cast<UnaryTraitKind>(which)) {
     case UnaryTraitKind::HasTrivialConstructor:
@@ -736,42 +325,63 @@ bool SemanticAnalysis::gnu_member_trait(int which, EntityIndex c, bool &answer)
         nothrow = true;
         break;
     case UnaryTraitKind::HasTrivialCopy:
-        kind = GnuMember::CopyConstructor;
+        kind = ImplicitMember::CopyConstructor;
         needs_existence = false;
         break;
     case UnaryTraitKind::HasNothrowCopy:
-        kind = GnuMember::CopyConstructor;
+        kind = ImplicitMember::CopyConstructor;
         nothrow = true;
         break;
     case UnaryTraitKind::HasTrivialAssign:
-        kind = GnuMember::CopyAssignment;
+        kind = ImplicitMember::CopyAssignment;
         needs_existence = false;
         break;
     case UnaryTraitKind::HasNothrowAssign:
-        kind = GnuMember::CopyAssignment;
+        kind = ImplicitMember::CopyAssignment;
         nothrow = true;
         break;
     case UnaryTraitKind::HasTrivialMoveConstructor:
-        kind = GnuMember::MoveConstructor;
+        kind = ImplicitMember::MoveConstructor;
         break;
     case UnaryTraitKind::HasTrivialMoveAssign:
-        kind = GnuMember::MoveAssignment;
+        kind = ImplicitMember::MoveAssignment;
         break;
     case UnaryTraitKind::HasNothrowMoveAssign:
-        kind = GnuMember::MoveAssignment;
+        kind = ImplicitMember::MoveAssignment;
         nothrow = true;
         break;
     default:
         return false;
     }
-    GnuMemberFacts facts;
-    if (!gnu_special_member(c, kind, facts))
-        return false;
-    bool trivial = facts.trivial && (facts.exists || !needs_existence);
-    answer = trivial;
-    if (nothrow && !trivial)
-        answer = facts.exists && facts.nothrow;
-    return true;
+    OwnedArray<EntityIndex> members;
+    special_members(c, kind, members);
+    /* ([class.copy.ctor]/8, [class.copy.assign]/4: a class with another
+       special member of the user's has no implicit move one) */
+    bool moves = !user_declared_destructor(c);
+    for (ImplicitMember other :
+         {ImplicitMember::CopyConstructor, ImplicitMember::MoveConstructor,
+          ImplicitMember::CopyAssignment, ImplicitMember::MoveAssignment})
+        moves &= !user_declared_member(c, other);
+    const bool exists = !members.empty() || (bytewise_member(c, kind) &&
+                                             (moves || copying(kind) == kind));
+    bool trivial = exists || !needs_existence, throws = false, known = true;
+    for (EntityIndex f : members) {
+        const Entity &x = entity_table[f];
+        trivial &= x.trivial;
+        if (x.deleted)
+            continue;
+        if (kind == ImplicitMember::DefaultConstructor && x.implicit &&
+            !x.trivial)
+            throws |= implicit_constructor_throws(f, known);
+        else if (!x.trivial)
+            throws |= !declared_non_throwing(f) ||
+                      /* (clang's HasNoThrowConstructor asks for no
+                         parameters) */
+                      (kind == ImplicitMember::DefaultConstructor &&
+                       x.details().default_arguments);
+    }
+    answer = trivial || (nothrow && exists && !throws);
+    return known;
 }
 
 /* the deprecated copy and assignment traits (__has_trivial_copy,
@@ -880,29 +490,8 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
     /* a POD: trivial and standard-layout ([class.prop]); a scalar is */
     case UnaryTraitKind::IsPod: {
         bool trivial = false, layout = false;
-        if (is_class &&
-            clang_template_default_constructor_of(entity_table[c])) {
-            /* [ext:clang_type_traits] __is_pod asks the declaration, where
-               a constructor template is no default constructor: without
-               X() = default there is none to be trivial (X() = delete,
-               which clang counts, is not followed) */
-            if (entity_table[c].defaulted_default_constructor) {
-                bool known = true, known_default = true;
-                trivial = class_trivially_copyable(c, known) &&
-                          clang_trivial_special_members(c) &&
-                          trivial_default_constructor(c, known_default);
-                if (!known || !known_default)
-                    return false;
-            } else {
-                for (EntityIndex k : constructors_of(c))
-                    if (declared_deleted(k) &&
-                        !type_table[entity_table[k].type.unqualified()]
-                             .parameter_count)
-                        return false;
-            }
-        } else if (!class_property_trait(
-                       static_cast<int>(UnaryTraitKind::IsTrivial), t,
-                       trivial)) {
+        if (!class_property_trait(static_cast<int>(UnaryTraitKind::IsTrivial),
+                                  t, trivial)) {
             return false;
         }
         if (!class_property_trait(
@@ -973,51 +562,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
             answer = true;
             return true;
         }
-        if (gnu_member_trait(which, c, answer))
-            return true;
-        /* a user-provided default constructor beside constructor templates
-           (std::pair's constrained pair(), whose defaulted copy and move
-           members make the class's triviality unknown below): clang
-           answers false by it, as for a class without templates */
-        if (static_cast<UnaryTraitKind>(which) ==
-                UnaryTraitKind::HasTrivialConstructor &&
-            clang_template_default_constructor_of(entity_table[c]) &&
-            !entity_table[c].defaulted_default_constructor)
-            for (EntityIndex k : constructors_of(c))
-                if (!entity_table[k].implicit && !declared_deleted(k) &&
-                    !type_table[entity_table[k].type.unqualified()]
-                         .parameter_count) {
-                    answer = false;
-                    return true;
-                }
-        if (triviality_unknown(c))
-            return false;
-        /* a declared move constructor or assignment deletes the implicit
-           copy, which clang still answers for as it does not the
-           standard: not followed (the implicit move constructor deletes
-           nothing, [class.copy.ctor]/6) */
-        if (static_cast<UnaryTraitKind>(which) !=
-                UnaryTraitKind::HasTrivialConstructor &&
-            (user_declares_move_constructor(c) || declares_move_assignment(c)))
-            return false;
-        switch (static_cast<UnaryTraitKind>(which)) {
-        case UnaryTraitKind::HasTrivialConstructor: {
-            if (clang_template_default_constructor_of(entity_table[c]))
-                return false;
-            bool known = true;
-            answer = trivial_default_constructor(c, known);
-            if (!known)
-                return false;
-            break;
-        }
-        case UnaryTraitKind::HasTrivialCopy:
-            answer = copies_bytes(c);
-            break;
-        default:
-            answer = assigned_bitwise(c);
-            break;
-        }
-        return true;
+        return gnu_member_trait(which, c, answer);
     }
     /* [ext:clang_type_traits] the deprecated __has_trivial_move_* and
        __has_nothrow_* traits.  A scalar: true (an assignment of a const
@@ -1067,52 +612,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
             answer = true;
             return true;
         }
-        if (gnu_member_trait(which, c, answer))
-            return true;
-        if (triviality_unknown(c))
-            return false;
-        const Entity &x = entity_table[c];
-        if (declares_move_constructor(c) || declares_move_assignment(c) ||
-            declares_copy_constructor(c) || x.details().user_copy_assignments)
-            return false;
-        bool declared_destructor =
-            x.details().destructor &&
-            !entity_table[x.details().destructor].implicit;
-        switch (w) {
-        case UnaryTraitKind::HasTrivialMoveConstructor:
-        case UnaryTraitKind::HasTrivialMoveAssign:
-        case UnaryTraitKind::HasNothrowMoveAssign:
-            /* a user-declared destructor leaves no implicit move */
-            if (declared_destructor)
-                return false;
-            break;
-        default:
-            break;
-        }
-        switch (w) {
-        case UnaryTraitKind::HasTrivialMoveConstructor:
-        case UnaryTraitKind::HasNothrowCopy:
-            answer = copies_bytes(c);
-            break;
-        case UnaryTraitKind::HasNothrowConstructor: {
-            if (clang_template_default_constructor_of(x))
-                return false;
-            bool known = true;
-            answer = trivial_default_constructor(c, known);
-            if (!known)
-                return false;
-            break;
-        }
-        default:
-            if (assign && const_qualified) {
-                answer = false;
-                return true;
-            }
-            answer = assigned_bitwise(c);
-            break;
-        }
-        /* a non-trivial answer rests on exception specifications */
-        return answer;
+        return gnu_member_trait(which, c, answer);
     }
     case UnaryTraitKind::HasUniqueObjectRepresentations:
         if (kind == Type::Kind::LvalueReference ||
@@ -1200,31 +700,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                      fundamental_of(t) != FundamentalType::Void;
             return true;
         }
-        {
-            bool known = true;
-            bool copyable = class_trivially_copyable(c, known);
-            if (!known)
-                return false;
-            /* [ext:clang_type_traits] __is_trivial: a constructor template
-               is no default constructor to be trivial (llvm-project issue
-               59206): with X() = default beside it the defaulted one is
-               the default constructor, as below (clang: struct A { A() =
-               default; template <class I> A(I, I); } is trivial) */
-            if (clang_template_default_constructor_of(entity_table[c]) &&
-                !entity_table[c].defaulted_default_constructor) {
-                return std::ranges::none_of(
-                    constructors_of(c), [&](EntityIndex k) {
-                        return declared_deleted(k) &&
-                               !type_table[entity_table[k].type.unqualified()]
-                                    .parameter_count;
-                    });
-            }
-            bool known_default = true;
-            answer = copyable && clang_trivial_special_members(c) &&
-                     trivial_default_constructor(c, known_default);
-            if (!known_default)
-                return false;
-        }
+        answer = class_trivially_copyable(c) && trivial_default_constructor(c);
         return true;
     case UnaryTraitKind::IsTriviallyCopyable:
         if (!is_class) {
@@ -1234,12 +710,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                      fundamental_of(t) != FundamentalType::Void;
             return true;
         }
-        {
-            bool known = true;
-            answer = class_trivially_copyable(c, known);
-            if (!known)
-                return false;
-        }
+        answer = class_trivially_copyable(c);
         return true;
     case UnaryTraitKind::IsTriviallyDestructible:
     case UnaryTraitKind::HasTrivialDestructor:
@@ -1260,17 +731,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                destructor is trivial (clang's hasTrivialDestructor) */
             if (static_cast<UnaryTraitKind>(which) ==
                 UnaryTraitKind::HasTrivialDestructor) {
-                EntityIndex d = entity_table[c].details().destructor;
-                if (d && declared_deleted(d)) {
-                    answer = true;
-                    OwnedArray<EntityIndex> classes;
-                    subobject_classes(c, classes);
-                    for (EntityIndex k : classes)
-                        if (destroys(k))
-                            answer = false;
-                } else {
-                    answer = !destroys(c);
-                }
+                answer = trivial_or_deleted_destructor(c);
             } else {
                 answer = class_destructible(c, throws) && !destroys(c);
             }
@@ -1616,14 +1077,8 @@ bool SemanticAnalysis::defaulted_equality_subobjects(EntityIndex c,
                      pk.kind == Type::Kind::RvalueReference;
     if (referenced_type(p).unqualified() != x.type.unqualified())
         return true;
-    if (!reference) {
-        bool known = true;
-        bool copyable = class_trivially_copyable(c, known);
-        if (!known)
-            return false;
-        if (!copyable)
-            return true;
-    }
+    if (!reference && !class_trivially_copyable(c))
+        return true;
     OwnedArray<QualifiedType> subobjects;
     for (EntityIndex base : bases_of(x))
         subobjects.append(entity_table[base].type);
@@ -1763,14 +1218,8 @@ bool SemanticAnalysis::unique_class_extent(EntityIndex c, bool &unique,
         return false;
     /* (check_copyable false: as clang's __is_trivially_equality_comparable
        asks, CheckIfTriviallyCopyable) */
-    bool copyable = true;
-    if (check_copyable) {
-        bool known = true;
-        copyable = class_trivially_copyable(c, known);
-        if (!known)
-            return false;
-    }
-    if (!copyable || x.details().dynamic || x.details().virtual_base_count)
+    if ((check_copyable && !class_trivially_copyable(c)) ||
+        x.details().dynamic || x.details().virtual_base_count)
         return true;
     struct Piece {
         uint64_t offset, size;
@@ -2107,54 +1556,16 @@ bool SemanticAnalysis::class_head_has_trivial_abi(SyntaxRef head) const
     return false;
 }
 
-/* a class whose move constructor is declared deleted: selected for an
-   rvalue, so a class holding one cannot be moved */
-bool SemanticAnalysis::move_constructor_declared_deleted(EntityIndex c) const
-{
-    for (EntityIndex k : constructors_of(c)) {
-        if (!entity_table[k].deleted || !copy_or_move_constructor(c, k))
-            continue;
-        QualifiedType p =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == Type::Kind::RvalueReference)
-            return true;
-    }
-    return false;
-}
-
-/*
- * [impl.clang] Whether class c has a copy or move constructor that is not
- * deleted, implicit ones (no entity when trivial) included.
- */
+/* [impl.clang] whether class c has a copy or move constructor that is not
+   deleted */
 bool SemanticAnalysis::copy_or_move_available(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    bool declared = false;
-    for (EntityIndex k : constructors_of(x)) {
-        if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
-            continue;
-        declared = true;
-        if (!entity_table[k].deleted)
-            return true;
-    }
-    if (x.defaulted_copy_constructor || x.defaulted_move_constructor)
-        return true;
-    if (declared)
-        return false;
-    if (!x.implicit_copy_deleted && !copy_constructor_deleted_by_move(c))
-        return true;
-    /* [class.copy.ctor]/8: the implicit move constructor */
-    if (x.defaulted_move_assignment || x.defaulted_copy_assignment ||
-        x.details().user_copy_assignments ||
-        (x.details().destructor &&
-         !entity_table[x.details().destructor].implicit))
-        return false;
-    OwnedArray<EntityIndex> classes;
-    subobject_classes(c, classes);
-    for (EntityIndex k : classes)
-        if (!copy_or_move_available(k) || move_constructor_declared_deleted(k))
-            return false;
-    return true;
+    OwnedArray<EntityIndex> constructors;
+    every_constructor(c, constructors);
+    bool available = entity_table[c].bytewise_construction;
+    for (EntityIndex k : constructors)
+        available |= !entity_table[k].deleted && copy_or_move_constructor(c, k);
+    return available;
 }
 
 /*
@@ -2199,19 +1610,18 @@ bool SemanticAnalysis::trivial_for_calls(EntityIndex c) const
  */
 bool SemanticAnalysis::passable_through_ellipsis(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
     if (!trivial_for_calls(c) || destructor_deleted(c))
         return false;
-    /* (a defaulted copy or move constructor of a trivial class is no entity:
-       the access it was written with is kept in the class) */
-    if (x.details().defaulted_constructor_access != Access::Public ||
-        x.defaulted_nonconst_copy_constructor)
+    if (!copies_from_const(c, ImplicitMember::CopyConstructor))
         return false;
-    for (EntityIndex k : constructors_of(x))
+    OwnedArray<EntityIndex> constructors;
+    every_constructor(c, constructors);
+    for (EntityIndex k : constructors)
         /* (a private or protected one is accessed from the call's context,
            which is not decided here: not passed) */
         if ((entity_table[k].deleted ||
              entity_table[k].access != Access::Public) &&
+            !ignored_by_overload_resolution(k) &&
             copy_or_move_constructor(c, k))
             return false;
     return true;
@@ -2438,17 +1848,13 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
     if (x.details().dynamic && !cpp26)
         return false;
     /* a user-declared move assignment operator: user-provided or deleted */
-    if (cpp26 && declares_move_assignment(c) && !x.defaulted_move_assignment)
+    if (cpp26 && user_declared_member(c, ImplicitMember::MoveAssignment) &&
+        !defaults_member(c, ImplicitMember::MoveAssignment))
         return false;
     if (x.union_) {
         /* a union of members that copy as bytes */
-        bool copyable_known = true;
-        bool copyable = class_trivially_copyable(c, copyable_known);
-        if (!copyable_known || !copyable) {
-            known = false;
-            return false;
-        }
-        return true;
+        known = class_trivially_copyable(c);
+        return known;
     }
     if (x.details().destructor &&
         !entity_table[x.details().destructor].implicit)
@@ -2466,25 +1872,31 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
        ([class.copy.ctor]/6, [class.copy.assign]/2) unless that is
        defaulted too (deletion by a base or member is theirs to answer,
        below) */
-    if (cpp26 && x.defaulted_move_constructor && !x.defaulted_move_assignment &&
-        !x.defaulted_copy_assignment)
+    const bool moves = defaults_member(c, ImplicitMember::MoveConstructor);
+    const bool copies = defaults_member(c, ImplicitMember::CopyConstructor);
+    if (cpp26 && moves && !defaults_member(c, ImplicitMember::MoveAssignment) &&
+        !defaults_member(c, ImplicitMember::CopyAssignment))
         return false;
-    if (cpp26 && x.defaulted_move_assignment && !x.defaulted_move_constructor &&
-        !x.defaulted_copy_constructor)
+    if (cpp26 && defaults_member(c, ImplicitMember::MoveAssignment) && !moves &&
+        !copies)
         return false;
     /* (both operations an xvalue takes defaulted) */
     bool defaulted_pair =
         cpp26 &&
-        ((x.defaulted_move_constructor && x.defaulted_move_assignment) ||
-         (x.defaulted_copy_constructor && x.defaulted_copy_assignment &&
-          !x.defaulted_move_constructor && !x.defaulted_move_assignment));
-    if (!defaulted_pair && x.details().user_copy_assignments) {
+        ((moves && defaults_member(c, ImplicitMember::MoveAssignment)) ||
+         (copies && defaults_member(c, ImplicitMember::CopyAssignment) &&
+          !moves && !defaults_member(c, ImplicitMember::MoveAssignment)));
+    if (!defaulted_pair &&
+        user_declared_member(c, ImplicitMember::CopyAssignment)) {
         if (cpp26)
             return false;
         known = false;
         return false;
     }
-    if (!defaulted_pair && x.implicit_copy_deleted && !cpp26) {
+    OwnedArray<EntityIndex> constructors;
+    special_members(c, ImplicitMember::CopyConstructor, constructors);
+    if (!defaulted_pair && !cpp26 && !constructors.empty() &&
+        entity_table[constructors[0]].deleted) {
         known = false;
         return false;
     }

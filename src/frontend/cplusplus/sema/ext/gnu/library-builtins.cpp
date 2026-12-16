@@ -947,12 +947,11 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
         if (class_object && c11)
             f = FundamentalType::UnsignedLongInt;
         if (class_object && generic_form) {
-            bool known = false;
             EntityIndex c = type_table[pointee.unqualified()].entity;
-            if (!class_trivially_copyable(c, known) || !known)
+            if (!class_trivially_copyable(c))
                 return not_supported_builtin(
                     n, "ext.gnu", called,
-                    "on an object of a class that is not known to be "
+                    "on an object of a class that is not "
                     "trivially copyable");
             require_complete(c);
             uint64_t bytes = entity_table[c].details().size;
@@ -1150,7 +1149,6 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
     while (type_table[element.unqualified()].kind == Type::Kind::Array)
         element = type_table[element.unqualified()].operand;
     const Type &held = type_table[element.unqualified()];
-    bool known = true;
     /* clang's exception: the address of a variable that is the whole
        object (no reference, no pointer to what may be a base) */
     const SemanticNode &argument = semantics[nodes[0]];
@@ -1166,7 +1164,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
         complete = declared.unqualified() == pointee.unqualified();
     }
     if (held.kind == Type::Kind::ClassType && !complete &&
-        !class_trivially_copyable(held.entity, known) && known)
+        !class_trivially_copyable(held.entity))
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "
                           "pointer to a trivially copyable type",
@@ -1608,17 +1606,6 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     v.integer =
         evaluated_integer(tokens.files.behavior, fundamental_of(call.type), r);
     return Constness::Constant;
-}
-
-int SemanticAnalysis::query_builtin(EntityIndex e) const
-{
-    if (!entity_table[e].details().gnu_builtin_row)
-        return 0;
-    const GnuBuiltin &row =
-        gnu_builtin_at(entity_table[e].details().gnu_builtin_row);
-    if (row.form != BuiltinForm::Query)
-        return 0;
-    return row.which;
 }
 
 /* the size in bytes of a lock-free query where clang's answer is the

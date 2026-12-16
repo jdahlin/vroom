@@ -137,16 +137,6 @@ int location_char(const pp::Context *p, uint32_t loc)
     return static_cast<unsigned char>(e->lex_file->src[loc - e->location_base]);
 }
 
-const char *source_rest(const pp::Context *p, uint32_t b, size_t *len)
-{
-    const pp::FileEntry *f;
-
-    if (!pp::location_is_valid(p, b, &f))
-        return nullptr;
-    *len = f->lex_file->size - (b - f->location_base);
-    return f->lex_file->src + (b - f->location_base);
-}
-
 uint32_t token_end_find(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e;

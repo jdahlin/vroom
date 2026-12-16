@@ -349,100 +349,6 @@ class Enum;
 struct PriorDeclaration;
 } // namespace sema
 
-/*
- * What [abi:mangle.template-arg] spells of a value-dependent argument
- * (entity::Kind::dependent_value), in the entity's value: the form in the
- * low byte (dependent_value_negated set in it for one written with !), the
- * number of namespaces written before a qualifier in bits 8-15
- * (dependent_value_namespaces), dependent_value_alias, and an identifier plus
- * one in the upper half (dependent_value_identifier).  One entity for the
- * same value, type, name and enclosing ([temp.over.link]).
- */
-enum class DependentValueForm : uint8_t {
-    None = 0,
-    /* [!] Q<args>::name: type the dependent Q<args>, name the member's
-       identifier, enclosing the namespace written before Q; with
-       dependent_value_alias, Q an alias template's specialization as
-       written (the alias's identifier in the upper half, its arguments
-       dependent_value_arguments', type the class it denotes); else the
-       upper half a member class's between Q<args> and name */
-    Member = 1,
-    NegatedMember = 3,
-    /* [!] [ns::] v<args>, a variable template's specialization: type it,
-       enclosing ns */
-    VariableSpecialization = 4,
-    NegatedVariableSpecialization = 6,
-    /* a binary operator (dependent_value_operators): its operands
-       enclosing and name */
-    LogicalAnd = 8,
-    LogicalOr = 9,
-    Greater = 10,
-    /* sizeof(type): type it */
-    SizeofType = 11,
-    /* a decimal integer-literal: name its value */
-    IntegerLiteral = 12,
-    /* Q::f(): type Q, name f */
-    MemberCall = 13,
-    /* ! of enclosing */
-    LogicalNot = 14,
-    Less = 15,
-    LessEqual = 16,
-    GreaterEqual = 17,
-    Equal = 18,
-    NotEqual = 19,
-    /* a static data member no longer dependent: name the member */
-    StaticMember = 20,
-    /* Q::template f<args>(): type Q, name f, the arguments
-       dependent_value_arguments' */
-    MemberTemplateCall = 21,
-    /* the literal nullptr */
-    NullptrLiteral = 22,
-};
-constexpr uint64_t dependent_value_negated = 2;
-constexpr uint64_t dependent_value_alias = 0x10000;
-
-constexpr uint64_t dependent_value_code(DependentValueForm f)
-{
-    return static_cast<uint64_t>(f);
-}
-
-constexpr DependentValueForm dependent_value_form_of(uint64_t value)
-{
-    return static_cast<DependentValueForm>(value & 0xff);
-}
-
-constexpr uint32_t dependent_value_namespaces(uint64_t value)
-{
-    return static_cast<uint32_t>((value >> 8) & 0xff);
-}
-
-/* the identifier in the upper half, plus one (0: none) */
-constexpr uint32_t dependent_value_identifier(uint64_t value)
-{
-    return static_cast<uint32_t>(value >> 32);
-}
-
-/* the binary operator forms and the operator each is written with */
-inline constexpr struct {
-    DependentValueForm form;
-    PreprocessingOpOrPunc op;
-} dependent_value_operators[] = {
-    {.form = DependentValueForm::LogicalAnd,
-     .op = PreprocessingOpOrPunc::AmpersandAmpersand},
-    {.form = DependentValueForm::LogicalOr,
-     .op = PreprocessingOpOrPunc::BarBar},
-    {.form = DependentValueForm::Greater, .op = PreprocessingOpOrPunc::Greater},
-    {.form = DependentValueForm::Less, .op = PreprocessingOpOrPunc::Less},
-    {.form = DependentValueForm::LessEqual,
-     .op = PreprocessingOpOrPunc::LessEqual},
-    {.form = DependentValueForm::GreaterEqual,
-     .op = PreprocessingOpOrPunc::GreaterEqual},
-    {.form = DependentValueForm::Equal,
-     .op = PreprocessingOpOrPunc::EqualEqual},
-    {.form = DependentValueForm::NotEqual,
-     .op = PreprocessingOpOrPunc::ExclamationEqual},
-};
-
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
    value analysis knows, is not one, or analysis cannot tell */
 enum class Constness : uint8_t { Constant, NotConstant, Unknown };
@@ -872,12 +778,15 @@ struct EntityDetails {
        llvm-libc++'s unordered_map(n, hf = hasher(), eql = key_equal()) is
        no default constructor, whatever its defaults are) */
     uint32_t unknown_defaults_from = 0;
-    /* a class: the copy assignment operators it declares
-       ([class.copy.assign]/1) not deleted on their first declaration */
-    uint32_t user_copy_assignments = 0;
     /* a class: its user-declared constructors (a chain through
        next_constructor) and destructor, 0 if none */
     EntityIndex first_constructor = 0, destructor = 0;
+    /* ... its implicitly-declared and defaulted constructors nothing calls:
+       the trivial ones, which copy the bytes or do nothing, and the deleted
+       ones; a chain of their own (every_constructor has both) */
+    EntityIndex first_uncalled_constructor = 0;
+    /* a class: ~X() = default that is trivial, which nothing calls */
+    EntityIndex uncalled_destructor = 0;
     /* a class: [temp.mem]/1 the first constructor template it declares
        without defining it (its template-declaration), 0 if none.  Such a
        class has a user-declared constructor; the template is not
@@ -967,14 +876,6 @@ struct EntityDetails {
        ([except.spec]/7), once a constructor
        using it is defined (semantic_analysis::default_member_initializer) */
     InitializerException initializer_throws = InitializerException::Unknown;
-    /* the access of a defaulted copy or move assignment declared protected
-       or private (defaulted_copy_assignment), which the
-       entity declared at the class's end takes */
-    Access defaulted_copy_access = Access::Public,
-           defaulted_move_access = Access::Public;
-    /* the access of a defaulted copy or move constructor (no entity when
-       trivial): the less accessible of them */
-    Access defaulted_constructor_access = Access::Public;
     /* [ext.clang] #pragma pack's value where the class was defined: no
        member's alignment exceeds it (0: none) */
     uint8_t max_field_alignment = 0;
@@ -1228,10 +1129,12 @@ struct Entity {
        ([temp.inst]); -fvisibility-inlines-hidden leaves them alone
        [impl.clang] */
     bool inline_for_linkage : 1 = false;
-    /* an implicit or defaulted assignment operator that is trivial
-       ([class.copy.assign]/9) yet an entity, for its access or its being
-       deleted: it does not make the class's assignment call a function */
-    bool trivial_assignment : 1 = false;
+    /* an implicitly-declared or defaulted special member that is trivial
+       ([class.copy.assign]/9): a use copies the bytes, calling nothing */
+    bool trivial : 1 = false;
+    /* ... one declared = default on its first declaration: implicit, and
+       user-declared but not user-provided ([dcl.fct.def.default]/5) */
+    bool defaulted : 1 = false;
     /* [class.base.init]/6: a constructor defined as a delegating
        constructor (its definition's sole mem-initializer names its class) */
     bool delegating : 1 = false;
@@ -1242,9 +1145,6 @@ struct Entity {
        not evaluated until the function is used ([temp.constr.decl]/3, as
        clang: the derived class is complete by then) */
     bool constraint_pending : 1 = false;
-    /* a constructor a satisfied, more constrained defaulted one of its signature
-       replaces ([special]/6): left out of overload resolution, still declared */
-    bool superseded : 1 = false;
     /* [over.load]/2: a member function declared with a trailing
        requires-clause (it overloads one that differs in it) */
     bool trailing_requires : 1 = false;
@@ -1318,49 +1218,19 @@ struct Entity {
     bool initializer_located : 1 = false;
     /* the default member initializer is being analysed ([class.mem]/6) */
     bool initializer_active : 1 = false;
-    /* a class: its default constructor is declared = default
-       ([dcl.fct.def.default]), declared as the implicit one is */
-    bool defaulted_default_constructor : 1 = false;
     /* a class: a special member defaulted on its first declaration with a
        specification written that allows exceptions (noexcept(false),
        throw(X)), which the member declared as the implicit one does not
        keep (CWG1778) */
     bool defaulted_member_throws : 1 = false;
-    /* a class: its implicit copy constructor is deleted, a subobject's
-       being deleted or not accessible ([class.copy.ctor]/10.1) */
-    bool implicit_copy_deleted : 1 = false;
-    /* a class: its implicit move constructor is defined as deleted and
-       ignored by overload resolution ([class.copy.ctor]/10,
-       [over.match.funcs]/8): an rvalue is copied */
-    bool implicit_move_deleted : 1 = false;
-    /* ... and explicit: explicit X() = default ([class.conv.ctor]/2: a
-       copy-initialization does not consider it) */
-    bool explicit_default_constructor : 1 = false;
-    /* X& operator=(const X&) = default (defaulted_copy_assignment) */
-    bool defaulted_copy_assignment : 1 = false;
-    bool defaulted_copy_assignment_non_const : 1 = false;
-    /* ... declared with the ref-qualifier & (or a move assignment's),
-       which the defaulted member's type does not keep */
-    bool defaulted_assignment_ref_qualified : 1 = false;
-    /* X(X&&) = default and X& operator=(X&&) = default, trivial
-       ([class.copy.ctor]/11, [class.copy.assign]/9): no entity; the move
-       constructor copies the bytes (construct) */
-    bool defaulted_move_constructor : 1 = false;
-    /* [class.copy.ctor]/11: defaulted_move_constructor is the implicit
-       one (trivial as a subobject's), declared by no one: no
-       user-declared constructor of an aggregate */
-    bool implicit_move_constructor : 1 = false;
-    /* X(const X&) = default: no entity when trivial */
-    bool defaulted_copy_constructor : 1 = false;
-    /* X(X&) = default ([dcl.fct.def.default]/2): no entity when trivial; a
-       non-trivial one is declared at the end of the class */
-    bool defaulted_nonconst_copy_constructor : 1 = false;
-    bool defaulted_move_assignment : 1 = false;
-    /* [class.default.ctor]/2: the implicit default constructor is deleted
-       (a subobject without a usable default constructor) */
-    bool implicit_default_deleted : 1 = false;
+    /* a class: its constructors are implicit, trivial and usable, so that
+       none is an entity (implicit_special_members) */
+    bool bytewise_construction : 1 = false;
+    /* a class: its assignment operators are implicit, trivial and usable, so
+       that none is an entity (implicit_assignments) */
+    bool bytewise_assignment : 1 = false;
     /* [expr.prim.lambda.closure]/13: a closure type's copy assignment
-       operator is deleted (a lambda-capture) */
+       operator and default constructor are deleted (a lambda-capture) */
     bool closure_assignment_deleted : 1 = false;
     /* a class with an operator== that is defaulted, a member or a friend,
        taking references or taking values
@@ -1389,9 +1259,6 @@ struct Entity {
        error clang recovers from ([basic.stc.dynamic.allocation]/1): clang
        marks it invalid, and new and delete expressions skip it */
     bool invalid_allocation : 1 = false;
-    /* a class: the implicit assignment being defined assigns a subobject
-       of it, its operator= accessible as subobject_assignment decided */
-    bool assigned_by_implicit : 1 = false;
     /* a non-static data member with the packed attribute: aligned to 1
        before its aligned attribute ([ext:gnu_attributes]) */
     bool packed : 1 = false;
@@ -1596,6 +1463,9 @@ class Entities
     /* another declaration of the entity ([basic.link]/1: "A name ... can
        be introduced by declarations in more than one place) */
     void add_declaration(EntityIndex e, SyntaxRef node);
+    /* changes when a name that is no class member is declared or a class is
+       complete: what a later use's lookups or constraints may find anew */
+    uint32_t visible_changes = 0;
 
     Entity &operator[](EntityIndex e)
     {
@@ -2917,16 +2787,6 @@ class SemanticAnalysis
 #undef UNARY_TRAIT
     };
 
-    /* the special members clang's GNU type traits ask about
-       (ext/clang/class-traits.cpp) */
-    enum class GnuMember {
-        DefaultConstructor,
-        CopyConstructor,
-        MoveConstructor,
-        CopyAssignment,
-        MoveAssignment
-    };
-
     /* an expression_statement's d: run only by the complete object
        constructor or destructor */
     static constexpr uint32_t complete_object_only = 1;
@@ -3009,15 +2869,6 @@ class SemanticAnalysis
     /* the closure types made, in increasing order: numbering one among
        its context's looks at these, not at every entity */
     OwnedArray<EntityIndex> closure_entities;
-    /* a dependent value's written template arguments (types): those of an
-       alias template's specialization as the qualifier, Q<args>::name
-       (dependent_alias_value), and of a member function template called,
-       Q::template f<args>() (dependent_value_call_value); the entity's
-       first_member and member_count */
-    OwnedArray<QualifiedType> dependent_value_arguments;
-    /* beside each: the class or alias template a template template
-       argument names (no type: its qualified_type is empty), else 0 */
-    OwnedArray<EntityIndex> dependent_value_template_names;
     /* [expr.const]/4: the values of the variables marked wide_value */
     struct WideVariable {
         EntityIndex entity = 0;
@@ -3223,7 +3074,8 @@ class SemanticAnalysis
     {
         return bases_of(entity_table[c]);
     }
-    /* class x's user-declared constructors, in the order of the chain */
+    /* class x's constructors that are called, in the order of the chain:
+       not the trivial and deleted implicit ones (every_constructor) */
     ConstructorChain constructors_of(const Entity &x) const
     {
         return {entity_table, x.details().first_constructor, EntityIndex{}};
@@ -3289,7 +3141,6 @@ class SemanticAnalysis
     bool trivial_for_calls(EntityIndex c) const;
     bool passable_through_ellipsis(EntityIndex c) const;
     bool copy_or_move_available(EntityIndex c) const;
-    bool move_constructor_declared_deleted(EntityIndex c) const;
     bool first_parameter_rvalue_reference(EntityIndex k) const;
     bool trivial_abi_applies(EntityIndex c) const;
     bool passes_by_dropped_trivial_abi(EntityIndex c) const;
@@ -3335,33 +3186,11 @@ class SemanticAnalysis
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
     bool bases_construct_nothing(EntityIndex c) const;
-    bool trivial_defaulted_default_constructor(EntityIndex c) const;
-    bool default_constructor_trivial(EntityIndex c) const;
     /* C++03 ([class.ctor]/5 there): the implicit default constructor
        would be trivial, whatever makes its definition ill-formed */
-    bool cxx03_trivial_default(EntityIndex c) const;
-    bool defaulted_default_constructor_is_the_one(EntityIndex c) const;
-    bool trivial_default_constructor(EntityIndex c, bool &known) const;
-    bool trivial_copy_constructor(EntityIndex c) const;
-    bool trivial_copy_selected(EntityIndex c, bool rvalue, bool source_const,
-                               bool &known) const;
-    /* [over.match.ctor], [over.ics.rank]/3.2.3: the copy or move
-       constructor of class c that initializing a c object from one of its
-       own class (an rvalue or not, const or not) selects among the
-       declared ones (0: none binds, the implicit X(const X&) or nothing);
-       known false when analysis cannot tell (a constructor template, an
-       ambiguity) */
-    struct CopySelection {
-        EntityIndex constructor = 0;
-        bool known = true;
-        /* the selected one's parameter: X&& or X&, its cv */
-        bool rvalue_reference = false;
-        Qualifiers cv;
-    };
-    CopySelection select_copy_constructor(EntityIndex c, bool rvalue,
-                                          bool source_const) const;
+    bool trivial_default_constructor(EntityIndex c) const;
+    bool constructs_nothing(EntityIndex c) const;
     bool copies_bytes(EntityIndex c) const;
-    bool copy_copies_bytes(EntityIndex c) const;
     /* [expr.const]: the value of the integer, enumeration or bool expression
        n when its evaluation (not manifestly constant-evaluated) is a
        constant expression; false: it is not one.  Evaluates, so no other
@@ -3380,47 +3209,46 @@ class SemanticAnalysis
     /* ... likewise a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits);
-    /* ... and a pointer: the entity it points into (0: none, the value is
-       `offset`) and the byte offset in it */
-    bool pointer_constant(SemanticIndex n, EntityIndex &entity,
-                          int64_t &offset);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
-    bool default_constructed(EntityIndex c, EntityIndex k) const;
     bool default_constructor_deleted(EntityIndex c) const;
-    bool inheriting_constructor_deleted(EntityIndex c, EntityIndex from);
-    bool lacks_default_constructor(EntityIndex c);
     bool may_be_default_constructible(EntityIndex c);
     bool destructor_deleted(EntityIndex c) const;
     /* (the classes already found not deleted in this query: a class's
        virtual bases are its bases' too, which would be walked again) */
     bool destructor_deleted_in(EntityIndex c,
                                OwnedArray<EntityIndex> &seen) const;
-    bool temporary_destructor_unusable(EntityIndex c);
-    bool copy_constructor_deleted_by_move(EntityIndex c) const;
-    /* its answers for defined classes, by entity index: 0 not asked, 1 no,
-       2 yes (without it a chain of N bases costs N^2 walks, N^3 with the
-       callers: SemaTemplate/stack-exhaustion.cpp's X<1000> took 9 s) */
-    mutable OwnedArray<uint8_t> copy_deleted_by_move_memo;
-    bool declares_move_assignment(EntityIndex c, bool unknown_declares = true);
-    bool mutable_member_assigns_by_template(EntityIndex c);
-    bool copy_assignment_deleted(EntityIndex c);
-    bool bytewise_const_member(EntityIndex c) const;
+    /* ~X() as declared, or an implicit one that is called (0: neither) */
+    EntityIndex destructor_of(EntityIndex c) const
+    {
+        const EntityDetails &d = entity_table[c].details();
+        if (d.destructor)
+            return d.destructor;
+        return d.uncalled_destructor;
+    }
+    bool redeclares_destructor(EntityIndex c, bool constrained) const;
+    AnalysisResult select_destructor(EntityIndex c, SyntaxRef n,
+                                     EntityIndex prior, EntityIndex made);
+    bool destructor_inaccessible(EntityIndex c) const
+    {
+        return destructor_of(c) && !accessible(destructor_of(c), c);
+    }
+    bool temporary_destructor_unusable(EntityIndex c) const;
     bool trivial_special_members(EntityIndex c) const;
     EntityIndex class_or_reference_to(QualifiedType t) const;
-    bool declares_assignment_of_itself(EntityIndex head) const;
     bool copy_or_move_constructor(EntityIndex c, EntityIndex k) const;
     uint32_t trailing_default_arguments(EntityIndex k) const;
-    bool constructor_takes_class(EntityIndex c, EntityIndex from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
     bool template_beside_deleted_copy(EntityIndex c) const;
     bool declares_move_constructor(EntityIndex c) const;
-    bool trivial_implicit_move_declared(EntityIndex c);
-    /* a user-declared copy constructor whose parameter is an lvalue reference
-       ([class.copy.ctor]/1) */
-    bool user_declares_move_constructor(EntityIndex c) const;
-    bool declares_copy_constructor(EntityIndex c) const;
+    void declared_special_members(EntityIndex c, ImplicitMember kind,
+                                  OwnedArray<EntityIndex> &out) const;
+    void special_members(EntityIndex c, ImplicitMember kind,
+                         OwnedArray<EntityIndex> &out) const;
+    void sequence_right_first(ExpressionMeaning &m);
+    bool trivial_member(EntityIndex c, ImplicitMember kind) const;
+    bool explicit_default_constructor(EntityIndex c) const;
     /* whether the destructor of subobject class k is not accessible from
        the destructor or constructor of class c ([class.access.base]/1) */
     bool subobject_destructor_inaccessible(EntityIndex c, EntityIndex k) const;
@@ -3436,7 +3264,7 @@ class SemanticAnalysis
                                        QualifiedType returns);
     /* whether destroying an object of class c runs code */
     bool destroys(EntityIndex c) const;
-    bool destroys_in(EntityIndex c, OwnedArray<EntityIndex> &seen) const;
+    bool user_provided_copy_assignment(EntityIndex c) const;
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
@@ -4086,9 +3914,6 @@ class SemanticAnalysis
                                             uint32_t &elements,
                                             TokenIndex &ellipsis);
     bool depends_on_template_parameter(QualifiedType t) const;
-    /* [temp.deduct.type]/5.7: t names a function type or a specialization
-       with a pack expansion that is not the last parameter or argument */
-    bool pack_expansion_not_last(QualifiedType t, uint32_t depth = 0) const;
     /* the template parameters a pack pattern's structured type names
        through references, pointers, cv and array element and bound; false
        when it names another kind of type or a non-pack parameter */
@@ -4897,6 +4722,9 @@ class SemanticAnalysis
         /* a type template-parameter's name (T in T::v): word its position
            ([temp.over.link]/6: the names do not matter) */
         TagTypeParameter = 11,
+        /* a pointer or reference type, or a cv-qualified type parameter:
+           word its kind << 8 and cv, a the type it is made of */
+        TagDerivedType = 12,
         TagLiteral = 16,
     };
     /* the parts of structure s: its tag, word, a and b */
@@ -4936,9 +4764,6 @@ class SemanticAnalysis
     };
     OwnedArray<OuterParameter> outer_parameters;
     bool outer_parameter_clashes(EntityIndex t, EntityIndex outer) const;
-    /* the entity is a class template or an alias template (the dump of
-       bindings tells the types from the other templates) */
-    bool is_type_template(EntityIndex e) const;
 
   private:
     void collect_written_calls(SyntaxElement x, uint32_t element,
@@ -5246,9 +5071,6 @@ class SemanticAnalysis
     };
     OwnedArray<DefaultArgumentNeedRange> default_argument_need_ranges;
     OwnedArray<EntityIndex> default_argument_needed;
-    /* inside __is_constructible's initialization of a class (not
-       __is_nothrow_constructible's): a memberwise copy is no refusal */
-    unsigned constructible_trait_depth = 0;
     /* the unevaluated depth of the default argument analysed (0: none) */
     unsigned default_argument_unevaluated = 0;
     /* ... and the substitution depth there: a template's declaration
@@ -5339,7 +5161,6 @@ class SemanticAnalysis
     AnalysisResult passed_target_expression(SyntaxElement e,
                                             QualifiedType target,
                                             ExpressionMeaning &m);
-    bool passes_binary128(SyntaxElement e, const ExpressionMeaning &m) const;
     /* whether a conversion of a __float128 or complex value to another
        type, or from one, is the one analysis does not handle yet */
     bool binary128_or_complex(QualifiedType t) const;
@@ -5520,10 +5341,14 @@ class SemanticAnalysis
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
-    /* temporaries being made for a reference binding (bounded), and the
-       class made and the source's type of each in progress */
+    /* an implicit special member calls that of a base class subobject, which
+       is of its own class ([class.protected]/1) */
+    bool special_member_of_base = false;
+    /* construct's argument is the result of a user-defined conversion: the
+       constructor's parameter takes no other ([over.best.ics]/4) */
+    bool second_conversion = false;
+    /* temporaries being made for a reference binding (bounded) */
     uint32_t converting_binds = 0;
-    OwnedArray<TypeIndex> converting_made, converting_from;
     bool virt_override = false, virt_final = false, virt_pure = false;
     /* the virtual functions declared, with their class, in order: a
        class's are its new slots at its closing } (dynamic_class_record) */
@@ -5638,14 +5463,6 @@ class SemanticAnalysis
         EntityIndex naming = 0;
     };
     OwnedArray<UsingNamed> using_named_members;
-    /* [namespace.udecl]/4: `using Base::operator=` of a base whose
-       operator= are all implicit and trivial (no entity): the derived
-       class and the base the using-declaration names */
-    struct UsingAssignment {
-        EntityIndex Derived;
-        EntityIndex Base;
-    };
-    OwnedArray<UsingAssignment> using_assignments;
     EntityIndex using_naming_class(TokenIndex t) const;
     /* C::operator T: the conversion function of C to T */
     AnalysisResult qualified_conversion_function(QualifiedId n,
@@ -5991,6 +5808,8 @@ class SemanticAnalysis
        type of ~type-name's type-name looked up in a scope (in_scope; 0 is
        then the global namespace), else in the context, found if it names a type; scalar types */
     SyntaxElement destructor_id(SyntaxElement id) const;
+    AnalysisResult called_destructor(TokenIndex at, EntityIndex c,
+                                     EntityIndex &destructor);
     AnalysisResult destructor_call(SyntaxRef n, ExpressionMeaning &m);
     AnalysisResult destructor_type_name(SyntaxRef n, SyntaxElement name,
                                         bool in_scope, EntityIndex scope,
@@ -6090,41 +5909,33 @@ class SemanticAnalysis
     AnalysisResult noexcept_operator(SyntaxRef n, ExpressionMeaning &m);
     AnalysisResult clang_type_trait(SyntaxRef n, ExpressionMeaning &m);
     /* [meta.rel] is_convertible; known false when analysis cannot tell */
-    bool copy_constructible_from(EntityIndex c, ValueCategory category,
-                                 bool source_const, bool &known);
     bool convertible_types(SyntaxRef n, QualifiedType from, QualifiedType to,
                            bool &known);
+    /* what a constructibility trait asks of T t(a...) */
+    enum class ConstructionTrait : uint8_t { Possible, Nothrow, Trivial };
     /* [meta.unary.prop] is_constructible and is_nothrow_constructible
        (ext/clang/constructible-traits.cpp): the analysis of T t(declval<
        Args>()...); */
-    bool trivially_constructed(QualifiedType t, const QualifiedType *types,
-                               uint32_t count, bool &known) const;
-    AnalysisResult clang_constructible_trait(SyntaxRef n, bool nothrow,
-                                             bool trivial,
+    AnalysisResult clang_constructible_trait(SyntaxRef n,
+                                             ConstructionTrait asked,
                                              ExpressionMeaning &m);
     AnalysisResult constructible_types(SyntaxRef n, QualifiedType t,
                                        CheckedSpan<const QualifiedType> types,
-                                       bool nothrow, bool &value);
+                                       ConstructionTrait asked, bool &value);
     /* whether the function f is declared not to throw: its type's
        specification from C++17, its own before ([except.spec]) */
     bool declared_non_throwing(EntityIndex f) const;
-    bool class_destructible(EntityIndex c, bool &throws,
-                            bool subobject = false);
+    bool class_destructible(EntityIndex c, bool &throws) const;
     bool default_initializer_pending(EntityIndex c) const;
     bool same_or_derived_class(const ExpressionMeaning &a, EntityIndex c);
     AnalysisResult
     aggregate_paren_initialization(SyntaxRef n, EntityIndex c,
                                    OwnedArray<ExpressionMeaning> &arguments,
                                    bool nothrow, bool &value);
-    AnalysisResult aggregate_value_initialization(SyntaxRef n, EntityIndex c,
-                                                  bool nothrow, bool &value);
     /* [except.spec]/8-9 of the implicit constructor f; known is false
        when it cannot be told */
     bool implicit_constructor_throws(EntityIndex f, bool &known);
     bool default_initializer_throws(EntityIndex e, bool &throws);
-    bool default_through_other_form(EntityIndex k) const;
-    bool subobject_constructor_throws(EntityIndex k, bool copy, bool &known,
-                                      bool move = false);
     /* declval<T>() as an expression */
     ExpressionMeaning declval_meaning(QualifiedType given);
     /* [ext:clang_type_traits] the answer of the trait of one type-id
@@ -6139,12 +5950,6 @@ class SemanticAnalysis
                                                     ExpressionMeaning &m);
     void member_declaring_fields(EntityIndex c,
                                  OwnedArray<EntityIndex> &out) const;
-    struct GnuMemberFacts {
-        bool exists = false, trivial = false, nothrow = false;
-        bool deleted = false;
-    };
-    bool gnu_special_member(EntityIndex c, GnuMember kind,
-                            GnuMemberFacts &facts, bool selected_only = false);
     bool gnu_member_trait(int which, EntityIndex c, bool &answer);
     bool incomplete_class_trait(int which, QualifiedType t);
     bool selected_equality(EntityIndex c, EntityIndex &f);
@@ -6178,18 +5983,13 @@ class SemanticAnalysis
 
   private:
     bool virtual_destructor(EntityIndex c) const;
-    bool triviality_unknown(EntityIndex c) const;
     /* the classes of c's mutable members (arrays too): their copy is made
        from a non-const object, so a T& constructor is not set aside */
-    void subobject_copy_contexts(EntityIndex c,
-                                 OwnedArray<EntityIndex> &classes,
-                                 OwnedArray<bool> &from_const) const;
-    void mutable_member_classes(EntityIndex c,
-                                OwnedArray<EntityIndex> &out) const;
-    bool clang_trivial_special_members(EntityIndex c,
-                                       bool as_subobject = false);
-    bool class_trivially_copyable(EntityIndex c, bool &known,
-                                  bool as_subobject = false);
+    bool class_trivially_copyable(EntityIndex c) const;
+    bool trivial_or_deleted_destructor(EntityIndex c) const;
+    /* whether an analysed operation calls a function (assignable-traits.cpp) */
+    enum class Triviality : uint8_t { Trivial, NotTrivial, Unknown };
+    Triviality operation_triviality(SemanticIndex node) const;
     bool offsetof_member(EntityIndex c, uint32_t name, uint64_t at,
                          OwnedArray<EntityIndex> &found, uint64_t &offset);
     AnalysisResult gnu_offsetof(SyntaxRef n, ExpressionMeaning &m);
@@ -6235,7 +6035,6 @@ class SemanticAnalysis
        popcount, 2 clz, 3 ctz; 0 none), the check of a call's arguments,
        and its value in a constant evaluation */
     int bit_count_builtin(EntityIndex e) const;
-    int query_builtin(EntityIndex e) const;
     AnalysisResult query_builtin_result(SyntaxRef n, EntityIndex called,
                                         int which,
                                         const OwnedArray<SemanticIndex> &nodes,
@@ -6387,8 +6186,6 @@ class SemanticAnalysis
     struct StructureNode {
         uint64_t word;
         uint32_t tag, a, b;
-        /* the dependent_value whose structure it is (0: none yet) */
-        EntityIndex dependent_value;
     };
     OwnedArray<StructureNode> expression_nodes;
     OwnedArray<uint32_t> expression_node_slots;
@@ -6676,20 +6473,10 @@ class SemanticAnalysis
        outer pending entries valid */
     OwnedArray<ParameterMeaning> pending_noexcept_parameters;
     size_t deferred_first_parameter = 0, deferred_parameter_count = 0;
-    void defer_noexcept(EntityIndex function, PendingNoexcept &p);
-    /* [special]/6: the classes with a defaulted assignment operator whose
-       requires-clause is satisfied, and which of the two it is */
-    struct ConstrainedDefault {
-        EntityIndex class_ = 0;
-        bool move = false;
-    };
-    OwnedArray<ConstrainedDefault> constrained_defaults;
     bool templated_class(EntityIndex c) const;
     bool namespace_scope_class(EntityIndex c) const;
     AnalysisResult untemplated_requires_clause(SyntaxRef n, EntityIndex c,
                                                const char *what);
-    bool shadow_assignment(EntityIndex c, EntityIndex f);
-    bool implicit_assignment_signature(EntityIndex f, bool move) const;
     bool noexcept_needs_complete_class(SyntaxRef n);
     /* whether a noexcept-specifier in the tokens [first, end) of class
        template C (name) asks noexcept of the template specialized with
@@ -6705,7 +6492,6 @@ class SemanticAnalysis
     /* the noexcept-specifiers left value-dependent in templates' own
        declarations */
     OwnedArray<SyntaxRef> dependent_exception_specifications;
-    bool dependent_exception_specification(EntityIndex t) const;
     bool value_dependent_noexcept_in(SyntaxRef n, SyntaxRef definition) const;
     /* [expr.const]/5: the evaluation of the semantic tree node as a core
        constant expression (expression/constant-evaluation.cpp): well_formed
@@ -7605,9 +7391,9 @@ class SemanticAnalysis
     AnalysisResult string_initialization(SyntaxRef at,
                                          const ExpressionMeaning &string,
                                          QualifiedType &type);
-    AnalysisResult converted_temporary_binding(SyntaxRef at,
-                                               ExpressionMeaning &m,
-                                               QualifiedType reference);
+    AnalysisResult converting_reference_binding(SyntaxRef at,
+                                                ExpressionMeaning &m,
+                                                QualifiedType reference);
     AnalysisResult class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
                                            QualifiedType reference);
     /* [dcl.init.ref]/4 (declaration/initializer.cpp) */
@@ -7863,15 +7649,6 @@ class SemanticAnalysis
        default argument, enumerator-list and initializer, an instantiation
        the declaration causes; a function body is function_state.active */
     bool explicit_declaration_names = false;
-    /* [over.match.copy]: class_sequence is asked for the copy-initialization
-       of a class by user-defined conversion (class_initialization), where a
-       conversion function and a converting constructor compete in one
-       overload resolution; elsewhere (a constructor's parameter in a
-       direct-initialization) they are not ranked */
-    bool copy_initializing_class = false;
-    bool parenthesized_argument(SyntaxElement list) const;
-    bool copy_argument_candidate(
-        EntityIndex c, const OwnedArray<ExpressionMeaning> &arguments) const;
     /* [class.derived]: class c's base class subobject of class base,
        found through c's bases (0 if base is no base of c); ambiguous
        when more than one path leads to it ([class.member.lookup]) */
@@ -8047,36 +7824,74 @@ class SemanticAnalysis
     /* [class.default.ctor]/4, [class.dtor]/11: what an implicitly
        defined constructor or destructor of c would do that analysis does
        not; checked when c is complete */
-    AnalysisResult moved_by_template(SyntaxRef n, EntityIndex k, bool &moves);
     AnalysisResult implicit_special_members(EntityIndex c, SyntaxRef n);
     /* c's implicitly-declared kind; a copy's source is X& when nonconst,
        else const X& */
-    void declare_implicit(EntityIndex c, ImplicitMember kind,
-                          bool nonconst = false);
-    bool has_const_copy_constructor(EntityIndex c) const;
+    EntityIndex declare_implicit(EntityIndex c, ImplicitMember kind,
+                                 bool nonconst = false);
+    void append_constructor(EntityIndex c, EntityIndex f, bool uncalled);
+    bool user_declares_constructor(EntityIndex c) const;
+    bool inherits_trivial_default(EntityIndex c) const;
+    void declare_implicit_constructors(EntityIndex c);
+    AnalysisResult implicit_constructors(EntityIndex c, SyntaxRef n);
     AnalysisResult implicit_definitions(EntityIndex c, SyntaxRef n);
     AnalysisResult
     define_defaulted_special_member(EntityIndex c, EntityIndex f, SyntaxRef n,
                                     bool after_declaration = false);
     /* [class.copy.assign]: the implicitly-declared copy and move assignment
        operators that are not trivial (class/implicit-assignment.cpp) */
-    enum class AssignmentUse : uint8_t { Usable, Deleted, Unknown };
     bool declared_deleted(EntityIndex f) const;
-    bool value_parameter_constructible(EntityIndex k, bool move,
-                                       bool &non_throwing) const;
-    bool move_assigned_by_template(EntityIndex k, EntityIndex head,
-                                   bool &non_throwing);
-    AssignmentUse subobject_assignment(EntityIndex k, EntityIndex c, bool move,
-                                       bool &non_throwing, bool &nonconst_form);
-    bool assignment_not_trivial(EntityIndex c);
-    bool variant_member_prevents_assignment(EntityIndex u, bool move);
-    void declare_implicit_assignment(EntityIndex c, ImplicitMember kind,
-                                     bool deleted, bool non_throwing,
-                                     bool nonconst = false);
-    AnalysisResult implicit_assignments(EntityIndex c, bool named = false);
+    EntityIndex declare_assignment(EntityIndex c, ImplicitMember kind,
+                                   Qualifiers source_cv);
+    bool implicit_is_bytewise(EntityIndex c, bool constructs) const;
+    bool old_microsoft_moves() const;
+    bool copy_deleted_by_move(EntityIndex c, ImplicitMember kind) const;
+    bool declares_implicit_move(EntityIndex c, ImplicitMember kind) const;
+    void implicit_assignments(EntityIndex c, bool named = false);
     AnalysisResult named_assignment_operators(EntityIndex c, SyntaxRef at);
-    AnalysisResult defaulted_assignment_access(EntityIndex c, SyntaxRef n);
-    AnalysisResult implicit_assignment_definitions(EntityIndex c, SyntaxRef n);
+    AnalysisResult implicit_assignment_definitions(EntityIndex c, SyntaxRef n,
+                                                   bool named = false);
+    /* which function a special member of class c calls for a subobject, and
+       what c's own member is for it (class/special-members.cpp) */
+    struct SpecialMemberChoice {
+        /* Unknown: overload resolution needs what analysis does not do */
+        enum class Use : uint8_t { Unknown, Usable, Deleted };
+        Use use = Use::Unknown;
+        bool trivial = false, non_throwing = false;
+    };
+    struct SpecialMemberJudgement {
+        bool deleted = false, trivial = true, non_throwing = true;
+    };
+    void keep_most_constrained(const OwnedArray<EntityIndex> &functions);
+    void yield_if_ignored(EntityIndex f,
+                          const OwnedArray<EntityIndex> &functions);
+    SpecialMemberChoice try_special_member(QualifiedType type,
+                                           ImplicitMember kind,
+                                           Qualifiers source_cv);
+    SpecialMemberChoice choose_special_member(EntityIndex c, EntityIndex e,
+                                              ImplicitMember kind,
+                                              Qualifiers source_cv);
+    SpecialMemberJudgement judge_special_member(EntityIndex c,
+                                                ImplicitMember kind,
+                                                Qualifiers source_cv,
+                                                EntityIndex inherited = 0);
+    static bool assigns(ImplicitMember kind);
+    static ImplicitMember copying(ImplicitMember kind);
+    bool trivially_declared(EntityIndex c, ImplicitMember kind,
+                            bool usable = false) const;
+    /* a special member is judged without its exception specification */
+    bool exceptions_unasked = false;
+    void judge_member(EntityIndex c, EntityIndex f, ImplicitMember kind);
+    void every_constructor(EntityIndex c, OwnedArray<EntityIndex> &out) const;
+    bool is_special_member(EntityIndex c, EntityIndex f,
+                           ImplicitMember kind) const;
+    bool user_declared_destructor(EntityIndex c) const;
+    bool bytewise_member(EntityIndex c, ImplicitMember kind) const;
+    bool ignored_by_overload_resolution(EntityIndex f) const;
+    EntityIndex user_declared_member(EntityIndex c, ImplicitMember kind) const;
+    bool defaults_member(EntityIndex c, ImplicitMember kind) const;
+    bool copies_from_const(EntityIndex c, ImplicitMember kind) const;
+    bool subobjects_copy_from_const(EntityIndex c, ImplicitMember kind) const;
     AnalysisResult defaulted_assignment_definition(SyntaxRef n, EntityIndex f);
     AnalysisResult implicit_assignment_body(EntityIndex c, SyntaxRef n,
                                             EntityIndex f,
@@ -8117,7 +7932,6 @@ class SemanticAnalysis
     AnalysisResult inheriting_using(UsingDeclarator n, TokenIndex at,
                                     EntityIndex base);
     AnalysisResult inherit_constructors(EntityIndex c, SyntaxRef n);
-    void inherit_trivial_default_constructor(EntityIndex c);
     AnalysisResult inherited_base_construct(TokenIndex at,
                                             const struct InheritedCall &call,
                                             EntityIndex base,
@@ -8193,9 +8007,6 @@ class SemanticAnalysis
                                         bool definition);
     /* [class.ctor], [class.dtor]: a member-declaration without a
        decl-specifier-seq: a constructor or destructor of c */
-    /* [class.dtor]/4: a prospective destructor whose constraints are not
-       satisfied is no destructor of the class */
-    void unsatisfied_destructor_is_none(EntityIndex c, EntityIndex declared);
     /* whether the constraint of f, a member function whose trailing
        requires-clause was left for its use (constraint_pending), is not
        satisfied; evaluated now, once */
@@ -8233,6 +8044,8 @@ class SemanticAnalysis
        constructor or destructor of c */
     bool declares_special_member(EntityIndex c, SyntaxElement d) const;
     /* the node, marked */
+    void zero_initialized(QualifiedType type, TokenIndex at,
+                          InitializedValue &result);
     SemanticIndex mark_value_initialization(SemanticIndex node);
     AnalysisResult immediate_construction(SyntaxRef at, QualifiedType type,
                                           InitializedValue &result,
@@ -8251,8 +8064,6 @@ class SemanticAnalysis
                                     ExpressionMeaning &m);
     /* ... the prvalue of class c direct-initialized by the arguments */
     bool derived_from(EntityIndex derived, EntityIndex base);
-    bool sibling_specialization_constructor(EntityIndex c,
-                                            EntityIndex source) const;
     AnalysisResult class_direct_initialization(
         SyntaxRef n, EntityIndex c, OwnedArray<ExpressionMeaning> &arguments,
         ExpressionMeaning &m,
@@ -8490,19 +8301,6 @@ class SemanticAnalysis
                    template_entity == o.template_entity && count == o.count;
         }
     };
-    struct InstantiationInput {
-        /* what the instantiation looked up outside itself: a name in a
-           scope and what it found, an overload set at a call, the
-           specializations of a template visible */
-        enum class KindT : uint8_t {
-            Lookup,
-            OverloadSet,
-            Specializations
-        } kind = KindT::Lookup;
-        EntityIndex scope = 0;
-        uint32_t name = 0;
-        EntityIndex found = 0;
-    };
     struct InstantiationRecord {
         /* the key: the template and its arguments
            (template_arguments[first_argument .. + argument_count)) */
@@ -8510,8 +8308,6 @@ class SemanticAnalysis
         uint32_t first_argument = 0, argument_count = 0;
         /* the specialization made ([temp.inst]) */
         EntityIndex specialization = 0;
-        /* inputs[first_input .. + input_count) */
-        uint32_t first_input = 0, input_count = 0;
         /* a function template's: the scope its template-parameters'
            names name the arguments in, whether its definition is
            instantiated, waits (pending_definitions) or is being
@@ -8820,6 +8616,7 @@ class SemanticAnalysis
     OwnedArray<BoundTemplateTemplate> bound_template_templates;
     /* ... by name; function_templates by primary (partial specializations) */
     mutable RecordChains bound_templates_by_name, templates_by_primary;
+    void forget_template(size_t at);
     /* the instantiation whose specialization the declaration analysed
        now declares (its record's index plus one), and how deep
        instantiations nest ([temp.inst]/16) */
@@ -8957,9 +8754,6 @@ class SemanticAnalysis
         EntityIndex entity;
         SyntaxRef specifier;
         bool reported = false;
-        /* (a subobject has no usable default constructor, rather than a
-           const or reference member left uninitialized) */
-        bool by_subobject = false;
     };
     OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_defaults;
     /* the same of the implicit copy constructor ([class.copy]/7 there: a
@@ -8993,7 +8787,6 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> cxx03_ill_formed_destructors;
     bool cxx03_copy_used(EntityIndex c);
     bool cxx03_assignment_used(EntityIndex c);
-    const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
     /* the class's implicit default constructor used before C++11: its
        class-specifier ill-formed; false when c is none of those */
     bool cxx03_default_used(EntityIndex c);
@@ -9176,13 +8969,6 @@ class SemanticAnalysis
     bool undefined_specialization(EntityIndex c) const;
     /* the alias template the held name e is, plus one */
     TemplateRef alias_template_of(EntityIndex e) const;
-    bool conversion_templates_yield_classes(EntityIndex c);
-    bool conversion_functions_yield_classes(EntityIndex c);
-    /* no conversion function of from or constructor of to converts a from
-       to a to ([over.match.copy]/1) */
-    bool no_class_conversion(EntityIndex from, EntityIndex to,
-                             ValueCategory category);
-    bool constructor_parameter_related(EntityIndex c, EntityIndex f);
     /* [over.match.class.deduct]/3: the class template whose deduction an
        alias template's name stands for when the alias is `template<P...>
        using A = C<P...>` (a defining-type-id naming a class template with
@@ -9458,8 +9244,6 @@ class SemanticAnalysis
     template_constraints_satisfied(TemplateRef function_template,
                                    const OwnedArray<TemplateArgument> &values,
                                    bool &satisfied);
-    /* a template-parameter's identifier (after the ellipsis of a pack's) */
-    TokenIndex template_parameter_id(SyntaxRef parameter) const;
     /* [temp.param]/1's template-parameter, as written: a type-parameter
        (a template template-parameter's with its template-head) or a
        parameter-declaration, its ellipsis, identifier and default
@@ -9561,60 +9345,14 @@ class SemanticAnalysis
                           uint32_t pack_element = 0);
     /* [temp.param]/4: a non-type parameter's dependent type
        (typename enable_if<B, int>::type) with the arguments before it */
-    EntityIndex dependent_value_structure(SyntaxElement written);
     EntityIndex dependent_value_entity(SyntaxElement written);
-    EntityIndex static_member_value_entity(EntityIndex c, uint32_t name,
-                                           EntityIndex e, bool negated);
-    EntityIndex dependent_variable_specialization(SyntaxRef id, EntityIndex e,
-                                                  bool negated,
-                                                  EntityIndex scope = 0);
+    /* those with a structure (expression_structure, their name), chained by
+       it */
     OwnedArray<EntityIndex> dependent_values;
-    /* those of dependent_values whose value and name are these (and maybe
-       others of the hash's bucket), in order.  Neither changes once an
-       entity is among them */
-    RecordChains dependent_values_by_key;
-    struct DependentValueRange {
-        const RecordChains &chains;
-        const OwnedArray<EntityIndex> &values;
-        uint32_t head;
-        struct Iterator {
-            const DependentValueRange &range;
-            uint32_t at;
-            EntityIndex operator*() const
-            {
-                return range.values[at - 1];
-            }
-            void operator++()
-            {
-                at = range.chains.after(at);
-            }
-            bool operator!=(const Iterator &o) const
-            {
-                return at != o.at;
-            }
-        };
-        Iterator begin() const
-        {
-            return {.range = *this, .at = head};
-        }
-        Iterator end() const
-        {
-            return {.range = *this, .at = 0};
-        }
-    };
-    DependentValueRange dependent_values_like(uint64_t value, uint32_t name);
-    /* the same with the type too: Q<args>::member's thousands of Qs share
-       one value and name.  An entity's type changes after it is among
-       dependent_values only while its value is 0 (dependent_value_entity),
-       so this is for values other than 0 */
-    RecordChains dependent_values_by_type;
-    DependentValueRange dependent_values_typed(uint64_t value, uint32_t name,
-                                               QualifiedType type);
-    bool same_dependent_structure(EntityIndex e, EntityIndex f) const;
-    bool structured_dependent_value(EntityIndex e);
-    bool written_type_arguments(
-        SyntaxElement id, OwnedArray<QualifiedType> &out,
-        Optional<OwnedArray<EntityIndex> &> template_names = {});
+    RecordChains dependent_values_by_structure;
+    bool dependent_value_rebound(EntityIndex e) const;
+    bool distinct_dependent_structures(EntityIndex e, EntityIndex f);
+    uint32_t type_structure(QualifiedType t);
     AnalysisResult substituted_parameter_type(TemplateRef template_index,
                                               uint32_t position,
                                               const TemplateArgument *before,
@@ -10032,9 +9770,6 @@ class SemanticAnalysis
     AnalysisResult specialization_matching_in_progress(
         SyntaxRef at, TemplateRef class_template,
         const TemplateArgument *arguments, uint32_t count);
-    /* a template's own parameters as arguments */
-    void own_arguments(const FunctionTemplate &ft,
-                       OwnedArray<TemplateArgument> &arguments);
     /* [temp.inst]/2: the class template specialization, instantiated */
     AnalysisResult instantiate_class(SyntaxRef at, TemplateRef class_template,
                                      const TemplateArgument *arguments,
@@ -10335,8 +10070,6 @@ class SemanticAnalysis
     AnalysisResult fold(SyntaxRef n, ExpressionMeaning &m);
     /* an initializer-list with a pack expansion (an ellipsis child) */
     bool has_pack_expansion(SyntaxElement list) const;
-    OwnedArray<ConstantValue> instantiation_values;
-    OwnedArray<InstantiationInput> instantiation_inputs;
     RecordTable<InstantiationRecord, InstantiationRef> instantiations;
     /* the explicit specializations (function_templates indexes, one-based)
        that an explicit instantiation named: a second is not judged */
@@ -10865,13 +10598,6 @@ class SemanticAnalysis
     EntityIndex constraint_qualifier(EntityIndex scope, uint32_t name) const;
     /* the concept token i names, looked up from scope outward (0: none) */
     EntityIndex constraint_concept(EntityIndex scope, TokenIndex i) const;
-    /* the concept or variable template token i names in a requires-clause
-       ([temp.names]/8, [abi:expressions]'s <unresolved-name>), looked up from
-       scope outward (0: none) */
-    EntityIndex constraint_template(EntityIndex scope, TokenIndex i) const;
-    /* ... a static data member template of class c (a member's own
-       requires-clause) */
-    EntityIndex constraint_member_template(EntityIndex c, TokenIndex i) const;
     /* the class token i names, looked up from scope outward (0: none) */
     EntityIndex constraint_class(EntityIndex scope, TokenIndex i) const;
     /* the class template token i names, looked up from scope outward (0:
@@ -10882,8 +10608,6 @@ class SemanticAnalysis
        ns::v<args> in a requires-clause ([basic.lookup.qual], its inline
        namespaces too; 0: none) */
     EntityIndex constraint_member(EntityIndex ns, TokenIndex i) const;
-    EntityIndex constraint_namespace_template(EntityIndex ns,
-                                              TokenIndex i) const;
     /* [abi:mangle.type]: the concept a placeholder type's type-constraint
        names alone (C auto) for the placeholder's constraint position
        (0: with arguments or a qualifier) */
@@ -11205,6 +10929,20 @@ class SemanticAnalysis
            argument-dependent lookup for a dependent expression finds
            ([temp.dep.candidate]/1) */
         bool late = false;
+        /* [over.built]: a built-in operator (no function), one whose operands
+           are contextually converted to bool, or a surrogate call function
+           ([over.call.object]/2) */
+        enum class Builtin : uint8_t {
+            None,
+            Operator,
+            ContextualBool,
+            Surrogate,
+        };
+        Builtin builtin = Builtin::None;
+        /* a conversion function (member): the standard conversion sequence
+           from its return type to the destination type
+           ([over.match.best]/2.2) */
+        ConversionSequence second;
     };
 
   private:
@@ -11221,9 +10959,6 @@ class SemanticAnalysis
     bool undo_substitution(const SubstitutionMark &m);
     void remove_hidden_assignments(EntityIndex c,
                                    OwnedArray<EntityIndex> &members) const;
-    bool builtin_comparison_beats_all(
-        const OwnedArray<ExpressionMeaning> &operands,
-        const OwnedArray<OverloadCandidate> &candidates);
     /* [over.match.oper] (P2468R2): whether c's operator== is a rewrite
        target with a first operand of type first_operand */
     bool rewrite_target(const OverloadCandidate &c,
@@ -11263,7 +10998,7 @@ class SemanticAnalysis
         Optional<const OwnedArray<SyntaxElement> &> written = {},
         SyntaxRef written_at = 0);
     QualifiedType throwing_function_pointer(QualifiedType a);
-    QualifiedType without_noexcept(QualifiedType t);
+    QualifiedType with_non_throwing(QualifiedType t, bool non_throwing);
     AnalysisResult allocation_template_form(SyntaxRef n,
                                             const DeclaratorMeaning &m,
                                             QualifiedType type,
@@ -11332,10 +11067,8 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> ill_formed_member_classes;
     bool argument_being_defined(EntityIndex specialization) const;
     bool define_deferred_member_class(EntityIndex c, bool required = false);
-    void define_deferred_member_classes(EntityIndex specialization);
     bool specializes_with_member_class(SyntaxRef specifier,
                                        EntityIndex c) const;
-    bool declares_object_of(SyntaxRef specifier, EntityIndex c) const;
     /* instantiate_class choosing the definition of a specialization */
     struct ClassMatching {
         TemplateRef class_template;
@@ -11400,6 +11133,34 @@ class SemanticAnalysis
     ConversionSequence reference_sequence(const ExpressionMeaning &a,
                                           QualifiedType reference,
                                           bool user_defined);
+    /* a class whose constructor templates take no argument of the class type
+       `from` and that value category, in a lookup from that horizon */
+    struct RefusedConversion {
+        EntityIndex to;
+        QualifiedType from;
+        ValueCategory category;
+        TokenIndex horizon;
+        bool operator==(const RefusedConversion &) const = default;
+    };
+    /* ... as judged since entity_table.visible_changes was that */
+    OwnedArray<RefusedConversion> refused_conversions;
+    uint32_t refused_conversions_at = 0;
+    AnalysisResult
+    converting_specializations(const ExpressionMeaning &a, EntityIndex to,
+                               OwnedArray<OverloadCandidate> &specializations);
+    /* user-defined-conversion.cpp */
+    bool
+    conversion_function_candidates(const ExpressionMeaning &a, QualifiedType to,
+                                   bool direct,
+                                   OwnedArray<OverloadCandidate> &candidates);
+    bool converting_constructor_candidates(
+        const ExpressionMeaning &a, EntityIndex c,
+        OwnedArray<OverloadCandidate> &candidates);
+    ConversionSequence
+    chosen_conversion(const ExpressionMeaning &a, QualifiedType to,
+                      const OwnedArray<OverloadCandidate> &candidates);
+    ConversionSequence user_defined_conversion(const ExpressionMeaning &a,
+                                               QualifiedType to, bool direct);
     ConversionSequence class_sequence(const ExpressionMeaning &a,
                                       QualifiedType to, bool user_defined);
     /* [over.match.funcs]/4-5: the object expression to the implicit object
@@ -11409,69 +11170,51 @@ class SemanticAnalysis
     /* whether a conversion function template of c may be a candidate of a
        copy-initialization: not declared explicit */
     bool implicit_conversion_template(EntityIndex held);
-    bool has_implicit_conversion_function_templates(EntityIndex c);
     /* whether class c or a base class of it declares a conversion
        function ([class.conv.fct]/4: "Conversion functions are
        inherited") */
-    bool has_conversion_function_templates(EntityIndex c);
     bool has_conversion_functions(EntityIndex c) const;
-    bool arithmetic_conversion_of(const ExpressionMeaning &e,
-                                  QualifiedType &to);
-    /* whether a conversion function of class c, or a specialization of one
-       of its templates deduced for to, may yield an lvalue (true when not
-       known) */
-    bool conversion_may_yield_lvalue(EntityIndex c, QualifiedType to);
-    /* whether a non-explicit conversion function of class c may yield an
-       rvalue an rvalue reference to `to` binds directly (true when not
-       known) */
-    bool conversion_may_yield_rvalue(EntityIndex c, QualifiedType to);
     /* [basic.type.qualifier]/3: t's cv-qualifiers, an array's being its
        elements' */
     Qualifiers qualifiers_of(QualifiedType t) const;
-    /* whether object[index], object of class type, has no built-in
-       candidate */
-    EntityIndex
-    preferred_pointer_conversion(const OwnedArray<EntityIndex> &functions,
-                                 Qualifiers object);
-    bool converts_to_vectors_only(QualifiedType object);
-    bool converts_to_no_arithmetic(QualifiedType object);
-    bool subscript_has_no_builtin(QualifiedType object, QualifiedType index);
     /* whether the class s has a non-explicit conversion function that may
        yield the class t or one derived from it ([over.match.copy]/1.2) */
     bool has_implicit_conversion_functions(EntityIndex c) const;
-    bool conversion_function_to_class(const ExpressionMeaning &a,
-                                      QualifiedType to,
-                                      ConversionSequence &found, bool &unknown);
-    bool conversion_functions_yield_class(EntityIndex s, EntityIndex t,
-                                          bool explicit_counts = false) const;
     /* ... a base class of c does */
     bool base_has_conversion_functions(EntityIndex c) const;
     bool converts_to_non_class(EntityIndex c, bool explicit_counts);
-    bool converts_to_callable(EntityIndex c) const;
-    /* [over.call.object]/2: the pointer to function type of the one
-       surrogate call function of object's class viable for count
-       arguments; empty when none is, or when several are or may be
-       (several set); with the operands (the object and count arguments),
-       a function an argument cannot be converted for is not viable */
-    QualifiedType
-    viable_surrogate_target(const ExpressionMeaning &object, size_t count,
-                            bool &several,
-                            const OwnedArray<ExpressionMeaning> &operands);
-    bool
-    class_operands_convert_to(const OwnedArray<ExpressionMeaning> &arguments,
-                              QualifiedType to);
-    /* [over.built]: other's type, if it is a scoped enumeration that one
-       of the conversion functions fns yields; 0 otherwise */
-    QualifiedType scoped_enumeration_among(const OwnedArray<EntityIndex> &fns,
-                                           QualifiedType other);
-    /* whether class c may bind to a non-const lvalue reference to a non-class
-       type: a conversion function returning an lvalue reference
-       ([over.match.ref]) */
-    /* [over.call.object]/2: no surrogate call function of c's conversion
-       functions is a better candidate than the call operators calls */
-    bool call_surrogates_lose(EntityIndex c,
-                              const OwnedArray<EntityIndex> &calls) const;
-    bool converts_to_lvalue_reference(EntityIndex c) const;
+    /* builtin-candidates.cpp: [over.built], [over.call.object]/2 */
+    struct BuiltinOperand;
+    void add_builtin_types(const ExpressionMeaning &value,
+                           BuiltinOperand &types);
+    AnalysisResult builtin_operand(SyntaxRef n, const ExpressionMeaning &m,
+                                   BuiltinOperand &types);
+    void add_builtin_candidate(QualifiedType first, QualifiedType second,
+                               OwnedArray<OverloadCandidate> &candidates,
+                               OverloadCandidate::Builtin builtin =
+                                   OverloadCandidate::Builtin::Operator);
+    void unary_builtin_candidates(PreprocessingOpOrPunc op, bool postfix,
+                                  const BuiltinOperand &operand,
+                                  OwnedArray<OverloadCandidate> &candidates);
+    OwnedArray<QualifiedType>
+    builtin_pointer_types(const BuiltinOperand &left,
+                          const BuiltinOperand &right);
+    void same_type_builtin_candidates(
+        PreprocessingOpOrPunc op, const BuiltinOperand &left,
+        const BuiltinOperand &right, OwnedArray<OverloadCandidate> &candidates);
+    void binary_builtin_candidates(PreprocessingOpOrPunc op,
+                                   const BuiltinOperand &left,
+                                   const BuiltinOperand &right,
+                                   OwnedArray<OverloadCandidate> &candidates);
+    AnalysisResult
+    builtin_candidates(SyntaxRef n, PreprocessingOpOrPunc op, bool postfix,
+                       const OwnedArray<ExpressionMeaning> &operands,
+                       OwnedArray<OverloadCandidate> &candidates);
+    AnalysisResult
+    surrogate_candidates(SyntaxRef n, EntityIndex c,
+                         OwnedArray<OverloadCandidate> &candidates);
+    AnalysisResult convert_for_builtin(SyntaxRef n, const OverloadCandidate &c,
+                                       OwnedArray<ExpressionMeaning> &operands);
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
     EntityIndex own_conversion_functions(EntityIndex c) const;
@@ -11541,13 +11284,16 @@ class SemanticAnalysis
                         Optional<const ExpressionMeaning &> known = {});
     int compare_standard_conversions(const ConversionSequence &a,
                                      const ConversionSequence &b) const;
+    bool exact_constructor(
+        const OwnedArray<OverloadCandidate> &candidates,
+        const OwnedArray<ExpressionMeaning> &arguments,
+        Optional<const OwnedArray<SyntaxElement> &> written) const;
     /* [over.match.viable], [over.match.best]: the best viable function of
        the candidates for the arguments (and the object expression of a
        member function call, or none): its index; ill-formed when there is
        no unique one; user_defined false: no argument converts by a
        user-defined conversion ([over.best.ics]/4) */
     /* class/constructor.cpp */
-    OverloadCandidate trivial_constructor_candidate(QualifiedType parameter);
     AnalysisResult best_viable_function(
         SyntaxRef at, const OwnedArray<OverloadCandidate> &candidates,
         Optional<const ExpressionMeaning &> object,
@@ -11729,9 +11475,6 @@ class SemanticAnalysis
        expression() does */
     AnalysisResult target_expression(SyntaxElement e, QualifiedType target,
                                      ExpressionMeaning &m);
-    /* the first function of the overload set e names that way (its name's
-       token at), 0 if e is no such name */
-    EntityIndex named_overload_set(SyntaxElement e, TokenIndex &at) const;
     /* the functions and function templates (function_templates' index plus
        one) a name denotes without arguments ([over.over]/1) */
     struct FunctionSet {
@@ -11816,9 +11559,9 @@ class SemanticAnalysis
     /* ---- [over.oper] operator functions (operator-function.cpp) ---- */
     /* the name of the operator function of op, as an identifier number
        (operator+ for both forms of +, [over.unary]/2) */
-    uint32_t operator_name(PreprocessingOpOrPunc op);
+    uint32_t operator_name(PreprocessingOpOrPunc op) const;
     /* operator_name's identifiers by operator (0: not yet made) */
-    OwnedArray<uint32_t> operator_names;
+    mutable OwnedArray<uint32_t> operator_names;
     void name_operator_declarator(SyntaxElement d);
     void name_operator_function(OperatorFunctionId f);
     /* operator followed by the spelling rest, as an identifier number (no
@@ -11840,6 +11583,9 @@ class SemanticAnalysis
        it to to (0 when none does); the call in m */
     Analysed<bool> conversion_function_call(SyntaxRef at, ExpressionMeaning &m,
                                             QualifiedType to, bool direct);
+    /* ... the conversion function f chosen: m becomes its call */
+    AnalysisResult call_conversion_function(SyntaxRef at, ExpressionMeaning &m,
+                                            EntityIndex f, bool direct);
     /* the operator-function-id node id as a declarator-id */
     AnalysisResult operator_function_id(OperatorFunctionId id,
                                         DeclaratorMeaning &m);
@@ -11884,9 +11630,6 @@ class SemanticAnalysis
 
     /* [expr.new] and [expr.delete]: the expressions */
     AnalysisResult new_expression(NewExpression n, ExpressionMeaning &m);
-    /* [dcl.fct.def.delete]/2: n value- or default-initializes, by new, an
-       object of a class whose default constructor is deleted */
-    AnalysisResult deleted_default_construction(SyntaxRef n, EntityIndex c);
     AnalysisResult delete_expression(DeleteExpression n, ExpressionMeaning &m);
     AnalysisResult throw_expression(ThrowExpression n, ExpressionMeaning &m);
     /* what selects the usual deallocation function ([expr.delete]/9-11):
@@ -11956,29 +11699,6 @@ class SemanticAnalysis
     /* [class.copy.assign]/3: f is a move assignment operator of class c
        (class/implicit-assignment.cpp) */
     bool move_assignment_operator(EntityIndex f, EntityIndex c) const;
-    /* [class.copy.assign]/12: the implicit copy assignment of class c
-       assigns its members as the built-in operator does (no member's
-       assignment is a user-provided operator=) */
-    /* X& operator=(X&&) = default of a class whose subobjects are
-       assigned bitwise: an rvalue is assigned by the bytes too */
-    bool moved_bitwise(EntityIndex c);
-    bool assigned_bitwise(EntityIndex c);
-    bool assigned_bitwise_unmemoized(EntityIndex c);
-    /* assigned_bitwise's answers for defined classes, by entity index: 0 not
-       asked, 1 no, 2 yes */
-    OwnedArray<uint8_t> assigned_bitwise_memo;
-    bool copy_assignment_needs_non_const(EntityIndex c);
-    /* what its subobjects answer for a defined class, by entity index: 0 not
-       asked, 1 no, 2 yes (a chain of N bases cost N^3: stack-exhaustion.cpp) */
-    OwnedArray<uint8_t> copy_assignment_subobjects_memo;
-    bool rvalue_assignment_binds(EntityIndex c);
-    bool non_const_source_calls_function(EntityIndex c);
-    bool assignment_source_binds(EntityIndex c, const ExpressionMeaning &right);
-    bool subobject_assigned_by_defaults(EntityIndex c);
-    bool subobject_moved_by_template(EntityIndex c);
-    bool template_moves_assignment(EntityIndex k, EntityIndex held);
-    bool copied_bitwise(EntityIndex c);
-    bool restricted_trivial_assignment(EntityIndex c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */
     /* the name of the literal operator of the literal suffix identifier
        suffix, as an identifier number */
@@ -12075,10 +11795,6 @@ class SemanticAnalysis
 
 template <>
 inline constexpr bool is_flag_enum<SemanticAnalysis::CastKind> = true;
-template <>
-inline constexpr size_t enum_count<SemanticAnalysis::GnuMember> =
-    std::to_underlying(SemanticAnalysis::GnuMember::MoveAssignment) + 1;
-
 /* ---- the Itanium C++ ABI (abi/itanium/) ---- */
 
 /* [abi:class-types]: the layout of class c at its closing }, from its

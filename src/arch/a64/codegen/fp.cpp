@@ -6,17 +6,6 @@ namespace codegen
 
 enum { Fv0 = 16, Fv1 = 17 };
 
-VPRIV int fpk(CodegenContext *e, cc::AstQualifiedType t)
-{
-    uint64_t sz = codegen_type_size(e->compile_context, t);
-
-    if (sz != 2 && sz != 4 && sz != 8)
-        codegen_fatal_report(e, e->current_location,
-                             "%s floating point is not supported",
-                             sz == 2 ? "16-bit" : "128-bit");
-    return sz == 8;
-}
-
 /* an FP value of sz bytes (4, 8, 16) between v<vr> and memory at base + off, through x16 */
 VPRIV void vr_store(CodegenContext *e, int sz, int vr, int base, int64_t off)
 {

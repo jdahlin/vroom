@@ -21,17 +21,12 @@
 namespace cplusplus
 {
 
-namespace
-{
-enum class Triviality { Trivial, NotTrivial, Unknown };
-} // namespace
-
-/* [meta.unary.prop] is_trivially_assignable: whether the analysed
-   expression calls no function (a conversion function, an operator
+/* [meta.unary.prop] is_trivially_assignable, is_trivially_constructible:
+   whether the analysed expression or initialization calls no function (a conversion function, an operator
    function): the built-in operations and the implicit trivial assignment
    of a class are not calls */
-static Triviality assignment_triviality(const SemanticAnalysis &a,
-                                        SemanticIndex node)
+SemanticAnalysis::Triviality
+SemanticAnalysis::operation_triviality(SemanticIndex node) const
 {
     OwnedArray<SemanticIndex> work;
     work.append(node);
@@ -41,7 +36,7 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
         /* an operand with no node of its own (declval<T>()) calls nothing */
         if (!k)
             continue;
-        const SemanticNode s = a.semantics[k];
+        const SemanticNode s = semantics[k];
         switch (s.kind) {
         case SemanticNode::Kind::Constant:
         case SemanticNode::Kind::Entity:
@@ -59,58 +54,26 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
             work.append(s.as<SemanticNode::Kind::Assignment>().left());
             work.append(s.as<SemanticNode::Kind::Assignment>().right());
             break;
-        case SemanticNode::Kind::Call:
-            /* [class.copy.assign]/12: a trivial implicit assignment is
-               represented as semantic_node::Kind::Assignment, not a call; any
-               call (including a memberwise implicit assignment) is
-               non-trivial */
-            return Triviality::NotTrivial;
-        case SemanticNode::Kind::Construct: {
-            auto construct_node = s.as<SemanticNode::Kind::Construct>();
-            /* the object an assignment converts its right operand to
-               (T = U through a converting constructor): the constructor is
-               an operation the assignment calls, trivial only where it is
-               an implicit copy or move of a trivially copyable class */
-            EntityIndex constructor = s.entity_b();
-            if (!constructor)
-                return Triviality::Unknown;
-            const Entity &ce = a.entity_table[constructor];
-            if (!ce.implicit || !a.trivial_copy_constructor(ce.enclosing))
-                return Triviality::NotTrivial;
-            NodeList items =
-                a.semantics.nodes(construct_node.arguments_first());
-            for (uint32_t i = 0; i < construct_node.arguments_count(); i++)
-                work.append(items[i]);
+        case SemanticNode::Kind::InitializerList: {
+            auto list = s.as<SemanticNode::Kind::InitializerList>();
+            NodeList elements = semantics.nodes(list.elements_first());
+            for (uint32_t i = 0; i < list.elements_count(); i++)
+                work.append(elements[i]);
             break;
         }
+        case SemanticNode::Kind::Construct:
+            /* (a trivial one that is not public is a call, for its access) */
+            if (!entity_table[s.entity_b()].trivial)
+                return Triviality::NotTrivial;
+            break;
+        case SemanticNode::Kind::Call:
+            /* (a trivial member copies the bytes, and is no call) */
+            return Triviality::NotTrivial;
         default:
             return Triviality::Unknown;
         }
     }
     return Triviality::Trivial;
-}
-
-/* [class.copy.assign]/12, [dcl.stc]/9: a mutable member of a const source
-   is not const, so a template operator=(T &) of its class binds it better
-   than the implicit X &operator=(const X &) does: no trivial assignment */
-bool SemanticAnalysis::mutable_member_assigns_by_template(EntityIndex c)
-{
-    const Entity &x = entity_table[c];
-    for (EntityIndex member_index : members_of(x)) {
-        const Entity &m = entity_table[member_index];
-        if (!m.mutable_member)
-            continue;
-        EntityIndex k = element_class(m.type);
-        if (!k)
-            continue;
-        LookupResult found = lookup_qualified(
-            k, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
-        /* (a member template, and a name analysis does not follow, are
-           lookup's unknown entity) */
-        if (found.unknown_entity)
-            return true;
-    }
-    return false;
 }
 
 /* ( type-id , type-id ): which is 0 __is_assignable, 1
@@ -170,36 +133,14 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
                 VTRY_SET(r, potentially_throwing(n, result.node, throwing));
                 value = !throwing;
             } else if (which == 2) {
-                Triviality k = assignment_triviality(*this, result.node);
+                Triviality k = operation_triviality(result.node);
                 if (k == Triviality::Unknown)
                     return not_supported_because(
                         n, "meta.unary.prop",
                         "a trivial-assignment trait whose assignment's "
                         "triviality is unknown");
-                value = k == Triviality::Trivial &&
-                        !(lk.kind == Type::Kind::ClassType &&
-                          left.type.unqualified() == right.type.unqualified() &&
-                          copy_assignment_needs_non_const(lk.entity) &&
-                          assignment_not_trivial(lk.entity)) &&
-                        !(lk.kind == Type::Kind::ClassType &&
-                          left.type.unqualified() == right.type.unqualified() &&
-                          type_table[u.unqualified()].kind ==
-                              Type::Kind::LvalueReference &&
-                          mutable_member_assigns_by_template(lk.entity));
+                value = k == Triviality::Trivial;
             }
-        } else if (which == 2 && lk.kind == Type::Kind::ClassType &&
-                   left.type.unqualified() == right.type.unqualified() &&
-                   ((!assigned_bitwise(lk.entity) &&
-                     !(right.category != ValueCategory::Lvalue &&
-                       moved_bitwise(lk.entity))) ||
-                    (right.category != ValueCategory::Lvalue &&
-                     !right.type.cv().has(cv_const) &&
-                     subobject_moved_by_template(lk.entity)))) {
-            /* an implicit assignment that calls a non-trivial member operator=
-               is never trivial */
-            if (!undo_substitution(mark))
-                return r;
-            value = false;
         } else {
             return r;
         }

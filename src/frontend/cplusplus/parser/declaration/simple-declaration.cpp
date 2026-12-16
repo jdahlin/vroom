@@ -71,21 +71,6 @@ VPRIV bool statement_uses_later_grammar(Parser &p, TokenIndex first,
     return uses_later_grammar(p, first, end, true);
 }
 
-/* [lex.name]/2 Table 4: module, import and export are identifiers with
-   special meaning at the start of a declaration; where [cpp.module] and
-   [cpp.import] made them the module-keyword, import-keyword and
-   export-keyword, phase 7 gives them no token kind of [lex.token] */
-bool Parser::starts_module_declaration()
-{
-    OwnedBuffer spelling;
-    tokens.spelling(position, spelling.get());
-    size_t n = spelling.size();
-    const char *s = spelling.data();
-    return (n == 6 && !memcmp(s, "module", 6)) ||
-           (n == 6 && !memcmp(s, "import", 6)) ||
-           (n == 6 && !memcmp(s, "export", 6));
-}
-
 /* -fcxx-debug-fallbacks: why the tokens from first stay as they are (a
    declaration or a statement), by the failure that stopped their parse */
 void Parser::report_fallback(TokenIndex first, const FailureState &failed_with)

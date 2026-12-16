@@ -685,7 +685,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     EntityIndex o =
                         entity_table[m.qualifier].details().first_constructor;
                     if (m.destructor)
-                        o = entity_table[m.qualifier].details().destructor;
+                        o = destructor_of(m.qualifier);
                     for (; o && !match;
                          o = entity_table[o].details().next_constructor)
                         if (entity_table[o].kind == Entity::Kind::Function &&
@@ -2593,7 +2593,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        declaration (clang), as libstdc++'s extern template of has_facet does;
        one written has to be the specialization's */
     if (!(entity_table[e].type == type) &&
-        !(without_noexcept(entity_table[e].type) == type) &&
+        !(with_non_throwing(entity_table[e].type, false) == type) &&
         !(declared_returns.unqualified() &&
           function_returning(entity_table[e].type, declared_returns) == type))
         return not_supported_because(n, "temp.deduct.decl",

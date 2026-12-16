@@ -315,9 +315,6 @@ enum {
 #include "proto.h"
 #ifndef VCC_CODEGEN_WALK_LOWERING_DECLARED
 #define VCC_CODEGEN_WALK_LOWERING_DECLARED
-#define WALK_LOWER_PREFIX virbuild_
 #include "lowering.h"
-#undef WALK_LOWER_PREFIX
-#undef WALK_LOWER
 #endif
 #include "target.h"

@@ -290,7 +290,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                     function_templates.size())];
             if (!declares)
                 earlier.definition = declaration;
-            function_templates.truncate(function_templates.size() - 1);
+            forget_template(function_templates.size() - 1);
         }
     }
     return AnalysisResult::WellFormed;
@@ -655,6 +655,17 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
     if (result == AnalysisResult::WellFormed)
         explicitly_specialized_enumerations.append(member);
     return true;
+}
+
+/* takes the record at that index back: the last one, or one that the analysis
+   made others after, which stays as no template's */
+void SemanticAnalysis::forget_template(size_t at)
+{
+    if (at + 1 == function_templates.size())
+        function_templates.truncate(at);
+    else
+        function_templates[TemplateRef::at(at)] = FunctionTemplate();
+    templates_by_primary.clear();
 }
 
 /*
@@ -1064,12 +1075,12 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                     provisional.parameter_count = parameters.size();
                     provisional.is_class = true;
                     provisional.primary = ct;
+                    const size_t at = function_templates.size();
                     function_templates.append(provisional);
                     bool satisfied = true;
                     AnalysisResult judged = template_constraints_satisfied(
-                        TemplateRef::at(function_templates.size() - 1), d,
-                        satisfied);
-                    function_templates.truncate(function_templates.size() - 1);
+                        TemplateRef::at(at), d, satisfied);
+                    forget_template(at);
                     if (judged != AnalysisResult::WellFormed)
                         return judged;
                     if (!satisfied)
@@ -1290,50 +1301,6 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
     default:
         return false;
     }
-}
-
-bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
-                                               uint32_t depth) const
-{
-    if (depth > 8)
-        return false;
-    const struct Type &r = type_table[t.unqualified()];
-    if (r.kind == Type::Kind::Function) {
-        CheckedSpan<const QualifiedType> list =
-            type_table.parameters(t.unqualified());
-        for (uint32_t i = 0; i < r.parameter_count; i++) {
-            if (type_table[list[i].unqualified()].kind ==
-                    Type::Kind::PackExpansion &&
-                i + 1 != r.parameter_count)
-                return true;
-            if (pack_expansion_not_last(list[i], depth + 1))
-                return true;
-        }
-        return pack_expansion_not_last(r.operand, depth + 1);
-    }
-    if (r.kind == Type::Kind::PackExpansion)
-        return pack_expansion_not_last(r.operand, depth + 1);
-    if (r.kind == Type::Kind::Dependent &&
-        entity_table[r.entity].instantiation) {
-        uint32_t count = specialization_argument_count(r.entity);
-        for (uint32_t i = 0; i < count; i++) {
-            const TemplateArgument &a =
-                specialization_template_argument(r.entity, i);
-            if (a.kind == TemplateArgument::KindT::Type &&
-                pack_expansion_not_last(a.type, depth + 1))
-                return true;
-            if (a.kind != TemplateArgument::KindT::Pack)
-                continue;
-            for (auto [k, argument] :
-                 enumerate(pack_arguments.run(a.value, a.count))) {
-                const TemplateArgument &e = argument;
-                if (e.kind == TemplateArgument::KindT::Pack &&
-                    e.count == UINT32_MAX && k + 1 != a.count)
-                    return true;
-            }
-        }
-    }
-    return false;
 }
 
 /* [temp.deduct.type]/8: a partial specialization's argument x against

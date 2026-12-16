@@ -986,20 +986,10 @@ AnalysisResult SemanticAnalysis::indirection_of(SyntaxRef n, TokenIndex at,
     VTRY(r, operand_value(n, m));
     if (!is_pointer(m.type)) {
         const struct Type &object = type_table[m.type.unqualified()];
-        /* [over.built]/6: a conversion function template gives the
-           built-in operator*(T*) no pointer type (clang), so a class with
-           templates alone has none either */
-        bool templates_alone = false;
-        if (object.kind == Type::Kind::ClassType) {
-            OwnedArray<EntityIndex> plain, templates;
-            templates_alone =
-                visible_conversion_functions(object.entity, plain, templates) &&
-                plain.empty();
-        }
+        /* (a class: no built-in candidate, [over.built]/6, was viable) */
         if (fundamental_of(m.type) == FundamentalType::None &&
-            object.kind != Type::Kind::Enumeration && !templates_alone &&
-            !(object.kind == Type::Kind::ClassType &&
-              !converts_to_non_class(object.entity, false)))
+            object.kind != Type::Kind::Enumeration &&
+            object.kind != Type::Kind::ClassType)
             return not_supported_because(
                 n, "expr.unary.op",
                 "indirection through an operand of an unhandled type");
@@ -1379,16 +1369,6 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose specification is not known");
-            if (callee.kind == SemanticNode::Kind::Entity &&
-                callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].implicit &&
-                entity_table[callee.entity_a()].nonstatic_member &&
-                entity_table[entity_table[callee.entity_a()].enclosing]
-                    .defaulted_member_throws)
-                return not_supported_because(
-                    n, "expr.unary.noexcept",
-                    "noexcept of a call to a member defaulted with its "
-                    "specification written");
             if (!tokens.files.behavior.has(
                     LanguageFeature::ExceptionSpecificationInType)) {
                 /* before C++17 the specification is the function's, and
@@ -1411,6 +1391,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                    whether it is non-throwing: implicit_assignments) */
                 const bool implicit_assignment =
                     called.implicit && called.operator_function &&
+                    !called.exceptions.written &&
                     called.details().implemented ==
                         PreprocessingOpOrPunc::Equal;
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
@@ -1500,10 +1481,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             auto destroyed = s.as<SemanticNode::Kind::Destroy>();
             if (destroyed.destructor()) {
                 bool throws = false;
-
                 class_destructible(
-                    entity_table[destroyed.destructor()].enclosing, throws,
-                    true);
+                    entity_table[destroyed.destructor()].enclosing, throws);
                 if (throws) {
                     throwing = true;
                     break;

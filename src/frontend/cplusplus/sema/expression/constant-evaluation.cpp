@@ -1160,18 +1160,6 @@ bool SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
     return result.index() != 0;
 }
 
-bool SemanticAnalysis::pointer_constant(SemanticIndex n, EntityIndex &entity,
-                                        int64_t &offset)
-{
-    ConstantValue v;
-    if (evaluate_value(n, v, false) != Constness::Constant ||
-        v.kind != ConstantValue::Kind::Pointer)
-        return false;
-    entity = v.designator;
-    offset = static_cast<int64_t>(v.offset);
-    return true;
-}
-
 bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits)
 {
     ConstantValue v;
@@ -1980,8 +1968,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
            class with a constructor ([dcl.init]/8) runs that constructor,
            which is not this */
         if (zero && init != zero_fill &&
-            ((c.details().first_constructor &&
-              !trivial_defaulted_default_constructor(c_entity)) ||
+            ((c.details().first_constructor && !constructs_nothing(c_entity)) ||
              has_default_member_initializer(c_entity)))
             return CONST_UNKNOWN;
     }
@@ -10085,8 +10072,7 @@ Constness SemanticAnalysis::evaluate_invocation(
     /* an implicitly-declared default constructor's default member initializers
        with a location builtin were folded at the wrong place; an explicitly
        defaulted one (S() = default;) is folded at its declaration */
-    if (e.implicit && e.enclosing &&
-        !entity_table[e.enclosing].defaulted_default_constructor) {
+    if (e.implicit && !e.defaulted && e.enclosing) {
         const Entity &k = entity_table[e.enclosing];
         for (EntityIndex member_index : members_of(k))
             if (entity_table[member_index].initializer_located)

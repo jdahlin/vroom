@@ -250,14 +250,10 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                                  operand.node, 0, 0, &release);
         return AnalysisResult::WellFormed;
     }
-    if (c && destroys(c)) {
-        EntityIndex destructor = entity_table[c].details().destructor;
-        if (!destructor)
-            return not_supported_because(
-                n, "expr.delete",
-                "a delete of a class that needs destruction but has no "
-                "destructor entity");
-        VTRY_SET(r, deleted_use(at, destructor));
+    EntityIndex destructor;
+    if (c)
+        VTRY_SET(r, called_destructor(at, c, destructor));
+    if (destructor) {
         ExpressionMeaning target;
         target.type = unqualified;
         target.category = ValueCategory::Lvalue;

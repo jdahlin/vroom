@@ -64,22 +64,6 @@ void diagnostic_report(ld::Diagnostics *d, const char *kind, const char *fmt,
     ld::diagnostic_print(d, kind, fmt, ap);
 }
 
-void diagnostic_error(ld::Diagnostics *d, const char *fmt, ...)
-{
-    va_list ap;
-    va_start(ap, fmt);
-    ld::diagnostic_report(d, "error", fmt, ap);
-    va_end(ap);
-}
-
-void diagnostic_warning(ld::Diagnostics *d, const char *fmt, ...)
-{
-    va_list ap;
-    va_start(ap, fmt);
-    ld::diagnostic_report(d, "warning", fmt, ap);
-    va_end(ap);
-}
-
 VPRIV void error_report(ld::Context *ctx, const char *fmt, ...)
 {
     va_list ap;

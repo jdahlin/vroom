@@ -669,7 +669,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    if (!entity_table[c].details().destructor) {
+    EntityIndex written = entity_table[c].details().destructor;
+    if (!written ||
+        (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
         for (EntityIndex base_index : bases_of(x)) {
             EntityIndex b =
@@ -679,8 +681,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 virtual_destructor = true;
         }
         if (virtual_destructor) {
-            declare_implicit(c, ImplicitMember::Destructor);
-            EntityIndex e = entity_table[c].details().destructor;
+            EntityIndex e = written;
+            if (!e)
+                e = declare_implicit(c, ImplicitMember::Destructor);
             entity_table[e].virtual_ = true;
             DeclaredVirtual v;
             v.c = c;

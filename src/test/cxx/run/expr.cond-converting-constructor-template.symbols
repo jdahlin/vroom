@@ -1,0 +1,9 @@
+_Z4only12OnlyTemplate6Sourceb global
+_Z5value12OnlyTemplate global
+_Z5value9Defaulted global
+_Z7swapped6Sourceb global
+_Z9defaulted6Sourceb global
+_ZN12OnlyTemplateC2I6SourceEERKT_ weak comdat
+_ZN9DefaultedC2Ev weak comdat
+_ZN9DefaultedC2I6SourceEERKT_ weak comdat
+main global

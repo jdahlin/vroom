@@ -228,14 +228,6 @@ static std::atomic<pp::IncludeAnswer *>
     include_answer_table[1u << PP_INCLUDE_ANSWER_TABLE_BITS];
 static std::atomic<uint32_t> include_answer_count;
 
-/* a new build: forget every include answer (pp.h) */
-void include_cache_flush()
-{
-    for (auto &i : pp::include_answer_table)
-        std::atomic_store_explicit(&i, nullptr, std::memory_order_release);
-    std::atomic_store(&pp::include_answer_count, 0);
-}
-
 static inline bool include_answer_matches(const pp::IncludeAnswer *e,
                                           uint64_t h, uint32_t sig,
                                           uint32_t fsig, int32_t mode,

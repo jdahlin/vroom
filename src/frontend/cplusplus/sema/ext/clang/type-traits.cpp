@@ -548,16 +548,11 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         /* [class.prop]/9: a trivial eligible (not deleted) default, copy
            or move constructor */
         EntityIndex c = type_table[t.unqualified()].entity;
-        bool trivial = false;
-        for (GnuMember k :
-             {GnuMember::DefaultConstructor, GnuMember::CopyConstructor,
-              GnuMember::MoveConstructor}) {
-            GnuMemberFacts facts;
-            if (!gnu_special_member(c, k, facts))
-                return false;
-            if (facts.exists && !facts.deleted && facts.trivial)
-                trivial = true;
-        }
+        bool trivial = entity_table[c].bytewise_construction;
+        OwnedArray<EntityIndex> constructors;
+        every_constructor(c, constructors);
+        for (EntityIndex k : constructors)
+            trivial |= entity_table[k].trivial && !entity_table[k].deleted;
         answer = trivial;
         break;
     }
@@ -572,47 +567,6 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     }
     value = answer;
     return true;
-}
-
-/* [dcl.init]/17.6.2: the same class initialized from a value of
-   category c: the copy or move constructor chosen, [over.match.ctor];
-   a deleted one, or the implicit one deleted ([class.copy.ctor]/10), makes
-   it ill-formed.  known is false for what is not analysed (constructor
-   templates) */
-bool SemanticAnalysis::copy_constructible_from(EntityIndex c,
-                                               ValueCategory category,
-                                               bool source_const, bool &known)
-{
-    CopySelection selected = select_copy_constructor(
-        c, category != ValueCategory::Lvalue, source_const);
-    if (!selected.known) {
-        known = false;
-        return false;
-    }
-    /* [over.ics.rank]/3.2.3: X(X&&) = default, trivial, is no entity: an
-       rvalue that is not const binds to it in preference to a copy
-       constructor (deleted or not), as trivial_copy_selected's */
-    if (category != ValueCategory::Lvalue && !source_const &&
-        entity_table[c].defaulted_move_constructor &&
-        entity_table[c].details().defaulted_constructor_access ==
-            Access::Public &&
-        !(selected.constructor && selected.rvalue_reference))
-        return true;
-    /* [over.match]/4: a deleted function selected makes the
-       initialization ill-formed; [class.access]/1: a private or protected
-       one is no candidate the trait's context can use */
-    if (selected.constructor)
-        return !entity_table[selected.constructor].deleted &&
-               entity_table[selected.constructor].access == Access::Public;
-    /* X(const X&) = default, trivial: no entity, but declared, which a
-       declared move constructor does not delete ([class.copy.ctor]/6) */
-    if (entity_table[c].defaulted_copy_constructor)
-        return !entity_table[c].implicit_copy_deleted;
-    /* none declared binds: the implicit X(const X&), which a declared move
-       constructor or assignment deletes ([class.copy.ctor]/6) */
-    if (declares_move_constructor(c) || declares_copy_constructor(c))
-        return false;
-    return !entity_table[c].implicit_copy_deleted;
 }
 
 /* [meta.rel] is_convertible<From, To>: "the return expression in the
@@ -679,7 +633,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
-        EntityIndex d = entity_table[t.entity].details().destructor;
+        EntityIndex d = destructor_of(t.entity);
         if (d && (entity_table[d].deleted ||
                   entity_table[d].access != Access::Public))
             return false;
@@ -694,17 +648,16 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
            of its constructor templates too, which a template taking the
            argument by forwarding reference can win over the copy
            constructor ([over.match.best]/2.5, [over.ics.rank]/3.2.3) */
-        if (entity_table[t.entity].details().constructor_templates) {
-            InitializedValue made;
-            bool ok = false;
-            AnalysisResult r =
-                try_initialization(n, value, to, InitForm::Copy, made, ok);
-            if (r != AnalysisResult::WellFormed)
-                known = false;
-            return ok;
-        }
-        return copy_constructible_from(t.entity, value.category,
-                                       value.type.cv().has(cv_const), known);
+        InitializedValue made;
+        bool ok = false;
+        known = try_initialization(n, value, to, InitForm::Copy, made, ok) ==
+                AnalysisResult::WellFormed;
+        /* (a friend is in no unrelated context) */
+        if (ok && made.node &&
+            semantics[made.node].kind == SemanticNode::Kind::Construct)
+            ok = entity_table[semantics[made.node].entity_b()].access ==
+                 Access::Public;
+        return ok;
     }
     return true;
 }
@@ -929,11 +882,11 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         return ill_formed(n, "the trait takes two types", "ext.clang");
     }
     if (trait_spelled(name, written.size(), "__is_constructible"))
-        return clang_constructible_trait(n, false, false, m);
+        return clang_constructible_trait(n, ConstructionTrait::Possible, m);
     if (trait_spelled(name, written.size(), "__is_nothrow_constructible"))
-        return clang_constructible_trait(n, true, false, m);
+        return clang_constructible_trait(n, ConstructionTrait::Nothrow, m);
     if (trait_spelled(name, written.size(), "__is_trivially_constructible"))
-        return clang_constructible_trait(n, false, true, m);
+        return clang_constructible_trait(n, ConstructionTrait::Trivial, m);
     if (n.size() == 6 && first_element(n.elements(2)).is(SyntaxKind::TypeId) &&
         first_element(n.elements(4)).is(SyntaxKind::TypeId)) {
         if (trait_spelled(name, written.size(), "__is_base_of"))
@@ -1175,7 +1128,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                             QualifiedType::make(u.unqualified(), cv_none)),
                         cv_none);
                     bool nothrow_move = false;
-                    VTRY(r_move, constructible_types(n, u, {&moved, 1}, true,
+                    VTRY(r_move, constructible_types(n, u, {&moved, 1},
+                                                     ConstructionTrait::Nothrow,
                                                      nothrow_move));
                     if (!nothrow_move)
                         throwing = true;

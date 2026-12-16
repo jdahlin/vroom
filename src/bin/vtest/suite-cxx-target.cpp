@@ -3,7 +3,8 @@
 // cxx-win64-model.py and cxx-layout-ms.py).  The expectations that were clang's answers (the
 // LLP64 predefined macros, the record layouts of src/test/cxx/layout-ms: `// LAYOUT:` lines) are
 // written down here and in the fixtures.
-//   msvc-selectany   -S puts each selectany variable of msvc-selectany.cpp in a discard section
+//   msvc-selectany   -S puts each selectany variable of msvc-selectany.cpp in a discard section;
+//                    a thrown object's copy constructor (msvc-thrown-copy.cpp)
 //   msvc-pointer-casts  a pointer cast to a smaller integer: accepted for msvc, an error for Linux
 //   c-msvc-model     datamodel.c passes -fsyntax-only and -c for the MSVC triple, both spellings
 //   win64-model      win64-llp64.cpp: every claim well-formed, the six LLP64 macros, objects written
@@ -103,6 +104,20 @@ char *selectany_judge()
             return text_format("%s: not in a discard (COMDAT) section",
                                mangled);
     }
+    return nullptr;
+}
+
+/* the copy constructor cl.exe's runtime calls for a caught object:
+   X(const X&), clang's choice, whatever the order of declaration */
+char *thrown_copy_judge()
+{
+    Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+                     "-fexceptions", "-S", "-o", "-"},
+                    "src/test/cxx/target/msvc-thrown-copy.cpp");
+    if (r.status)
+        return text_format("msvc thrown copy: %s", r.err);
+    if (!strstr(r.out, "_ZN1XC1ERKS_") || strstr(r.out, "_ZN1XC1ERVKS_"))
+        return text_dup("a thrown X is not copied by X(const X&)");
     return nullptr;
 }
 
@@ -586,6 +601,8 @@ char *judge_target(void *, int index)
 {
     switch (index) {
     case 0:
+        if (char *bad = thrown_copy_judge())
+            return bad;
         return selectany_judge();
     case 1:
         return casts_judge();

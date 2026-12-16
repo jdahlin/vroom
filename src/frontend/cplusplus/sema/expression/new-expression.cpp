@@ -381,23 +381,6 @@ SemanticAnalysis::placement_argument_saved(SemanticIndex node) const
     return node;
 }
 
-AnalysisResult SemanticAnalysis::deleted_default_construction(SyntaxRef n,
-                                                              EntityIndex c)
-{
-    /* C++03 has no deleted functions: the implicit default constructor's
-       definition is ill-formed there, reported at the class */
-    /* ([impl.clang] C++03: no constructor matches, an error here) */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        !cxx03_ill_formed_default(c))
-        return not_supported_because(
-            n, "class.default.ctor",
-            "a deleted default constructor before C++11");
-    return ill_formed(n,
-                      "new calls the default constructor, which is defined as "
-                      "deleted",
-                      "dcl.fct.def.delete");
-}
-
 /*
  * [expr.new]/1: "The new-expression attempts to create an object of the
  * type-id ([dcl.name]) or new-type-id to which it is applied.  The type of
@@ -588,13 +571,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                              ik == Type::Kind::Enumeration;
             /* (a class whose default constructor is trivial: default-
                initialized, its elements are left as they are, [dcl.init]/7) */
-            if (ik == Type::Kind::ClassType) {
-                bool known = true;
-                bounded_scalar =
-                    trivial_default_constructor(
-                        type_table[inner.unqualified()].entity, known) &&
-                    known;
-            }
+            if (ik == Type::Kind::ClassType)
+                bounded_scalar = trivial_default_constructor(
+                    type_table[inner.unqualified()].entity);
         }
         if (!bounded_scalar)
             return not_supported_because(
@@ -1045,9 +1024,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            default-initialization of an object of a const-qualified type
            T, T shall be a const-default-constructible class type" */
         if (c && entity_table[c].kind == Entity::Kind::ClassType &&
-            default_constructor_deleted(c))
-            return deleted_default_construction(n, c);
-        if (c && entity_table[c].details().first_constructor) {
+            (entity_table[c].details().first_constructor ||
+             default_constructor_deleted(c))) {
             r = construct(n, type, none, object.node, value);
         } else {
             /* (an array is const as its elements are, new const T[n][2]) */
@@ -1108,7 +1086,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* [dcl.init]/11: "An object whose initializer is an empty set
                of parentheses, i.e., (), shall be value-initialized."; /8:
                (8.3) "Otherwise, the object is zero-initialized." */
-            if (c && entity_table[c].details().first_constructor) {
+            if (c && entity_table[c].kind == Entity::Kind::ClassType) {
                 VTRY_SET(r, construct(n, type, none, object.node, value));
                 const SemanticNode &initialization = semantics[value.node];
                 if (initialization.kind != SemanticNode::Kind::Construct &&
@@ -1117,31 +1095,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                         n, "dcl.init",
                         "a value-initialized new whose initialization is not a "
                         "constructor call");
-                /* [dcl.init]/8.2: value-initialization zeroes the object
-                   before calling a non-user-provided default constructor. */
-                if (initialization.kind == SemanticNode::Kind::Construct &&
-                    (entity_table[initialization.entity_b()].implicit ||
-                     entity_table[c].defaulted_default_constructor))
-                    value.node =
-                        semantics.with(value.node, [](SemanticNode &changed) {
-                            changed.op = 1;
-                        });
-            } else if (c && (entity_table[c].details().constructor_templates ||
-                             abstract_class(type))) {
-                return not_supported_because(
-                    n, "dcl.init",
-                    "a value-initialized new of a class without a constructor");
-            } else if (c && entity_table[c].kind == Entity::Kind::ClassType &&
-                       default_constructor_deleted(c)) {
-                /* /8.2: "the object is default-initialized" */
-                return deleted_default_construction(n, c);
+                value.node = mark_value_initialization(value.node);
             } else {
-                ExpressionMeaning zero;
-                zero.type = QualifiedType::make(type.unqualified(), cv_none);
-                zero.category = ValueCategory::Prvalue;
-                zero.evaluation = Constness::Constant;
-                value.node =
-                    expression_node(SemanticNode::Kind::Zero, zero, at);
+                zero_initialized(type, at, value);
             }
         } else if (has_list) {
             /* [dcl.init]/17.6.2: the constructor called with the expanded

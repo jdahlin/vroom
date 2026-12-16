@@ -56,22 +56,6 @@ obj::ElfObj *elf_new()
     return o;
 }
 
-void elf_free(obj::ElfObj *o)
-{
-    vregion_unpoison(&o->arena);
-    vregion_unpoison(&o->secs);
-    vregion_unpoison(&o->syms);
-    vregion_unpoison(&o->fixes);
-    vregion_unpoison(&o->regs);
-    port::memory_unmap(o->arena.base, o->arena.cap);
-    port::memory_unmap(o->secs.base, o->secs.cap);
-    port::memory_unmap(o->frags.base, o->frags.cap);
-    port::memory_unmap(o->syms.base, o->syms.cap);
-    port::memory_unmap(o->fixes.base, o->fixes.cap);
-    port::memory_unmap(o->regs.base, o->regs.cap);
-    port::memory_unmap(o, sizeof *o);
-}
-
 void elf_reset(obj::ElfObj *o)
 {
     if (port::job_region_trim_scratch) {
@@ -757,16 +741,6 @@ int pcrel_resolves_locally(obj::ElfObj *o, const obj::ElfSym *y)
             ObjCoff) /* MC keeps relocations to functions (incremental linking, /GUARD:CF) */
         return y->coff_type >> 4 != obj::CoffTypeFunction >> 4;
     return y->bind == obj::StbLocal;
-}
-
-int elf_sym_frag_off(obj::ElfObj *o, uint32_t s, uint32_t *frag, uint64_t *off)
-{
-    obj::ElfSym *y = obj::elf_symp(o, s);
-    if (!(y->flags & obj::EsymDefined) || (y->flags & obj::EsymAbs))
-        return 0;
-    *frag = y->frag;
-    *off = y->value;
-    return 1;
 }
 
 /* frag bases, section sizes, .size expressions */

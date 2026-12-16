@@ -1052,32 +1052,6 @@ void SemanticAnalysis::end_translation_unit()
         }
 }
 
-/* a template's own parameters as arguments (the form a template's own
-   declaration uses: a parameter's type, a position) */
-void SemanticAnalysis::own_arguments(const FunctionTemplate &ft,
-                                     OwnedArray<TemplateArgument> &arguments)
-{
-    for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameters_of(ft)[i];
-        const Entity &x = entity_table[p];
-        TemplateArgument a;
-        if (x.kind == Entity::Kind::TemplateEntity) {
-            a.kind = TemplateArgument::KindT::TemplateName;
-            a.template_entity = p;
-            a.value = i;
-        } else if (x.kind == Entity::Kind::TypedefName) {
-            a.type = x.type;
-        } else {
-            /* a non-type parameter: its position */
-            a.kind = TemplateArgument::KindT::Value;
-            a.type = x.type;
-            a.template_entity = p;
-            a.value = i;
-        }
-        arguments.append(a);
-    }
-}
-
 void SemanticAnalysis::translation_unit()
 {
     begin_translation_unit();

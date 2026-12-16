@@ -40,9 +40,6 @@ VPRIV void *codegen_memory_reserve(size_t n)
     return port::vreserve(n, "vcc: mmap");
 }
 
-const uint8_t codegen_temporary_registers[CODEGEN_TEMPORARY_COUNT] = {
-    9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28};
-
 VFORMAT(3, 4)
 VPRIV void codegen_diagnostic_report(CodegenContext *e, uint32_t loc,
                                      const char *fmt, ...)
@@ -139,11 +136,6 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
     e->relocations =
         static_cast<CodegenDataRelocation *>(port::job_region_acquire(
             &r[4], static_cast<size_t>(1) << 26, "emit.rel"));
-    e->bindings = static_cast<CodegenBinding *>(port::job_region_acquire(
-        &r[5],
-        static_cast<size_t>(codegen_symbol_count(c)) * sizeof(CodegenBinding) +
-            4096,
-        "emit.b"));
     e->label_map = static_cast<CodegenLabel *>(port::job_region_acquire(
         &r[6],
         static_cast<size_t>(codegen_label_count(c)) * sizeof(CodegenLabel) +
@@ -175,14 +167,6 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
             "emit.sla"));
     e->live_slots = reinterpret_cast<uint32_t *>(
         e->slot_allocations + CODEGEN_SLOT_ALLOCATION_CAPACITY);
-    /* nesting: reserved, touched only as deep as it goes (bounded by the parser's stack guard) */
-    e->loops = static_cast<CodegenLoop *>(
-        port::job_region_acquire(&r[15],
-                                 static_cast<size_t>(CODEGEN_NESTING_CAPACITY) *
-                                     (sizeof(CodegenLoop) + sizeof(uint32_t)),
-                                 "emit.loops"));
-    e->cleanups =
-        reinterpret_cast<uint32_t *>(e->loops + CODEGEN_NESTING_CAPACITY);
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = codegen_symbol_count(c) + 64;
@@ -211,10 +195,6 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     port::job_region_release(&r[3], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[4], VJOB_REGION_SCRATCH);
     /* per sym / label, found zero */
-    port::job_region_release(&r[5],
-                             static_cast<size_t>(codegen_symbol_count(c)) *
-                                     sizeof(CodegenBinding) +
-                                 4096);
     port::job_region_release(&r[6],
                              static_cast<size_t>(codegen_label_count(c)) *
                                      sizeof(CodegenLabel) +
@@ -228,7 +208,6 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
         &r[13],
         VJOB_REGION_SCRATCH); /* (copied by codegen_keep_make before this) */
     port::job_region_release(&r[14], VJOB_REGION_SCRATCH);
-    port::job_region_release(&r[15], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[16], VJOB_REGION_SCRATCH);
     port::job_region_pool_give(&codegen_context_pool, r);
     virbuild_walk_context_free(e);
@@ -747,14 +726,6 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     E.local_owner = static_cast<uint32_t *>(port::job_region_acquire(
         &er[19], (codegen_symbol_count(c) + 64) * sizeof(uint32_t),
         "emit.lowner"));
-    {
-        const char *k = getenv("VCC_LREGS");
-
-        E.local_register_count = k ? atoi(k) : CODEGEN_LOCAL_REGISTERS_DEFAULT;
-        if (E.local_register_count < 0 ||
-            E.local_register_count > CODEGEN_LOCAL_REGISTER_MAX)
-            E.local_register_count = CODEGEN_LOCAL_REGISTER_MAX;
-    }
     if (o->debug) {
         E.debug_frames = static_cast<CodegenDebugFrame **>(
             calloc(static_cast<size_t>(codegen_symbol_count(c)) + 64,

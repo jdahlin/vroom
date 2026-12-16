@@ -21,9 +21,7 @@ namespace codegen
  *     dies, becomes those reads of v (t a temporary, v not written meanwhile);
  *   - backward: `op t, ...; ...; mov v, t` with t dead after becomes
  *     `op v, ...` (nothing between reads or writes v, or reads t);
- *   - a mov to a dead register goes;
- *   - a temporary spilled around a call (A64_SPILL_RECORD) and dead after the
- *     restore is neither stored nor restored.
+ *   - a mov to a dead register goes.
  *
  * The emitter reads a register variable (CODEGEN_BINDING_LOCAL_REGISTER) into a fresh temporary and
  * stores one through a mov; these undo most of that.  Records the pass
@@ -2579,7 +2577,6 @@ static constexpr auto rp_names =
          {A64RecordPassUnreachable, "unreachable"},
          {A64RecordPassFallthrough, "fallthrough"},
          {A64RecordPassLiveness, "liveness"},
-         {A64RecordPassSpillPairs, "spill_pairs"},
          {A64RecordPassCopiesFirst, "copies_1"},
          {A64RecordPassSlots, "slots"},
          {A64RecordPassExtensions, "exts"},
@@ -2693,21 +2690,6 @@ VPRIV void opt_function(CodegenContext *e)
     A64_RECORD_PASS_END(e, A64RecordPassLiveness);
     if (!lv)
         return;
-    /* a temporary saved around a call and dead after its restore: neither */
-    A64_RECORD_PASS_BEGIN(e);
-    for (uint32_t k = 0; k < e->record_count; k++)
-        if (in[k].opcode == A64OpLd && in[k].shift == A64_SPILL_RECORD &&
-            !(opt_scratch.la[k] & RB(in[k].rd))) {
-            for (uint32_t j = k; j-- > opt_scratch.bs[opt_scratch.blk[k]];)
-                if (in[j].opcode == A64OpSt &&
-                    in[j].shift == A64_SPILL_RECORD && in[j].rd == in[k].rd &&
-                    in[j].immediate == in[k].immediate) {
-                    in[j].opcode = DELETED;
-                    break;
-                }
-            in[k].opcode = DELETED;
-        }
-    A64_RECORD_PASS_END(e, A64RecordPassSpillPairs);
     /* copies first, so slots sees the registers values really stay in */
     A64_RECORD_PASS_BEGIN(e);
     copies(e);

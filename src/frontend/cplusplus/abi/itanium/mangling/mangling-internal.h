@@ -373,6 +373,8 @@ class ItaniumMangler
     /* the local parameters of the requires-expression being mangled */
     Optional<const OwnedArray<SemanticAnalysis::RequirementParameter> &>
         requirement_parameters;
+    /* a requires-clause is being mangled */
+    bool constraint_clause = false;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
     /* writing a specialization's return and parameter types, whose own
@@ -385,13 +387,20 @@ class ItaniumMangler
     bool in_result_type = false;
     /* (set by type_operand_of_written when a type it mangled is dependent) */
     bool operand_dependent = false;
-    /* (the dependent values being mangled, template_arg_of_dependent_value) */
+    /* (the dependent values being mangled, dependent_value) */
     uint32_t dependent_value_depth = 0;
     /* (the <template-param>s written so far; an alias template's
        specialization in a value-dependent argument was refused, and is to
        be written as its type: non_type_parameter_type) */
     uint64_t template_params_written = 0;
     bool alias_value_refused = false, alias_value_trial = false;
+
+    /* whether the expression being written is a requires-clause's, whose
+       names the analysis has not recorded (written_bindings) */
+    bool in_constraint() const
+    {
+        return constraint_clause && !written_count;
+    }
 
     const struct Type &record(QualifiedType t) const
     {
@@ -526,7 +535,7 @@ class ItaniumMangler
     bool constrained_parameter_decl(EntityIndex t, SyntaxRef q);
     bool non_type_parameter_type(EntityIndex c, uint32_t i,
                                  QualifiedType declared);
-    bool template_arg_of_dependent_value(EntityIndex d);
+    bool dependent_value(EntityIndex d, bool argument);
     /* [abi:mangle.template-arg] a template parameter object's value, and
        the object's own name, _ZTA <template-arg> */
     bool parameter_object_arg(EntityIndex object);
@@ -563,18 +572,9 @@ class ItaniumMangler
     /* ---- expressions-constraint.cpp: a requires-clause ---- */
     bool expression_of_constraint(EntityIndex t, SyntaxElement c);
     bool constraint_written_type(EntityIndex t, SyntaxElement written);
-    uint64_t size_of_keyword_type(SyntaxElement type);
-    bool read_type_keywords(SyntaxElement type, uint32_t &longs,
-                            FundamentalType &named) const;
     bool compound_requirement(EntityIndex t, SyntaxElement req);
-    bool unresolved_name_of_constraint_member(EntityIndex t,
-                                              SyntaxElement qualifier,
-                                              SyntaxElement id);
-    bool function_id_of_constraint(EntityIndex t, SyntaxElement id);
-    bool call_of_constraint(EntityIndex t, SyntaxElement c);
-    bool unresolved_name_of_namespace_template_member(EntityIndex t,
-                                                      SyntaxElement qualifier,
-                                                      SyntaxElement name);
+    bool simple_id_of_written(SyntaxElement id, bool &dependent);
+    EntityIndex constraint_callee(SyntaxElement callee) const;
     bool type_argument_of_constraint(EntityIndex t, SyntaxElement written);
     bool template_args_of_constraint(EntityIndex t, SyntaxElement c);
     bool constraint_namespace(EntityIndex t, SyntaxElement qualifier,
@@ -596,6 +596,9 @@ class ItaniumMangler
             return Form::Mangled;
         return Form::Failed;
     }
+    Form requires_expression_of_written(SyntaxElement expression);
+    Form unresolved_name_as_written(const OwnedArray<SyntaxElement> &names,
+                                    bool global, SyntaxElement member);
     Form fold_of_written_expression(SyntaxElement expression);
     Form vendor_type_trait_of_written(SyntaxElement expression);
     Form sizeof_of_written(SyntaxElement expression);
@@ -622,6 +625,7 @@ class ItaniumMangler
     written_binding(SyntaxElement name) const;
     Optional<const SemanticAnalysis::WrittenBinding &>
     written_object_binding(SyntaxElement name) const;
+    bool recorded_type(SyntaxElement a, QualifiedType &t) const;
     bool type_of_written_operand(SyntaxElement a, QualifiedType &t,
                                  FundamentalType &keyword_type) const;
     bool type_operand_of_written(SyntaxElement a);
@@ -640,11 +644,7 @@ class ItaniumMangler
     bool unresolved_qualifier_level(SyntaxElement q, QualifierLevel level,
                                     QualifiedType t);
 
-    /* ---- expressions-dependent-value.cpp, expressions-structure.cpp ---- */
-    bool expression_of_dependent_value(EntityIndex d);
-    bool expression_of_bound_value(EntityIndex d);
-    bool namespace_levels(EntityIndex s, uint64_t value);
-    bool namespace_levels_of(EntityIndex s, uint32_t depth);
+    /* ---- expressions-structure.cpp ---- */
     bool expression_of_structure(uint32_t s);
 
     /* ---- compression.cpp: [abi:mangling-compression], the builder's side ---- */
@@ -696,15 +696,6 @@ inline PostfixOperationMemberAccess member_access_any(SyntaxElement e)
     return access;
 }
 
-/* ... whose name is an identifier */
-inline PostfixOperationMemberAccess member_access_written(SyntaxElement e)
-{
-    PostfixOperationMemberAccess access = member_access_any(e);
-    if (!access || !access.member().is_identifier())
-        return {};
-    return access;
-}
-
 /* the one child of node e, {} if e is a token or has more or fewer */
 inline SyntaxElement only_child(SyntaxElement e)
 {
@@ -713,43 +704,6 @@ inline SyntaxElement only_child(SyntaxElement e)
     for (SyntaxElement x : e.elements())
         return x;
     return {};
-}
-
-/* how many names nested-name-specifier e has (::X::Y:: two) */
-inline uint32_t qualifier_names(SyntaxElement e)
-{
-    NestedNameSpecifier q;
-    if (e.is_node())
-        q = e.nested_name_specifier();
-    uint32_t count = 0;
-    if (q)
-        for (NestedNameSpecifier::Part part : q.parts()) {
-            (void)part;
-            count++;
-        }
-    return count;
-}
-
-/* the name of a nested-name-specifier of one name and its ::, X:: (not
-   ::X:: nor template X::), {} otherwise */
-inline SyntaxElement sole_qualifier(SyntaxElement e)
-{
-    NestedNameSpecifier q;
-    if (e.is_node())
-        q = e.nested_name_specifier();
-    if (!q || q.global())
-        return {};
-    SyntaxElement name;
-    uint32_t count = 0;
-    for (NestedNameSpecifier::Part part : q.parts()) {
-        if (part.has_template)
-            return {};
-        name = part.name;
-        count++;
-    }
-    if (count != 1)
-        return {};
-    return name;
 }
 
 /* the names of nested-name-specifier e in order (N::M:: N and M); false

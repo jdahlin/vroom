@@ -177,6 +177,9 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
     else
         record.first_declaration = index;
     record.last_declaration = index;
+    if (!record.enclosing ||
+        records[record.enclosing].kind != Entity::Kind::ClassType)
+        visible_changes++;
 }
 
 } // namespace cplusplus

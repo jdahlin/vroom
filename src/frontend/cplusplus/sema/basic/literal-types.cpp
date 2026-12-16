@@ -185,21 +185,18 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
         /* no constructor declared: the implicit default constructor,
            constexpr when it would satisfy a constexpr constructor's
            requirements ([class.default.ctor]/4) */
+        /* [impl.clang] a trivial default constructor makes the class literal
+           too (clang's isLiteral: hasTrivialDefaultConstructor, whose X()
+           leaves members uninitialized before C++20) */
+        if (trivial_default_constructor(c))
+            constructor = Constness::Constant;
         bool declared =
             x.details().constructor_templates || x.inherits_constructors;
         for (EntityIndex k : constructors_of(x))
             if (!entity_table[k].implicit)
                 declared = true;
-        if (!declared && constructor != Constness::Constant) {
-            /* [impl.clang] a trivial default constructor makes the class
-               literal too (clang's isLiteral: hasTrivialDefaultConstructor,
-               whose X() leaves members uninitialized before C++20) */
-            bool known = true;
-            if (trivial_default_constructor(c, known) && known)
-                constructor = Constness::Constant;
-            else if (known)
-                constructor = implicit_default_constexpr(c);
-        }
+        if (!declared && constructor != Constness::Constant)
+            constructor = implicit_default_constexpr(c);
         /* an implicit constructor that is no copy or move one (the
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which

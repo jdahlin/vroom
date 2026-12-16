@@ -1385,10 +1385,8 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
     for (uint32_t i : expression_positions) {
         const TemplateArgument x = template_arguments[tt.first_pattern + i];
         const TemplateArgument y = template_arguments[ss.first_pattern + i];
-        /* (one of no form, whose structure is its name) */
         OwnedArray<uint32_t> named;
-        if (entity_table[x.template_entity].value ||
-            !structure_parameter_positions(entity_table[x.template_entity].name,
+        if (!structure_parameter_positions(entity_table[x.template_entity].name,
                                            named)) {
             unknown = true;
             return false;
@@ -1405,7 +1403,8 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
             return false;
         }
         if (x.template_entity != y.template_entity &&
-            !same_dependent_structure(x.template_entity, y.template_entity))
+            entity_table[x.template_entity].name !=
+                entity_table[y.template_entity].name)
             return false;
     }
     return true;
@@ -1439,6 +1438,7 @@ bool SemanticAnalysis::structure_parameter_positions(
             positions.append(static_cast<uint32_t>(word));
             break;
         case TagNode:
+        case TagDerivedType:
             pending.append(a);
             break;
         case TagChildren:

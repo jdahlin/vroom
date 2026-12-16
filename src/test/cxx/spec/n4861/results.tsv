@@ -777,7 +777,7 @@ module/module.interface.6.cpp:8	refused
 over/over.ass.1.cpp:0	pass
 over/over.best.ics.1.cpp:11	pass
 over/over.best.ics.1.cpp:6	pass
-over/over.call.object.1.cpp:0	refused
+over/over.call.object.1.cpp:0	pass
 over/over.dcl.1.cpp:7	pass
 over/over.dcl.2.cpp:12	pass
 over/over.dcl.2.cpp:14	pass

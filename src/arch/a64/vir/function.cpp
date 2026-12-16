@@ -567,19 +567,16 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->debug_row_count = 0;
     e->raw.n = 0;
     e->label_count = 0;
-    e->frame_offset = e->frame_maximum = e->outgoing_argument_bytes_max =
-        e->compound_literal_top = 0;
+    e->frame_offset = e->frame_maximum = e->outgoing_argument_bytes_max = 0;
     e->slot_allocation_count = e->live_slot_count = 0;
-    e->frame_alignment = 16, e->temporaries_reserved = 0, e->vla_size_count = 0;
+    e->frame_alignment = 16;
     e->dynamic_frame = e->has_calls = false;
     e->temporaries_in_use = 0;
     e->callee_saved_used = 0;
     e->saves_d8_d15 = false;
-    e->loop_count = e->cleanup_count = 0;
     /* exceptions: the call sites and landing pads of the table (arch/a64/codegen/eh.cpp) */
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
     memset(&e->eh_lsda, 0, sizeof e->eh_lsda);
-    e->eh_in_pads = false;
     e->eh_cleanup_limit = INT32_MAX;
     e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
@@ -590,10 +587,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->is_reachable = true;
     e->top_symbol = s;
     e->asm_statement_count = 0;
-    e->inline_depth = 0;
     e->is_variadic = (ft->flags & cc::AstTypeFlagVariadic) != 0;
-    e->local_register_candidate_count = 0;
-    e->function_instance = nullptr;
     e->vir_failure_reason = nullptr;
     e->vir_try = true; /* efatal, eerror: back here */
     switch (VSETJMP(e->bail_jump)) {

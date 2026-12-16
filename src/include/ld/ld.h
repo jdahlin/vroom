@@ -59,10 +59,6 @@ struct Diagnostics {
 VFORMAT(3, 0)
 void diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
                        const char *fmt, va_list ap);
-void diagnostic_error(ld::Diagnostics *diagnostics, const char *fmt, ...)
-    VFORMAT(2, 3);
-void diagnostic_warning(ld::Diagnostics *diagnostics, const char *fmt, ...)
-    VFORMAT(2, 3);
 
 /* out: standard output of the link (--version, --print-gc-sections); null: stdout */
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err,

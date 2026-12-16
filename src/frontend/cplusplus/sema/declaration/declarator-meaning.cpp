@@ -407,8 +407,8 @@ uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
                                                 uint32_t a, uint32_t b)
 {
     if (expression_nodes.empty()) {
-        expression_nodes.append(StructureNode{
-            .word = 0, .tag = 0, .a = 0, .b = 0, .dependent_value = 0});
+        expression_nodes.append(
+            StructureNode{.word = 0, .tag = 0, .a = 0, .b = 0});
         expression_node_slots.resize(64);
         for (size_t i = 0; i < 64; i++)
             expression_node_slots[i] = 0;
@@ -427,8 +427,8 @@ uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
             return k;
     }
     auto made = expression_nodes.size();
-    expression_nodes.append(StructureNode{
-        .word = word, .tag = tag, .a = a, .b = b, .dependent_value = 0});
+    expression_nodes.append(
+        StructureNode{.word = word, .tag = tag, .a = a, .b = b});
     expression_node_slots[i] = made;
     if (expression_nodes.size() * 2 > expression_node_slots.size()) {
         size_t grown = expression_node_slots.size() * 2;
@@ -486,6 +486,53 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
     return expression_node_make(tag, entity_table[of.entity].value, 0, 0);
 }
 
+/* [temp.over.link]/5: a type built of pointers, references and class
+   templates' specializations on template parameters, those by their
+   positions (0: another dependent type) */
+uint32_t SemanticAnalysis::type_structure(QualifiedType t)
+{
+    const struct Type &r = type_table[t.unqualified()];
+    uint32_t of = 0;
+    if (r.kind == Type::Kind::TemplateParameter)
+        of = expression_node_make(TagTypeParameter,
+                                  entity_table[r.entity].value, 0, 0);
+    else if (r.kind == Type::Kind::Pointer ||
+             r.kind == Type::Kind::LvalueReference ||
+             r.kind == Type::Kind::RvalueReference)
+        of = type_structure(r.operand);
+    else if (r.kind == Type::Kind::Dependent &&
+             entity_table[r.entity].instantiation &&
+             !template_template_parameter(specialized_template(r.entity))) {
+        uint32_t arguments = 0;
+        for (uint32_t i = specialization_argument_count(r.entity); i > 0; i--) {
+            const TemplateArgument a =
+                specialization_template_argument(r.entity, i - 1);
+            uint32_t argument = 0;
+            if (a.kind != TemplateArgument::KindT::Type)
+                return 0;
+            if (depends_on_template_parameter(a.type))
+                argument = type_structure(a.type);
+            else
+                argument = expression_node_make(
+                    TagDerivedType,
+                    static_cast<uint64_t>(a.type.unqualified().index()) << 32 |
+                        a.type.cv().raw(),
+                    0, 0);
+            if (!argument)
+                return 0;
+            arguments =
+                expression_node_make(TagChildren, 0, argument, arguments);
+        }
+        of = expression_node_make(
+            TagEntity, 0, specialized_template(r.entity).index(), arguments);
+    }
+    if (!of || (r.kind == Type::Kind::TemplateParameter && !t.cv()))
+        return of;
+    return expression_node_make(
+        TagDerivedType, static_cast<uint64_t>(r.kind) << 8 | t.cv().raw(), of,
+        0);
+}
+
 /* [temp.over.link]/5: "Two expressions involving template parameters are
    considered equivalent if two function definitions containing the
    expressions would satisfy the one-definition rule": the structure of an
@@ -534,18 +581,14 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
             return expression_node_make(TagParameter, entity_table[named].value,
                                         0, 0);
         LookupResult x = lookup_unqualified(identifier, LookupFilter::Any);
-        /* (an alias template's parameter bound to a template parameter of
-           the declaration using it: that parameter, by its position, as the
-           other declaration's is, [temp.over.link]/5) */
+        /* (an alias template's parameter bound to a type of the declaration
+           using it: that type, its template parameters by their positions,
+           as the other declaration's are, [temp.over.link]/5) */
         if (x.entity &&
-            entity_table[x.entity].kind == Entity::Kind::TypedefName) {
-            const struct Type &bound =
-                type_table[entity_table[x.entity].type.unqualified()];
-            if (bound.kind == Type::Kind::TemplateParameter &&
-                entity_table[x.entity].type.cv() == cv_none)
-                return expression_node_make(
-                    TagTypeParameter, entity_table[bound.entity].value, 0, 0);
-        }
+            entity_table[x.entity].kind == Entity::Kind::TypedefName &&
+            depends_on_template_parameter(entity_table[x.entity].type))
+            if (uint32_t bound = type_structure(entity_table[x.entity].type))
+                return bound;
         if (x.entity && !entity_table[x.entity].instantiation &&
             !entity_table[x.entity].template_record)
             return expression_node_make(TagEntity, 0, x.entity.index(), 0);
@@ -559,7 +602,41 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
                 return expression_node_make(
                     TagTypeParameter, entity_table[of.entity].value, 0, 0);
         }
-        return expression_node_make(TagIdentifier, 0, identifier, 0);
+        /* (a member of a class template's instantiation, to<N> of
+           variant<int, char>, and its pack: another one in each) */
+        uint64_t instantiated = 0;
+        EntityIndex named = x.entity;
+        if (!named)
+            named = x.unknown_entity;
+        if (named && is_class_entity(entity_table[named].enclosing) &&
+            entity_table[entity_table[named].enclosing].instantiation)
+            instantiated = entity_table[named].enclosing.index();
+        if (EntityIndex pack = find_pack(identifier)) {
+            const Entity &p = entity_table[pack];
+            bool dependent = false;
+            for (EntityIndex element :
+                 pack_elements.run(p.value, p.member_count))
+                dependent |=
+                    depends_on_template_parameter(entity_table[element].type) ||
+                    entity_table[element].kind == Entity::Kind::DependentValue;
+            /* (its elements, not the pack: the same arguments bind another
+               pack in each use of an alias template) */
+            uint32_t elements = 0;
+            if (!dependent)
+                for (EntityIndex element :
+                     pack_elements.run(p.value, p.member_count)) {
+                    const Entity &y = entity_table[element];
+                    uint32_t what = expression_node_make(
+                        TagDerivedType, static_cast<uint64_t>(y.value),
+                        y.type.unqualified().index(), y.type.cv().raw());
+                    elements =
+                        expression_node_make(TagChildren, 0, what, elements);
+                }
+            if (!dependent)
+                instantiated =
+                    static_cast<uint64_t>(elements) << 32 | p.member_count;
+        }
+        return expression_node_make(TagIdentifier, instantiated, identifier, 0);
     }
     if (k.literal != LiteralKind::None) {
         const LiteralValue &v = tokens.files.value_of(k);
@@ -958,8 +1035,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
         /* the elements would be constructed and destroyed in a loop at
            run time */
         if (!is_class_entity(record) || destroys(record) ||
-            (has_constructors(record) &&
-             !trivial_defaulted_default_constructor(record)))
+            (has_constructors(record) && !constructs_nothing(record)))
             return not_supported_because(
                 declaration, "dcl.init",
                 "a variable length array of a non-trivial class");

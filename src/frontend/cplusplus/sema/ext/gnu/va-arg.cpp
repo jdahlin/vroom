@@ -48,8 +48,7 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
         if (!require_complete(t))
             return not_supported_because(n, "expr.call",
                                          "va_arg of an incomplete class");
-        bool known = false;
-        kept = class_trivially_copyable(record.entity, known) && known &&
+        kept = class_trivially_copyable(record.entity) &&
                passable_through_ellipsis(record.entity);
         return AnalysisResult::WellFormed;
     }

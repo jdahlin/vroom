@@ -95,6 +95,9 @@ relative to it); `TODO.md` stays at the top.
   instead of C's AST and the walker; the C walker follows, then the pre-IR goes.
 - `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
   and CV8: typed symbols and data objects from sema in place of `lower/`.
+- `PLAN-cxx-special-members.md`: implicit and defaulted special members as
+  ordinary functions in lookup and overload resolution: how it works, its cost
+  and known gaps.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
   (`invoke`, landing pads, LSDA), and the AST nodes the C++
   front end will produce; RTTI and modules need nothing from VIR.
@@ -274,8 +277,8 @@ relative to it); `TODO.md` stays at the top.
     application and range-extension thunks (`ld/*.cpp`, parts of the
     linker's module);
     `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
-    included by `codegen/codegen-internal.h`), expressions, statements, calls (AAPCS64
-    and Apple's), builtins, inline asm, the record optimizer (`opt.cpp`), the
+    included by `codegen/codegen-internal.h`), the calling conventions (`abi.cpp`:
+    AAPCS64 and Apple's), inline asm, the record optimizer (`opt.cpp`), the
     printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
     in the `codegen` module (`codegen_SRC`).
   - `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.h`: folding,
