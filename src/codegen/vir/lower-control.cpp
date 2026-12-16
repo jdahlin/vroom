@@ -392,10 +392,12 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_argument));
     int members = 0, bytes = 0;
 
+    /* (Apple too: a homogeneous aggregate is on the stack itself, whatever
+       its size) */
     if (!apple && codegen_type_is_float(c, t)) {
         members = 1;
         bytes = static_cast<int>(size);
-    } else if (!apple) {
+    } else {
         bytes = a64_abi_hfa_classify(c, t, &members);
     }
     /* (a homogeneous aggregate is not large, whatever its size) */

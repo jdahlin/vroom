@@ -721,7 +721,6 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
             w[0] = static_cast<uint32_t>(lo), w[1] = static_cast<uint32_t>(hi);
         }
         w[st - 1] = static_cast<uint32_t>(c3[k].target);
-        V->f.extra_count += st;
     }
     free(c3);
     virbuild_block_terminate(e, vir::Op::Switch, x,

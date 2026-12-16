@@ -309,6 +309,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     V->failure_detail[0] = 0;
     V->slot_count = 0;
     V->is_walked = false;
+    V->editor = nullptr;
     /* the labels the function names, which the lowerings define (the block
        of indirect_dispatch only has to differ from none) */
     V->indirect_dispatch = VIRBUILD_BLOCK_NONE;

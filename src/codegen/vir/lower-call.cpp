@@ -1111,7 +1111,6 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
             &argument, &V->f.extra[o + 3 + static_cast<uint32_t>(2 * k)],
             false);
     }
-    V->f.extra_count += 3 + 2 * static_cast<uint32_t>(n);
     return o;
 }
 

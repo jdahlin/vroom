@@ -54,6 +54,8 @@ VPRIV void virbuild_function_start(CodegenContext *e)
     if (T(c, SymbolInfo::of(c, symbol, false).type)->flags &
         cc::AstTypeFlagVariadic)
         flags = vir::VirFunctionFlagVariadic;
+    /* (a failure's longjmp can leave the last function's) */
+    V->editor = nullptr;
     vir::Target target = vir::Target::A64Linux;
     if (CODEGEN_IS_X64(c))
         target = vir::Target::X8664linux;

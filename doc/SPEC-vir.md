@@ -1042,8 +1042,9 @@ refinement of it, in canonical form. This section first says what exists
 
 14.0 **What exists** (`doc/quality/DESIGN-vir-optimizer.md` has the design).
 
-- *The builder* (`src/codegen/vir/`) makes VIR directly, for C from the
-  walker and for C++ from `codegen::gen::FunctionBuilder`; every pass in its
+- *The builders* make VIR directly: for C `src/codegen/vir/` from the
+  walker, for C++ `codegen::gen::FunctionBuilder`
+  (`src/codegen/gen/function-builder.cpp`); every pass in its
   table (`pass-table.cpp`) is a pass on VIR.
 - *Passes on VIR* are `vir_pass_info` rows of the registry
   (`src/include/vir/pass.h`, `src/vir/pass-list.cpp`; one pass per file, to

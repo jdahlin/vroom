@@ -1,7 +1,9 @@
 # Plan: remove the pre-IR (steps PI0-PI4)
 
-Status: proposal, 2026-12-16, from reading origin/main (c32ad691e).  Nothing
-built or measured.  "Confirmed" means read in the code; "inferred" is marked.
+Status (2026-12-16): PI1-PI3 done, and of PI4 `va_arg`; the findings are
+under each step.  The text before them is the proposal as written from
+reading origin/main (c32ad691e), nothing built or measured then.  Not run:
+the Linux kernel, PostgreSQL, run-time speed.
 
 ## Recommendation
 
