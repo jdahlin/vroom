@@ -619,8 +619,22 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
                 dependent |=
                     depends_on_template_parameter(entity_table[element].type) ||
                     entity_table[element].kind == Entity::Kind::DependentValue;
+            /* (its elements, not the pack: the same arguments bind another
+               pack in each use of an alias template) */
+            uint32_t elements = 0;
             if (!dependent)
-                instantiated = pack.index();
+                for (EntityIndex element :
+                     pack_elements.run(p.value, p.member_count)) {
+                    const Entity &y = entity_table[element];
+                    uint32_t what = expression_node_make(
+                        TagDerivedType, static_cast<uint64_t>(y.value),
+                        y.type.unqualified().index(), y.type.cv().raw());
+                    elements =
+                        expression_node_make(TagChildren, 0, what, elements);
+                }
+            if (!dependent)
+                instantiated =
+                    static_cast<uint64_t>(elements) << 32 | p.member_count;
         }
         return expression_node_make(TagIdentifier, instantiated, identifier, 0);
     }

@@ -369,15 +369,19 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                 bound &&
                 entity_table[bound].kind == Entity::Kind::DependentValue)
                 return bound;
-        return entity_table.make(Entity::Kind::DependentValue, 0, 0);
+        if (written.is_identifier())
+            return entity_table.make(Entity::Kind::DependentValue, 0, 0);
     }
-    QualifiedType type =
-        QualifiedType::make(dependent_written_type(written, true), cv_none);
+    QualifiedType type;
+    if (!written.is_token())
+        type =
+            QualifiedType::make(dependent_written_type(written, true), cv_none);
     /* (one naming a non-type parameter is marked: a partial
        specialization cannot deduce it) */
     bool of_value = value_parameter_in(written) != EntityIndex();
     uint32_t structure = 0;
-    if (of_value ||
+    /* (a literal, for a parameter of dependent type: its value) */
+    if (of_value || written.is_token() ||
         names_dependent_entity(first_token(written), written.end_token()))
         structure = expression_structure(written);
     /* [temp.over.link]/5: an expression naming a non-type template
@@ -403,6 +407,9 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
     }
     EntityIndex e = entity_table.make(Entity::Kind::DependentValue, 0, 0);
     entity_table[e].type = type;
+    /* (a literal has no node a type could keep: its token) */
+    if (written.is_token())
+        entity_table[e].value = written.token().index();
     if (!structure)
         return e;
     if (of_value)

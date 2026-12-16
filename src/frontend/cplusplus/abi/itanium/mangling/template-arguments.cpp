@@ -361,6 +361,10 @@ bool ItaniumMangler::dependent_value(EntityIndex d, bool argument)
 {
     ScopedValue<uint32_t> in_value(dependent_value_depth,
                                    dependent_value_depth + argument);
+    /* a literal: its <expr-primary>, an argument as it is */
+    if (uint64_t literal = analysis.entity_table[d].value)
+        return expression_of_written(SyntaxElement::from_token(
+            TokenIndex(static_cast<uint32_t>(literal))));
     const struct Type &w = record(analysis.entity_table[d].type);
     if (w.kind != Type::Kind::Dependent ||
         analysis.entity_table[w.entity].kind != Entity::Kind::DependentWritten)

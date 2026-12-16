@@ -11,11 +11,11 @@ template <class F, class V> int call(F f, V v)
     if constexpr (requires { f(v); })
         return f(v);
     else
-        return f(Sum(v));
+        return -f(Sum(v));
 }
 int main()
 {
     Overloaded both{[](Sum s) { return s.n; }, [](Other o) { return o.n; }};
     Overloaded one{[](Sum s) { return s.n; }, [](int *) { return 0; }};
-    return !(call(both, View{1}) == 11 && call(one, View{2}) == 12);
+    return !(call(both, View{1}) == -11 && call(one, View{2}) == 12);
 }

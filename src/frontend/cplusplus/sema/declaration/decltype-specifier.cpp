@@ -1373,8 +1373,10 @@ bool SemanticAnalysis::written_types_correspond(
                 Entity::Kind::DependentValue &&
             entity_table[b.specialization].kind == Entity::Kind::DependentValue;
         if (values && a.specialization != b.specialization) {
-            if (entity_table[a.specialization].name !=
-                entity_table[b.specialization].name)
+            /* (no name: no structure known, like no other) */
+            if (!entity_table[a.specialization].name ||
+                entity_table[a.specialization].name !=
+                    entity_table[b.specialization].name)
                 return false;
         } else if (a.specialization != b.specialization) {
             if (!a.specialization || !b.specialization ||
