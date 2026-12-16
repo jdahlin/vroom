@@ -1689,6 +1689,9 @@ E	72:27-72:31	lvalue	int ()
 E	72:27-72:33	prvalue	int
 E	73:27-73:32	xvalue	int (*)()
 E	73:27-73:34	prvalue	int
+E	74:17-74:33	prvalue	bool	1
+E	74:26-74:30	lvalue	int ()
+E	74:26-74:32	prvalue	int
 @	CXX/class/class.mem/p5-0x.cpp	-std=c++11
 D	3:5	int ()
 @	CXX/class/class.mfct/class.mfct.non-static/p3.cpp	-std=gnu++17

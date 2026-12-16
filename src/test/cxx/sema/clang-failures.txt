@@ -83,7 +83,6 @@ verdict CXX/class.derived/class.virtual/p3-0x.cpp -std=c++11: ill-formed for us,
 verdict CXX/class/class.compare/class.compare.default/p1.cpp -std=c++2a: ill-formed for us, accepted by clang: line 196 (1 declarations)
 verdict CXX/class/class.compare/class.spaceship/p2.cpp -std=c++2a: ill-formed for us, accepted by clang: line 87 (9 declarations)
 verdict CXX/class/class.local/p3.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 3 (1 declarations)
-verdict CXX/class/class.mem/p2.cpp -std=c++11: ill-formed for us, accepted by clang: line 74 (1 declarations)
 verdict CXX/class/class.static/class.static.data/p3.cpp -std=c++11: ill-formed for us, accepted by clang: line 48 (2 declarations)
 verdict CXX/class/class.static/class.static.data/p3.cpp -std=c++1z: ill-formed for us, accepted by clang: line 48 (2 declarations)
 verdict CXX/dcl.dcl/basic.namespace/namespace.udecl/p15.cpp -std=c++11: ill-formed for us, accepted by clang: line 89 (1 declarations)
