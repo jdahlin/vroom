@@ -4484,6 +4484,14 @@ E	7:37-7:40	-
 D	4:6	void ()
 D	5:6	void ()
 D	10:6	void ()
+@	src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	-std=c++20
+D	2:12	const void ()
+D	6:12	const void ()
+E	4:12-4:18	prvalue	void
+E	10:15-10:51	prvalue	bool	?
+E	10:34-10:35	lvalue	const void ()
+E	11:15-11:51	prvalue	bool	?
+E	11:34-11:35	lvalue	const void ()
 @	src/test/cxx/sema/gram/dcl.type.simple-qualified-name-then-identifier.cpp	-std=c++98
 D	11:8	int
 D	12:5	int
@@ -4860,6 +4868,15 @@ E	8:15-8:21	prvalue	bool	1
 E	8:20-8:21	lvalue	int *const
 E	15:20-15:25	prvalue	int *
 E	15:21-15:25	lvalue	int
+@	src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	-std=c++20
+D	3:16	int *const
+D	4:17	void *const
+D	5:17	void *const
+E	3:20-3:21	prvalue	int	0
+E	4:21-4:45	prvalue	<builtin fn type>
+E	4:21-4:52	prvalue	void *
+E	4:46-4:47	lvalue	int *const
+E	4:49-4:51	prvalue	int	16
 @	src/test/cxx/sema/gram/expr.const-atomic-evaluated-type.cpp	-std=c++14
 D	3:15	int ()
 E	4:22-4:24	prvalue	int	42

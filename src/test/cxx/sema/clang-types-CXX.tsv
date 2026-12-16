@@ -404,7 +404,8 @@ E	44:10-44:13	prvalue	float
 E	45:10-45:12	prvalue	double
 E	97:14-97:22	prvalue	void
 E	97:20-97:21	prvalue	int
-E	132:7-132:10	prvalue	int
+E	134:11-134:14	prvalue	<bound member function type>
+E	134:11-134:16	prvalue	int
 @	CXX/basic/basic.lookup/basic.lookup.qual/class.qual/p2.cpp	-std=c++11
 D	97:8	void ()
 D	137:7	int
