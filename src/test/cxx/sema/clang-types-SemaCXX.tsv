@@ -80091,6 +80091,56 @@ E	15:23-15:44	lvalue	const char[10]
 E	15:24-15:43	lvalue	const char[10]
 E	15:48-15:50	prvalue	int	10
 E	16:10-16:11	prvalue	int	0
+E	52:17-52:33	prvalue	unsigned long	5
+E	52:17-52:38	prvalue	bool	1
+E	52:23-52:33	lvalue	const char[5]
+E	52:24-52:32	lvalue	const char[5]
+E	52:37-52:38	prvalue	int	5
+E	53:17-53:37	prvalue	unsigned long	5
+E	53:17-53:42	prvalue	bool	1
+E	53:23-53:37	lvalue	const char[5]
+E	53:24-53:36	lvalue	const char[5]
+E	53:41-53:42	prvalue	int	5
+E	54:17-54:44	prvalue	unsigned long	11
+E	54:17-54:50	prvalue	bool	1
+E	54:23-54:44	lvalue	const char[11]
+E	54:24-54:43	lvalue	const char[11]
+E	54:48-54:50	prvalue	int	11
+E	56:3-63:5	prvalue	int
+E	65:3-69:6	prvalue	void
+E	73:19-73:35	-
+E	73:19-73:40	-
+E	73:25-73:35	-
+E	73:26-73:34	-
+E	73:39-73:40	-
+E	74:19-74:39	-
+E	74:19-74:44	-
+E	74:25-74:39	-
+E	74:26-74:38	-
+E	74:43-74:44	-
+E	75:19-75:46	-
+E	75:19-75:52	-
+E	75:25-75:46	-
+E	75:26-75:45	-
+E	75:50-75:52	-
+E	79:21-79:37	-
+E	79:21-79:42	-
+E	79:27-79:37	-
+E	79:28-79:36	-
+E	79:41-79:42	-
+E	80:21-80:41	-
+E	80:21-80:46	-
+E	80:27-80:41	-
+E	80:28-80:40	-
+E	80:45-80:46	-
+E	81:21-81:48	-
+E	81:21-81:54	-
+E	81:27-81:48	-
+E	81:28-81:47	-
+E	81:52-81:54	-
+E	85:3-94:5	prvalue	void
+E	96:3-96:13	prvalue	int
+E	98:10-98:11	prvalue	int	0
 @	SemaCXX/prefetch-enum.cpp	-std=gnu++17
 D	7:6	void ()
 D	8:8	char
