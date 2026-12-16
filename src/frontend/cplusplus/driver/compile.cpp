@@ -745,7 +745,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     OwnedBuffer out, messages;
     int status = 0;
     if (request.has(DumpOutput::Selftest)) {
-        if (!dump_selftest(out.get()) || !compile_write(co->outfd, out))
+        if (!dump_selftest(out.get()))
+            status = 1;
+        if (!compile_write(co->outfd, out))
             status = 1;
         if (request.phase() == DumpPhase::None)
             return status;
@@ -753,8 +755,11 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
     DiagnosticConsumer &diagnostics = *diagnostics_object;
     DumpPhase phase = request.phase();
-    if (phase == DumpPhase::Lexing)
-        return pass_lex(o, co, behavior, diagnostics, out, messages);
+    if (phase == DumpPhase::Lexing) {
+        if (pass_lex(o, co, behavior, diagnostics, out, messages))
+            status = 1;
+        return status;
+    }
 
     if (*prefix && phase != DumpPhase::None) {
         dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");

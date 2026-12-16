@@ -442,7 +442,7 @@ bool wants_help(int argc, char **argv, bool &show_hidden)
     return false;
 }
 
-int run_cmp_files(const char *ours, const char *ref)
+int run_cmp_files(const char *ours, const char *ref, bool use_cache)
 {
     int fd = port::file_open_read(ours);
     port::FileStat st;
@@ -453,7 +453,8 @@ int run_cmp_files(const char *ours, const char *ref)
     if (!port::file_map_read(fd, static_cast<size_t>(st.st_size) + 1, &text))
         return 2;
     return driver::tokens_compare(static_cast<const char *>(text),
-                                  static_cast<size_t>(st.st_size), ref);
+                                  static_cast<size_t>(st.st_size), ref,
+                                  use_cache);
 }
 
 int run_batch_command(int argc, char **argv)
@@ -500,8 +501,16 @@ int main(int argc, char **argv)
 
     int command =
         common::cmdlib_match(vxx_options, argc - 1, argv + 1, nullptr);
-    if (argc == 4 && command == OptCmpFiles)
-        return run_cmp_files(argv[2], argv[3]);
+    if (command == OptCmpFiles && (argc == 4 || argc == 5)) {
+        bool use_cache = true;
+        int first = 2;
+        if (argc == 5 && !strcmp(argv[2], "--vcc-cmp-nocache")) {
+            use_cache = false;
+            first = 3;
+        }
+        if (first + 1 < argc)
+            return run_cmp_files(argv[first], argv[first + 1], use_cache);
+    }
     if (argc >= 3 && command == OptBatch)
         return run_batch_command(argc, argv);
 
