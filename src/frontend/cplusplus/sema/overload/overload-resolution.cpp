@@ -131,6 +131,7 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
     return false;
 }
 
+/* [over.ics.list]: whether an initializer list can convert to target */
 bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
                                               QualifiedType target)
 {
@@ -926,8 +927,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         }
         bool cxx03 =
             !tokens.files.behavior.has(LanguageFeature::ListInitialization);
-        /* (but than a copy or move constructor fed by a user-defined
-           conversion: clang does not take that one, pr28050) */
+        /* [impl.clang] (but than a copy or move constructor fed by a
+           user-defined conversion: clang does not take that one,
+           pr28050) */
         auto converting_copy = [&](size_t f) {
             EntityIndex k = candidates[f].function;
             if (!k || at_best(f, width - 1).kind != Sequence::Form::UserDefined)
