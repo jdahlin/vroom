@@ -7219,6 +7219,7 @@ class SemanticAnalysis
                                InitializedValue &value);
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
+    bool plain_name(SyntaxElement d) const;
     /* the assignment-expression of an initializer "= E", "( E )" or
        "{ E }" (form: copy, direct, direct_list); false for another
        form */

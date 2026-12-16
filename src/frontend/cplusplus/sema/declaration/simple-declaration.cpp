@@ -805,6 +805,37 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
     return named;
 }
 
+/* whether the declarator d only names: an identifier, perhaps in parentheses
+   or with attributes, and no declarator operator */
+bool SemanticAnalysis::plain_name(SyntaxElement d) const
+{
+    if (d.is_identifier())
+        return true;
+    if (d.is_token())
+        return false;
+    TokenIndex end = tree[d.index()].end_token;
+    unsigned names = 0, brackets = 0;
+    for (TokenIndex t = d.first_token(); t < end; t++) {
+        if (tokens[t].kind == TokenKind::Identifier) {
+            if (!brackets)
+                names++;
+            continue;
+        }
+        if (tokens[t].kind != TokenKind::OperatorOrPunctuator)
+            return false;
+        PreprocessingOpOrPunc op = tokens[t].op_or_punc;
+        if (op == PreprocessingOpOrPunc::LeftBracket &&
+            (brackets || (t + 1 < end && tokens[t + 1].op_or_punc == op)))
+            brackets++;
+        else if (op == PreprocessingOpOrPunc::RightBracket && brackets)
+            brackets--;
+        else if (!brackets && op != PreprocessingOpOrPunc::LeftParenthesis &&
+                 op != PreprocessingOpOrPunc::RightParenthesis)
+            return false;
+    }
+    return names == 1;
+}
+
 /*
  * The declarators of a simple-declaration, or the one of a
  * function-definition.  [dcl.decl]/3: "Each init-declarator in a declaration
@@ -1093,8 +1124,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     for (SyntaxElement item : items) {
         s.type = written_type;
         if (deduced_template && item.is(SyntaxKind::InitDeclarator) &&
-            item.size() == 2 &&
-            first_element(item.elements()).is_identifier() &&
+            item.size() == 2 && plain_name(first_element(item.elements())) &&
             last_element(item.elements())
                 .is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
                     SyntaxKind::BraceOrEqualInitializer)) {
