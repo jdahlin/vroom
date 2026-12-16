@@ -418,7 +418,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
 #ifdef __cplusplus
     const char *main = job->main_file;
 
-    if (job->stdin_src)
+    /* (stdin_src also holds a named pipe's bytes, which keeps its name) */
+    if (!strcmp(main, "-"))
         main = "<stdin>";
     CplusplusCompileOptions o = {};
     o.text = job->stdin_src;
