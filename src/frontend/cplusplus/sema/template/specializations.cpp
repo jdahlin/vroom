@@ -599,10 +599,15 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        waiting with the class: made now, so the one
                        specialized here is replaced */
                     define_waiting_members(m.qualifier, m.id, true);
-                    if (m.destructor)
+                    if (m.destructor) {
                         match = destructor_of(m.qualifier);
-                    else
+                        if (match && !same_signature(match, type))
+                            return ill_formed(
+                                n, "a destructor shall have no parameters",
+                                "class.dtor");
+                    } else {
                         match = constructor_with_parameters(m.qualifier, type);
+                    }
                 }
                 if (match) {
                     entity_table[match].member_body_deferred = false;

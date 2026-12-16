@@ -25,10 +25,24 @@ ConstantData::Verdict ConstantData::verdict(EntityIndex e,
     Verdict known = remembered(initializers, e);
     if (known != Verdict::Unknown)
         return known;
-    remembered(initializers, e) = Verdict::Building;
+    return judged(initializers, e, analysis.entity_table[e].type, definition);
+}
+
+/* the verdict on e's object, remembered in of */
+ConstantData::Verdict ConstantData::judged(OwnedArray<Verdict, EntityIndex> &of,
+                                           EntityIndex e, QualifiedType object,
+                                           SemanticIndex definition)
+{
+    remembered(of, e) = Verdict::Building;
+    building++;
     RawObject unused;
-    known = built(analysis.entity_table[e].type, definition, e, unused);
-    remembered(initializers, e) = known;
+    const Verdict known = built(object, definition, e, unused);
+    building--;
+    if (!building)
+        took_for_granted = false;
+    remembered(of, e) = known;
+    if (took_for_granted)
+        remembered(of, e) = Verdict::Unknown;
     return known;
 }
 
@@ -58,7 +72,9 @@ bool ConstantData::constant_extended_temporary(EntityIndex e)
     const SemanticNode &n = node(binding);
     if (n.kind != SemanticNode::Kind::BindReference)
         return false;
-    Verdict known = remembered(temporaries, e);
+    const Verdict known = remembered(temporaries, e);
+    if (known == Verdict::Building)
+        took_for_granted = true;
     if (known != Verdict::Unknown)
         return known != Verdict::RunTime;
     remembered(temporaries, e) = Verdict::RunTime;
@@ -82,11 +98,7 @@ bool ConstantData::constant_extended_temporary(EntityIndex e)
     if (r.kind == Type::Kind::Array &&
         analysis.element_destructor(type, element))
         return false;
-    remembered(temporaries, e) = Verdict::Building;
-    RawObject unused;
-    known = built(type, prvalue, e, unused);
-    remembered(temporaries, e) = known;
-    return known != Verdict::RunTime;
+    return judged(temporaries, e, type, prvalue) != Verdict::RunTime;
 }
 
 /* [class.temporary]/6: the prvalue a glvalue designates the temporary of

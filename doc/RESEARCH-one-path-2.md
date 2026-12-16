@@ -143,7 +143,8 @@ arm64's record passes `dead`, `fold`, `exts` and `flags`. arm64's `slots` is the
 
 - `frontend/cplusplus/ext/clang/feature-checks.inc`, 1,793 generated lines: nothing includes
   it (confirmed). `tools/gen-cplusplus-data.py` still writes it, so the copy in use,
-  `parser/ext/clang/feature-checks.inc`, is out of date. Fix the generator's path as well.
+  `parser/ext/clang/feature-checks.inc`, is out of date. Fix the generator's path as well, and the names it
+  writes: `builtin`, where the enumerator is now `CheckKind::Builtin`.
 - `include/frontend/library-builtins.inc` (23), `frontend/c/builtin-sema.inc` (10) and the
   latter's generator (61).
 - `AstNodeCallInto` and `AstNodeResultObject`: left from the deleted lowering of C++ to C's

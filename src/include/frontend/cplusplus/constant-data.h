@@ -75,6 +75,10 @@ class ConstantData
     /* each variable's initializer, and the temporary its reference extends */
     OwnedArray<Verdict, EntityIndex> initializers;
     OwnedArray<Verdict, EntityIndex> temporaries;
+    /* how many verdicts are being found, and whether one of them took
+       another that is for granted: then only the outermost is remembered */
+    uint32_t building = 0;
+    bool took_for_granted = false;
 
     const struct Type &record(QualifiedType t) const
     {
@@ -91,6 +95,8 @@ class ConstantData
     bool reference_type(QualifiedType t) const;
     Verdict &remembered(OwnedArray<Verdict, EntityIndex> &of, EntityIndex e);
     Verdict verdict(EntityIndex e, SemanticIndex definition);
+    Verdict judged(OwnedArray<Verdict, EntityIndex> &of, EntityIndex e,
+                   QualifiedType object, SemanticIndex definition);
     Verdict built(QualifiedType object, SemanticIndex definition,
                   EntityIndex variable, RawObject &out);
     bool as_written(QualifiedType object, SemanticIndex definition,

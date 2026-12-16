@@ -1123,10 +1123,11 @@ bool SemanticAnalysis::immediate_function_address(
            entity_table[e].immediate;
 }
 
-bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value)
+bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value,
+                                        bool manifest)
 {
     ConstantValue v;
-    if (evaluate_value(n, v, false) != Constness::Constant ||
+    if (evaluate_value(n, v, manifest) != Constness::Constant ||
         v.kind != ConstantValue::Kind::Integer)
         return false;
     value = static_cast<uint64_t>(v.integer);
@@ -1138,7 +1139,6 @@ bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes)
     /* (evaluate_value answers "unknown" for a 128-bit value the node's 64
        bits do not hold: this asks for all of it) */
     ConstantEvaluation state;
-    state.not_manifest = true;
     evaluation_trace.forget_refusal();
     ConstantValue v;
     if (evaluate_node(state, n, v) != Constness::Constant || state.heap_live ||
@@ -1163,7 +1163,7 @@ bool SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
 bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits)
 {
     ConstantValue v;
-    if (evaluate_value(n, v, false) != Constness::Constant ||
+    if (evaluate_value(n, v, true) != Constness::Constant ||
         v.kind != ConstantValue::Kind::Floating)
         return false;
     bits = std::bit_cast<uint64_t>(v.floating);

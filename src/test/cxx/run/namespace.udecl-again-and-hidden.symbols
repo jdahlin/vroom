@@ -1,0 +1,7 @@
+_Z1fi global
+_Z8declaresv global
+_ZN1N1fEd global
+_ZN4BasedlEPv weak comdat
+_ZN4BasenwEm weak comdat
+freed global
+main global

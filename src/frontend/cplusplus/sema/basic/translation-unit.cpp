@@ -489,8 +489,16 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         EntityIndex holder = entity_table.find(scope, name);
         if (kind == Entity::Kind::Function && holder &&
             entity_table[holder].kind == Entity::Kind::None &&
-            entity_table[holder].held_by_template)
+            entity_table[holder].held_by_template) {
             beside_template = function_beside_template(holder, type, scope);
+            if (!beside_template && function_beside_template(holder, type))
+                return ill_formed_at_token(
+                    id,
+                    "the member a qualified declarator-id declares again "
+                    "shall not merely have been introduced by a "
+                    "using-declaration",
+                    "dcl.meaning");
+        }
         LookupResult found;
         if (!beside_template)
             found = lookup_in_namespace(scope, name, LookupFilter::Any);
@@ -1519,12 +1527,15 @@ AnalysisResult SemanticAnalysis::redeclares(
                specification allowing all exceptions, all declarations
                ... shall have a compatible exception specification."
                [impl.clang] a redeclaration without a
-               noexcept-specifier of a C library function keeps the first
-               one's (here: of any with C language linkage) */
+               noexcept-specifier of a C library function, one a system
+               header declares, keeps the first one's */
             bool missing = type_table[e.type.unqualified()].non_throwing &&
                            !exceptions.written;
             if (missing) {
-                if (!e.c_language_linkage) {
+                if (!e.c_language_linkage || !e.first_declaration ||
+                    !in_system_header(
+                        tree[entity_table.declaration(e.first_declaration).node]
+                            .first_token)) {
                     VTRY(r, mismatched_exceptions(id));
                 }
                 type = e.type;
@@ -1603,13 +1614,15 @@ AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
    blocks or friends have declared, that is the namespace space's */
 EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
                                               EntityIndex space, uint32_t name,
-                                              QualifiedType type) const
+                                              QualifiedType type,
+                                              bool enable_if) const
 {
     OwnedArray<EntityIndex> functions;
     if (first)
         overload_set(first, functions);
     for (EntityIndex f : functions)
-        if (entity_table[f].enclosing == space && same_signature(f, type))
+        if (entity_table[f].enclosing == space && same_signature(f, type) &&
+            entity_table[f].gnu_flags.has(GnuFlag::EnableIf) == enable_if)
             return f;
     return declared_unbound(space, name, type);
 }
@@ -1658,6 +1671,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     uint32_t name = tokens.identifier(id);
     EntityIndex block = current_scope;
     EntityIndex space = enclosing_namespace(block);
+    const bool enable_if = s.gnu_flags.has(GnuFlag::EnableIf);
     /* [dcl.stc]/4: "There can be no static function declarations within a
        block" */
     if (kind == Entity::Kind::Function && s.static_)
@@ -1757,10 +1771,11 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                still what a declaration of its signature would redeclare */
             target = visible.entity;
             if (kind == Entity::Kind::Function) {
-                target = linked_function(visible.entity, space, name, type);
+                target = linked_function(visible.entity, space, name, type,
+                                         enable_if);
                 if (!target)
                     target = linked_function(entity_table.find(space, name),
-                                             space, name, type);
+                                             space, name, type, enable_if);
             }
             overloading = !target;
         } else if (visible.found_in == space && has_linkage &&
@@ -1811,7 +1826,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             }
         if (!target && functions) {
             /* (a function of another signature is an overload) */
-            target = linked_function(member, space, name, type);
+            target = linked_function(member, space, name, type, enable_if);
             overloading = !target;
         }
         /* the variable the block declares is the namespace's, declared

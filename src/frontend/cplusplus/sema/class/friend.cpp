@@ -637,7 +637,7 @@ EntityIndex SemanticAnalysis::last_overload(EntityIndex first,
 {
     for (;;) {
         EntityIndex next = entity_table[first].details().next_overload;
-        if (!next || (of && entity_table[next].enclosing != of))
+        if (!next || (of != any_scope && entity_table[next].enclosing != of))
             return first;
         first = next;
     }
@@ -666,7 +666,7 @@ EntityIndex SemanticAnalysis::function_beside_template(EntityIndex name,
 {
     for (const TemplateNameFunction &x : template_name_functions)
         if (x.name == name && same_signature(x.function, type) &&
-            (!scope || entity_table[x.function].enclosing == scope))
+            (scope == any_scope || entity_table[x.function].enclosing == scope))
             return x.function;
     return 0;
 }

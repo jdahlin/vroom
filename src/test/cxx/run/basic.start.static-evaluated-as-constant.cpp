@@ -1,0 +1,41 @@
+/* Initializers that are constant data are manifestly constant-evaluated
+   ([expr.const]/14, [meta.const.eval]/1), and two references whose
+   temporaries hold each other's address, one of them initialized at run time
+   ([basic.start.static]/2) */
+int one, two;
+int *chosen = __builtin_is_constant_evaluated() ? &one : &two;
+
+constexpr int f()
+{
+    return __builtin_is_constant_evaluated() ? 1 : 2;
+}
+int elements[4];
+int *second = elements + f();
+struct Fields {
+    int whole;
+    double real;
+    int bits : 4;
+} fields = {f(), double(f()), f()};
+
+int at_run_time()
+{
+    return 7;
+}
+struct Node {
+    const void *other;
+    int value;
+};
+extern const Node &b;
+const Node &a = Node{&b, at_run_time()};
+const Node &b = Node{&a, 1};
+
+int main()
+{
+    if (chosen != &one || second != elements + 1)
+        return 1;
+    if (fields.whole != 1 || fields.real != 1 || fields.bits != 1)
+        return 2;
+    if (a.value != 7 || b.value != 1 || b.other != &a)
+        return 3;
+    return 0;
+}

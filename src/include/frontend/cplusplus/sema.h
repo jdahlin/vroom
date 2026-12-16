@@ -3192,21 +3192,23 @@ class SemanticAnalysis
     bool constructs_nothing(EntityIndex c) const;
     bool copies_bytes(EntityIndex c) const;
     /* [expr.const]: the value of the integer, enumeration or bool expression
-       n when its evaluation (not manifestly constant-evaluated) is a
-       constant expression; false: it is not one.  Evaluates, so no other
+       n when its evaluation is a constant expression; false: it is not
+       one.  manifest: n is of an initializer that is constant data
+       ([expr.const]/14), where __builtin_is_constant_evaluated is true.  Evaluates, so no other
        thread may use the analysis meanwhile (lowering to VIR asks one at a
        time) */
-    bool integer_constant(SemanticIndex n, uint64_t &value);
+    bool integer_constant(SemanticIndex n, uint64_t &value,
+                          bool manifest = false);
     /* the value of a variable of type t that `init` initializes, as the tree
        of constants, address trees (an object's address, a reference's
        binding) and lists that lowering emits as data; false when the
        evaluation is not constant or has no such tree */
     bool constant_tree(QualifiedType t, SemanticIndex init,
                        EntityIndex variable, SemanticIndex &result);
-    /* ... likewise a 128-bit integer expression: its 16 bytes, little-endian,
+    /* ... of constant data, a 128-bit integer expression: its 16 bytes, little-endian,
        written at `bytes` */
     bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);
-    /* ... likewise a float or double expression: the value as a double's
+    /* ... of constant data, a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
@@ -4354,8 +4356,11 @@ class SemanticAnalysis
        local class or nested in one */
     EntityIndex local_scope_of(EntityIndex c) const;
     /* the last function of the set from first on, of those of the class or
-       namespace of, if given (a base's follow a class's own) */
-    EntityIndex last_overload(EntityIndex first, EntityIndex of = {}) const;
+       namespace of, if given (a base's follow a class's own); 0 is the
+       global namespace, so any_scope is none */
+    static constexpr EntityIndex any_scope{UINT32_MAX};
+    EntityIndex last_overload(EntityIndex first,
+                              EntityIndex of = any_scope) const;
     /* f is a function with the parameter-type-list of type */
     bool same_signature(EntityIndex f, QualifiedType type) const;
     /* class c's constructor with type's parameters, 0 if none */
@@ -4364,9 +4369,10 @@ class SemanticAnalysis
     /* the non-template function with type's parameters of the name that
        function templates hold ([temp.over]/1), 0 if none */
     EntityIndex function_beside_template(EntityIndex name, QualifiedType type,
-                                         EntityIndex scope = {}) const;
+                                         EntityIndex scope = any_scope) const;
     EntityIndex linked_function(EntityIndex first, EntityIndex space,
-                                uint32_t name, QualifiedType type) const;
+                                uint32_t name, QualifiedType type,
+                                bool enable_if) const;
     void declare_name(SyntaxRef declaration, EntityIndex entity, TokenIndex id,
                       QualifiedType type, bool claimable,
                       SyntaxRef outermost = {});

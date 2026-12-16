@@ -886,7 +886,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        "'operator new[]' is unavailable") */
     VTRY_SET(r, unavailable_use(n.first_token(), function));
     /* [expr.new]/24: "... access and ambiguity control are done" */
-    VTRY_SET(r, member_access_allowed(n.first_token(), function));
+    VTRY_SET(r, member_access_allowed(n.first_token(), function, c));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */
@@ -1227,7 +1227,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return AnalysisResult::WellFormed;
         if (deallocation)
-            VTRY_SET(r, member_access_allowed(n.first_token(), deallocation));
+            VTRY_SET(r,
+                     member_access_allowed(n.first_token(), deallocation, c));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)

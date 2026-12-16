@@ -14,3 +14,12 @@ void l()
     int k(int) noexcept;
     k(1);
 }
+
+/* with C linkage too, unless a system header declares the first */
+extern "C" void c_function(int) noexcept;
+extern "C" void c_function(int);
+extern "C" void c_hidden(int) noexcept;
+void in_block()
+{
+    void c_hidden(int);
+}

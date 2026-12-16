@@ -303,7 +303,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
         if (floating) {
             if (!evaluator.floating_constant(index, value))
                 return false;
-        } else if (!evaluator.integer_constant(index, value)) {
+        } else if (!evaluator.integer_constant(index, value, true)) {
             return false;
         }
     }
@@ -380,7 +380,7 @@ bool ConstantData::bit_field(SemanticIndex index, const Entity &m,
         n.evaluation != Constness::Constant) {
         /* an expression the analysis evaluates (a conversion, an operator) */
         if (n.kind == SemanticNode::Kind::Constant ||
-            !evaluator.integer_constant(index, value))
+            !evaluator.integer_constant(index, value, true))
             return false;
     }
     for (uint64_t i = 0; i < width; i++)
@@ -579,7 +579,7 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
             if (record(node(pointer).type).kind != Type::Kind::Pointer)
                 std::swap(pointer, count);
             uint64_t moved = 0;
-            if (!evaluator.integer_constant(count, moved))
+            if (!evaluator.integer_constant(count, moved, true))
                 return false;
             moved *= analysis.size_of_type(element);
             if (minus)
@@ -592,7 +592,8 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
         case SemanticNode::Kind::Conditional: {
             auto chosen = x.as<SemanticNode::Kind::Conditional>();
             uint64_t condition = 0;
-            if (!evaluator.integer_constant(chosen.condition(), condition))
+            if (!evaluator.integer_constant(chosen.condition(), condition,
+                                            true))
                 return false;
             place = chosen.when_false();
             if (condition)
@@ -612,7 +613,7 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
         case ConversionKind::IntegralToPointer: {
             uint64_t bits = 0;
             if (x.conversion() == ConversionKind::IntegralToPointer) {
-                if (!evaluator.integer_constant(of, bits))
+                if (!evaluator.integer_constant(of, bits, true))
                     return false;
             } else if (node(of).evaluation != Constness::Constant) {
                 /* a call's effects happen when the program runs */
