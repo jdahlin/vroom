@@ -44851,12 +44851,18 @@ E	32:15-32:19	prvalue	void
 D	6:5	int
 D	39:6	void ()
 D	83:6	void ()
+E	6:14-6:23	prvalue	<bound member function type>
+E	6:14-6:25	prvalue	int
+E	6:15-6:22	prvalue	<bound member function type>
 E	142:8-142:9	prvalue	int	1
 @	SemaCXX/cxx17-compat.cpp	-std=c++20 -Wc++17-compat-pedantic -Wno-defaulted-function-deleted
 D	6:5	int
 D	39:6	void ()
 D	58:6	void ()
 D	83:6	void ()
+E	6:14-6:23	prvalue	<bound member function type>
+E	6:14-6:25	prvalue	int
+E	6:15-6:22	prvalue	<bound member function type>
 E	23:11-23:12	prvalue	int	5
 E	142:8-142:9	prvalue	int	1
 @	SemaCXX/cxx1y-contextual-conversion-tweaks.cpp	-std=c++11 -pedantic-errors
