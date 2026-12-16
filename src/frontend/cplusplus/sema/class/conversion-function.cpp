@@ -542,7 +542,12 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 ret = rk.operand;
             /* ([impl.clang] likewise for a reference A when P is none) */
             QualifiedType dest = referenced;
-            if (!a_reference || !p_reference) {
+            /* (an array type's cv-qualifiers are its elements': const
+               Arr<int, N> & keeps them) */
+            const bool array_reference =
+                p_reference &&
+                type_table[ret.unqualified()].kind == Type::Kind::Array;
+            if ((!a_reference || !p_reference) && !array_reference) {
                 ret = QualifiedType::make(ret.unqualified(), cv_none);
                 dest = plain;
             }
