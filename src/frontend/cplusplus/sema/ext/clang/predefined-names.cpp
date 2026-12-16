@@ -1227,7 +1227,7 @@ bool SemanticAnalysis::predefined_name_text(EntityIndex f,
     }
     if (!f)
         return true;
-    /* [ext:blocks]: clang's name in a block is the function's around it,
+    /* [ext.clang] blocks: clang's name in a block is the function's around it,
        then "_block_invoke" */
     if (EntityIndex outer = function_around_block(f)) {
         if (!predefined_name_text(outer, form, out, at))

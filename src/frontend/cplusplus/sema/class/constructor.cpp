@@ -966,7 +966,7 @@ bool SemanticAnalysis::function_specifiers_only(
         }
         if (!c.is_token())
             return false;
-        /* [ext:ms] a calling convention, which a special member ignores
+        /* [ext.ms] a calling convention, which a special member ignores
            (clang warns) */
         /* (the parser keeps them with the nullability qualifiers) */
         if (syntax_parser.extension_keyword_of(tokens[c.token()]) ==

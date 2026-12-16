@@ -3840,6 +3840,9 @@ class SemanticAnalysis
     AnalysisResult complex_type(SyntaxRef seq, const SimpleTypeKeywords &k,
                                 unsigned keywords, TypeIndex &type);
 
+    /* std::type_info as the first typeid expression found it */
+    EntityIndex typeid_class = 0;
+
     /* [dcl.meaning]: the type a declarator gives its declarator-id */
     struct DeclaratorMeaning {
         bool has_id = false;
@@ -10482,7 +10485,7 @@ class SemanticAnalysis
        (no NUL) of the name `form` of function f, as clang spells it; false
        when it cannot be (a typedef-name clang prints is lost); a raw
        literal's (PredefinedNameForm::raw_literal) from token at */
-    /* [ext:blocks]: a block literal's call operator and the function around
+    /* [ext.clang] blocks: a block literal's call operator and the function around
        the block, whose name __func__ in the block is built from */
     struct BlockFunction {
         EntityIndex call, outer;

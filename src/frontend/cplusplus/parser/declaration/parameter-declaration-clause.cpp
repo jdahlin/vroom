@@ -230,7 +230,7 @@ NodeIndex Parser::parameter_declaration()
     DeclSpecifierFacts specifiers;
     /* [temp.res]/5: where the parameter's context says (a member's,
        a requires-expression's, a template-parameter's ...) */
-    /* ([ext:clang] a parameter's in the earlier editions too) */
+    /* ([ext.clang] a parameter's in the earlier editions too) */
     specifiers.implicit_typename = parameters_implicit_typename;
     decl_specifier_seq(specifiers, false);
     if (failed())

@@ -322,8 +322,8 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         return ill_formed(n, "typeid of an incomplete class", "expr.typeid");
     EntityIndex std_ =
         entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
-    EntityIndex info = {};
-    if (std_ && is_namespace(std_) && std_namespace(std_)) {
+    EntityIndex info = typeid_class;
+    if (!info && std_ && is_namespace(std_) && std_namespace(std_)) {
         LookupResult found = lookup_in_namespace(
             std_, tokens.pp.identifier("type_info", 9) + 1, LookupFilter::Any);
         if (found.ambiguous)
@@ -331,10 +331,12 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                 n, "namespace.qual", "an ambiguous lookup of std::type_info");
         info = found.entity;
     }
-    /* [ext:ms] MSVC's <typeinfo> declares class type_info globally too,
+    /* [ext.ms] MSVC's <typeinfo> declares class type_info globally too,
        which clang takes under -fms-compatibility */
     if (!info && tokens.files.behavior.microsoft_compatibility)
         info = entity_table.find({}, tokens.pp.identifier("type_info", 9) + 1);
+    /* (one class for the translation unit, the first one found: clang) */
+    typeid_class = info;
     /* [expr.typeid]/1: an lvalue of type const std::type_info, which may be
        incomplete here (clang asks only for its declaration; a use of a
        member needs the class complete, [expr.ref]) */
