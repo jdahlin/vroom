@@ -15410,15 +15410,16 @@ E	16:19-16:21	lvalue	float
 E	17:15-17:18	lvalue	char *(float)
 E	17:19-17:21	lvalue	double
 E	18:13-18:20	prvalue	int *
-E	19:13-19:16	lvalue	int *(_Complex float)
+E	19:13-19:20	prvalue	int *
 E	25:15-25:18	lvalue	char *(float)
 E	25:19-25:21	lvalue	float
 E	26:15-26:18	lvalue	char *(float)
 E	26:19-26:21	lvalue	double
-E	27:13-27:16	lvalue	int *(_Complex float)
-E	28:14-28:17	lvalue	long *(_Complex double)
+E	27:13-27:20	prvalue	int *
+E	28:14-28:21	prvalue	long *
+E	35:14-35:36	prvalue	char *
 E	36:33-36:34	lvalue	float
-E	43:13-43:32	lvalue	int *(_Complex double)
+E	43:13-43:36	prvalue	int *
 @	SemaCXX/composite-pointer-type.cpp	-std=gnu++17
 D	30:5	int (void *, int *)
 D	33:5	int (long *, int *)
@@ -69053,16 +69054,6 @@ E	236:25-236:27	-
 E	237:25-237:27	-
 E	240:26-240:28	-
 E	242:26-242:28	-
-E	248:11-248:13	-
-E	249:11-249:13	-
-E	253:3-253:13	lvalue	void (int)
-E	253:14-253:15	lvalue	int
-E	254:3-254:13	lvalue	void (_BitInt(32))
-E	255:3-255:13	lvalue	void (_BitInt(33))
-E	256:3-256:13	lvalue	void (short)
-E	256:14-256:15	lvalue	short
-E	258:15-258:16	lvalue	int
-E	262:15-262:16	lvalue	short
 E	267:11-267:12	-
 E	268:11-268:12	-
 E	269:11-269:12	-
