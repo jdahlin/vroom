@@ -782,7 +782,7 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
            not mangled yet) */
         if (!template_args_of_written(expression, dependent))
             return written_form(false);
-        if (!dependent)
+        if (!dependent && !callee_of_dependent_call)
             return written_form(
                 refuse("a call of a specialization its arguments "
                        "resolve (clang's L _Z <encoding> E)"));
@@ -1435,6 +1435,28 @@ bool ItaniumMangler::template_param_of_written(EntityIndex parameter)
     return template_param_of_constraint(encoding_template, parameter);
 }
 
+/* whether e names a function parameter of a dependent type */
+bool ItaniumMangler::names_dependent_parameter(SyntaxElement e) const
+{
+    if (e.is_node()) {
+        bool found = false;
+        for (SyntaxElement part : SyntaxRef(e).elements())
+            found = found || names_dependent_parameter(part);
+        return found;
+    }
+    if (!e.is_identifier())
+        return false;
+    uint32_t position =
+        analysis.function_parameter_position(encoding_template, e.token());
+    if (!position)
+        return false;
+    QualifiedType f = analysis.entity_table[encoding_template].type;
+    if (record(f).kind != Type::Kind::Function)
+        return false;
+    return analysis.type_depends_on_template_parameter(
+        analysis.type_table.parameters(f.unqualified())[position - 1]);
+}
+
 /* [abi:expressions] a call, a subscript and a member access */
 ItaniumMangler::Form
 ItaniumMangler::postfix_of_written(SyntaxElement expression)
@@ -1482,8 +1504,15 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
             }
             if (!source_name(unresolved_name))
                 return written_form(false);
-        } else if (!expression_of_written(base))
-            return written_form(false);
+        } else {
+            /* (with dependent arguments the call is unresolved, and its
+               callee is named as written, [impl.clang]) */
+            ScopedValue<bool> open(
+                callee_of_dependent_call,
+                call.arguments && names_dependent_parameter(call.arguments));
+            if (!expression_of_written(base))
+                return written_form(false);
+        }
         if (call.arguments && !expression_list_of_written(call.arguments))
             return written_form(false);
         enc.write(Terminal::EEnd);

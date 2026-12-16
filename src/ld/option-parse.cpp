@@ -114,7 +114,10 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.eh_frame_header = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("-EL") || LD_ARGUMENT_IS("--no-undefined-version"))
+        /* (--allow-shlib-undefined: a shared input's own undefined symbols
+           are not checked) */
+        if (LD_ARGUMENT_IS("-EL") || LD_ARGUMENT_IS("--no-undefined-version") ||
+            LD_ARGUMENT_IS("--allow-shlib-undefined"))
             continue;
         if (LD_ARGUMENT_IS("--no-undefined") || LD_ARGUMENT_IS("-zdefs")) {
             ctx->options.no_undefined = true;

@@ -388,6 +388,7 @@ class ItaniumMangler
     bool in_head_constraint = false;
     /* writing the type after "Tn" of a template argument */
     bool in_argument_parameter_type = false;
+    bool callee_of_dependent_call = false;
     /* writing a specialization's return and parameter types, whose own
        template parameters are at depth 0 ([abi:mangle.template-param]) */
     bool in_specialization_signature = false;
@@ -620,6 +621,7 @@ class ItaniumMangler
     Form prefix_operator_of_written(SyntaxElement expression);
     Form operator_of_written(SyntaxElement expression);
     Form unresolved_name_of_written(SyntaxElement expression);
+    bool names_dependent_parameter(SyntaxElement e) const;
     Form postfix_of_written(SyntaxElement expression);
     Form primary_of_written(SyntaxElement expression);
     bool fold_of_written(SyntaxElement fold);
