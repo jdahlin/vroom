@@ -93,11 +93,6 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *E);
 /* pipeline.c */
 VPRIV bool virbuild_function_to_vir(CodegenContext *e);
 
-/* preir-check.c: the pre-IR's invariants (preir.h, quality-vir-build.md section 2) as far as
-   the facts in `valid` allow; NULL when they hold, else the first broken one (in buf) */
-VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
-                                       char *buf, size_t n);
-
 /* arch/x64/vir/operators.cpp: the x86-operators row; whether it changed f */
 VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes);
 /* arch/x64/vir/vector-elements.cpp: the x86-vector-elements row; the loads replaced */

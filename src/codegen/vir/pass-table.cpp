@@ -5,7 +5,7 @@
  *   -NAME          leave pass NAME out (a required one: error)
  *   only=A+B+...   run exactly these, in table order, plus the required ones
  *   +NAME          run pass NAME, a row that is off unless asked for (PASS_OFF_BY_DEFAULT)
- *   verify         after every pass: the pre-IR check (preir-check.c), or vir_verify
+ *   verify         after every pass on VIR: vir_verify
  *                  after canon (VIR before canon is not in the layout vir_verify checks,
  *                  SPEC-vir 2.3, so to-vir's output is checked after canon: verify=to-vir
  *                  checks there); a failure prints
@@ -1363,8 +1363,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
             } else {
                 bad = nullptr;
             }
-        } else
-            bad = virbuild_preir_check(e, *valid, msg, sizeof msg);
+        }
         if (bad) {
             fprintf(stderr, "vcc vir-verify: pass=%s function=%s: %s\n",
                     p->name, virbuild_function_name(e, nm, sizeof nm), bad);
