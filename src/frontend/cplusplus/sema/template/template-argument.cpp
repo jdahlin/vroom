@@ -1880,6 +1880,17 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                               "shall be a pointer to member written as &C::m",
                               "temp.arg.nontype");
     }
+    /* from C++11 a constant expression that is a null member pointer value,
+       (int C::*)0 */
+    if (!written_address &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus11 &&
+        m.type.unqualified() == to.unqualified()) {
+        for (SemanticIndex i = m.node;
+             i && semantics[i].kind == SemanticNode::Kind::Conversion;
+             i = semantics[i].as<SemanticNode::Kind::Conversion>().operand())
+            if (semantics[i].conversion() == ConversionKind::NullMemberPointer)
+                return AnalysisResult::WellFormed;
+    }
     /* C++03 [temp.arg.nontype]/1: before C++11 the argument is "a pointer
        to member expressed as described in 5.3.1", &C::m (a parenthesized
        one, clang's extension, not followed) */
