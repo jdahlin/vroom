@@ -60,6 +60,12 @@ class Class
     {
         return analysis->bases_of(id);
     }
+    BaseRun virtual_bases() const
+    {
+        const EntityDetails &d = analysis->entity_table[id].details();
+        return {analysis->class_virtual_bases, d.first_virtual_base,
+                d.first_virtual_base + d.virtual_base_count};
+    }
     MemberRun members() const
     {
         return analysis->members_of(id);

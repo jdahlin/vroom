@@ -11,6 +11,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -74,25 +75,28 @@ Constness SemanticAnalysis::literal_type(QualifiedType t) const
 Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
 {
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (!x.defined)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls || !cls->defined())
         return Constness::Unknown;
-    if (x.details().virtual_base_count)
+    if (cls->has_virtual_bases())
         return Constness::NotConstant;
+    const Entity &x = entity_table[c];
     bool uninitialized_allowed =
         tokens.files.behavior.has(LanguageFeature::ConstexprDestructors);
     Constness result = Constness::Constant;
     auto subobject_class = [&](EntityIndex k) {
-        if (is_aggregate(k)) {
+        Optional<sema::Class> y = as_class(k);
+        if (!y)
+            return Constness::Unknown;
+        if (y->is_aggregate()) {
             /* an aggregate's default initialization: as its implicit
                constructor would do */
             return implicit_default_constexpr(k);
         }
-        const Entity &y = entity_table[k];
-        if (y.details().constructor_templates)
+        if (entity_table[k].details().constructor_templates)
             return Constness::Unknown;
         bool declared = false;
-        for (EntityIndex f : constructors_of(y)) {
+        for (EntityIndex f : y->constructors()) {
             if (entity_table[f].implicit)
                 continue;
             declared = true;
@@ -109,12 +113,11 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
             return Constness::Unknown;
         return implicit_default_constexpr(k);
     };
-    for (EntityIndex base : bases_of(x)) {
-        QualifiedType b = entity_table[base].type;
-        const struct Type &bk = type_table[b.unqualified()];
-        if (bk.kind != Type::Kind::ClassType)
+    for (EntityIndex base : cls->bases()) {
+        Optional<sema::Class> b = as_class(entity_table[base].type);
+        if (!b)
             return Constness::Unknown;
-        result = both(result, subobject_class(bk.entity));
+        result = both(result, subobject_class(b->index()));
     }
     bool union_initialized = false;
     for (EntityIndex member : members_of(x)) {

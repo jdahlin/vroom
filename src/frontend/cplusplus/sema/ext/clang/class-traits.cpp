@@ -51,21 +51,21 @@ bool SemanticAnalysis::empty_class(EntityIndex c) const
 bool SemanticAnalysis::copy_reads_nothing(EntityIndex c,
                                           bool empty_unions) const
 {
-    const Entity &x = entity_table[c];
-    if ((x.union_ && !empty_unions) || x.details().dynamic ||
-        x.details().virtual_base_count)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls || (cls->is_union() && !empty_unions) || cls->is_dynamic() ||
+        cls->has_virtual_bases())
         return false;
-    for (EntityIndex member_index : members_of(x)) {
+    for (EntityIndex member_index : cls->members()) {
         const Entity &m = entity_table[member_index];
         if (m.base_subobject || m.kind != Entity::Kind::Variable ||
             !m.nonstatic_member)
             continue;
-        const struct Type &t = type_table[m.type.unqualified()];
-        if (x.union_ || t.kind != Type::Kind::ClassType ||
-            !copy_reads_nothing(t.entity, empty_unions))
+        Optional<sema::Class> field_cls = as_class(m.type);
+        if (cls->is_union() || !field_cls ||
+            !copy_reads_nothing(field_cls->index(), empty_unions))
             return false;
     }
-    return std::ranges::all_of(bases_of(x), [&](EntityIndex base) {
+    return std::ranges::all_of(cls->bases(), [&](EntityIndex base) {
         return copy_reads_nothing(base_class_of(base), empty_unions);
     });
 }
@@ -74,20 +74,17 @@ bool SemanticAnalysis::copy_reads_nothing(EntityIndex c,
    virtual function (a virtual base alone does not make one) */
 bool SemanticAnalysis::polymorphic_class(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
     if (Optional<const DynamicClass &> d = dynamic_of(c))
         if (d->slot_count)
             return true;
-    for (EntityIndex base_index : bases_of(x))
+    for (EntityIndex base_index : cls->bases())
         if (polymorphic_class(base_class_of(base_index)))
             return true;
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        if (polymorphic_class(
-                type_table
-                    [entity_table[class_virtual_bases
-                                      [x.details().first_virtual_base + i]]
-                         .type.unqualified()]
-                        .entity))
+    for (EntityIndex vbase : cls->virtual_bases())
+        if (polymorphic_class(base_class_of(vbase)))
             return true;
     return false;
 }
@@ -96,19 +93,17 @@ bool SemanticAnalysis::polymorphic_class(EntityIndex c) const
    ([class.dtor]/9: a destructor overriding a virtual one is virtual) */
 bool SemanticAnalysis::virtual_destructor(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    if (x.details().destructor && entity_table[x.details().destructor].virtual_)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
+    EntityIndex dtor = cls->destructor();
+    if (dtor && entity_table[dtor].virtual_)
         return true;
-    for (EntityIndex base_index : bases_of(x))
+    for (EntityIndex base_index : cls->bases())
         if (virtual_destructor(base_class_of(base_index)))
             return true;
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        if (virtual_destructor(
-                type_table
-                    [entity_table[class_virtual_bases
-                                      [x.details().first_virtual_base + i]]
-                         .type.unqualified()]
-                        .entity))
+    for (EntityIndex vbase : cls->virtual_bases())
+        if (virtual_destructor(base_class_of(vbase)))
             return true;
     return false;
 }
