@@ -543,8 +543,12 @@ static cc::Options job_build_cc_options(const driver::Job *job,
                          ? env->cwd
                          : port::path_current_directory(dbgdir, dbgdir_size);
     }
-    const char *threads_env = driver::environment_get(env, "VCC_THREADS");
-    co.nthreads = threads_env ? atoi(threads_env) : 1;
+    if (job->codegen_threads > 0) {
+        co.nthreads = job->codegen_threads;
+    } else {
+        const char *threads_env = driver::environment_get(env, "VCC_THREADS");
+        co.nthreads = threads_env ? atoi(threads_env) : 1;
+    }
     co.obj = driver::object;
     co.as = driver::assembler;
     return co;
@@ -632,7 +636,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             p, env->cwd, job->depfile, job->depfile_target,
             job->depfile_omit_system, job->dependency_phony,
             job->depfile_first_input, nullptr, -1, job->errfd);
-    if (driver::environment_get(env, "VXX_TIME"))
+    if (job->report_time)
         dprintf(job->errfd, "vcc: %.1f ms\n",
                 (port::clock_seconds() - job->start_time) * 1e3);
 }
@@ -658,7 +662,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
             o.length = l;
         }
     }
-    if (driver::environment_get(env, "VXX_TIME")) {
+    if (job->report_time) {
         dprintf(job->errfd,
                 "v++: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
@@ -677,8 +681,8 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
                                  o.length, job->errfd);
         job->status = 1;
     } else if (job->compare_file) {
-        job->status =
-            driver::tokens_compare(o.data, o.length, job->compare_file);
+        job->status = driver::tokens_compare(
+            o.data, o.length, job->compare_file, !job->compare_no_cache);
     } else if (job->object_mode) {
         job_assemble_buffer(job, env, o.data, o.length);
         if (!job->status && job->depfile)

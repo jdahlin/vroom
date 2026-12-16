@@ -67,7 +67,7 @@ struct VppJob {
 };
 
 static VppJob *vxx_jobs;
-static int vxx_job_count, vxx_compare_mode, vxx_warmup;
+static int vxx_job_count, vxx_compare_mode, vxx_warmup, vxx_batch_err;
 static const char *vxx_batch_directory;
 
 static int vxx_null_fd =
@@ -79,8 +79,7 @@ static void vxx_job_run(void *arg, size_t k)
     VppJob *j = &vxx_jobs[k];
     driver::Environment e = {.cwd = vxx_batch_directory,
                              .outfd = vxx_null_fd,
-                             .errfd =
-                                 getenv("VXX_BATCH_ERR") ? 2 : vxx_null_fd};
+                             .errfd = vxx_batch_err ? 2 : vxx_null_fd};
     port::Perf v0, ph0[driver::DriverPhaseCount];
     double t0 = 0.0;
 
@@ -282,7 +281,16 @@ static int vxx_vlink_spawn(int argc, char **argv, void *ctx)
     return port::process_run(path, argv);
 }
 
-enum { OptCmpFiles = 1, OptBatch, OptJ, OptC, OptCmp, OptWarm, OptStats };
+enum {
+    OptCmpFiles = 1,
+    OptBatch,
+    OptJ,
+    OptC,
+    OptCmp,
+    OptWarm,
+    OptStats,
+    OptBatchErr,
+};
 static constexpr common::CmdlibOption vxx_options[] = {
     {.id = OptCmpFiles,
      .spelling = "--cmp-files",
@@ -318,6 +326,11 @@ static constexpr common::CmdlibOption vxx_options[] = {
      .spelling = "--stats",
      .metavar = "FILE",
      .description = "Write batch statistics.",
+     .attached = false},
+    {.id = OptBatchErr,
+     .spelling = "--batch-err",
+     .metavar = nullptr,
+     .description = "Forward batch job diagnostics to stderr.",
      .attached = false},
     {.id = 0,
      .spelling = nullptr,
@@ -461,24 +474,10 @@ int run_batch_command(int argc, char **argv)
             vxx_warmup = atoi(argv[++i]);
         else if (option == OptStats)
             statsf = argv[++i];
+        else if (option == OptBatchErr)
+            vxx_batch_err = 1;
     }
     return vxx_batch_run(argv[2], nthr, statsf);
-}
-
-void run_warmup_passes(int argc, char **argv, int count)
-{
-    for (int r = count; r > 0; r--) {
-        driver::Environment q = {.outfd = -1, .errfd = 2};
-        char **av = VALLOCA(char *, static_cast<size_t>(argc) + 3);
-        int n = 0;
-
-        for (auto *entry : common::vspan(argv, argc))
-            av[n++] = entry;
-        av[n++] = literal_argument("-o");
-        av[n++] = literal_argument("/dev/null");
-        av[n] = nullptr;
-        driver::job_run(n, av, &q);
-    }
 }
 
 } // namespace
@@ -505,9 +504,6 @@ int main(int argc, char **argv)
         return run_cmp_files(argv[2], argv[3]);
     if (argc >= 3 && command == OptBatch)
         return run_batch_command(argc, argv);
-
-    if (const char *w = getenv("VXX_WARM"))
-        run_warmup_passes(argc, argv, atoi(w));
 
     driver::Environment e = {.outfd = 1, .errfd = 2};
     if (driver::mingw_link_wanted(argc, argv))

@@ -190,6 +190,23 @@ Match parse_mode_option(Job *job, const char *a, int &i, int argc, char **argv)
         job->token_hash = 1;
         return Match::Handled;
     }
+    if (!strcmp(a, "--vcc-tokcount")) {
+        job->token_hash = 1;
+        job->token_count_only = 1;
+        return Match::Handled;
+    }
+    if (!strcmp(a, "--vcc-cmp-nocache")) {
+        job->compare_no_cache = 1;
+        return Match::Handled;
+    }
+    if (!strcmp(a, "-fvcc-time")) {
+        job->report_time = 1;
+        return Match::Handled;
+    }
+    if (!strncmp(a, "-fvcc-threads=", 14)) {
+        job->codegen_threads = atoi(a + 14);
+        return Match::Handled;
+    }
     if (!strcmp(a, "-x") && i + 1 < argc) {
         const char *lang = argv[++i];
         job->asm_mode = !strcmp(lang, "assembler-with-cpp");

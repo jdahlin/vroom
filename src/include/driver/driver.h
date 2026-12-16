@@ -80,7 +80,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
 int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                    driver::LinkerFunction *link, void *ctx);
 /* token-by-token comparison of ours[0..on) with the file refpath (0: same) */
-int tokens_compare(const char *ours, size_t on, const char *refpath);
+int tokens_compare(const char *ours, size_t on, const char *refpath,
+                   bool use_cache = true);
 /* -c phase totals (ns): cc_run (pp + parse + codegen; driver_emit_nanoseconds: codegen
  * + assembler alone), finishing and writing objects; object bytes */
 extern std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
