@@ -2411,6 +2411,7 @@ E	62:53-62:57	prvalue	float	f0x1.0000000000000p+0
 @	SemaTemplate/explicit-instantiation.cpp	-std=gnu++17 -Wno-dynamic-exception-spec -pedantic
 D	7:5	int
 D	84:8	void ()
+D	117:17	void (int)
 D	118:7	int ()
 E	79:20-79:21	-
 E	84:18-84:33	prvalue	void
@@ -2418,6 +2419,9 @@ E	84:24-84:33	prvalue	int *
 E	84:25-84:33	lvalue	int
 E	84:28-84:29	-
 E	85:22-85:23	prvalue	int	1
+E	119:5-119:11	lvalue	void (int)
+E	119:5-119:14	prvalue	void
+E	119:12-119:13	prvalue	int	5
 E	175:8-175:9	-
 @	SemaTemplate/explicit-specialization-member.cpp	-std=c++17
 E	84:23-84:26	-
