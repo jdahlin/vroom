@@ -129,6 +129,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             enc.write(Terminal::TnNonTypeParameterDecl);
             ScopedValue<const char *> in_type(
                 mangling_part, "a non-type template parameter's type");
+            ScopedValue<bool> no_this(in_argument_parameter_type, true);
             if (!non_type_parameter_type(c, i, declared))
                 return false;
         }

@@ -1559,8 +1559,10 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
 {
     if (!expression.is_token())
         return written_form(false);
-    /* [abi:expressions] this: fpT */
-    if (expression.is(StandardKeyword::This)) {
+    /* [abi:expressions] this: fpT.  Not in the "Tn" type before a
+       template argument: [impl.clang] clang writes no Tn for a lambda's
+       decltype(TT()(this)) parameter (PR45881) */
+    if (expression.is(StandardKeyword::This) && !in_argument_parameter_type) {
         enc.write(Terminal::FpTThisParameter);
         return written_form(true);
     }

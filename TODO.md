@@ -1573,3 +1573,9 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - A vcc test of the MSVC `long double` call ABI (codegen/vir/lower-call.cpp): the argument and return of a `long double`
   as a double on `x86_64-pc-windows-msvc`.  The existing long-double-test.c is built by the host compiler; the new one
   must be compiled for the Microsoft target and fail without the change.
+
+- C++ mangling of an expression in a signature (found on harfbuzz): a
+  dependent member in it (`decltype(sizeof(int[is<T>::value + 1]))`) is
+  refused, and `T` named inside `sizeof` there is not recorded as a
+  substitution candidate (`ET_` where clang writes `ES0_`).  Validate with a
+  run test whose symbols match clang's.

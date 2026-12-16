@@ -386,6 +386,8 @@ class ItaniumMangler
     bool constraint_clause = false;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
+    /* writing the type after "Tn" of a template argument */
+    bool in_argument_parameter_type = false;
     /* writing a specialization's return and parameter types, whose own
        template parameters are at depth 0 ([abi:mangle.template-param]) */
     bool in_specialization_signature = false;
