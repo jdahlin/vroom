@@ -98,7 +98,7 @@ struct Opts {
     int has_epoch; /* SOURCE_DATE_EPOCH set: __DATE__/__TIME__/__TIMESTAMP__ from epoch, UTC */
     long long epoch;
     int trigraphs; /* strict -std (not c23) or -trigraphs: ??x replaced before lexing */
-    int c89;          /* -std=c89/-ansi: no // comments */
+    int c89;          /* -std=c89/-ansi: strict C89 lexing */
     int no_digraphs;  /* strict C89/C90, excluding amendment1 (C94) */
     int c23;          /* -std=c23/gnu23: true is 1 in #if */
     int dump_defines; /* -dD: #define/#undef in the -E text */

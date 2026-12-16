@@ -70338,7 +70338,6 @@ E	22:17-22:20	lvalue	int ()
 E	22:17-22:22	prvalue	int
 @	SemaCXX/gh37257.cpp	-std=gnu++17
 D	14:5	int ()
-E	15:3-15:16	prvalue	void
 @	SemaCXX/gh48974.cpp	-std=gnu++17 -Werror=unused-parameter -Wfatal-errors
 D	3:6	void (int &&)
 D	5:6	void ()

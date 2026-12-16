@@ -85,6 +85,14 @@ VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
         ctx->script.sections.v[os].section_header_index);
 }
 
+VPRIV uint64_t symbol_table_value(ld::Context *ctx, uint32_t type,
+                                  uint64_t address)
+{
+    if (type == ld::SttTls && ctx->layout.has_tls)
+        return address - ctx->layout.tls_start;
+    return address;
+}
+
 VPRIV void symbol_record_store(ld::ElfSymbol *d, uint8_t *strbuf,
                                uint64_t *stroff, const char *name, uint8_t info,
                                uint8_t other, uint16_t shndx, uint64_t val,

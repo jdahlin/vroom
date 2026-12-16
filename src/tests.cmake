@@ -13,6 +13,10 @@ add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
 # C++ from standard input, through the shell for the redirection
+foreach(flag -c -S)
+  add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
+  set_tests_properties(driver-preprocess-only${flag} PROPERTIES PASS_REGULAR_EXPRESSION "not c 7" LABELS fast)
+endforeach()
 add_test(NAME driver-cxx-stdin COMMAND sh -c "${OUT}/v++ -g -x c++ - -o ${OUT}/cxx-stdin < ${SRC}/test/driver/stdin.cpp")
 add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
 set_tests_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
@@ -69,6 +73,21 @@ function(vcc_test name labels)
     set_tests_properties(${name} PROPERTIES RESOURCE_LOCK vtest-directory) # (they share one output directory)
   endif()
 endfunction()
+
+# -shared: a library and its program built and linked by v++ and vlink, then run (x86-64 Linux)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  set(shared_dir "${SRC}/test/vlink-shared")
+  vcc_test(vlink-shared-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/lib.c -o ${OUT}/libvlink-shared.so
+    -Wl,-soname,libvlink-shared.so -Wl,--version-script=${shared_dir}/lib.version)
+  set_tests_properties(vlink-shared-library PROPERTIES FIXTURES_SETUP vlink-shared-library)
+  vcc_test(vlink-shared-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/app.c ${OUT}/libvlink-shared.so
+    -Wl,-rpath,${OUT} -o ${OUT}/vlink-shared-program)
+  set_tests_properties(vlink-shared-program PROPERTIES FIXTURES_REQUIRED vlink-shared-library
+    FIXTURES_SETUP vlink-shared-program)
+  vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
+  set_tests_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
+    "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+endif()
 
 # A suite of `vtest suite NAME`: collected, built, run and judged by one tool, no Python, no other
 # compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).

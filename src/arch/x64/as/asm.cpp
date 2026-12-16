@@ -1516,23 +1516,62 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
 {
     static const auto evex_only = std::to_array<const char *const>({
-        "vpternlogd",      "vpternlogq",      "vpandd",
-        "vpandq",          "vpandnd",         "vpandnq",
-        "vpord",           "vporq",           "vpxord",
-        "vpxorq",          "vmovdqu8",        "vmovdqu16",
-        "vmovdqu32",       "vmovdqu64",       "vmovdqa32",
-        "vmovdqa64",       "vprold",          "vprolq",
-        "vprord",          "vprorq",          "vpsraq",
-        "valignd",         "valignq",         "vshufi32x4",
-        "vshufi64x2",      "vshuff32x4",      "vshuff64x2",
-        "vinserti32x4",    "vinserti64x2",    "vinserti32x8",
-        "vinserti64x4",    "vinsertf32x4",    "vinsertf64x2",
-        "vinsertf32x8",    "vinsertf64x4",    "vextracti32x4",
-        "vextracti64x2",   "vextracti32x8",   "vextracti64x4",
-        "vextractf32x4",   "vextractf64x2",   "vextractf32x8",
-        "vextractf64x4",   "vbroadcasti32x4", "vbroadcasti64x2",
-        "vbroadcasti32x8", "vbroadcasti64x4", "vpopcntb",
-        "vpopcntw",        "vpopcntd",        "vpopcntq",
+        "vpternlogd",
+        "vpternlogq",
+        "vpandd",
+        "vpandq",
+        "vpandnd",
+        "vpandnq",
+        "vpord",
+        "vporq",
+        "vpxord",
+        "vpxorq",
+        "vmovdqu8",
+        "vmovdqu16",
+        "vmovdqu32",
+        "vmovdqu64",
+        "vmovdqa32",
+        "vmovdqa64",
+        "vprold",
+        "vprolq",
+        "vprord",
+        "vprorq",
+        "vpsraq",
+        "valignd",
+        "valignq",
+        "vshufi32x4",
+        "vshufi64x2",
+        "vshuff32x4",
+        "vshuff64x2",
+        "vinserti32x4",
+        "vinserti64x2",
+        "vinserti32x8",
+        "vinserti64x4",
+        "vinsertf32x4",
+        "vinsertf64x2",
+        "vinsertf32x8",
+        "vinsertf64x4",
+        "vextracti32x4",
+        "vextracti64x2",
+        "vextracti32x8",
+        "vextracti64x4",
+        "vextractf32x4",
+        "vextractf64x2",
+        "vextractf32x8",
+        "vextractf64x4",
+        "vbroadcasti32x4",
+        "vbroadcasti64x2",
+        "vbroadcastf32x4",
+        "vbroadcastf64x2",
+        "vbroadcasti32x8",
+        "vbroadcasti64x4",
+        "vpopcntb",
+        "vpopcntw",
+        "vpopcntd",
+        "vpopcntq",
+        /* AVX-512 IFMA; the VEX form is asked for with {vex} */
+        "vpmadd52luq",
+        "vpmadd52huq",
     });
 
     for (const auto &xop : o) {
@@ -1568,7 +1607,8 @@ int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
     int scalar = as::x64_scalar_sized(a, mn, o, nops);
     if (scalar != as::X64Next)
         return scalar;
-    if (x64_needs_evex(mn, common::vspan(o, nops)))
+    if (a->x64_encoding == 2 ||
+        (a->x64_encoding != 1 && x64_needs_evex(mn, common::vspan(o, nops))))
         return as::x64_i_avx512(a, mn, o, nops);
     int r = x64_family_assemble(a, mn, o, nops);
 

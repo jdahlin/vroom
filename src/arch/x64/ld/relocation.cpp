@@ -61,6 +61,10 @@ static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
     /* lld keeps .got (empty if need be) once a GD/LD sequence is relaxed */
     if (type == RX8664Tlsgd || type == RX8664Tlsld)
         return true;
+    /* initial-exec against another module's TLS: its offset is in the GOT */
+    if (type == RX8664Gottpoff)
+        return ld::dyn_imported(ctx, o,
+                                static_cast<uint32_t>(rl->r_info >> 32));
     if (type != RX8664Gotpcrel && type != RX8664Gotpcrelx &&
         type != RX8664RexGotpcrelx)
         return false;
@@ -140,6 +144,14 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
         case RX8664Tlsld:
         case RX8664Size32:
         case RX8664Size64:
+            if (type == RX8664Gottpoff && ld::dyn_imported(ctx, o, symi)) {
+                std::atomic_store(
+                    &ctx->symbols
+                         .globals[o->global_slots[symi - o->first_global_index]]
+                         .needs_got,
+                    1);
+                break;
+            }
             if (ctx->options.shared &&
                 (type == RX8664Gottpoff || type == RX8664Tlsgd ||
                  type == RX8664Tlsld))
@@ -207,7 +219,9 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         {
             ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi);
 
-            if (im && im->state == ld::LdSymbolStateUndefined && im->needplt) {
+            if (im && im->needplt &&
+                (im->state == ld::LdSymbolStateUndefined ||
+                 type == RX8664Plt32)) {
                 t.is_undefined = t.is_absolute = false;
                 t.symbol_address = ld::dyn_plt_va(ctx, im);
                 t.address =
@@ -368,6 +382,15 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 ld::u32_store(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Gottpoff: {
+            if (ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi)) {
+                uint64_t slot = ld::input_section_address(
+                    ctx, ctx->output.got_section, 8 * im->got_index);
+
+                ld::u32_store(
+                    loc, static_cast<uint32_t>(
+                             slot + static_cast<uint64_t>(rl->r_addend) - P));
+                break;
+            }
             /* initial-exec -> local-exec (lld's relaxTlsIeToLe) */
             uint8_t *in = loc - 3, reg = 0;
 

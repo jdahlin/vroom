@@ -1539,7 +1539,10 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                    libstdc++'s __cpp17_iterator concept: { *it }) */
                 bool pointer_types_only =
                     op == PreprocessingOpOrPunc::Star && !other && !subscript;
-                if (open_templates && !pointer_types_only)
+                /* (templates that yield classes only give no pointer or
+                   arithmetic type: pair's operator pair<Q1, Q2>()) */
+                if (open_templates && !pointer_types_only &&
+                    !conversion_templates_yield_classes(ot.entity))
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class with conversion "
@@ -1823,8 +1826,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                    candidate; the caller's built-in * finds the class
                    operand no pointer */
                 if (!target.unqualified() &&
-                    op == PreprocessingOpOrPunc::Star && !other && !subscript &&
-                    fns.empty())
+                    ((op == PreprocessingOpOrPunc::Star && !other &&
+                      !subscript && fns.empty()) ||
+                     conversion_functions_yield_classes(ot.entity)))
                     return AnalysisResult::WellFormed;
                 if (!target.unqualified())
                     return not_supported_because(

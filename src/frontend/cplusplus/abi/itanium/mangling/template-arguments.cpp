@@ -412,6 +412,12 @@ bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
         }
         return done;
     }
+    /* (a literal is an <expr-primary>, a <template-arg> by itself) */
+    if (analysis.entity_table[d].value ==
+        dependent_value_code(DependentValueForm::NullptrLiteral)) {
+        expr_primary_nullptr();
+        return true;
+    }
     enc.write(Terminal::XTemplateArgExpression);
     if (!expression_of_dependent_value(d))
         return false;

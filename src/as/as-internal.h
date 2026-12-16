@@ -157,6 +157,7 @@ struct Context {
     /* x86-64: the next instruction, a legacy SSE one, is encoded as VEX; this
      * is its extra source register + 1 (0: not derived) */
     int x64_vex_derived;
+    int x64_encoding; /* 1 under {vex}, 2 under {evex} */
     /* ... and has a ymm operand: VEX.L (vunpcklpd %ymm9, %ymm8, %ymm12) */
     bool x64_vex_derived_256;
     /* x86: after .intel_syntax noprefix */

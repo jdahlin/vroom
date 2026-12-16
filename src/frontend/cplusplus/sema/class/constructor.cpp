@@ -2679,6 +2679,21 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         sole_id && sole_id.is_identifier() &&
         tokens.identifier(sole_id.token()) == entity_table[c].name;
     TokenIndex delegating_id = {};
+    if (sole && !delegating_item && sole_id.is_identifier()) {
+        /* [class.base.init]/3: the class may be named by any name that
+           denotes it, a typedef-name (ICU's `using UNF = ...; : UNF(x)`)
+           included, unless a member of that name hides it */
+        uint32_t name = tokens.identifier(sole_id.token());
+        EntityIndex found = declared_in(c, name, LookupFilter::Any);
+        if (!found)
+            found = with_value(current_scope, c, [&] { return lookup(name); });
+        if (found && entity_table[found].kind == Entity::Kind::TypedefName) {
+            const struct Type &alias =
+                type_table[entity_table[found].type.unqualified()];
+            delegating_item =
+                alias.kind == Type::Kind::ClassType && alias.entity == c;
+        }
+    }
     if (sole && !delegating_item &&
         sole_id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::ClassOrDecltype)) {
         /* (the class sole_id by its template-id, numpunct_byname<char>(...)

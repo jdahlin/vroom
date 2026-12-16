@@ -31,6 +31,88 @@ uint32_t vector_convert_node(cc::Context *c, cc::AstQualifiedType rt,
     return cc::builtin_node_new(c, cc::CcBuiltinConvertvector, rt, loc, &args);
 }
 
+/* a fresh automatic variable holding value; *init is its initialization */
+static uint32_t builtin_vector_temporary(cc::Context *c, uint32_t value,
+                                         cc::AstQualifiedType t, uint32_t *init,
+                                         uint32_t loc)
+{
+    uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
+    c->syms[sym].sc = cc::AstStorageAuto;
+    uint32_t tmp = cc::node_new(c, cc::AstNodeVariable, t, loc);
+    AST_NODE(tmp)->a = sym;
+    AST_NODE(tmp)->flags = cc::AstNodeFlagLvalue;
+    if (value)
+        *init = cc::node_new_operands(c, cc::AstNodeAssign, t, loc, tmp, value);
+    return tmp;
+}
+
+/* v[index] of a vector lvalue, index evaluated at run time */
+static uint32_t builtin_vector_element(cc::Context *c, uint32_t v,
+                                       cc::AstQualifiedType et, uint32_t index,
+                                       uint32_t loc)
+{
+    uint32_t p =
+        cc::cast_insert(c, cc::node_rvalue(c, v), cc::type_pointer(c, et),
+                        cc::AstCastVectorAddress);
+    uint32_t n = cc::node_new_operands(c, cc::AstNodeIndex, et, loc, p, index);
+    AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
+    return n;
+}
+
+/* clang's __builtin_shufflevector(a, mask), GCC's __builtin_shuffle(a, mask):
+ * lane i of the result is lane mask[i] mod N of a */
+static uint32_t builtin_vector_mask_shuffle(cc::Context *c, uint32_t a,
+                                            uint32_t mask, uint32_t loc)
+{
+    cc::AstQualifiedType at = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty),
+                         mt =
+                             AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(mask)->ty);
+
+    if (!cc::type_is_vector(c, at) || cc::type_is_bool_vector(c, at) ||
+        !cc::type_is_vector(c, mt) ||
+        !cc::type_is_integer(c, AST_TYPE(c, mt)->base) ||
+        common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext,
+                                     AST_TYPE(c, at)->n) !=
+            common::nonzero_or<uint64_t>(AST_TYPE(c, mt)->ext,
+                                         AST_TYPE(c, mt)->n)) {
+        cc::report_error(c, loc,
+                         "__builtin_shufflevector with two arguments needs a "
+                         "vector and an integer vector of as many elements");
+        return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
+    }
+    cc::AstQualifiedType et = AST_TYPE(c, at)->base,
+                         mask_et = AST_TYPE(c, mt)->base;
+    auto lanes = static_cast<uint32_t>(
+        common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext, AST_TYPE(c, at)->n));
+    uint32_t init_a = 0, init_m = 0;
+    uint32_t source = builtin_vector_temporary(c, a, at, &init_a, loc);
+    uint32_t index = builtin_vector_temporary(c, mask, mt, &init_m, loc);
+    uint32_t result = builtin_vector_temporary(c, 0, at, nullptr, loc);
+    uint32_t sequence = cc::lowering_sequence(c, init_a, init_m);
+
+    for (uint32_t i = 0; i < lanes; i++) {
+        uint32_t lane = cc::node_rvalue(
+            c, builtin_vector_element(
+                   c, index, mask_et,
+                   cc::node_integer_new(c, i, c->t_ptrdiff, loc), loc));
+        uint32_t wrapped = cc::node_binary_new(
+            c, lex::LexTokenAmpersand, c->t_ptrdiff,
+            cc::cast_insert(c, lane, c->t_ptrdiff, cc::AstCastInteger),
+            cc::node_integer_new(c, lanes - 1, c->t_ptrdiff, loc), loc);
+        uint32_t picked = cc::node_rvalue(
+            c, builtin_vector_element(c, source, et, wrapped, loc));
+        uint32_t store = cc::node_new_operands(
+            c, cc::AstNodeAssign, et, loc,
+            builtin_vector_element(
+                c, result, et, cc::node_integer_new(c, i, c->t_ptrdiff, loc),
+                loc),
+            picked);
+
+        sequence = cc::lowering_sequence(c, sequence, store);
+    }
+    return cc::lowering_sequence(c, sequence, cc::node_rvalue(c, result));
+}
+
 /*
  * __builtin_shufflevector(a, b, i...): lanes of a then b picked by constant
  * indices (-1: undefined, here 0), a vector of as many lanes;
@@ -68,6 +150,9 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
     b = cc::node_rvalue(c, cc::assignment_parse(c));
     cc::id_list_append(c, &args, a);
     cc::id_list_append(c, &args, b);
+    if (cc::token_accept(c, lex::LexTokenRightParen)) {
+        return builtin_vector_mask_shuffle(c, a, b, loc);
+    }
     if (!cc::type_is_vector(c, at) ||
         !cc::type_is_compatible(
             c, at, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(b)->ty))) {

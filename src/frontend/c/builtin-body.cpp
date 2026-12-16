@@ -441,6 +441,16 @@ static const auto x86_header_bodies = std::to_array<const cc::X86HeaderBody>({
      .text = X86_ASM("mfence"),
      .result = 'v',
      .params = 0},
+    {.name = "__builtin_ia32_pause",
+     .text = X86_ASM("pause"),
+     .result = 'v',
+     .params = 0},
+    {.name = "__builtin_ia32_rdtsc",
+     .text =
+         "({ unsigned __a, __d; __asm__ __volatile__(\"rdtsc\" : \"=a\"(__a), "
+         "\"=d\"(__d)); ((unsigned long long)__d << 32) | __a; })",
+     .result = 'W',
+     .params = 0},
     {.name = "_mm_pause", .text = X86_ASM("pause"), .result = 'v', .params = 0},
     {.name = "_mm_setcsr",
      .text = R"(({ __asm__ __volatile__("ldmxcsr %0" :: "m"(__x)); }))",

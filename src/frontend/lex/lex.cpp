@@ -2392,9 +2392,10 @@ const lex::File *file_digit_separators_remove(const lex::File *f)
     return nf;
 }
 
-/* C89 (strict): no line comments; "//" outside comments and literals is
- * two '/' tokens.  The copy has a space between them, so a column after one
- * moves by one. */
+/* C89 (strict), as clang: two slashes still start a line comment, except when
+ * a '*' follows them: then they keep the C89 meaning, a division and a block
+ * comment.  The copy has a space between the two, so a column after them moves
+ * by one. */
 const lex::File *file_c89_convert(const lex::File *f)
 {
     const char *s = f->src;
@@ -2414,7 +2415,7 @@ const lex::File *file_c89_convert(const lex::File *f)
         char ch = s[i];
         size_t j = 0;
 
-        if (ch == '/' && i + 1 < n && s[i + 1] == '/') {
+        if (ch == '/' && i + 2 < n && s[i + 1] == '/' && s[i + 2] == '*') {
             b[o++] = '/';
             b[o++] = ' ';
             i++;

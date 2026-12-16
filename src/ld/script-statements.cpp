@@ -436,60 +436,76 @@ static void script_program_headers_parse(ld::Context *ctx)
     ld::script_character_expect(ctx, '}');
 }
 
+/* one node, "NAME { global: ...; local: ...; } DEPS;"; false after an error */
+static bool script_version_node_parse(ld::Context *ctx)
+{
+    ld::VersionNode v = {.name = ""};
+    if (!ld::script_character_peek(ctx, '{'))
+        v.name = ld::script_name_parse(ctx);
+    ld::script_character_expect(ctx, '{');
+    bool local = false;
+    while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}')) {
+        if (ld::script_character_consume(ctx, ';'))
+            continue;
+        if (ld::script_word_consume(ctx, "global")) {
+            ld::script_character_expect(ctx, ':');
+            local = false;
+            continue;
+        }
+        if (ld::script_word_consume(ctx, "local")) {
+            ld::script_character_expect(ctx, ':');
+            local = true;
+            continue;
+        }
+        if (ld::script_word_consume(ctx, "extern")) {
+            ld::script_error_report(ctx, "VERSION extern not supported");
+            ctx->script.cursor = ctx->script.end;
+            return false;
+        }
+        char *n = ld::script_name_parse(ctx);
+        if (!*n) {
+            ld::script_error_report(ctx, "unexpected token in VERSION");
+            ctx->script.cursor = ctx->script.end;
+            return false;
+        }
+        if (local)
+            VVEC_PUSH(ctx->script.version_locals, n, ld::region_alloc);
+        else
+            VVEC_PUSH(v.globs, n, ld::region_alloc);
+        ld::script_character_expect(ctx, ';');
+    }
+    ld::script_character_expect(ctx, '}');
+    while (!ld::script_is_at_end(ctx) &&
+           !ld::script_character_peek(ctx, ';')) /* dependencies */
+        if (!*ld::script_name_parse(ctx)) {
+            ld::script_error_report(ctx, "unexpected token in VERSION");
+            ctx->script.cursor = ctx->script.end;
+            return false;
+        }
+    ld::script_character_expect(ctx, ';');
+    if (*v.name)
+        ctx->script.version_definition_count++;
+    VVEC_PUSH(ctx->script.version_nodes, v, ld::region_alloc);
+    return true;
+}
+
 static void script_version_parse(ld::Context *ctx)
 {
     ld::script_character_expect(ctx, '{');
-    while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}')) {
-        ld::VersionNode v = {.name = ""};
-        if (!ld::script_character_peek(ctx, '{'))
-            v.name = ld::script_name_parse(ctx);
-        ld::script_character_expect(ctx, '{');
-        bool local = false;
-        while (!ld::script_is_at_end(ctx) &&
-               !ld::script_character_peek(ctx, '}')) {
-            if (ld::script_character_consume(ctx, ';'))
-                continue;
-            if (ld::script_word_consume(ctx, "global")) {
-                ld::script_character_expect(ctx, ':');
-                local = false;
-                continue;
-            }
-            if (ld::script_word_consume(ctx, "local")) {
-                ld::script_character_expect(ctx, ':');
-                local = true;
-                continue;
-            }
-            if (ld::script_word_consume(ctx, "extern")) {
-                ld::script_error_report(ctx, "VERSION extern not supported");
-                ctx->script.cursor = ctx->script.end;
-                return;
-            }
-            char *n = ld::script_name_parse(ctx);
-            if (!*n) {
-                ld::script_error_report(ctx, "unexpected token in VERSION");
-                ctx->script.cursor = ctx->script.end;
-                return;
-            }
-            if (local)
-                VVEC_PUSH(ctx->script.version_locals, n, ld::region_alloc);
-            else
-                VVEC_PUSH(v.globs, n, ld::region_alloc);
-            ld::script_character_expect(ctx, ';');
-        }
-        ld::script_character_expect(ctx, '}');
-        while (!ld::script_is_at_end(ctx) &&
-               !ld::script_character_peek(ctx, ';')) /* dependencies */
-            if (!*ld::script_name_parse(ctx)) {
-                ld::script_error_report(ctx, "unexpected token in VERSION");
-                ctx->script.cursor = ctx->script.end;
-                return;
-            }
-        ld::script_character_expect(ctx, ';');
-        if (*v.name)
-            ctx->script.version_definition_count++;
-        VVEC_PUSH(ctx->script.version_nodes, v, ld::region_alloc);
-    }
+    while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}'))
+        if (!script_version_node_parse(ctx))
+            return;
     ld::script_character_expect(ctx, '}');
+}
+
+/* --version-script's file: a VERSION command's nodes without the command */
+VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len)
+{
+    ctx->script.cursor = ctx->script.file = text;
+    ctx->script.end = text + len;
+    while (!ld::script_is_at_end(ctx))
+        if (!script_version_node_parse(ctx))
+            return;
 }
 
 VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len)
