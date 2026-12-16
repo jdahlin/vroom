@@ -910,17 +910,37 @@ bool SemanticAnalysis::writes_lambda(SyntaxRef d)
         return tokens[t].kind == TokenKind::OperatorOrPunctuator &&
                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) == op;
     };
-    for (TokenIndex t = d.first_token(); t + 2 < end; t++)
-        /* (not one of a default argument, which is no part of the
-           signature) */
+    /* (a default argument is no part of the signature: skipped to the
+       ',' or ')' that ends it) */
+    bool in_default = false;
+    unsigned depth = 0;
+    for (TokenIndex t = d.first_token(); t + 2 < end; t++) {
+        if (in_default) {
+            if (is(t, PreprocessingOpOrPunc::LeftParenthesis) ||
+                is(t, PreprocessingOpOrPunc::LeftBrace) ||
+                is(t, PreprocessingOpOrPunc::LeftBracket))
+                depth++;
+            bool closes = is(t, PreprocessingOpOrPunc::RightParenthesis) ||
+                          is(t, PreprocessingOpOrPunc::RightBrace) ||
+                          is(t, PreprocessingOpOrPunc::RightBracket);
+            if (depth && closes)
+                depth--;
+            else if (!depth && (closes || is(t, PreprocessingOpOrPunc::Comma) ||
+                                is(t, PreprocessingOpOrPunc::Greater)))
+                in_default = false;
+            continue;
+        }
+        if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+            tokens[t].op_or_punc == PreprocessingOpOrPunc::Equal) {
+            in_default = true;
+            continue;
+        }
         if (is(t, PreprocessingOpOrPunc::LeftBracket) &&
-            !(t > d.first_token() &&
-              tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
-              tokens[t - 1].op_or_punc == PreprocessingOpOrPunc::Equal) &&
             is(t + 1, PreprocessingOpOrPunc::RightBracket) &&
             (is(t + 2, PreprocessingOpOrPunc::LeftBrace) ||
              is(t + 2, PreprocessingOpOrPunc::LeftParenthesis)))
             return true;
+    }
     return false;
 }
 
