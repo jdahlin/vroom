@@ -72,6 +72,19 @@ QualifiedType SemanticAnalysis::remove_cv(QualifiedType t, Qualifiers cv)
  * and function types.  False when P and A do not match or deductions
  * conflict.
  */
+/* [dcl.type.auto.deduct]: a non-type parameter declared auto, or a pointer
+   to that (auto **), takes a value of type y */
+bool SemanticAnalysis::deduces_placeholder_pointer(QualifiedType x,
+                                                   QualifiedType y) const
+{
+    while (type_table[x.unqualified()].kind == Type::Kind::Pointer &&
+           type_table[y.unqualified()].kind == Type::Kind::Pointer) {
+        x = type_table[x.unqualified()].operand;
+        y = type_table[y.unqualified()].operand;
+    }
+    return type_table[x.unqualified()].kind == Type::Kind::Placeholder;
+}
+
 bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                                    OwnedArray<TemplateArgument> &deduced,
                                    OwnedArray<bool> &set, bool exact)
@@ -524,8 +537,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 if (depends_on_template_parameter(x.type)) {
                     if (!deduce_type(x.type, y.type, deduced, set, exact))
                         return false;
-                } else if (type_table[x.type.unqualified()].kind !=
-                               Type::Kind::Placeholder &&
+                } else if (!deduces_placeholder_pointer(x.type, y.type) &&
                            !(x.type.unqualified() == y.type.unqualified())) {
                     /* [impl.clang]: matching a partial specialization, an
                        integral value converts to its parameter's integral

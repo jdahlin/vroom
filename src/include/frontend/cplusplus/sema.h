@@ -10014,6 +10014,7 @@ class SemanticAnalysis
     bool pack_base_aggregate(const FunctionTemplate &record,
                              ClassSpecifier specifier) const;
     bool placeholder_type_deduces(QualifiedType x, QualifiedType y) const;
+    bool deduces_placeholder_pointer(QualifiedType x, QualifiedType y) const;
     bool deduce_argument(const TemplateArgument &x, const TemplateArgument &y,
                          OwnedArray<TemplateArgument> &d,
                          OwnedArray<bool> &set);
