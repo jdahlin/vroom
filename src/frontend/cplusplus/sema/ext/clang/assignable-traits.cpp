@@ -17,8 +17,6 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -65,7 +63,7 @@ SemanticAnalysis::operation_triviality(SemanticIndex node) const
         }
         case SemanticNode::Kind::Construct:
             /* (a trivial one that is not public is a call, for its access) */
-            if (!function_of(s.entity_b()).is_trivial())
+            if (!entity_table[s.entity_b()].trivial)
                 return Triviality::NotTrivial;
             break;
         case SemanticNode::Kind::Call:
@@ -108,7 +106,7 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
     if (!void_operand && !unassignable) {
         if (lk.kind == Type::Kind::ClassType) {
             require_complete(lk.entity);
-            if (!class_of(lk.entity).size())
+            if (!entity_table[lk.entity].details().size)
                 return not_supported_because(n, "expr.ass",
                                              "an assignability trait whose "
                                              "left operand class has no size");
@@ -189,7 +187,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             type_table[from.type.unqualified()].kind == Type::Kind::ClassType) {
             require_complete(type_table[from.type.unqualified()].entity);
             EntityIndex uc = type_table[from.type.unqualified()].entity;
-            if (!class_of(uc).size())
+            if (!entity_table[uc].details().size)
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
                                              "a class that has no size");
@@ -197,7 +195,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                followed for a class that cannot be */
             if (!u_reference)
                 for (EntityIndex k : constructors_of(uc))
-                    if (function_of(k).is_deleted() &&
+                    if (entity_table[k].deleted &&
                         copy_or_move_constructor(uc, k))
                         return not_supported_because(
                             n, "dcl.init.ref",

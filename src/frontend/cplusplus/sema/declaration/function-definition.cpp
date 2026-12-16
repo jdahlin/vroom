@@ -17,8 +17,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -144,7 +142,7 @@ void SemanticAnalysis::defer_needs_of_instantiated_body(EntityIndex f)
     defer_next_body_needs = false;
     if (!defer || !f)
         return;
-    if (!entity_table[f].member_definition_needed && !method_of(f).is_virtual())
+    if (!entity_table[f].member_definition_needed && !entity_table[f].virtual_)
         needs_deferred_by = f;
     else
         needs_deferred_by = 0;
@@ -268,7 +266,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
     if (skip_unneeded_member_body) {
         skip_unneeded_member_body = false;
         if (f && !entity_table[f].member_definition_needed &&
-            !method_of(f).is_virtual() &&
+            !entity_table[f].virtual_ &&
             explicitly_instantiated(f) !=
                 EntityDetails::InstantiationKind::Definition) {
             entity_table[f].defined = false;
@@ -289,7 +287,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
             result = uses;
     }
     if (result == AnalysisResult::IllFormed && f &&
-        !function_of(f).is_consteval() &&
+        !entity_table[f].immediate &&
         entity_table[f].kind == Entity::Kind::Function &&
         !entity_table[f].placeholder_return &&
         tokens.files.behavior.has(
@@ -472,9 +470,10 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     SemanticIndex members = {};
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
-    if (ctor_init || function_of(f).is_constructor())
+    if (ctor_init ||
+        entity_table[f].special == Entity::SpecialMember::Constructor)
         result = worse(result, ctor_initializer(ctor_init, members));
-    else if (function_of(f).is_destructor() &&
+    else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
              !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
                destructor_vtable_store_unneeded(entity_table[f].enclosing)))
@@ -505,7 +504,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     if (handlers) {
         current_scope = parameters;
         ScopedValue<bool> in_handler(function_state.constructor_handler,
-                                     function_of(f).is_constructor());
+                                     entity_table[f].special ==
+                                         Entity::SpecialMember::Constructor);
         result = worse(result, function_handlers(handlers, handled));
         /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
            constructor shall not be a function-try-block; clang's extension */
@@ -518,7 +518,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     }
     result = finish_return_deduction(definition, result, returns);
     SemanticIndex destructions = {};
-    if (function_of(f).is_destructor()) {
+    if (entity_table[f].special == Entity::SpecialMember::Destructor) {
         /* [class.dtor]/16: "A destructor ... is potentially invoked" for
            each potentially constructed subobject ([class.dtor]/13): an
            inaccessible or deleted destructor makes the definition
@@ -526,7 +526,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            reports it at the class */
         OwnedArray<EntityIndex> subobjects;
         EntityIndex owner = entity_table[f].enclosing;
-        if (!class_of(owner).is_union())
+        if (!entity_table[owner].union_)
             subobject_classes(owner, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
@@ -548,7 +548,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            [class.free]): an ambiguous lookup, none usual, or a deleted
            one makes the definition ill-formed (an implicit destructor's
            is the class's, virtual-function.cpp) */
-        if (method_of(f).is_virtual() && !function_of(f).is_deleted() &&
+        if (entity_table[f].virtual_ && !entity_table[f].deleted &&
             !entity_table[owner].instantiation) {
             EntityIndex chosen{};
             bool sized = false;
@@ -558,7 +558,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 chosen, sized);
             if (dr != AnalysisResult::WellFormed)
                 result = worse(result, dr);
-            else if (chosen && function_of(chosen).is_deleted())
+            else if (chosen && entity_table[chosen].deleted)
                 result = worse(
                     result,
                     ill_formed(definition,
@@ -739,7 +739,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            value and has no return statement flows off its end
            ([stmt.return]/2), which clang diagnoses until C++23 */
         if (!b.has(LanguageFeature::ConstexprWithoutConstantResult) &&
-            !returns_void && !found.returns && !function_of(f).is_deleted())
+            !returns_void && !found.returns && !entity_table[f].deleted)
             result =
                 worse(result,
                       ill_formed_at_token(first_token(compound),

@@ -11,8 +11,6 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -351,7 +349,7 @@ bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
 {
     const Entity &x = entity_table[c];
     for (EntityIndex k : constructors_of(x))
-        if (!function_of(k).is_implicit() &&
+        if (!entity_table[k].implicit &&
             type_table[entity_table[k].type.unqualified()].parameter_count ==
                 entity_table[k].details().default_arguments)
             return true;
@@ -372,8 +370,7 @@ bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
         if (required <= f.default_arguments)
             return true;
     }
-    sema::Class cls = class_of(c);
-    if (cls.is_union() && x.member_count)
+    if (x.union_ && x.member_count)
         return false;
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
@@ -382,13 +379,13 @@ bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
             continue;
         /* (7.4): "each direct non-variant non-static data member
            M of T has a default member initializer or ..." */
-        if (m.details().default_initializer && !cls.is_union())
+        if (m.details().default_initializer && !x.union_)
             continue;
         EntityIndex member = member_index;
         const struct Type &own = type_table[m.type.unqualified()];
-        if (!cls.is_union() && own.kind == Type::Kind::ClassType &&
+        if (!x.union_ && own.kind == Type::Kind::ClassType &&
             entity_table[own.entity].details().anonymous_object == member &&
-            class_of(own.entity).is_union()) {
+            entity_table[own.entity].union_) {
             /* (7.6): an anonymous union member has an initialized member */
             if (variant_initialized(member))
                 continue;
@@ -927,7 +924,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         }
         if (record.kind == Type::Kind::ClassType) {
             require_complete(record.entity);
-            if (definition && !class_of(record.entity).size() &&
+            if (definition && !entity_table[record.entity].details().size &&
                 entity_table[record.entity].instantiation &&
                 !entity_table[record.entity].defined) {
                 /* [temp.inst]/2: a class template specialization named before
@@ -984,7 +981,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 return refused;
             }
             /* [basic.def]/5 */
-            if (definition && !class_of(record.entity).size())
+            if (definition && !entity_table[record.entity].details().size)
                 return ill_formed_at_token(id,
                                            "in the definition of an object, "
                                            "the type of that object shall "
@@ -1364,7 +1361,7 @@ AnalysisResult
 SemanticAnalysis::compatible_exceptions(TokenIndex id, EntityIndex prior,
                                         ExceptionSpecification now)
 {
-    ExceptionSpecification before = function_of(prior).exceptions();
+    ExceptionSpecification before = entity_table[prior].exceptions;
     /* (an entity whose specification is not recorded: an implicitly
        declared one but a deallocation function) */
     if (before.allows == ExceptionSpecification::Allowance::Implicit ||

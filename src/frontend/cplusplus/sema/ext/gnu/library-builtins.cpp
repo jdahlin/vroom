@@ -23,7 +23,6 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include <limits>
 
@@ -955,7 +954,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
                     "on an object of a class that is not "
                     "trivially copyable");
             require_complete(c);
-            uint64_t bytes = class_of(c).size();
+            uint64_t bytes = entity_table[c].details().size;
             if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8 &&
                 bytes != 16)
                 return not_supported_builtin(

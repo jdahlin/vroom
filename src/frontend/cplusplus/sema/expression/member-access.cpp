@@ -14,8 +14,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -309,7 +307,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         at == overloaded_callee)
         for (EntityIndex overload : overloads_of(next_overload))
             if (entity_table[overload].nonstatic_member ||
-                function_of(overload).is_explicit_object())
+                entity_table[overload].explicit_object)
                 mixed_set = true;
     /* [over.match.funcs]/4 (C++23): the object expression of an explicit
        object member function is its first argument: bound as one's
@@ -351,7 +349,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             for (EntityIndex overload : overloads_of(next_overload))
                 if (entity_table[overload].kind != Entity::Kind::Function ||
                     !entity_table[overload].nonstatic_member ||
-                    function_of(overload).is_explicit_object())
+                    entity_table[overload].explicit_object)
                     all_nonstatic = false;
             if (all_nonstatic)
                 return ill_formed_at_token(
@@ -979,7 +977,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         require_complete(qscope.entity);
         if (qscope.global || qscope.dependent || !qscope.entity ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
-            !class_of(qscope.entity).size())
+            !entity_table[qscope.entity].details().size)
             return not_supported_because(n, "expr.ref",
                                          "a qualified pseudo-member name whose "
                                          "scope is not a complete class");
@@ -1011,7 +1009,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     /* a specialization whose definition could not be analysed is no
        incomplete class */
-    if (!class_of(c).size() && entity_table[c].instantiation &&
+    if (!entity_table[c].details().size && entity_table[c].instantiation &&
         instantiations[entity_table[c].instantiation].has_failure)
         return not_supported_caused_by(
             n, "temp.inst",
@@ -1020,22 +1018,22 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     /* [expr.ref]/4: "unless the class member access appears in the
        definition of that class": after this in a member's declarator
        ([expr.prim.this]/2) the members declared so far are found */
-    bool declarator_of_class = !class_of(c).size() && entity_table[c].defined &&
-                               in_declarator_with_this() &&
-                               c == function_state.this_class;
+    bool declarator_of_class =
+        !entity_table[c].details().size && entity_table[c].defined &&
+        in_declarator_with_this() && c == function_state.this_class;
     bool in_definition = false;
     for (EntityIndex d = defining_class; d && !in_definition;
          d = entity_table[d].enclosing)
         if (d == c)
             in_definition = true;
-    if (!class_of(c).size() && entity_table[c].defined && in_definition &&
-        !declarator_of_class)
+    if (!entity_table[c].details().size && entity_table[c].defined &&
+        in_definition && !declarator_of_class)
         /* [expr.ref]/4: in the definition of the class, a complete-class
            context ([class.mem]/6) whose layout is not known yet */
         return not_supported_because(
             n, "expr.ref",
             "a member access of the class being defined before its layout");
-    if (!class_of(c).size() && !declarator_of_class)
+    if (!entity_table[c].details().size && !declarator_of_class)
         return ill_formed(n,
                           "the class type shall be complete unless the class "
                           "member access appears in the definition of that "

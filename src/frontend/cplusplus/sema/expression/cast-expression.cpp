@@ -9,7 +9,6 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -551,8 +550,8 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             "a member pointer cast that also changes the member type or cv");
     require_complete(b);
     require_complete(d);
-    if (class_of(d).size() && base_subobjects(d, b) == 0 &&
-        class_of(b).size() && base_subobjects(b, d)) {
+    if (entity_table[d].details().size && base_subobjects(d, b) == 0 &&
+        entity_table[b].details().size && base_subobjects(b, d)) {
         /* [conv.mem]/2; [expr.cast]/4: "a pointer to member of an
            unambiguous non-virtual base class type may be explicitly
            converted to ... a pointer to member of a derived class type"
@@ -575,7 +574,7 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             member_pointer_qualification(m, to);
         return r;
     }
-    if (!class_of(d).size() || !base_subobjects(d, b))
+    if (!entity_table[d].details().size || !base_subobjects(d, b))
         return not_supported_because(at, "expr.static.cast",
                                      "a member pointer cast between classes "
                                      "not related as derived and base");
@@ -822,7 +821,8 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
                 at, "expr.static.cast",
                 "a cast of a class whose definition was not analysed");
         }
-    if (!class_of(fp.entity).size() || !class_of(tp.entity).size())
+    if (!entity_table[fp.entity].details().size ||
+        !entity_table[tp.entity].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     bool upward = base_step(fp.entity, tp.entity, ambiguous) != 0;

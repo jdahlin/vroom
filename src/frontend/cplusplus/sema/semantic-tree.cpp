@@ -11,8 +11,6 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -71,7 +69,7 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     const auto &object = type_table[type.unqualified()];
     if (object.kind != Type::Kind::ClassType)
         return;
-    EntityIndex destructor = class_of(object.entity).destructor();
+    EntityIndex destructor = entity_table[object.entity].details().destructor;
     /* (a requirement deferred with an unused implicit member's definition,
        mark_needed, is no first use yet: the error stays for the use) */
     for (size_t i = 0;
@@ -144,7 +142,8 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                    template specialization's definition.  Constructors'
                    only: the list also has functions named in operands not
                    evaluated (std::declval, whose definition is ill-formed) */
-                if (function_of(f).is_constructor() &&
+                if (entity_table[f].special ==
+                        Entity::SpecialMember::Constructor &&
                     need_specialization_definition(current_declaration, f) !=
                         AnalysisResult::WellFormed)
                     return;
@@ -153,7 +152,8 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                    its definition wanted at the end of the translation unit,
                    as a needed member's; without it the call named a weak
                    undefined symbol, 0 at run time */
-                if (!function_of(f).is_constructor() &&
+                if (entity_table[f].special !=
+                        Entity::SpecialMember::Constructor &&
                     entity_table[f].instantiation) {
                     uint32_t idx = entity_table[f].instantiation.index();
                     InstantiationRecord &rec = instantiations.at_index(idx);
@@ -249,8 +249,8 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
            call through an explicitly qualified name, which the call marks
            (postfix_expression's call); a virtual call or a pointer to
            member is no use of it (a destructor is: [class.dtor]/12) */
-        if (function && method_of(function).is_pure() &&
-            method_of(function).is_virtual() &&
+        if (function && entity_table[function].pure &&
+            entity_table[function].virtual_ &&
             entity_table[entity_table[function].enclosing]
                     .details()
                     .destructor != function)
@@ -295,9 +295,9 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                 require_complete(object);
             const struct Type &record = type_table[object.unqualified()];
             if (record.kind == Type::Kind::ClassType &&
-                class_of(record.entity).destructor())
+                entity_table[record.entity].details().destructor)
                 default_argument_needed.append(
-                    class_of(record.entity).destructor());
+                    entity_table[record.entity].details().destructor);
         }
     }
     SemanticNode n;

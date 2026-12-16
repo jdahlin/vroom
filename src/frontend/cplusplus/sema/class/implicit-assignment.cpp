@@ -31,7 +31,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -69,7 +68,7 @@ bool SemanticAnalysis::move_assignment_operator(EntityIndex f,
    that uses it), or by a declaration whose function-body is = delete */
 bool SemanticAnalysis::declared_deleted(EntityIndex f) const
 {
-    if (function_of(f).is_deleted())
+    if (entity_table[f].deleted)
         return true;
     for (uint32_t d = entity_table[f].first_declaration; d;
          d = entity_table.declaration(d).next) {
@@ -148,7 +147,8 @@ bool SemanticAnalysis::implicit_is_bytewise(EntityIndex c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (class_of(c).is_dynamic() || class_of(c).has_virtual_bases() ||
+    if (entity_table[c].details().dynamic ||
+        entity_table[c].details().virtual_base_count ||
         x.closure_assignment_deleted)
         return false;
     for (EntityIndex e : members_of(x)) {
@@ -263,7 +263,7 @@ void SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        if (!function_of(f).is_implicit() && !declared_deleted(f))
+        if (!entity_table[f].implicit && !declared_deleted(f))
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
         if (move_assignment_operator(f, c))
@@ -319,9 +319,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
-        if (function_of(f).is_implicit() && !function_of(f).is_deleted() &&
-            !entity_table[f].definition &&
-            (named || !function_of(f).is_trivial()))
+        if (entity_table[f].implicit && !entity_table[f].deleted &&
+            !entity_table[f].definition && (named || !entity_table[f].trivial))
             operators.append(f);
     QualifiedType self =
         QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
@@ -362,25 +361,6 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
         unsupported.resize(before);
     }
     return AnalysisResult::WellFormed;
-}
-
-/* [class.copy.assign]/12: "the direct base classes of X are assigned
-   first, in the order of their declaration in the base-specifier-list,
-   and then the immediate non-static data members of X are assigned, in
-   the order in which they were declared" (a virtual base by each class
-   that names it: "It is unspecified whether subobjects representing
-   virtual base classes are assigned more than once") */
-void SemanticAnalysis::assignment_order(EntityIndex c,
-                                        OwnedArray<EntityIndex> &order) const
-{
-    Optional<sema::Class> cls = as_class(c);
-    if (!cls)
-        return;
-    for (EntityIndex base_index : cls->bases())
-        order.append(base_index);
-    for (EntityIndex member_index : cls->members())
-        if (!entity_table[member_index].base_subobject)
-            order.append(member_index);
 }
 
 /*
@@ -478,9 +458,13 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                                       OwnedArray<SemanticIndex> &statements)
 {
     TokenIndex at = n.first_token();
-    OwnedArray<EntityIndex> order;
-    assignment_order(c, order);
-    for (EntityIndex e : order) {
+    /* [class.copy.assign]/12: "the direct base classes of X are assigned
+       first, in the order of their declaration in the base-specifier-list,
+       and then the immediate non-static data members of X are assigned, in
+       the order in which they were declared" (a virtual base by each class
+       that names it: "It is unspecified whether subobjects representing
+       virtual base classes are assigned more than once") */
+    for (EntityIndex e : class_of(c).direct_subobjects()) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         const struct Type &parameter =

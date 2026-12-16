@@ -6,7 +6,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "../../parser/template/declared-templates.h"
 #include "common/span.h"
 
@@ -2711,7 +2710,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
                               "template arguments",
                               "temp.spec");
         }
-        if (!entity_table[outer].defined || class_of(outer).is_union() ||
+        if (!entity_table[outer].defined || entity_table[outer].union_ ||
             entity_table[outer].details().explicitly_instantiated !=
                 EntityDetails::InstantiationKind::None)
             return not_supported_because(n, "temp.explicit",
@@ -2749,7 +2748,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
     if (!k.defined)
         return ill_formed(n, "an explicit instantiation of an undefined class",
                           "temp.explicit");
-    if (class_of(c).is_union())
+    if (entity_table[c].union_)
         return not_supported_because(n, "temp.explicit",
                                      "an explicit instantiation of a union");
     if (!member_class) {

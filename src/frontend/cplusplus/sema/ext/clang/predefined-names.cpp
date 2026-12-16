@@ -38,7 +38,6 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -252,7 +251,7 @@ static void spell_class(SemanticAnalysis &a, EntityIndex e, OwnedBuffer &out)
        specialization is instantiated (clang's specialization takes the
        attribute from its pattern then; one only named keeps its own) */
     if (x.instantiation && x.kind == Entity::Kind::ClassType &&
-        a.class_of(e).size() && a.specialized_template(e))
+        a.entity_table[e].details().size && a.specialized_template(e))
         for (const SemanticAnalysis::PreferredName &p : a.preferred_names) {
             if (p.template_entity != a.specialized_template(e))
                 continue;
@@ -269,7 +268,7 @@ static void spell_class(SemanticAnalysis &a, EntityIndex e, OwnedBuffer &out)
         append_identifier(a, x.name, out);
     else if (x.details().lambda)
         append(out, "(lambda)");
-    else if (a.class_of(e).is_union())
+    else if (a.entity_table[e].union_)
         append(out, "(unnamed union)");
     else
         append(out, "(unnamed struct)");
@@ -1011,7 +1010,7 @@ static bool function_prefix(SemanticAnalysis &a, EntityIndex e,
         else if (x.details().lambda)
             append(out, "(lambda)");
         else if (x.kind == Entity::Kind::ClassType) {
-            if (a.class_of(e).is_union())
+            if (a.entity_table[e].union_)
                 append(out, "(unnamed union)");
             else
                 append(out, "(unnamed struct)");

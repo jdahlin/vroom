@@ -357,15 +357,7 @@ namespace sema
 {
 class Enum;
 class Class;
-class Function;
-class Method;
-class VirtualMethod;
-class Constructor;
-class Destructor;
-class ConversionFunction;
-class Variable;
-class Field;
-class FunctionTemplate;
+struct SubobjectSteps;
 struct PriorDeclaration;
 } // namespace sema
 
@@ -2818,6 +2810,7 @@ class SemanticAnalysis
        SemaBase classes read Sema) */
     friend class sema::Enum;
     friend class sema::Class;
+    friend struct sema::SubobjectSteps;
 
     /* [basic.link]: every declaration of the translation unit, in order */
     void translation_unit();
@@ -2873,32 +2866,10 @@ class SemanticAnalysis
     StableArray<EnumProperties> enum_records;
     /* e as a class, none if it is no class */
     Optional<sema::Class> as_class(EntityIndex e) const;
-    /* e as a class, when e is already known to be a ClassType */
+    /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
-    /* e as a function, none if it is no function */
-    Optional<sema::Function> as_function(EntityIndex e) const;
-    /* e as a function, when e is already known to be a Function */
-    sema::Function function_of(EntityIndex e) const;
-    /* e as a non-static member function (including ctor/dtor/conversion) */
-    Optional<sema::Method> as_method(EntityIndex e) const;
-    sema::Method method_of(EntityIndex e) const;
-    Optional<sema::VirtualMethod> as_virtual_method(EntityIndex e) const;
-    /* e as a constructor, destructor, or conversion function */
-    Optional<sema::Constructor> as_constructor(EntityIndex e) const;
-    sema::Constructor constructor_of(EntityIndex e) const;
-    Optional<sema::Destructor> as_destructor(EntityIndex e) const;
-    Optional<sema::ConversionFunction>
-    as_conversion_function(EntityIndex e) const;
-    /* e as a variable or non-static data member (field) */
-    Optional<sema::Variable> as_variable(EntityIndex e) const;
-    sema::Variable variable_of(EntityIndex e) const;
-    Optional<sema::Field> as_field(EntityIndex e) const;
-    sema::Field field_of(EntityIndex e) const;
-    /* t as a template handle (function, class, variable, alias, concept) */
-    Optional<sema::FunctionTemplate> as_template(TemplateRef t) const;
-    sema::FunctionTemplate template_of(TemplateRef t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */
@@ -3135,46 +3106,6 @@ class SemanticAnalysis
     EntityIndex base_class_of(EntityIndex base_spec) const
     {
         return type_table[entity_table[base_spec].type.unqualified()].entity;
-    }
-    struct DirectSubobject {
-        EntityIndex entity = 0; /* base class if is_base, else data member */
-        EntityIndex member = 0; /* field in class_members (0 for empty base) */
-        QualifiedType type;
-        bool is_base = false;
-        bool empty_base = false;
-    };
-    /* allocation-free iteration over direct bases and non-static data members
-       in declaration order, skipping layout base_subobjects and unnamed
-       bit-fields */
-    template <typename F>
-    void for_each_direct_subobject(EntityIndex c, F &&fn) const
-    {
-        const Entity &x = entity_table[c];
-        for (EntityIndex base_index : bases_of(x)) {
-            const Entity &b = entity_table[base_index];
-            DirectSubobject sub;
-            sub.entity = base_class_of(base_index);
-            sub.type = b.type;
-            sub.is_base = true;
-            sub.empty_base = b.field == UINT32_MAX;
-            if (!sub.empty_base) {
-                sub.member = class_members[x.first_member + b.field];
-                sub.type = entity_table[sub.member].type;
-            }
-            if (!fn(sub))
-                return;
-        }
-        for (EntityIndex k : members_of(x)) {
-            const Entity &m = entity_table[k];
-            if (m.base_subobject || (m.bit_field && !m.name))
-                continue;
-            DirectSubobject sub;
-            sub.entity = k;
-            sub.member = k;
-            sub.type = m.type;
-            if (!fn(sub))
-                return;
-        }
     }
     /* class x's constructors that are called, in the order of the chain:
        not the trivial and deleted implicit ones (every_constructor) */
@@ -7934,9 +7865,8 @@ class SemanticAnalysis
     /* the subobject e (a base or a non-static data member) of *this */
     AnalysisResult subobject(TokenIndex at, EntityIndex e,
                              ExpressionMeaning &m);
-    /* [class.base.init]/13: c's direct bases, then its non-static data
-       members, in the order they are constructed */
-    void assignment_order(EntityIndex c, OwnedArray<EntityIndex> &order) const;
+    /* [class.base.init]/13: c's virtual bases, direct bases, then its
+       non-static data members, in the order they are constructed */
     void construction_order(EntityIndex c,
                             OwnedArray<EntityIndex> &order) const;
     /* the subobject object's initialization from value: its bytes, stored

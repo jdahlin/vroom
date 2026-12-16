@@ -254,7 +254,8 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
     EntityIndex c = 0;
     VTRY_SET(r, instantiate_class(n, ct, a.data(), count, c));
     require_complete(c);
-    if (entity_table[c].kind != Entity::Kind::ClassType || !class_of(c).size())
+    if (entity_table[c].kind != Entity::Kind::ClassType ||
+        !entity_table[c].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     found = class_member_lookup(
@@ -673,7 +674,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 declaration, "class.pre",
                 "a structured binding of a class that was not analysed"));
         if (source.kind != Type::Kind::ClassType ||
-            class_of(source.entity).is_union())
+            entity_table[source.entity].union_)
             return give_up(ill_formed(declaration,
                                       "the initializer of a structured "
                                       "binding declaration shall be of array "

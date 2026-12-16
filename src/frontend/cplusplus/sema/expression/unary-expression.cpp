@@ -23,8 +23,6 @@
 #include <algorithm>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -515,7 +513,7 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
                                          "whose entity is not a class");
         /* [class.mem]/6: a class is incomplete until its closing brace
            (the size is 0 until then; an empty class's is 1) */
-        if (!class_of(record.entity).size())
+        if (!entity_table[record.entity].details().size)
             return ill_formed(n, incomplete, subclause);
         return AnalysisResult::WellFormed;
     }
@@ -1362,7 +1360,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                type does not say it */
             if (callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                function_of(callee.entity_a()).exceptions().allows ==
+                entity_table[callee.entity_a()].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
@@ -1377,7 +1375,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
                 ExceptionSpecification::Allowance allows =
-                    function_of(callee.entity_a()).exceptions().allows;
+                    entity_table[callee.entity_a()].exceptions.allows;
                 if (allows == ExceptionSpecification::Allowance::Unknown)
                     return not_supported_because(
                         n, "expr.unary.noexcept",

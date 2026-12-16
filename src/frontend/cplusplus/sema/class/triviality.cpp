@@ -12,8 +12,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -65,7 +63,7 @@ bool SemanticAnalysis::copies_bytes(EntityIndex c) const
  */
 bool SemanticAnalysis::destroys(EntityIndex c) const
 {
-    return static_cast<bool>(class_of(c).destructor());
+    return static_cast<bool>(entity_table[c].details().destructor);
 }
 
 /* [class.temporary]/3: a class with a copy or move constructor that is not
@@ -78,8 +76,8 @@ bool SemanticAnalysis::trivial_class(EntityIndex c) const
     special_members(c, ImplicitMember::MoveConstructor, members);
     bool available = entity_table[c].bytewise_construction, trivial = true;
     for (EntityIndex f : members) {
-        available |= !function_of(f).is_deleted();
-        trivial &= function_of(f).is_deleted() || function_of(f).is_trivial();
+        available |= !entity_table[f].deleted;
+        trivial &= entity_table[f].deleted || entity_table[f].trivial;
     }
     return available && trivial && !destroys(c);
 }
@@ -101,9 +99,9 @@ bool SemanticAnalysis::trivial_special_members(EntityIndex c) const
           ImplicitMember::MoveConstructor, ImplicitMember::CopyAssignment,
           ImplicitMember::MoveAssignment})
         special_members(c, kind, members);
-    bool trivial = !class_of(c).is_dynamic() && !destroys(c);
+    bool trivial = !entity_table[c].details().dynamic && !destroys(c);
     for (EntityIndex f : members)
-        trivial &= function_of(f).is_trivial();
+        trivial &= entity_table[f].trivial;
     return trivial;
 }
 

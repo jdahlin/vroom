@@ -9,7 +9,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -147,7 +146,7 @@ EntityIndex SemanticAnalysis::user_declared_member(EntityIndex c,
     EntityIndex found;
     /* (one whose constraints are not satisfied is declared too) */
     for (EntityIndex f : members)
-        if ((!function_of(f).is_implicit() || function_of(f).is_defaulted()) &&
+        if ((!entity_table[f].implicit || entity_table[f].defaulted) &&
             (!found || (entity_table[found].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
             found = f;
@@ -162,7 +161,7 @@ bool SemanticAnalysis::user_provided_copy_assignment(EntityIndex c) const
     special_members(c, ImplicitMember::CopyAssignment, operators);
     bool provided = false;
     for (EntityIndex f : operators)
-        if (!function_of(f).is_implicit())
+        if (!entity_table[f].implicit)
             provided |= !declared_deleted(f);
     return provided;
 }
@@ -189,7 +188,7 @@ bool SemanticAnalysis::explicit_default_constructor(EntityIndex c) const
 bool SemanticAnalysis::defaults_member(EntityIndex c, ImplicitMember kind) const
 {
     EntityIndex f = user_declared_member(c, kind);
-    return f && function_of(f).is_defaulted();
+    return f && entity_table[f].defaulted;
 }
 
 /* whether class c, whose definition is complete, has no entity for its
@@ -239,8 +238,7 @@ bool SemanticAnalysis::subobjects_copy_from_const(EntityIndex c,
 bool SemanticAnalysis::user_declared_destructor(EntityIndex c) const
 {
     EntityIndex f = destructor_of(c);
-    return f &&
-           (!function_of(f).is_implicit() || function_of(f).is_defaulted());
+    return f && (!entity_table[f].implicit || entity_table[f].defaulted);
 }
 
 bool SemanticAnalysis::assigns(ImplicitMember kind)
@@ -270,8 +268,8 @@ bool SemanticAnalysis::trivially_declared(EntityIndex c, ImplicitMember kind,
         special_members(c, copying(kind), members);
     bool trivial = !members.empty() || bytewise_member(c, kind);
     for (EntityIndex f : members)
-        trivial &= function_of(f).is_trivial() &&
-                   !(usable && function_of(f).is_deleted());
+        trivial &=
+            entity_table[f].trivial && !(usable && entity_table[f].deleted);
     return trivial;
 }
 
@@ -372,7 +370,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
         OwnedArray<EntityIndex> members;
         special_members(k, kind, members);
         for (EntityIndex f : members)
-            if (function_of(f).is_implicit() && function_of(f).is_deleted())
+            if (entity_table[f].implicit && entity_table[f].deleted)
                 return {.use = SpecialMemberChoice::Use::Deleted,
                         .trivial = trivially_declared(k, kind)};
     }
@@ -402,15 +400,16 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
                                        EntityIndex inherited)
 {
     /* (copies: a trial may make entities, which moves the table) */
-    const bool union_ = class_of(c).is_union();
+    const bool union_ = entity_table[c].union_;
     const bool defaults = kind == ImplicitMember::DefaultConstructor;
     SpecialMemberJudgement judged;
     /* "class X has no virtual functions and no virtual base classes" */
-    judged.trivial =
-        !class_of(c).is_dynamic() && !class_of(c).virtual_base_count();
+    judged.trivial = !entity_table[c].details().dynamic &&
+                     !entity_table[c].details().virtual_base_count;
     OwnedArray<EntityIndex> order;
     if (assigns(kind))
-        assignment_order(c, order);
+        for (EntityIndex e : class_of(c).direct_subobjects())
+            order.append(e);
     else
         construction_order(c, order);
     /* [class.default.ctor]/2.2: a default member initializer of a variant

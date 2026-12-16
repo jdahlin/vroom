@@ -18,7 +18,6 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -45,7 +44,7 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
     if (t.kind == Type::Kind::ClassType) {
         require_complete(t.entity);
         aggregate = entity_table[t.entity].defined && is_aggregate(t.entity) &&
-                    !class_of(t.entity).destructor();
+                    !entity_table[t.entity].details().destructor;
     }
     if (!vector && !scalar && !aggregate)
         return not_supported_because(

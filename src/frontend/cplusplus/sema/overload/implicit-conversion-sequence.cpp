@@ -23,8 +23,6 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -282,7 +280,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             entity_table[t.entity].kind == Entity::Kind::ClassType) {
             require_complete(t.entity);
             bool ambiguous = false;
-            if (!class_of(t.entity).size())
+            if (!entity_table[t.entity].details().size)
                 return of_form(Sequence::Form::Unknown);
             if (!base_step(t.entity, f.entity, ambiguous))
                 return of_form(Sequence::Form::Bad);
@@ -369,7 +367,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             return of_form(Sequence::Form::Unknown);
         bool ambiguous = false;
         require_complete(fp.entity);
-        if (!class_of(fp.entity).size() || !cv_kept ||
+        if (!entity_table[fp.entity].details().size || !cv_kept ||
             !base_step(fp.entity, tp.entity, ambiguous))
             return of_form(Sequence::Form::Bad);
         s.ambiguous_base = ambiguous;
@@ -436,7 +434,7 @@ bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
         base_has_conversion_functions(c))
         return true;
     for (EntityIndex f : overloads_of(own_conversion_functions(c)))
-        if (!function_of(f).is_conversion() || !entity_table[f].explicit_)
+        if (!entity_table[f].conversion_function || !entity_table[f].explicit_)
             return true;
     return false;
 }
@@ -451,11 +449,11 @@ AnalysisResult SemanticAnalysis::converting_specializations(
     OwnedArray<OverloadCandidate> &specializations)
 {
     const struct Type &from = type_table[a.type.unqualified()];
-    const bool remembers =
-        ((from.kind == Type::Kind::ClassType && class_of(from.entity).size()) ||
-         (from.kind == Type::Kind::Fundamental &&
-          a.evaluation == Constness::NotConstant)) &&
-        class_of(to).size();
+    const bool remembers = ((from.kind == Type::Kind::ClassType &&
+                             entity_table[from.entity].details().size) ||
+                            (from.kind == Type::Kind::Fundamental &&
+                             a.evaluation == Constness::NotConstant)) &&
+                           entity_table[to].details().size;
     const RefusedConversion asked = {.to = to,
                                      .from = a.type,
                                      .category = a.category,
@@ -498,7 +496,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
             return s;
         bool ambiguous = false;
         require_complete(c2);
-        if (class_of(c2).size() && base_step(c2, c1, ambiguous)) {
+        if (entity_table[c2].details().size && base_step(c2, c1, ambiguous)) {
             /* /6: the sequence all the same; ill-formed once selected */
             s.ambiguous_base = ambiguous;
             s.identity = false;
@@ -570,7 +568,8 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
            pair<const string, J>& while J is being defined) */
         if (c1 != c2)
             require_complete(c2);
-        bool related = c1 && c2 && (c1 == c2 || class_of(c2).size()) &&
+        bool related = c1 && c2 &&
+                       (c1 == c2 || entity_table[c2].details().size) &&
                        reference_related(t1, t2, ambiguous);
         if (related) {
             /* [dcl.init.ref]/5.1 and /5.3: bound directly when

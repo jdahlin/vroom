@@ -36,7 +36,6 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -353,7 +352,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     bool reference = kind == Type::Kind::LvalueReference ||
                      kind == Type::Kind::RvalueReference;
     bool is_union =
-        kind == Type::Kind::ClassType && class_of(record->entity).is_union();
+        kind == Type::Kind::ClassType && entity_table[record->entity].union_;
     bool member_pointer = kind == Type::Kind::PointerToMember;
     /* [basic.fundamental]/15: void, std::nullptr_t, the arithmetic types */
     bool fundamental = kind == Type::Kind::Fundamental;
@@ -388,7 +387,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         answer = !is_void && ek.kind != Type::Kind::Array;
         if (ek.kind == Type::Kind::ClassType) {
             require_complete(ek.entity);
-            answer = class_of(ek.entity).size() != 0;
+            answer = entity_table[ek.entity].details().size != 0;
         }
         break;
     }
@@ -540,9 +539,9 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             /* [dcl.fct.def.default]/5: user-provided is user-declared and
                not defaulted or deleted on its first declaration */
             EntityIndex c = type_table[t.unqualified()].entity;
-            EntityIndex d = class_of(c).destructor();
-            answer = !d || function_of(d).is_implicit() ||
-                     declared_defaulted(d) || declared_deleted(d);
+            EntityIndex d = entity_table[c].details().destructor;
+            answer = !d || entity_table[d].implicit || declared_defaulted(d) ||
+                     declared_deleted(d);
             break;
         }
         if (!destructor)
@@ -554,8 +553,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         OwnedArray<EntityIndex> constructors;
         every_constructor(c, constructors);
         for (EntityIndex k : constructors)
-            trivial |=
-                function_of(k).is_trivial() && !function_of(k).is_deleted();
+            trivial |= entity_table[k].trivial && !entity_table[k].deleted;
         answer = trivial;
         break;
     }
@@ -601,7 +599,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
         EntityIndex d = destructor_of(t.entity);
-        if (d && (function_of(d).is_deleted() ||
+        if (d && (entity_table[d].deleted ||
                   entity_table[d].access != Access::Public))
             return false;
     }
@@ -657,10 +655,10 @@ bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
     if (ek.kind != Type::Kind::ClassType)
         return false;
     complete_for_trait(ek.entity);
-    sema::Class cls = class_of(ek.entity);
-    if (cls.defined() || cls.size())
+    const Entity &c = entity_table[ek.entity];
+    if (c.defined || c.details().size)
         return false;
-    if (cls.is_union() && looks_past_union)
+    if (c.union_ && looks_past_union)
         return false;
     /* (with -fms-extensions a class-head's sealed is not analysed yet: a
        class defined with it would look incomplete) */
@@ -713,13 +711,13 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
         complete_for_trait(ek.entity);
     const Entity &c = entity_table[ek.entity];
     if (outer.kind != Type::Kind::Array &&
-        (c.defined || class_of(ek.entity).size()))
+        (c.defined || entity_table[ek.entity].details().size))
         return false;
     switch (kind) {
     case UnaryTraitKind::IsEmpty:
     case UnaryTraitKind::IsPolymorphic:
     case UnaryTraitKind::IsAbstract:
-        if (outer.kind != Type::Kind::Array && !class_of(ek.entity).is_union())
+        if (outer.kind != Type::Kind::Array && !entity_table[ek.entity].union_)
             return false;
         value = 0;
         return true;
@@ -963,7 +961,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                               "unqualified class type",
                               "ext.clang");
         complete_for_trait(k.entity);
-        if (!entity_table[k.entity].defined && !class_of(k.entity).size())
+        if (!entity_table[k.entity].defined &&
+            !entity_table[k.entity].details().size)
             return ill_formed(n, "a type trait of an incomplete class",
                               "ext.clang");
         m = integer_constant(FundamentalType::Bool,

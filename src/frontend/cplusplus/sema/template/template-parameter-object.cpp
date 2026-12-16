@@ -9,7 +9,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -26,9 +25,9 @@ bool SemanticAnalysis::structural_class(EntityIndex c) const
     if (!require_complete(c))
         return false;
     const Entity &k = entity_table[c];
-    sema::Class cls = class_of(c);
-    if (!cls.defined() || cls.is_dynamic() || cls.has_virtual_bases() ||
-        cls.destructor() || literal_type(k.type) == Constness::NotConstant)
+    if (!k.defined || k.details().dynamic || k.details().virtual_base_count ||
+        k.details().destructor ||
+        literal_type(k.type) == Constness::NotConstant)
         return false;
     for (EntityIndex base_index : bases_of(k)) {
         const Entity &b = entity_table[base_index];

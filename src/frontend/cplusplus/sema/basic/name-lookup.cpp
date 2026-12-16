@@ -23,7 +23,6 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -1429,7 +1428,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             }
             require_complete(st.entity);
             const Entity &x = entity_table[st.entity];
-            if (!incomplete_allowed && !class_of(st.entity).size() &&
+            if (!incomplete_allowed &&
+                !entity_table[st.entity].details().size &&
                 st.entity != defining_class && !x.defined) {
                 /* a specialization of a class template that has no
                    definition for it (no primary definition, no matching
@@ -1514,7 +1514,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 object_class &&
                 entity_table[object_class].kind == Entity::Kind::ClassType &&
                 entity_table[object_class].defined &&
-                class_of(object_class).size();
+                entity_table[object_class].details().size;
             if (!qualified && !r.unknown &&
                 (!instantiation_depth || object_complete) && !defining_class &&
                 !unparsed_may_declare_visible(name, {}))
@@ -1571,7 +1571,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         if (entity_table[e].kind == Entity::Kind::ClassType)
             require_complete(e);
         if (entity_table[e].kind == Entity::Kind::ClassType &&
-            !class_of(e).size() && entity_table[e].instantiation &&
+            !entity_table[e].details().size && entity_table[e].instantiation &&
             e != defining_class && !entity_table[e].defined) {
             uint32_t k = entity_table[e].instantiation.index();
             EntityIndex t_ent = instantiations.at_index(k).template_entity;
@@ -1599,7 +1599,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                member-specification: its members are needed now, [impl.clang] clang
                instantiates it here) */
             uint32_t record = entity_table[e].instantiation.number();
-            if (record && !entity_table[e].defined && !class_of(e).size() &&
+            if (record && !entity_table[e].defined &&
+                !entity_table[e].details().size &&
                 !instantiations[InstantiationRef::from_number(record)]
                      .defining &&
                 instantiations[InstantiationRef::from_number(record)]
@@ -1610,14 +1611,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             /* (a member class of a specialization naming the class being
                defined, base<D>::result in D: deferred with it, needed
                here) */
-            if (!entity_table[e].defined && !class_of(e).size())
+            if (!entity_table[e].defined && !entity_table[e].details().size)
                 define_deferred_member_class(e, true);
         }
         const Entity &x = entity_table[e];
         if (x.kind == Entity::Kind::ClassType) {
             /* [basic.lookup.qual]/1 with [class.qual]: the class's members
                are looked up, so it is complete or being defined */
-            if (!incomplete_allowed && !class_of(e).size() &&
+            if (!incomplete_allowed && !entity_table[e].details().size &&
                 e != defining_class && !x.defined) {
                 /* [temp.deduct]/8: in a substitution, a member of a class
                    that is no specialization and has no definition is a
@@ -1678,7 +1679,7 @@ bool SemanticAnalysis::undefined_specialization(EntityIndex c) const
 {
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType || !x.instantiation || x.defined ||
-        class_of(c).size())
+        entity_table[c].details().size)
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||

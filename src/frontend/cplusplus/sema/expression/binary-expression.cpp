@@ -64,8 +64,6 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 #include <math.h>
@@ -271,7 +269,8 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
         if (members) {
             EntityIndex cx = type_table[px.unqualified()].entity;
             EntityIndex cy = type_table[py.unqualified()].entity;
-            bool complete = class_of(cx).size() && class_of(cy).size();
+            bool complete = entity_table[cx].details().size &&
+                            entity_table[cy].details().size;
             if (cx == cy || (complete && base_subobjects(cx, cy)))
                 member_of[n] = cx;
             else if (complete && base_subobjects(cy, cx))
@@ -339,7 +338,7 @@ bool SemanticAnalysis::known_bases(EntityIndex c) const
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType)
         return false;
-    return class_of(c).size() || (!x.defined && !x.instantiation);
+    return entity_table[c].details().size || (!x.defined && !x.instantiation);
 }
 
 AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
@@ -394,7 +393,8 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
             composite = a.type;
         else if (base_subobjects(y.entity, x.entity))
             composite = b.type;
-        else if (class_of(x.entity).size() && class_of(y.entity).size())
+        else if (entity_table[x.entity].details().size &&
+                 entity_table[y.entity].details().size)
             return ill_formed(at,
                               "a composite pointer type of pointers to "
                               "members of unrelated classes",
@@ -682,7 +682,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
     }
     require_complete(category);
     if (!category || entity_table[category].kind != Entity::Kind::ClassType ||
-        !class_of(category).size())
+        !entity_table[category].details().size)
         return ill_formed(n,
                           "the header <compare> shall be included before a "
                           "use of the built-in three-way comparison",
@@ -884,7 +884,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             type_table[type_table[x.type.unqualified()].operand.unqualified()];
         return p.kind == Type::Kind::ClassType &&
                entity_table[p.entity].kind == Entity::Kind::ClassType &&
-               !class_of(p.entity).size();
+               !entity_table[p.entity].details().size;
     };
     const char *rule = "one operand shall be a pointer to a "
                        "completely-defined object type and the other shall "
@@ -952,7 +952,8 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
         const struct Type &it = type_table[integer.type.unqualified()];
         if (it.kind == Type::Kind::ClassType &&
             entity_table[it.entity].kind == Entity::Kind::ClassType &&
-            entity_table[it.entity].defined && class_of(it.entity).size() &&
+            entity_table[it.entity].defined &&
+            entity_table[it.entity].details().size &&
             !has_conversion_functions(it.entity))
             return ill_formed(n, rule, "expr.add");
         if (fundamental_of(integer.type) == FundamentalType::None)
@@ -1172,7 +1173,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
                                          "a conditional operand bound to a "
                                          "reference by a conversion function");
         if (s.function && !s.ambiguous &&
-            function_of(s.function).is_conversion()) {
+            entity_table[s.function].conversion_function) {
             const ExpressionMeaning yields =
                 conversion_function_result(s.function);
             /* ([dcl.init.ref]/5.3.2: an rvalue reference binds directly to a

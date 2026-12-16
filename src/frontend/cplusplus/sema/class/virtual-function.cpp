@@ -23,7 +23,6 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/class.h"
-#include "frontend/cplusplus/sema/function.h"
 
 namespace cplusplus
 {
@@ -55,11 +54,11 @@ bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
        destructor in a derived class overrides a base class destructor
        declared virtual" */
     if (gx.special == Entity::SpecialMember::Destructor ||
-        function_of(e).is_destructor())
+        entity_table[e].special == Entity::SpecialMember::Destructor)
         return gx.special == entity_table[e].special;
     /* [class.conv.fct]/1: conversion functions to different types are
        different functions, though vcc gives them one name */
-    if (gx.conversion_function != function_of(e).is_conversion())
+    if (gx.conversion_function != entity_table[e].conversion_function)
         return false;
     if (gx.conversion_function &&
         type_table[gx.type.unqualified()].operand !=
@@ -155,7 +154,8 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
         return true;
     /* (a class template's specialization still to instantiate is not
        analysed: its errors would be this declaration's) */
-    if (!class_of(dt.entity).size() && !entity_table[dt.entity].defined)
+    if (!entity_table[dt.entity].details().size &&
+        !entity_table[dt.entity].defined)
         return false;
     OwnedArray<EntityIndex> steps;
     if (!single_nonvirtual_path(dt.entity, bt.entity) ||
@@ -211,7 +211,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
 {
     if (k == base)
         return true;
-    if (!class_of(base).is_dynamic()) {
+    if (!entity_table[base].details().dynamic) {
         if (k == c) {
             /* (an empty base of a dynamic class shares its offset 0) */
             if (empty_class(base))
@@ -269,7 +269,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         for (uint32_t k = first.first_slot;
              k < last.first_slot + last.slot_count; k++) {
             EntityIndex g = vtable_slots[k];
-            if (function_of(e).is_explicit_object()) {
+            if (entity_table[e].explicit_object) {
                 /* [class.virtual]/? (CWG2553, C++23): an explicit object
                    member function with the name and the other
                    parameters of a virtual function of a base would
@@ -306,7 +306,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                     declaration, "class.virtual",
                     "an override of functions of different types in several "
                     "bases");
-            if (method_of(g).is_final())
+            if (entity_table[g].final_function)
                 overridden = g;
             if (!overridden)
                 overridden = g;
@@ -315,11 +315,11 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
     uint32_t overrides = ~0u;
     if (!overridden && !specified)
         return AnalysisResult::WellFormed;
-    if ((function_of(e).is_operator() &&
+    if ((entity_table[e].operator_function &&
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
          declared_defaulted(e)) ||
-        class_of(c).is_union())
+        entity_table[c].union_)
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
            union shall not have virtual functions": not analysed (a
@@ -334,7 +334,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        one only if that takes D too ([class.copy.assign]/12): a virtual
        operator= whose parameter is a class other than c or one of its
        bases is not analysed */
-    if (function_of(e).is_operator() &&
+    if (entity_table[e].operator_function &&
         entity_table[e].details().implemented == PreprocessingOpOrPunc::Equal &&
         virtual_assignment_may_be_overridden_implicitly(c, e))
         return not_supported_because(
@@ -496,9 +496,9 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         int no_laxer = 1;
         if (!tokens.files.behavior.has(
                 LanguageFeature::ExceptionSpecificationInType) &&
-            function_of(e).exceptions().written)
+            entity_table[e].exceptions.written)
             no_laxer =
-                exceptions_no_laxer(function_of(e).exceptions(), g.exceptions);
+                exceptions_no_laxer(entity_table[e].exceptions, g.exceptions);
         /* ([temp.inst]/15: a specialization's member whose specification
            is not instantiated yet: what it allows is not known) */
         if (no_laxer < 0 &&
@@ -555,7 +555,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                                    "of a virtual function",
                                    "class.mem");
     }
-    if (function_of(e).is_deleted())
+    if (entity_table[e].deleted)
         return not_supported_because(
             declaration, "class.virtual",
             "a deleted virtual function that overrides nothing");
@@ -686,7 +686,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 subobjects.append(base_class_of(base));
         EntityIndex chosen = {}, first = {};
         for (EntityIndex v : virtual_order) {
-            if (!class_of(v).is_dynamic() ||
+            if (!entity_table[v].details().dynamic ||
                 entity_table[v].details().nv_size != pointer_size())
                 continue;
             if (!first)
@@ -738,7 +738,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* [abi:definitions]: a dynamic class "requires a virtual table pointer
        (because it or its bases have one or more virtual member functions
        or virtual base classes)" */
-    bool any = primary != 0 || class_of(c).has_virtual_bases();
+    bool any = primary != 0 || entity_table[c].details().virtual_base_count;
     for (const DeclaredVirtual &v : declared_virtuals)
         if (v.c == c)
             any = true;
@@ -748,14 +748,14 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    EntityIndex written = class_of(c).destructor();
-    if (!written || (function_of(written).is_implicit() &&
-                     !method_of(written).is_virtual())) {
+    EntityIndex written = entity_table[c].details().destructor;
+    if (!written ||
+        (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
         for (EntityIndex base_index : bases_of(x)) {
             EntityIndex b = base_class_of(base_index);
-            EntityIndex bd = class_of(b).destructor();
-            if (bd && method_of(bd).is_virtual())
+            EntityIndex bd = entity_table[b].details().destructor;
+            if (bd && entity_table[bd].virtual_)
                 virtual_destructor = true;
         }
         if (virtual_destructor) {
@@ -780,16 +780,16 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         c, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes) {
-        EntityIndex kd = class_of(k).destructor();
+        EntityIndex kd = entity_table[k].details().destructor;
         if (!(subobject_destructor_inaccessible(c, k) ||
-              (kd && function_of(kd).is_deleted())))
+              (kd && entity_table[kd].deleted)))
             continue;
-        EntityIndex own = class_of(c).destructor();
+        EntityIndex own = entity_table[c].details().destructor;
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
-        if (own && !function_of(own).is_implicit() && !declared_defaulted(own))
+        if (own && !entity_table[own].implicit && !declared_defaulted(own))
             continue;
-        if (own && !function_of(own).is_implicit())
+        if (own && !entity_table[own].implicit)
             return not_supported_because(
                 n, "class.dtor",
                 "a subobject's destructor is deleted or inaccessible (the "
@@ -797,7 +797,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         /* C++03 has no deleted functions: [impl.clang] a virtual implicit
            destructor is defined with the class (its virtual table), whose
            definition is ill-formed, the class complete all the same */
-        if (own && method_of(own).is_virtual() &&
+        if (own && entity_table[own].virtual_ &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
             /* (an instantiated class's: reported where its destructor is
                first used, require_destructor_definition; nothing is
@@ -817,7 +817,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
         if (own)
             entity_table[own].deleted = true;
-        if (own && method_of(own).is_virtual()) {
+        if (own && entity_table[own].virtual_) {
             /* [class.virtual]/17: "A function with a deleted definition
                shall not override a function that does not have a deleted
                definition." */
@@ -825,19 +825,20 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
             for (EntityIndex base : bases_of(c)) {
-                EntityIndex bd = class_of(base_class_of(base)).destructor();
+                EntityIndex bd =
+                    entity_table[base_class_of(base)].details().destructor;
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
-                if (bd && method_of(bd).is_virtual() &&
-                    !function_of(bd).is_deleted() && instantiation_depth)
+                if (bd && entity_table[bd].virtual_ &&
+                    !entity_table[bd].deleted && instantiation_depth)
                     return ill_formed(n,
                                       "a function with a deleted "
                                       "definition shall not override a "
                                       "function that does not have a "
                                       "deleted definition",
                                       "class.virtual");
-                if (bd && method_of(bd).is_virtual() &&
-                    !function_of(bd).is_deleted()) {
+                if (bd && entity_table[bd].virtual_ &&
+                    !entity_table[bd].deleted) {
                     (void)recovered_error_at(n.first_token(),
                                              "a function with a deleted "
                                              "definition shall not override "
@@ -850,7 +851,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
         break;
     }
-    EntityIndex destructor = class_of(c).destructor();
+    EntityIndex destructor = entity_table[c].details().destructor;
     DynamicClass d;
     d.primary_base = primary;
     d.primary_is_virtual = primary_virtual;
@@ -895,7 +896,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         EntityIndex returned = returned_class(v.f);
         if (last != ~0u) {
             uint32_t use = first;
-            if (!function_of(v.f).is_destructor())
+            if (entity_table[v.f].special != Entity::SpecialMember::Destructor)
                 use = last;
             EntityIndex expected = vtable_returns[d.first_slot + use];
             Optional<bool> unchanged = true;
@@ -924,7 +925,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            the deleting destructor, calls delete() after destroying the
            object." */
         uint32_t entries = 1;
-        if (function_of(v.f).is_destructor())
+        if (entity_table[v.f].special == Entity::SpecialMember::Destructor)
             entries = 2;
         for (uint32_t k = 0; k < entries; k++) {
             vtable_slots.append(v.f);
@@ -1094,8 +1095,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             "a virtual override in a secondary virtual table that is ambiguous "
             "or adjusted across a virtual base");
     /* (a deleted destructor is never defined: no deleting destructor) */
-    if (destructor && method_of(destructor).is_virtual() &&
-        !function_of(destructor).is_deleted()) {
+    if (destructor && entity_table[destructor].virtual_ &&
+        !entity_table[destructor].deleted) {
         /* [class.dtor]/12: "At the point of definition of a virtual
            destructor (including an implicit definition), the non-array
            deallocation function is determined as if for the expression
@@ -1104,7 +1105,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            ([abi:mangling-special-ctor-dtor] D0) */
         /* (a declared destructor's definition determines it again,
            function_definition) */
-        bool dtor_defined = function_of(destructor).is_implicit();
+        bool dtor_defined = entity_table[destructor].implicit;
         size_t unsupported_before = unsupported.size();
         AnalysisResult dr = AnalysisResult::WellFormed;
         {
@@ -1120,7 +1121,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             unsupported.size() == unsupported_before) {
             record_recovered_error();
-            if (function_of(destructor).is_implicit())
+            if (entity_table[destructor].implicit)
                 implicit_destructor_errors.append(c);
             d.deallocation = {};
             d.deallocation_sized = false;
@@ -1132,7 +1133,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (dr == AnalysisResult::IllFormed && dtor_defined &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             unsupported.size() == unsupported_before &&
-            function_of(destructor).is_implicit() &&
+            entity_table[destructor].implicit &&
             !bases_of(entity_table[c]).empty()) {
             record_recovered_error();
             entity_table[destructor].deleted = true;
@@ -1151,7 +1152,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (d.deallocation && dtor_defined &&
             ((entity_table[d.deallocation].access == Access::Private &&
               entity_table[d.deallocation].enclosing != c) ||
-             function_of(d.deallocation).is_deleted()))
+             entity_table[d.deallocation].deleted))
         /* [class.dtor]/6: the destructor is deleted when the lookup
                "results in an ambiguity or in a function that is deleted
                or inaccessible from the destructor" (access from the
@@ -1173,8 +1174,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        virtual table and type information are this translation unit's */
     bool local = is_local_class(c);
     for (const DeclaredVirtual &v : declared_virtuals)
-        if (v.c == c && !local && !d.key_function &&
-            !method_of(v.f).is_pure() && !entity_table[v.f].inline_)
+        if (v.c == c && !local && !d.key_function && !entity_table[v.f].pure &&
+            !entity_table[v.f].inline_)
             d.key_function = v.f;
     for (uint32_t k = d.first_slot; k < vtable_slots.size(); k++)
         if (entity_table[vtable_slots[k]].pure)
@@ -1280,7 +1281,7 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
 SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
                                                      TokenIndex at)
 {
-    if (!class_of(c).is_dynamic())
+    if (!entity_table[c].details().dynamic)
         return {};
     ExpressionMeaning self;
     if (this_pointer(at, self) != AnalysisResult::WellFormed)

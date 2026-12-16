@@ -8,8 +8,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -44,7 +42,7 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
     /* (a friend's declared in the class being defined too: clang
        analyses it with the class complete [impl.clang]) */
     bool in_class = member || (friend_declarator && defining_class &&
-                               !class_of(defining_class).size());
+                               !entity_table[defining_class].details().size);
     if (in_class && noexcept_names_later_member(n))
         /* [class.mem]/6: a member function's noexcept-specifier is a
            complete-class context, analysed with the class complete: not
@@ -82,7 +80,7 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
    being defined, which is incomplete until its closing } */
 bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
 {
-    if (!defining_class || class_of(defining_class).size())
+    if (!defining_class || entity_table[defining_class].details().size)
         return false;
     /* (a parameter of the class's type: noexcept(Base(std::move(m), a)) of
        libstdc++'s match_results(match_results&&, const _Alloc&), whose
@@ -144,7 +142,7 @@ bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::ClassType ||
         entity_table[r.entity].kind != Entity::Kind::ClassType ||
-        class_of(r.entity).size())
+        entity_table[r.entity].details().size)
         return false;
     if (entity_table[r.entity].instantiation.number() == 0 || depth > 8)
         return true;
@@ -595,7 +593,8 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     for (EntityIndex k = current_scope; k && !inside;
          k = entity_table[k].enclosing)
         inside = k == defining_class;
-    if (member && defining_class && !inside && !class_of(defining_class).size())
+    if (member && defining_class && !inside &&
+        !entity_table[defining_class].details().size)
         current_scope = defining_class;
     open_parameter_scope();
     /* [expr.prim.this]/2: this "between the optional cv-qualifier-seq and
@@ -618,7 +617,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     AnalysisResult r = AnalysisResult::WellFormed;
     bool friend_of_class =
         friend_declarator && defining_class &&
-        !class_of(defining_class).size() &&
+        !entity_table[defining_class].details().size &&
         !names_dependent_entity(n.first_token(), n.end_token()) &&
         names_parameter_of_class(n, defining_class);
     if (friend_of_class ||
@@ -865,7 +864,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
     }
     if (!f || entity_table[f].kind != Entity::Kind::Function)
         return AnalysisResult::WellFormed;
-    int no_laxer = exceptions_no_laxer(function_of(f).exceptions(), target);
+    int no_laxer = exceptions_no_laxer(entity_table[f].exceptions, target);
     if (no_laxer == 0)
         return ill_formed(at,
                           "target exception specification is not superset "

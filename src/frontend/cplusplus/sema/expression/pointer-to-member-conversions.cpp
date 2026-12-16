@@ -6,7 +6,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -111,7 +110,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     if ((via.unqualified() != to.unqualified() &&
          !qualification_convertible(via, to)) ||
         entity_table[d].kind != Entity::Kind::ClassType ||
-        entity_table[b].kind != Entity::Kind::ClassType || !class_of(d).size())
+        entity_table[b].kind != Entity::Kind::ClassType ||
+        !entity_table[d].details().size)
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "
                                      "member type or incomplete class");

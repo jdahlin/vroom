@@ -12,8 +12,6 @@
  * coroutine-return-statement is coroutine-return-statement.cpp's.
  */
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
@@ -342,7 +340,7 @@ bool SemanticAnalysis::template_beside_deleted_copy(EntityIndex c) const
     special_members(c, ImplicitMember::CopyConstructor, copies);
     bool deleted = false;
     for (EntityIndex k : copies)
-        deleted |= function_of(k).is_deleted();
+        deleted |= entity_table[k].deleted;
     return deleted;
 }
 
@@ -390,7 +388,7 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
             implicit_conversion_sequence(rvalue, returns, true);
         EntityIndex f = first.function;
         if (first.kind == ConversionSequence::Form::UserDefined && f &&
-            function_of(f).is_conversion()) {
+            entity_table[f].conversion_function) {
             if (entity_table[f].member_ref != RefQualifier::None)
                 m = rvalue;
             return AnalysisResult::WellFormed;

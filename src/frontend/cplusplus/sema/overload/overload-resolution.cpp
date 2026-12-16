@@ -30,7 +30,6 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
 
 namespace cplusplus
 {
@@ -1137,7 +1136,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                    !unknown;
         };
         if (x.function && y.function &&
-            function_of(x.function).is_constructor() &&
+            entity_table[x.function].special ==
+                Entity::SpecialMember::Constructor &&
             ((!x.template_index && !y.template_index) ||
              unordered_templates()) &&
             !entity_table[x.function].details().inherited_constructor &&
@@ -1306,7 +1306,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            set here does not always see: the tie is then not claimed.
            Likewise a constructor a derived class inherits
            ([over.match.best]/2.6). */
-        if (function_of(x.function).is_constructor() &&
+        if (entity_table[x.function].special ==
+                Entity::SpecialMember::Constructor &&
             entity_table[x.function].enclosing !=
                 entity_table[y.function].enclosing)
             return false;
@@ -1419,7 +1420,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             for (size_t c : {w, i}) {
                 const OverloadCandidate &o = candidates[c];
                 SyntaxRef d = function_templates[o.template_index].declaration;
-                if (!o.function || function_of(o.function).is_constructor() ||
+                if (!o.function ||
+                    entity_table[o.function].special ==
+                        Entity::SpecialMember::Constructor ||
                     template_head_constrained(d) || trailing_constraint(d) ||
                     uses_decltype(d))
                     alike = false;

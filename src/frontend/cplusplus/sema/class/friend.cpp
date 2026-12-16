@@ -42,8 +42,6 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -444,7 +442,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         const struct Type &record = type_table[named];
         if (record.kind != Type::Kind::ClassType ||
             entity_table[record.entity].kind != Entity::Kind::ClassType ||
-            class_of(record.entity).is_union() !=
+            entity_table[record.entity].union_ !=
                 (key == StandardKeyword::Union))
             return not_supported_because(
                 n, "class.friend",
@@ -475,7 +473,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     EntityIndex later = entity_table.find(space, name);
     bool being_defined = later &&
                          entity_table[later].kind == Entity::Kind::ClassType &&
-                         !class_of(later).size();
+                         !entity_table[later].details().size;
     if (found.unknown && !found.ambiguous && instantiation_depth && !local &&
         !found.entity) {
         /* (one whose base-clause makes this specialization is the friend
@@ -552,7 +550,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
             /* [dcl.type.elab]/3: "the union class-key shall be used to
                refer to a union, and either the class or struct class-key
                shall be used to refer to a non-union class" */
-            if (class_of(found.entity).is_union() !=
+            if (entity_table[found.entity].union_ !=
                 (key == StandardKeyword::Union))
                 return ill_formed(type,
                                   "the class-key of an elaborated-type-"
@@ -1145,7 +1143,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default)) {
         /* [except.spec]/9: a defaulted comparison's specification is
            implicit (deduced), so a later declaration may say noexcept */
-        if (!function_of(befriended).exceptions().written)
+        if (!entity_table[befriended].exceptions.written)
             entity_table[befriended].exceptions.allows =
                 ExceptionSpecification::Allowance::Implicit;
         declare_friend_equality(c, n, befriended);
@@ -1356,8 +1354,8 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
                                            bool assignment, QualifiedType type)
 {
     const Entity &x = entity_table[k];
-    EntityIndex dtor = class_of(k).destructor();
-    bool user_destructor = dtor && !function_of(dtor).is_implicit();
+    EntityIndex dtor = entity_table[k].details().destructor;
+    bool user_destructor = dtor && !entity_table[dtor].implicit;
     if (destructor)
         return !user_destructor &&
                !type_table[type.unqualified()].parameter_count;
@@ -1373,7 +1371,7 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
     }
     bool user_constructor = false, user_copy = false, user_move = false;
     for (EntityIndex o : constructors_of(x)) {
-        if (function_of(o).is_implicit())
+        if (entity_table[o].implicit)
             continue;
         user_constructor = true;
         CopyKind kind = copy_parameter(k, entity_table[o].type);
@@ -1388,7 +1386,7 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
     for (EntityIndex o = first;
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload) {
-        if (function_of(o).is_implicit())
+        if (entity_table[o].implicit)
             continue;
         CopyKind kind = copy_parameter(k, entity_table[o].type);
         if (kind == CopyKind::Copy)
@@ -1675,7 +1673,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    if (!function_of(befriended).is_implicit()) {
+    if (!entity_table[befriended].implicit) {
         VTRY(cr, constexpr_redeclaration(m.id, befriended, is_constexpr));
         entity_table.add_declaration(befriended, n);
     }
@@ -1864,9 +1862,8 @@ EntityIndex SemanticAnalysis::friend_defined_by(SyntaxRef n,
  */
 void SemanticAnalysis::withdraw_friend_equality(EntityIndex c, EntityIndex f)
 {
-    if (!function_of(f).is_implicit() ||
-        entity_table[f].details().implemented !=
-            PreprocessingOpOrPunc::EqualEqual)
+    if (!entity_table[f].implicit || entity_table[f].details().implemented !=
+                                         PreprocessingOpOrPunc::EqualEqual)
         return;
     for (FriendDefinition &d : friend_definitions)
         if (d.granting == c && d.function == f) {
@@ -1937,7 +1934,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(EntityIndex c,
     made.operator_function = true;
     entity_table.set(made, &EntityDetails::implemented,
                      PreprocessingOpOrPunc::EqualEqual);
-    made.exceptions = function_of(f).exceptions();
+    made.exceptions = entity_table[f].exceptions;
     made.linkage_of_name = Entity::Linkage::External;
     if (within_unnamed_namespace(space))
         made.linkage_of_name = Entity::Linkage::Internal;

@@ -39,7 +39,6 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
@@ -603,12 +602,12 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
     if (x.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[x.entity];
         if (c.kind == Entity::Kind::ClassType &&
-            class_of(x.entity).is_union()) {
+            entity_table[x.entity].union_) {
             forbidden = true;
             return false;
         }
         if (c.kind != Entity::Kind::ClassType ||
-            class_of(x.entity).has_virtual_bases() ||
+            entity_table[x.entity].details().virtual_base_count ||
             v.kind != ConstantValue::Kind::ClassObject ||
             v.count != c.member_count)
             return false;
@@ -710,12 +709,12 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
         if (x.kind == Type::Kind::ClassType) {
             const Entity &c = entity_table[x.entity];
             if (c.kind == Entity::Kind::ClassType &&
-                class_of(x.entity).is_union()) {
+                entity_table[x.entity].union_) {
                 indeterminate = true;
                 return false;
             }
             if (c.kind != Entity::Kind::ClassType ||
-                class_of(x.entity).has_virtual_bases())
+                entity_table[x.entity].details().virtual_base_count)
                 return false;
             count = c.member_count;
         } else {
@@ -1124,7 +1123,7 @@ bool SemanticAnalysis::immediate_function_address(
         return false;
     EntityIndex e = state.objects[v.first].entity;
     return e && entity_table[e].kind == Entity::Kind::Function &&
-           function_of(e).is_consteval();
+           entity_table[e].immediate;
 }
 
 bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value,
@@ -1579,16 +1578,16 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
     QualifiedType object = type;
     while (type_table[object.unqualified()].kind == Type::Kind::Array)
         object = type_table[object.unqualified()].operand;
-    if (type_table[object.unqualified()].kind != Type::Kind::ClassType)
+    Optional<sema::Class> cls = as_class(object);
+    if (!cls)
         return false;
-    sema::Class kcls = class_of(type_table[object.unqualified()].entity);
-    for (EntityIndex member_index : kcls.members()) {
+    for (EntityIndex member_index : cls->members()) {
         const Entity &m = entity_table[member_index];
         /* (one whose copy reads nothing is not read, [class.copy.ctor]/14:
            of empty classes and unions of no member [impl.clang]; a union's
            copy reads its member) */
         const struct Type &t = type_table[m.type.unqualified()];
-        if (!kcls.is_union() && t.kind == Type::Kind::ClassType &&
+        if (!cls->is_union() && t.kind == Type::Kind::ClassType &&
             copy_reads_nothing(t.entity, true))
             continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
@@ -2085,7 +2084,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     }
     /* [dcl.init.aggr]/4: the elements the list covers: an unnamed
        bit-field has no initializer and is zero */
-    if (c_entity && class_of(c_entity).is_union())
+    if (c_entity && entity_table[c_entity].union_)
         return evaluate_union_initialization(state, init, zero, given, items,
                                              read_only, place, c_entity);
     uint32_t listed = count;
@@ -2341,7 +2340,7 @@ EntityIndex SemanticAnalysis::evaluated_class(QualifiedType t) const
     if (record.kind != Type::Kind::ClassType)
         return {};
     const Entity &x = entity_table[record.entity];
-    if (!x.defined || class_of(record.entity).has_virtual_bases())
+    if (!x.defined || entity_table[record.entity].details().virtual_base_count)
         return {};
     return record.entity;
 }
@@ -2457,7 +2456,7 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
        which the object's value does not list) */
     EntityIndex holder = entity_table[p.designator].enclosing;
     if (object.kind != Type::Kind::ClassType ||
-        method_of(p.designator).is_virtual() ||
+        entity_table[p.designator].virtual_ ||
         (entity_table[holder].kind == Entity::Kind::ClassType &&
          entity_table[holder].details().anonymous_object))
         return CONST_UNKNOWN;
@@ -5122,7 +5121,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
             break;
         }
     }
-    if (!found || method_of(found).is_pure() ||
+    if (!found || entity_table[found].pure ||
         entity_table[found].kind != Entity::Kind::Function)
         return CONST_UNKNOWN;
     uint32_t sub = 0;
@@ -5923,7 +5922,7 @@ bool SemanticAnalysis::place_in_object(const ConstantEvaluation &state,
             if (first_element.kind != ConstantValue::Kind::ClassObject)
                 return false;
             offset += static_cast<uint64_t>(element - held.first) *
-                      class_of(first_element.designator).size();
+                      entity_table[first_element.designator].details().size;
             place = parent;
             continue;
         }
@@ -6652,7 +6651,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
     if (!ma.base_subobject && !mb.base_subobject && ma.nonstatic_member &&
         mb.nonstatic_member && ma.enclosing == mb.enclosing && !ma.bit_field &&
         !mb.bit_field && is_class_entity(ma.enclosing) &&
-        !class_of(ma.enclosing).is_union()) {
+        !entity_table[ma.enclosing].union_) {
         for (EntityIndex m : members_of(ma.enclosing)) {
             if (m == EntityIndex(ka)) {
                 order = -1;
@@ -7876,8 +7875,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             /* ([expr.eq]/4.2: unspecified only when both are non-null; a
                null one compares unequal to any other, virtual or not) */
             if (p.designator && q.designator &&
-                (method_of(p.designator).is_virtual() ||
-                 method_of(q.designator).is_virtual())) {
+                (entity_table[p.designator].virtual_ ||
+                 entity_table[q.designator].virtual_)) {
                 if (state.potential)
                     return CONST_UNKNOWN;
                 return CONST_NOT_CONSTANT_RULE;
@@ -9080,7 +9079,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
            came from is not analysed, which clang rejects there
            [impl.clang]) */
         if (entity_table[called].kind != Entity::Kind::Function ||
-            function_of(called).is_consteval())
+            entity_table[called].immediate)
             return CONST_UNKNOWN;
         self_node = semantics[callee]
                         .as<SemanticNode::Kind::MemberPointerAccess>()
@@ -9352,7 +9351,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     EntityIndex function = called;
     /* [expr.const]/5.4 (C++20 allowed it): an invocation of a virtual
        function, called through its dynamic type or not */
-    if (method_of(function).is_virtual() &&
+    if (entity_table[function].virtual_ &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus20)
         return CONST_NOT_CONSTANT_RULE;
     if (x.as<SemanticNode::Kind::Call>().virtual_call() &&
@@ -9373,7 +9372,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         return c;
     /* [basic.life]/1: an explicit destructor call ends the lifetime, as
        semantic_node::Kind::Destroy does */
-    if (function_of(function).is_destructor() &&
+    if (entity_table[function].special == Entity::SpecialMember::Destructor &&
         self.kind == ConstantValue::Kind::Pointer && self.count == 1)
         place_value(state, self.first) = ConstantValue();
     if (fundamental_of(x.type) == FundamentalType::Void) {
@@ -9592,7 +9591,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
                 declared_defaulted(f))
                 owner = defaulted_comparison_class(f);
             if (b.c != owner ||
-                !(function_of(f).is_implicit() || declared_defaulted(f)))
+                !(entity_table[f].implicit || declared_defaulted(f)))
                 continue;
             const PostponedBody taken = b;
             b.c = {};
@@ -10006,13 +10005,13 @@ Constness SemanticAnalysis::evaluate_invocation(
     /* [class.compare.default]/3: a defaulted comparison of a class
        template's specialization has its body made when it is used: now,
        before it is read (the analysis moves the entities) */
-    if (!entity_table[f].definition && function_of(f).is_operator() &&
+    if (!entity_table[f].definition && entity_table[f].operator_function &&
         declared_defaulted(f))
         analyse_postponed_body(f);
     /* [class.dtor]/7, [class.copy.ctor]/12: an implicitly declared special
        member of a class template's specialization is defined when it is
        odr-used, here by the evaluation (a vector's layout destroyed) */
-    if (!entity_table[f].definition && function_of(f).is_implicit())
+    if (!entity_table[f].definition && entity_table[f].implicit)
         analyse_postponed_body(f);
     const Entity &e = entity_table[f];
     if (e.kind != Entity::Kind::Function)
@@ -10204,7 +10203,7 @@ Constness SemanticAnalysis::evaluate_invocation(
            function": declared, with no definition anywhere yet (not a
            template's specialization, not one whose body failed analysis) */
         if (!body && !state.potential && !entity_table[f].defined &&
-            !entity_table[f].definition && !function_of(f).is_implicit() &&
+            !entity_table[f].definition && !entity_table[f].implicit &&
             !entity_table[f].instantiation &&
             !entity_table[f].details().held_because[0] &&
             !entity_table[f].gnu_flags)
@@ -10339,14 +10338,16 @@ Constness SemanticAnalysis::evaluate_invocation(
     state.call_site_function = {};
     /* [class.cdtor]/4: the object whose constructor or destructor runs */
     bool constructs = false;
-    if ((function_of(f).is_constructor() || function_of(f).is_destructor()) &&
+    if ((entity_table[f].special == Entity::SpecialMember::Constructor ||
+         entity_table[f].special == Entity::SpecialMember::Destructor) &&
         self_value.kind == ConstantValue::Kind::Pointer && self_value.count) {
         uint32_t running = 0;
         if (pointed_place(state, self_value, running) == Constness::Constant) {
             ConstantEvaluation::Construction made;
             made.place = running;
             /* (a destructor's object is of its class from the start) */
-            made.typed = function_of(f).is_destructor();
+            made.typed =
+                entity_table[f].special == Entity::SpecialMember::Destructor;
             state.constructing.append(made);
             constructs = true;
         }
@@ -10533,7 +10534,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
     bool saved = state.zeroed;
     if (x.as<SemanticNode::Kind::Construct>().zeroes_first())
         state.zeroed = true;
-    else if (!function_of(x.entity_b()).is_implicit())
+    else if (!entity_table[x.entity_b()].implicit)
         state.zeroed = false;
     Constness c = evaluate_invocation(
         state, x.entity_b(), self,
@@ -11415,7 +11416,8 @@ bool SemanticAnalysis::zero_data(SemanticIndex node) const
     while (type_table[t.unqualified()].kind == Type::Kind::Array)
         t = type_table[t.unqualified()].operand;
     /* a dynamic class's vptr is no element of its list: lowering adds it */
-    if (EntityIndex c = evaluated_class(t); c && class_of(c).is_dynamic())
+    if (EntityIndex c = evaluated_class(t);
+        c && entity_table[c].details().dynamic)
         return false;
     if (n.kind == SemanticNode::Kind::Zero)
         return true;

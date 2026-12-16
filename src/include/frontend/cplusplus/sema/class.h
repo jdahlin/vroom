@@ -10,11 +10,37 @@
 namespace cplusplus::sema
 {
 
+/* the stepping rules of Class::direct_subobjects */
+struct SubobjectSteps {
+    using Source = SemanticAnalysis;
+    struct Position {
+        EntityIndex c;
+        /* among the bases, then (from bases on) among the members */
+        uint32_t at = 0, bases = 0;
+        bool operator==(const Position &other) const
+        {
+            return at == other.at;
+        }
+    };
+    static EntityIndex value(const Source &s, Position p);
+    static Position step(const Source &s, Position p)
+    {
+        p.at++;
+        return first_from(s, p);
+    }
+    /* p, or the next position that is no repeated base or unnamed
+       bit-field */
+    static Position first_from(const Source &s, Position p);
+};
+using DirectSubobjects = EntityRange<SubobjectSteps>;
+
 /*
  * [class]: one class, as the analysis sees it: a checked handle of the
  * context and the entity (small, passed by value; records store the
- * EntityIndex).  Only SemanticAnalysis::as_class (a check of the entity's
- * kind) makes one, so a function taking a Class checks nothing.
+ * EntityIndex).  Only SemanticAnalysis::as_class and class_of make one, and
+ * both check the entity's kind, so a function taking a Class checks nothing.
+ * It is for walking a class or asking several things of it; a single field
+ * is read from the entity.
  */
 class Class
 {
@@ -91,9 +117,17 @@ class Class
     {
         return analysis->entity_table[id].details().destructor;
     }
-    template <typename F> void for_each_direct_subobject(F &&fn) const
+    /* [intro.object]/2: the direct base class subobjects, then the
+       non-static data members, in declaration order.  A base with storage
+       is among the members too and comes once; an unnamed bit-field is no
+       member ([class.bit]/2). */
+    DirectSubobjects direct_subobjects() const
     {
-        analysis->for_each_direct_subobject(id, static_cast<F &&>(fn));
+        const Entity &x = analysis->entity_table[id];
+        uint32_t bases = x.details().base_count;
+        return {*analysis,
+                SubobjectSteps::first_from(*analysis, {id, 0, bases}),
+                {id, bases + x.member_count, bases}};
     }
 
   private:
@@ -111,6 +145,26 @@ class Class
 namespace cplusplus
 {
 
+inline EntityIndex sema::SubobjectSteps::value(const Source &s, Position p)
+{
+    const Entity &x = s.entity_table[p.c];
+    if (p.at < p.bases)
+        return s.class_bases[x.details().first_base + p.at];
+    return s.class_members[x.first_member + p.at - p.bases];
+}
+
+inline sema::SubobjectSteps::Position
+sema::SubobjectSteps::first_from(const Source &s, Position p)
+{
+    uint32_t end = p.bases + s.entity_table[p.c].member_count;
+    for (; p.at >= p.bases && p.at < end; p.at++) {
+        const Entity &m = s.entity_table[value(s, p)];
+        if (!m.base_subobject && (!m.bit_field || m.name))
+            break;
+    }
+    return p;
+}
+
 inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
 {
     if (!e || entity_table[e].kind != Entity::Kind::ClassType)
@@ -120,6 +174,7 @@ inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
 
 inline sema::Class SemanticAnalysis::class_of(EntityIndex e) const
 {
+    VCHECK(e && entity_table[e].kind == Entity::Kind::ClassType);
     return sema::Class(*this, e);
 }
 

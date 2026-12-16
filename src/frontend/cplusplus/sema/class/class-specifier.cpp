@@ -25,8 +25,6 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -226,7 +224,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     /* (clang's unnamed struct is only for a class member: one in a
        namespace or a block is its error, [impl.clang]) */
     if ((in_block || in_namespace) && record.kind == Type::Kind::ClassType &&
-        !class_of(record.entity).is_union())
+        !entity_table[record.entity].union_)
         return ill_formed(n,
                           "an anonymous struct or class shall be a class "
                           "member",
@@ -240,7 +238,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
        declaration of an anonymous union in a class scope" */
     if (!in_namespace && !in_block && (s.static_ || s.extern_ || s.mutable_) &&
         record.kind == Type::Kind::ClassType &&
-        class_of(record.entity).is_union())
+        entity_table[record.entity].union_)
         return ill_formed(n,
                           "an anonymous union in a class scope shall have no "
                           "storage class",
@@ -252,7 +250,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         !s.constexpr_ &&
         (s.static_ || s.extern_ || s.mutable_ || s.type.cv()) &&
         record.kind == Type::Kind::ClassType &&
-        !class_of(record.entity).is_union() &&
+        !entity_table[record.entity].union_ &&
         !entity_table[record.entity].member_count) {
         Specified plain = s;
         plain.static_ = plain.extern_ = plain.mutable_ = false;
@@ -276,7 +274,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!class_of(u).is_union() || !trivial_class(u)))
+    if (in_block && (!entity_table[u].union_ || !trivial_class(u)))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
@@ -337,10 +335,10 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
-    if (!class_of(u).is_union()) {
+    if (!entity_table[u].union_) {
         VTRY(struct_members, cxx03_union_members(u, n));
     }
-    if (class_of(c).is_union() && variant_initialized(e))
+    if (entity_table[c].union_ && variant_initialized(e))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
         for (EntityIndex member : members_of(c))
@@ -1064,7 +1062,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            declaration to which the name in the elaborated-type-specifier
            refers ... the union class-key shall be used to refer to a
            union" (an earlier declaration with another class-key) */
-        if (class_of(c).is_union() != (key == StandardKeyword::Union))
+        if (entity_table[c].union_ != (key == StandardKeyword::Union))
             return ill_formed(n,
                               "the union class-key shall be used to refer to "
                               "a union, and only to one",
@@ -1366,7 +1364,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            modelled: the class keeps the Itanium layout, which the lowering's
            own vtables and base offsets follow; it is not cl.exe's, so such
            a class does not interoperate with MSVC-built code */
-        if (layout_rule[0] && class_of(c).virtual_base_count())
+        if (layout_rule[0] && entity_table[c].details().virtual_base_count)
             layout_rule = itanium_class_layout(*this, c);
     } else
         layout_rule = itanium_class_layout(*this, c);
@@ -1475,7 +1473,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             /* no require_complete: an argument named only stays so
                ([temp.inst]/2) */
             if (type2.kind == Type::Kind::ClassType &&
-                !class_of(type2.entity).size()) {
+                !entity_table[type2.entity].details().size) {
                 incomplete_argument = true;
                 break;
             }
@@ -1817,9 +1815,9 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         if (forward_alignment) {
             /* [dcl.align]/6: after the definition, only the alignment it
                specified */
-            if (entity_table[k].defined || class_of(k).size()) {
+            if (entity_table[k].defined || entity_table[k].details().size) {
                 /* [dcl.align]/6: the alignment the definition has */
-                if (class_of(k).size() &&
+                if (entity_table[k].details().size &&
                     entity_table[k].details().alignment != forward_alignment)
                     return ill_formed(n,
                                       "a redeclaration shall specify the "
@@ -1913,7 +1911,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "a qualified elaborated class name that is not a class");
-        if (class_of(c).is_union() != is_union)
+        if (entity_table[c].union_ != is_union)
             return ill_formed(n,
                               "the union class-key shall be used to refer to a "
                               "union, and only to one",
@@ -1999,7 +1997,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                               "simple-template-id shall name a class",
                               "dcl.type.elab");
         EntityIndex c = type_table[t].entity;
-        if (class_of(c).is_union() != is_union)
+        if (entity_table[c].union_ != is_union)
             return ill_formed(n,
                               "the union class-key shall be used to refer to a "
                               "union, and only to one",
@@ -2230,7 +2228,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
        elaborated-type-specifier shall agree in kind with the declaration to
        which the name in the elaborated-type-specifier refers ... the union
        class-key shall be used to refer to a union" */
-    if (class_of(c).is_union() != is_union)
+    if (entity_table[c].union_ != is_union)
         return ill_formed(n,
                           "the union class-key shall be used to refer to a "
                           "union, and only to one",
@@ -2291,7 +2289,7 @@ bool SemanticAnalysis::is_aggregate(EntityIndex c) const
     const Entity &x = entity_table[c];
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* /1.3: "no virtual functions" */
-    if (class_of(c).is_dynamic())
+    if (entity_table[c].details().dynamic)
         return false;
     /* [dcl.init.aggr]/1.1: "no user-declared or inherited constructors"
        (C++20); "no user-provided, explicit, or inherited constructors"
@@ -3676,7 +3674,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             !entity_table[e].nonstatic_member)
             return static_member_initializer(d, e, initializer, s);
         if (e && entity_table[e].kind == Entity::Kind::Function &&
-            method_of(e).is_pure())
+            entity_table[e].pure)
             return AnalysisResult::WellFormed;
         if (e && (entity_table[e].kind == Entity::Kind::TypedefName ||
                   entity_table[e].kind == Entity::Kind::Function))
@@ -3692,7 +3690,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 d, "class.abstract",
                 "an initializer on a member declaration that declares no "
                 "variable");
-        if (class_of(c).is_union()) {
+        if (entity_table[c].union_) {
             /* [class.union]/2: "At most one variant member of a union may
                have a default member initializer" */
             const Entity &x = entity_table[c];
@@ -4219,7 +4217,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
            ([dcl.inline])" */
         /* clang, in every edition: "constexpr member function not allowed in
            struct with virtual base class" */
-        if (s.constexpr_ && !is_static && class_of(c).virtual_base_count())
+        if (s.constexpr_ && !is_static &&
+            entity_table[c].details().virtual_base_count)
             return ill_formed(declaration,
                               "a constexpr member function is not allowed in "
                               "a class with virtual base classes",
@@ -4292,7 +4291,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                   "function shall not have a default "
                                   "argument",
                                   "basic.stc.dynamic.allocation");
-            if (function_of(e).is_operator() &&
+            if (entity_table[e].operator_function &&
                 entity_table[e].details().allocation ==
                     AllocationFunction::None &&
                 entity_table[e].details().implemented !=
@@ -4374,7 +4373,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "dcl.inline");
         /* a copy: size_of_type and define_class_instantiation can grow type_table */
         const struct Type record = type_table[type.unqualified()];
-        if (class_of(c).is_union() &&
+        if (entity_table[c].union_ &&
             (record.kind == Type::Kind::LvalueReference ||
              record.kind == Type::Kind::RvalueReference) &&
             !tokens.files.behavior.microsoft_extensions)
@@ -4920,7 +4919,7 @@ EntityIndex SemanticAnalysis::implicit_member_equality(EntityIndex c,
     entity_table[eq].operator_function = true;
     entity_table.set(entity_table[eq], &EntityDetails::implemented,
                      PreprocessingOpOrPunc::EqualEqual);
-    entity_table[eq].exceptions = function_of(fn).exceptions();
+    entity_table[eq].exceptions = entity_table[fn].exceptions;
     return eq;
 }
 

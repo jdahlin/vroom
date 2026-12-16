@@ -6,7 +6,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -1299,7 +1298,7 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
         require_complete(argument_class);
     const Entity &x = entity_table[argument_class];
     if (!x.defined) {
-        if (!x.instantiation && !class_of(argument_class).size())
+        if (!x.instantiation && !entity_table[argument_class].details().size)
             return 0;
         return -1;
     }

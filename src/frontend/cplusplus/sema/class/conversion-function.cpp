@@ -32,7 +32,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
@@ -344,7 +343,7 @@ bool SemanticAnalysis::visible_conversion_functions(
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
         /* [temp.mem]/1: a conversion function template, held under the
            name, needs [temp.deduct.conv] */
-        if (!function_of(overload).is_conversion()) {
+        if (!entity_table[overload].conversion_function) {
             if (!templates || !member_function_template_of(overload))
                 return false;
             templates.value().append(overload);
@@ -595,7 +594,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 EntityIndex owner = entity_table[ft.entity].enclosing;
                 if (defaulted && instantiation_depth &&
                     entity_table[owner].kind == Entity::Kind::ClassType &&
-                    !class_of(owner).size())
+                    !entity_table[owner].details().size)
                     continue;
             }
             EntityIndex spec = 0;
@@ -712,8 +711,8 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     const struct Type &x = type_table[t.unqualified()];
     if (x.kind != Type::Kind::ClassType)
         return true;
-    EntityIndex d = class_of(x.entity).destructor();
-    return !d || (accessible(d, x.entity) && !function_of(d).is_deleted());
+    EntityIndex d = entity_table[x.entity].details().destructor;
+    return !d || (accessible(d, x.entity) && !entity_table[d].deleted);
 }
 
 /* whether a class is among c's bases more than once (by two paths,
@@ -801,7 +800,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
        immediate function context makes an immediate invocation whose value,
        the address of a consteval function, is no constant expression
        ([expr.const]/13) */
-    if (function_of(f).is_consteval() && entity_table[c].details().lambda &&
+    if (entity_table[f].immediate && entity_table[c].details().lambda &&
         !unevaluated && !immediate_function_context()) {
         /* ([impl.clang] reports it at the lambda-expression, whose declaration is
            the ill-formed one) */

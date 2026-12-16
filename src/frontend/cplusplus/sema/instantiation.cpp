@@ -17,8 +17,6 @@
 #include <algorithm>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../parser/template/declared-templates.h"
 #include "frontend/cplusplus/c-headers.h"
@@ -288,7 +286,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                 const struct Type given =
                     type_table[arguments[i].type.unqualified()];
                 if (given.kind == Type::Kind::ClassType &&
-                    !class_of(given.entity).size())
+                    !entity_table[given.entity].details().size)
                     incomplete = true;
             }
             if (checked == AnalysisResult::IllFormed && with_default == 1 &&
@@ -388,7 +386,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
        until it is odr-used; defer instantiating specializations it calls
        until pass_deferred_needs marks them needed */
     if (!deducing && needs_deferred_by &&
-        function_of(needs_deferred_by).is_implicit()) {
+        entity_table[needs_deferred_by].implicit) {
         mark_needed(specialization);
         return AnalysisResult::WellFormed;
     }
@@ -430,7 +428,7 @@ AnalysisResult SemanticAnalysis::need_specialization_definition(SyntaxRef at,
     }
     if (rec.defined || rec.defining || rec.pending)
         return AnalysisResult::WellFormed;
-    if (needs_deferred_by && function_of(needs_deferred_by).is_implicit()) {
+    if (needs_deferred_by && entity_table[needs_deferred_by].implicit) {
         mark_needed(f);
         return AnalysisResult::WellFormed;
     }
@@ -602,7 +600,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
          out_of_class_nested(ft.definition)))
         template_member_scope = instantiations.at_index(index).scope;
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (function_of(template_entity).is_constructor()) {
+    if (entity_table[template_entity].special ==
+        Entity::SpecialMember::Constructor) {
         /* a constructor template's ([temp.mem]/1): its declarator again
            (the parameters), then its function-body */
         auto d_syntax = ft.definition;
@@ -849,7 +848,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
             const struct Type &arg = type_table[argument.type.unqualified()];
             if (arg.kind != Type::Kind::ClassType ||
                 entity_table[arg.entity].kind != Entity::Kind::ClassType ||
-                class_of(arg.entity).size())
+                entity_table[arg.entity].details().size)
                 continue;
             bool self = defining_class && arg.entity == defining_class;
             /* a specialization that is itself waiting for the class being
@@ -1072,7 +1071,7 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return;
     const Entity &x = entity_table[c];
-    if (x.defined || class_of(c).size())
+    if (x.defined || entity_table[c].details().size)
         return;
     if (!x.instantiation) {
         complete_member_class(c);
@@ -1164,7 +1163,8 @@ bool SemanticAnalysis::argument_being_defined(EntityIndex specialization) const
         const struct Type &t = type_table[a.type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
             entity_table[t.entity].kind == Entity::Kind::ClassType &&
-            entity_table[t.entity].defined && !class_of(t.entity).size())
+            entity_table[t.entity].defined &&
+            !entity_table[t.entity].details().size)
             return true;
     }
     return false;
@@ -1336,7 +1336,7 @@ void SemanticAnalysis::complete_for_trait(EntityIndex c)
     ScopedValue<uint32_t> looked_into(declaring_specializations, 0u);
     require_complete(c);
     if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
-        entity_table[c].defined || class_of(c).size())
+        entity_table[c].defined || entity_table[c].details().size)
         return;
     if (!entity_table[c].instantiation) {
         define_deferred_member_class(c, true);
@@ -1362,7 +1362,7 @@ bool SemanticAnalysis::require_complete(EntityIndex c) const
         return true;
     lazy().complete_instantiation(c);
     const Entity &x = entity_table[c];
-    return class_of(c).size() || x.defined;
+    return entity_table[c].details().size || x.defined;
 }
 
 bool SemanticAnalysis::require_complete(QualifiedType t) const
@@ -1916,9 +1916,9 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         entity_table[scope].details().explicitly_instantiated ==
         EntityDetails::InstantiationKind::Declaration;
     if (name && lookup_id == entity_table[scope].name) {
-        if (EntityIndex d = class_of(scope).destructor())
+        if (EntityIndex d = entity_table[scope].details().destructor)
             if (entity_table[d].member_definition_needed ||
-                (method_of(d).is_virtual() && !vtable_elsewhere) ||
+                (entity_table[d].virtual_ && !vtable_elsewhere) ||
                 (explicit_definition &&
                  explicitly_instantiated(d) ==
                      EntityDetails::InstantiationKind::Definition))
@@ -1950,8 +1950,8 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                     .parameter_count != static_cast<uint32_t>(written))
             continue;
         if (entity_table[overload].member_definition_needed ||
-            (method_of(overload).is_virtual() &&
-             !method_of(overload).is_pure() && !vtable_elsewhere) ||
+            (entity_table[overload].virtual_ && !entity_table[overload].pure &&
+             !vtable_elsewhere) ||
             (explicit_definition &&
              explicitly_instantiated(overload) ==
                  EntityDetails::InstantiationKind::Definition))
@@ -2037,7 +2037,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
     const auto &object = type_table[type.unqualified()];
     if (object.kind != Type::Kind::ClassType)
         return false;
-    EntityIndex destructor = class_of(object.entity).destructor();
+    EntityIndex destructor = entity_table[object.entity].details().destructor;
     if (!destructor || entity_table[destructor].member_definition_needed)
         return false;
     entity_table[destructor].member_definition_needed = true;
@@ -2246,7 +2246,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             }
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
-            if (!b.c || (b.function && !method_of(b.function).is_virtual() &&
+            if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
                          !entity_table[b.function].member_definition_needed &&
                          explicitly_instantiated(b.function) !=
                              EntityDetails::InstantiationKind::Definition))

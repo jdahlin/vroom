@@ -20,7 +20,6 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -290,7 +289,7 @@ bool SemanticAnalysis::closure_prvalue_binding(const ExpressionMeaning &m) const
     if (y.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = entity_table[y.entity];
-    return c.details().lambda && !class_of(y.entity).destructor();
+    return c.details().lambda && !entity_table[y.entity].details().destructor;
 }
 
 /*
@@ -362,7 +361,7 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
     bool no_storage = unevaluated && object.kind != Type::Kind::ClassType;
     if (object.kind == Type::Kind::ClassType)
         no_storage = unevaluated > default_argument_unevaluated &&
-                     !class_of(object.entity).destructor();
+                     !entity_table[object.entity].details().destructor;
     /* an array's or scalar's list temporary is a literal object (static at
        namespace scope); one whose elements have destructors is the
        lowering's array_temporary */
@@ -376,7 +375,8 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
             element = type_table[element.unqualified()].operand;
         const struct Type &last = type_table[element.unqualified()];
         if (last.kind == Type::Kind::ClassType &&
-            !entity_table[last.entity].defined && !class_of(last.entity).size())
+            !entity_table[last.entity].defined &&
+            !entity_table[last.entity].details().size)
             no_room = true;
     }
     if (aggregate_prvalue(m) && !closure_prvalue_binding(m) && !no_storage &&
@@ -525,7 +525,7 @@ AnalysisResult SemanticAnalysis::converting_reference_binding(
     if (s.ambiguous)
         return ill_formed(at, "an ambiguous user-defined conversion",
                           "over.match.ref");
-    if (function_of(s.function).is_conversion()) {
+    if (entity_table[s.function].conversion_function) {
         VTRY(r, call_conversion_function(at, m, s.function, direct));
         return reference_binding(at, m, reference);
     }
@@ -576,7 +576,7 @@ SemanticAnalysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
        needs the complete derived class */
     if (c1 != c2)
         require_complete(c2);
-    if (c1 != c2 && !class_of(c2).size())
+    if (c1 != c2 && !entity_table[c2].details().size)
         return not_supported_because(
             at, "dcl.init.ref",
             "a reference binding of an incomplete derived class");
@@ -1108,7 +1108,8 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         !entity_table[target.entity].details().first_constructor &&
         !entity_table[target.entity].details().constructor_templates &&
         /* (a closure type being made has no size yet) */
-        (!class_of(target.entity).size() || copies_bytes(target.entity));
+        (!entity_table[target.entity].details().size ||
+         copies_bytes(target.entity));
     if (bytes || (same && m.category == ValueCategory::Prvalue)) {
         if (related)
             VTRY_SET(r,
@@ -1308,7 +1309,7 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
         const struct Type &referred =
             type_table[type_table[type.unqualified()].operand.unqualified()];
         binds_temporary = referred.kind == Type::Kind::ClassType &&
-                          !class_of(referred.entity).is_union();
+                          !entity_table[referred.entity].union_;
     }
     if (designations.any && binds_temporary) {
         /* [dcl.init.list]/3.10, [impl.clang] for a designated list: a
@@ -1965,7 +1966,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                 if (entity_table[target.entity].kind !=
                         Entity::Kind::ClassType ||
                     (!entity_table[target.entity].details().first_constructor &&
-                     class_of(target.entity).is_union()) ||
+                     entity_table[target.entity].union_) ||
                     (!entity_table[target.entity].details().first_constructor &&
                      !entity_table[target.entity]
                           .details()
@@ -2017,7 +2018,7 @@ bool SemanticAnalysis::has_user_constructor_template(EntityIndex c) const
     for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(i)];
-        if (t.name == held && !function_of(t.entity).is_deleted() &&
+        if (t.name == held && !entity_table[t.entity].deleted &&
             !(t.definition && t.definition.size() &&
               deleted_body(last_element(t.definition.elements()))))
             return true;
@@ -2199,9 +2200,9 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* a member class of a specialization whose argument is being defined
        (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
        waits for it, unless an object of it is made, as here */
-    if (!class_of(c).size() && !entity_table[c].instantiation)
+    if (!entity_table[c].details().size && !entity_table[c].instantiation)
         define_deferred_member_class(c, true);
-    if (!class_of(c).size())
+    if (!entity_table[c].details().size)
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
            clang's "incomplete type" error */
         return not_supported_because(
@@ -2594,17 +2595,18 @@ void SemanticAnalysis::aggregate_class_elements(
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    cls->for_each_direct_subobject([&](const DirectSubobject &sub) {
+    for (EntityIndex k : cls->direct_subobjects()) {
+        const Entity &x = entity_table[k];
         AggregateClassElement e;
-        e.type = sub.type;
-        e.member = sub.member;
-        e.empty_base = sub.empty_base;
-        if (!sub.is_base)
-            e.default_initializer =
-                entity_table[sub.member].details().default_initializer;
+        e.type = x.type;
+        if (x.base_subobject && x.field == UINT32_MAX) {
+            e.empty_base = true;
+        } else {
+            e.member = k;
+            e.default_initializer = x.details().default_initializer;
+        }
         out.append(e);
-        return true;
-    });
+    }
 }
 
 /*
@@ -2634,16 +2636,15 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         count = target.bound;
         unknown_bound = target.kind == Type::Kind::Array && !target.bound_known;
     } else {
-        sema::Class cls = class_of(target.entity);
         aggregate_class_elements(target.entity, members);
         count = members.size();
-        if (cls.is_union() && count > 1)
+        if (entity_table[target.entity].union_ && count > 1)
             count = 1;
         /* [dcl.init.aggr]/5.4.2 (C++20 /5.4): an empty list initializes a
            union's member that has a default member initializer, not its
            first member: that member is the active one, as a designator
            makes it */
-        if (cls.is_union() && next >= clauses.size())
+        if (entity_table[target.entity].union_ && next >= clauses.size())
             for (size_t i = 1; i < members.size() && !union_default; i++)
                 if (members[i].default_initializer &&
                     !members[0].default_initializer)
@@ -2738,7 +2739,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
     OwnedArray<AggregateClassElement> members;
     aggregate_class_elements(c, members);
     uint64_t count = members.size();
-    if (class_of(c).is_union() && count > 1)
+    if (entity_table[c].union_ && count > 1)
         count = 1;
     if (arguments.size() > count)
         return ill_formed(at,
@@ -2832,7 +2833,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
     if (omitted &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
         for (EntityIndex k : constructors_of(base))
-            if (function_of(k).is_deleted() &&
+            if (entity_table[k].deleted &&
                 !type_table[entity_table[k].type.unqualified()].parameter_count)
                 return ill_formed_at_token(list.end_token() - 1,
                                            "call to deleted constructor of an "
@@ -3059,10 +3060,11 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
         entity_table[t.entity].kind != Entity::Kind::ClassType)
         return false;
     const Entity &x = entity_table[t.entity];
-    if (class_of(t.entity).is_dynamic() || class_of(t.entity).destructor())
+    if (entity_table[t.entity].details().dynamic ||
+        entity_table[t.entity].details().destructor)
         return true;
     for (EntityIndex k : constructors_of(x))
-        if (!function_of(k).is_implicit())
+        if (!entity_table[k].implicit)
             return true;
     for (EntityIndex member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
@@ -3446,7 +3448,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
     } else if (target.kind == Type::Kind::ClassType &&
                entity_table[target.entity].kind == Entity::Kind::ClassType) {
         require_complete(target.entity);
-        if (!class_of(target.entity).size())
+        if (!entity_table[target.entity].details().size)
             return not_supported_because(
                 list, "dcl.init.list",
                 "designated initialization of an incomplete class");
@@ -3455,7 +3457,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
                               "a designator selects an element of an "
                               "aggregate",
                               "dcl.init.aggr");
-        is_union = class_of(target.entity).is_union();
+        is_union = entity_table[target.entity].union_;
         OwnedArray<AggregateClassElement> elements;
         aggregate_class_elements(target.entity, elements);
         for (const AggregateClassElement &e : elements) {

@@ -10,8 +10,6 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -625,7 +623,8 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
     }
     /* [class.base.init]/1: a ctor-initializer is in the definition of a
        constructor ([dcl.fct.def.general]/1's grammar allows it to any) */
-    if (body.any_ctor_initializer() && !function_of(f).is_constructor())
+    if (body.any_ctor_initializer() &&
+        entity_table[f].special != Entity::SpecialMember::Constructor)
         return ill_formed(n, "only a constructor has a ctor-initializer",
                           "class.base.init");
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
@@ -1377,7 +1376,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
         for (EntityIndex k : constructors_of(record))
-            if (!function_of(k).is_implicit() &&
+            if (!entity_table[k].implicit &&
                 type_table[entity_table[k].type.unqualified()]
                         .parameter_count ==
                     entity_table[k].details().default_arguments)
@@ -1399,7 +1398,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
             Constness c = Constness::Unknown;
             /* [class.default.ctor]/4: a constructor of a class with
                virtual bases is not constexpr */
-            if (!class_of(record).virtual_base_count())
+            if (!entity_table[record].details().virtual_base_count)
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
@@ -1467,7 +1466,8 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     const EntityIndex record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
        is not constexpr */
-    if (!is_class_entity(record) || class_of(record).virtual_base_count())
+    if (!is_class_entity(record) ||
+        entity_table[record].details().virtual_base_count)
         return;
     SemanticIndex data = {};
     if (evaluate_variable(type, value.node, semantics[value.node].at, data,
@@ -1777,7 +1777,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         ExceptionSpecification::Allowance member_allows =
             ExceptionSpecification::Allowance::None;
         if (redeclared == AnalysisResult::WellFormed && last_declared)
-            member_allows = function_of(last_declared).exceptions().allows;
+            member_allows = entity_table[last_declared].exceptions.allows;
         if (gnu_flags.has(GnuFlag::Nothrow) &&
             (member_allows == ExceptionSpecification::Allowance::All ||
              member_allows == ExceptionSpecification::Allowance::Types ||
@@ -1949,7 +1949,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                default member initializer indeterminate
                ([dcl.init]/7.2, [expr.const]/5.8), so none is
                const-default-constructible ([dcl.init]/7) */
-            if (!by_constructor && !class_of(record.entity).is_dynamic() &&
+            if (!by_constructor &&
+                !entity_table[record.entity].details().dynamic &&
                 !c.details().first_constructor && c.member_count &&
                 !const_default_constructible(record.entity))
                 return ill_formed_at_token(m.id,
@@ -1959,7 +1960,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                            "indeterminate",
                                            "dcl.constexpr");
             if (!by_constructor &&
-                (class_of(record.entity).is_dynamic() || c.member_count ||
+                (entity_table[record.entity].details().dynamic ||
+                 c.member_count ||
                  (c.details().first_constructor &&
                   !constructs_nothing(record.entity))))
                 return not_supported_because(
@@ -2433,7 +2435,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (r == AnalysisResult::WellFormed && function_state.active &&
         entity_table[declared_entity].automatic) {
         EntityIndex k = element_class(entity_table[declared_entity].type);
-        if (is_class_entity(k) && class_of(k).destructor()) {
+        if (is_class_entity(k) && entity_table[k].details().destructor) {
             JumpPoint point;
             point.scope = current_scope;
             point.at = m.id;

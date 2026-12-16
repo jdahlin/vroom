@@ -6,7 +6,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -103,7 +102,8 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
     require_complete(u);
     /* (the member pointer's own class, complete or not, needs no
        conversion: CWG1340) */
-    if (u != t && (!class_of(t).size() || !class_of(u).size()))
+    if (u != t &&
+        (!entity_table[t].details().size || !entity_table[u].details().size))
         return not_supported_because(
             n, "expr.mptr.oper",
             ".* or ->* through a base class where a class is incomplete");

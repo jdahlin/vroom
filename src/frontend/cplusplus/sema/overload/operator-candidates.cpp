@@ -19,8 +19,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -46,7 +44,7 @@ bool SemanticAnalysis::converts_to_non_class(EntityIndex c,
         if (converts_to_non_class(base_class_of(base_index), explicit_counts))
             return true;
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
-        if (!function_of(overload).is_conversion()) {
+        if (!entity_table[overload].conversion_function) {
             if (explicit_counts || !member_function_template_of(overload) ||
                 implicit_conversion_template(overload))
                 return true;
@@ -213,7 +211,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             require_complete(c);
             /* (incomplete and not being defined: no member candidates) */
             if (entity_table[c].kind == Entity::Kind::ClassType &&
-                !entity_table[c].defined && !class_of(c).size())
+                !entity_table[c].defined && !entity_table[c].details().size)
                 members_looked_up = false;
         }
         if (members_looked_up) {
@@ -229,7 +227,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                   "ill-formed",
                                   "temp.inst");
             if (entity_table[c].kind != Entity::Kind::ClassType ||
-                !class_of(c).size())
+                !entity_table[c].details().size)
                 return not_supported_because(
                     n, "over.match.oper",
                     "an operator on a left operand class that is incomplete or "
@@ -263,7 +261,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 }
             }
             for (EntityIndex overload : overloads_of(found.entity)) {
-                if (function_of(overload).is_explicit_object())
+                if (entity_table[overload].explicit_object)
                     explicit_members = true;
                 else
                     implicit_members = true;
@@ -311,7 +309,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             if (found.entity) {
                 if (entity_table[found.entity].kind != Entity::Kind::Function ||
                     (!entity_table[found.entity].nonstatic_member &&
-                     !function_of(found.entity).is_explicit_object() &&
+                     !entity_table[found.entity].explicit_object &&
                      op != PreprocessingOpOrPunc::LeftParenthesis &&
                      op != PreprocessingOpOrPunc::LeftBracket))
                     return not_supported_because(

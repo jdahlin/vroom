@@ -11,7 +11,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -373,7 +372,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
     EntityIndex c = type_table[m.type.unqualified()].entity;
     OwnedArray<EntityIndex> functions, templates;
     if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
-        class_of(c).size() &&
+        entity_table[c].details().size &&
         visible_conversion_functions(c, functions, templates) &&
         templates.empty()) {
         size_t named = 0;

@@ -12,8 +12,6 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "frontend/cplusplus/sema/function.h"
-#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -147,7 +145,7 @@ AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, EntityIndex c,
                                   "the class in which it is declared",
                                   "class.access"));
     }
-    destructor = class_of(c).destructor();
+    destructor = entity_table[c].details().destructor;
     if (!destructor)
         return AnalysisResult::WellFormed;
     return deleted_use(at, destructor);
@@ -225,7 +223,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             return not_supported_because(n, "class.pre",
                                          "a destructor call on a class type "
                                          "whose entity is not a class");
-        if (!class_of(c).size())
+        if (!entity_table[c].details().size)
             return ill_formed(n,
                               "the class type shall be complete unless the "
                               "class member access appears in the "
@@ -437,7 +435,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         return not_supported_because(
             n, "class.temporary",
             "a destructor call on a class or array prvalue");
-    if (method_of(destructor).is_virtual() && !qualified) {
+    if (entity_table[destructor].virtual_ && !qualified) {
         /* [class.virtual]/16: the final overrider */
         ExpressionMeaning address;
         address.type =
