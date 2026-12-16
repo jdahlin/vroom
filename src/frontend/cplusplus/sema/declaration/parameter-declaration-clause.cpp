@@ -740,7 +740,18 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   "temp.param");
             /* [temp.variadic]/5: the type of a named function parameter
                pack shall contain a template parameter pack */
-            if (!depends_on_template_parameter(t) && !unnamed)
+            /* (a pack named in an exception specification is one the type
+               contains, which depends_on_template_parameter does not see) */
+            bool exception_specified = false;
+            for (TokenIndex k2 = declarations2[k].first_token();
+                 k2 != declarations2[k].end_token(); k2++) {
+                const StandardKeyword kw = syntax_parser.keyword_of(tokens[k2]);
+                if (kw == StandardKeyword::Noexcept ||
+                    kw == StandardKeyword::Throw)
+                    exception_specified = true;
+            }
+            if (!depends_on_template_parameter(t) && !unnamed &&
+                !exception_specified)
                 return ill_formed(declarations2[k],
                                   "the type of a function parameter pack "
                                   "contains no unexpanded parameter pack",
