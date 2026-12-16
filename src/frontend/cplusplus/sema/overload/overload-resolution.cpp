@@ -1022,14 +1022,32 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            for a base class B of D, and for all arguments the corresponding
            parameters of F1 and F2 have the same type": F2 is one D
            inherits ([namespace.udecl]/16) */
-        if (x.function && y.function && !x.template_index &&
-            !y.template_index &&
+        /* (of two templates, those partial ordering leaves equal) */
+        auto unordered_templates = [&] {
+            if (!x.template_index || !y.template_index)
+                return false;
+            bool unknown = false;
+            return function_template_order(x.template_index, y.template_index,
+                                           n - (x.member && y.member), unknown,
+                                           false, false, OrderingContext::Call,
+                                           object_inserted(x, y),
+                                           object_inserted(y, x)) == 0 &&
+                   !unknown;
+        };
+        if (x.function && y.function &&
             entity_table[x.function].special ==
                 Entity::SpecialMember::Constructor &&
+            ((!x.template_index && !y.template_index) ||
+             unordered_templates()) &&
             !entity_table[x.function].details().inherited_constructor &&
-            entity_table[y.function].details().inherited_constructor &&
-            entity_table[x.function].enclosing ==
-                entity_table[y.function].enclosing) {
+            /* (inherited: a declaration of D's, or a base's constructor
+               template specialization) */
+            ((entity_table[y.function].details().inherited_constructor &&
+              entity_table[x.function].enclosing ==
+                  entity_table[y.function].enclosing) ||
+             (y.template_index &&
+              derived_from(entity_table[x.function].enclosing,
+                           entity_table[y.function].enclosing)))) {
             CheckedSpan<const QualifiedType> p1 = type_table.parameters(
                 entity_table[x.function].type.unqualified());
             CheckedSpan<const QualifiedType> p2 = type_table.parameters(
