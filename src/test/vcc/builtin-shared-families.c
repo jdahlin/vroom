@@ -35,6 +35,20 @@ static int atomics(void)
     __sync_lock_release(&v);
     __sync_synchronize();
     CHECK(v == 0);
+    /* the sized forms, the __sync extrema and swap */
+    CHECK(__sync_add_and_fetch_4(&v, 12) == 12);
+    CHECK(__sync_sub_and_fetch(&v, 2) == 10);
+    CHECK(__sync_and_and_fetch(&v, 6) == 2);
+    CHECK(__sync_fetch_and_or(&v, 5) == 2);
+    CHECK(__sync_xor_and_fetch(&v, 2) == 5);
+    CHECK(__sync_fetch_and_nand(&v, 3) == 5 && v == ~1);
+    CHECK(__sync_fetch_and_max(&v, 9) == ~1 && v == 9);
+    CHECK(__sync_fetch_and_min(&v, -3) == 9 && v == -3);
+    unsigned u = 4294967293u;
+    CHECK(__sync_fetch_and_umax(&u, 7u) == 4294967293u && u == 4294967293u);
+    CHECK(__sync_fetch_and_umin(&u, 7u) == 4294967293u && u == 7u);
+    v = 7;
+    CHECK(__sync_swap(&v, 1) == 7 && v == 1);
     return 0;
 }
 

@@ -6,6 +6,7 @@
  */
 #include "common/int128.h"
 #include "frontend/cplusplus/vtable-layout.h"
+#include "frontend/atomic-builtins.h"
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
 #include "../cplusplus-internal.h"
@@ -12976,65 +12977,40 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
     NodeList items = a.semantics.nodes(call_node.arguments_first());
     handled = false;
     bool c11 = name.starts_with("__c11_atomic_");
-    if (!c11 && !name.starts_with("__atomic_"))
+    const ::frontend::AtomicBuiltin *row =
+        ::frontend::atomic_builtin_find(name.text, name.length);
+    if (!row || name.starts_with("__sync_"))
         return {};
-    Name what = name.from(9);
+    using Operation = ::frontend::AtomicOperation;
+    Operation kind = row->operation;
+    uint32_t count = call_node.arguments_count();
+    bool initialization = kind == Operation::Init && count == 2;
+    /* (__c11's compare exchange takes weak by name) */
+    uint32_t exchange_count = 6;
     if (c11)
-        what = name.from(13);
-    bool initialization =
-        c11 && what == "init" && call_node.arguments_count() == 2;
-    bool exchange_if_c11 =
-        c11 && call_node.arguments_count() == 5 &&
-        (what == "compare_exchange_strong" || what == "compare_exchange_weak");
-    bool exchange_if_n = !c11 && call_node.arguments_count() == 6 &&
-                         what == "compare_exchange_n";
+        exchange_count = 5;
     bool exchange_if_at =
-        !c11 && call_node.arguments_count() == 6 && what == "compare_exchange";
-    bool exchange_if = exchange_if_c11 || exchange_if_n || exchange_if_at;
-    bool load = (c11 && what == "load" && call_node.arguments_count() == 2) ||
-                (!c11 && what == "load_n" && call_node.arguments_count() == 2);
-    bool store =
-        (c11 && what == "store" && call_node.arguments_count() == 3) ||
-        (!c11 && what == "store_n" && call_node.arguments_count() == 3);
-    bool swap =
-        (c11 && what == "exchange" && call_node.arguments_count() == 3) ||
-        (!c11 && what == "exchange_n" && call_node.arguments_count() == 3);
-    /* GNU's: the values through pointers */
-    bool load_at = !c11 && what == "load" && call_node.arguments_count() == 3;
-    bool store_at = !c11 && what == "store" && call_node.arguments_count() == 3;
-    bool swap_at =
-        !c11 && what == "exchange" && call_node.arguments_count() == 4;
-    bool before_add = what == "fetch_add" && call_node.arguments_count() == 3;
-    bool before_subtract =
-        what == "fetch_sub" && call_node.arguments_count() == 3;
-    bool after_add =
-        !c11 && what == "add_fetch" && call_node.arguments_count() == 3;
-    bool after_subtract =
-        !c11 && what == "sub_fetch" && call_node.arguments_count() == 3;
-    bool add = before_add || after_add;
-    bool subtract = before_subtract || after_subtract;
-    /* and, or, xor and nand: the operator, and whether the value before is
-       the result */
+        kind == Operation::CompareExchangeThrough && count == 6;
+    bool exchange_if = exchange_if_at || (kind == Operation::CompareExchange &&
+                                          count == exchange_count);
+    bool load = kind == Operation::Load && count == 2;
+    bool store = kind == Operation::Store && count == 3;
+    bool swap = kind == Operation::Exchange && count == 3;
+    bool load_at = kind == Operation::LoadInto && count == 3;
+    bool store_at = kind == Operation::StoreFrom && count == 3;
+    bool swap_at = kind == Operation::ExchangeThrough && count == 4;
+    bool add = kind == Operation::Add && count == 3;
+    bool subtract = kind == Operation::Sub && count == 3;
+    /* and, or, xor and nand */
+    bool nand = kind == Operation::Nand;
     Binary bit = Binary::And;
-    bool nand = what == "fetch_nand" || (!c11 && what == "nand_fetch");
-    bool bits_before = false, bits = nand;
-    if (nand)
-        bits_before = what == "fetch_nand";
-    struct Bitwise {
-        const char *before, *after;
-        Binary op;
-    };
-    static constexpr std::array<Bitwise, 3> bitwise = {
-        {{.before = "fetch_and", .after = "and_fetch", .op = Binary::And},
-         {.before = "fetch_or", .after = "or_fetch", .op = Binary::Or},
-         {.before = "fetch_xor", .after = "xor_fetch", .op = Binary::Xor}}};
-    for (const auto &x : bitwise)
-        if (what == x.before || (!c11 && what == x.after)) {
-            bits = true;
-            bits_before = what == x.before;
-            bit = x.op;
-        }
-    bits = bits && call_node.arguments_count() == 3;
+    if (kind == Operation::Or)
+        bit = Binary::Or;
+    else if (kind == Operation::Xor)
+        bit = Binary::Xor;
+    bool bits = (nand || kind == Operation::And || kind == Operation::Or ||
+                 kind == Operation::Xor) &&
+                count == 3;
     if (!(initialization || exchange_if || load || store || swap || load_at ||
           store_at || swap_at || add || subtract || bits))
         return {};
@@ -13119,7 +13095,7 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
         if (size < 8)
             delta = b->convert(amount, Scalar::I64, same_size);
         Value old = b->atomic_add(raw, delta);
-        if (before_add || before_subtract)
+        if (!row->after)
             return value_of(old);
         return value_of(op_at(old, delta));
     }
@@ -13152,7 +13128,7 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
         b->store(held_old, narrowed(seen));
         b->branch_if(b->compare(Compare::Eq, seen, old, false), done, again);
         b->place(done);
-        if (bits_before)
+        if (!row->after)
             return value_of(old);
         return value_of(made);
     }
@@ -13293,77 +13269,54 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
     }
     if (!name.starts_with("__sync_"))
         return {};
-    Name what = name.from(7);
+    Name plain = name;
     /* (__sync_fetch_and_add_8: the size is the pointer's pointee's) */
     for (const char *suffix : {"_1", "_2", "_4", "_8", "_16"}) {
         size_t length = strlen(suffix);
-        if (what.length > length &&
-            !memcmp(what.text + what.length - length, suffix, length)) {
-            what.length -= length;
+        if (plain.length > length &&
+            !memcmp(plain.text + plain.length - length, suffix, length)) {
+            plain.length -= length;
             break;
         }
     }
+    const ::frontend::AtomicBuiltin *row =
+        ::frontend::atomic_builtin_find(plain.text, plain.length);
+    if (!row)
+        return {};
+    using Operation = ::frontend::AtomicOperation;
+    Operation kind = row->operation;
+    uint32_t count = call_node.arguments_count();
     NodeList items = a.semantics.nodes(call_node.arguments_first());
-    if (what == "synchronize" && !call_node.arguments_count()) {
+    if (kind == Operation::ThreadFence && !count) {
         handled = true;
         b->fence();
         return {};
     }
-    bool add = what == "fetch_and_add" && call_node.arguments_count() == 2;
-    bool subtract = what == "fetch_and_sub" && call_node.arguments_count() == 2;
-    bool added = what == "add_and_fetch" && call_node.arguments_count() == 2;
-    bool subtracted =
-        what == "sub_and_fetch" && call_node.arguments_count() == 2;
-    bool swap = what == "lock_test_and_set" && call_node.arguments_count() == 2;
-    bool release = what == "lock_release" && call_node.arguments_count() == 1;
-    bool whether =
-        what == "bool_compare_and_swap" && call_node.arguments_count() == 3;
-    bool seen =
-        what == "val_compare_and_swap" && call_node.arguments_count() == 3;
-    /* and, or, xor and nand: the operator, and whether the value before is
-       the result */
-    struct Bitwise {
-        const char *before, *after;
-        Binary op;
-        bool invert;
-    };
-    static constexpr std::array<Bitwise, 4> bitwise = {
-        {{.before = "fetch_and_and",
-          .after = "and_and_fetch",
-          .op = Binary::And,
-          .invert = false},
-         {.before = "fetch_and_or",
-          .after = "or_and_fetch",
-          .op = Binary::Or,
-          .invert = false},
-         {.before = "fetch_and_xor",
-          .after = "xor_and_fetch",
-          .op = Binary::Xor,
-          .invert = false},
-         {.before = "fetch_and_nand",
-          .after = "nand_and_fetch",
-          .op = Binary::And,
-          .invert = true}}};
+    bool add = kind == Operation::Add && count == 2;
+    bool subtract = kind == Operation::Sub && count == 2;
+    bool swap = kind == Operation::Exchange && count == 2;
+    bool release = kind == Operation::LockRelease && count == 1;
+    bool whether = kind == Operation::BoolCompareSwap && count == 3;
+    bool seen = kind == Operation::ValueCompareSwap && count == 3;
     /* min, max (signed) and umin, umax (unsigned): the value before is the
        result; clang's table has no form with the value after */
-    bool extremum = false, larger = false, as_unsigned = false;
-    if (call_node.arguments_count() == 2) {
-        larger = what == "fetch_and_max" || what == "fetch_and_umax";
-        as_unsigned = what == "fetch_and_umin" || what == "fetch_and_umax";
-        extremum = larger || what == "fetch_and_min" || as_unsigned;
-    }
-    bool bits = false, bits_before = false, nand = false;
+    bool as_unsigned =
+        kind == Operation::UnsignedMin || kind == Operation::UnsignedMax;
+    bool larger = kind == Operation::Max || kind == Operation::UnsignedMax;
+    bool extremum =
+        (larger || as_unsigned || kind == Operation::Min) && count == 2;
+    /* and, or, xor and nand */
+    bool nand = kind == Operation::Nand;
     Binary bit = Binary::And;
-    for (const auto &x : bitwise)
-        if ((what == x.before || what == x.after) &&
-            call_node.arguments_count() == 2) {
-            bits = true;
-            bits_before = what == x.before;
-            bit = x.op;
-            nand = x.invert;
-        }
-    if (!(add || subtract || added || subtracted || swap || release ||
-          whether || seen || bits || extremum))
+    if (kind == Operation::Or)
+        bit = Binary::Or;
+    else if (kind == Operation::Xor)
+        bit = Binary::Xor;
+    bool bits = (nand || kind == Operation::And || kind == Operation::Or ||
+                 kind == Operation::Xor) &&
+                count == 2;
+    if (!(add || subtract || swap || release || whether || seen || bits ||
+          extremum))
         return {};
     QualifiedType held = atomic_held(items[0]);
     Scalar s = Scalar::I64;
@@ -13425,7 +13378,7 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
                      again);
         b->place(done);
         Value result = made;
-        if (bits_before)
+        if (!row->after)
             result = old;
         if (size >= 4)
             return result;
@@ -13442,12 +13395,12 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
             compared = atomic_scalar(size);
         return atomic_extremum(p, first, larger, compared, unused);
     }
-    if (add || added || subtract || subtracted) {
+    if (add || subtract) {
         Value delta = first;
-        if (subtract || subtracted)
+        if (subtract)
             delta = b->negate(first);
         Value old = b->atomic_add(p, delta);
-        if (add || subtract)
+        if (!row->after)
             return extended(old);
         Value made = b->binary(Binary::Add, old, delta, false, false);
         if (size >= 4)
@@ -14558,27 +14511,6 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     }
     /* [ext:clang_atomic] the memory order is evaluated; every access is
        sequentially consistent */
-    /* [ext:clang_builtin_functions] __sync_swap (p, v) and its sized forms:
-       an exchange with no memory order, sequentially consistent */
-    if (whole.starts_with("__sync_swap") && call_node.arguments_count() == 2) {
-        Scalar held = Scalar::I64;
-        if (scalar_of(atomic_held(items[0]), held) &&
-            !::codegen::gen::scalar_is_float(held) && held != Scalar::Ptr &&
-            held != Scalar::Bool) {
-            Value at = value(items[0]);
-            if (!at)
-                return {};
-            Value operand = atomic_operand(items[1], held);
-            if (!operand)
-                return {};
-            uint32_t width = ::codegen::gen::scalar_size(held);
-            Place p = {.address = at, .scalar = held, .align = width};
-            Value old = b->atomic_exchange(p, operand);
-            if (width >= 4)
-                return old;
-            return b->convert(old, Scalar::I32, held);
-        }
-    }
     /* [ext:clang_atomic] __atomic_fetch_min and _max give the value before,
        __atomic_min_fetch and _max_fetch the one stored; the memory order is
        evaluated, every access is sequentially consistent (words of 4 and 8

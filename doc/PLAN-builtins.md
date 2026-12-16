@@ -600,6 +600,6 @@ lower builtins separately: the C walker through the pre-IR, C++ through
 | Step | What | Status |
 |---|---|---|
 | S0 | One source built as C and as C++ per family; fix the differences | done for atomics, `__sync`, overflow and bit, floating classification (`src/test/vcc/builtin-shared-families.c`); `__builtin_prefetch` in C++ and signal fences in both fixed; vectors and target builtins not covered |
-| S1 | One table of builtin ids, signatures and decoded facts, used by both | not started |
+| S1 | One table of builtin ids, signatures and decoded facts, used by both | atomics, `__sync` and `__c11_atomic` done (`src/include/frontend/atomic-builtins.def`); overflow, bit, floating, hints and target builtins not started |
 | S2 | C++'s recipes moved to `codegen/gen/`, keyed by id | not started |
 | S3 | With CV9, C uses the same recipes | not started |
