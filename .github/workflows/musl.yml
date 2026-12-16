@@ -11,11 +11,11 @@ permissions:
   contents: read
 jobs:
   test:
-    name: musl
+    name: alpine3.25-x64-clang23
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Alpine image
         run: docker build -q -t vroom-alpine -f ci/alpine.Dockerfile ci
       # a hash of the installed packages' versions, clang, lld and QEMU:
@@ -31,7 +31,7 @@ jobs:
           echo "tool fingerprint $fp"
       # clang's reference results and vcc objects that passed (vcc-ctests.py
       # checks their own keys)
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             build/linux/src/ctests/ref
@@ -46,9 +46,9 @@ jobs:
             -e CI_JOBS="$(nproc)" -e CI_FULL -e GITHUB_ACTIONS \
             -e GITHUB_STEP_SUMMARY=/tmp/step-summary -v "$GITHUB_STEP_SUMMARY:/tmp/step-summary" \
             -v "$PWD:$PWD" -w "$PWD" vroom-alpine sh -c 'cd src && cmake --workflow --preset musl'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: musl-logs
+          name: alpine3.25-x64-clang23-logs
           path: build/linux/ci-logs/
           if-no-files-found: ignore
