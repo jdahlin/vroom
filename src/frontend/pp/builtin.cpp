@@ -1,4 +1,6 @@
 /* vcc preprocessor: builtin macros and the __has_* queries */
+#include <stdio.h>
+#include "port/memory.h"
 #include "port/cpu.h"
 #include "common/indexed-table.h"
 #include <array>
@@ -536,6 +538,39 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         pp::token_raw_next(p, &r);
         if (!pp::header_name_read(p, buf.data(), sizeof(buf), &n, &angled,
                                   &r)) {
+#ifdef _WIN32
+            {
+                uintptr_t base =
+                    reinterpret_cast<uintptr_t>(p->temporary_region.base);
+                fprintf(stdout,
+                        "DIAG kind=%d len=%u s=%lld used=%zu base=%p bytes=",
+                        int(r.kind), r.len,
+                        static_cast<long long>(
+                            reinterpret_cast<uintptr_t>(r.s) - base),
+                        p->temporary_region.used, p->temporary_region.base);
+                for (uint32_t i = 0; r.s && i < r.len && i < 32; i++)
+                    fprintf(stdout, "%02x", static_cast<unsigned char>(r.s[i]));
+                fprintf(stdout, "\n");
+                unsigned n = port::detail::fault_count.load();
+                for (unsigned i = 0; i < 4096 && i < n; i++) {
+                    auto &f = port::detail::fault_log[(n - 1 - i) % 4096];
+                    if (f.address - base >=
+                        p->temporary_region.used + (1 << 20))
+                        continue;
+                    fprintf(stdout,
+                            "DIAG fault off=%lld access=%zu rip=%llx code=",
+                            static_cast<long long>(f.address - base),
+                            static_cast<size_t>(f.access),
+                            static_cast<unsigned long long>(f.rip));
+                    for (int b = 0; b < 16; b++)
+                        fprintf(stdout, "%02x", f.code[b]);
+                    fprintf(stdout, "\n");
+                    if (i > 80)
+                        break;
+                }
+                fflush(stdout);
+            }
+#endif
             PP_ERROR(p, t->loc, "invalid __has_include argument");
             return 1;
         }

@@ -26,6 +26,16 @@ jobs:
       - run: cd src && cmake --workflow --preset windows
         env:
           CCACHE_DIR: ${{ runner.temp }}\ccache
+      - name: loop many_probes
+        if: always()
+        shell: bash
+        run: |
+          vtest=$(find build -name vtest.exe | head -1)
+          echo "vtest=$vtest"
+          for i in $(seq 1 120); do
+            "$vtest" suite x86-objects -O 2 -k many_probes > loop.log 2>&1 || { echo "run $i failed"; grep -v "included from" loop.log | head -120; break; }
+          done
+          echo "runs: $i"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

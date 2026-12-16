@@ -38,6 +38,13 @@ inline LazyRange lazy_ranges[LAZY_SLOTS];
 inline std::atomic<int>
     lazy_used; /* slots at or below this index have been taken at some time */
 
+struct FaultRecord {
+    uintptr_t address, rip, access;
+    unsigned char code[16], state[8];
+};
+inline FaultRecord fault_log[4096];
+inline std::atomic<unsigned> fault_count;
+
 inline LazyRange *lazy_range_of(uintptr_t address)
 {
     int used = lazy_used.load(std::memory_order_acquire);
@@ -70,6 +77,12 @@ inline LONG CALLBACK lazy_fault(EXCEPTION_POINTERS *info)
     size_t length =
         std::min(LAZY_CHUNK, static_cast<size_t>(base + size - from));
 
+    FaultRecord &f = fault_log[fault_count.fetch_add(1) % 4096];
+    f.address = address;
+    f.rip = info->ContextRecord->Rip;
+    f.access = info->ExceptionRecord->ExceptionInformation[0];
+    for (int i = 0; i < 16; i++)
+        f.code[i] = reinterpret_cast<const unsigned char *>(f.rip)[i];
     if (!VirtualAlloc(reinterpret_cast<void *>(from), length, MEM_COMMIT,
                       PAGE_READWRITE))
         return EXCEPTION_CONTINUE_SEARCH;
