@@ -5452,7 +5452,6 @@ E	10:23-10:24	prvalue	int	0
 E	11:15-11:19	lvalue	const int
 E	11:15-11:26	prvalue	bool
 E	11:23-11:26	prvalue	char	115
-E	13:26-13:28	prvalue	int	42
 E	14:21-14:22	prvalue	int	1
 E	14:24-14:25	prvalue	int	2
 E	14:27-14:28	prvalue	int	3
@@ -5477,6 +5476,9 @@ E	18:31-18:34	lvalue	int
 E	18:38-18:41	lvalue	int
 E	18:38-18:48	prvalue	bool
 E	18:45-18:48	lvalue	int
+E	21:15-21:24	prvalue	unsigned long	24
+E	21:15-21:37	prvalue	bool	1
+E	21:28-21:37	prvalue	unsigned long	24
 E	22:15-22:27	prvalue	bool
 E	22:17-22:18	prvalue	int	0
 E	22:25-22:26	prvalue	int	0
@@ -40772,6 +40774,9 @@ E	123:38-123:39	-
 E	123:46-123:47	-
 E	125:38-125:39	-
 E	125:46-125:47	-
+E	127:36-127:37	prvalue	int	0
+E	128:36-128:37	prvalue	int	0
+E	128:39-128:40	prvalue	int	0
 @	CXX/special/class.inhctor/p3.cpp	-std=c++11
 E	13:8-13:9	prvalue	int	1
 E	13:16-13:17	prvalue	int	1
@@ -40783,6 +40788,8 @@ E	23:19-23:20	prvalue	int	1
 E	23:27-23:28	prvalue	int	1
 E	23:30-23:31	prvalue	int	1
 E	23:33-23:34	prvalue	int	1
+E	66:17-66:18	prvalue	int	0
+E	68:17-68:18	prvalue	int	0
 @	CXX/special/class.inhctor/p4.cpp	-std=c++11
 E	12:7-12:8	-
 E	14:7-14:8	-
@@ -40795,6 +40802,8 @@ E	72:18-72:19	prvalue	int	0
 E	72:21-72:25	prvalue	float	f0x0.0p+0
 @	CXX/special/class.inhctor/p7.cpp	-std=c++11
 E	22:7-22:8	prvalue	int	0
+E	42:7-42:8	prvalue	int	0
+E	48:7-48:8	prvalue	int	0
 @	CXX/special/class.inhctor/p8.cpp	-std=c++11
 D	15:15	const int
 E	15:19-15:20	prvalue	int	0
