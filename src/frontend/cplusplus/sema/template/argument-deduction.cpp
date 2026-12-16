@@ -1797,9 +1797,12 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
            cv-qualified than the deduced A": an array's cv-qualifiers are its
            elements' ([basic.type.qualifier]/3), which the match below
            compares as types */
+        /* (a pointer's own too: const T *const & takes an int *) */
         if (reference &&
-            type_table[p.unqualified()].kind == Type::Kind::Array &&
-            type_table[a.unqualified()].kind == Type::Kind::Array &&
+            type_table[p.unqualified()].kind ==
+                type_table[a.unqualified()].kind &&
+            (type_table[p.unqualified()].kind == Type::Kind::Array ||
+             type_table[p.unqualified()].kind == Type::Kind::Pointer) &&
             !cv_of(type_table, a).without(cv_of(type_table, p)))
             a = add_cv(a, cv_of(type_table, p));
         /* a parameter that does not match: deduction fails, which
