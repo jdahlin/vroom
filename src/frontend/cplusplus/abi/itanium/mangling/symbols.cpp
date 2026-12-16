@@ -368,10 +368,11 @@ bool itanium_guard_variable_name(const SemanticAnalysis &analysis,
 
 bool itanium_thunk_name(const SemanticAnalysis &analysis,
                         const Preprocessor &pp, EntityIndex f, int variant,
-                        int64_t adjustment, int64_t vcall, common::Buffer *out)
+                        int64_t adjustment, int64_t vcall, int64_t result,
+                        common::Buffer *out)
 {
     ItaniumMangler m(analysis, pp, out, variant);
-    return m.thunk_name(f, adjustment, vcall);
+    return m.thunk_name(f, adjustment, vcall, result);
 }
 
 void itanium_runtime_vtable_name(const SemanticAnalysis &analysis,
