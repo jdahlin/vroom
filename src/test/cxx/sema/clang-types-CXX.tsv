@@ -41823,12 +41823,16 @@ E	77:22-77:23	-
 E	77:28-77:32	prvalue	bool	1
 E	117:13-117:20	prvalue	void
 @	CXX/temp/temp.constr/temp.constr.order/class-template-partial-specializations.cpp	-std=c++2a
+E	51:15-51:38	prvalue	bool	1
+E	51:37-51:38	prvalue	int	2
 E	52:15-52:38	prvalue	bool	1
 E	52:22-52:24	-
 E	52:37-52:38	prvalue	int	3
 E	53:15-53:34	prvalue	bool	1
 E	53:33-53:34	prvalue	int	1
+E	75:15-75:44	prvalue	bool	1
 E	75:17-75:18	-
+E	75:43-75:44	prvalue	int	2
 E	76:15-76:44	prvalue	bool	1
 E	76:17-76:18	-
 E	76:28-76:30	-
@@ -41844,6 +41848,9 @@ E	23:16-23:28	prvalue	bool	0
 E	23:22-23:24	-
 E	40:15-40:24	prvalue	bool	1
 E	40:16-40:24	prvalue	bool	0
+E	51:15-51:28	prvalue	int	2
+E	51:15-51:33	prvalue	bool	1
+E	51:32-51:33	prvalue	int	2
 E	52:15-52:28	prvalue	int	3
 E	52:15-52:33	prvalue	bool	1
 E	52:22-52:24	-
@@ -41866,6 +41873,9 @@ E	24:5-24:10	prvalue	void
 E	25:41-25:42	-
 E	25:44-25:45	-
 @	CXX/temp/temp.constr/temp.constr.order/var-template-partial-specializations.cpp	-std=c++2a
+E	50:15-50:26	lvalue	const int
+E	50:15-50:31	prvalue	bool	1
+E	50:30-50:31	prvalue	int	2
 E	51:15-51:26	lvalue	const int
 E	51:15-51:31	prvalue	bool	1
 E	51:22-51:24	-
@@ -41873,7 +41883,10 @@ E	51:30-51:31	prvalue	int	3
 E	52:15-52:22	lvalue	const int
 E	52:15-52:27	prvalue	bool	1
 E	52:26-52:27	prvalue	int	1
+E	68:15-68:32	lvalue	const int
+E	68:15-68:37	prvalue	bool	1
 E	68:17-68:18	-
+E	68:36-68:37	prvalue	int	2
 E	69:15-69:32	lvalue	const int
 E	69:15-69:37	prvalue	bool	1
 E	69:17-69:18	-

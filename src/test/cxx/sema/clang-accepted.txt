@@ -2164,6 +2164,7 @@ SemaCXX/attr-flatten.cpp:28 -std=c++11
 SemaCXX/attr-flatten.cpp:3 -std=c++11
 SemaCXX/attr-flatten.cpp:30 -std=c++11
 SemaCXX/attr-flatten.cpp:6 -std=c++11
+SemaCXX/attr-format.cpp:6 -std=c++23 -Wformat-nonliteral -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/attr-gnu.cpp:16 -std=gnu++03 -fms-compatibility -Wno-c++11-extensions -Wno-c++17-extensions
 SemaCXX/attr-gnu.cpp:16 -std=gnu++17 -fms-compatibility
 SemaCXX/attr-gsl-owner-pointer.cpp:27 -std=gnu++17

@@ -3464,6 +3464,9 @@ E	23:16-23:23	lvalue	_Float16
 @	SemaCXX/attr-format.cpp	-std=c++23 -Wformat-nonliteral -isystem @RESOURCE@
 D	4:5	int (const char *, ...)
 D	31:6	void ()
+E	32:3-32:9	-
+E	32:3-32:12	prvalue	void
+E	32:10-32:11	prvalue	int	4
 E	39:3-39:6	prvalue	<bound member function type>
 E	39:3-39:15	prvalue	void
 E	39:7-39:11	lvalue	const char[3]
@@ -4359,6 +4362,17 @@ E	93:5-93:27	xvalue	int
 E	93:13-93:14	prvalue	int	1
 E	93:16-93:23	prvalue	std::nullptr_t
 E	93:25-93:26	prvalue	int	3
+E	99:5-99:18	xvalue	int
+E	99:13-99:14	prvalue	int	1
+E	99:16-99:17	prvalue	int	2
+E	103:5-103:21	xvalue	int
+E	103:13-103:14	prvalue	int	1
+E	103:16-103:17	prvalue	int	2
+E	103:19-103:20	prvalue	int	3
+E	107:5-107:27	xvalue	int
+E	107:13-107:14	prvalue	int	1
+E	107:16-107:23	prvalue	std::nullptr_t
+E	107:25-107:26	prvalue	int	3
 @	SemaCXX/attr-speculative-load-hardening.cpp	-std=c++11
 D	3:5	int
 D	5:6	void ()
@@ -15460,6 +15474,13 @@ E	74:21-74:22	prvalue	int	1
 @	SemaCXX/concepts-subsumption.cpp	-std=c++20
 D	15:6	void ()
 E	15:15-15:23	prvalue	void
+E	32:15-32:23	prvalue	int	0
+E	32:15-32:28	prvalue	bool	1
+E	32:27-32:28	prvalue	int	0
+E	147:15-147:21	prvalue	int	30
+E	147:15-147:27	prvalue	bool	1
+E	147:19-147:20	prvalue	int	0
+E	147:25-147:27	prvalue	int	30
 E	194:15-194:21	prvalue	int	30
 E	194:15-194:27	prvalue	bool	1
 E	194:19-194:20	prvalue	int	0

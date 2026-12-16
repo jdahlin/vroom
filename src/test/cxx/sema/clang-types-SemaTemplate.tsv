@@ -1123,27 +1123,51 @@ D	11:40	const bool
 D	12:39	const bool
 E	11:48-11:53	prvalue	bool	0
 E	12:47-12:51	prvalue	bool	1
+E	19:17-19:34	lvalue	const int
+E	19:17-19:39	prvalue	bool	1
 E	19:22-19:26	-
+E	19:38-19:39	prvalue	int	2
+E	20:17-20:33	lvalue	const int
+E	20:17-20:38	prvalue	bool	1
 E	20:22-20:26	-
+E	20:37-20:38	prvalue	int	2
+E	21:17-21:33	lvalue	const int
+E	21:17-21:38	prvalue	bool	1
 E	21:22-21:26	-
+E	21:37-21:38	prvalue	int	2
 E	22:17-22:35	lvalue	const int
 E	22:17-22:40	prvalue	bool	1
 E	22:22-22:27	-
 E	22:39-22:40	prvalue	int	1
+E	23:17-23:34	lvalue	const int
+E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
+E	23:38-23:39	prvalue	int	2
 @	SemaTemplate/constraints.cpp	-std=c++20 -DDEPENDENT_OR
 D	11:40	const bool
 D	12:39	const bool
 E	11:48-11:53	prvalue	bool	0
 E	12:47-12:51	prvalue	bool	1
+E	19:17-19:34	lvalue	const int
+E	19:17-19:39	prvalue	bool	1
 E	19:22-19:26	-
+E	19:38-19:39	prvalue	int	2
+E	20:17-20:33	lvalue	const int
+E	20:17-20:38	prvalue	bool	1
 E	20:22-20:26	-
+E	20:37-20:38	prvalue	int	2
+E	21:17-21:33	lvalue	const int
+E	21:17-21:38	prvalue	bool	1
 E	21:22-21:26	-
+E	21:37-21:38	prvalue	int	2
 E	22:17-22:35	lvalue	const int
 E	22:17-22:40	prvalue	bool	1
 E	22:22-22:27	-
 E	22:39-22:40	prvalue	int	1
+E	23:17-23:34	lvalue	const int
+E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
+E	23:38-23:39	prvalue	int	2
 @	SemaTemplate/constructor-template.cpp	-std=gnu++17
 D	19:6	void (int, float)
 D	113:6	void ()
