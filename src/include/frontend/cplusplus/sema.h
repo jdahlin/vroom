@@ -9437,7 +9437,7 @@ class SemanticAnalysis
                                     const FunctionTemplate &given,
                                     TemplateRef outer, uint32_t position,
                                     const TemplateArgument *before,
-                                    bool &narrowing);
+                                    SyntaxRef &narrowed);
     /* [temp.arg]/4, [temp.param]/12: the arguments not given (set[i]
        false) from the parameters' default template-arguments */
     AnalysisResult
