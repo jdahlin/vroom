@@ -1331,21 +1331,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                               "the call is ambiguous: partial ordering does "
                               "not separate the specializations",
                               "temp.func.order");
-        bool user_defined2 = false;
-        for (size_t k = 0; k < width; k++)
-            if (ics[w * width + k].kind ==
-                    ConversionSequence::Form::UserDefined &&
-                ics[i * width + k].kind ==
-                    ConversionSequence::Form::UserDefined &&
-                ics[w * width + k].function != ics[i * width + k].function)
-                user_defined2 = true;
-        if (!better(w, i) && user_defined2)
-            /* /3.3: two user-defined conversion sequences of different
-               functions are indistinguishable; clang's ambiguity is not
-               claimed */
-            return not_supported_because(at, "over.ics.rank",
-                                         "an ambiguity between different "
-                                         "user-defined conversion sequences");
+        /* (two user-defined conversions by different functions are among
+           them: [over.ics.rank]/3.3 ranks those by one function) */
         if (!better(w, i))
             return ill_formed(at,
                               "overload resolution fails when no viable "

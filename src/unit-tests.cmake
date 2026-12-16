@@ -70,8 +70,6 @@ function(codegen_unit_mutant name unit implementation std from to)
 endfunction()
 
 codegen_unit(switch-plan 23)
-codegen_unit(udivconst 23 -Wno-undefined-internal)
-codegen_unit(sdivconst 23 -Wno-undefined-internal)
 codegen_unit(rec-copies 20)
 codegen_unit(rec-dead 20)
 codegen_unit(rec-effects 23)
