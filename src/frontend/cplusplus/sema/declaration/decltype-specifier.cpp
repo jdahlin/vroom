@@ -1106,11 +1106,16 @@ void SemanticAnalysis::collect_written_bindings(
         LookupResult x = lookup_unqualified(id, LookupFilter::Any);
         EntityIndex e = x.entity;
         /* a non-type parameter an alias template bound to a value-dependent
-           argument, which mangling spells in its place */
+           argument, or to a parameter of the template using it, which
+           mangling spells in its place */
         EntityIndex value = e;
         if (!value)
             value = x.unknown_entity;
-        if (value && entity_table[value].kind == Entity::Kind::DependentValue) {
+        if (value &&
+            (entity_table[value].kind == Entity::Kind::DependentValue ||
+             (entity_table[value].kind == Entity::Kind::None &&
+              entity_table[value].template_record &&
+              entity_table[value].name != id))) {
             WrittenBinding b;
             b.identifier = id;
             b.specialization = value;

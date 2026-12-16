@@ -26,6 +26,8 @@ ItaniumMangler::written_object_binding(SyntaxElement name) const
             analysis.entity_table[b.specialization].kind !=
                 Entity::Kind::Enumerator &&
             analysis.entity_table[b.specialization].kind !=
+                Entity::Kind::None &&
+            analysis.entity_table[b.specialization].kind !=
                 Entity::Kind::Pack &&
             analysis.entity_table[b.specialization].kind !=
                 Entity::Kind::DependentValue)
@@ -1562,16 +1564,22 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             return written_form(false);
         return written_form(true);
     }
-    /* a name an alias template bound to a value-dependent argument */
+    /* a name an alias template bound to a value-dependent argument or a
+       parameter */
     if (expression.is_identifier()) {
         uint32_t id = analysis.token_identifier(expression.token());
         for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
-            if (b.identifier == id && b.specialization &&
-                analysis.entity_table[b.specialization].kind ==
-                    Entity::Kind::DependentValue)
+            if (b.identifier != id || !b.specialization)
+                continue;
+            Entity::Kind kind = analysis.entity_table[b.specialization].kind;
+            if (kind == Entity::Kind::DependentValue)
                 return written_form(dependent_value(b.specialization, false));
+            if (kind == Entity::Kind::None) {
+                template_param(analysis.entity_table[b.specialization].value);
+                return written_form(true);
+            }
         }
     }
     /* an element of the class's index pack: its value */
