@@ -15,6 +15,8 @@ enum class OptionGroup {
     Modes,
     Preprocessor,
     Language,
+    C,
+    Cxx,
     Diagnostics,
     Optimization,
     Target,

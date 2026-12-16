@@ -1,14 +1,17 @@
 /*
- * cmdline.cpp: parse a clang-compatible command line into driver::Job.
+ * cmdline.cpp: unified, table-driven command-line parser and --help generator.
  *
- * Options are grouped by domain (modes, preprocessor, PCH, language,
- * diagnostics, math/FP, target, debug, codegen, input files).  Unknown
- * options are ignored (kbuild and build systems pass many clang-only flags);
- * unsupported or invalid values set job->status and return 1.
+ * Every option's group, spelling, metavar, description, hidden flag, argument
+ * form, and destination field/handler in driver::Job live together in one
+ * table (option_defs).  Exact-match options are indexed into a static hash
+ * table for O(1) lookup, avoiding long strcmp chains.
  */
 #include <array>
+#include <stdint.h>
+#include <stdio.h>
 #include "common/attributes.h"
 #include "common/cmdlib.h"
+#include "driver/options-help.h"
 #include "driver-internal.h"
 
 namespace driver
@@ -17,23 +20,1343 @@ namespace driver
 namespace
 {
 
-enum class Match {
-    No,
-    Handled,
-    Error,
+enum class ArgKind : uint8_t {
+    Flag,             /* exact match, no operand */
+    Separate,         /* exact match, operand is next argv */
+    JoinedOrSeparate, /* -Ifoo or -I foo */
+    Equals,           /* -std=VALUE (spelling ends with '=') */
+    EqualsOrSeparate, /* --sysroot=DIR or --sysroot DIR */
+    Prefix,           /* prefix match, full arg passed to handler */
+    HelpOnly,         /* documentation-only entry (e.g. link driver / summary) */
 };
 
-/* Match either `flag` followed by the next argv, or `flagVALUE` joined. */
-const char *match_option_value(const char *a, const char *flag, int &i,
-                               int argc, char **argv)
+enum class StoreKind : uint8_t {
+    None,
+    SetInt,      /* job->*int_field = value */
+    BitOr,       /* job->*int_field |= value */
+    BitClear,    /* job->*int_field &= ~value */
+    SetStr,      /* job->*str_field = operand */
+    SetAtoi,     /* job->*int_field = atoi(operand) */
+    SetLimit,    /* job->*int_field = atoi(operand) ?: -1 */
+    Handler,     /* custom handler(job, arg, operand) -> bool (false = error) */
+    Unsupported, /* error: "%s is not supported", status = 2 */
+    RejectedGcc, /* error: "clang: error: unknown argument: '%s'", status = 1 */
+};
+
+using OptionHandler = bool (*)(Job *job, const char *arg, const char *val);
+
+struct OptionDef {
+    OptionGroup group;
+    const char *spelling;
+    const char *metavar;
+    const char *description; /* nullptr: alias/negation omitted from --help */
+    bool hidden;
+    ArgKind arg;
+    StoreKind store;
+    int Job::*int_field;
+    const char *Job::*str_field;
+    int value;
+    OptionHandler handler;
+};
+
+/* Helper constructors so every table row is concise and readable. */
+constexpr OptionDef opt_flag(OptionGroup g, const char *s, const char *desc,
+                             int Job::*f, int v, bool hidden = false)
 {
-    if (!strcmp(a, flag))
-        return i + 1 < argc ? argv[++i] : "";
-    size_t n = strlen(flag);
-    if (!strncmp(a, flag, n))
-        return a + n;
-    return nullptr;
+    return {g, s, nullptr, desc, hidden, ArgKind::Flag, StoreKind::SetInt,
+            f, nullptr, v, nullptr};
 }
+
+constexpr OptionDef opt_bitor(OptionGroup g, const char *s, const char *desc,
+                              int Job::*f, int mask, bool hidden = false)
+{
+    return {g, s, nullptr, desc, hidden, ArgKind::Flag, StoreKind::BitOr,
+            f, nullptr, mask, nullptr};
+}
+
+constexpr OptionDef opt_bitclr(OptionGroup g, const char *s, const char *desc,
+                               int Job::*f, int mask, bool hidden = false)
+{
+    return {g, s, nullptr, desc, hidden, ArgKind::Flag, StoreKind::BitClear,
+            f, nullptr, mask, nullptr};
+}
+
+constexpr OptionDef opt_str(OptionGroup g, const char *s, const char *mv,
+                            const char *desc, ArgKind ak,
+                            const char *Job::*f, bool hidden = false)
+{
+    return {g, s, mv, desc, hidden, ak, StoreKind::SetStr,
+            nullptr, f, 0, nullptr};
+}
+
+constexpr OptionDef opt_atoi(OptionGroup g, const char *s, const char *mv,
+                             const char *desc, int Job::*f,
+                             bool hidden = false)
+{
+    return {g, s, mv, desc, hidden, ArgKind::Equals, StoreKind::SetAtoi,
+            f, nullptr, 0, nullptr};
+}
+
+constexpr OptionDef opt_limit(OptionGroup g, const char *s, const char *mv,
+                              const char *desc, int Job::*f,
+                              bool hidden = false)
+{
+    return {g, s, mv, desc, hidden, ArgKind::Equals, StoreKind::SetLimit,
+            f, nullptr, 0, nullptr};
+}
+
+constexpr OptionDef opt_fn(OptionGroup g, const char *s, const char *mv,
+                           const char *desc, ArgKind ak, OptionHandler fn,
+                           bool hidden = false)
+{
+    return {g, s, mv, desc, hidden, ak, StoreKind::Handler,
+            nullptr, nullptr, 0, fn};
+}
+
+constexpr OptionDef opt_ignore(OptionGroup g, const char *s,
+                               ArgKind ak = ArgKind::Flag)
+{
+    return {g, s, nullptr, nullptr, true, ak, StoreKind::None,
+            nullptr, nullptr, 0, nullptr};
+}
+
+constexpr OptionDef opt_unsupported(const char *s)
+{
+    return {OptionGroup::Preprocessor, s, nullptr, nullptr, true, ArgKind::Flag,
+            StoreKind::Unsupported, nullptr, nullptr, 0, nullptr};
+}
+
+constexpr OptionDef opt_gcc_only(const char *s, ArgKind ak = ArgKind::Flag)
+{
+    return {OptionGroup::Target, s, nullptr, nullptr, true, ak,
+            StoreKind::RejectedGcc, nullptr, nullptr, 0, nullptr};
+}
+
+constexpr OptionDef opt_help(OptionGroup g, const char *s, const char *mv,
+                             const char *desc, bool hidden = false)
+{
+    return {g, s, mv, desc, hidden, ArgKind::HelpOnly, StoreKind::None,
+            nullptr, nullptr, 0, nullptr};
+}
+
+/* -------------------------------------------------------------------------
+ * Custom option handlers (for options that set multiple fields or validate)
+ * ------------------------------------------------------------------------- */
+
+bool handle_emit_assembly(Job *job, const char *, const char *)
+{
+    job->syntax_only = 1;
+    job->emit_assembly = 1;
+    return true;
+}
+
+bool handle_layout_checks(Job *job, const char *, const char *)
+{
+    job->syntax_only = 1;
+    job->layout_checks = 1;
+    return true;
+}
+
+bool handle_lint(Job *job, const char *, const char *)
+{
+    job->syntax_only = 1;
+    job->lint = 1;
+    return true;
+}
+
+bool handle_tokcount(Job *job, const char *, const char *)
+{
+    job->token_hash = 1;
+    job->token_count_only = 1;
+    return true;
+}
+
+bool handle_language_x(Job *job, const char *, const char *lang)
+{
+    job->asm_mode = !strcmp(lang, "assembler-with-cpp");
+    job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
+                     !strcmp(lang, "c++-header");
+    if (!strcmp(lang, "c++") || !strcmp(lang, "c++-header") ||
+        !strcmp(lang, "c++-cpp-output")) {
+        if (!job->cxx)
+            job->cxx = -1;
+    } else if (strcmp(lang, "none")) {
+        if (!job->cxx_given)
+            job->cxx = 0;
+    }
+    job->raw_assembler = !strcmp(lang, "assembler") ? 1 : 0;
+    job->language_given = strcmp(lang, "none") != 0;
+    return true;
+}
+
+bool handle_emit_pch(Job *job, const char *, const char *)
+{
+    job->pch_emit = 1;
+    job->pch_build = 1;
+    return true;
+}
+
+bool handle_wp_depfile(Job *job, const char *a, const char *)
+{
+    job->dependency_file_mode = (a[6] == 'M') ? 2 : 1;
+    job->depfile = strchr(a + 4, ',') + 1;
+    return true;
+}
+
+bool handle_dep_target(Job *job, const char *a, const char *t)
+{
+    static thread_local char q[4096];
+    size_t k = job->dependency_target ? strlen(q) : 0;
+    if (k && k + 1 < sizeof(q))
+        q[k++] = ' ';
+    for (; *t && k + 3 < sizeof(q); t++) {
+        if (a[2] == 'Q' && *t == '$')
+            q[k++] = '$';
+        else if (a[2] == 'Q' && (*t == ' ' || *t == '\t' || *t == '#'))
+            q[k++] = '\\';
+        q[k++] = *t;
+    }
+    q[k] = 0;
+    job->dependency_target = q;
+    return true;
+}
+
+bool handle_iquote(Job *job, const char *, const char *v)
+{
+    job->quote_directories[job->quote_count++] = v;
+    return true;
+}
+
+bool handle_isystem(Job *job, const char *, const char *v)
+{
+    job->system_directories[job->system_count++] = v;
+    return true;
+}
+
+bool handle_idirafter(Job *job, const char *, const char *v)
+{
+    job->after_directories[job->after_count++] = v;
+    return true;
+}
+
+bool handle_embed_dir(Job *job, const char *, const char *v)
+{
+    if (job->embed_count < 64)
+        job->embed_directories[job->embed_count++] = v;
+    return true;
+}
+
+bool handle_imacros(Job *job, const char *, const char *v)
+{
+    driver::buffer_append_string(&job->include_macros_text,
+                                 "#__include_macros \"");
+    driver::buffer_append_string(&job->include_macros_text, v);
+    driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
+    return true;
+}
+
+bool handle_include(Job *job, const char *, const char *v)
+{
+    if (!job->include_file_count)
+        job->include_first = v;
+    else if (job->include_file_count < 17)
+        job->include_later[static_cast<size_t>(job->include_file_count - 1)] =
+            v;
+    job->include_file_count++;
+    driver::buffer_append_string(&job->include_text, "#include \"");
+    driver::buffer_append_string(&job->include_text, v);
+    driver::buffer_append_string(&job->include_text, "\"\n");
+    return true;
+}
+
+bool handle_include_dir(Job *job, const char *, const char *v)
+{
+    job->include_directories[job->include_count++] = v;
+    return true;
+}
+
+bool handle_define(Job *job, const char *, const char *v)
+{
+    if (!strncmp(v, "__KERNEL__", 10) && (!v[10] || v[10] == '='))
+        job->vcc_kernel = 1;
+    driver::buffer_append_define(&job->command_line_defines, v);
+    return true;
+}
+
+bool handle_undef(Job *job, const char *, const char *v)
+{
+    driver::buffer_append_string(&job->command_line_defines, "#undef ");
+    driver::buffer_append_string(&job->command_line_defines, v);
+    driver::buffer_append_string(&job->command_line_defines, "\n");
+    return true;
+}
+
+bool handle_macro_prefix_map(Job *job, const char *, const char *v)
+{
+    snprintf(job->prefix_map_buffer, sizeof(job->prefix_map_buffer), "%s", v);
+    job->prefix_map = job->prefix_map_buffer;
+    return true;
+}
+
+bool handle_std(Job *job, const char *a, const char *val)
+{
+    if (!strncmp(val, "c++", 3) || !strncmp(val, "gnu++", 5)) {
+        static constexpr struct {
+            const char *s;
+            int v;
+        } cxx_stds[] = {
+            {"98", 98}, {"03", 98}, {"11", 11}, {"0x", 11}, {"14", 14},
+            {"1y", 14}, {"17", 17}, {"1z", 17}, {"20", 20}, {"2a", 20},
+            {"23", 23}, {"2b", 23}, {"26", 26}, {"2c", 26},
+        };
+        const char *ver = val + (val[0] == 'g' ? 5 : 3);
+        for (const auto &entry : cxx_stds) {
+            if (!strcmp(ver, entry.s)) {
+                job->cxx = entry.v;
+                job->cxx_given = 1;
+                job->strict_standard = val[0] != 'g';
+                return true;
+            }
+        }
+        dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", val, a);
+        job->status = 1;
+        return false;
+    }
+
+    static constexpr struct {
+        const char *s;
+        int v;
+        const char *ver;
+    } c_stds[] = {
+        {"c89", 89, nullptr},          {"c90", 89, nullptr},
+        {"iso9899:1990", 89, nullptr}, {"iso9899:199409", 89, "199409L"},
+        {"gnu89", 89, nullptr},        {"gnu90", 89, nullptr},
+        {"c99", 99, nullptr},          {"iso9899:1999", 99, nullptr},
+        {"c9x", 99, nullptr},          {"iso9899:199x", 99, nullptr},
+        {"gnu99", 99, nullptr},        {"gnu9x", 99, nullptr},
+        {"c11", 11, nullptr},          {"iso9899:2011", 11, nullptr},
+        {"c1x", 11, nullptr},          {"iso9899:201x", 11, nullptr},
+        {"gnu11", 11, nullptr},        {"gnu1x", 11, nullptr},
+        {"c17", 17, nullptr},          {"iso9899:2017", 17, nullptr},
+        {"c18", 17, nullptr},          {"iso9899:2018", 17, nullptr},
+        {"gnu17", 17, nullptr},        {"gnu18", 17, nullptr},
+        {"c23", 23, nullptr},          {"iso9899:2024", 23, nullptr},
+        {"c2x", 23, nullptr},          {"gnu23", 23, nullptr},
+        {"gnu2x", 23, nullptr},        {"c2y", 23, "202400L"},
+        {"gnu2y", 23, "202400L"},
+    };
+    for (const auto &entry : c_stds) {
+        if (!strcmp(val, entry.s)) {
+            job->standard = entry.v;
+            job->standard_version = entry.ver;
+            job->strict_standard = strncmp(val, "gnu", 3) != 0;
+            return true;
+        }
+    }
+    dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", val, a);
+    job->status = 1;
+    return false;
+}
+
+bool handle_ansi(Job *job, const char *, const char *)
+{
+    job->standard = 89;
+    job->strict_standard = 1;
+    return true;
+}
+
+bool handle_strict_flex_arrays(Job *job, const char *, const char *val)
+{
+    if (val[0] < '0' || val[0] > '3' || val[1]) {
+        dprintf(job->errfd,
+                "vcc: error: invalid argument '%s' to -fstrict-flex-arrays=\n",
+                val);
+        job->status = 2;
+        return false;
+    }
+    job->strict_flex_arrays = val[0] - '0';
+    return true;
+}
+
+bool handle_exceptions(Job *job, const char *a, const char *)
+{
+    bool off = a[2] == 'n';
+    job->no_exceptions = off ? 1 : 0;
+    if (!strcmp(a, "-fno-exceptions"))
+        job->c_exceptions = 0;
+    else if (!strcmp(a, "-fexceptions"))
+        job->c_exceptions = 1;
+    return true;
+}
+
+bool handle_fp_contract(Job *job, const char *, const char *val)
+{
+    job->no_fp_contract = !strcmp(val, "off");
+    return true;
+}
+
+bool handle_fast_math(Job *job, const char *, const char *)
+{
+    job->fast_math = 1;
+    job->math_flags = (job->math_flags | 39) & ~16;
+    return true;
+}
+
+bool handle_no_fast_math(Job *job, const char *, const char *)
+{
+    job->fast_math = 0;
+    job->math_flags &= 8;
+    return true;
+}
+
+bool handle_no_math_errno(Job *job, const char *, const char *)
+{
+    job->math_flags = (job->math_flags | 2) & ~16;
+    return true;
+}
+
+bool handle_math_errno(Job *job, const char *, const char *)
+{
+    job->math_flags = (job->math_flags & ~6) | 16;
+    return true;
+}
+
+bool handle_diag_format(Job *job, const char *, const char *f)
+{
+    if (!strcmp(f, "json"))
+        job->diagnostic_format = pp::DiagFormatJson;
+    else if (!strcmp(f, "sarif"))
+        job->diagnostic_format = pp::DiagFormatSarif;
+    else
+        job->diagnostic_format = pp::DiagFormatText;
+    return true;
+}
+
+bool handle_diag_sarif(Job *job, const char *, const char *f)
+{
+    job->pp_options.sarif_file = f;
+    return true;
+}
+
+bool handle_diag_html(Job *job, const char *, const char *f)
+{
+    job->pp_options.html_file = f;
+    return true;
+}
+
+bool handle_diag_style(Job *job, const char *a, const char *f)
+{
+    if (!strcmp(f, "clang"))
+        job->diagnostic_style = pp::DiagStyleClang;
+    else if (!strcmp(f, "narrated"))
+        job->diagnostic_style = pp::DiagStyleNarrated;
+    else
+        job->diagnostic_style = pp::DiagStyleVcc;
+    if (job->diagnostic_style == pp::DiagStyleVcc && strcmp(f, "vcc"))
+        job->bad_value_option = a;
+    return true;
+}
+
+bool handle_diag_charset(Job *job, const char *a, const char *f)
+{
+    job->diagnostic_unicode = !strcmp(f, "unicode") || !strcmp(f, "emoji");
+    if (!job->diagnostic_unicode && strcmp(f, "ascii") && strcmp(f, "none"))
+        job->bad_value_option = a;
+    return true;
+}
+
+bool handle_diag_parseable(Job *job, const char *a, const char *)
+{
+    job->pp_options.diag_parseable = (a[2] != 'n');
+    return true;
+}
+
+bool handle_diag_patch(Job *job, const char *, const char *)
+{
+    job->pp_options.diag_patch = 1;
+    return true;
+}
+
+bool handle_fix(Job *job, const char *, const char *)
+{
+    job->pp_options.fix_apply = 1;
+    return true;
+}
+
+#if defined(__x86_64__) && defined(__linux__)
+bool is_linux_gnu_triple(const char *target)
+{
+    const char *os = strstr(target, "-linux-gnu");
+    return os && !os[strlen("-linux-gnu")];
+}
+#endif
+
+bool handle_target(Job *job, const char *, const char *triple)
+{
+    if (!triple) {
+        dprintf(job->errfd, "vcc: error: missing argument to '-target'\n");
+        job->status = 1;
+        return false;
+    }
+    job->target_name = triple;
+    if (strstr(triple, "wasm")) {
+        dprintf(job->errfd, "vcc: error: unsupported target '%s'\n", triple);
+        job->status = 1;
+        return false;
+    }
+    job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
+    job->target_x64 = !job->darwin && strstr(triple, "x86_64");
+    job->target_win64 = job->target_x64 && (strstr(triple, "mingw32") ||
+                                            strstr(triple, "windows") ||
+                                            strstr(triple, "win32"));
+    if (strstr(triple, "msvc") && !job->target_win64) {
+        dprintf(job->errfd, "vcc: error: unsupported target '%s'\n", triple);
+        job->status = 1;
+        return false;
+    }
+    job->target_msvc = job->target_win64 && strstr(triple, "msvc");
+    job->hosted = 0;
+#if defined(__x86_64__) && defined(__linux__)
+    if (job->target_x64 && is_linux_gnu_triple(triple))
+        job->hosted = 1;
+#endif
+    const char *m = strstr(triple, "-macos");
+    if (m && m[6] >= '0' && m[6] <= '9') {
+        job->macos_minimum_version = m + 6;
+        job->macos_minimum_source = 2;
+    }
+    return true;
+}
+
+bool handle_macos_min(Job *job, const char *, const char *val)
+{
+    if (job->macos_minimum_source < 2) {
+        job->macos_minimum_version = val;
+        job->macos_minimum_source = 1;
+    }
+    return true;
+}
+
+bool handle_march(Job *job, const char *, const char *val)
+{
+    int lse = driver::target_lse_detect(val, false);
+    if (lse >= 0)
+        job->march_has_lse = lse;
+    return true;
+}
+
+bool handle_mcpu(Job *job, const char *, const char *val)
+{
+    int lse = driver::target_lse_detect(val, true);
+    if (lse >= 0)
+        job->mcpu_has_lse = lse;
+    return true;
+}
+
+bool handle_sp_guard_reg(Job *job, const char *, const char *val)
+{
+    if (!strcmp(val, "gs"))
+        job->stack_protector_guard_gs = 1;
+    else if (!strcmp(val, "fs"))
+        job->stack_protector_guard_gs = 0;
+    else
+        job->stack_protector_guard_register = val;
+    return true;
+}
+
+bool handle_opt_level(Job *job, const char *a, const char *)
+{
+    job->optimization_level = driver::optimization_level(a + 2);
+    job->optimize = job->optimization_level ? 2 : 0;
+    job->optimize_size = !strcmp(a, "-Os") || !strcmp(a, "-Oz");
+    job->optimize_minimum_size = !strcmp(a, "-Oz");
+    return true;
+}
+
+bool handle_pie(Job *job, const char *a, const char *)
+{
+    job->pie = (a[2] == 'P') ? 2 : 1;
+    job->pic = 0;
+    return true;
+}
+
+bool handle_pic(Job *job, const char *a, const char *)
+{
+    job->pic = (a[2] == 'P') ? 2 : 1;
+    job->pie = 0;
+    return true;
+}
+
+bool handle_no_pic(Job *job, const char *, const char *)
+{
+    job->pic = 0;
+    job->pie = 0;
+    return true;
+}
+
+bool handle_tls_model(Job *job, const char *a, const char *val)
+{
+    if (!(job->tls_model = cc::tls_model_parse(val))) {
+        dprintf(job->errfd, "vcc: error: invalid value '%s' in '%s'\n", val, a);
+        job->status = 1;
+        return false;
+    }
+    return true;
+}
+
+bool handle_visibility(Job *job, const char *a, const char *val)
+{
+    if (!strcmp(val, "default")) {
+        job->default_visibility = obj::StvDefault;
+    } else if (!strcmp(val, "hidden") || !strcmp(val, "internal")) {
+        job->default_visibility = obj::StvHidden;
+    } else if (!strcmp(val, "protected")) {
+        job->default_visibility = obj::StvProtected;
+    } else {
+        dprintf(job->errfd, "vcc: error: invalid value '%s' in '%s'\n", val, a);
+        job->status = 1;
+        return false;
+    }
+    return true;
+}
+
+bool handle_no_builtin_name(Job *job, const char *, const char *name)
+{
+    cc::builtin_disable(job->disabled_builtins, name);
+    return true;
+}
+
+bool handle_patchable_entry(Job *job, const char *, const char *val)
+{
+    job->patchable_entry_count = atoi(val);
+    const char *comma = strchr(val, ',');
+    job->patchable_entry_before = comma ? atoi(comma + 1) : 0;
+    return true;
+}
+
+bool handle_debug_flag(Job *job, const char *a, const char *)
+{
+    job->debug = 1;
+    if (!strncmp(a, "-gdwarf-", 8) && a[8] >= '2' && a[8] <= '5' && !a[9])
+        job->dwarf_version = a[8] - '0';
+    return true;
+}
+
+/* -------------------------------------------------------------------------
+ * Unified option table: group, spelling, metavar, help, hidden, arg kind,
+ * and storage/handler all in one place.
+ * ------------------------------------------------------------------------- */
+
+constexpr OptionDef option_defs[] = {
+    /* Compilation modes and output */
+    opt_flag(OptionGroup::Modes, "-E", "Run only the preprocessor.",
+             &Job::preprocess_explicit, 1),
+    opt_flag(OptionGroup::Modes, "-fsyntax-only",
+             "Check syntax and semantics without generating code.",
+             &Job::syntax_only, 1),
+    opt_fn(OptionGroup::Modes, "-S", nullptr, "Compile to assembly.",
+           ArgKind::Flag, handle_emit_assembly),
+    opt_flag(OptionGroup::Modes, "-c", "Compile and assemble to an object.",
+             &Job::object_mode, 1),
+    opt_str(OptionGroup::Modes, "-o", "PATH", "Write output to PATH.",
+            ArgKind::Separate, &Job::output_file),
+    opt_fn(OptionGroup::Modes, "-x", "LANG",
+           "Treat subsequent input files as language LANG.", ArgKind::Separate,
+           handle_language_x),
+    opt_flag(OptionGroup::Modes, "-v",
+             "Show version and target information (when no input is given).",
+             &Job::verbose, 1),
+    opt_flag(OptionGroup::Modes, "--version",
+             "Print compiler version and target information.", &Job::version,
+             1),
+    opt_flag(OptionGroup::Modes, "-Wl,--version", nullptr, &Job::linker_version,
+             1, true),
+    opt_help(OptionGroup::Modes, "--explain", "ID",
+             "Show a detailed explanation of diagnostic ID."),
+    opt_fn(OptionGroup::Modes, "--fix", nullptr,
+           "Apply fix-it hints directly to source files.", ArgKind::Flag,
+           handle_fix),
+
+    /* Preprocessor and include paths */
+    opt_fn(OptionGroup::Preprocessor, "-I", "DIR",
+           "Add DIR to the include search path.", ArgKind::JoinedOrSeparate,
+           handle_include_dir),
+    opt_fn(OptionGroup::Preprocessor, "-iquote", "DIR",
+           "Add DIR to the quoted (#include \"...\") search path.",
+           ArgKind::JoinedOrSeparate, handle_iquote),
+    opt_fn(OptionGroup::Preprocessor, "-isystem", "DIR",
+           "Add DIR to the system include search path.",
+           ArgKind::JoinedOrSeparate, handle_isystem),
+    opt_fn(OptionGroup::Preprocessor, "-idirafter", "DIR",
+           "Add DIR to the end of the system include search path.",
+           ArgKind::JoinedOrSeparate, handle_idirafter),
+    opt_fn(OptionGroup::Preprocessor, "--embed-dir=", "DIR",
+           "Add DIR to the #embed search path.", ArgKind::Equals,
+           handle_embed_dir),
+    opt_fn(OptionGroup::Preprocessor, "-D", "NAME[=VAL]",
+           "Define macro NAME (default 1).", ArgKind::JoinedOrSeparate,
+           handle_define),
+    opt_fn(OptionGroup::Preprocessor, "-U", "NAME", "Undefine macro NAME.",
+           ArgKind::JoinedOrSeparate, handle_undef),
+    opt_fn(OptionGroup::Preprocessor, "-include", "FILE",
+           "Include FILE before parsing the main input.",
+           ArgKind::JoinedOrSeparate, handle_include),
+    opt_fn(OptionGroup::Preprocessor, "-imacros", "FILE",
+           "Include macros from FILE before parsing.",
+           ArgKind::JoinedOrSeparate, handle_imacros),
+    opt_flag(OptionGroup::Preprocessor, "-dM",
+             "Print macro definitions in -E mode.", &Job::dump_macros, 1),
+    opt_flag(OptionGroup::Preprocessor, "-dD",
+             "Print macro definitions alongside preprocessed output.",
+             &Job::dump_defines, 1),
+    opt_flag(OptionGroup::Preprocessor, "-H",
+             "Show header includes and nesting depth.", &Job::show_includes, 1),
+    opt_flag(OptionGroup::Preprocessor, "-C",
+             "Preserve comments during preprocessing.", &Job::comments, 1),
+    opt_flag(OptionGroup::Preprocessor, "-P",
+             "Omit linemarker output in -E mode.", &Job::no_line_markers, 1),
+    opt_flag(OptionGroup::Preprocessor, "-M",
+             "Output make dependency rules (including system headers).",
+             &Job::dependency_print_mode, 1),
+    opt_flag(OptionGroup::Preprocessor, "-MM",
+             "Output make dependency rules (excluding system headers).",
+             &Job::dependency_print_mode, 2),
+    opt_flag(OptionGroup::Preprocessor, "-MD",
+             "Write make dependency file while compiling.",
+             &Job::dependency_file_mode, 1),
+    opt_flag(OptionGroup::Preprocessor, "-MMD",
+             "Write make dependency file while compiling (no system headers).",
+             &Job::dependency_file_mode, 2),
+    opt_fn(OptionGroup::Preprocessor, "-Wp,-MD,", nullptr, nullptr,
+           ArgKind::Prefix, handle_wp_depfile, true),
+    opt_fn(OptionGroup::Preprocessor, "-Wp,-MMD,", nullptr, nullptr,
+           ArgKind::Prefix, handle_wp_depfile, true),
+    opt_str(OptionGroup::Preprocessor, "-MF", "PATH",
+            "Write dependency output to PATH.", ArgKind::Separate,
+            &Job::depfile),
+    opt_fn(OptionGroup::Preprocessor, "-MT", "TARGET",
+           "Set dependency rule target.", ArgKind::Separate, handle_dep_target),
+    opt_fn(OptionGroup::Preprocessor, "-MQ", "TARGET",
+           "Set dependency rule target (quoting make metacharacters).",
+           ArgKind::Separate, handle_dep_target),
+    opt_flag(OptionGroup::Preprocessor, "-MP",
+             "Emit phony targets for each dependency header.",
+             &Job::dependency_phony, 1),
+    opt_flag(OptionGroup::Preprocessor, "-nostdinc",
+             "Do not search standard system include directories.",
+             &Job::no_standard_includes, 1),
+    opt_flag(OptionGroup::Preprocessor, "-nobuiltininc",
+             "Do not search compiler built-in include directories.",
+             &Job::no_builtin_includes, 1),
+    opt_flag(OptionGroup::Preprocessor, "-undef",
+             "Do not predefine any system-specific macros.",
+             &Job::undefine_predefined, 1),
+    opt_fn(OptionGroup::Preprocessor, "-fmacro-prefix-map=", "OLD=NEW",
+           "Remap file source paths in __FILE__ and __BASE_FILE__.",
+           ArgKind::Equals, handle_macro_prefix_map),
+    opt_unsupported("-CC"),
+    opt_unsupported("-traditional-cpp"),
+    opt_unsupported("-traditional"),
+
+    /* Common language standards and dialect */
+    opt_fn(OptionGroup::Language, "-std=", "STD",
+           "Language standard (c89..c23, gnu89..gnu23, c++98..c++26, "
+           "gnu++98..26).",
+           ArgKind::Equals, handle_std),
+    opt_fn(OptionGroup::Language, "-fexceptions", nullptr,
+           "Enable exception handling.", ArgKind::Flag, handle_exceptions),
+    opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
+           "Disable exception handling.", ArgKind::Flag, handle_exceptions),
+    opt_flag(OptionGroup::Language, "-ftrigraphs",
+             "Enable trigraph sequences.", &Job::trigraphs, 1),
+    opt_flag(OptionGroup::Language, "-trigraphs", nullptr, &Job::trigraphs, 1),
+    opt_flag(OptionGroup::Language, "-fno-trigraphs",
+             "Disable trigraph sequences.", &Job::trigraphs, 0),
+    opt_flag(OptionGroup::Language, "-fsigned-char",
+             "Make 'char' signed.", &Job::unsigned_char, 0),
+    opt_flag(OptionGroup::Language, "-fno-unsigned-char", nullptr,
+             &Job::unsigned_char, 0),
+    opt_flag(OptionGroup::Language, "-funsigned-char",
+             "Make 'char' unsigned.", &Job::unsigned_char, 1),
+    opt_flag(OptionGroup::Language, "-fno-signed-char", nullptr,
+             &Job::unsigned_char, 1),
+    opt_flag(OptionGroup::Language, "-fshort-wchar",
+             "Force wchar_t to be 16-bit unsigned.", &Job::short_wchar, 1),
+    opt_flag(OptionGroup::Language, "-fms-extensions",
+             "Enable Microsoft language extensions.",
+             &Job::ms_anonymous_structs, 1),
+    opt_flag(OptionGroup::Language, "-fms-anonymous-structs", nullptr,
+             &Job::ms_anonymous_structs, 1),
+    opt_bitor(OptionGroup::Language, "-pthread",
+              "Support POSIX threads in generated code.", &Job::math_flags, 8),
+
+    /* C-specific options */
+    opt_fn(OptionGroup::C, "-ansi", nullptr, "Equivalent to -std=c89 for C.",
+           ArgKind::Flag, handle_ansi),
+    opt_flag(OptionGroup::C, "-fgnu89-inline",
+             "Use GNU89 inline semantics.", &Job::gnu89_inline, 1),
+    opt_flag(OptionGroup::C, "-fno-gnu89-inline",
+             "Use C99 inline semantics.", &Job::gnu89_inline, 0),
+    opt_fn(OptionGroup::C, "-fstrict-flex-arrays=", "N",
+           "Control flexible array member bounds (0..3).", ArgKind::Equals,
+           handle_strict_flex_arrays),
+    opt_flag(OptionGroup::C, "-fvcc-kernel", nullptr, &Job::vcc_kernel, 1,
+             true),
+
+    /* C++-specific options */
+    opt_flag(OptionGroup::Cxx, "-stdlib=libc++",
+             "Use LLVM libc++ standard library.", &Job::cxx_libcxx, 1),
+    opt_flag(OptionGroup::Cxx, "-stdlib=libstdc++",
+             "Use GNU libstdc++ standard library.", &Job::cxx_libcxx, 0),
+    opt_flag(OptionGroup::Cxx, "-stdlib=platform", nullptr, &Job::cxx_libcxx,
+             0),
+    opt_flag(OptionGroup::Cxx, "-nostdinc++",
+             "Do not search standard C++ include directories.",
+             &Job::no_standard_cxx_includes, 1),
+    opt_flag(OptionGroup::Cxx, "-frtti",
+             "Enable run-time type information.", &Job::no_rtti, 0),
+    opt_flag(OptionGroup::Cxx, "-fno-rtti",
+             "Disable run-time type information.", &Job::no_rtti, 1),
+    opt_fn(OptionGroup::Cxx, "-fcxx-exceptions", nullptr, nullptr,
+           ArgKind::Flag, handle_exceptions),
+    opt_fn(OptionGroup::Cxx, "-fno-cxx-exceptions", nullptr, nullptr,
+           ArgKind::Flag, handle_exceptions),
+
+    /* Diagnostics and warnings */
+    opt_help(OptionGroup::Diagnostics, "-w", nullptr, "Suppress all warnings."),
+    opt_help(OptionGroup::Diagnostics, "-W[no-]GROUP", nullptr,
+             "Enable or disable warning GROUP."),
+    opt_help(OptionGroup::Diagnostics, "-Werror[=GROUP]", nullptr,
+             "Treat warnings (or GROUP) as errors."),
+    opt_help(OptionGroup::Diagnostics, "-pedantic[-errors]", nullptr,
+             "Warn (or error) on language extensions."),
+    opt_flag(OptionGroup::Diagnostics, "-fcolor-diagnostics",
+             "Enable colored diagnostics.", &Job::diagnostic_color, 1),
+    opt_flag(OptionGroup::Diagnostics, "-fdiagnostics-color", nullptr,
+             &Job::diagnostic_color, 1),
+    opt_flag(OptionGroup::Diagnostics, "-fdiagnostics-color=always", nullptr,
+             &Job::diagnostic_color, 1),
+    opt_flag(OptionGroup::Diagnostics, "-fno-color-diagnostics",
+             "Disable colored diagnostics.", &Job::diagnostic_color, -1),
+    opt_flag(OptionGroup::Diagnostics, "-fno-diagnostics-color", nullptr,
+             &Job::diagnostic_color, -1),
+    opt_flag(OptionGroup::Diagnostics, "-fdiagnostics-color=never", nullptr,
+             &Job::diagnostic_color, -1),
+    opt_flag(OptionGroup::Diagnostics, "-fdiagnostics-color=auto", nullptr,
+             &Job::diagnostic_color, 0),
+    opt_flag(OptionGroup::Diagnostics, "-fcaret-diagnostics",
+             "Show source lines and carets in diagnostics.", &Job::no_caret, 0),
+    opt_flag(OptionGroup::Diagnostics, "-fno-caret-diagnostics",
+             "Hide source lines and carets in diagnostics.", &Job::no_caret, 1),
+    opt_flag(OptionGroup::Diagnostics, "-fdiagnostics-show-id",
+             "Show diagnostic IDs.", &Job::show_diagnostic_id, 1),
+    opt_flag(OptionGroup::Diagnostics, "-fno-diagnostics-show-id", nullptr,
+             &Job::show_diagnostic_id, 0),
+    opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-format=", "FMT",
+           "Diagnostic output format (text, json, sarif).", ArgKind::Equals,
+           handle_diag_format),
+    opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-style=", "STYLE",
+           "Diagnostic presentation style (vcc, clang, narrated).",
+           ArgKind::Equals, handle_diag_style),
+    opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-add-output=sarif:file=",
+           "PATH", "Write additional SARIF diagnostics to PATH.",
+           ArgKind::Equals, handle_diag_sarif),
+    opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-add-output=html:file=",
+           "PATH", "Write additional HTML diagnostics to PATH.",
+           ArgKind::Equals, handle_diag_html),
+    opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-text-art-charset=", "SET",
+           "Charset for diagnostic art (ascii, unicode, emoji, none).",
+           ArgKind::Equals, handle_diag_charset),
+    opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-parseable-fixits", nullptr,
+           nullptr, ArgKind::Flag, handle_diag_parseable),
+    opt_fn(OptionGroup::Diagnostics, "-fno-diagnostics-parseable-fixits",
+           nullptr, nullptr, ArgKind::Flag, handle_diag_parseable),
+    opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-generate-patch", nullptr,
+           nullptr, ArgKind::Flag, handle_diag_patch),
+    opt_limit(OptionGroup::Diagnostics, "-ferror-limit=", "N",
+              "Stop emitting errors after N errors (0 for unlimited).",
+              &Job::error_limit),
+    opt_limit(OptionGroup::Diagnostics, "-fmacro-backtrace-limit=", "N",
+              "Limit macro expansion backtrace entries.",
+              &Job::macro_backtrace_limit),
+    opt_limit(OptionGroup::Diagnostics, "-fspell-checking-limit=", "N",
+              "Limit typo-correction suggestions.", &Job::spell_checking_limit),
+    opt_flag(OptionGroup::Diagnostics, "-fno-spell-checking",
+             "Disable typo-correction suggestions.", &Job::spell_checking_limit,
+             -2),
+
+    /* Optimization and code generation */
+    opt_fn(OptionGroup::Optimization, "-O", "LEVEL",
+           "Set optimization level (0, 1, 2, 3, s, z, g, fast).",
+           ArgKind::Prefix, handle_opt_level),
+    opt_fn(OptionGroup::Optimization, "-ffast-math", nullptr,
+           "Allow aggressive floating-point optimizations.", ArgKind::Flag,
+           handle_fast_math),
+    opt_fn(OptionGroup::Optimization, "-fno-fast-math", nullptr,
+           "Disable aggressive floating-point optimizations.", ArgKind::Flag,
+           handle_no_fast_math),
+    opt_bitor(OptionGroup::Optimization, "-ffinite-math-only", nullptr,
+              &Job::math_flags, 1),
+    opt_bitclr(OptionGroup::Optimization, "-fno-finite-math-only", nullptr,
+               &Job::math_flags, 5),
+    opt_fn(OptionGroup::Optimization, "-fno-math-errno", nullptr, nullptr,
+           ArgKind::Flag, handle_no_math_errno),
+    opt_fn(OptionGroup::Optimization, "-fmath-errno", nullptr, nullptr,
+           ArgKind::Flag, handle_math_errno),
+    opt_flag(OptionGroup::Optimization, "-fno-unsafe-math-optimizations",
+             nullptr, &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-frounding-math", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fsigned-zeros", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-ftrapping-math", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fsignaling-nans", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fno-approx-func", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fno-reciprocal-math", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fno-associative-math", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fhonor-infinities", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-fhonor-nans", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-ffp-model=strict", nullptr,
+             &Job::fast_math, 0),
+    opt_flag(OptionGroup::Optimization, "-ffp-model=precise", nullptr,
+             &Job::fast_math, 0),
+    opt_fn(OptionGroup::Optimization, "-ffp-contract=", "MODE",
+           "Control fused multiply-add contraction (on, off, fast).",
+           ArgKind::Equals, handle_fp_contract),
+    opt_fn(OptionGroup::Optimization, "-fpie", nullptr,
+           "Generate position-independent executable code.", ArgKind::Flag,
+           handle_pie),
+    opt_fn(OptionGroup::Optimization, "-fPIE", nullptr, nullptr, ArgKind::Flag,
+           handle_pie),
+    opt_fn(OptionGroup::Optimization, "-fpic", nullptr,
+           "Generate position-independent code.", ArgKind::Flag, handle_pic),
+    opt_fn(OptionGroup::Optimization, "-fPIC", nullptr, nullptr, ArgKind::Flag,
+           handle_pic),
+    opt_flag(OptionGroup::Optimization, "-fno-pie", nullptr, &Job::pie, 0),
+    opt_flag(OptionGroup::Optimization, "-fno-PIE", nullptr, &Job::pie, 0),
+    opt_fn(OptionGroup::Optimization, "-fno-pic", nullptr, nullptr,
+           ArgKind::Flag, handle_no_pic),
+    opt_fn(OptionGroup::Optimization, "-fno-PIC", nullptr, nullptr,
+           ArgKind::Flag, handle_no_pic),
+    opt_bitor(OptionGroup::Optimization, "-ffunction-sections",
+              "Place each function in its own section.",
+              &Job::function_data_sections, 1),
+    opt_bitclr(OptionGroup::Optimization, "-fno-function-sections", nullptr,
+               &Job::function_data_sections, 1),
+    opt_bitor(OptionGroup::Optimization, "-fdata-sections",
+              "Place each data item in its own section.",
+              &Job::function_data_sections, 2),
+    opt_bitclr(OptionGroup::Optimization, "-fno-data-sections", nullptr,
+               &Job::function_data_sections, 2),
+    opt_fn(OptionGroup::Optimization, "-ftls-model=", "MODEL",
+           "Set thread-local storage model.", ArgKind::Equals,
+           handle_tls_model),
+    opt_fn(OptionGroup::Optimization, "-fvisibility=", "VIS",
+           "Set default symbol visibility (default, hidden, protected).",
+           ArgKind::Equals, handle_visibility),
+    opt_flag(OptionGroup::Optimization, "-fvisibility-inlines-hidden",
+             "Give inline C++ member functions hidden visibility.",
+             &Job::inlines_hidden, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-visibility-inlines-hidden",
+             nullptr, &Job::inlines_hidden, 0),
+    opt_flag(OptionGroup::Optimization, "-ffreestanding",
+             "Compile for a freestanding environment.", &Job::freestanding, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-builtin",
+             "Disable implicit built-in function recognition.",
+             &Job::no_builtin, 1),
+    opt_fn(OptionGroup::Optimization, "-fno-builtin-", "NAME",
+           "Disable implicit recognition of built-in NAME.", ArgKind::Equals,
+           handle_no_builtin_name),
+    opt_flag(OptionGroup::Optimization, "-fno-jump-tables",
+             "Disable switch jump tables.", &Job::no_jump_tables, 1),
+    opt_flag(OptionGroup::Optimization, "-fjump-tables",
+             "Enable switch jump tables.", &Job::no_jump_tables, 0),
+    opt_flag(OptionGroup::Optimization, "-finstrument-functions",
+             "Generate instrumentation calls on function entry and exit.",
+             &Job::instrument_functions, 1),
+    opt_flag(OptionGroup::Optimization, "-fomit-frame-pointer",
+             "Omit the frame pointer register.", &Job::omit_frame_pointer, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-omit-frame-pointer",
+             "Keep the frame pointer register.", &Job::omit_frame_pointer, 0),
+    opt_flag(OptionGroup::Optimization, "-foptimize-sibling-calls",
+             "Enable tail-call optimization.", &Job::sibling_calls, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-optimize-sibling-calls",
+             "Disable tail-call optimization.", &Job::sibling_calls, -1),
+    opt_flag(OptionGroup::Optimization, "-fasynchronous-unwind-tables",
+             "Generate unwind tables for all instructions.", &Job::cfi, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-asynchronous-unwind-tables",
+             nullptr, &Job::cfi, 0),
+    opt_flag(OptionGroup::Optimization, "-funwind-tables", nullptr,
+             &Job::unwind_tables, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-unwind-tables", nullptr,
+             &Job::unwind_tables, 0),
+    opt_flag(OptionGroup::Optimization, "-fwrapv",
+             "Treat signed integer overflow as two's complement wrap.",
+             &Job::wrapv, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-strict-overflow", nullptr,
+             &Job::wrapv, 1),
+    opt_flag(OptionGroup::Optimization, "-fno-wrapv", nullptr, &Job::wrapv, 0),
+    opt_flag(OptionGroup::Optimization, "-fstrict-overflow", nullptr,
+             &Job::wrapv, 0),
+    opt_flag(OptionGroup::Optimization, "-ffinite-loops",
+             "Assume loops without side effects terminate.", &Job::finite_loops,
+             1),
+    opt_flag(OptionGroup::Optimization, "-fno-finite-loops", nullptr,
+             &Job::finite_loops, -1),
+    opt_bitor(OptionGroup::Optimization, "-fcf-protection",
+              "Enable control-flow protection (branch, full, return, none).",
+              &Job::x64_hardening_flags, 1),
+    opt_bitor(OptionGroup::Optimization, "-fcf-protection=branch", nullptr,
+              &Job::x64_hardening_flags, 1),
+    opt_bitor(OptionGroup::Optimization, "-fcf-protection=full", nullptr,
+              &Job::x64_hardening_flags, 1),
+    opt_bitclr(OptionGroup::Optimization, "-fcf-protection=none", nullptr,
+               &Job::x64_hardening_flags, 1),
+    opt_bitclr(OptionGroup::Optimization, "-fcf-protection=return", nullptr,
+               &Job::x64_hardening_flags, 1),
+    opt_fn(OptionGroup::Optimization, "-fpatchable-function-entry=", "N[,M]",
+           "Generate N NOPs at function entry (M before entry point).",
+           ArgKind::Equals, handle_patchable_entry),
+    opt_flag(OptionGroup::Optimization, "-fstack-protector",
+             "Enable stack smashing protection.", &Job::stack_protector, 1),
+    opt_flag(OptionGroup::Optimization, "-fstack-protector-strong",
+             "Enable strong stack smashing protection.", &Job::stack_protector,
+             2),
+    opt_flag(OptionGroup::Optimization, "-fstack-protector-all",
+             "Enable stack smashing protection for all functions.",
+             &Job::stack_protector, 3),
+    opt_flag(OptionGroup::Optimization, "-fno-stack-protector", nullptr,
+             &Job::stack_protector, 0),
+    opt_flag(OptionGroup::Optimization, "-ftrivial-auto-var-init=zero",
+             "Zero-initialize trivial automatic variables.",
+             &Job::auto_variables_zero, 1),
+    opt_flag(OptionGroup::Optimization, "-ftrivial-auto-var-init=uninitialized",
+             nullptr, &Job::auto_variables_zero, 0),
+
+    /* Target and architecture */
+    opt_fn(OptionGroup::Target, "--target=", "TRIPLE",
+           "Generate code for the given target triple.", ArgKind::Equals,
+           handle_target),
+    opt_fn(OptionGroup::Target, "-target", nullptr, nullptr, ArgKind::Separate,
+           handle_target),
+    opt_str(OptionGroup::Target, "--sysroot", "DIR",
+            "Use DIR as the logical root directory for headers and libraries.",
+            ArgKind::EqualsOrSeparate, &Job::sysroot),
+    opt_str(OptionGroup::Target, "-resource-dir", "DIR",
+            "Directory for compiler resource headers.",
+            ArgKind::EqualsOrSeparate, &Job::resource_dir),
+    opt_fn(OptionGroup::Target, "-march=", "ARCH",
+           "Target architecture or feature set.", ArgKind::Equals,
+           handle_march),
+    opt_fn(OptionGroup::Target, "-mcpu=", "CPU", "Target specific CPU.",
+           ArgKind::Equals, handle_mcpu),
+    opt_flag(OptionGroup::Target, "-mcmodel=tiny", "Use the tiny code model.",
+             &Job::code_model_tiny, 1),
+    opt_flag(OptionGroup::Target, "-mstrict-align",
+             "Disallow unaligned memory accesses.", &Job::strict_align, 1),
+    opt_flag(OptionGroup::Target, "-mgeneral-regs-only",
+             "Generate code using only general-purpose registers.",
+             &Job::general_regs_only, 1),
+    opt_flag(OptionGroup::Target, "-mno-red-zone",
+             "Disable the x86-64 red zone.", &Job::no_red_zone, 1),
+    opt_flag(OptionGroup::Target, "-mred-zone", nullptr, &Job::no_red_zone, 0),
+    opt_flag(OptionGroup::Target, "-mno-sse", "Disable SSE instructions.",
+             &Job::no_sse, 1),
+    opt_flag(OptionGroup::Target, "-msse", nullptr, &Job::no_sse, 0),
+    opt_flag(OptionGroup::Target, "-mno-sse2", "Disable SSE2 instructions.",
+             &Job::no_sse2, 1),
+    opt_flag(OptionGroup::Target, "-msse2", nullptr, &Job::no_sse2, 0),
+    opt_flag(OptionGroup::Target, "-mno-mmx", "Disable MMX instructions.",
+             &Job::no_mmx, 1),
+    opt_flag(OptionGroup::Target, "-mmmx", nullptr, &Job::no_mmx, 0),
+    opt_fn(OptionGroup::Target, "-mmacos-version-min=", "VER",
+           "Set minimum macOS deployment target version.", ArgKind::Equals,
+           handle_macos_min),
+    opt_fn(OptionGroup::Target, "-mmacosx-version-min=", nullptr, nullptr,
+           ArgKind::Equals, handle_macos_min),
+    opt_flag(OptionGroup::Target, "-mms-bitfields",
+             "Use Microsoft struct bit-field layout.", &Job::ms_bitfields, 1),
+    opt_flag(OptionGroup::Target, "-mno-ms-bitfields", nullptr,
+             &Job::ms_bitfields, 0),
+    opt_flag(OptionGroup::Target, "-municode",
+             "Define UNICODE for Windows targets.", &Job::unicode, 1),
+    opt_ignore(OptionGroup::Target, "-mllvm", ArgKind::Separate),
+    opt_bitor(OptionGroup::Target, "-mfunction-return=thunk-extern", nullptr,
+              &Job::x64_hardening_flags, 2),
+    opt_bitclr(OptionGroup::Target, "-mfunction-return=keep", nullptr,
+               &Job::x64_hardening_flags, 2),
+    opt_bitor(OptionGroup::Target, "-mretpoline-external-thunk", nullptr,
+              &Job::x64_hardening_flags, 4),
+    opt_bitor(OptionGroup::Target, "-mindirect-branch-cs-prefix", nullptr,
+              &Job::x64_hardening_flags, 8),
+    opt_flag(OptionGroup::Target, "-mstack-protector-guard=sysreg", nullptr,
+             &Job::stack_protector_guard_sysreg, 1),
+    opt_flag(OptionGroup::Target, "-mstack-protector-guard=global", nullptr,
+             &Job::stack_protector_guard_sysreg, 0),
+    opt_atoi(OptionGroup::Target, "-mstack-protector-guard-offset=", nullptr,
+             nullptr, &Job::stack_protector_guard_offset),
+    opt_fn(OptionGroup::Target, "-mstack-protector-guard-reg=", nullptr,
+           nullptr, ArgKind::Equals, handle_sp_guard_reg),
+    opt_str(OptionGroup::Target, "-mstack-protector-guard-symbol=", nullptr,
+            nullptr, ArgKind::Equals, &Job::stack_protector_guard_symbol),
+
+    /* GCC-only options rejected to match clang cc-option probes */
+    opt_gcc_only("--param"),
+    opt_gcc_only("-fdiagnostics-show-context"),
+    opt_gcc_only("-falign-jumps"),
+    opt_gcc_only("-finline-stringops"),
+    opt_gcc_only("-fno-allow-store-data-races"),
+    opt_gcc_only("-fallow-store-data-races"),
+    opt_gcc_only("-fzero-init-padding-bits"),
+    opt_gcc_only("-fmin-function-alignment"),
+    opt_gcc_only("-mnop-mcount"),
+    opt_gcc_only("-mrecord-mcount"),
+    opt_gcc_only("-fconserve-stack"),
+    opt_gcc_only("-fno-var-tracking-assignments"),
+    opt_gcc_only("-mpreferred-stack-boundary"),
+    opt_gcc_only("-mindirect-branch=", ArgKind::Equals),
+    opt_gcc_only("-mindirect-branch-register"),
+
+    /* Debug information */
+    opt_fn(OptionGroup::Debug, "-g", nullptr, "Generate debug information.",
+           ArgKind::Flag, handle_debug_flag),
+    opt_flag(OptionGroup::Debug, "-g0", "Disable debug information.",
+             &Job::debug, 0),
+    opt_fn(OptionGroup::Debug, "-g1", nullptr, nullptr, ArgKind::Flag,
+           handle_debug_flag),
+    opt_fn(OptionGroup::Debug, "-g2", nullptr, nullptr, ArgKind::Flag,
+           handle_debug_flag),
+    opt_fn(OptionGroup::Debug, "-g3", nullptr, nullptr, ArgKind::Flag,
+           handle_debug_flag),
+    opt_fn(OptionGroup::Debug, "-gline-tables-only", nullptr,
+           "Emit debug line number tables only.", ArgKind::Flag,
+           handle_debug_flag),
+    opt_fn(OptionGroup::Debug, "-glldb", nullptr, nullptr, ArgKind::Flag,
+           handle_debug_flag),
+    opt_fn(OptionGroup::Debug, "-gfull", nullptr, nullptr, ArgKind::Flag,
+           handle_debug_flag),
+    opt_fn(OptionGroup::Debug, "-ggdb", nullptr, nullptr, ArgKind::Prefix,
+           handle_debug_flag),
+    opt_fn(OptionGroup::Debug, "-gdwarf", nullptr,
+           "Generate DWARF debug information (-gdwarf-2..5).", ArgKind::Prefix,
+           handle_debug_flag),
+    opt_str(OptionGroup::Debug, "-fdebug-compilation-dir=", "DIR",
+            "Set the compilation directory recorded in debug info.",
+            ArgKind::Equals, &Job::debug_compilation_dir),
+    opt_str(OptionGroup::Debug, "-dwarf-debug-producer", nullptr, nullptr,
+            ArgKind::Separate, &Job::dwarf_producer, true),
+
+    /* Precompiled headers */
+    opt_fn(OptionGroup::Pch, "-emit-pch", nullptr,
+           "Generate a precompiled header recipe.", ArgKind::Flag,
+           handle_emit_pch),
+    opt_str(OptionGroup::Pch, "-include-pch", "FILE",
+            "Include a precompiled header file.", ArgKind::Separate,
+            &Job::pch_path),
+    opt_flag(OptionGroup::Pch, "-ignore-pch",
+             "Ignore -include-pch and parse headers directly.",
+             &Job::pch_ignore, 1),
+    opt_flag(OptionGroup::Pch, "-fpch-validate-input-files-content", nullptr,
+             &Job::pch_content, 1, true),
+    opt_flag(OptionGroup::Pch, "-fno-validate-pch", nullptr,
+             &Job::pch_no_validate, 1, true),
+    opt_ignore(OptionGroup::Pch, "-fpch-codegen"),
+    opt_ignore(OptionGroup::Pch, "-fpch-debuginfo"),
+    opt_ignore(OptionGroup::Pch, "-fno-pch-codegen"),
+    opt_ignore(OptionGroup::Pch, "-fno-pch-debuginfo"),
+    opt_ignore(OptionGroup::Pch, "-building-pch-with-obj"),
+    opt_ignore(OptionGroup::Pch, "-fpch-instantiate-templates"),
+    opt_ignore(OptionGroup::Pch, "-fno-pch-timestamp"),
+    opt_help(OptionGroup::Pch, "-fpch-image", nullptr,
+             "Use or write a mapped memory image beside a PCH recipe."),
+
+    /* Link driver (documentation) */
+    opt_help(OptionGroup::Link, "-L", "DIR",
+             "Add DIR to library search path."),
+    opt_help(OptionGroup::Link, "-l", "NAME", "Link with library NAME."),
+    opt_help(OptionGroup::Link, "-Wl,", "ARG,...",
+             "Pass comma-separated arguments to the linker."),
+    opt_help(OptionGroup::Link, "-Xlinker", "ARG", "Pass ARG to the linker."),
+    opt_help(OptionGroup::Link, "-shared / -static", nullptr,
+             "Build a shared library or link statically."),
+    opt_help(OptionGroup::Link, "-nostdlib / -nodefaultlibs / -nostartfiles",
+             nullptr, "Omit standard libraries or startup files when linking."),
+
+    /* Developer and IR inspection (hidden; shown with --help-hidden) */
+    opt_str(OptionGroup::Developer, "--cmp", "PATH",
+            "Compare preprocessed token stream against PATH.",
+            ArgKind::Separate, &Job::compare_file, true),
+    opt_fn(OptionGroup::Developer, "--lint", nullptr,
+           "Run front-end style and naming checks.", ArgKind::Flag, handle_lint,
+           true),
+    opt_fn(OptionGroup::Developer, "--vcc-layout-checks", nullptr,
+           "Dump struct/union layout checks.", ArgKind::Flag,
+           handle_layout_checks, true),
+    opt_flag(OptionGroup::Developer, "--vcc-tokhash",
+             "Compute and print preprocessed token hash.", &Job::token_hash, 1,
+             true),
+    opt_fn(OptionGroup::Developer, "--vcc-tokcount", nullptr,
+           "Count preprocessed tokens without hashing.", ArgKind::Flag,
+           handle_tokcount, true),
+    opt_flag(OptionGroup::Developer, "--vcc-cmp-nocache",
+             "Disable reference token-hash cache in --cmp mode.",
+             &Job::compare_no_cache, 1, true),
+    opt_flag(OptionGroup::Developer, "-fvcc-time",
+             "Report job timing on stderr.", &Job::report_time, 1, true),
+    opt_atoi(OptionGroup::Developer, "-fvcc-threads=", "N",
+             "Set codegen helper thread count.", &Job::codegen_threads, true),
+    opt_help(OptionGroup::Developer, "-fcxx-dump=", "WHAT",
+             "Dump C++ front-end phase output (-fcxx-dump=help lists them).",
+             true),
+    opt_help(OptionGroup::Developer, "-fcxx-prefix=", "FILE",
+             "Stop C++ analysis after prefix header FILE.", true),
+    opt_help(OptionGroup::Developer, "-f[no-]vir-verify", nullptr,
+             "Verify VIR invariants after passes.", true),
+    opt_help(OptionGroup::Developer, "-f[no-]vir-dump", nullptr,
+             "Dump VIR before and after optimization.", true),
+    opt_help(OptionGroup::Developer, "-fvir-passes=", "SPEC",
+             "Select VIR optimization passes to run.", true),
+    opt_help(OptionGroup::Developer, "-fvir-dump-after=", "PASS",
+             "Dump VIR after PASS.", true),
+    opt_help(OptionGroup::Developer, "-fvir-bisect-limit=", "N",
+             "Bisect VIR transformations up to limit N.", true),
+    opt_help(OptionGroup::Developer, "-fvir-probe=", "MASK",
+             "Insert probe NOPs after allocator edits matching MASK.", true),
+};
+
+/* -------------------------------------------------------------------------
+ * O(1) hash table for exact-match Flag / Separate options
+ * ------------------------------------------------------------------------- */
+
+constexpr size_t ExactTableSize = 512; /* power of 2, > 3x exact options */
+
+constexpr uint32_t fnv1a(const char *s)
+{
+    uint32_t h = 2166136261u;
+    for (; *s; s++)
+        h = (h ^ static_cast<unsigned char>(*s)) * 16777619u;
+    return h;
+}
+
+struct ExactIndex {
+    const OptionDef *slots[ExactTableSize]{};
+
+    constexpr ExactIndex()
+    {
+        for (const auto &opt : option_defs) {
+            if (opt.arg != ArgKind::Flag && opt.arg != ArgKind::Separate)
+                continue;
+            uint32_t idx = fnv1a(opt.spelling) & (ExactTableSize - 1);
+            while (slots[idx])
+                idx = (idx + 1) & (ExactTableSize - 1);
+            slots[idx] = &opt;
+        }
+    }
+
+    const OptionDef *find(const char *arg) const
+    {
+        uint32_t idx = fnv1a(arg) & (ExactTableSize - 1);
+        while (slots[idx]) {
+            if (!strcmp(slots[idx]->spelling, arg))
+                return slots[idx];
+            idx = (idx + 1) & (ExactTableSize - 1);
+        }
+        return nullptr;
+    }
+};
+
+constexpr ExactIndex exact_table{};
+
+/* Apply a matched OptionDef to job.  Returns false on error (job->status set). */
+bool apply_option(Job *job, const OptionDef &opt, const char *arg,
+                  const char *val)
+{
+    switch (opt.store) {
+    case StoreKind::None:
+        return true;
+    case StoreKind::SetInt:
+        job->*opt.int_field = opt.value;
+        return true;
+    case StoreKind::BitOr:
+        job->*opt.int_field |= opt.value;
+        return true;
+    case StoreKind::BitClear:
+        job->*opt.int_field &= ~opt.value;
+        return true;
+    case StoreKind::SetStr:
+        job->*opt.str_field = val;
+        return true;
+    case StoreKind::SetAtoi:
+        job->*opt.int_field = atoi(val);
+        return true;
+    case StoreKind::SetLimit: {
+        int n = atoi(val);
+        job->*opt.int_field = n ? n : -1;
+        return true;
+    }
+    case StoreKind::Handler:
+        return opt.handler(job, arg, val);
+    case StoreKind::Unsupported:
+        dprintf(job->errfd, "vcc: error: %s is not supported\n", arg);
+        job->status = 2;
+        return false;
+    case StoreKind::RejectedGcc:
+        dprintf(job->errfd, "clang: error: unknown argument: '%s'\n", arg);
+        job->status = 1;
+        return false;
+    }
+    return true;
+}
+
+/* Match non-exact options (JoinedOrSeparate, Equals, EqualsOrSeparate, Prefix). */
+int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
+{
+    for (const auto &opt : option_defs) {
+        if (opt.arg == ArgKind::Flag || opt.arg == ArgKind::Separate ||
+            opt.arg == ArgKind::HelpOnly)
+            continue;
+        size_t n = strlen(opt.spelling);
+        if (strncmp(a, opt.spelling, n))
+            continue;
+        const char *val = nullptr;
+        switch (opt.arg) {
+        case ArgKind::Equals:
+            val = a + n;
+            break;
+        case ArgKind::Prefix:
+            val = a + n;
+            break;
+        case ArgKind::JoinedOrSeparate:
+            val = a[n] ? (a + n) : (i + 1 < argc ? argv[++i] : "");
+            break;
+        case ArgKind::EqualsOrSeparate:
+            if (a[n] == '=')
+                val = a + n + 1;
+            else if (!a[n] && i + 1 < argc)
+                val = argv[++i];
+            else
+                continue;
+            break;
+        case ArgKind::Flag:
+        case ArgKind::Separate:
+        case ArgKind::HelpOnly:
+            continue;
+        }
+        return apply_option(job, opt, a, val) ? 1 : -1;
+    }
+    return 0;
+}
+
+/* -------------------------------------------------------------------------
+ * Input file suffixes, warning forwarding, and C++ argument forwarding
+ * ------------------------------------------------------------------------- */
 
 bool has_cxx_suffix(const char *path)
 {
@@ -49,7 +1372,6 @@ bool has_cxx_suffix(const char *path)
     return false;
 }
 
-/* An input file by its suffix, as clang's driver. */
 bool input_is_source(const char *a)
 {
     static constexpr auto sfx = std::to_array<const char *const>(
@@ -64,17 +1386,6 @@ bool input_is_source(const char *a)
     return false;
 }
 
-#if defined(__x86_64__) && defined(__linux__)
-/* --target=ARCH-VENDOR-linux-gnu: glibc Linux, not gnux32 or an eabi */
-bool is_linux_gnu_triple(const char *target)
-{
-    const char *os = strstr(target, "-linux-gnu");
-    return os && !os[strlen("-linux-gnu")];
-}
-#endif
-
-/* Options the C++ front end reads itself (frontend/cplusplus/driver/compile.cpp);
-   the driver may also handle them. */
 bool is_cxx_argument(const char *a)
 {
     static constexpr auto exact = std::to_array<const char *const>({
@@ -107,1062 +1418,49 @@ bool is_cxx_argument(const char *a)
            !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
 
-/* GCC-only options that clang 23 rejects: rejected here too so configure and
-   kbuild cc-option probes match clang. */
-bool is_rejected_gcc_only_option(const char *a)
+bool handle_warning_option(Job *job, const char *a, int argc)
 {
-    static constexpr auto gcconly = std::to_array<const char *const>({
-        "--param",
-        "-fdiagnostics-show-context",
-        "-falign-jumps",
-        "-finline-stringops",
-        "-fno-allow-store-data-races",
-        "-fallow-store-data-races",
-        "-fzero-init-padding-bits",
-        "-fmin-function-alignment",
-        "-mnop-mcount",
-        "-mrecord-mcount",
-        "-fconserve-stack",
-        "-fno-var-tracking-assignments",
-        "-mpreferred-stack-boundary",
-        "-mindirect-branch=",
-        "-mindirect-branch-register",
-    });
-    for (const auto *entry : gcconly) {
-        size_t n = strlen(entry);
-        if (!strncmp(a, entry, n) &&
-            (!a[n] || a[n] == '=' || entry[n - 1] == '='))
-            return true;
-    }
-    return false;
-}
+    if (!((a[1] == 'W' && a[2] && a[3] != ',') || !strcmp(a, "-w") ||
+          strstr(a, "-pedantic") == a + (a[1] == '-')))
+        return false;
 
-Match parse_mode_option(Job *job, const char *a, int &i, int argc, char **argv)
-{
-    if (!strcmp(a, "--cmp") && i + 1 < argc) {
-        job->compare_file = argv[++i];
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-E")) {
-        job->preprocess_explicit = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fsyntax-only")) {
-        job->syntax_only = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-S")) {
-        job->syntax_only = 1;
-        job->emit_assembly = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-c")) {
-        job->object_mode = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-o") && i + 1 < argc) {
-        job->output_file = argv[++i];
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-v")) {
-        job->verbose = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-Wl,--version")) {
-        job->linker_version = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "--version")) {
-        job->version = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "--vcc-layout-checks")) {
-        job->syntax_only = 1;
-        job->layout_checks = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "--lint")) {
-        job->syntax_only = 1;
-        job->lint = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "--vcc-tokhash")) {
-        job->token_hash = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "--vcc-tokcount")) {
-        job->token_hash = 1;
-        job->token_count_only = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "--vcc-cmp-nocache")) {
-        job->compare_no_cache = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fvcc-time")) {
-        job->report_time = 1;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fvcc-threads=", 14)) {
-        job->codegen_threads = atoi(a + 14);
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-x") && i + 1 < argc) {
-        const char *lang = argv[++i];
-        job->asm_mode = !strcmp(lang, "assembler-with-cpp");
-        job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
-                         !strcmp(lang, "c++-header");
-        if (!strcmp(lang, "c++") || !strcmp(lang, "c++-header") ||
-            !strcmp(lang, "c++-cpp-output")) {
-            if (!job->cxx)
-                job->cxx = -1;
-        } else if (strcmp(lang, "none")) {
-            if (!job->cxx_given)
-                job->cxx = 0;
-        }
-        job->raw_assembler = !strcmp(lang, "assembler") ? 1 : 0;
-        job->language_given = strcmp(lang, "none") != 0;
-        return Match::Handled;
-    }
-    return Match::No;
-}
-
-Match parse_preprocessor_option(Job *job, const char *a, int &i, int argc,
-                                char **argv)
-{
-    if (!strcmp(a, "-dM")) {
-        job->dump_macros = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-dD")) {
-        job->dump_defines = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-H")) {
-        job->show_includes = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-C")) {
-        job->comments = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-P")) {
-        job->no_line_markers = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-CC") || !strcmp(a, "-traditional-cpp") ||
-        !strcmp(a, "-traditional")) {
-        dprintf(job->errfd, "vcc: error: %s is not supported\n", a);
-        job->status = 2;
-        return Match::Error;
-    }
-    if (!strncmp(a, "-Wp,-MMD,", 9) || !strncmp(a, "-Wp,-MD,", 8)) {
-        job->dependency_file_mode = (a[6] == 'M') ? 2 : 1;
-        job->depfile = strchr(a + 4, ',') + 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-MD") || !strcmp(a, "-MMD")) {
-        job->dependency_file_mode = (a[2] == 'M') ? 2 : 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-M") || !strcmp(a, "-MM")) {
-        job->dependency_print_mode = (a[2] == 'M') ? 2 : 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-MP")) {
-        job->dependency_phony = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-MF") && i + 1 < argc) {
-        job->depfile = argv[++i];
-        return Match::Handled;
-    }
-    if ((!strcmp(a, "-MT") || !strcmp(a, "-MQ")) && i + 1 < argc) {
-        static thread_local char q[4096];
-        const char *t = argv[++i];
-        size_t k = job->dependency_target ? strlen(q) : 0;
-        if (k && k + 1 < sizeof(q))
-            q[k++] = ' ';
-        for (; *t && k + 3 < sizeof(q); t++) {
-            if (a[2] == 'Q' && *t == '$')
-                q[k++] = '$';
-            else if (a[2] == 'Q' && (*t == ' ' || *t == '\t' || *t == '#'))
-                q[k++] = '\\';
-            q[k++] = *t;
-        }
-        q[k] = 0;
-        job->dependency_target = q;
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-iquote", i, argc, argv)) {
-        job->quote_directories[job->quote_count++] = v;
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-isystem", i, argc, argv)) {
-        job->system_directories[job->system_count++] = v;
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-idirafter", i, argc, argv)) {
-        job->after_directories[job->after_count++] = v;
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "--embed-dir=", i, argc, argv)) {
-        if (job->embed_count < 64)
-            job->embed_directories[job->embed_count++] = v;
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-imacros", i, argc, argv)) {
-        driver::buffer_append_string(&job->include_macros_text,
-                                     "#__include_macros \"");
-        driver::buffer_append_string(&job->include_macros_text, v);
-        driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-include", i, argc, argv)) {
-        if (!job->include_file_count) {
-            job->include_first = v;
-        } else if (job->include_file_count < 17) {
-            job->include_later[static_cast<size_t>(job->include_file_count -
-                                                   1)] = v;
-        }
-        job->include_file_count++;
-        driver::buffer_append_string(&job->include_text, "#include \"");
-        driver::buffer_append_string(&job->include_text, v);
-        driver::buffer_append_string(&job->include_text, "\"\n");
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-I", i, argc, argv)) {
-        job->include_directories[job->include_count++] = v;
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-D", i, argc, argv)) {
-        if (!strncmp(v, "__KERNEL__", 10) && (!v[10] || v[10] == '='))
-            job->vcc_kernel = 1;
-        driver::buffer_append_define(&job->command_line_defines, v);
-        return Match::Handled;
-    }
-    if (const char *v = match_option_value(a, "-U", i, argc, argv)) {
-        driver::buffer_append_string(&job->command_line_defines, "#undef ");
-        driver::buffer_append_string(&job->command_line_defines, v);
-        driver::buffer_append_string(&job->command_line_defines, "\n");
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fmacro-prefix-map=", 19)) {
-        snprintf(job->prefix_map_buffer, sizeof(job->prefix_map_buffer), "%s",
-                 a + 19);
-        job->prefix_map = job->prefix_map_buffer;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-nostdinc")) {
-        job->no_standard_includes = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-nobuiltininc")) {
-        job->no_builtin_includes = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-undef")) {
-        job->undefine_predefined = 1;
-        return Match::Handled;
-    }
-    return Match::No;
-}
-
-Match parse_pch_option(Job *job, const char *a, int &i, int argc, char **argv)
-{
-    if (!strcmp(a, "-include-pch") && i + 1 < argc) {
-        job->pch_path = argv[++i];
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-emit-pch")) {
-        job->pch_emit = 1;
-        job->pch_build = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ignore-pch")) {
-        job->pch_ignore = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fpch-validate-input-files-content")) {
-        job->pch_content = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-validate-pch")) {
-        job->pch_no_validate = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fpch-codegen") || !strcmp(a, "-fpch-debuginfo") ||
-        !strcmp(a, "-fno-pch-codegen") || !strcmp(a, "-fno-pch-debuginfo") ||
-        !strcmp(a, "-building-pch-with-obj") ||
-        !strcmp(a, "-fpch-instantiate-templates") ||
-        !strcmp(a, "-fno-pch-timestamp"))
-        return Match::Handled;
-    return Match::No;
-}
-
-Match parse_standard_option(Job *job, const char *a)
-{
-    if (strncmp(a, "-std=", 5))
-        return Match::No;
-
-    const char *val = a + 5;
-    if (!strncmp(val, "c++", 3) || !strncmp(val, "gnu++", 5)) {
-        static constexpr struct {
-            const char *s;
-            int v;
-        } cxx_stds[] = {
-            {"98", 98}, {"03", 98}, {"11", 11}, {"0x", 11}, {"14", 14},
-            {"1y", 14}, {"17", 17}, {"1z", 17}, {"20", 20}, {"2a", 20},
-            {"23", 23}, {"2b", 23}, {"26", 26}, {"2c", 26},
-        };
-        const char *ver = val + (val[0] == 'g' ? 5 : 3);
-        for (const auto &entry : cxx_stds) {
-            if (!strcmp(ver, entry.s)) {
-                job->cxx = entry.v;
-                job->cxx_given = 1;
-                job->strict_standard = val[0] != 'g';
-                return Match::Handled;
-            }
-        }
-        dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", val, a);
-        job->status = 1;
-        return Match::Error;
+    if (!job->warning_arguments)
+        job->warning_arguments = static_cast<const char **>(
+            calloc(static_cast<size_t>(argc) * 2 + 1,
+                   sizeof(*job->warning_arguments)));
+    if (!strcmp(a, "-pedantic") || !strcmp(a, "--pedantic")) {
+        job->warning_arguments[job->warning_argument_count++] = "-Wpedantic";
+    } else if (!strcmp(a, "-pedantic-errors") ||
+               !strcmp(a, "--pedantic-errors")) {
+        job->warning_arguments[job->warning_argument_count++] = "-Wpedantic";
+        job->warning_arguments[job->warning_argument_count++] =
+            "-Werror=pedantic";
+    } else if (a[1] == 'W' || a[1] == 'w') {
+        job->warning_arguments[job->warning_argument_count++] = a;
     }
 
-    static constexpr struct {
-        const char *s;
-        int v;
-        const char *ver;
-    } c_stds[] = {
-        {"c89", 89, nullptr},          {"c90", 89, nullptr},
-        {"iso9899:1990", 89, nullptr}, {"iso9899:199409", 89, "199409L"},
-        {"gnu89", 89, nullptr},        {"gnu90", 89, nullptr},
-        {"c99", 99, nullptr},          {"iso9899:1999", 99, nullptr},
-        {"c9x", 99, nullptr},          {"iso9899:199x", 99, nullptr},
-        {"gnu99", 99, nullptr},        {"gnu9x", 99, nullptr},
-        {"c11", 11, nullptr},          {"iso9899:2011", 11, nullptr},
-        {"c1x", 11, nullptr},          {"iso9899:201x", 11, nullptr},
-        {"gnu11", 11, nullptr},        {"gnu1x", 11, nullptr},
-        {"c17", 17, nullptr},          {"iso9899:2017", 17, nullptr},
-        {"c18", 17, nullptr},          {"iso9899:2018", 17, nullptr},
-        {"gnu17", 17, nullptr},        {"gnu18", 17, nullptr},
-        {"c23", 23, nullptr},          {"iso9899:2024", 23, nullptr},
-        {"c2x", 23, nullptr},          {"gnu23", 23, nullptr},
-        {"gnu2x", 23, nullptr},        {"c2y", 23, "202400L"},
-        {"gnu2y", 23, "202400L"},
-    };
-    for (const auto &entry : c_stds) {
-        if (!strcmp(val, entry.s)) {
-            job->standard = entry.v;
-            job->standard_version = entry.ver;
-            job->strict_standard = strncmp(val, "gnu", 3) != 0;
-            return Match::Handled;
-        }
-    }
-    dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", val, a);
-    job->status = 1;
-    return Match::Error;
-}
-
-Match parse_language_option(Job *job, const char *a)
-{
-    if (Match m = parse_standard_option(job, a); m != Match::No)
-        return m;
-    if (!strcmp(a, "-ansi")) {
-        job->standard = 89;
-        job->strict_standard = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-trigraphs") || !strcmp(a, "-ftrigraphs")) {
-        job->trigraphs = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-trigraphs")) {
-        job->trigraphs = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fgnu89-inline")) {
-        job->gnu89_inline = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-gnu89-inline")) {
-        job->gnu89_inline = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fvcc-kernel")) {
-        job->vcc_kernel = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fms-anonymous-structs") || !strcmp(a, "-fms-extensions")) {
-        job->ms_anonymous_structs = 1;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fstrict-flex-arrays=", 21)) {
-        if (a[21] < '0' || a[21] > '3' || a[22]) {
-            dprintf(job->errfd,
-                    "vcc: error: invalid argument '%s' to "
-                    "-fstrict-flex-arrays=\n",
-                    a + 21);
-            job->status = 2;
-            return Match::Error;
-        }
-        job->strict_flex_arrays = a[21] - '0';
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fshort-wchar")) {
-        job->short_wchar = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-funsigned-char") || !strcmp(a, "-fno-signed-char")) {
-        job->unsigned_char = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fsigned-char") || !strcmp(a, "-fno-unsigned-char")) {
-        job->unsigned_char = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-pthread")) {
-        job->math_flags |= 8;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-exceptions") || !strcmp(a, "-fno-cxx-exceptions")) {
-        job->no_exceptions = 1;
-        if (!strcmp(a, "-fno-exceptions"))
-            job->c_exceptions = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fexceptions") || !strcmp(a, "-fcxx-exceptions")) {
-        job->no_exceptions = 0;
-        if (!strcmp(a, "-fexceptions"))
-            job->c_exceptions = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-rtti")) {
-        job->no_rtti = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-frtti")) {
-        job->no_rtti = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-stdlib=libc++")) {
-        job->cxx_libcxx = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-stdlib=libstdc++") || !strcmp(a, "-stdlib=platform")) {
-        job->cxx_libcxx = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-nostdinc++")) {
-        job->no_standard_cxx_includes = 1;
-        return Match::Handled;
-    }
-    return Match::No;
-}
-
-Match parse_math_option(Job *job, const char *a)
-{
-    if (!strncmp(a, "-ffp-contract=", 14)) {
-        job->no_fp_contract = !strcmp(a + 14, "off");
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ffast-math")) {
-        job->fast_math = 1;
-        job->math_flags = (job->math_flags | 39) & ~16;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-fast-math")) {
-        job->fast_math = 0;
-        job->math_flags &= 8;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ffinite-math-only")) {
-        job->math_flags |= 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-finite-math-only")) {
-        job->math_flags &= ~5;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-math-errno")) {
-        job->math_flags = (job->math_flags | 2) & ~16;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fmath-errno")) {
-        job->math_flags = (job->math_flags & ~6) | 16;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-unsafe-math-optimizations") ||
-        !strcmp(a, "-frounding-math") || !strcmp(a, "-fsigned-zeros") ||
-        !strcmp(a, "-ftrapping-math") || !strcmp(a, "-fsignaling-nans") ||
-        !strcmp(a, "-fno-approx-func") || !strcmp(a, "-fno-reciprocal-math") ||
-        !strcmp(a, "-fno-associative-math") || !strcmp(a, "-fhonor-infinities") ||
-        !strcmp(a, "-fhonor-nans") || !strcmp(a, "-ffp-model=strict") ||
-        !strcmp(a, "-ffp-model=precise")) {
-        job->fast_math = 0;
-        return Match::Handled;
-    }
-    return Match::No;
-}
-
-Match parse_diagnostic_option(Job *job, const char *a, int argc)
-{
-    if (!strcmp(a, "-fcolor-diagnostics") ||
-        !strcmp(a, "-fdiagnostics-color") ||
-        !strcmp(a, "-fdiagnostics-color=always")) {
-        job->diagnostic_color = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-color-diagnostics") ||
-        !strcmp(a, "-fno-diagnostics-color") ||
-        !strcmp(a, "-fdiagnostics-color=never")) {
-        job->diagnostic_color = -1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fdiagnostics-color=auto")) {
-        job->diagnostic_color = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-caret-diagnostics")) {
-        job->no_caret = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fcaret-diagnostics")) {
-        job->no_caret = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fdiagnostics-show-id")) {
-        job->show_diagnostic_id = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-diagnostics-show-id")) {
-        job->show_diagnostic_id = 0;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fdiagnostics-format=", 21)) {
-        const char *f = a + 21;
-        if (!strcmp(f, "json"))
-            job->diagnostic_format = pp::DiagFormatJson;
-        else if (!strcmp(f, "sarif"))
-            job->diagnostic_format = pp::DiagFormatSarif;
-        else
-            job->diagnostic_format = pp::DiagFormatText;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fdiagnostics-add-output=sarif:file=", 36)) {
-        job->pp_options.sarif_file = a + 36;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fdiagnostics-add-output=html:file=", 35)) {
-        job->pp_options.html_file = a + 35;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fdiagnostics-style=", 20)) {
-        const char *f = a + 20;
-        if (!strcmp(f, "clang"))
-            job->diagnostic_style = pp::DiagStyleClang;
-        else if (!strcmp(f, "narrated"))
-            job->diagnostic_style = pp::DiagStyleNarrated;
-        else
-            job->diagnostic_style = pp::DiagStyleVcc;
-        if (job->diagnostic_style == pp::DiagStyleVcc && strcmp(f, "vcc"))
-            job->bad_value_option = a;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fdiagnostics-text-art-charset=", 31)) {
-        const char *f = a + 31;
-        job->diagnostic_unicode = !strcmp(f, "unicode") || !strcmp(f, "emoji");
-        if (!job->diagnostic_unicode && strcmp(f, "ascii") && strcmp(f, "none"))
-            job->bad_value_option = a;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fdiagnostics-parseable-fixits")) {
-        job->pp_options.diag_parseable = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-diagnostics-parseable-fixits")) {
-        job->pp_options.diag_parseable = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fdiagnostics-generate-patch")) {
-        job->pp_options.diag_patch = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "--fix")) {
-        job->pp_options.fix_apply = 1;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fspell-checking-limit=", 23)) {
-        job->spell_checking_limit = atoi(a + 23);
-        if (!job->spell_checking_limit)
-            job->spell_checking_limit = -1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-spell-checking")) {
-        job->spell_checking_limit = -2;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-ferror-limit=", 14)) {
-        job->error_limit = atoi(a + 14);
-        if (!job->error_limit)
-            job->error_limit = -1;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fmacro-backtrace-limit=", 24)) {
-        job->macro_backtrace_limit = atoi(a + 24);
-        if (!job->macro_backtrace_limit)
-            job->macro_backtrace_limit = -1;
-        return Match::Handled;
-    }
-    if ((a[1] == 'W' && a[2] && a[3] != ',') || !strcmp(a, "-w") ||
-        strstr(a, "-pedantic") == a + (a[1] == '-')) {
-        if (!job->warning_arguments)
-            job->warning_arguments = static_cast<const char **>(
-                calloc(static_cast<size_t>(argc) * 2 + 1,
-                       sizeof(*job->warning_arguments)));
-        if (!strcmp(a, "-pedantic") || !strcmp(a, "--pedantic")) {
-            job->warning_arguments[job->warning_argument_count++] =
-                "-Wpedantic";
-        } else if (!strcmp(a, "-pedantic-errors") ||
-                   !strcmp(a, "--pedantic-errors")) {
-            job->warning_arguments[job->warning_argument_count++] =
-                "-Wpedantic";
-            job->warning_arguments[job->warning_argument_count++] =
-                "-Werror=pedantic";
-        } else if (a[1] == 'W' || a[1] == 'w') {
-            job->warning_arguments[job->warning_argument_count++] = a;
-        }
-
-        if (!strcmp(a, "-Wno-implicit-int") ||
-            !strcmp(a, "-Wno-error=implicit-int")) {
-            job->allow_implicit_int = 1;
-            return Match::Handled;
-        }
-        if (!strcmp(a, "-Wno-implicit-function-declaration") ||
-            !strcmp(a, "-Wno-error=implicit-function-declaration")) {
-            job->allow_implicit_function = 1;
-            return Match::Handled;
-        }
-        if (!strncmp(a, "-Wno-", 5)) {
-            const char *f = a + 5;
-            if (!strncmp(f, "error=", 6))
-                f += 6;
-            if (!strcmp(f, "int-conversion"))
-                job->conversion_warning_flags |= 1;
-            else if (!strcmp(f, "incompatible-pointer-types"))
-                job->conversion_warning_flags |= 2 | 4;
-            else if (!strcmp(f, "incompatible-function-pointer-types"))
-                job->conversion_warning_flags |= 4;
-        }
-        return Match::Handled;
-    }
-    return Match::No;
-}
-
-Match parse_target_option(Job *job, const char *a, int &i, int argc,
-                          char **argv)
-{
-    if (!strncmp(a, "--target=", 9) || !strcmp(a, "-target")) {
-        const char *triple = nullptr;
-        if (a[1] == '-') {
-            triple = a + 9;
-        } else if (i + 1 < argc) {
-            triple = argv[++i];
-        } else {
-            dprintf(job->errfd, "vcc: error: missing argument to '-target'\n");
-            job->status = 1;
-            return Match::Error;
-        }
-        job->target_name = triple;
-        if (strstr(triple, "wasm")) {
-            dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
-                    triple);
-            job->status = 1;
-            return Match::Error;
-        }
-        job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
-        job->target_x64 = !job->darwin && strstr(triple, "x86_64");
-        job->target_win64 = job->target_x64 && (strstr(triple, "mingw32") ||
-                                                strstr(triple, "windows") ||
-                                                strstr(triple, "win32"));
-        if (strstr(triple, "msvc") && !job->target_win64) {
-            dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
-                    triple);
-            job->status = 1;
-            return Match::Error;
-        }
-        job->target_msvc = job->target_win64 && strstr(triple, "msvc");
-        job->hosted = 0;
-#if defined(__x86_64__) && defined(__linux__)
-        if (job->target_x64 && is_linux_gnu_triple(triple))
-            job->hosted = 1;
-#endif
-        const char *m = strstr(triple, "-macos");
-        if (m && m[6] >= '0' && m[6] <= '9') {
-            job->macos_minimum_version = m + 6;
-            job->macos_minimum_source = 2;
-        }
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-mmacosx-version-min=", 21) ||
-        !strncmp(a, "-mmacos-version-min=", 20)) {
-        if (job->macos_minimum_source < 2) {
-            job->macos_minimum_version = strchr(a, '=') + 1;
-            job->macos_minimum_source = 1;
-        }
-        return Match::Handled;
-    }
-    if (const char *v = common::cmdlib_value("-resource-dir", argc, argv, &i)) {
-        job->resource_dir = v;
-        return Match::Handled;
-    }
-    if (const char *v = common::cmdlib_value("--sysroot", argc, argv, &i)) {
-        job->sysroot = v;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mms-bitfields")) {
-        job->ms_bitfields = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mno-ms-bitfields")) {
-        job->ms_bitfields = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-municode")) {
-        job->unicode = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mllvm") && i + 1 < argc) {
-        i++;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mstrict-align")) {
-        job->strict_align = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mgeneral-regs-only")) {
-        job->general_regs_only = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mno-red-zone")) {
-        job->no_red_zone = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mred-zone")) {
-        job->no_red_zone = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mno-sse")) {
-        job->no_sse = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-msse")) {
-        job->no_sse = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mno-sse2")) {
-        job->no_sse2 = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-msse2")) {
-        job->no_sse2 = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mno-mmx")) {
-        job->no_mmx = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mmmx")) {
-        job->no_mmx = 0;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-march=", 7) &&
-        driver::target_lse_detect(a + 7, false) >= 0) {
-        job->march_has_lse = driver::target_lse_detect(a + 7, false);
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-mcpu=", 6) &&
-        driver::target_lse_detect(a + 6, true) >= 0) {
-        job->mcpu_has_lse = driver::target_lse_detect(a + 6, true);
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mcmodel=tiny")) {
-        job->code_model_tiny = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mfunction-return=thunk-extern")) {
-        job->x64_hardening_flags |= 2;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mfunction-return=keep")) {
-        job->x64_hardening_flags &= ~2;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mretpoline-external-thunk")) {
-        job->x64_hardening_flags |= 4;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mindirect-branch-cs-prefix")) {
-        job->x64_hardening_flags |= 8;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mstack-protector-guard-reg=gs")) {
-        job->stack_protector_guard_gs = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mstack-protector-guard-reg=fs")) {
-        job->stack_protector_guard_gs = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mstack-protector-guard=sysreg")) {
-        job->stack_protector_guard_sysreg = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-mstack-protector-guard=global")) {
-        job->stack_protector_guard_sysreg = 0;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-mstack-protector-guard-offset=", 31)) {
-        job->stack_protector_guard_offset = atoi(a + 31);
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-mstack-protector-guard-reg=", 28) &&
-        strcmp(a + 28, "gs") && strcmp(a + 28, "fs")) {
-        job->stack_protector_guard_register = a + 28;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-mstack-protector-guard-symbol=", 31)) {
-        job->stack_protector_guard_symbol = a + 31;
-        return Match::Handled;
-    }
-    return Match::No;
-}
-
-Match parse_debug_option(Job *job, const char *a, int &i, int argc, char **argv)
-{
-    if (!strcmp(a, "-g") || !strcmp(a, "-g1") || !strcmp(a, "-g2") ||
-        !strcmp(a, "-g3") || !strncmp(a, "-ggdb", 5) ||
-        !strncmp(a, "-gdwarf", 7) || !strcmp(a, "-gline-tables-only") ||
-        !strcmp(a, "-glldb") || !strcmp(a, "-gfull")) {
-        job->debug = 1;
-        if (!strncmp(a, "-gdwarf-", 8) && a[8] >= '2' && a[8] <= '5' && !a[9])
-            job->dwarf_version = a[8] - '0';
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-g0")) {
-        job->debug = 0;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fdebug-compilation-dir=", 24)) {
-        job->debug_compilation_dir = a + 24;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-dwarf-debug-producer") && i + 1 < argc) {
-        job->dwarf_producer = argv[++i];
-        return Match::Handled;
-    }
-    return Match::No;
-}
-
-Match parse_codegen_option(Job *job, const char *a)
-{
-    if (!strncmp(a, "-O", 2)) {
-        job->optimization_level = driver::optimization_level(a + 2);
-        job->optimize = job->optimization_level ? 2 : 0;
-        job->optimize_size = !strcmp(a, "-Os") || !strcmp(a, "-Oz");
-        job->optimize_minimum_size = !strcmp(a, "-Oz");
-        return Match::Handled;
-    }
-    if (driver::optimization_option(job, a))
-        return Match::Handled;
-    if (!strcmp(a, "-fpie")) {
-        job->pie = 1;
-        job->pic = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fPIE")) {
-        job->pie = 2;
-        job->pic = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fpic")) {
-        job->pic = 1;
-        job->pie = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fPIC")) {
-        job->pic = 2;
-        job->pie = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-PIE") || !strcmp(a, "-fno-pie")) {
-        job->pie = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-PIC") || !strcmp(a, "-fno-pic")) {
-        job->pic = 0;
-        job->pie = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ffunction-sections")) {
-        job->function_data_sections |= 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-function-sections")) {
-        job->function_data_sections &= ~1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fdata-sections")) {
-        job->function_data_sections |= 2;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-data-sections")) {
-        job->function_data_sections &= ~2;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-ftls-model=", 12)) {
-        if (!(job->tls_model = cc::tls_model_parse(a + 12))) {
-            dprintf(job->errfd, "vcc: error: invalid value '%s' in '%s'\n",
-                    a + 12, a);
-            job->status = 1;
-            return Match::Error;
-        }
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fvisibility=", 13)) {
-        const char *value = a + 13;
-        if (!strcmp(value, "default")) {
-            job->default_visibility = obj::StvDefault;
-        } else if (!strcmp(value, "hidden") || !strcmp(value, "internal")) {
-            job->default_visibility = obj::StvHidden;
-        } else if (!strcmp(value, "protected")) {
-            job->default_visibility = obj::StvProtected;
-        } else {
-            dprintf(job->errfd, "vcc: error: invalid value '%s' in '%s'\n",
-                    value, a);
-            job->status = 1;
-            return Match::Error;
-        }
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fvisibility-inlines-hidden")) {
-        job->inlines_hidden = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-visibility-inlines-hidden")) {
-        job->inlines_hidden = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ffreestanding")) {
-        job->freestanding = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-builtin")) {
-        job->no_builtin = 1;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fno-builtin-", 13)) {
-        cc::builtin_disable(job->disabled_builtins, a + 13);
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-jump-tables")) {
-        job->no_jump_tables = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fjump-tables")) {
-        job->no_jump_tables = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-finstrument-functions")) {
-        job->instrument_functions = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fomit-frame-pointer")) {
-        job->omit_frame_pointer = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-omit-frame-pointer")) {
-        job->omit_frame_pointer = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-foptimize-sibling-calls")) {
-        job->sibling_calls = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-optimize-sibling-calls")) {
-        job->sibling_calls = -1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fasynchronous-unwind-tables")) {
-        job->cfi = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-asynchronous-unwind-tables")) {
-        job->cfi = 0;
-        return Match::Handled;
-    }
-    if (a[0] == '-' && a[1] == 'f' &&
-        !strcmp(a + (a[2] == 'n' ? 5 : 2), "unwind-tables")) {
-        job->unwind_tables = a[2] != 'n';
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fwrapv") || !strcmp(a, "-fno-strict-overflow")) {
-        job->wrapv = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-wrapv") || !strcmp(a, "-fstrict-overflow")) {
-        job->wrapv = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ffinite-loops")) {
-        job->finite_loops = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-finite-loops")) {
-        job->finite_loops = -1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fcf-protection=branch") ||
-        !strcmp(a, "-fcf-protection=full") || !strcmp(a, "-fcf-protection")) {
-        job->x64_hardening_flags |= 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fcf-protection=none") ||
-        !strcmp(a, "-fcf-protection=return")) {
-        job->x64_hardening_flags &= ~1;
-        return Match::Handled;
-    }
-    if (!strncmp(a, "-fpatchable-function-entry=", 27)) {
-        job->patchable_entry_count = atoi(a + 27);
-        const char *comma = strchr(a + 27, ',');
-        job->patchable_entry_before = comma ? atoi(comma + 1) : 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fstack-protector")) {
-        job->stack_protector = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fstack-protector-strong")) {
-        job->stack_protector = 2;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fstack-protector-all")) {
-        job->stack_protector = 3;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-fno-stack-protector")) {
-        job->stack_protector = 0;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ftrivial-auto-var-init=zero")) {
-        job->auto_variables_zero = 1;
-        return Match::Handled;
-    }
-    if (!strcmp(a, "-ftrivial-auto-var-init=uninitialized")) {
-        job->auto_variables_zero = 0;
-        return Match::Handled;
-    }
-    return Match::No;
+    if (!strcmp(a, "-Wno-implicit-int") ||
+        !strcmp(a, "-Wno-error=implicit-int")) {
+        job->allow_implicit_int = 1;
+        return true;
+    }
+    if (!strcmp(a, "-Wno-implicit-function-declaration") ||
+        !strcmp(a, "-Wno-error=implicit-function-declaration")) {
+        job->allow_implicit_function = 1;
+        return true;
+    }
+    if (!strncmp(a, "-Wno-", 5)) {
+        const char *f = a + 5;
+        if (!strncmp(f, "error=", 6))
+            f += 6;
+        if (!strcmp(f, "int-conversion"))
+            job->conversion_warning_flags |= 1;
+        else if (!strcmp(f, "incompatible-pointer-types"))
+            job->conversion_warning_flags |= 2 | 4;
+        else if (!strcmp(f, "incompatible-function-pointer-types"))
+            job->conversion_warning_flags |= 4;
+    }
+    return true;
 }
 
 void parse_input_file(Job *job, const char *a)
@@ -1187,12 +1485,10 @@ void parse_input_file(Job *job, const char *a)
 
 void resolve_cxx_default_standard(Job *job)
 {
-    /* C++ without -std=: clang++'s default, gnu++17. */
     if (job->cxx < 0 || (job->cxx > 0 && !job->cxx_given)) {
         job->cxx = 17;
         job->strict_standard = 0;
     }
-    /* -std=c++NN on a .c file without -x: lex as C. */
     if (job->cxx_given && job->cxx > 0 && !job->language_given &&
         job->main_file && job->main_file[0] != '-' &&
         !has_cxx_suffix(job->main_file))
@@ -1200,7 +1496,101 @@ void resolve_cxx_default_standard(Job *job)
     job->pp_options.cxx = job->cxx;
 }
 
+/* -------------------------------------------------------------------------
+ * --help table and printer (generated directly from option_defs)
+ * ------------------------------------------------------------------------- */
+
+struct GroupInfo {
+    OptionGroup group;
+    const char *title;
+    bool hidden;
+};
+
+constexpr GroupInfo option_groups[] = {
+    {OptionGroup::Modes, "Compilation modes and output", false},
+    {OptionGroup::Preprocessor, "Preprocessor and include paths", false},
+    {OptionGroup::Language, "Language standards and dialect (common)", false},
+    {OptionGroup::C, "C language options", false},
+    {OptionGroup::Cxx, "C++ language options", false},
+    {OptionGroup::Diagnostics, "Diagnostics and warnings", false},
+    {OptionGroup::Optimization, "Optimization and code generation", false},
+    {OptionGroup::Target, "Target and architecture", false},
+    {OptionGroup::Debug, "Debug information", false},
+    {OptionGroup::Pch, "Precompiled headers", false},
+    {OptionGroup::Link, "Link driver (Linux / MinGW)", false},
+    {OptionGroup::Developer, "Developer and IR inspection", true},
+};
+
+void print_option_line(FILE *out, const OptionHelp &opt)
+{
+    char left[64];
+    if (opt.metavar) {
+        size_t len = strlen(opt.spelling);
+        char last = len > 0 ? opt.spelling[len - 1] : '\0';
+        const char *sep = (last == '=' || last == ',') ? "" : " ";
+        snprintf(left, sizeof(left), "  %s%s%s", opt.spelling, sep,
+                 opt.metavar);
+    } else {
+        snprintf(left, sizeof(left), "  %s", opt.spelling);
+    }
+    if (strlen(left) < 34)
+        fprintf(out, "%-34s %s\n", left, opt.description);
+    else
+        fprintf(out, "%s\n%34s %s\n", left, "", opt.description);
+}
+
+struct HelpTable {
+    std::array<OptionHelp, sizeof(option_defs) / sizeof(option_defs[0])>
+        entries{};
+    size_t count = 0;
+
+    constexpr HelpTable()
+    {
+        for (const auto &opt : option_defs) {
+            if (!opt.description)
+                continue;
+            entries[count++] = {.group = opt.group,
+                                .spelling = opt.spelling,
+                                .metavar = opt.metavar,
+                                .description = opt.description,
+                                .hidden = opt.hidden};
+        }
+    }
+};
+
+constexpr HelpTable help_entries{};
+
 } // namespace
+
+const OptionHelp *compiler_options_table(size_t *count)
+{
+    if (count)
+        *count = help_entries.count;
+    return help_entries.entries.data();
+}
+
+void compiler_options_print(bool show_hidden, FILE *out)
+{
+    if (!out)
+        out = stdout;
+    for (const auto &grp : option_groups) {
+        if (grp.hidden && !show_hidden)
+            continue;
+        fprintf(out, "\n%s:\n", grp.title);
+        for (size_t i = 0; i < help_entries.count; i++) {
+            const auto &opt = help_entries.entries[i];
+            if (opt.group != grp.group)
+                continue;
+            if (opt.hidden && !show_hidden)
+                continue;
+            print_option_line(out, opt);
+        }
+    }
+    if (!show_hidden)
+        fputs("\nUse --help-hidden to also show developer and IR inspection "
+              "options.\n",
+              out);
+}
 
 /* 0 to continue; 1 to end the job (job->status is set). */
 VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
@@ -1231,34 +1621,38 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             if (!strncmp(a, "-fcxx-", 6))
                 continue;
         }
-        if (is_rejected_gcc_only_option(a)) {
-            dprintf(job->errfd, "clang: error: unknown argument: '%s'\n", a);
-            job->status = 1;
-            return 1;
+
+        /* 1. O(1) exact-match table lookup (Flag & Separate). */
+        if (const OptionDef *opt = exact_table.find(a)) {
+            const char *val = nullptr;
+            if (opt->arg == ArgKind::Separate) {
+                if (i + 1 < argc)
+                    val = argv[++i];
+                else if (opt->store != StoreKind::Handler)
+                    continue;
+            }
+            if (!apply_option(job, *opt, a, val))
+                return 1;
+            continue;
         }
 
-        Match m = parse_mode_option(job, a, i, argc, argv);
-        if (m == Match::No)
-            m = parse_pch_option(job, a, i, argc, argv);
-        if (m == Match::No)
-            m = parse_preprocessor_option(job, a, i, argc, argv);
-        if (m == Match::No)
-            m = parse_language_option(job, a);
-        if (m == Match::No)
-            m = parse_math_option(job, a);
-        if (m == Match::No)
-            m = parse_diagnostic_option(job, a, argc);
-        if (m == Match::No)
-            m = parse_target_option(job, a, i, argc, argv);
-        if (m == Match::No)
-            m = parse_debug_option(job, a, i, argc, argv);
-        if (m == Match::No)
-            m = parse_codegen_option(job, a);
+        /* 2. Warning flags (-W*, -w, -pedantic*). */
+        if (handle_warning_option(job, a, argc))
+            continue;
 
-        if (m == Match::Error)
+        /* 3. Prefix / =VALUE / JoinedOrSeparate options from the same table. */
+        int pm = match_prefix_option(job, a, i, argc, argv);
+        if (pm < 0)
             return 1;
-        if (m == Match::No)
-            parse_input_file(job, a);
+        if (pm > 0)
+            continue;
+
+        /* 4. VIR / optimization -f* flags (optimization.cpp). */
+        if (driver::optimization_option(job, a))
+            continue;
+
+        /* 5. Input file path or '-'. */
+        parse_input_file(job, a);
     }
 
     resolve_cxx_default_standard(job);
@@ -1277,7 +1671,6 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         return 1;
     }
     if (!job->main_file && job->linker_version) {
-        /* (what meson identifies the linker by; vld --version's line) */
         dprintf(outfd, "vld (vroom) LLD 23.1.4 (compatible with GNU "
                        "linkers)\n");
         job->status = 0;
