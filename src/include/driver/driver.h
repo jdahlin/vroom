@@ -13,14 +13,6 @@
 #ifndef VCC_PPDRIVER_H
 #define VCC_PPDRIVER_H
 
-namespace driver
-{
-
-} // namespace driver
-namespace driver
-{
-
-} // namespace driver
 #include <stdbool.h>
 #include <array>
 namespace driver
