@@ -863,6 +863,21 @@ bool SemanticAnalysis::noexcept_function_pair(QualifiedType a,
     return x.non_throwing != y.non_throwing && differ_in_exceptions(a, b);
 }
 
+/* [conv.fctptr]/1: "pointer to member of type noexcept function" to one
+   of type function */
+bool SemanticAnalysis::member_function_pointer_convertible(QualifiedType from,
+                                                           QualifiedType to)
+{
+    const struct Type f = type_table[from.unqualified()];
+    const struct Type t = type_table[to.unqualified()];
+    return f.kind == Type::Kind::PointerToMember &&
+           t.kind == Type::Kind::PointerToMember && f.entity &&
+           f.entity == t.entity &&
+           type_table[f.operand.unqualified()].kind == Type::Kind::Function &&
+           type_table[f.operand.unqualified()].non_throwing &&
+           with_non_throwing(f.operand, false) == t.operand;
+}
+
 bool SemanticAnalysis::function_pointer_convertible(QualifiedType from,
                                                     QualifiedType to) const
 {

@@ -578,10 +578,10 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
 bool SemanticAnalysis::template_parameters_accept(
     const FunctionTemplate &wanted, const FunctionTemplate &given,
     TemplateRef outer, uint32_t position, const TemplateArgument *before,
-    bool &narrowing)
+    SyntaxRef &narrowed)
 {
-    narrowing = false;
-    if (!outer || wanted.parameter_count != given.parameter_count)
+    narrowed = 0;
+    if (!outer)
         return false;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* whether every value of type from is one of type to */
@@ -607,27 +607,53 @@ bool SemanticAnalysis::template_parameters_accept(
         return !fs && tw > fw;
     };
     /* (non-type parameters alone, whose types name the template's earlier
-       parameters only: P's own type parameters are not substituted here) */
+       parameters only: P's own type parameters are not substituted here.
+       A pack of P's takes all of A's that are left ([temp.arg.template]/3);
+       one of A's that P's list leaves over has a default or is a pack) */
+    auto non_type = [&](uint32_t parameter) {
+        return entity_table[template_parameter_entities[parameter]].kind ==
+               Entity::Kind::None;
+    };
     for (uint32_t i = 0; i < wanted.parameter_count; i++) {
         uint32_t wi = wanted.first_parameter + i;
-        uint32_t gi = given.first_parameter + i;
-        if (template_parameter_is_pack(wi) || template_parameter_is_pack(gi) ||
-            entity_table[template_parameter_entities[wi]].kind !=
-                Entity::Kind::None ||
-            entity_table[template_parameter_entities[gi]].kind !=
-                Entity::Kind::None)
+        if (!non_type(wi))
+            return false;
+        if (!template_parameter_is_pack(wi) &&
+            (i >= given.parameter_count ||
+             template_parameter_is_pack(given.first_parameter + i)))
+            return false;
+    }
+    bool takes_rest = wanted.parameter_count &&
+                      template_parameter_is_pack(wanted.first_parameter +
+                                                 wanted.parameter_count - 1);
+    for (uint32_t j = 0; j < given.parameter_count; j++) {
+        uint32_t gi = given.first_parameter + j;
+        if (!non_type(gi))
+            return false;
+        if (j < wanted.parameter_count || takes_rest ||
+            template_parameter_is_pack(gi))
+            continue;
+        TemplateParameterParts form;
+        if (!template_parameter_form(template_parameter_nodes[gi], form) ||
+            !form.has_default)
             return false;
     }
     const FunctionTemplate ft = function_templates[outer];
     EntityIndex scope = argument_scope(ft.first_parameter, position, before,
                                        template_lexical_outer(ft));
-    for (uint32_t i = 0; i < wanted.parameter_count; i++) {
+    for (uint32_t j = 0; j < given.parameter_count; j++) {
+        uint32_t i = j;
+        if (i >= wanted.parameter_count) {
+            if (!takes_rest)
+                break;
+            i = wanted.parameter_count - 1;
+        }
         const Entity &x =
             entity_table[template_parameter_entities[wanted.first_parameter +
                                                      i]];
         const Entity &y =
             entity_table[template_parameter_entities[given.first_parameter +
-                                                     i]];
+                                                     j]];
         if (depends_on_template_parameter(y.type))
             return false;
         QualifiedType from = x.type;
@@ -656,10 +682,13 @@ bool SemanticAnalysis::template_parameters_accept(
         if (!holds(from, y.type)) {
             const struct Type &f = type_table[from.unqualified()];
             const struct Type &t = type_table[y.type.unqualified()];
-            narrowing = f.kind == Type::Kind::Fundamental &&
-                        t.kind == Type::Kind::Fundamental &&
-                        fundamental_type_is_integral(f.fundamental) &&
-                        fundamental_type_is_integral(t.fundamental);
+            bool narrowing = f.kind == Type::Kind::Fundamental &&
+                             fundamental_type_is_integral(f.fundamental) &&
+                             (t.kind == Type::Kind::Pointer ||
+                              (t.kind == Type::Kind::Fundamental &&
+                               fundamental_type_is_integral(t.fundamental)));
+            if (narrowing)
+                narrowed = template_parameter_nodes[wanted.first_parameter + i];
             return false;
         }
     }
@@ -680,6 +709,11 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     const FunctionTemplate ft = function_templates[template_index];
     EntityIndex p = template_parameter_entities[ft.first_parameter + position];
     out = TemplateArgument();
+    /* (a lambda-expression in the argument, analysed to deduce a
+       placeholder and again to initialize, is one closure type) */
+    DeductionClosures closures(*this);
+    if (written.is(SyntaxKind::LambdaExpression))
+        closures.keep(written.index());
     if (entity_table[p].kind == Entity::Kind::TemplateEntity)
         return template_template_argument(at, p, written, out, template_index,
                                           position, before);
@@ -1891,6 +1925,17 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                               "shall be a pointer to member written as &C::m",
                               "temp.arg.nontype");
     }
+    /* from C++11 a constant expression that is a null member pointer value,
+       (int C::*)0 */
+    if (!written_address &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus11 &&
+        m.type.unqualified() == to.unqualified()) {
+        for (SemanticIndex i = m.node;
+             i && semantics[i].kind == SemanticNode::Kind::Conversion;
+             i = semantics[i].as<SemanticNode::Kind::Conversion>().operand())
+            if (semantics[i].conversion() == ConversionKind::NullMemberPointer)
+                return AnalysisResult::WellFormed;
+    }
     /* C++03 [temp.arg.nontype]/1: before C++11 the argument is "a pointer
        to member expressed as described in 5.3.1", &C::m (a parenthesized
        one, clang's extension, not followed) */
@@ -2178,33 +2223,42 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     const FunctionTemplate given = function_templates[a];
     const FunctionTemplate wanted =
         function_templates[entity_table[parameter].template_record];
-    bool narrowing = false;
+    SyntaxRef narrowed = 0;
     if (!template_parameters_match(wanted, given) &&
         !template_parameters_accept(wanted, given, outer, position, before,
-                                    narrowing)) {
+                                    narrowed)) {
         /* [temp.arg.template]/3, [temp.arg.nontype]/2: a value of P's
            parameter that A's parameter's type does not hold would be a
            narrowing conversion ([dcl.init.list]/7), so A is not at least
            as specialized */
-        if (narrowing)
-            return ill_formed(at,
-                              "a template template argument whose non-type "
-                              "parameter's type does not hold the values of "
-                              "the template template-parameter's",
-                              "temp.arg.template");
-        /* [temp.arg.template]/3 (before C++17's P0522R0): the parameter
+        if (!narrowed) {
+            /* [temp.arg.template]/3 (before C++17's P0522R0): the parameter
            lists must match.  [impl.vcc] The matching here does not follow
            every pack and default a valid argument has, so some of those
            are refused with this message (they were refused before too) */
-        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17)
-            return ill_formed(at,
-                              "a template template argument whose template "
-                              "parameters this analysis does not find to "
-                              "match the template template-parameter's",
-                              "temp.arg.template");
-        return not_supported_because(
-            at, "temp.arg.template",
-            "a template template argument whose parameters do not match");
+            if (tokens.files.behavior.edition < StandardEdition::Cplusplus17)
+                return ill_formed(at,
+                                  "a template template argument whose template "
+                                  "parameters this analysis does not find to "
+                                  "match the template template-parameter's",
+                                  "temp.arg.template");
+            return not_supported_because(
+                at, "temp.arg.template",
+                "a template template argument whose parameters do not match");
+        }
+        /* (clang's error stands on the parameter, and outside substitution
+           an argument written at the use is then taken: the declaration
+           that names it is not the one in error.  A default argument's use
+           is) */
+        AnalysisResult r = ill_formed(narrowed,
+                                      "a template template argument whose "
+                                      "non-type parameter's type does not "
+                                      "hold the values of the template "
+                                      "template-parameter's",
+                                      "temp.arg.template");
+        TokenIndex from = first_token(written);
+        if (substituting || from < at.first_token() || from >= at.end_token())
+            return r;
     }
     /* [temp.arg.template]/3: "P is at least as specialized as A": a
        constrained A needs P's constraints to subsume its own
@@ -2215,13 +2269,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
         TemplateRef wanted_ref = entity_table[parameter].template_record;
         function_template_atoms(wanted_ref, mine);
         function_template_atoms(a, theirs);
-        bool subsumed = true;
-        for (uint64_t atom : theirs) {
-            bool found = false;
-            for (uint64_t y : mine)
-                found = found || atom == y;
-            subsumed = subsumed && found;
-        }
+        bool subsumed = atoms_subsume(mine, theirs);
         /* (clang compares only when the parameter is constrained too) */
         if (!mine.empty() && !subsumed)
             return ill_formed(at,

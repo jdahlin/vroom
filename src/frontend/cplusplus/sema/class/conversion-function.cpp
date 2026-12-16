@@ -467,6 +467,24 @@ QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
        function" ([impl.clang] a reference's too) */
     if (pt.kind == Type::Kind::Function && pt.non_throwing)
         return with_non_throwing(a, true);
+    /* (a member function's noexcept likewise) */
+    if (pt.kind == Type::Kind::PointerToMember && pt.entity &&
+        at.kind == Type::Kind::PointerToMember && at.entity &&
+        type_table[pt.operand.unqualified()].non_throwing &&
+        type_table[at.operand.unqualified()].kind == Type::Kind::Function) {
+        const EntityIndex in = at.entity;
+        const QualifiedType function = with_non_throwing(at.operand, true);
+        return QualifiedType::make(type_table.pointer_to_member(in, function),
+                                   a.cv());
+    }
+    /* (an array's cv-qualifiers are its elements': const int (&)[3] takes
+       operator Arr<int, N> &) */
+    if (pt.kind == Type::Kind::Array && at.kind == Type::Kind::Array) {
+        Qualifiers extra = cv_of(type_table, a).without(cv_of(type_table, p));
+        if (!extra)
+            return a;
+        return remove_cv(a, extra);
+    }
     if (pt.kind != Type::Kind::Pointer || at.kind != Type::Kind::Pointer)
         return a;
     QualifiedType pointee =

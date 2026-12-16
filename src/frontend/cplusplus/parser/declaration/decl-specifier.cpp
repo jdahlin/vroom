@@ -588,7 +588,18 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                                 "defining-type-specifiers",
                                 "dcl.typedef", at);
             }
-            if (k == StandardKeyword::Explicit &&
+            /* (before C++20, explicit (C)(int) is the constructor's
+               declarator in parentheses) */
+            bool parenthesized_name =
+                k == StandardKeyword::Explicit && facts.constructor_name &&
+                !tokens.files.behavior.has(
+                    LanguageFeature::ConditionalExplicit) &&
+                at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
+                at_identifier(2) &&
+                tokens.identifier(position + 2) == facts.constructor_name &&
+                at(PreprocessingOpOrPunc::RightParenthesis, 3) &&
+                at(PreprocessingOpOrPunc::LeftParenthesis, 4);
+            if (k == StandardKeyword::Explicit && !parenthesized_name &&
                 at(PreprocessingOpOrPunc::LeftParenthesis, 1)) {
                 explicit_specifier();
                 if (failed())

@@ -127,6 +127,19 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         s.vector = Sequence::VectorConversion::Lax;
         return s;
     }
+    /* [ext:gnu_complex] [impl.clang] a complex value converts implicitly
+       to no real type in C++; float's to double's is a promotion */
+    if (f.kind == Type::Kind::Complex) {
+        if (t.kind == Type::Kind::Complex) {
+            if (fundamental_of(f.operand) == FundamentalType::Float &&
+                fundamental_of(t.operand) == FundamentalType::Double)
+                s.rank = 1;
+            return s;
+        }
+        if (fundamental_of(to) != FundamentalType::Bool &&
+            t.kind != Type::Kind::ClassType)
+            return of_form(Sequence::Form::Bad);
+    }
     FundamentalType ff = fundamental_of(from), tf = fundamental_of(to);
     /* [ext:clang_ext_vector_type] an arithmetic scalar in every lane
        (vector_initialization; bool is not analysed): as clang ranks it,
@@ -136,6 +149,12 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         s.rank = 3;
         return s;
     }
+    /* [ext:clang_bit_int] a _BitInt neither promotes nor is promoted to:
+       to or from another arithmetic type is a Conversion */
+    if ((f.kind == Type::Kind::BitInt &&
+         (t.kind == Type::Kind::BitInt || arithmetic_type(tf))) ||
+        (t.kind == Type::Kind::BitInt && arithmetic_type(ff)))
+        return s;
     if (f.kind == Type::Kind::Enumeration) {
         /* [conv.prom]/4: "A prvalue of an unscoped enumeration type whose
            underlying type is not fixed can be converted to a prvalue of the
@@ -240,6 +259,11 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         /* [conv.qual]/3: Qualification Adjustment, of Exact Match rank */
         if (qualification_convertible(from, to)) {
             s.rank = 0;
+            return s;
+        }
+        if (member_function_pointer_convertible(from, to)) {
+            s.rank = 0;
+            s.identity = false;
             return s;
         }
         if (f.operand.unqualified() != t.operand.unqualified())

@@ -1406,9 +1406,11 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
         }
         if (c.is(SyntaxKind::GnuDesignation)) {
             if (!designated)
-                return ill_formed(list,
-                                  "a GNU designator where none is allowed",
-                                  "dcl.init.aggr");
+                /* (as a ". identifier" clause above: a caller that only
+                   asks what a candidate takes reports nothing) */
+                return not_supported_because(list, "dcl.init.aggr",
+                                             "a designator where none is "
+                                             "allowed");
             pending.clear();
             for (SyntaxElement d : c.elements()) {
                 if (d.is(SyntaxKind::Designator) || d.is_identifier())
@@ -1625,6 +1627,8 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
        brace-enclosed initializer-list containing n initializer-clauses
        is defined as having n elements" */
     uint64_t bound = target.bound;
+    /* as declared, its bound perhaps unknown */
+    QualifiedType declared = type;
     QualifiedType element = target.operand;
     if (!target.bound_known) {
         bound = clauses.size();
@@ -1638,7 +1642,7 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
     if (target.bound_known || clauses.empty())
         return element_list_initialization(list, clauses, type, result);
     size_t next = 0;
-    VTRY(r, aggregate_elements(list, clauses, next, type, result));
+    VTRY(r, aggregate_elements(list, clauses, next, declared, result));
     /* the elements the clauses initialized, with brace elision */
     type = QualifiedType::make(
         type_table.array_of(element,
@@ -3135,8 +3139,17 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         OwnedArray<SyntaxElement> no_clauses;
         return element_list_initialization(list, no_clauses, element, one);
     }
+    /* (an aggregate's defaulted private default constructor is not
+       named) */
+    OwnedArray<EntityIndex> defaults;
+    if (of_element.kind == Type::Kind::ClassType)
+        special_members(of_element.entity, ImplicitMember::DefaultConstructor,
+                        defaults);
+    bool hidden = !defaults.empty() && !entity_table[defaults[0]].deleted &&
+                  entity_table[defaults[0]].access != Access::Public;
     if (of_element.kind == Type::Kind::ClassType &&
-        empty_list_runs_code(element) && is_aggregate(of_element.entity)) {
+        is_aggregate(of_element.entity) &&
+        (empty_list_runs_code(element) || hidden)) {
         OwnedArray<SyntaxElement> no_clauses;
         return class_list_initialization(list, no_clauses, element, false, one);
     }
@@ -3502,6 +3515,15 @@ AnalysisResult SemanticAnalysis::designated_elements(
             VTRY(r, designator_elements(
                         list, designations.pool[item.chain_first], target,
                         members, bound, bound_known, first, last, through));
+            /* [dcl.init.aggr]/3.1: the designators in declaration order,
+               each element once: what clang's extensions accept otherwise
+               is a substitution failure in a template's signature */
+            if (substituting && !is_array &&
+                (first < pos || (is_union && active_set && first != active)))
+                return ill_formed(list,
+                                  "the designators shall appear in "
+                                  "declaration order",
+                                  "dcl.init.aggr");
             if (is_union && active_set && first != active)
             /* [dcl.init.aggr]/19: "When a union is initialized with an
                    initializer list, there shall not be more than one

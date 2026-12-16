@@ -1129,6 +1129,9 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
             a.specialized_template(e))
             chain.append(e);
     }
+    /* (but none for a lambda's in a function template's specialization) */
+    if (lambda_call && function_templated && !x.instantiation)
+        chain.clear();
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;)
         spell_bindings(a, a.specialized_template(chain[i]), chain[i], any, out,

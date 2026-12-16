@@ -1837,6 +1837,44 @@ bool SemanticAnalysis::exact_constructor(
     return false;
 }
 
+/* whether a function among candidates takes each argument by the value
+   category and type it has: a reference bound to it, or (a prvalue or a
+   non-class lvalue) a parameter of its own type */
+bool SemanticAnalysis::exact_function(
+    const OwnedArray<OverloadCandidate> &candidates,
+    CheckedSpan<const ExpressionMeaning> arguments)
+{
+    for (const OverloadCandidate &one : candidates) {
+        if (!one.function ||
+            entity_table[one.function].gnu_flags.has(GnuFlag::EnableIf) ||
+            constraint_unsatisfied_now(one.function))
+            continue;
+        const struct Type &f = type_table[one.type.unqualified()];
+        if (f.kind != Type::Kind::Function || f.variadic ||
+            f.parameter_count != arguments.size() ||
+            entity_table[one.function].nonstatic_member)
+            continue;
+        bool exact = true;
+        for (uint32_t i = 0; i < f.parameter_count && exact; i++) {
+            QualifiedType p = type_table.parameters(one.type.unqualified())[i];
+            const struct Type &pr = type_table[p.unqualified()];
+            const ExpressionMeaning &a = arguments[i];
+            Type::Kind binds = Type::Kind::RvalueReference;
+            if (a.category == ValueCategory::Lvalue)
+                binds = Type::Kind::LvalueReference;
+            if (pr.kind == binds)
+                exact = pr.operand == a.type;
+            else
+                exact =
+                    p.unqualified() == a.type.unqualified() &&
+                    type_table[p.unqualified()].kind == Type::Kind::Fundamental;
+        }
+        if (exact)
+            return true;
+    }
+    return false;
+}
+
 /*
  * [expr.const]/13: an invocation of an immediate constructor outside an
  * immediate function context "shall be a constant expression": its value
@@ -2240,6 +2278,21 @@ AnalysisResult SemanticAnalysis::construct(
  * mem-initializers)."  /9: a member not named is default-initialized: no
  * initialization for the members analysis has.
  */
+bool SemanticAnalysis::exclusive_initializers(EntityIndex e,
+                                              EntityIndex p) const
+{
+    for (EntityIndex x = e; x;
+         x = entity_table[entity_table[x].enclosing].details().anonymous_object)
+        for (EntityIndex y = p; y; y = entity_table[entity_table[y].enclosing]
+                                           .details()
+                                           .anonymous_object)
+            if (entity_table[x].enclosing == entity_table[y].enclosing)
+                return e == p ||
+                       (x != y &&
+                        entity_table[entity_table[x].enclosing].union_);
+    return false;
+}
+
 AnalysisResult SemanticAnalysis::ctor_initializer(
     SyntaxElement list, SemanticIndex &built,
     Optional<const struct InheritedCall &> inherited)
@@ -2627,8 +2680,10 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            same member or base class more than once, the program is
            ill-formed" (clang's "multiple initializations"); an anonymous
            struct's distinct members share one unnamed object */
-            if (initialized[slot] &&
-                (target == e || entity_table[entity_table[e].enclosing].union_))
+            bool repeated = initialized[slot] && target == e;
+            for (size_t k = 0; k < designated.size() && !repeated; k++)
+                repeated = exclusive_initializers(e, designated[k].member);
+            if (repeated)
                 return ill_formed_at_token(
                     id,
                     "a mem-initializer-list shall not "
@@ -3255,8 +3310,10 @@ SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
        places under initialization) */
     /* (c: Assignment's bits, initializes 1 and member_store 2) */
     NodeOperands store = {.c = 2};
-    /* a zero (a(), [dcl.init]/11) is stored only to initialize */
-    if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
+    /* a zero (a(), [dcl.init]/11) is stored only to initialize, and a
+       reference is only bound */
+    if (initializes || semantics[value].kind == SemanticNode::Kind::Zero ||
+        semantics[value].kind == SemanticNode::Kind::BindReference)
         store.c.bits |= 1;
     SemanticIndex assigned = expression_node(
         SemanticNode::Kind::Assignment, stored, at, object.node, value,

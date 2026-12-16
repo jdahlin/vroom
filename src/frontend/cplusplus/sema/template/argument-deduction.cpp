@@ -72,6 +72,19 @@ QualifiedType SemanticAnalysis::remove_cv(QualifiedType t, Qualifiers cv)
  * and function types.  False when P and A do not match or deductions
  * conflict.
  */
+/* [dcl.type.auto.deduct]: a non-type parameter declared auto, or a pointer
+   to that (auto **), takes a value of type y */
+bool SemanticAnalysis::deduces_placeholder_pointer(QualifiedType x,
+                                                   QualifiedType y) const
+{
+    while (type_table[x.unqualified()].kind == Type::Kind::Pointer &&
+           type_table[y.unqualified()].kind == Type::Kind::Pointer) {
+        x = type_table[x.unqualified()].operand;
+        y = type_table[y.unqualified()].operand;
+    }
+    return type_table[x.unqualified()].kind == Type::Kind::Placeholder;
+}
+
 bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                                    OwnedArray<TemplateArgument> &deduced,
                                    OwnedArray<bool> &set, bool exact)
@@ -105,6 +118,12 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
        from the argument's own; the types around it are compared, and
        placeholder_type_deduces orders two of them */
     if (pr.kind == Type::Kind::Placeholder && matching_partial)
+        return true;
+    /* [temp.deduct.decl]/1 with [temp.over.link]/7: a declared return type
+       of a constrained placeholder, whose type-constraint is written anew:
+       the same concept of the same placeholder (its arguments name
+       parameters the rest of the type deduces) */
+    if (matching_declaration && same_constrained_placeholder(p, a))
         return true;
     /* [temp.deduct.decl]/1: a declaration's noexcept-specifier is not
        compared, so a function type that names no template parameter is
@@ -518,8 +537,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 if (depends_on_template_parameter(x.type)) {
                     if (!deduce_type(x.type, y.type, deduced, set, exact))
                         return false;
-                } else if (type_table[x.type.unqualified()].kind !=
-                               Type::Kind::Placeholder &&
+                } else if (!deduces_placeholder_pointer(x.type, y.type) &&
                            !(x.type.unqualified() == y.type.unqualified())) {
                     /* [impl.clang]: matching a partial specialization, an
                        integral value converts to its parameter's integral
@@ -546,6 +564,22 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     deduction_value_type_mismatches++;
                     return false;
                 }
+            }
+            /* [temp.deduct.type]/13 with [dcl.type.auto.deduct]: auto
+               deduces no reference, which decltype(auto) alone does */
+            if (y.kind == TemplateArgument::KindT::Value && y.type.bits &&
+                (type_table[y.type.unqualified()].kind ==
+                     Type::Kind::LvalueReference ||
+                 type_table[y.type.unqualified()].kind ==
+                     Type::Kind::RvalueReference) &&
+                x.template_entity) {
+                bool decltype_auto = false;
+                EntityIndex named_concept = EntityIndex();
+                QualifiedType declared = entity_table[x.template_entity].type;
+                if (contains_placeholder(declared, decltype_auto,
+                                         named_concept) &&
+                    !decltype_auto)
+                    return false;
             }
             /* (an explicitly specified unscoped enumerator for a parameter
                of the enumeration that names an integral parameter of the
@@ -586,6 +620,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         return false;
     switch (pr.kind) {
     case Type::Kind::Pointer:
+    case Type::Kind::BlockPointer:
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
     case Type::Kind::PackExpansion:
@@ -758,19 +793,24 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 if (i + 1 != pr.parameter_count && matching_partial &&
                     !ordering && exact) {
                     /* [temp.deduct.type]/5.7: a function parameter pack
-                       not at the end is a non-deduced context: the
-                       parameters before it deduce, the substituted
-                       arguments decide ([temp.class.spec.match]/2) */
-                    if (ar.parameter_count < i)
+                       not at the end is a non-deduced context: the other
+                       parameters deduce, the substituted arguments decide
+                       ([temp.class.spec.match]/2).  [impl.clang] The pack
+                       takes none of A's parameters here */
+                    if (ar.parameter_count + 1 != pr.parameter_count)
                         return false;
                     if (!deduce_type(pr.operand, ar.operand, deduced, set,
                                      exact))
                         return false;
-                    for (uint32_t j = 0; j < i; j++)
+                    for (uint32_t j = 0; j < ar.parameter_count; j++) {
+                        uint32_t mine = j;
+                        if (j >= i)
+                            mine = j + 1;
                         if (type_table[ap[j].unqualified()].kind ==
                                 Type::Kind::PackExpansion ||
-                            !deduce_type(pp[j], ap[j], deduced, set, exact))
+                            !deduce_type(pp[mine], ap[j], deduced, set, exact))
                             return false;
+                    }
                     matched_nondeduced_pattern = true;
                     return true;
                 }
@@ -1665,14 +1705,26 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
         values.append(v);
         set.append(i < given);
     }
-    if (given < specified && !explicit_prefix) {
+    /* (... with no function parameter pack, where another parameter,
+       tuple<Ts...>, deduces the pack: deduced whole, then held against
+       the specified elements) */
+    bool extended = false;
+    TemplateParameterParts pack_form;
+    if (given < specified && !explicit_prefix && fixed == parameter_count &&
+        !later_pack &&
+        template_parameter_form(
+            template_parameter_nodes[ft.first_parameter + pack], pack_form) &&
+        pack_form.type)
+        for (uint32_t i = 0; i < parameter_count; i++)
+            extended = extended || deduces_parameter_from(parameters[i], pack);
+    if (given < specified && !explicit_prefix && !extended) {
         values[pack] = make_pack({&deduced[pack], specified - pack});
         set[pack] = true;
     }
     /* A specified pack occupies one template parameter, regardless of
        the number of explicit arguments it takes. */
     uint32_t first_deducible = given + (given < specified);
-    if (explicit_prefix)
+    if (explicit_prefix || extended)
         first_deducible = pack;
     /* [temp.deduct.call]/1: the function parameter pack's elements deduce
        the template pack its pattern names: when explicit arguments filled
@@ -1797,9 +1849,12 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
            cv-qualified than the deduced A": an array's cv-qualifiers are its
            elements' ([basic.type.qualifier]/3), which the match below
            compares as types */
+        /* (a pointer's own too: const T *const & takes an int *) */
         if (reference &&
-            type_table[p.unqualified()].kind == Type::Kind::Array &&
-            type_table[a.unqualified()].kind == Type::Kind::Array &&
+            type_table[p.unqualified()].kind ==
+                type_table[a.unqualified()].kind &&
+            (type_table[p.unqualified()].kind == Type::Kind::Array ||
+             type_table[p.unqualified()].kind == Type::Kind::Pointer) &&
             !cv_of(type_table, a).without(cv_of(type_table, p)))
             a = add_cv(a, cv_of(type_table, p));
         /* a parameter that does not match: deduction fails, which
@@ -1952,9 +2007,30 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
             return AnalysisResult::WellFormed;
         }
     }
-    if (fpack < ft.parameter_count && !set[fpack]) {
+    if (fpack < ft.parameter_count && !set[fpack] && !extended) {
         values[fpack] = make_pack({elements.data(), elements.size()});
         set[fpack] = true;
+    }
+    if (extended) {
+        const uint32_t count_specified = specified - pack;
+        if (!set[pack]) {
+            values[pack] = make_pack({&deduced[pack], count_specified});
+            set[pack] = true;
+        }
+        bool agrees = values[pack].kind == TemplateArgument::KindT::Pack &&
+                      values[pack].count != UINT32_MAX &&
+                      values[pack].count >= count_specified;
+        for (uint32_t i = 0; agrees && i < count_specified; i++)
+            agrees =
+                pack_arguments[values[pack].value + i] == deduced[pack + i];
+        if (!agrees) {
+            if (!failed)
+                return not_supported_because(
+                    at, "temp.arg.explicit",
+                    "a pack deduced against its explicit elements");
+            failed.value() = true;
+            return AnalysisResult::WellFormed;
+        }
     }
     /* [temp.deduct]/5: "If a template argument has not been deduced and
        its corresponding template parameter has a default argument, the
@@ -2198,6 +2274,47 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
    neither given nor deduced, substituted; /8: one that is ill-formed for
    the arguments (an alias template's type-id naming no member, PR15673's
    enable_if<false>::type) fails the deduction */
+/* [temp.deduct]/8: an empty non-type pack's type that is no pack
+   expansion is substituted all the same (typename T::type...) */
+AnalysisResult SemanticAnalysis::empty_pack_types_substitute(
+    TemplateRef function_template, const OwnedArray<TemplateArgument> &values,
+    const OwnedArray<bool> &set, bool &failed)
+{
+    const FunctionTemplate ft = function_templates[function_template];
+    for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+             ft.first_parameter, ft.parameter_count))) {
+        TemplateParameterParts form;
+        if (!template_parameter_form(parameter_node, form))
+            continue;
+        /* (after another pack the type may expand it: left alone) */
+        if (form.pack && (form.type || form.template_template))
+            return AnalysisResult::WellFormed;
+        /* (its type may name a parameter before it that only a default
+           argument gives, not yet substituted here: left alone) */
+        if (!set[i] && !form.pack)
+            return AnalysisResult::WellFormed;
+        if (!form.pack || !set[i] ||
+            values[i].kind != TemplateArgument::KindT::Pack ||
+            values[i].count ||
+            syntax_parser.keyword_of(tokens[parameter_node.first_token()]) !=
+                StandardKeyword::Typename)
+            continue;
+        SubstitutionMark mark = mark_substitution();
+        substituting++;
+        QualifiedType type;
+        AnalysisResult r = substituted_parameter_type(function_template, i,
+                                                      values.data(), type, 0);
+        substituting--;
+        if (r == AnalysisResult::IllFormed) {
+            undo_substitution(mark);
+            failed = true;
+            return AnalysisResult::WellFormed;
+        }
+        return r;
+    }
+    return AnalysisResult::WellFormed;
+}
+
 AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
     SyntaxRef at, TemplateRef function_template,
     OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
@@ -2207,6 +2324,10 @@ AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
        part of the immediate context: a default with one is substituted
        as before, its errors not a deduction failure */
     const FunctionTemplate ft = function_templates[function_template];
+    VTRY(packs,
+         empty_pack_types_substitute(function_template, values, set, failed));
+    if (failed)
+        return AnalysisResult::WellFormed;
     OwnedArray<SyntaxElement> pending;
     for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
              ft.first_parameter, ft.parameter_count))) {

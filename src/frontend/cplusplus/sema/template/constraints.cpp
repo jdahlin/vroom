@@ -1590,6 +1590,28 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             return pr;
         }
     }
+    /* [expr.prim.this]/2: this in a member's trailing requires-clause */
+    ScopedValue<QualifiedType> self(declarator_this, declarator_this);
+    ScopedValue<EntityIndex> around(function_state.this_class,
+                                    function_state.this_class);
+    ScopedValue<EntityIndex> not_the_callers(function_state.this_entity,
+                                             function_state.this_entity);
+    const Entity member = entity_table[ft.entity];
+    /* (a generic lambda's clause sees the this around the lambda, not its
+       closure's) */
+    if (is_trailing && member.nonstatic_member &&
+        !entity_table[member.enclosing].details().lambda) {
+        function_state.this_entity = 0;
+        EntityIndex owner = member.enclosing;
+        function_state.this_class = owner;
+        Qualifiers cv = type_table[member.type.unqualified()].function_cv |
+                        member.member_cv;
+        declarator_this =
+            QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                    entity_table[owner].type.unqualified(),
+                                    cv & (cv_const | cv_volatile))),
+                                cv_none);
+    }
     AnalysisResult r = constraint_satisfied(
         constraint, constraint_scope, ft.declaration.first_token(), satisfied);
     constraints_in_progress.resize(constraints_in_progress.size() - 1);

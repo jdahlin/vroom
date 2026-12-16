@@ -1,6 +1,6 @@
 # the verdicts: TEST TAB OPTIONS TAB skip=WHY | err=LINES TAB syn=LINES [TAB inst=LINES: of err, only the outermost use of an instantiation the clang error is in] [TAB fatal=LINE] [TAB crash=LINE]
 # (an error in an instantiation counts at its outermost use; the suite stops where clang crashed)
-# recorded by bench/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 CXX/basic/basic.def.odr/p1-var.cpp	-std=gnu++17	err=9,21	syn=
@@ -4913,6 +4913,7 @@ src/test/cxx/sema/gram/temp.names-class-template-without-arguments.cpp	-std=c++9
 src/test/cxx/sema/gram/temp.names-dependent-template-name-without-template.cpp	-std=c++98	err=	syn=11
 src/test/cxx/sema/gram/temp.names-template-keyword-without-arguments.cpp	-std=c++98	err=14	syn=15
 src/test/cxx/sema/gram/temp.over-member-template-deduction-conflict.cpp	-std=c++98	err=11,13	syn=
+src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.param-function-type-parameter-adjusted.cpp	-std=c++17	err=	syn=
 src/test/cxx/sema/gram/temp.param-member-definition-default.cpp	-std=c++98	err=4,7	syn=

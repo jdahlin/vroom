@@ -56,6 +56,32 @@ bool more_cv(Qualifiers a, Qualifiers b)
 /* typename X<T>::type, or a reference to one: as a parameter's type a
    non-deduced context ([temp.deduct.type]/5.1), as an argument's a unique
    type */
+/* whether t, or a type it is made of by a pointer, reference, array or
+   function, is a member of an unknown specialization */
+bool SemanticAnalysis::names_unknown_specialization(QualifiedType t) const
+{
+    if (member_of_unknown_specialization(t))
+        return true;
+    const struct Type &x = type_table[t.unqualified()];
+    switch (x.kind) {
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::Array:
+    case Type::Kind::PointerToMember:
+        return names_unknown_specialization(x.operand);
+    case Type::Kind::Function:
+        if (names_unknown_specialization(x.operand))
+            return true;
+        for (QualifiedType p : type_table.parameters(t.unqualified()))
+            if (names_unknown_specialization(p))
+                return true;
+        return false;
+    default:
+        return false;
+    }
+}
+
 bool SemanticAnalysis::member_of_unknown_specialization(QualifiedType t) const
 {
     if (is_reference(type_table, t))
@@ -825,6 +851,17 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
             type_table.parameters(ft.unqualified());
         CheckedSpan<const QualifiedType> gl =
             type_table.parameters(gt.unqualified());
+        /* (a member against a non-member: the member's inserted object
+           parameter stands first) */
+        OwnedArray<QualifiedType> fwith, gwith;
+        if (f_object) {
+            with_object_parameter(f, fl, gl, fwith);
+            fl = CheckedSpan<const QualifiedType>(fwith.data(), fwith.size());
+        }
+        if (g_object) {
+            with_object_parameter(g, gl, fl, gwith);
+            gl = CheckedSpan<const QualifiedType>(gwith.data(), gwith.size());
+        }
         if (fl.size() != gl.size())
             return 0;
         for (size_t i = 0; i < fl.size(); i++)
@@ -873,19 +910,8 @@ int SemanticAnalysis::constraint_subsumption_order(TemplateRef f, TemplateRef g)
     OwnedArray<uint64_t> a, b;
     function_template_atoms(f, a);
     function_template_atoms(g, b);
-    auto subsumes = [](const OwnedArray<uint64_t> &p,
-                       const OwnedArray<uint64_t> &q) {
-        for (uint64_t x : q) {
-            bool found = false;
-            for (uint64_t y : p)
-                found |= x == y;
-            if (!found)
-                return false;
-        }
-        return true;
-    };
-    bool f_sub_g = subsumes(a, b);
-    bool g_sub_f = subsumes(b, a);
+    bool f_sub_g = atoms_subsume(a, b);
+    bool g_sub_f = atoms_subsume(b, a);
     if (f_sub_g && !g_sub_f)
         return 1;
     if (g_sub_f && !f_sub_g)
@@ -911,21 +937,11 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
     EntityIndex scope = entity_table[f].enclosing;
+    disjunctions_expanded = 0;
     constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
     constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
-    auto subsumes = [](const OwnedArray<uint64_t> &p,
-                       const OwnedArray<uint64_t> &q) {
-        for (uint64_t x : q) {
-            bool found = false;
-            for (uint64_t y : p)
-                found |= x == y;
-            if (!found)
-                return false;
-        }
-        return true;
-    };
-    bool f_sub_g = subsumes(a, b);
-    bool g_sub_f = subsumes(b, a);
+    bool f_sub_g = atoms_subsume(a, b);
+    bool g_sub_f = atoms_subsume(b, a);
     if (f_sub_g && !g_sub_f)
         return 1;
     if (g_sub_f && !f_sub_g)
@@ -1007,13 +1023,53 @@ EntityIndex SemanticAnalysis::constraint_member_concept(EntityIndex scope,
     return 0;
 }
 
+void SemanticAnalysis::conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom)
+{
+    OwnedArray<uint64_t> out;
+    for (uint64_t x : atoms) {
+        if (x == clause_end)
+            out.append(atom);
+        out.append(x);
+    }
+    out.append(atom);
+    atoms = static_cast<OwnedArray<uint64_t> &&>(out);
+}
+
+/* [temp.constr.order]: p subsumes q where each disjunctive clause of p
+   holds all the atoms of some clause of q */
+bool SemanticAnalysis::atoms_subsume(const OwnedArray<uint64_t> &p,
+                                     const OwnedArray<uint64_t> &q)
+{
+    size_t start = 0;
+    for (size_t end = 0; end <= p.size(); end++) {
+        if (end < p.size() && p[end] != clause_end)
+            continue;
+        bool some = false, all = true;
+        for (size_t k = 0; k <= q.size() && !some; k++) {
+            if (k == q.size() || q[k] == clause_end) {
+                some = all;
+                all = true;
+                continue;
+            }
+            bool found = false;
+            for (size_t i = start; i < end; i++)
+                found |= p[i] == q[k];
+            all &= found;
+        }
+        if (!some)
+            return false;
+        start = end + 1;
+    }
+    return true;
+}
+
 /*
  * [temp.constr.normal]: the atomic constraints of the normal form of the
  * constraint-expression e, added to atoms: conjunctions split, concept-ids
  * replaced by their definitions, with env the parameter mapping (each name
  * in scope and what it stands for).  An atomic constraint is its expression
- * and its mapping ([temp.constr.atomic]/2).  A disjunction is kept as one
- * atom, which can only miss a subsumption.
+ * and its mapping ([temp.constr.atomic]/2).  The atoms are kept in
+ * disjunctive normal form (clause_end).
  */
 void SemanticAnalysis::constraint_atoms(
     SyntaxElement e, EntityIndex scope,
@@ -1029,6 +1085,23 @@ void SemanticAnalysis::constraint_atoms(
         e.size() == 3) {
         constraint_atoms(first_element(e.elements()), scope, env, atoms, depth);
         constraint_atoms(last_element(e.elements()), scope, env, atoms, depth);
+        return;
+    }
+    /* [temp.constr.normal]/1.1: a disjunction's clauses are those of either
+       side (one atom, which can only miss a subsumption, when the form
+       would grow large) */
+    if (e.is(SyntaxKind::LogicalOrExpression,
+             SyntaxKind::ConstraintLogicalOrExpression) &&
+        e.size() == 3 && atoms.size() < 64 && disjunctions_expanded < 4096) {
+        disjunctions_expanded++;
+        OwnedArray<uint64_t> other;
+        for (uint64_t x : atoms)
+            other.append(x);
+        constraint_atoms(first_element(e.elements()), scope, env, atoms, depth);
+        constraint_atoms(last_element(e.elements()), scope, env, other, depth);
+        atoms.append(clause_end);
+        for (uint64_t x : other)
+            atoms.append(x);
         return;
     }
     SyntaxElement id = e;
@@ -1065,14 +1138,16 @@ void SemanticAnalysis::constraint_atoms(
             return;
         }
     }
-    uint64_t key = 0;
+    /* [temp.constr.atomic]/2: identical only from the same appearance of
+       the expression, a lone `true` too */
+    TokenIndex at{};
     if (e.is_token())
-        key = constraint_mapping(e, env);
+        at = e.token();
     else
-        key = (static_cast<uint64_t>(e.first_token().index()) *
-               0x9e3779b97f4a7c15ull) ^
-              constraint_mapping(e, env);
-    atoms.append(key);
+        at = e.first_token();
+    uint64_t key = (static_cast<uint64_t>(at.index()) * 0x9e3779b97f4a7c15ull) ^
+                   constraint_mapping(e, env);
+    conjoin_atom(atoms, key);
 }
 
 /* the atoms of concept ct's definition with its parameters mapped to
@@ -1178,6 +1253,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
+    disjunctions_expanded = 0;
     for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
              ft.first_parameter, ft.parameter_count))) {
         TemplateParameterParts parts;
@@ -1202,8 +1278,8 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
                 ct = concept_of(named);
         }
         if (!ct) {
-            atoms.append(constraint_mapping(q, env) ^
-                         (static_cast<uint64_t>(i + 1) << 32));
+            conjoin_atom(atoms, constraint_mapping(q, env) ^
+                                    (static_cast<uint64_t>(i + 1) << 32));
             continue;
         }
         OwnedArray<uint64_t> arguments;
@@ -1227,18 +1303,7 @@ bool SemanticAnalysis::more_constrained_specialization(uint32_t s, uint32_t t)
     OwnedArray<uint64_t> a, b;
     specialization_atoms(s, a);
     specialization_atoms(t, b);
-    auto subsumes = [](const OwnedArray<uint64_t> &p,
-                       const OwnedArray<uint64_t> &q) {
-        for (uint64_t x : q) {
-            bool found = false;
-            for (uint64_t y : p)
-                found |= x == y;
-            if (!found)
-                return false;
-        }
-        return true;
-    };
-    return subsumes(a, b) && !subsumes(b, a);
+    return atoms_subsume(a, b) && !atoms_subsume(b, a);
 }
 
 /*

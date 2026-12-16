@@ -4,7 +4,7 @@
 # TAB TYPE [TAB VALUE] (the expression BEGIN-END, ROW:COL-ROW:COL: -ast-dump=json's category, libclang's
 # canonical type, the constant it evaluates to: a decimal, fHEX for a float, ? it does not evaluate); a place with
 # no declaration or expression in clang's AST is `-`; !libclang and !json: no answer for the run
-# recorded by bench/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 @	SemaTemplate/GH161657.cpp	-std=c++20
@@ -41,6 +41,9 @@ E	209:32-209:45	-
 E	296:25-296:40	-
 @	SemaTemplate/GH176155.cpp	-std=c++20
 D	16:5	int ()
+E	16:14-16:26	prvalue	void
+E	16:18-16:19	-
+E	16:24-16:25	prvalue	int	0
 @	SemaTemplate/GH181062.cpp	-std=c++26
 D	16:7	int
 E	18:19-18:20	-
@@ -1120,27 +1123,51 @@ D	11:40	const bool
 D	12:39	const bool
 E	11:48-11:53	prvalue	bool	0
 E	12:47-12:51	prvalue	bool	1
+E	19:17-19:34	lvalue	const int
+E	19:17-19:39	prvalue	bool	1
 E	19:22-19:26	-
+E	19:38-19:39	prvalue	int	2
+E	20:17-20:33	lvalue	const int
+E	20:17-20:38	prvalue	bool	1
 E	20:22-20:26	-
+E	20:37-20:38	prvalue	int	2
+E	21:17-21:33	lvalue	const int
+E	21:17-21:38	prvalue	bool	1
 E	21:22-21:26	-
+E	21:37-21:38	prvalue	int	2
 E	22:17-22:35	lvalue	const int
 E	22:17-22:40	prvalue	bool	1
 E	22:22-22:27	-
 E	22:39-22:40	prvalue	int	1
+E	23:17-23:34	lvalue	const int
+E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
+E	23:38-23:39	prvalue	int	2
 @	SemaTemplate/constraints.cpp	-std=c++20 -DDEPENDENT_OR
 D	11:40	const bool
 D	12:39	const bool
 E	11:48-11:53	prvalue	bool	0
 E	12:47-12:51	prvalue	bool	1
+E	19:17-19:34	lvalue	const int
+E	19:17-19:39	prvalue	bool	1
 E	19:22-19:26	-
+E	19:38-19:39	prvalue	int	2
+E	20:17-20:33	lvalue	const int
+E	20:17-20:38	prvalue	bool	1
 E	20:22-20:26	-
+E	20:37-20:38	prvalue	int	2
+E	21:17-21:33	lvalue	const int
+E	21:17-21:38	prvalue	bool	1
 E	21:22-21:26	-
+E	21:37-21:38	prvalue	int	2
 E	22:17-22:35	lvalue	const int
 E	22:17-22:40	prvalue	bool	1
 E	22:22-22:27	-
 E	22:39-22:40	prvalue	int	1
+E	23:17-23:34	lvalue	const int
+E	23:17-23:39	prvalue	bool	1
 E	23:22-23:27	-
+E	23:38-23:39	prvalue	int	2
 @	SemaTemplate/constructor-template.cpp	-std=gnu++17
 D	19:6	void (int, float)
 D	113:6	void ()
@@ -1461,11 +1488,6 @@ D	36:7	int
 D	44:7	int
 D	48:7	int
 E	11:12-11:20	prvalue	bool	0
-E	23:11-23:29	-
-E	23:12-23:23	-
-E	23:12-23:25	-
-E	23:12-23:28	-
-E	23:27-23:28	-
 @	SemaTemplate/deduction-crash.cpp	-std=c++1z
 D	82:6	void ()
 D	93:7	int ()
@@ -2640,7 +2662,6 @@ E	34:20-34:22	-
 D	64:5	int (int)
 D	81:5	int
 E	45:15-45:57	prvalue	bool	1
-E	60:15-60:57	prvalue	bool	1
 E	65:15-65:17	lvalue	int
 E	81:9-81:16	prvalue	int
 E	81:13-81:15	prvalue	int	42
@@ -3453,10 +3474,21 @@ E	74:15-74:35	prvalue	bool	1
 E	74:16-74:28	prvalue	void
 E	74:16-74:34	prvalue	bool	1
 E	74:30-74:34	prvalue	bool	1
+E	83:15-83:60	prvalue	bool	1
+E	83:16-83:36	prvalue	void
+E	83:16-83:53	prvalue	void
+E	83:16-83:59	prvalue	bool	1
+E	83:38-83:51	prvalue	<bound member function type>
+E	83:38-83:53	prvalue	void
+E	83:55-83:59	prvalue	bool	1
 @	SemaTemplate/instantiate-requires-expr.cpp	-std=c++2a -Wno-unused-value
 D	278:8	int ()
 D	296:24	const int
 D	300:24	const int
+E	179:17-179:30	-
+E	179:17-179:32	-
+E	179:17-179:37	-
+E	179:36-179:37	prvalue	int	0
 E	268:6-268:7	prvalue	int	0
 E	278:21-278:22	prvalue	int	0
 E	279:17-279:43	prvalue	bool	0
@@ -4333,6 +4365,11 @@ D	101:8	void ()
 D	163:8	void (int, int)
 D	184:6	void ()
 D	190:5	int (...)
+E	27:5-27:9	prvalue	void
+E	28:5-28:15	prvalue	void
+E	29:5-29:22	prvalue	void
+E	38:11-38:45	prvalue	int
+E	38:43-38:44	prvalue	int	0
 E	51:13-51:32	prvalue	int
 E	51:30-51:31	prvalue	int	1
 E	58:28-58:29	prvalue	int	1
@@ -4760,6 +4797,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_arg_type.cpp	-std=c++20
 D	11:8	void ()
 D	21:8	void ()
@@ -4776,6 +4815,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_arg_type.cpp	-std=c++2c
 D	11:8	void ()
 D	21:8	void ()
@@ -4792,6 +4833,8 @@ E	37:24-37:29	prvalue	void
 E	45:12-45:13	-
 E	52:12-52:13	-
 E	59:17-59:18	prvalue	int	0
+E	60:15-60:18	-
+E	60:16-60:17	-
 @	SemaTemplate/temp_arg_nontype_cxx11.cpp	-std=c++11
 D	6:8	void ()
 D	44:6	void ()
@@ -4921,6 +4964,7 @@ E	54:18-54:26	-
 E	68:12-68:22	-
 E	69:13-69:23	-
 E	116:36-116:37	prvalue	int	0
+E	117:17-117:32	lvalue	const bool
 E	124:15-124:27	prvalue	int
 E	124:17-124:18	-
 E	124:22-124:23	-
@@ -4938,6 +4982,12 @@ E	173:25-173:27	-
 E	175:25-175:27	-
 E	185:17-185:19	prvalue	int *
 E	185:18-185:19	lvalue	int
+E	186:14-186:24	-
+E	186:18-186:20	-
+E	186:19-186:20	-
+E	187:16-187:26	-
+E	187:20-187:22	-
+E	187:21-187:22	-
 E	189:34-189:36	-
 E	189:35-189:36	-
 E	190:34-190:48	-
@@ -5841,10 +5891,13 @@ E	317:76-317:77	-
 D	13:5	int[1]
 D	14:5	int[1]
 D	15:5	int[1]
+D	16:5	int[1]
+D	17:5	int[1]
 D	29:5	int[1]
 D	30:5	int[1]
 D	31:5	int[1]
 D	32:5	int[1]
+D	33:5	int[1]
 D	34:5	int[1]
 D	35:5	int[1]
 E	13:21-13:47	-
@@ -5862,6 +5915,16 @@ E	15:21-15:71	-
 E	15:65-15:67	-
 E	15:66-15:67	-
 E	15:70-15:71	-
+E	16:21-16:57	-
+E	16:21-16:66	-
+E	16:60-16:61	-
+E	16:64-16:66	-
+E	16:65-16:66	-
+E	17:21-17:56	-
+E	17:21-17:65	-
+E	17:59-17:60	-
+E	17:63-17:65	-
+E	17:64-17:65	-
 E	29:21-29:86	-
 E	29:21-29:95	-
 E	29:89-29:91	-
@@ -5882,6 +5945,11 @@ E	32:21-32:105	-
 E	32:99-32:101	-
 E	32:100-32:101	-
 E	32:104-32:105	-
+E	33:21-33:95	-
+E	33:21-33:104	-
+E	33:98-33:99	-
+E	33:102-33:104	-
+E	33:103-33:104	-
 E	34:22-34:101	-
 E	34:22-34:110	-
 E	34:104-34:106	-

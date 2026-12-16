@@ -107,6 +107,7 @@ CXX/class.derived/class.derived.general/p2.cpp:4 -std=gnu++17
 CXX/class.derived/class.derived.general/p2.cpp:65 -std=gnu++17
 CXX/class.derived/class.derived.general/p2.cpp:97 -std=gnu++17
 CXX/class.derived/class.member.lookup/p8.cpp:55 -std=gnu++17
+CXX/class.derived/class.member.lookup/p9.cpp:22 -std=gnu++17
 CXX/class.derived/class.virtual/p3-0x.cpp:105 -std=c++11
 CXX/class.derived/class.virtual/p3-0x.cpp:148 -std=c++11
 CXX/class.derived/class.virtual/p3-0x.cpp:27 -std=c++11
@@ -119,7 +120,6 @@ CXX/class.derived/class.virtual/p3-0x.cpp:96 -std=c++11
 CXX/class.derived/class.virtual/p6.cpp:17 -std=c++2a
 CXX/class.derived/class.virtual/p6.cpp:20 -std=c++2a
 CXX/class.derived/class.virtual/p6.cpp:3 -std=c++2a
-CXX/class/class.base/class.base.init/p5-0x.cpp:16 -std=c++11
 CXX/class/class.base/class.base.init/p5-0x.cpp:8 -std=c++11
 CXX/class/class.bit/p2.cpp:11 -std=c++11
 CXX/class/class.compare/class.compare.default/p1.cpp:132 -std=c++2a
@@ -268,6 +268,8 @@ CXX/dcl.dcl/dcl.spec/dcl.constexpr/p1.cpp:78 -std=c++17
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p3.cpp:275 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:138 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:138 -std=c++14 -DCXX14 -Werror=c++20-extensions
+CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:146 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
+CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:146 -std=c++14 -DCXX14 -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:246 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:246 -std=c++14 -DCXX14 -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:246 -std=c++20 -DCXX14 -DCXX2A
@@ -1565,7 +1567,6 @@ CXX/expr/expr.prim/expr.prim.id/p3.cpp:125 -std=c++2a
 CXX/expr/expr.prim/expr.prim.id/p3.cpp:184 -std=c++2a
 CXX/expr/expr.prim/expr.prim.id/p3.cpp:28 -std=c++2a
 CXX/expr/expr.prim/expr.prim.id/p3.cpp:55 -std=c++2a
-CXX/expr/expr.prim/expr.prim.id/p4.cpp:15 -std=c++2a
 CXX/expr/expr.prim/expr.prim.lambda/p11-1y.cpp:33 -std=c++1y
 CXX/expr/expr.prim/expr.prim.lambda/p11-1y.cpp:35 -std=c++1y
 CXX/expr/expr.prim/expr.prim.lambda/p11-1y.cpp:40 -std=c++1y
@@ -1597,7 +1598,6 @@ CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp:191 -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp:41 -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp:183 -I. -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp:186 -I. -std=c++2a
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp:236 -I. -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp:104 -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp:44 -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp:45 -std=c++2a
@@ -1626,7 +1626,6 @@ CXX/over/over.built/p22.cpp:3 -std=c++11 -Wno-tautological-compare
 CXX/over/over.built/p23.cpp:3 -std=c++11 -Wno-tautological-compare
 CXX/over/over.built/spaceship.cpp:13 -std=c++20 -Wno-tautological-compare
 CXX/over/over.match/over.match.best/over.best.ics/over.ics.list/p6.cpp:4 -std=c++11
-CXX/over/over.match/over.match.funcs/over.match.class.deduct/p2.cpp:58 -std=c++1z
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp:14 -std=c++2a
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp:373 -std=c++2a
 CXX/over/over.oper/over.literal/p5.cpp:14 -std=c++11
@@ -2084,8 +2083,6 @@ SemaCXX/align-x86.cpp:23 -std=c++11
 SemaCXX/align-x86.cpp:24 -std=c++11
 SemaCXX/align-x86.cpp:34 -std=c++11
 SemaCXX/align-x86.cpp:37 -std=c++11
-SemaCXX/align-x86.cpp:48 -std=c++11
-SemaCXX/align-x86.cpp:50 -std=c++11
 SemaCXX/align_value.cpp:18 -std=gnu++17
 SemaCXX/alignof.cpp:14 -std=c++11
 SemaCXX/alignof.cpp:3 -std=c++11
@@ -2160,6 +2157,7 @@ SemaCXX/attr-flatten.cpp:28 -std=c++11
 SemaCXX/attr-flatten.cpp:3 -std=c++11
 SemaCXX/attr-flatten.cpp:30 -std=c++11
 SemaCXX/attr-flatten.cpp:6 -std=c++11
+SemaCXX/attr-format.cpp:6 -std=c++23 -Wformat-nonliteral -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/attr-gnu.cpp:16 -std=gnu++03 -fms-compatibility -Wno-c++11-extensions -Wno-c++17-extensions
 SemaCXX/attr-gnu.cpp:16 -std=gnu++17 -fms-compatibility
 SemaCXX/attr-gsl-owner-pointer.cpp:27 -std=gnu++17
@@ -2775,8 +2773,6 @@ SemaCXX/cxx1z-noexcept-function-type.cpp:68 -std=c++17 -Wno-dynamic-exception-sp
 SemaCXX/cxx20-c99-designator.cpp:15 -std=c++20 -Werror=c99-designator
 SemaCXX/cxx20-c99-designator.cpp:15 -std=c++20 -Wno-initializer-overrides -Werror=reorder-init-list
 SemaCXX/cxx20-c99-designator.cpp:15 -std=c++20 -Wno-reorder-init-list -Werror=initializer-overrides
-SemaCXX/cxx20-check-fptr-constraints.cpp:9 -std=c++20
-SemaCXX/cxx20-default-compare.cpp:80 -std=c++23 -Wfloat-equal
 SemaCXX/cxx20-p0388-unbound-ary.cpp:32 -std=c++17
 SemaCXX/cxx20-p0388-unbound-ary.cpp:41 -std=c++17
 SemaCXX/cxx20-p0388-unbound-ary.cpp:56 -std=c++17
@@ -2830,6 +2826,17 @@ SemaCXX/cxx2a-explicit-bool.cpp:35 -std=c++17 -Wno-c++2a-extensions
 SemaCXX/cxx2a-explicit-bool.cpp:35 -std=c++2a
 SemaCXX/cxx2a-explicit-bool.cpp:75 -std=c++17 -Wno-c++2a-extensions
 SemaCXX/cxx2a-explicit-bool.cpp:75 -std=c++2a
+SemaCXX/cxx2a-initializer-aggregates.cpp:113 -std=c++17 -Wno-c++20-designator -pedantic-errors
+SemaCXX/cxx2a-initializer-aggregates.cpp:113 -std=c++20 -Werror=c99-designator -Wno-reorder-init-list -Wno-initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:113 -std=c++20 -pedantic-errors
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++17 -Wno-c++20-designator -pedantic-errors
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++20 -Werror=c99-designator -Wno-reorder-init-list -Wno-initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++20 -Wmissing-field-initializers -Wno-c99-designator -Wno-reorder-init-list -Wno-initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++20 -Wmissing-field-initializers -Wno-missing-designated-field-initializers -Wno-c99-designator -Wno-reorder-init-list -Wno-initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++20 -Wno-c99-designator -Werror=reorder-init-list -Wno-initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++20 -Wno-c99-designator -Wno-reorder-init-list -Werror=initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++20 -Wno-c99-designator -Wno-reorder-init-list -Wno-initializer-overrides
+SemaCXX/cxx2a-initializer-aggregates.cpp:127 -std=c++20 -pedantic-errors
 SemaCXX/cxx2a-initializer-aggregates.cpp:242 -std=c++17 -Wno-c++20-designator -pedantic-errors
 SemaCXX/cxx2a-initializer-aggregates.cpp:242 -std=c++20 -Wno-c99-designator -Werror=reorder-init-list -Wno-initializer-overrides
 SemaCXX/cxx2a-initializer-aggregates.cpp:242 -std=c++20 -pedantic-errors
@@ -2907,7 +2914,6 @@ SemaCXX/cxx2c-enum-compare.cpp:6 -std=c++2c
 SemaCXX/cxx2c-enum-compare.cpp:6 -std=c++2c -Wno-enum-enum-conversion
 SemaCXX/cxx2c-fold-exprs.cpp:275 -std=c++2c
 SemaCXX/cxx2c-fold-exprs.cpp:279 -std=c++2c
-SemaCXX/cxx2c-fold-exprs.cpp:520 -std=c++2c
 SemaCXX/cxx2c-fold-exprs.cpp:569 -std=c++2c
 SemaCXX/cxx2c-pack-indexing.cpp:63 -std=c++2c
 SemaCXX/cxx2c-trivially-relocatable.cpp:227 -std=c++2c
@@ -3942,12 +3948,8 @@ SemaTemplate/cwg2398.cpp:241 -std=c++23
 SemaTemplate/cwg2398.cpp:257 -std=c++23
 SemaTemplate/cwg2398.cpp:348 -std=c++23
 SemaTemplate/cwg2398.cpp:362 -std=c++23
-SemaTemplate/cwg2398.cpp:507 -std=c++23
-SemaTemplate/cwg2398.cpp:519 -std=c++23
 SemaTemplate/cwg2398.cpp:527 -std=c++23
 SemaTemplate/cwg2398.cpp:535 -std=c++23
-SemaTemplate/cwg2398.cpp:542 -std=c++23
-SemaTemplate/cwg2398.cpp:561 -std=c++23
 SemaTemplate/cwg2398.cpp:569 -std=c++23
 SemaTemplate/cwg2398.cpp:678 -std=c++23
 SemaTemplate/cwg2398.cpp:686 -std=c++23
@@ -3960,7 +3962,6 @@ SemaTemplate/cxx1z-using-declaration.cpp:106 -std=c++1z
 SemaTemplate/cxx1z-using-declaration.cpp:151 -std=c++1z
 SemaTemplate/cxx1z-using-declaration.cpp:19 -std=c++1z
 SemaTemplate/cxx1z-using-declaration.cpp:4 -std=c++1z
-SemaTemplate/cxx2a-constraint-exprs.cpp:23 -std=c++2a
 SemaTemplate/cxx2a-constraint-exprs.cpp:39 -std=c++2a
 SemaTemplate/cxx2a-constraint-exprs.cpp:39 -std=c++2a
 SemaTemplate/cxx2a-constraint-exprs.cpp:6 -std=c++2a

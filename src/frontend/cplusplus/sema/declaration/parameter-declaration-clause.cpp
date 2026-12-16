@@ -568,8 +568,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         }
         if (!has_this)
             continue;
-        if (k || !may_qualify || variadic ||
-            tokens.files.behavior.edition < StandardEdition::Cplusplus23)
+        /* (before C++23 clang declares the function all the same) */
+        if (!k && may_qualify &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus23) {
+            VTRY(before, recovered_error_at(declarations2[k].first_token(),
+                                            "an explicit object parameter "
+                                            "before C++23",
+                                            "dcl.fct"));
+        }
+        if (k || !may_qualify)
             return ill_formed(declarations2[k],
                               "an explicit object parameter that "
                               "is not the first of a member "
@@ -1259,8 +1266,14 @@ bool SemanticAnalysis::abbreviated_clause(
                    is not decided here */
                 bool named = false, plain = true;
                 for (auto d : c.elements()) {
-                    if (d.decl_specifier_seq() || d.is_token())
+                    if (d.decl_specifier_seq())
                         continue;
+                    if (d.is_token()) {
+                        /* (a declarator that is just its declarator-id) */
+                        if (!d.is(PreprocessingOpOrPunc::Equal))
+                            named = true;
+                        continue;
+                    }
                     if (!d.is(SyntaxKind::PtrAbstractDeclarator))
                         named = true;
                     for (auto q : d.elements())

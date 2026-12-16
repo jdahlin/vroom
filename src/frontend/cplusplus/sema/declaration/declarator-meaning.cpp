@@ -1942,11 +1942,18 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
            Microsoft mode [impl.clang] */
         if (defining_class && scope.entity == defining_class &&
             !function_state.active &&
-            !tokens.files.behavior.microsoft_extensions)
-            return ill_formed(nested,
-                              "a member declaration shall not be qualified "
-                              "by its own class",
-                              "dcl.meaning");
+            !tokens.files.behavior.microsoft_extensions) {
+            if (friend_declarator)
+                return ill_formed(nested,
+                                  "a member declaration shall not be "
+                                  "qualified by its own class",
+                                  "dcl.meaning");
+            /* (clang declares it as if unqualified all the same) */
+            return recovered_error_at(nested.first_token(),
+                                      "a member declaration shall not be "
+                                      "qualified by its own class",
+                                      "dcl.meaning");
+        }
         /* [ext:microsoft_declspec] in Microsoft mode the qualification is
            extra (clang: -Wmicrosoft-extra-qualification): the member is
            declared as if unqualified */

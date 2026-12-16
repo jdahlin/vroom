@@ -54,6 +54,8 @@ struct TreeChecker {
                k == SemanticNode::Kind::ConditionDeclaration ||
                /* [ext:gnu_statement_expressions] ({ ... }) */
                k == SemanticNode::Kind::StatementExpression ||
+               /* [ext:clang_blocks] a block literal */
+               k == SemanticNode::Kind::BlockLiteral ||
                /* T(args), a prvalue of class type ([expr.type.conv]/2) */
                k == SemanticNode::Kind::Construct ||
                (k >= SemanticNode::Kind::NewObject &&
@@ -130,6 +132,12 @@ struct TreeChecker {
             return;
         }
         walk(c);
+    }
+
+    bool is_binding(SemanticIndex c) const
+    {
+        return c && analysis.semantics.contains(c) &&
+               analysis.semantics[c].kind == SemanticNode::Kind::BindReference;
     }
 
     void prvalue(SemanticIndex parent, SemanticIndex c, const char *what)
@@ -330,8 +338,11 @@ struct TreeChecker {
                                        .left()]
                         .category != ValueCategory::Lvalue)
                 problem(n, "the left operand is not an lvalue");
-            prvalue(n, node.as<SemanticNode::Kind::Assignment>().right(),
-                    "right operand");
+            /* (a reference member's initialization binds it) */
+            if (!node.as<SemanticNode::Kind::Assignment>().initializes() ||
+                !is_binding(node.as<SemanticNode::Kind::Assignment>().right()))
+                prvalue(n, node.as<SemanticNode::Kind::Assignment>().right(),
+                        "right operand");
             break;
         case SemanticNode::Kind::Conditional:
             child(n, node.as<SemanticNode::Kind::Conditional>().condition(),

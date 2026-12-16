@@ -596,20 +596,19 @@ AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
                                                     const char *rule,
                                                     const char *subclause)
 {
-    /* the diagnostic is issued (once per rule and token in this
-       declaration); recovery returns well_formed */
+    /* the diagnostic is issued once per rule and token (a member function's
+       declarator is analysed again for its body); recovery returns
+       well_formed */
     for (const RecoveredError &x : recovered_errors)
-        if (x.in == current_declaration && x.at == at &&
-            !strcmp(
-                x.rule,
-                rule)) { /* (the text: the same literal in two files is two addresses unless the linker merges them) */
+        /* (the text: the same literal in two files is two addresses unless
+           the linker merges them) */
+        if (x.at == at && !strcmp(x.rule, rule)) {
             record_recovered_error();
             return AnalysisResult::WellFormed;
         }
     if (recovered_errors.size() >= 64)
         recovered_errors.clear();
-    recovered_errors.append(
-        RecoveredError{.in = current_declaration, .at = at, .rule = rule});
+    recovered_errors.append(RecoveredError{.at = at, .rule = rule});
     (void)ill_formed_at_token(at, rule, subclause);
     record_recovered_error();
     return AnalysisResult::WellFormed;

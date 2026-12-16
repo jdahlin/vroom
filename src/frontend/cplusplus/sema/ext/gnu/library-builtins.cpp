@@ -1189,16 +1189,29 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
                           "ext.clang");
     QualifiedType t = semantics[nodes[0]].type;
     FundamentalType f = fundamental_of(t);
+    /* an unscoped enumeration as its underlying integer */
+    if (type_table[t.unqualified()].kind == Type::Kind::Enumeration &&
+        !scoped_enumeration(t))
+        f = as_enumeration(type_table[t.unqualified()].entity)
+                ->properties()
+                .underlying;
     if (depends_on_template_parameter(t))
         return not_supported_because(
             n, "temp.dep.constexpr",
             "__builtin_bswapg of a dependent argument");
-    if (f == FundamentalType::None || !fundamental_type_is_integral(f))
+    const struct Type &written = type_table[t.unqualified()];
+    bool bit_int = written.kind == Type::Kind::BitInt;
+    if (!bit_int &&
+        (f == FundamentalType::None || !fundamental_type_is_integral(f)))
         return ill_formed(n,
                           "the argument of __builtin_bswapg shall be an "
                           "integer",
                           "ext.clang");
-    unsigned width = fundamental_type_width(tokens.files.behavior, f);
+    unsigned width = 0;
+    if (bit_int)
+        width = static_cast<unsigned>(written.bound);
+    else
+        width = fundamental_type_width(tokens.files.behavior, f);
     /* (a bool has one byte of storage, and swapping it changes nothing) */
     if (f == FundamentalType::Bool)
         width = 8;
@@ -1993,8 +2006,16 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
         return c;
     if (x.kind != ConstantValue::Kind::Integer)
         return Constness::Unknown;
+    const struct Type &written = type_table[call.type.unqualified()];
+    bool bit_int = written.kind == Type::Kind::BitInt;
     FundamentalType f = fundamental_of(call.type);
-    unsigned width = fundamental_type_width(tokens.files.behavior, f);
+    if (written.kind == Type::Kind::Enumeration)
+        f = as_enumeration(written.entity)->properties().underlying;
+    unsigned width = 0;
+    if (bit_int)
+        width = static_cast<unsigned>(written.bound);
+    else
+        width = fundamental_type_width(tokens.files.behavior, f);
     if (f == FundamentalType::Bool)
         width = 8;
     common::UInt128 bits = x.integer, swapped = 0;
@@ -2004,7 +2025,14 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     }
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
-    v.integer = evaluated_integer(tokens.files.behavior, f, swapped);
+    if (!bit_int)
+        v.integer = evaluated_integer(tokens.files.behavior, f, swapped);
+    else if (written.fundamental != FundamentalType::UnsignedInt &&
+             width < 128 && ((swapped >> (width - 1)) & 1))
+        /* a signed _BitInt: its sign carried up */
+        v.integer = swapped | (~common::UInt128{0} << width);
+    else
+        v.integer = swapped;
     return Constness::Constant;
 }
 

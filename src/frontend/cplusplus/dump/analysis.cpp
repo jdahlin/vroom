@@ -525,6 +525,10 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
         if (!u.entity || u.entity.index() >= analysis.entity_table.size())
             continue;
         TokenIndex declared_at = first[u.entity];
+        /* (a use before the specialization names the template's) */
+        for (const auto &n : analysis.specialization_names)
+            if (n.entity == u.entity && n.id <= u.at)
+                declared_at = n.id;
         if (!declared_at || tokens.expansion(u.at) ||
             tokens.expansion(declared_at))
             continue;
@@ -553,6 +557,15 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
         }
         SourcePosition at = tokens.position(u.at);
         SourcePosition declared = tokens.position(declared_at);
+        /* an operator or conversion function applied implicitly is
+           recorded at an operand's name, which does not name it */
+        if (tokens[u.at].kind == TokenKind::Identifier) {
+            spelling.clear();
+            tokens.spelling(declared_at, spelling.get());
+            if (spelling.size() == 8 &&
+                !memcmp(spelling.data(), "operator", spelling.size()))
+                continue;
+        }
         spelling.clear();
         tokens.spelling(u.at, spelling.get());
         print(out, at.file_name, "\t", at.line, ":", at.column, "\t");

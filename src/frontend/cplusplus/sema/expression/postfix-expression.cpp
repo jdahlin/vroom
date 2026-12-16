@@ -1471,7 +1471,33 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         OwnedArray<TemplateArgument> all;
         OwnedArray<ExpressionMeaning> call_args;
         bool used_braced = false;
-        if (SyntaxElement list = parts.braced_list()) {
+        /* [over.match.class.deduct]/1, [over.match.list] (P0702): no
+           initializer-list phase for a lone element whose class is a
+           specialization of the template, or derived from one */
+        bool copy_list = false;
+        if (parts.braced_list() && arguments.size() == 1 &&
+            type_table[arguments[0].type.unqualified()].kind ==
+                Type::Kind::ClassType) {
+            OwnedArray<EntityIndex> classes;
+            classes.append(type_table[arguments[0].type.unqualified()].entity);
+            for (size_t i = 0; i < classes.size() && !copy_list; i++) {
+                copy_list = class_template_of(classes[i]) == ct;
+                /* (a virtual diamond names a base many times: once each) */
+                for (EntityIndex b : bases_of(entity_table[classes[i]])) {
+                    EntityIndex base =
+                        type_table[entity_table[b].type.unqualified()].entity;
+                    bool seen = false;
+                    for (size_t j = 0; j < classes.size() && !seen; j++)
+                        seen = classes[j] == base;
+                    if (!seen)
+                        classes.append(base);
+                }
+            }
+        }
+        SyntaxElement list;
+        if (!copy_list)
+            list = parts.braced_list();
+        if (list) {
             ExpressionMeaning braced_arg;
             if (braced_deduction_elements(list, braced_arg) ==
                     AnalysisResult::WellFormed &&
@@ -3700,10 +3726,16 @@ AnalysisResult SemanticAnalysis::template_call(
             given_written = written;
             given_expansion = written_expansion;
         }
-        VTRY(added,
-             template_candidates(n, group, meanings, candidates,
-                                 first_arguments, all, given_written,
-                                 written_at, none_value, given_expansion));
+        /* [temp.over]/1 [impl.clang] (CWG2369): where a non-template
+           function takes every argument exactly, no specialization can be
+           better, and none is deduced (its constraints and default
+           arguments are not instantiated) */
+        if (template_id || !exact_function(candidates, meanings)) {
+            VTRY(added,
+                 template_candidates(n, group, meanings, candidates,
+                                     first_arguments, all, given_written,
+                                     written_at, none_value, given_expansion));
+        }
         if (candidates.empty()) {
             /* [temp.deduct]/8: no viable candidate in an immediate context
                is a substitution failure */
@@ -4042,6 +4074,14 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                 name_uses[k].entity = {};
         }
     }
+    /* [over.match.viable]/3: the only function of its name is no more
+       viable with its constraints unsatisfied */
+    if (called && entity_table[called].trailing_requires &&
+        constraint_unsatisfied_now(called))
+        return ill_formed(n,
+                          "overload resolution fails when there is no viable "
+                          "function, and the invocation is ill-formed",
+                          "over.match.viable");
     size_t defaults = 0;
     if (called)
         defaults = visible_default_arguments(called);

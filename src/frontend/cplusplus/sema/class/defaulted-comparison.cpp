@@ -525,9 +525,16 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         Optional<OwnedArray<SemanticIndex> &> collected;
         if (three_way)
             collected = statements;
-        AnalysisResult r =
-            compare_subobjects(at, type, sides[0], sides[1], all, any, deleted,
-                               collected, category, constant);
+        AnalysisResult r = AnalysisResult::WellFormed;
+        {
+            /* an inaccessible comparison operator is one more that does not
+               work ([class.eq]/2): not an error where it is declared */
+            DiagnosticsSuppressed hush(diagnostics);
+            r = compare_subobjects(at, type, sides[0], sides[1], all, any,
+                                   deleted, collected, category, constant);
+        }
+        if (r == AnalysisResult::IllFormed)
+            deleted = true;
         if (deleted) {
             /* [class.eq]/2: "A defaulted == operator function for class C
                is defined as deleted if ... overload resolution as applied

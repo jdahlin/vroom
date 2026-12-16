@@ -3330,6 +3330,13 @@ class SemanticAnalysis
         SyntaxRef declaration = 0;
     };
     OwnedArray<NameUse> name_uses;
+    /* [temp.expl.spec] the name in an explicit specialization's
+       definition, which is where the entity it replaces is then declared */
+    struct SpecializationName {
+        EntityIndex entity;
+        TokenIndex id;
+    };
+    OwnedArray<SpecializationName> specialization_names;
     /* whether to record expressions, for the analysis dumps */
     bool record_claims = false;
 
@@ -3541,11 +3548,9 @@ class SemanticAnalysis
     AnalysisResult recovered_error_at(TokenIndex at, const char *rule,
                                       const char *subclause);
     void record_recovered_error();
-    /* the recovered errors the declaration under analysis has reported:
-       a rule found again at the same token (a qualifier resolved once per
+    /* the recovered errors reported: a rule found again at the same token (a qualifier resolved once per
        candidate, an access check repeated by a later step) is one error */
     struct RecoveredError {
-        SyntaxRef in;
         TokenIndex at;
         const char *rule{};
     };
@@ -6404,6 +6409,8 @@ class SemanticAnalysis
     /* [conv.fctptr]/1: whether a prvalue of type from (pointer to noexcept
        function) converts to type to (pointer to function) */
     bool noexcept_function_pair(QualifiedType a, QualifiedType b) const;
+    bool member_function_pointer_convertible(QualifiedType from,
+                                             QualifiedType to);
     bool function_pointer_convertible(QualifiedType from,
                                       QualifiedType to) const;
     /* whether the function types a and b differ in their exception
@@ -6553,6 +6560,7 @@ class SemanticAnalysis
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
     Constness evaluate_effects(SemanticIndex node);
+    void fold_reinterpreted_integer(ExpressionMeaning &m, bool &constant);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
     Constness evaluate_reference_binding(SemanticIndex node,
@@ -7260,6 +7268,7 @@ class SemanticAnalysis
                                InitializedValue &value);
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
+    bool plain_name(SyntaxElement d) const;
     /* the assignment-expression of an initializer "= E", "( E )" or
        "{ E }" (form: copy, direct, direct_list); false for another
        form */
@@ -7298,6 +7307,7 @@ class SemanticAnalysis
        std::initializer_list<X> and arrays of X with X an array, each
        element is a braced-init-list or string-literal that converts to X;
        no brace elision (the initialization's own) */
+    bool overrides_element(SyntaxRef list, EntityIndex c);
     bool list_sequence_possible(SyntaxRef list, QualifiedType target);
     /* a list's clause, or an expansion's pattern for one element */
     AnalysisResult expansion_expression(SyntaxElement clause, uint32_t pack,
@@ -7969,6 +7979,8 @@ class SemanticAnalysis
         EntityIndex named;
     };
     OwnedArray<PlaceholderConstraintEntry> placeholder_constraints;
+    /* two placeholders of one kind, each constrained by the same concept */
+    bool same_constrained_placeholder(QualifiedType x, QualifiedType y) const;
     AnalysisResult inheriting_using(UsingDeclarator n, TokenIndex at,
                                     EntityIndex base);
     AnalysisResult inherit_constructors(EntityIndex c, SyntaxRef n);
@@ -9257,6 +9269,7 @@ class SemanticAnalysis
     bool dependent_arguments(const OwnedArray<TemplateArgument> &a) const;
     bool same_token_spelling(TokenIndex a, TokenIndex b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    bool writes_lambda(SyntaxRef d);
     bool template_parameters_renamed(SyntaxRef a, SyntaxRef b);
     /* whether two declarations of a variable template spell their type
        (decl-specifiers but extern, declarator up to the name) alike */
@@ -9406,6 +9419,8 @@ class SemanticAnalysis
     /* template-parameter-object.cpp: a class type's, its members' */
     bool structural_class(EntityIndex c) const;
     bool structural_member_type(QualifiedType t) const;
+    EntityIndex named_parameter_object(SyntaxElement written,
+                                       QualifiedType type);
     AnalysisResult class_argument(SyntaxRef at, QualifiedType to,
                                   SyntaxElement written, TemplateArgument &out);
     SemanticIndex parameter_object_node(const ConstantEvaluation &state,
@@ -9448,7 +9463,7 @@ class SemanticAnalysis
                                     const FunctionTemplate &given,
                                     TemplateRef outer, uint32_t position,
                                     const TemplateArgument *before,
-                                    bool &narrowing);
+                                    SyntaxRef &narrowed);
     /* [temp.arg]/4, [temp.param]/12: the arguments not given (set[i]
        false) from the parameters' default template-arguments */
     AnalysisResult
@@ -9456,6 +9471,10 @@ class SemanticAnalysis
                                OwnedArray<TemplateArgument> &arguments,
                                const OwnedArray<bool> &set);
     /* ... substituted in a deduction: one ill-formed fails it */
+    AnalysisResult
+    empty_pack_types_substitute(TemplateRef function_template,
+                                const OwnedArray<TemplateArgument> &values,
+                                const OwnedArray<bool> &set, bool &failed);
     AnalysisResult substituted_default_template_arguments(
         SyntaxRef at, TemplateRef function_template,
         OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
@@ -9995,11 +10014,20 @@ class SemanticAnalysis
     EntityIndex most_constrained_of_type(EntityIndex first, EntityIndex match,
                                          QualifiedType type, Qualifiers cv,
                                          RefQualifier ref);
+    /* a constraint's atoms in disjunctive normal form: the clauses of
+       conjoined atoms, clause_end between them; none is one empty clause */
+    static constexpr uint64_t clause_end = ~uint64_t{0};
+    static void conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom);
+    static bool atoms_subsume(const OwnedArray<uint64_t> &p,
+                              const OwnedArray<uint64_t> &q);
     void function_template_atoms(TemplateRef f, OwnedArray<uint64_t> &atoms);
     struct ConstraintBinding {
         uint32_t name = 0;
         uint64_t value = 0;
     };
+    /* the disjunctions constraint_atoms has split into clauses, bounded
+       because each doubles them */
+    uint32_t disjunctions_expanded = 0;
     void constraint_atoms(SyntaxElement e, EntityIndex scope,
                           const OwnedArray<ConstraintBinding> &env,
                           OwnedArray<uint64_t> &atoms, unsigned depth);
@@ -10018,6 +10046,7 @@ class SemanticAnalysis
     bool non_deduced(QualifiedType t) const;
     bool pointer_to_non_deduced(QualifiedType t) const;
     bool member_of_unknown_specialization(QualifiedType t) const;
+    bool names_unknown_specialization(QualifiedType t) const;
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
        arguments */
@@ -10052,6 +10081,7 @@ class SemanticAnalysis
     bool pack_base_aggregate(const FunctionTemplate &record,
                              ClassSpecifier specifier) const;
     bool placeholder_type_deduces(QualifiedType x, QualifiedType y) const;
+    bool deduces_placeholder_pointer(QualifiedType x, QualifiedType y) const;
     bool deduce_argument(const TemplateArgument &x, const TemplateArgument &y,
                          OwnedArray<TemplateArgument> &d,
                          OwnedArray<bool> &set);
@@ -10303,6 +10333,10 @@ class SemanticAnalysis
                             SemanticIndex &built, EntityIndex conflicts = {});
     /* [class.base.init]: a constructor's member initializations, the
        statements of a block (function_body's b) */
+    /* [class.union.anon]: whether e and p, initialized members of one
+       class, are one member or members of different alternatives of a
+       union */
+    bool exclusive_initializers(EntityIndex e, EntityIndex p) const;
     AnalysisResult
     ctor_initializer(SyntaxElement list, SemanticIndex &built,
                      Optional<const struct InheritedCall &> inherited = {});
@@ -11345,6 +11379,8 @@ class SemanticAnalysis
                         Optional<const ExpressionMeaning &> known = {});
     int compare_standard_conversions(const ConversionSequence &a,
                                      const ConversionSequence &b) const;
+    bool exact_function(const OwnedArray<OverloadCandidate> &candidates,
+                        CheckedSpan<const ExpressionMeaning> arguments);
     bool exact_constructor(
         const OwnedArray<OverloadCandidate> &candidates,
         const OwnedArray<ExpressionMeaning> &arguments,

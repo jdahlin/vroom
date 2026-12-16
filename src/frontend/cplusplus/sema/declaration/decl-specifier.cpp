@@ -175,6 +175,27 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                  SyntaxKind::ClangPackIndexSpecifier,
                  SyntaxKind::PlaceholderTypeSpecifier))
             continue;
+        /* [dcl.fct.spec]/2: explicit ( constant-expression ), a conversion
+           function's (a constructor's are read in constructor.cpp) */
+        if (c.is(SyntaxKind::ExplicitSpecifier) && explicit_allowed) {
+            if (names_dependent_entity(c.first_token(), c.end_token()))
+                return not_supported_because(
+                    c, "dcl.fct.spec",
+                    "a conversion function's dependent explicit-specifier");
+            bool constant = false, value = false;
+            VTRY(er, bool_constant_expression(c, first_element(c.elements(2)),
+                                              constant, value));
+            if (!constant)
+                return ill_formed(c,
+                                  "the constant-expression of an "
+                                  "explicit-specifier shall be a "
+                                  "contextually converted constant "
+                                  "expression of type bool",
+                                  "dcl.fct.spec");
+            if (value)
+                count(explicit_, c.first_token(), "explicit");
+            continue;
+        }
         /* [ext:clang_ext_vector_type] [[clang::ext_vector_type(N)]] after
            the type-specifier: the type is a vector (applied below) */
         if (c.is(SyntaxKind::AttributeSpecifier)) {
@@ -204,17 +225,19 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             class_specifier_before(seq, i))
             continue;
         /* [ext:gnu_attributes] typedef __attribute__((aligned(16))) struct
-           S { ... } T;: the attribute leads the typedef's type, taken as the
-           class's (MinGW-w64's _SETJMP_FLOAT128) */
-        bool leads_typedef_class = false;
-        if (!class_specifier_before(seq, i))
-            for (SyntaxElement part : seq.elements())
-                if (part.is(StandardKeyword::Typedef))
-                    leads_typedef_class = true;
+           S { ... } T;: the attribute leads the declaration, so it is the
+           typedef-name's */
+        bool in_typedef = false;
+        for (SyntaxElement part : seq.elements())
+            if (part.is(StandardKeyword::Typedef))
+                in_typedef = true;
+        if (in_typedef && c.is(SyntaxKind::GnuAttributeSpecifier) &&
+            !class_specifier_before(seq, i))
+            continue;
         if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
             syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
                 ExtensionKeyword::Declspec &&
-            (class_specifier_before(seq, i) || leads_typedef_class)) {
+            class_specifier_before(seq, i)) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
             if (!g.gnu_flags.without(GnuFlag::Packed | gnu_visibility_flags) &&
@@ -451,7 +474,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 continue;
-            } else if (vector_given && c.is(SyntaxKind::AttributeSpecifier)) {
+            } else if ((vector_given && c.is(SyntaxKind::AttributeSpecifier)) ||
+                       (explicit_allowed &&
+                        c.is(SyntaxKind::ExplicitSpecifier))) {
                 /* (analysed above) */
                 continue;
             } else

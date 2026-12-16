@@ -65,6 +65,25 @@ bool SemanticAnalysis::specializes_placeholder_template(
     return named && class_template_of(r.entity) == named;
 }
 
+bool SemanticAnalysis::same_constrained_placeholder(QualifiedType x,
+                                                    QualifiedType y) const
+{
+    const struct Type &a = type_table[x.unqualified()];
+    const struct Type &b = type_table[y.unqualified()];
+    if (a.kind != Type::Kind::Placeholder ||
+        b.kind != Type::Kind::Placeholder || x.cv() != y.cv() ||
+        (a.entity.index() & 3) != (b.entity.index() & 3) ||
+        (a.entity.index() & 3) == 3)
+        return false;
+    uint32_t i = a.entity.index() >> 2, j = b.entity.index() >> 2;
+    if (!i || !j)
+        return false;
+    SyntaxElement c = placeholder_constraints[i - 1].constraint;
+    SyntaxElement d = placeholder_constraints[j - 1].constraint;
+    return tokens.identifier(c.first_token()) ==
+           tokens.identifier(d.first_token());
+}
+
 bool SemanticAnalysis::contains_placeholder(
     QualifiedType t, Optional<bool &> decltype_auto,
     Optional<EntityIndex &> named_concept) const

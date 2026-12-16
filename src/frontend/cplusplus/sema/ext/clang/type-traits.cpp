@@ -1906,17 +1906,17 @@ AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
             type = QualifiedType::make(type_table.fundamental(p[side]), t.cv());
             return AnalysisResult::WellFormed;
         }
+    /* [ext:clang_bit_int] the _BitInt of the same width */
+    if (k.kind == Type::Kind::BitInt && !k.entity) {
+        type = QualifiedType::make(type_table.bit_int(k.bound, {}, !to_signed),
+                                   t.cv());
+        return AnalysisResult::WellFormed;
+    }
     bool by_size =
         k.kind == Type::Kind::Enumeration || f == FundamentalType::WcharT ||
         f == FundamentalType::Char8T || f == FundamentalType::Char16T ||
         f == FundamentalType::Char32T;
     if (!by_size) {
-        /* (_BitInt(N): no rule here) */
-        if (f == FundamentalType::BitPreciseInt ||
-            f == FundamentalType::UnsignedBitPreciseInt)
-            return not_supported_because(
-                n, "ext.clang",
-                "__make_signed or __make_unsigned of a _BitInt");
         return ill_formed(n,
                           "the operand of __make_signed and __make_unsigned "
                           "is an integral or enumeration type other than "

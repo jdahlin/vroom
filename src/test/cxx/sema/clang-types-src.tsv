@@ -4,7 +4,7 @@
 # TAB TYPE [TAB VALUE] (the expression BEGIN-END, ROW:COL-ROW:COL: -ast-dump=json's category, libclang's
 # canonical type, the constant it evaluates to: a decimal, fHEX for a float, ? it does not evaluate); a place with
 # no declaration or expression in clang's AST is `-`; !libclang and !json: no answer for the run
-# recorded by bench/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 @	src/test/cxx/sema/gram/abi.symbols.cpp	-std=c++20
@@ -9732,6 +9732,28 @@ E	32:18-32:32	prvalue	int
 E	32:30-32:31	prvalue	int	1
 E	58:29-58:44	prvalue	int
 E	58:42-58:43	prvalue	int	1
+@	src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20
+D	9:6	void ()
+D	18:6	char (int *(*)(int))
+D	19:6	long (long *(*)(int))
+D	25:5	int
+D	26:5	int
+E	11:19-11:31	prvalue	unsigned long	1
+E	11:19-11:36	prvalue	bool	1
+E	11:25-11:31	prvalue	char
+E	11:26-11:30	prvalue	char
+E	11:35-11:36	prvalue	int	1
+E	20:15-20:30	prvalue	unsigned long	8
+E	20:15-20:46	prvalue	bool	1
+E	20:21-20:30	prvalue	long
+E	20:22-20:26	lvalue	long (long *(*)(int))
+E	20:22-20:29	prvalue	long
+E	20:27-20:28	lvalue	long *(int)
+E	20:34-20:46	prvalue	unsigned long	8
+E	25:9-25:22	prvalue	int
+E	26:9-26:26	prvalue	int
+E	40:30-40:36	prvalue	int
+E	40:34-40:35	prvalue	int	1
 @	src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
 D	13:15	const int
 D	15:29	const int

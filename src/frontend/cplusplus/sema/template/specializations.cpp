@@ -708,6 +708,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             if (v && is_explicit_specialization(ns.entity) &&
                 entity_table[v].kind == Entity::Kind::Variable)
                 return extraneous_template_header(n);
+            if (v && !declares_only &&
+                entity_table[v].kind == Entity::Kind::Variable)
+                specialization_names.append({.entity = v, .id = member_name});
             /* [class.static.data]/3: a const member initialized in the
                class takes no other initializer */
             if (record && !declares_only && !lead &&
@@ -823,6 +826,12 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         return not_supported_because(
             n, "temp.expl.spec",
             "a specialization definition that declares a different entity");
+    for (size_t k = declared_names.size(); k-- > 0;)
+        if (declared_names[k].entity == e && declared_names[k].id) {
+            specialization_names.append(
+                {.entity = e, .id = declared_names[k].id});
+            break;
+        }
     entity_table[e].defined = true;
     return r;
 }
@@ -1996,7 +2005,9 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [dcl.meaning]/1: an explicit instantiation may name the template by
        a namespace-qualified declarator-id */
     if (!m.has_id || m.literal_operator ||
-        (!m.qualifier && (cv || ref != RefQualifier::None)) || apart.defaults ||
+        (!m.qualifier && !defining_class &&
+         (cv || ref != RefQualifier::None)) ||
+        apart.defaults ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, rule, "not a function with a named declarator-id");
@@ -2767,6 +2778,11 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
     }
     EntityDetails::InstantiationKind was =
         entity_table[c].details().explicitly_instantiated;
+    /* [ext:microsoft_declspec] in Microsoft mode clang ignores the
+       duplicate */
+    if (was == EntityDetails::InstantiationKind::Definition &&
+        tokens.files.behavior.microsoft_extensions)
+        return AnalysisResult::WellFormed;
     if (was == EntityDetails::InstantiationKind::Definition)
         return ill_formed(
             n, "a repeated explicit instantiation definition of a class",
@@ -2833,6 +2849,18 @@ AnalysisResult SemanticAnalysis::declarator_apart(SyntaxRef declaration,
                               friend_declarator || of.friend_);
         r = declarator(declaration, tail[apart.has_specifiers], apart.type,
                        apart.m);
+        /* (in a class, a member's qualifiers, which the type holds) */
+        const struct Type &f = type_table[apart.type.unqualified()];
+        if (r == AnalysisResult::WellFormed && !of.friend_ && !s.static_ &&
+            defining_class && f.kind == Type::Kind::Function &&
+            (f.function_cv || f.function_ref != RefQualifier::None)) {
+            function_cv = f.function_cv;
+            function_ref = f.function_ref;
+            apart.type = QualifiedType::make(
+                type_table.function_qualified(apart.type.unqualified(), cv_none,
+                                              RefQualifier::None),
+                apart.type.cv());
+        }
         apart.cv = function_cv;
         apart.ref = function_ref;
         if (r == AnalysisResult::WellFormed)

@@ -139,7 +139,11 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
                               "a member function with fewer cv-qualifiers "
                               "than the object has cannot be called",
                               "expr.mptr.oper");
-        if ((f.function_ref == RefQualifier::Lvalue &&
+        /* (P0704, C++20, clang's extension before: const & binds an
+           rvalue) */
+        bool const_lvalue =
+            f.function_cv.any(cv_const) && !f.function_cv.any(cv_volatile);
+        if ((f.function_ref == RefQualifier::Lvalue && !const_lvalue &&
              category != ValueCategory::Lvalue) ||
             (f.function_ref == RefQualifier::Rvalue &&
              category == ValueCategory::Lvalue))

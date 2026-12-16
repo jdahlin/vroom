@@ -525,6 +525,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                 }
                 bool constant = false;
                 VTRY_SET(r, integral_constant_expression(n, m, constant));
+                fold_reinterpreted_integer(m, constant);
                 /* [dcl.enum]/5: "the constant-expression shall be an
                    integral constant expression" */
                 if (!constant)

@@ -228,6 +228,11 @@ bool Parser::constructor_parameters_follow(unsigned ahead)
     unsigned after = group_end(ahead);
     if (after > ahead && at(PreprocessingOpOrPunc::LeftParenthesis, after))
         return false;
+    /* (C (T::*x)[3]: an array bound follows the declarator's parentheses;
+       "[[" begins a constructor's attributes) */
+    if (after > ahead && at(PreprocessingOpOrPunc::LeftBracket, after) &&
+        !at(PreprocessingOpOrPunc::LeftBracket, after + 1))
+        return false;
     if (at(PreprocessingOpOrPunc::RightParenthesis, ahead + 1) ||
         at(PreprocessingOpOrPunc::Ellipsis, ahead + 1) ||
         at_attribute_specifier(ahead + 1))
@@ -235,7 +240,20 @@ bool Parser::constructor_parameters_follow(unsigned ahead)
     position += ahead + 1;
     bool specifier = at_decl_specifier(true);
     position -= ahead + 1;
-    return specifier;
+    if (specifier || !parameters_implicit_typename)
+        return specifier;
+    /* [temp.res]/5: a member-declaration's parameter may be a qualified
+       name without typename (T::type x): no member of a class is declared
+       with a qualified declarator-id, so these are parameters, unless the
+       chain ends in "::" (C::*, a pointer to member) */
+    unsigned i = ahead + 1;
+    bool qualified = false;
+    while (peek(i).kind == TokenKind::Identifier &&
+           at(PreprocessingOpOrPunc::ColonColon, i + 1)) {
+        qualified = true;
+        i += 2;
+    }
+    return qualified && peek(i).kind == TokenKind::Identifier;
 }
 
 /*

@@ -1,7 +1,7 @@
 # record layouts: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in), then per record
 # NAME TAB sizeof,dsize,align TAB components (vptr:OFFSET base:OFFSET:NAME field:OFFSET:NAME bits:BIT:WIDTH:NAME)
 # a run clang timed out on has the single line !timeout
-# recorded by bench/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
+# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)
 # Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)
 # clang -cc1 -triple aarch64-unknown-linux-gnu -fno-signed-char -fcxx-exceptions -fexceptions -x c++ OPTIONS (options with @RESOURCE@ for clang's resource include directory)
 @	CXX/basic/basic.def.odr/p1-var.cpp	-std=gnu++17
@@ -61463,6 +61463,12 @@ X	1,1,1
 @	src/test/cxx/sema/gram/temp.names-template-keyword-without-arguments.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.over-member-template-deduction-conflict.cpp	-std=c++98
 X	1,1,1
+@	src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20
+(lambda at temp.over-unsatisfied-exact-and-this.cpp:32:18)	1,0,1
+A<int>	1,1,1
+Box<int>	1,1,1
+Good	1,1,1
+S	1,1,1
 @	src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.param-function-type-parameter-adjusted.cpp	-std=c++17
 (anonymous namespace)::I	1,1,1

@@ -85,6 +85,53 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
  * never converts to an array X: brace elision belongs to the
  * initialization ([dcl.init.aggr]/15), not to the conversion sequence.
  */
+/* [impl.clang] a candidate is not viable when a list mixing designated and
+   positional clauses initializes a member of its aggregate twice */
+bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
+{
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    DesignationSet designations;
+    if (!is_aggregate(c) || list_clauses(list, clauses, packs, designations) !=
+                                AnalysisResult::WellFormed)
+        return false;
+    if (!designations.any)
+        return false;
+    OwnedArray<AggregateClassElement> elements;
+    aggregate_class_elements(c, elements);
+    OwnedArray<bool> initialized;
+    initialized.resize(elements.size());
+    for (bool &b : initialized)
+        b = false;
+    size_t at = 0;
+    for (size_t i = 0; i < clauses.size(); i++) {
+        const ClauseDesignation d = designations.of[i];
+        if (d.count) {
+            /* one ". identifier" of the class's own member */
+            SyntaxElement designator = designations.pool[d.first];
+            if (d.count != 1 || designator.is_token() || designator.size() != 2)
+                return false;
+            SyntaxElement name = last_element(designator.elements());
+            if (!name.is_token() ||
+                tokens[name.token()].kind != TokenKind::Identifier)
+                return false;
+            at = 0;
+            while (at < elements.size() &&
+                   (!elements[at].member ||
+                    entity_table[elements[at].member].name !=
+                        tokens.identifier(name.token())))
+                at++;
+        }
+        if (at >= elements.size())
+            return false;
+        if (initialized[at])
+            return true;
+        initialized[at++] = true;
+    }
+    return false;
+}
+
+/* [over.ics.list]: whether an initializer list can convert to target */
 bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
                                               QualifiedType target)
 {
@@ -92,7 +139,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     QualifiedType element = target;
     if (t.kind == Type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
-            return true;
+            return !overrides_element(list, t.entity);
     } else if (t.kind == Type::Kind::Array) {
         element = t.operand;
     } else {
@@ -613,8 +660,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                     /* (an array's cv-qualifiers are its elements',
                        [basic.type.qualifier]/3) */
                     QualifiedType referred = tr.operand;
-                    if (type_table[referred.unqualified()].kind ==
-                        Type::Kind::Array)
+                    while (type_table[referred.unqualified()].kind ==
+                           Type::Kind::Array)
                         referred = type_table[referred.unqualified()].operand;
                     if (tr.kind == Type::Kind::RvalueReference ||
                         (tr.kind == Type::Kind::LvalueReference &&
@@ -880,7 +927,17 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         }
         bool cxx03 =
             !tokens.files.behavior.has(LanguageFeature::ListInitialization);
-        if (writing1 != writing2 && !cxx03)
+        /* [impl.clang] (but than a copy or move constructor fed by a
+           user-defined conversion: clang does not take that one,
+           pr28050) */
+        auto converting_copy = [&](size_t f) {
+            EntityIndex k = candidates[f].function;
+            if (!k || at_best(f, width - 1).kind != Sequence::Form::UserDefined)
+                return false;
+            return copy_or_move_constructor(entity_table[k].enclosing, k);
+        };
+        if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
+            !converting_copy(f2))
             return writing2;
         bool some = false;
         for (size_t i = 0; i < width; i++) {
@@ -1022,14 +1079,32 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            for a base class B of D, and for all arguments the corresponding
            parameters of F1 and F2 have the same type": F2 is one D
            inherits ([namespace.udecl]/16) */
-        if (x.function && y.function && !x.template_index &&
-            !y.template_index &&
+        /* (of two templates, those partial ordering leaves equal) */
+        auto unordered_templates = [&] {
+            if (!x.template_index || !y.template_index)
+                return false;
+            bool unknown = false;
+            return function_template_order(x.template_index, y.template_index,
+                                           n - (x.member && y.member), unknown,
+                                           false, false, OrderingContext::Call,
+                                           object_inserted(x, y),
+                                           object_inserted(y, x)) == 0 &&
+                   !unknown;
+        };
+        if (x.function && y.function &&
             entity_table[x.function].special ==
                 Entity::SpecialMember::Constructor &&
+            ((!x.template_index && !y.template_index) ||
+             unordered_templates()) &&
             !entity_table[x.function].details().inherited_constructor &&
-            entity_table[y.function].details().inherited_constructor &&
-            entity_table[x.function].enclosing ==
-                entity_table[y.function].enclosing) {
+            /* (inherited: a declaration of D's, or a base's constructor
+               template specialization) */
+            ((entity_table[y.function].details().inherited_constructor &&
+              entity_table[x.function].enclosing ==
+                  entity_table[y.function].enclosing) ||
+             (y.template_index &&
+              derived_from(entity_table[x.function].enclosing,
+                           entity_table[y.function].enclosing)))) {
             CheckedSpan<const QualifiedType> p1 = type_table.parameters(
                 entity_table[x.function].type.unqualified());
             CheckedSpan<const QualifiedType> p2 = type_table.parameters(
@@ -1057,10 +1132,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             !y.template_index && entity_table[x.function].trailing_requires &&
             (!entity_table[y.function].trailing_requires ||
              member_constraint_order(x.function, y.function) > 0) &&
+            /* ([impl.clang]: the object parameter's qualifiers aside) */
             entity_table[x.function].nonstatic_member ==
-                entity_table[y.function].nonstatic_member &&
-            entity_table[x.function].same_qualifiers(
-                entity_table[y.function])) {
+                entity_table[y.function].nonstatic_member) {
             TypeIndex t1 = entity_table[x.function].type.unqualified();
             TypeIndex t2 = entity_table[y.function].type.unqualified();
             CheckedSpan<const QualifiedType> p1 = type_table.parameters(t1);
