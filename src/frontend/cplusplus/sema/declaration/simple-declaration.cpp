@@ -2838,11 +2838,17 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        (std::is_constant_evaluated() is true in it); a value is that, else
        the initialization is dynamic, [impl.clang] whose value clang still
        emits as data when it folds (is_constant_evaluated() false there) */
-    if (!s.constexpr_ && !constinit_here && value.node &&
-        value.evaluation == Constness::Unknown &&
+    const bool const_integral =
         cv_of(type_table, type) == cv_const &&
         (is_integral(type) ||
-         type_table[type.unqualified()].kind == Type::Kind::Enumeration)) {
+         type_table[type.unqualified()].kind == Type::Kind::Enumeration);
+    /* ([basic.start.static]/2: and a floating variable of static storage
+       duration, constant-initialized the same way) */
+    const bool static_floating =
+        !entity_table[declared_entity].automatic && is_floating(type);
+    if (!s.constexpr_ && !constinit_here && value.node &&
+        value.evaluation == Constness::Unknown &&
+        (const_integral || static_floating)) {
         ConstantValue v;
         Constness c = evaluate_value(value.node, v, true);
         SemanticIndex written = value.node;
@@ -2855,7 +2861,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 v = ConstantValue();
         }
         if ((c == Constness::Constant || c == Constness::NotConstant) &&
-            v.kind == ConstantValue::Kind::Integer) {
+            (v.kind == ConstantValue::Kind::Integer ||
+             (static_floating && v.kind == ConstantValue::Kind::Floating))) {
             ExpressionMeaning folded;
             folded.type = semantics[written].type;
             folded.category = ValueCategory::Prvalue;
