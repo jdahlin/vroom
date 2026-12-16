@@ -2048,7 +2048,10 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         if (wide(t) &&
             (wide_kind(t) == Wide::Half || wide_kind(t) == Wide::Bfloat))
             return wide_passing(t, result, out.passing);
-        bool plain_vector = vector(t) && size >= 16;
+        /* (by its bytes alone, so lanes without a scalar form, __bf16's,
+           pass the same) */
+        bool plain_vector =
+            is_vector_kind(k.kind) && !bool_vector(t) && size >= 16;
         if ((plain_vector || (wide(t) && is_int128(wide_kind(t)))) && result &&
             size == 16) {
             /* (clang's: a 16-byte vector or __int128 result is in xmm0) */
