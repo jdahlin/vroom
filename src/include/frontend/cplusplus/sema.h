@@ -10465,6 +10465,14 @@ class SemanticAnalysis
        (no NUL) of the name `form` of function f, as clang spells it; false
        when it cannot be (a typedef-name clang prints is lost); a raw
        literal's (PredefinedNameForm::raw_literal) from token at */
+    /* [ext:blocks]: a block literal's call operator and the function around
+       the block, whose name __func__ in the block is built from */
+    struct BlockFunction {
+        EntityIndex call, outer;
+    };
+    OwnedArray<BlockFunction> block_functions;
+    /* the function around the blocks f is in; no entity when f is none */
+    EntityIndex function_around_block(EntityIndex f) const;
     bool predefined_name_text(EntityIndex f, PredefinedNameForm form,
                               OwnedBuffer &out, TokenIndex at) const;
     /* set when a type's class template specialization was spelled in a
