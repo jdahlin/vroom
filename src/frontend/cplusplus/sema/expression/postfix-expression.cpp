@@ -2538,7 +2538,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             if (fundamental_of(f.type) == FundamentalType::None &&
                 !is_pointer(f.type) &&
                 type_table[f.type.unqualified()].kind !=
-                    Type::Kind::Enumeration)
+                    Type::Kind::Enumeration &&
+                type_table[f.type.unqualified()].kind !=
+                    Type::Kind::PointerToMember)
                 return not_supported_because(
                     n, "expr.call",
                     "a call of an operand of an unhandled type");

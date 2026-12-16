@@ -944,7 +944,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             object.kind != Type::Kind::Pointer &&
             object.kind != Type::Kind::Array &&
             object.kind != Type::Kind::Function &&
-            object.kind != Type::Kind::Enumeration)
+            object.kind != Type::Kind::Enumeration &&
+            object.kind != Type::Kind::PointerToMember)
             return not_supported_because(
                 n, "expr.ref",
                 "member access on an operand of an unhandled type");

@@ -1138,7 +1138,8 @@ ItaniumMangler::operator_of_written(SyntaxElement expression)
                             expression_of_written(comma.right()));
     }
     BinaryParts binary = binary_of(expression);
-    if (binary && (expression.kind() == SyntaxKind::AdditiveExpression ||
+    if (binary && (expression.kind() == SyntaxKind::PmExpression ||
+                   expression.kind() == SyntaxKind::AdditiveExpression ||
                    expression.kind() == SyntaxKind::MultiplicativeExpression ||
                    expression.kind() == SyntaxKind::ShiftExpression ||
                    expression.kind() == SyntaxKind::RelationalExpression ||

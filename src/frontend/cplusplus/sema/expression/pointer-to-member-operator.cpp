@@ -26,8 +26,13 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
 {
     VTRY(r, operand_value(n, right));
     if (!is_member_pointer(right.type)) {
+        /* (a function, or a class that converts to nothing, is no member
+           pointer either: a substitution failure, not a gap) */
+        const struct Type other = type_table[right.type.unqualified()];
         if (fundamental_of(right.type) == FundamentalType::None &&
-            !is_pointer(right.type))
+            !is_pointer(right.type) && other.kind != Type::Kind::Function &&
+            !(other.kind == Type::Kind::ClassType &&
+              !has_conversion_functions(other.entity)))
             return not_supported_because(
                 n, "expr.mptr.oper",
                 ".* or ->* with a right operand that is not a member pointer");
