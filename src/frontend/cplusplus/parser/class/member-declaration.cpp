@@ -228,6 +228,11 @@ bool Parser::constructor_parameters_follow(unsigned ahead)
     unsigned after = group_end(ahead);
     if (after > ahead && at(PreprocessingOpOrPunc::LeftParenthesis, after))
         return false;
+    /* (C (T::*x)[3]: an array bound follows the declarator's parentheses;
+       "[[" begins a constructor's attributes) */
+    if (after > ahead && at(PreprocessingOpOrPunc::LeftBracket, after) &&
+        !at(PreprocessingOpOrPunc::LeftBracket, after + 1))
+        return false;
     if (at(PreprocessingOpOrPunc::RightParenthesis, ahead + 1) ||
         at(PreprocessingOpOrPunc::Ellipsis, ahead + 1) ||
         at_attribute_specifier(ahead + 1))
