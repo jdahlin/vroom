@@ -1429,7 +1429,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             }
             require_complete(st.entity);
             const Entity &x = entity_table[st.entity];
-            if (!incomplete_allowed && !x.details().size &&
+            if (!incomplete_allowed && !class_of(st.entity).size() &&
                 st.entity != defining_class && !x.defined) {
                 /* a specialization of a class template that has no
                    definition for it (no primary definition, no matching
@@ -1617,7 +1617,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         if (x.kind == Entity::Kind::ClassType) {
             /* [basic.lookup.qual]/1 with [class.qual]: the class's members
                are looked up, so it is complete or being defined */
-            if (!incomplete_allowed && !x.details().size &&
+            if (!incomplete_allowed && !class_of(e).size() &&
                 e != defining_class && !x.defined) {
                 /* [temp.deduct]/8: in a substitution, a member of a class
                    that is no specialization and has no definition is a
@@ -1678,7 +1678,7 @@ bool SemanticAnalysis::undefined_specialization(EntityIndex c) const
 {
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType || !x.instantiation || x.defined ||
-        x.details().size)
+        class_of(c).size())
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||

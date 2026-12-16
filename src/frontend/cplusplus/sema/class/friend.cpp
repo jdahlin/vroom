@@ -551,7 +551,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
             /* [dcl.type.elab]/3: "the union class-key shall be used to
                refer to a union, and either the class or struct class-key
                shall be used to refer to a non-union class" */
-            if (x.union_ != (key == StandardKeyword::Union))
+            if (class_of(found.entity).is_union() !=
+                (key == StandardKeyword::Union))
                 return ill_formed(type,
                                   "the class-key of an elaborated-type-"
                                   "specifier agrees in kind with the class",
@@ -1354,8 +1355,8 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
                                            bool assignment, QualifiedType type)
 {
     const Entity &x = entity_table[k];
-    bool user_destructor = x.details().destructor &&
-                           !entity_table[x.details().destructor].implicit;
+    EntityIndex dtor = class_of(k).destructor();
+    bool user_destructor = dtor && !entity_table[dtor].implicit;
     if (destructor)
         return !user_destructor &&
                !type_table[type.unqualified()].parameter_count;

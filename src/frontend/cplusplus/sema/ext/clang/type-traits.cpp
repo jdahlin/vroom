@@ -655,10 +655,10 @@ bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
     if (ek.kind != Type::Kind::ClassType)
         return false;
     complete_for_trait(ek.entity);
-    const auto &c = entity_table[ek.entity];
-    if (c.defined || c.details().size)
+    sema::Class cls = class_of(ek.entity);
+    if (cls.defined() || cls.size())
         return false;
-    if (c.union_ && looks_past_union)
+    if (cls.is_union() && looks_past_union)
         return false;
     /* (with -fms-extensions a class-head's sealed is not analysed yet: a
        class defined with it would look incomplete) */
@@ -710,13 +710,14 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     if (outer.kind != Type::Kind::Array || (destructible && outer.bound_known))
         complete_for_trait(ek.entity);
     const Entity &c = entity_table[ek.entity];
-    if (outer.kind != Type::Kind::Array && (c.defined || c.details().size))
+    if (outer.kind != Type::Kind::Array &&
+        (c.defined || class_of(ek.entity).size()))
         return false;
     switch (kind) {
     case UnaryTraitKind::IsEmpty:
     case UnaryTraitKind::IsPolymorphic:
     case UnaryTraitKind::IsAbstract:
-        if (outer.kind != Type::Kind::Array && !c.union_)
+        if (outer.kind != Type::Kind::Array && !class_of(ek.entity).is_union())
             return false;
         value = 0;
         return true;

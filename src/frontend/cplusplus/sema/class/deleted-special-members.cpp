@@ -67,16 +67,16 @@ bool SemanticAnalysis::destructor_deleted_in(
     const Entity &x = entity_table[c];
     /* an anonymous union's destructor is never invoked: its owner's
        checks its variant members (below) */
-    if (x.details().anonymous_object && x.union_)
+    sema::Class cls = class_of(c);
+    if (x.details().anonymous_object && cls.is_union())
         return false;
     /* (C++03: no deleted destructor, its error reported at the class) */
     for (EntityIndex reported : cxx03_ill_formed_destructors)
         if (reported == c)
             return false;
-    if (x.details().destructor && entity_table[x.details().destructor].deleted)
+    if (cls.destructor() && entity_table[cls.destructor()].deleted)
         return true;
-    if (x.details().destructor &&
-        !entity_table[x.details().destructor].implicit)
+    if (cls.destructor() && !entity_table[cls.destructor()].implicit)
         return false;
     /* [class.dtor]/7: a union-like class (a union, or a class with an
        anonymous union) that has a variant member with a non-trivial
@@ -92,7 +92,7 @@ bool SemanticAnalysis::destructor_deleted_in(
             entity_table[t.entity].details().anonymous_object &&
             class_of(t.entity).is_union())
             owner = t.entity;
-        if (owner == c && !x.union_)
+        if (owner == c && !cls.is_union())
             continue;
         const Entity &u = entity_table[owner];
         for (EntityIndex member_index_index : members_of(u)) {

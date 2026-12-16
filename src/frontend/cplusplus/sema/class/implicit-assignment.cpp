@@ -147,7 +147,7 @@ bool SemanticAnalysis::implicit_is_bytewise(EntityIndex c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (x.details().dynamic || x.details().virtual_base_count ||
+    if (class_of(c).is_dynamic() || class_of(c).has_virtual_bases() ||
         x.closure_assignment_deleted)
         return false;
     for (EntityIndex e : members_of(x)) {

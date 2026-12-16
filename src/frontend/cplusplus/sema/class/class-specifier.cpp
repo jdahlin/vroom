@@ -275,7 +275,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!x.union_ || !trivial_class(u)))
+    if (in_block && (!class_of(u).is_union() || !trivial_class(u)))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
@@ -1063,7 +1063,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            declaration to which the name in the elaborated-type-specifier
            refers ... the union class-key shall be used to refer to a
            union" (an earlier declaration with another class-key) */
-        if (prior.union_ != (key == StandardKeyword::Union))
+        if (class_of(c).is_union() != (key == StandardKeyword::Union))
             return ill_formed(n,
                               "the union class-key shall be used to refer to "
                               "a union, and only to one",
@@ -2290,7 +2290,7 @@ bool SemanticAnalysis::is_aggregate(EntityIndex c) const
     const Entity &x = entity_table[c];
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* /1.3: "no virtual functions" */
-    if (x.details().dynamic)
+    if (class_of(c).is_dynamic())
         return false;
     /* [dcl.init.aggr]/1.1: "no user-declared or inherited constructors"
        (C++20); "no user-provided, explicit, or inherited constructors"

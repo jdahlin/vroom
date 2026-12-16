@@ -289,7 +289,7 @@ bool SemanticAnalysis::closure_prvalue_binding(const ExpressionMeaning &m) const
     if (y.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = entity_table[y.entity];
-    return c.details().lambda && !c.details().destructor;
+    return c.details().lambda && !class_of(y.entity).destructor();
 }
 
 /*
@@ -2629,16 +2629,16 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         count = target.bound;
         unknown_bound = target.kind == Type::Kind::Array && !target.bound_known;
     } else {
-        const Entity &x = entity_table[target.entity];
+        sema::Class cls = class_of(target.entity);
         aggregate_class_elements(target.entity, members);
         count = members.size();
-        if (x.union_ && count > 1)
+        if (cls.is_union() && count > 1)
             count = 1;
         /* [dcl.init.aggr]/5.4.2 (C++20 /5.4): an empty list initializes a
            union's member that has a default member initializer, not its
            first member: that member is the active one, as a designator
            makes it */
-        if (x.union_ && next >= clauses.size())
+        if (cls.is_union() && next >= clauses.size())
             for (size_t i = 1; i < members.size() && !union_default; i++)
                 if (members[i].default_initializer &&
                     !members[0].default_initializer)
@@ -2730,11 +2730,10 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
 {
     const struct Type target = type_table[type.unqualified()];
     EntityIndex c = target.entity;
-    const Entity &x = entity_table[c];
     OwnedArray<AggregateClassElement> members;
     aggregate_class_elements(c, members);
     uint64_t count = members.size();
-    if (x.union_ && count > 1)
+    if (class_of(c).is_union() && count > 1)
         count = 1;
     if (arguments.size() > count)
         return ill_formed(at,
@@ -3055,7 +3054,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
         entity_table[t.entity].kind != Entity::Kind::ClassType)
         return false;
     const Entity &x = entity_table[t.entity];
-    if (x.details().dynamic || x.details().destructor)
+    if (class_of(t.entity).is_dynamic() || class_of(t.entity).destructor())
         return true;
     for (EntityIndex k : constructors_of(x))
         if (!entity_table[k].implicit)
@@ -3451,8 +3450,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
                               "a designator selects an element of an "
                               "aggregate",
                               "dcl.init.aggr");
-        const Entity &x = entity_table[target.entity];
-        is_union = x.union_;
+        is_union = class_of(target.entity).is_union();
         OwnedArray<AggregateClassElement> elements;
         aggregate_class_elements(target.entity, elements);
         for (const AggregateClassElement &e : elements) {

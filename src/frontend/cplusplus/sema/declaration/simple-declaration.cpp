@@ -1949,7 +1949,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                default member initializer indeterminate
                ([dcl.init]/7.2, [expr.const]/5.8), so none is
                const-default-constructible ([dcl.init]/7) */
-            if (!by_constructor && !c.details().dynamic &&
+            if (!by_constructor && !class_of(record.entity).is_dynamic() &&
                 !c.details().first_constructor && c.member_count &&
                 !const_default_constructible(record.entity))
                 return ill_formed_at_token(m.id,
@@ -1958,9 +1958,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                            "initialization leaves a member "
                                            "indeterminate",
                                            "dcl.constexpr");
-            if (!by_constructor && (c.details().dynamic || c.member_count ||
-                                    (c.details().first_constructor &&
-                                     !constructs_nothing(record.entity))))
+            if (!by_constructor &&
+                (class_of(record.entity).is_dynamic() || c.member_count ||
+                 (c.details().first_constructor &&
+                  !constructs_nothing(record.entity))))
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");

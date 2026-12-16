@@ -328,11 +328,11 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         const Entity &bx = entity_table[base];
         /* (a class whose definition the analysis could not follow: not
            known to be incomplete) */
-        if (!bx.details().size && bx.kind != Entity::Kind::ClassType)
+        if (!class_of(base).size() && bx.kind != Entity::Kind::ClassType)
             return not_supported_because(
                 specifier, "class.derived",
                 "a base that names no class type and has no size");
-        if (!bx.details().size)
+        if (!class_of(base).size())
             return ill_formed_at_token(id,
                                        "the class-or-decltype shall denote a "
                                        "class type that is not an "
@@ -488,13 +488,8 @@ uint32_t SemanticAnalysis::base_subobjects(EntityIndex c,
                                            EntityIndex base) const
 {
     uint32_t count = nonvirtual_subobjects(c, base);
-    const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        EntityIndex v =
-            type_table[entity_table[class_virtual_bases
-                                        [x.details().first_virtual_base + i]]
-                           .type.unqualified()]
-                .entity;
+    for (EntityIndex vb : class_of(c).virtual_bases()) {
+        EntityIndex v = base_class_of(vb);
         if (v == base)
             count++;
         count += nonvirtual_subobjects(v, base);
@@ -1422,13 +1417,8 @@ EntityIndex SemanticAnalysis::nonvirtual_step(EntityIndex c,
 EntityIndex SemanticAnalysis::virtual_route(EntityIndex c,
                                             EntityIndex base) const
 {
-    const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        EntityIndex v =
-            type_table[entity_table[class_virtual_bases
-                                        [x.details().first_virtual_base + i]]
-                           .type.unqualified()]
-                .entity;
+    for (EntityIndex vb : class_of(c).virtual_bases()) {
+        EntityIndex v = base_class_of(vb);
         if (v == base || nonvirtual_subobjects(v, base))
             return v;
     }

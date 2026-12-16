@@ -601,12 +601,13 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
     }
     if (x.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[x.entity];
-        if (c.kind == Entity::Kind::ClassType && c.union_) {
+        if (c.kind == Entity::Kind::ClassType &&
+            class_of(x.entity).is_union()) {
             forbidden = true;
             return false;
         }
         if (c.kind != Entity::Kind::ClassType ||
-            c.details().virtual_base_count ||
+            class_of(x.entity).has_virtual_bases() ||
             v.kind != ConstantValue::Kind::ClassObject ||
             v.count != c.member_count)
             return false;
@@ -707,12 +708,13 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
         uint32_t count = 0;
         if (x.kind == Type::Kind::ClassType) {
             const Entity &c = entity_table[x.entity];
-            if (c.kind == Entity::Kind::ClassType && c.union_) {
+            if (c.kind == Entity::Kind::ClassType &&
+                class_of(x.entity).is_union()) {
                 indeterminate = true;
                 return false;
             }
             if (c.kind != Entity::Kind::ClassType ||
-                c.details().virtual_base_count)
+                class_of(x.entity).has_virtual_bases())
                 return false;
             count = c.member_count;
         } else {
@@ -1578,14 +1580,14 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
         object = type_table[object.unqualified()].operand;
     if (type_table[object.unqualified()].kind != Type::Kind::ClassType)
         return false;
-    const Entity &k = entity_table[type_table[object.unqualified()].entity];
-    for (EntityIndex member_index : members_of(k)) {
+    sema::Class kcls = class_of(type_table[object.unqualified()].entity);
+    for (EntityIndex member_index : kcls.members()) {
         const Entity &m = entity_table[member_index];
         /* (one whose copy reads nothing is not read, [class.copy.ctor]/14:
            of empty classes and unions of no member [impl.clang]; a union's
            copy reads its member) */
         const struct Type &t = type_table[m.type.unqualified()];
-        if (!k.union_ && t.kind == Type::Kind::ClassType &&
+        if (!kcls.is_union() && t.kind == Type::Kind::ClassType &&
             copy_reads_nothing(t.entity, true))
             continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
@@ -2338,7 +2340,7 @@ EntityIndex SemanticAnalysis::evaluated_class(QualifiedType t) const
     if (record.kind != Type::Kind::ClassType)
         return {};
     const Entity &x = entity_table[record.entity];
-    if (!x.defined || x.details().virtual_base_count)
+    if (!x.defined || class_of(record.entity).has_virtual_bases())
         return {};
     return record.entity;
 }
@@ -6602,15 +6604,11 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
                 if (m.bit_field)
                     return CONST_UNKNOWN;
                 if (m.virtual_base) {
-                    const Entity &rc = entity_table[root_class];
                     bool found = false;
                     TypeIndex vt = m.type.unqualified();
-                    for (uint32_t v = 0; v < rc.details().virtual_base_count;
-                         v++) {
-                        const Entity &vb =
-                            entity_table[class_virtual_bases
-                                             [rc.details().first_virtual_base +
-                                              v]];
+                    for (EntityIndex vbi :
+                         class_of(root_class).virtual_bases()) {
+                        const Entity &vb = entity_table[vbi];
                         if (vb.type.unqualified() == vt) {
                             offsets[c] += vb.details().offset;
                             found = true;

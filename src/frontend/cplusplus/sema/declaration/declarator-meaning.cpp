@@ -17,6 +17,7 @@
 #include "common/int128.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -1992,7 +1993,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     require_complete(scope.entity);
     const Entity &c = entity_table[scope.entity];
     if (c.kind != Entity::Kind::ClassType ||
-        (!c.details().size && !own_member_friend))
+        (!class_of(scope.entity).size() && !own_member_friend))
         return ill_formed(nested,
                           "a declarator's nested-name-specifier shall name a "
                           "namespace or a complete class",

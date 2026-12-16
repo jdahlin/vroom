@@ -22,10 +22,10 @@ namespace cplusplus
    and no non-empty base classes" ([meta.unary.prop]: and not a union) */
 bool SemanticAnalysis::empty_class(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    if (x.union_ || x.details().dynamic || x.details().virtual_base_count)
+    sema::Class cls = class_of(c);
+    if (cls.is_union() || cls.is_dynamic() || cls.has_virtual_bases())
         return false;
-    for (EntityIndex member_index : members_of(x)) {
+    for (EntityIndex member_index : cls.members()) {
         const Entity &m = entity_table[member_index];
         if (m.base_subobject || m.kind != Entity::Kind::Variable ||
             !m.nonstatic_member)
@@ -41,7 +41,7 @@ bool SemanticAnalysis::empty_class(EntityIndex c) const
         if (!m.bit_field || m.details().bit_width)
             return false;
     }
-    return std::ranges::all_of(bases_of(x), [&](EntityIndex base_index) {
+    return std::ranges::all_of(cls.bases(), [&](EntityIndex base_index) {
         return empty_class(base_class_of(base_index));
     });
 }
@@ -161,18 +161,14 @@ bool SemanticAnalysis::trivial_or_deleted_destructor(EntityIndex c) const
    indirect base classes, virtual ones included */
 bool SemanticAnalysis::derives_from(EntityIndex d, EntityIndex b) const
 {
-    const Entity &x = entity_table[d];
-    for (EntityIndex base_index : bases_of(x)) {
+    sema::Class cls = class_of(d);
+    for (EntityIndex base_index : cls.bases()) {
         EntityIndex k = base_class_of(base_index);
         if (k == b || derives_from(k, b))
             return true;
     }
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        EntityIndex k =
-            type_table[entity_table[class_virtual_bases
-                                        [x.details().first_virtual_base + i]]
-                           .type.unqualified()]
-                .entity;
+    for (EntityIndex base_index : cls.virtual_bases()) {
+        EntityIndex k = base_class_of(base_index);
         if (k == b || derives_from(k, b))
             return true;
     }
@@ -258,13 +254,8 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                 return not_supported_because(n, "meta.rel",
                                              "a virtual-base-of trait with a "
                                              "derived class that has no size");
-            const Entity &x = entity_table[dk.entity];
-            for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-                if (type_table
-                        [entity_table[class_virtual_bases
-                                          [x.details().first_virtual_base + i]]
-                             .type.unqualified()]
-                            .entity == bk.entity)
+            for (EntityIndex vb : class_of(dk.entity).virtual_bases())
+                if (base_class_of(vb) == bk.entity)
                     value = true;
         } else if (bk.entity == dk.entity) {
             value = !class_of(bk.entity).is_union();
@@ -760,8 +751,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
 void SemanticAnalysis::base_classes_of(EntityIndex c,
                                        OwnedArray<EntityIndex> &out) const
 {
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x)) {
+    for (EntityIndex base_index : class_of(c).bases()) {
         EntityIndex b = base_class_of(base_index);
         out.append(b);
         base_classes_of(b, out);
@@ -779,9 +769,8 @@ bool SemanticAnalysis::first_data_class(EntityIndex c, EntityIndex &owner) const
     base_classes_of(c, all);
     uint32_t declaring = 0;
     for (EntityIndex k : all) {
-        const Entity &x = entity_table[k];
         bool has = false;
-        for (EntityIndex member_index : members_of(x)) {
+        for (EntityIndex member_index : class_of(k).members()) {
             const Entity &m = entity_table[member_index];
             if (m.kind == Entity::Kind::Variable && m.nonstatic_member &&
                 !m.base_subobject)
@@ -813,9 +802,9 @@ void SemanticAnalysis::layout_member_types(EntityIndex c,
             layout_member_types(type_table[t.unqualified()].entity, out);
         (void)self;
     };
-    const Entity &x = entity_table[c];
-    if (x.union_) {
-        for (EntityIndex member_index : members_of(x)) {
+    sema::Class cls = class_of(c);
+    if (cls.is_union()) {
+        for (EntityIndex member_index : cls.members()) {
             const Entity &m = entity_table[member_index];
             if (m.kind == Entity::Kind::Variable && m.nonstatic_member &&
                 !m.base_subobject)
@@ -856,12 +845,12 @@ void SemanticAnalysis::layout_member_types(EntityIndex c,
    and no base class of a type in M(S).  false: not analysed */
 bool SemanticAnalysis::standard_layout_class(EntityIndex c, bool &answer)
 {
-    const Entity &x = entity_table[c];
+    sema::Class cls = class_of(c);
     answer = false;
-    if (x.details().dynamic || x.details().virtual_base_count)
+    if (cls.is_dynamic() || cls.has_virtual_bases())
         return true;
     Optional<Access> first_access;
-    for (EntityIndex member_index : members_of(x)) {
+    for (EntityIndex member_index : cls.members()) {
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)
@@ -882,7 +871,7 @@ bool SemanticAnalysis::standard_layout_class(EntityIndex c, bool &answer)
         if (!sub)
             return true;
     }
-    for (EntityIndex base_index : bases_of(x)) {
+    for (EntityIndex base_index : cls.bases()) {
         const Entity &b = entity_table[base_index];
         bool sub = false;
         if (!class_property_trait(
@@ -892,7 +881,7 @@ bool SemanticAnalysis::standard_layout_class(EntityIndex c, bool &answer)
         if (!sub)
             return true;
     }
-    if (x.details().base_count) {
+    if (!cls.bases().empty()) {
         EntityIndex owner = 0;
         if (!first_data_class(c, owner))
             return true;
@@ -1031,11 +1020,12 @@ bool SemanticAnalysis::defaulted_equality_subobjects(EntityIndex c,
 {
     answer = false;
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (!x.details().size)
+    sema::Class cls = class_of(c);
+    if (!cls.size())
         return false;
-    if (x.union_)
+    if (cls.is_union())
         return true;
+    const Entity &x = entity_table[c];
     if (x.details().lambda) {
         answer = empty_class(c);
         return true;
@@ -1202,20 +1192,20 @@ bool SemanticAnalysis::unique_class_extent(EntityIndex c, bool &unique,
     unique = false;
     extent = 0;
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (!x.details().size)
+    sema::Class cls = class_of(c);
+    if (!cls.size())
         return false;
     /* (check_copyable false: as clang's __is_trivially_equality_comparable
        asks, CheckIfTriviallyCopyable) */
-    if ((check_copyable && !class_trivially_copyable(c)) ||
-        x.details().dynamic || x.details().virtual_base_count)
+    if ((check_copyable && !class_trivially_copyable(c)) || cls.is_dynamic() ||
+        cls.has_virtual_bases())
         return true;
     struct Piece {
         uint64_t offset, size;
     };
     OwnedArray<Piece> pieces;
     bool pieces_in_union = false;
-    for (EntityIndex base_index : bases_of(x)) {
+    for (EntityIndex base_index : cls.bases()) {
         const Entity &b = entity_table[base_index];
         EntityIndex bc = type_table[b.type.unqualified()].entity;
         /* an empty base has no bytes of its own */
@@ -1231,7 +1221,7 @@ bool SemanticAnalysis::unique_class_extent(EntityIndex c, bool &unique,
             return true;
         pieces.append(Piece{.offset = 8 * b.details().offset, .size = covered});
     }
-    for (EntityIndex member_index : members_of(x)) {
+    for (EntityIndex member_index : cls.members()) {
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)
@@ -1279,8 +1269,8 @@ bool SemanticAnalysis::unique_class_extent(EntityIndex c, bool &unique,
                            type_table.pointer_to(m.type), cv_none));
         if (!size)
             continue;
-        if (x.union_) {
-            if (!m.bit_field && size != 8 * x.details().size)
+        if (cls.is_union()) {
+            if (!m.bit_field && size != 8 * cls.size())
                 return true;
             pieces_in_union = true;
             continue;
@@ -1292,9 +1282,9 @@ bool SemanticAnalysis::unique_class_extent(EntityIndex c, bool &unique,
             pieces.append(
                 Piece{.offset = 8 * m.details().offset, .size = size});
     }
-    if (x.union_) {
+    if (cls.is_union()) {
         unique = pieces_in_union;
-        extent = 8 * x.details().size;
+        extent = 8 * cls.size();
         return true;
     }
     uint64_t end = 0;
@@ -1389,13 +1379,13 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     EntityIndex c = x.entity, d = y.entity;
     require_complete(c);
     require_complete(d);
-    const Entity &p = entity_table[c];
-    const Entity &q = entity_table[d];
-    if (!p.details().size || !q.details().size) {
+    sema::Class p = class_of(c);
+    sema::Class q = class_of(d);
+    if (!p.size() || !q.size()) {
         known = false;
         return false;
     }
-    if (p.union_ != q.union_)
+    if (p.is_union() != q.is_union())
         return false;
     bool layout_p = false, layout_q = false;
     if (!standard_layout_class(c, layout_p) ||
@@ -1405,7 +1395,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     }
     if (!layout_p || !layout_q)
         return false;
-    if (p.details().virtual_base_count || q.details().virtual_base_count) {
+    if (p.has_virtual_bases() || q.has_virtual_bases()) {
         known = false;
         return false;
     }
@@ -1421,7 +1411,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     /* [class.mem]/26 for unions: each member matched with a distinct
        layout-compatible one of the other, in any order (clang's
        isLayoutCompatibleUnion: the members' alignment is not compared) */
-    if (p.union_) {
+    if (p.is_union()) {
         OwnedArray<bool> taken;
         for (uint32_t j = 0; j < second.size(); j++)
             taken.append(false);
@@ -1567,21 +1557,21 @@ bool SemanticAnalysis::copy_or_move_available(EntityIndex c) const
  */
 bool SemanticAnalysis::trivial_for_calls(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    if (x.details().dynamic)
+    sema::Class cls = class_of(c);
+    if (cls.is_dynamic())
         return false;
-    for (EntityIndex k : constructors_of(x))
+    for (EntityIndex k : cls.constructors())
         if (!entity_table[k].implicit && !entity_table[k].deleted &&
             copy_or_move_constructor(c, k))
             return false;
-    EntityIndex destructor = x.details().destructor;
+    EntityIndex destructor = cls.destructor();
     if (destructor && !entity_table[destructor].implicit &&
         !entity_table[destructor].deleted)
         return false;
     /* [impl.clang] a template's specialization that trivial_abi was
        dropped from for its base or member: what it declares implicitly
        still counts as trivial */
-    if (x.trivial_abi_attribute && x.instantiation)
+    if (entity_table[c].trivial_abi_attribute && entity_table[c].instantiation)
         return true;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
@@ -1784,8 +1774,8 @@ bool SemanticAnalysis::holds_data_member_pointer(QualifiedType t) const
  */
 bool SemanticAnalysis::trivial_abi_applies(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    if (x.details().dynamic || x.details().virtual_base_count)
+    sema::Class cls = class_of(c);
+    if (cls.is_dynamic() || cls.has_virtual_bases())
         return false;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
@@ -1823,32 +1813,32 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
     }
     EntityIndex c = record.entity;
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (!x.details().size) {
+    sema::Class cls = class_of(c);
+    if (!cls.size()) {
         known = false;
         return false;
     }
-    if (x.details().virtual_base_count)
+    if (cls.has_virtual_bases())
         return false;
     /* [impl.clang] clang's own rule: a class it passes in registers by
        its trivial_abi */
-    if (!cpp26 && x.trivial_abi_attribute && passes_in_registers(c))
+    if (!cpp26 && entity_table[c].trivial_abi_attribute &&
+        passes_in_registers(c))
         return true;
-    if (x.details().dynamic && !cpp26)
+    if (cls.is_dynamic() && !cpp26)
         return false;
     /* a user-declared move assignment operator: user-provided or deleted */
     if (cpp26 && user_declared_member(c, ImplicitMember::MoveAssignment) &&
         !defaults_member(c, ImplicitMember::MoveAssignment))
         return false;
-    if (x.union_) {
+    if (cls.is_union()) {
         /* a union of members that copy as bytes */
         known = class_trivially_copyable(c);
         return known;
     }
-    if (x.details().destructor &&
-        !entity_table[x.details().destructor].implicit)
+    if (cls.destructor() && !entity_table[cls.destructor()].implicit)
         return false;
-    for (EntityIndex k : constructors_of(x))
+    for (EntityIndex k : cls.constructors())
         if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
             return false;
     /* (a constructor template changes nothing: the class has no
@@ -1889,12 +1879,12 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = false;
         return false;
     }
-    for (EntityIndex base_index : bases_of(x)) {
+    for (EntityIndex base_index : cls.bases()) {
         const Entity &b = entity_table[base_index];
         if (!relocatable_type(b.type, cpp26, known) || !known)
             return false;
     }
-    for (EntityIndex member_index : members_of(x)) {
+    for (EntityIndex member_index : cls.members()) {
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)

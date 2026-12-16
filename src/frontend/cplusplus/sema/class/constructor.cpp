@@ -525,7 +525,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
     const struct Type &t = type_table[n.type.unqualified()];
     if (t.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[t.entity];
-        if (c.union_ ||
+        if (class_of(t.entity).is_union() ||
             n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
                 c.member_count)
             return false;
@@ -1449,7 +1449,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
        are ([class.default.ctor]/4, [class.copy.ctor]/13 with
        [dcl.constexpr]/4 as of C++20, which no longer asks for every member
        to be initialized); the other functions are not analysed */
-    if (constexpr_specified && x.details().virtual_base_count)
+    if (constexpr_specified && class_of(c).has_virtual_bases())
         /* [dcl.constexpr]/4.1 (before C++26's P3074 reading): clang's
            "cannot be 'constexpr' in a class with virtual base class" */
         return ill_formed(n,
@@ -3422,17 +3422,13 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
                                          OwnedArray<EntityIndex> &out,
                                          bool with_empty_arrays) const
 {
-    const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        out.append(
-            type_table[entity_table[class_virtual_bases
-                                        [x.details().first_virtual_base + i]]
-                           .type.unqualified()]
-                .entity);
-    for (EntityIndex base : bases_of(x))
+    sema::Class cls = class_of(c);
+    for (EntityIndex vb : cls.virtual_bases())
+        out.append(base_class_of(vb));
+    for (EntityIndex base : cls.bases())
         if (!entity_table[base].virtual_base)
             out.append(base_class_of(base));
-    for (EntityIndex member : members_of(x)) {
+    for (EntityIndex member : cls.members()) {
         const Entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
@@ -3561,7 +3557,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     /* (a copy: a probe below may make entities, which moves the table) */
     const Entity x = entity_table[c];
     /* [class.union] before C++11: the members of a union */
-    if (x.union_) {
+    if (class_of(c).is_union()) {
         VTRY(union_members, cxx03_union_members(c, n));
     }
     for (EntityIndex member_index : members_of(x)) {

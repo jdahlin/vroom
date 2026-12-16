@@ -1072,7 +1072,7 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return;
     const Entity &x = entity_table[c];
-    if (x.defined || x.details().size)
+    if (x.defined || class_of(c).size())
         return;
     if (!x.instantiation) {
         complete_member_class(c);
@@ -1362,7 +1362,7 @@ bool SemanticAnalysis::require_complete(EntityIndex c) const
         return true;
     lazy().complete_instantiation(c);
     const Entity &x = entity_table[c];
-    return x.details().size || x.defined;
+    return class_of(c).size() || x.defined;
 }
 
 bool SemanticAnalysis::require_complete(QualifiedType t) const

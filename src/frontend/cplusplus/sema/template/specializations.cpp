@@ -2744,7 +2744,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
     if (!k.defined)
         return ill_formed(n, "an explicit instantiation of an undefined class",
                           "temp.explicit");
-    if (k.union_)
+    if (class_of(c).is_union())
         return not_supported_because(n, "temp.explicit",
                                      "an explicit instantiation of a union");
     if (!member_class) {

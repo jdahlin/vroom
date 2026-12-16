@@ -4290,8 +4290,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     bool pure_dispatched =
         called && member && entity_table[called].pure &&
         entity_table[called].virtual_ &&
-        entity_table[entity_table[called].enclosing].details().destructor !=
-            called &&
+        class_of(entity_table[called].enclosing).destructor() != called &&
         (operator_expression || !callee_is_qualified(n));
     if (called && !unevaluated && !pure_dispatched &&
         entity_table[called].kind == Entity::Kind::Function) {
