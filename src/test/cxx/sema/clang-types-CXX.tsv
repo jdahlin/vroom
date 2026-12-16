@@ -5117,7 +5117,6 @@ D	79:8	void (int &, int &)
 D	99:8	void (...)
 E	11:3-11:8	prvalue	void
 E	11:5-11:7	prvalue	int	42
-E	17:5-17:7	prvalue	int	42
 E	52:5-53:6	-
 E	53:5-53:6	-
 E	55:12-55:14	-
