@@ -4091,7 +4091,9 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 continue;
             /* [ext:gnu_attributes] [impl.clang] a function with clang's
                enable_if is another than one without */
-            if (x.gnu_flags.has(GnuFlag::EnableIf) !=
+            /* (two with conditions are overloads: the conditions, a
+               member's analysed per call, are not compared) */
+            if (x.gnu_flags.has(GnuFlag::EnableIf) ||
                 m.gnu_flags.has(GnuFlag::EnableIf))
                 continue;
             /* conversion functions to different types have different
