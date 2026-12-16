@@ -20,6 +20,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
@@ -2587,7 +2588,10 @@ bool SemanticAnalysis::initializer_names_nothing(SyntaxRef init) const
 void SemanticAnalysis::aggregate_class_elements(
     EntityIndex c, OwnedArray<AggregateClassElement> &out) const
 {
-    for_each_direct_subobject(c, [&](const DirectSubobject &sub) {
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return;
+    cls->for_each_direct_subobject([&](const DirectSubobject &sub) {
         AggregateClassElement e;
         e.type = sub.type;
         e.member = sub.member;

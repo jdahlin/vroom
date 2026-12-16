@@ -32,6 +32,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -267,10 +268,10 @@ SemanticAnalysis::conversion_function_declared_by(EntityIndex c,
  */
 bool SemanticAnalysis::conversion_ignores_value_category(EntityIndex c) const
 {
-    if (entity_table[c].kind != Entity::Kind::ClassType)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
         return false;
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_spec : bases_of(x))
+    for (EntityIndex base_spec : cls->bases())
         if (!conversion_ignores_value_category(base_class_of(base_spec)))
             return false;
     return std::ranges::none_of(

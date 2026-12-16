@@ -6,6 +6,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -489,78 +490,73 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     }
     AnalysisResult sub_result = AnalysisResult::WellFormed;
     bool stopped = false;
-    for_each_direct_subobject(compared, [&](const DirectSubobject &sub) {
-        EntityIndex base = 0;
-        EntityIndex member = 0;
-        QualifiedType type = sub.type;
-        if (sub.is_base) {
-            base = sub.entity;
-            type = entity_table[base].type;
-        } else {
-            member = sub.member;
-        }
-        std::array<ExpressionMeaning, 2> sides;
-        size_t issued = diagnostics.messages.size();
-        for (size_t k = 0; k < 2; k++) {
-            AnalysisResult r = AnalysisResult::WellFormed;
-            if (of_class && k == 0)
-                r = this_object(at, sides[k]);
-            else
-                r = named_entity(at, entity_index_in(parameters[k]), sides[k],
-                                 false);
-            if (r == AnalysisResult::WellFormed && base)
-                r = to_base(at, base, sides[k]);
-            else if (r == AnalysisResult::WellFormed)
-                r = member_access(at, member, sides[k]);
+    if (Optional<sema::Class> cls = as_class(compared)) {
+        cls->for_each_direct_subobject([&](const DirectSubobject &sub) {
+            EntityIndex base = 0;
+            EntityIndex member = 0;
+            QualifiedType type = sub.type;
+            if (sub.is_base) {
+                base = sub.entity;
+                type = entity_table[base].type;
+            } else {
+                member = sub.member;
+            }
+            std::array<ExpressionMeaning, 2> sides;
+            size_t issued = diagnostics.messages.size();
+            for (size_t k = 0; k < 2; k++) {
+                AnalysisResult r = AnalysisResult::WellFormed;
+                if (of_class && k == 0)
+                    r = this_object(at, sides[k]);
+                else
+                    r = named_entity(at, entity_index_in(parameters[k]),
+                                     sides[k], false);
+                if (r == AnalysisResult::WellFormed && base)
+                    r = to_base(at, base, sides[k]);
+                else if (r == AnalysisResult::WellFormed)
+                    r = member_access(at, member, sides[k]);
+                if (r != AnalysisResult::WellFormed) {
+                    sub_result = r;
+                    stopped = true;
+                    return false;
+                }
+            }
+            Optional<OwnedArray<SemanticIndex> &> collected;
+            if (three_way)
+                collected = statements;
+            AnalysisResult r =
+                compare_subobjects(at, type, sides[0], sides[1], all, any,
+                                   deleted, collected, category, constant);
+            if (deleted) {
+                /* [class.eq]/2: "A defaulted == operator function for class C
+               is defined as deleted if ... overload resolution as applied
+               to find the corresponding == operator ... results in an
+               ambiguity or a function that is deleted or inaccessible":
+               not an error where it is declared */
+                diagnostics.discard_since(issued);
+                entity_table[last_declared].deleted = true;
+                OwnedArray<SemanticIndex> none;
+                block = block_statement(at, none);
+                stopped = true;
+                return false;
+            }
             if (r != AnalysisResult::WellFormed) {
                 sub_result = r;
                 stopped = true;
                 return false;
             }
-        }
-        Optional<OwnedArray<SemanticIndex> &> collected;
-        if (three_way)
-            collected = statements;
-        AnalysisResult r = AnalysisResult::WellFormed;
-        {
-            /* an inaccessible comparison operator is one more that does not
-               work ([class.eq]/2): not an error where it is declared */
-            DiagnosticsSuppressed hush(diagnostics);
-            r = compare_subobjects(at, type, sides[0], sides[1], all, any,
-                                   deleted, collected, category, constant);
-        }
-        if (r == AnalysisResult::IllFormed)
-            deleted = true;
-        if (deleted) {
-            /* [class.eq]/2: "A defaulted == operator function for class C
-               is defined as deleted if ... overload resolution as applied
-               to find the corresponding == operator ... results in an
-               ambiguity or a function that is deleted or inaccessible":
-               not an error where it is declared */
-            diagnostics.discard_since(issued);
-            entity_table[last_declared].deleted = true;
-            OwnedArray<SemanticIndex> none;
-            block = block_statement(at, none);
-            stopped = true;
-            return false;
-        }
-        if (r != AnalysisResult::WellFormed) {
-            sub_result = r;
-            stopped = true;
-            return false;
-        }
-        if (three_way && equal_known && !equal_deleted) {
-            size_t before = diagnostics.messages.size();
-            bool unused = true;
-            AnalysisResult q = compare_subobjects(
-                at, type, sides[0], sides[1], equal_all, equal_any,
-                equal_deleted, none_value, category, unused);
-            diagnostics.discard_since(before);
-            if (q != AnalysisResult::WellFormed)
-                equal_known = false;
-        }
-        return true;
-    });
+            if (three_way && equal_known && !equal_deleted) {
+                size_t before = diagnostics.messages.size();
+                bool unused = true;
+                AnalysisResult q = compare_subobjects(
+                    at, type, sides[0], sides[1], equal_all, equal_any,
+                    equal_deleted, none_value, category, unused);
+                diagnostics.discard_since(before);
+                if (q != AnalysisResult::WellFormed)
+                    equal_known = false;
+            }
+            return true;
+        });
+    }
     if (stopped)
         return sub_result;
     if (three_way) {

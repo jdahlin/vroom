@@ -356,6 +356,7 @@ class SemanticAnalysis;
 namespace sema
 {
 class Enum;
+class Class;
 struct PriorDeclaration;
 } // namespace sema
 
@@ -2807,6 +2808,7 @@ class SemanticAnalysis
     /* the per-subclause analyses read the rest of the analysis (as clang's
        SemaBase classes read Sema) */
     friend class sema::Enum;
+    friend class sema::Class;
 
     /* [basic.link]: every declaration of the translation unit, in order */
     void translation_unit();
@@ -2860,6 +2862,10 @@ class SemanticAnalysis
     Entities entity_table;
     /* the EnumProperties of the enumerations (sema::Enum) */
     StableArray<EnumProperties> enum_records;
+    /* e as a class, none if it is no class */
+    Optional<sema::Class> as_class(EntityIndex e) const;
+    /* the class t is the type of, complete or not */
+    Optional<sema::Class> as_class(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */
