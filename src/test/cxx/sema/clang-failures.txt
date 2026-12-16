@@ -247,7 +247,6 @@ verdict SemaCXX/cxx1z-class-template-argument-deduction.cpp -std=c++1z -DERRORS 
 verdict SemaCXX/cxx1z-constexpr-lambdas.cpp -std=c++1z -fblocks: ill-formed for us, accepted by clang: line 129 (1 declarations)
 verdict SemaCXX/cxx1z-constexpr-lambdas.cpp -std=c++20 -fblocks: ill-formed for us, accepted by clang: line 129 (1 declarations)
 verdict SemaCXX/cxx20-using-enum.cpp -std=c++20: ill-formed for us, accepted by clang: line 220 (1 declarations)
-verdict SemaCXX/cxx2a-compat.cpp -std=c++17 -Wc++20-compat-pedantic: ill-formed for us, accepted by clang: line 40 (1 declarations)
 verdict SemaCXX/cxx2a-consteval.cpp -std=c++2a -Wno-unused-value -Wno-vla: ill-formed for us, accepted by clang: line 1270 (1 declarations)
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++17 -Wno-c++20-designator -pedantic-errors: ill-formed for us, accepted by clang: line 152 (1 declarations)
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Werror=c99-designator -Wno-reorder-init-list -Wno-initializer-overrides: ill-formed for us, accepted by clang: line 152 (1 declarations)
