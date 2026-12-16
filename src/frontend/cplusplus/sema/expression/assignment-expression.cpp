@@ -486,12 +486,6 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     bool reported_at_class = !by_move && cxx03_assignment_used(c);
     if (!reported_at_class && ((!by_move && copy_assignment_deleted(c)) ||
                                bytewise_const_member(c))) {
-        /* [impl.clang] -fms-compatibility keeps the copy assignment
-           operator beside a user-declared move constructor */
-        if (tokens.files.behavior.microsoft_compatibility)
-            return not_supported_because(
-                n, "class.copy.assign",
-                "a deleted copy assignment under Microsoft compatibility");
         return ill_formed(n,
                           "the implicitly-declared copy assignment operator "
                           "is defined as deleted",
