@@ -277,8 +277,8 @@ relative to it); `TODO.md` stays at the top.
     application and range-extension thunks (`ld/*.cpp`, parts of the
     linker's module);
     `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
-    included by `codegen/codegen-internal.h`), expressions, statements, calls (AAPCS64
-    and Apple's), builtins, inline asm, the record optimizer (`opt.cpp`), the
+    included by `codegen/codegen-internal.h`), the calling conventions (`abi.cpp`:
+    AAPCS64 and Apple's), inline asm, the record optimizer (`opt.cpp`), the
     printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
     in the `codegen` module (`codegen_SRC`).
   - `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.h`: folding,

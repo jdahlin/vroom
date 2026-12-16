@@ -10698,7 +10698,6 @@ E	348:10-348:11	prvalue	int	1
 E	386:12-386:13	prvalue	int	5
 E	386:20-386:22	prvalue	int *
 E	386:21-386:22	lvalue	int
-E	406:11-406:47	prvalue	int
 E	421:15-421:61	prvalue	bool	1
 E	421:16-421:61	prvalue	bool	0
 E	433:15-433:62	prvalue	bool	1
@@ -10812,7 +10811,6 @@ E	348:10-348:11	prvalue	int	1
 E	386:12-386:13	prvalue	int	5
 E	386:20-386:22	prvalue	int *
 E	386:21-386:22	lvalue	int
-E	406:11-406:47	prvalue	int
 E	421:15-421:61	prvalue	bool	1
 E	421:16-421:61	prvalue	bool	0
 E	433:15-433:62	prvalue	bool	1
@@ -26859,6 +26857,7 @@ E	482:13-482:18	lvalue	int
 E	499:22-499:28	-
 E	499:27-499:28	prvalue	int	1
 E	556:13-556:17	prvalue	float	f0x1.0000000000000p+0
+E	556:13-556:21	-
 E	614:15-614:16	prvalue	int	0
 E	621:17-621:18	lvalue	int
 E	621:17-621:20	prvalue	int
@@ -27105,6 +27104,7 @@ E	482:13-482:18	lvalue	int
 E	499:22-499:28	-
 E	499:27-499:28	prvalue	int	1
 E	556:13-556:17	prvalue	float	f0x1.0000000000000p+0
+E	556:13-556:21	-
 E	614:15-614:16	prvalue	int	0
 E	621:17-621:18	lvalue	int
 E	621:17-621:20	prvalue	int
@@ -27351,6 +27351,7 @@ E	482:13-482:18	lvalue	int
 E	499:22-499:28	-
 E	499:27-499:28	prvalue	int	1
 E	556:13-556:17	prvalue	float	f0x1.0000000000000p+0
+E	556:13-556:21	-
 E	614:15-614:16	prvalue	int	0
 E	621:17-621:18	lvalue	int
 E	621:17-621:20	prvalue	int
@@ -27597,6 +27598,7 @@ E	482:13-482:18	lvalue	int
 E	499:22-499:28	-
 E	499:27-499:28	prvalue	int	1
 E	556:13-556:17	prvalue	float	f0x1.0000000000000p+0
+E	556:13-556:21	-
 E	614:15-614:16	prvalue	int	0
 E	621:17-621:18	lvalue	int
 E	621:17-621:20	prvalue	int
@@ -27843,6 +27845,7 @@ E	482:13-482:18	lvalue	int
 E	499:22-499:28	-
 E	499:27-499:28	prvalue	int	1
 E	556:13-556:17	prvalue	float	f0x1.0000000000000p+0
+E	556:13-556:21	-
 E	614:15-614:16	prvalue	int	0
 E	621:17-621:18	lvalue	int
 E	621:17-621:20	prvalue	int
@@ -28089,6 +28092,7 @@ E	482:13-482:18	lvalue	int
 E	499:22-499:28	-
 E	499:27-499:28	prvalue	int	1
 E	556:13-556:17	prvalue	float	f0x1.0000000000000p+0
+E	556:13-556:21	-
 E	614:15-614:16	prvalue	int	0
 E	621:17-621:18	lvalue	int
 E	621:17-621:20	prvalue	int
@@ -38435,6 +38439,7 @@ D	26:6	void ()
 D	27:9	int (*)(int)
 D	28:10	void (*)(int)
 D	31:6	void ()
+E	33:3-33:8	prvalue	int
 E	33:5-33:7	prvalue	int	17
 @	CXX/expr/expr.prim/expr.prim.lambda/p6.cpp	-std=c++1z
 D	6:6	void ()
@@ -38450,6 +38455,7 @@ D	26:6	void ()
 D	27:9	int (*)(int)
 D	28:10	void (*)(int)
 D	31:6	void ()
+E	33:3-33:8	prvalue	int	1
 E	33:5-33:7	prvalue	int	17
 @	CXX/expr/expr.prim/expr.prim.lambda/p7.cpp	-Werror=return-type -std=c++11
 D	4:6	void ()
@@ -39104,10 +39110,6 @@ D	6:17	void ()
 D	9:18	int
 @	CXX/over/over.built/p16.cpp	-std=c++11 -Wno-tautological-compare
 E	3:30-3:37	-
-E	74:3-74:16	prvalue	void
-E	74:9-74:16	lvalue	<dependent type>
-E	74:10-74:15	lvalue	<dependent type>
-E	74:14-74:15	lvalue	volatile int ***
 @	CXX/over/over.built/p17.cpp	-std=c++11 -Wno-tautological-compare
 E	3:30-3:37	-
 @	CXX/over/over.built/p24.cpp	-std=c++11
@@ -39374,7 +39376,6 @@ E	179:17-179:33	-
 E	180:18-180:34	-
 E	204:34-204:39	prvalue	bool	0
 E	206:14-206:38	-
-E	215:21-215:28	prvalue	std::nullptr_t
 E	222:11-222:12	prvalue	int	0
 E	222:11-222:19	-
 E	235:11-235:21	prvalue	bool
@@ -39415,8 +39416,10 @@ D	19:5	int
 D	20:5	int
 D	21:5	int
 D	48:13	bool
+D	49:25	bool
 E	20:10-20:20	prvalue	int
 E	20:12-20:13	prvalue	int	0
+E	49:17-49:23	-
 @	CXX/over/over.match/over.match.funcs/over.match.oper/p8-2a.cpp	-std=c++2a
 D	25:16	bool (int, int)
 E	9:55-9:60	lvalue	const char[4]
@@ -39558,11 +39561,6 @@ E	81:16-81:34	lvalue	float
 D	21:6	void ()
 D	57:6	void ()
 D	62:7	int
-E	22:3-22:16	prvalue	<bound member function type>
-E	22:3-22:18	prvalue	void
-E	23:3-23:16	lvalue	<dependent type>
-E	23:3-23:18	prvalue	<dependent type>
-E	26:3-26:36	-
 E	58:3-58:30	prvalue	void
 @	CXX/over/over.oper/over.literal/p2.cpp	-std=c++11
 D	3:6	void (const char *)
@@ -43313,8 +43311,6 @@ E	43:42-43:43	prvalue	int	0
 E	43:45-43:46	prvalue	int	0
 E	44:17-44:32	prvalue	double *
 E	44:29-44:31	lvalue	double *
-E	54:3-54:19	prvalue	void
-E	55:3-55:39	prvalue	void
 E	64:3-64:26	prvalue	void
 E	64:23-64:25	lvalue	int (*)(int, float, double)
 E	65:3-65:31	prvalue	void
@@ -43726,11 +43722,7 @@ D	150:10	void (&)(int) noexcept
 D	155:10	void (&)(int)
 D	156:10	void (&)(int) noexcept
 E	130:29-130:30	-
-E	131:35-131:36	-
-E	139:12-139:13	-
-E	140:18-140:19	-
 E	147:53-147:58	-
-E	148:53-148:58	-
 E	149:53-149:57	-
 E	150:53-150:57	-
 @	CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p4.cpp	-std=c++11
@@ -43751,9 +43743,6 @@ D	131:15	const int (&)[3]
 D	139:16	int (&)[3]
 D	140:22	const int (&)[3]
 E	130:29-130:30	-
-E	131:35-131:36	-
-E	139:12-139:13	-
-E	140:18-140:19	-
 @	CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p4.cpp	-std=c++17
 D	11:14	const int &
 D	27:31	int *const *const *const
@@ -43778,11 +43767,7 @@ D	150:10	void (&)(int) noexcept
 D	155:10	void (&)(int)
 D	156:10	void (&)(int) noexcept
 E	130:29-130:30	-
-E	131:35-131:36	-
-E	139:12-139:13	-
-E	140:18-140:19	-
 E	147:53-147:58	-
-E	148:53-148:58	-
 E	149:53-149:57	-
 E	150:53-150:57	-
 @	CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p5.cpp	-std=c++1z

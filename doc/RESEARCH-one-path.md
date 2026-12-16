@@ -3,7 +3,32 @@
 2026-12-16, at `7a5e7d858` (the special-members pilot, PR 1402, net -4,027 lines).
 Question: where else in the C++ front end do several paths answer one question of the
 language, or does code predict what a general operation would say instead of calling it?
-Nothing here is implemented.
+A to D are implemented since, on the same pull request: see "Outcome". The rest of this
+document is the investigation as it was written, with its estimates.
+
+## Outcome
+
+Lines in `src/` without the tests, per step.
+
+| Step | Net lines | Estimated | What is left |
+|---|---:|---|---|
+| Special members (the pilot) | -4,437 | | |
+| A, built-in operator candidates | -1,063 | -900 to -1,150 | |
+| B, user-defined conversions | -1,582 | -700 to -1,300 | |
+| C, one form of a dependent expression | -1,675 | -1,200 to -2,500 | |
+| D, constant addresses | -202 | -1,000 to -2,000 | the evaluator's own places (`evaluate_object`) |
+| Emitters from before VIR, unused | -2,664 | not listed | |
+| Corrections after the rebase | +63 | | |
+
+E is not started.
+
+User instructions against main, `-fsyntax-only`: OpenTTD's files -0.3 to -4.9 %,
+nlohmann's json tests -6 %, all of libstdc++'s headers in one file -0.3 %; alone,
+`<string>` +2.5 %, `<ranges>` +2.0 %, `<algorithm>` +1.3 % (the types written in
+dependent expressions are collected as the template is read, not when it is mangled).
+
+Known gap: a class or closure as a template argument (`template <auto F>` given a lambda)
+whose copy main refused as not implemented is now reported as having no viable function.
 
 **Answer:** yes, in five places; none is shown to be as large as the pilot. The best
 next pilot is **A, built-in operator candidates**: the best counted, the most contained,
