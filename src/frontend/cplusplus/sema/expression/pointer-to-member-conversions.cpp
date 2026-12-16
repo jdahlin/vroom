@@ -69,7 +69,10 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     }
     EntityIndex b = source.entity, d = target.entity;
     if (b == d) {
-        if (qualification_convertible(m.type, to)) {
+        /* [conv.fctptr]/1: a pointer to noexcept member function to one
+           without */
+        if (qualification_convertible(m.type, to) ||
+            member_function_pointer_convertible(m.type, to)) {
             member_pointer_qualification(m, to);
             return AnalysisResult::WellFormed;
         }

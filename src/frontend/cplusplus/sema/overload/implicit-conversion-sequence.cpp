@@ -261,6 +261,11 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             s.rank = 0;
             return s;
         }
+        if (member_function_pointer_convertible(from, to)) {
+            s.rank = 0;
+            s.identity = false;
+            return s;
+        }
         if (f.operand.unqualified() != t.operand.unqualified())
             return of_form(Sequence::Form::Bad);
         /* [conv.mem]/2: "A prvalue of type "pointer to member of B of type
