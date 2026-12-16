@@ -151001,6 +151001,7 @@
 @	src/test/cxx/sema/gram/class.copy.elision-ref-qualified-conversion-cxx98.cpp	-std=c++98 -Wno-c++11-extensions
 11:10	6:3	10:6
 19:10	18:6
+@	src/test/cxx/sema/gram/class.ctor-nullability-qualifier.cpp	-std=c++20
 @	src/test/cxx/sema/gram/class.ctor-specialization-template-id-name.cpp	-std=c++98
 @	src/test/cxx/sema/gram/class.ctor-template-id.cpp	-std=c++98
 @	src/test/cxx/sema/gram/class.ctor-template-id.cpp	-std=c++17
@@ -153505,6 +153506,8 @@
 @	src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	-std=c++20
 11:34	7:3
 12:34	8:3
+@	src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20 -isystem @RESOURCE@
+16:11	14:19
 @	src/test/cxx/sema/gram/over.match.conv-ambiguous-reference-results.cpp	-std=c++98
 12:36	9:3	12:13
 14:15	13:13
@@ -154043,6 +154046,7 @@
 40:30	40:18
 40:32	38:9
 @	src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20
+@	src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.param-function-type-parameter-adjusted.cpp	-std=c++17
 13:59	11:33
 16:69	11:33
