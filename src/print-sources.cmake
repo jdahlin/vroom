@@ -1,4 +1,4 @@
-# The source files of v++ on a Windows host, one per line: cmake -P src/print-sources.cmake (bench/msvc-self.py
+# The source files of v++ on a Windows host, one per line: cmake -P src/print-sources.cmake (src/scripts/msvc-self.py
 # compiles them for the MSVC target).  The lists are sources.cmake's, the same as CMakeLists.txt builds from.
 set(CMAKE_CURRENT_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 set(CMAKE_HOST_WIN32 TRUE)

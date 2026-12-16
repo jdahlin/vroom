@@ -135,7 +135,7 @@ blocks holds its 16 MB stack and its thread-local memory.
 Who decides how many compile jobs run at once: **make's `-j`**, capped by
 vccd's worker count (20).  vccd does not read `MAKEFLAGS` or a jobserver (no
 occurrence of either under `src`); its own `-j` is given by no build
-script (`bench/vccd-kbuild.sh:26`; only `bench/vccd-cc.py:20` passes `-j 6`).
+script (`src/scripts/vccd-kbuild.sh:26`; only `src/scripts/vccd-cc.py:20` passes `-j 6`).
 make and vccd therefore count twice: make's `-j 14` processes (shims, mostly
 asleep) and vccd's threads.  PLAN-fas2.md:160-173 (one CPU pool, work
 stealing, P/E by QoS, I/O threads for reads and writes, the accept thread
@@ -180,7 +180,7 @@ functions; objects byte-identical for T=1 and 8):
 Per-function work scales 5.8x on 8 threads, and with VIR it is two thirds of
 the compile: worth having when cores are free, worthless (B) when they are not.
 
-**D. vccd, 168 TUs through the shim, 6 clients** (`vccdm.py`, as `bench/vccd-cc.py`):
+**D. vccd, 168 TUs through the shim, 6 clients** (`vccdm.py`, as `src/scripts/vccd-cc.py`):
 
 | vccd workers | clients | groups | wall | vccd CPU | max RSS | cache flushes |
 |---|---|---|---|---|---|---|
@@ -240,7 +240,7 @@ of a default build has no request in flight at all: make sets the wall time.
 
 | Id | Lens | Class | Evidence | What it costs | Proposed home or fix | Size | Risk | Proof |
 |---|---|---|---|---|---|---|---|---|
-| Q-SCHED-01 | L3 | thread | `vccd.c:250-287`; comment :131-137; 3.2 D last row | two concurrent builds: 13.7x wall, 5x CPU, 4.4x memory; 105 flushes for 168 TUs; memory restart (6 GB, :183) soon after | caches keyed by build (or validated by mtime) instead of one global generation; at least no flush while the previous group still has jobs running | M | medium: cache validity | `bench/vccd-test.py` + a two-group case (`vccdm.py R 6 6 2`: flushes must be 0 or 1) |
+| Q-SCHED-01 | L3 | thread | `vccd.c:250-287`; comment :131-137; 3.2 D last row | two concurrent builds: 13.7x wall, 5x CPU, 4.4x memory; 105 flushes for 168 TUs; memory restart (6 GB, :183) soon after | caches keyed by build (or validated by mtime) instead of one global generation; at least no flush while the previous group still has jobs running | M | medium: cache validity | `src/scripts/vccd-test.py` + a two-group case (`vccdm.py R 6 6 2`: flushes must be 0 or 1) |
 | Q-SCHED-02 | L3 | thread | 2.1 column "thread count": six sources; no `MAKEFLAGS`; `_SC_NPROCESSORS_ONLN` ignores cgroup and affinity (`vccd.c:1889`, `ld.c:5765`) | nesting without a cap: 20 workers x `VCC_THREADS` + 7 link threads + 3 I/O; F: compiles are off the CPU 43-72 % of their time in flight above `-j 6`; CI containers get the host's count | one `sched_ncpu()` (P/E on macOS, `sched_getaffinity` and cgroup `cpu.max` on Linux, an override), one budget that all work draws from | M | low | `vbench.py gate`; D and F rerun as an A/B |
 | Q-SCHED-03 | L3 | thread | `ld.c:285-313` (broadcast, `job.active = pool_started - 1`), :294-297 (frozen size), 23 call sites; 3.2 E | small link 2.3x slower and 5.5x the CPU; big link 3.1x CPU for 1.56x; 630 links in an allmod build run next to compiles | shared parallel-for with a grain (serial below a threshold) that wakes only as many workers as there are chunks, from the common budget | M | low: phases already index-parallel | `VCC_LDCMP=1 vcc-ctests.py`, `vlink-opts.py`, kernel boot; E rerun |
 | Q-SCHED-04 | L3, L8 | global state | `ld.c:6542,6674` (87 statics), `ldmacho.c:744` (20), `vccd.c:1188` for `objcopy.c:45-47` (3) | one link, one Mach-O link, one objcopy at a time; the waiting request holds a worker; `pfor` cannot be shared | a link context struct (objcopy first: three variables); then `ldlock` goes | S objcopy, L `ld.c` | low / medium | `vobjcopy-cmp.sh`, `vlink-bad.py`, `VCC_LDCMP=1`, TSan `vccd-cc.py` |
@@ -372,10 +372,10 @@ also serves.
 ## 7. Not covered
 
 - Not run: a kernel build (not allowed here).  F uses old logs; the plan
-  should make it a controlled A/B: `bench/vccd-kbuild.sh` at `-j 6, 10, 14, 20`
+  should make it a controlled A/B: `src/scripts/vccd-kbuild.sh` at `-j 6, 10, 14, 20`
   with vccd `-j 10` against the default, recording the compile phase, the sum
   of time in flight against vccd's CPU, and `sample` of blocked workers
-  (`bench/vccd-sample.py`).
+  (`src/scripts/vccd-sample.py`).
 - Not measured: time lost in `vlex_get`'s spin (Q-SCHED-08), the share of a
   worker's time in the blocking calls of 2.4, and whether writing `.o` on I/O
   threads gains anything (count `write_file` time per job with `vperf`, then
@@ -388,7 +388,7 @@ also serves.
 - Read by lock and thread site only, not in full: `ld/ld.c`, `frontend/lex/lex.c`
   outside :1525-2064, `driver/ppdriver.c` outside the parts cited,
   `frontend/c/replay.c`, `frontend/pp/hcentry.c`, `utils/ar.c`, `utils/rsh.c`, `ld/objcopy.c`.
-  The duplicate scan (`bench/quality.py --clones`) was not run for this area:
+  The duplicate scan (`src/scripts/quality.py --clones`) was not run for this area:
   the five thread bodies and three queues are the same idea written
   differently, which it cannot see.
 - `contrib/phase1/` (vroomd) and the fuzz drivers were not read.

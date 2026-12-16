@@ -21,9 +21,9 @@ the `as_SRC` list in `src/Makefile`.  Later steps own `src/obj/`,
 ## Steps
 
 Each step is one PR.  Proof for each: `make -C src -j 3 vcc` unity and
-`VCC_UNITY= OUT=../build/src-parts`, `bench/vas-obj.py`, `bench/vas-enc.py
-$PWD/src/test/vas`, `bench/vcc-ctests.py --suite vcc`, `bench/vcc-cfi.py`,
-`bench/vcc-dwarf.py`.
+`VCC_UNITY= OUT=../build/src-parts`, `src/scripts/vas-obj.py`, `src/scripts/vas-enc.py
+$PWD/src/test/vas`, `src/scripts/vcc-ctests.py --suite vcc`, `src/scripts/vcc-cfi.py`,
+`src/scripts/vcc-dwarf.py`.
 
 ### 1. Split `as/as.c` (moves only) -- this PR
 

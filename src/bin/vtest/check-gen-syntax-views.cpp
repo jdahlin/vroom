@@ -835,9 +835,9 @@ int run_syntax_views(Context &c)
     spec.dir = vtest_suite::text_format("%s/cxx-spec", spec_dir);
     char *readme = vtest_suite::text_format("%s/README.md", spec.dir);
     if (access(readme, 0) != 0) {
-        c.print(
-            "gen-syntax-views: no %s; bench/fetch-testsuites.sh spec makes it",
-            spec.dir);
+        c.print("gen-syntax-views: no %s; src/scripts/fetch-testsuites.sh spec "
+                "makes it",
+                spec.dir);
         return 1;
     }
     load_spec(spec);

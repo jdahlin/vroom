@@ -186,7 +186,7 @@ int msvc_run_judge(const char *known_path, const char *results, char **report)
             }
             if (!strncmp(line, "PASS", 4))
                 out = text_format("%sXPASS %s passes but is listed in "
-                                  "bench/msvc-run-known.txt\n",
+                                  "src/scripts/msvc-run-known.txt\n",
                                   out, name);
             else
                 out = text_format("%s%s  (listed with: %s)\n", out, line,
@@ -239,7 +239,7 @@ int msvc_run_main(int argc, char **argv)
         return 0;
     }
     if (!strcmp(argv[2], "judge")) {
-        const char *known = "bench/msvc-run-known.txt";
+        const char *known = "src/scripts/msvc-run-known.txt";
         for (int i = 4; i + 1 < argc; i++)
             if (!strcmp(argv[i], "--known"))
                 known = argv[i + 1];

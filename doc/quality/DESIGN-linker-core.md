@@ -20,12 +20,12 @@ that make it, the proof of each, and what stays per format.
   archive reader (`common/archive-reader.c`, #236), the diagnostics function
   (`struct ld_diagnostics`, `ld/diagnostics.c`, #238), response files
   (`ld_main` expands them before choosing the format).
-- **No Mach-O harness.**  Nothing in `bench/` or CI links Mach-O with vld (the
+- **No Mach-O harness.**  Nothing in `src/scripts/` or CI links Mach-O with vld (the
   self build links with the host cc), which is how a layout bug that crashed
   vld on half of the small test programs went unseen (#237).  The proof of
   every Mach-O PR below is a comparison script (80 programs of `src/test/vcc`
   compiled with `v++ -c`, linked by base and new vld, byte-compared and run,
-  plus error cases); checking it in as `bench/vlink-macho.py` (macOS only) is
+  plus error cases); checking it in as `src/scripts/vlink-macho.py` (macOS only) is
   the first PR.
 
 ## The core
@@ -56,7 +56,7 @@ Per format, and staying so:
 
 Each builds and passes alone, and none changes an output byte.
 
-0. **`bench/vlink-macho.py`**: the comparison above, against a base
+0. **`src/scripts/vlink-macho.py`**: the comparison above, against a base
    directory (`--base`), as `vlink-pool.py` does for ELF.
 1. **Mach-O state in a context.**  Its file-scope per-link variables go into
    `struct macho_context`, created per link and passed as a parameter;

@@ -165,7 +165,7 @@ replaces a call with a copy of the callee's pre-IR.
 
 | Step | Content | Done when |
 |---|---|---|
-| I0 | `bench/inline-measure.py`: the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
+| I0 | `src/scripts/inline-measure.py`: the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
 | I1 (done: the loop-depth limit, `WALK_INLINE_VIR_OUTSIDE_LOOP_MAX`) | Tune the walker's policy: a limit for `inline` and one for others, loop depth of the call site | no benchmark slower, SQLite text not larger; a table in this file |
 | I2 (built for directly built C++, see below the table; the gate below is the original) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
 | I3 | Any control flow, loops, slots, calls (bottom-up) | I2's gate, `inline` suite |

@@ -54,7 +54,7 @@ the one run on the tree is the cast pilot in `PLAN-cxx-style.md` section 1.
    - `owned-alloc`: `malloc`/`calloc`/`free` pairs to `owned.h`.
    - `index-type NAME`: an integer alias to a distinct type: its
      declarations, then each conversion listed.
-3. **`bench/refactor.py`: the frame** (section 4), so a rewrite is one
+3. **`src/scripts/refactor.py`: the frame** (section 4), so a rewrite is one
    command per module.
 4. **Later, in vcc**: the C++ front end has the syntax tree, types and
    locations, and the diagnostics engine already carries fix-its (`vcc
@@ -64,7 +64,7 @@ the one run on the tree is the cast pilot in `PLAN-cxx-style.md` section 1.
 
 ## 4. The frame for every rewrite
 
-`bench/refactor.py RULE [--module M] [--check]`:
+`src/scripts/refactor.py RULE [--module M] [--check]`:
 
 1. Start from a clean tree; record the base build (`vbench.py mkbase`).
 2. Run the tool on the module's files (clang-tidy check, Transformer rule
@@ -73,7 +73,7 @@ the one run on the tree is the cast pilot in `PLAN-cxx-style.md` section 1.
    for hand work, not a failure.
 4. Check: `make vcc` and `make cplusplus-check`; **the defined symbols of
    every object unchanged, unless the rule renames them** (catches the `##`
-   drift above); `bench/vcc-same.py --base` byte-identical; `vcc-ctests.py`
+   drift above); `src/scripts/vcc-same.py --base` byte-identical; `vcc-ctests.py`
    and `vcc-diff.py cmp`; `vbench.py gate` for rewrites in headers.
 5. Commit the result with the command line in the message, so that after
    a rebase the commit is redone, not merged.
@@ -84,7 +84,7 @@ solved by rerunning it on main.
 ## Status
 
 Built 2026-11-28 (the database since from main's `make -C src
-compile-commands VCC_UNITY=`, `src/tools/compile-commands.py`) and `bench/refactor.py tidy|check` (section 4 with clang-tidy
+compile-commands VCC_UNITY=`, `src/tools/compile-commands.py`) and `src/scripts/refactor.py tidy|check` (section 4 with clang-tidy
 rules; Transformer and ast-grep rules not yet).  Tried: `modernize-use-nullptr`
 on `src/common` (2 files, 4,524 outputs identical, 34 s) and CamelCase
 types on `src/utils` (12 renames, symbols equal after the map, 16 s); both
@@ -92,9 +92,9 @@ discarded, the rewrites themselves wait for PLAN-cxx-style C2 and C6.
 
 ## 5. Order
 
-1. `compile-commands` and `bench/refactor.py` with clang-tidy rules: casts
+1. `compile-commands` and `src/scripts/refactor.py` with clang-tidy rules: casts
    and `nullptr` (C2), `using` (C3).
-2. `libclang-23-dev` in `ci/setup-debian.sh`; `conditional-to-if` (C4).
+2. `libclang-23-dev` in `.github/ci/setup-debian.sh`; `conditional-to-if` (C4).
 3. Review of the `##` macros; `namespace-wrap` per module (C5); the
    CamelCase rename by clang-tidy with the symbol check (C6).
 4. ast-grep only where a rule is purely syntactic and a Transformer rule

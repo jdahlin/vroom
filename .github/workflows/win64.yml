@@ -1,14 +1,14 @@
 # Windows x64 (x86_64-w64-mingw32) target, doc/PLAN-win64.md WIN9.  One job:
 #
 #   wine    x86-64 Linux in the Debian container: Wine and the pinned
-#           llvm-mingw sysroot (ci/setup-debian.sh win64), then
+#           llvm-mingw sysroot (.github/ci/setup-debian.sh win64), then
 #           cmake --workflow --preset win64: the suites under Wine (clang's reference,
 #           vlink's PE images, libvccrt), vlink-pe, vccrt-test, var COFF, and
 #           the guarded steps that switch on when vcc's Windows code generator
 #           is merged.  It uploads `win64-exes`: the programs that passed and
 #           a manifest of each one's expected stdout and exit code.
-#   (the `native` job, which ran the exported programs on real Windows with bench/win64-native.py,
-#   is gone with that script: its producer, bench/vcc-win64.py --export, was deleted with the
+#   (the `native` job, which ran the exported programs on real Windows with src/scripts/win64-native.py,
+#   is gone with that script: its producer, src/scripts/vcc-win64.py --export, was deleted with the
 #   Windows Python harnesses, doc/PLAN-tests.md "Python left")
 #
 # Locally: cmake --workflow --preset win64 (Wine and work/llvm-mingw on the host).
@@ -33,12 +33,12 @@ jobs:
       # SHA-256: fetch-testsuites.sh finds it and only unpacks
       - name: llvm-mingw pin
         id: pin
-        run: echo "mingw=$(grep -E '^MINGW_(REL|SHA256)=' bench/fetch-testsuites.sh | cut -d= -f2 | tr '\n' '-')" >> "$GITHUB_OUTPUT"
+        run: echo "mingw=$(grep -E '^MINGW_(REL|SHA256)=' src/scripts/fetch-testsuites.sh | cut -d= -f2 | tr '\n' '-')" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: work/llvm-mingw/*.tar.xz
           key: llvm-mingw-${{ steps.pin.outputs.mingw }}
-      - run: ci/setup-debian.sh win64
+      - run: .github/ci/setup-debian.sh win64
         id: setup
       # ccache, clang's reference results under Wine (win64tests/ref) and the
       # pass caches of the vlink/libvccrt modes (keyed inside on the object,

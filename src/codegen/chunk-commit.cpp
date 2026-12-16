@@ -8,7 +8,7 @@
  * (`direct(e)` says whether this is the object path; otherwise those calls do nothing).  Replay
  * (codegen_commit_chunk, called by tu.c after the chunks are put in order) makes exactly the calls the assembler
  * would make for the text the printer would have produced, so the object is byte-identical to the
- * text path; bench/vcc-asdiff.py checks that.  A failure is reported through elf_error and returns -1,
+ * text path; src/scripts/vcc-asdiff.py checks that.  A failure is reported through elf_error and returns -1,
  * which fails the TU.  Replay is single-threaded per TU.
  */
 #include "codegen-internal.h"

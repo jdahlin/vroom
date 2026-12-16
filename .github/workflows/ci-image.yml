@@ -1,6 +1,6 @@
-# The premerge jobs' container image (ci/Dockerfile): Debian 13 with clang,
-# qemu and the rest of ci/setup-debian.sh already installed, so that no job
-# installs from apt.llvm.org or Debian.  Tagged by ci/image-tag.sh (a hash of
+# The premerge jobs' container image (.github/ci/Dockerfile): Debian 13 with clang,
+# qemu and the rest of .github/ci/setup-debian.sh already installed, so that no job
+# installs from apt.llvm.org or Debian.  Tagged by .github/ci/image-tag.sh (a hash of
 # the Dockerfile, the setup script and the llvm-mingw pin):
 #
 #   ghcr.io/OWNER/vroom-ci:TAG-arm64   base, for arm64.yml
@@ -12,7 +12,7 @@
 # registry costs one manifest lookup; one that is not (a changed input, or
 # the first run: this is the bootstrap) is built on a runner of its own
 # architecture and pushed, and the jobs then pull it.  Locally the same image
-# is `docker build -f ci/Dockerfile [--build-arg VARIANT=win64] .`.
+# is `docker build -f .github/ci/Dockerfile [--build-arg VARIANT=win64] .`.
 name: ci-image
 on:
   workflow_call:
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: tag
-        run: echo "tag=$(ci/image-tag.sh)" >> "$GITHUB_OUTPUT"
+        run: echo "tag=$(.github/ci/image-tag.sh)" >> "$GITHUB_OUTPUT"
       - name: build and push unless present
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,7 +48,7 @@ jobs:
             exit 0
           fi
           start=$(date +%s)
-          docker build -f ci/Dockerfile --build-arg VARIANT=${{ matrix.arg }} \
+          docker build -f .github/ci/Dockerfile --build-arg VARIANT=${{ matrix.arg }} \
             --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY -t "$img" .
           docker push "$img"
           echo "$img: built and pushed in $(( $(date +%s) - start )) s"

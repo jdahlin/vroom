@@ -180,7 +180,7 @@ bool dump_analysis_selftest(common::Buffer *out)
  *          <tab> LINE:COLUMN of NAME
  *
  * as declarator-claims writes it (declarator-claims.h), so that
- * bench/cxx-parse.py's check runs on it: LINE-LINE the declaration's lines
+ * src/scripts/cxx-parse.py's check runs on it: LINE-LINE the declaration's lines
  * (a function-definition's up to its body), LINE:COLUMN just after the
  * declaration, KIND type, function or object ([] appended for an array of
  * unknown bound).  A declaration with a token a macro made is left out: its

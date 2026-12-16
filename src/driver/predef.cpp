@@ -7,7 +7,7 @@
  * here.  driver_predef_build appends it to job->predefines as `#define` lines, then what the options change:
  * __STDC_VERSION__ (the tables are for gnu11), -funsigned-char, the math flags, C23 additions,
  * assembler mode.  It also picks the order -dD prints them in (po.dd_order) and po.target.  What is
- * added here must be what clang prints for the same flags: `bench/vcc-diff.py dm` and `dd` compare
+ * added here must be what clang prints for the same flags: `src/scripts/vcc-diff.py dm` and `dd` compare
  * it byte for byte.  The Darwin system and framework directory lists live here because they come out
  * of the same generated data.
  */

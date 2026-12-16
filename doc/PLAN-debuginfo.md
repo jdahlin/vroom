@@ -175,7 +175,7 @@ registers; D3 changes that and measures run time and compile time.
     (`debug-info/optimized.c`, `vtest suite debug-values`), `vcc-dwarf.py`
     (verify, `.text` unchanged); arm64's values not run under a debugger.
   - **D5e, measured**: coverage, as a unit test and over the suites
-    (`bench/debug-coverage.py`), and compile time.
+    (`src/scripts/debug-coverage.py`), and compile time.
     Status: done, except running `debug-values.py` at `-O2` with clang -O2's
     availability as the bar.  Unit test (CI): `src/test/debug-coverage`, per
     variable the least part of the function it is located for, x86-64 and

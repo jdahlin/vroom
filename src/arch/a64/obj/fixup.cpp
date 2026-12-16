@@ -7,7 +7,7 @@
  * arch/x64/obj/fixup.cpp; elf_patch is also used by the Mach-O writer, so the field encodings live in
  * one place.  A value that does not fit its field, a difference across sections, or an undefined
  * symbol in a subtraction is an error recorded in o->err (first one wins), never an abort.  The
- * rules mirror MC byte for byte: bench/vas-obj.py compares objects with clang's. */
+ * rules mirror MC byte for byte: src/scripts/vas-obj.py compares objects with clang's. */
 #include "../../../obj/objimpl.h"
 
 namespace obj

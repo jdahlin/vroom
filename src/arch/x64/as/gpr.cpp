@@ -6,7 +6,7 @@
  * Each returns X64_NEXT for a mnemonic that is not theirs, so asm.c's dispatcher tries the next
  * family; the order is in x64as.h.  Immediates and displacements that are symbols become fixups on
  * the encoded bytes (x64_emit); operand-size suffixes are split by split_sfx.  Encodings are those
- * LLVM MC picks, so objects stay byte-identical with clang's; bench/vas-enc.py checks them. */
+ * LLVM MC picks, so objects stay byte-identical with clang's; src/scripts/vas-enc.py checks them. */
 #include <array>
 #include "x64as.h"
 #include "common/bytes.h"

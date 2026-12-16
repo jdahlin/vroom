@@ -3,7 +3,7 @@
 // Each `// MANGLE: SYMBOL` line of a file is a symbol the object of `v++ -c` must have (defined or
 // referenced); `// MANGLE-XFAIL: SYMBOL reason` one it is known not to have yet (an error once it
 // has it).  The expectations are clang's: they were checked with clang++ -c when written, and
-// `bench/cxx-mangle.py` still compares against it; this suite needs no other compiler.
+// `src/scripts/cxx-mangle.py` still compares against it; this suite needs no other compiler.
 #include "check.h"
 #include "port/tree.h"
 #include <array>

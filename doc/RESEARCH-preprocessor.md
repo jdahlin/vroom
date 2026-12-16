@@ -294,7 +294,7 @@ lexing is already solved (token cache, each file lexed once).
 1. Directive skeleton plus include-guard detection in the token cache (cheap, shared).
 2. Include resolution with a directory cache.
 3. Macro table (id-indexed, COW pages) and the expansion engine; `vcc -E` token-stream diff
-   against clang over all 1 166 TUs (`bench/vcc-diff.py`).
+   against clang over all 1 166 TUs (`src/scripts/vcc-diff.py`).
 4. Read-set recording per included region (measure hit rates before caching anything).
 5. Prefix snapshot, then memoized regions (2.4).
 
@@ -550,7 +550,7 @@ load 5–7.
     but name.
 
 ### 6.8 Is per-region declaration replay worth it? Measured on PostgreSQL (2026-11-09)
-- **Setup.** The 1574 C compiles of `work/build-pg-clang` (as `bench/pg/speed.py`), one
+- **Setup.** The 1574 C compiles of `work/build-pg-clang` (as `src/scripts/pg/speed.py`), one
   `v++ --batch -c` process at `-j 1`, cold, load 4–6; 1570 ok (the 4 failures are the
   SVE popcount file and `norm_test.c`, as before). Each row is two alternating runs that
   agreed within 1%:
@@ -585,7 +585,7 @@ load 5–7.
     "counter name or a child entry", mostly SDK headers). That count is misleading:
     every nested miss is counted, but only one hit per replayed subtree. In bytes, 75 MB
     are replayed against 17 MB recorded (81%).
-- **Profile** (`sample`, `bench/vccd-sample.py`, idle `__ulock_wait` left out):
+- **Profile** (`sample`, `src/scripts/vccd-sample.py`, idle `__ulock_wait` left out):
   preprocessing pulled by the parser 42%, parse + sema 30%, emit 10%, object write 8%,
   other preprocessing 7%. That matches the 1570-TU profile in `PLAN-fas2.md`.
 - **Estimate for per-region declaration replay.**
@@ -721,7 +721,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
 
 **Exactness tests.**
 - `VCC_NODR=1` A/B:
-  - objects byte-identical for all PG and kernel TUs (`vcc-cbatch.py`, `bench/pg`);
+  - objects byte-identical for all PG and kernel TUs (`vcc-cbatch.py`, `src/scripts/pg`);
   - `-S` and `--vcc-layout-checks` identical;
   - vcc-sema run/layout 878/879, ctests, fpcheck, diag;
   - ASan, and TSan (shared entries).
@@ -1242,7 +1242,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
   lookup against this TU's search path and accepts the variant only if every
   answer is the same.
   - Still exact: the answer to every lookup is part of what the entry read.
-  - Tested in `bench/vcc-cachekey.py` (`search-dir-*`: shadowing, `__has_include`,
+  - Tested in `src/scripts/vcc-cachekey.py` (`search-dir-*`: shadowing, `__has_include`,
     same answers, `#include_next`). A mutant that accepts every variant fails
     three of the rows.
 - **Result.** `v++ --batch -j 1`, G instructions:

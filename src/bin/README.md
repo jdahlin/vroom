@@ -1,0 +1,13 @@
+# bin: the programs
+
+One directory per program's `main`.
+
+| Path | What |
+|---|---|
+| [v++/](v++/) | the compiler driver |
+| [vasm/](vasm/) | the assembler alone |
+| [vbuild/](vbuild/) | drop-in `ninja` ([PLAN-build](../../doc/PLAN-build.md)) |
+| [vtest/](vtest/) | the test runner CTest drives |
+| [virtest/](virtest/) | VIR parser, verifier and pass tool |
+| [viralloc/](viralloc/) | VIR's register allocator on a synthetic target |
+| [lextest/](lextest/) | lexer tests |

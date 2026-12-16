@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       image:
-        description: the CI image's tag (ci/image-tag.sh)
+        description: the CI image's tag (.github/ci/image-tag.sh)
         type: string
         required: true
 permissions:
@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: ci/setup-debian.sh
+      - run: .github/ci/setup-debian.sh
         id: setup
       - uses: actions/cache@v6
         with:
@@ -83,7 +83,7 @@ jobs:
           echo "cores $(nproc), $(awk '/MemAvailable/ {printf "%d MB", $2/1024}' /proc/meminfo) available"
           grep -m1 'model name' /proc/cpuinfo
           grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx512[a-z_0-9]*|avx2|waitpkg|mwaitx|rdrand|rdseed|rtm|hle|sha_ni|vaes|gfni|amx[a-z_0-9]*)$' | sort | tr '\n' ' '; echo
-      - run: ci/setup-debian.sh
+      - run: .github/ci/setup-debian.sh
         id: setup
       - uses: actions/download-artifact@v8
         with:
@@ -127,7 +127,7 @@ jobs:
           - { name: debian13-x64-gcc14,        preset: gcc }
     steps:
       - uses: actions/checkout@v7
-      - run: ci/setup-debian.sh
+      - run: .github/ci/setup-debian.sh
         id: setup
       - uses: actions/cache@v6
         with:

@@ -25,7 +25,7 @@ priors when the algorithms, units and target conditions match.
 - [sources.json](optimizer-limits/sources.json): 20 reference source files,
   pinned URLs and SHA256 hashes. The inventory locates 398 option names in this
   source subset. A source location is a lookup aid, not proof of activation.
-- [../bench/optimizer-limits.py](../bench/optimizer-limits.py): repeatable capture
+- ../src/scripts/optimizer-limits.py (since removed): repeatable capture
   of compiler-reported options. It does not overwrite the reviewed CSV.
 
 The installed references are GCC 15.2.0, x86_64-linux-gnu, and Ubuntu LLVM
@@ -35,7 +35,7 @@ source initializers, including any distribution/target changes. LLVM source is
 pinned to the installed revision, not the moving doxygen pages.
 
 ```sh
-python3 bench/optimizer-limits.py --gcc gcc \
+python3 src/scripts/optimizer-limits.py --gcc gcc \
   --opt /usr/lib/llvm-23/bin/opt --out work/optimizer-limits-capture
 ```
 

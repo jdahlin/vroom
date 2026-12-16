@@ -26,7 +26,7 @@ fixes the stale-cache case.  The A/B below runs one build at a time, so its
 numbers do not depend on Q-SCHED-01 either way.
 
 **Owns** `src/port/task.c`, `src/include/port/task.h`,
-`src/test/port/task-test.c`, `bench/sched-measure.py`, and in the files it
+`src/test/port/task-test.c`, `src/scripts/sched-measure.py`, and in the files it
 edits only the threading code: `src/ld/thread-pool.c` (deleted in stage 1),
 the batch loop of `src/bin/v++/v++.c`, the round loop of `src/codegen/tu.c`
 (`emit_tu1`, `worker`), `src/server/{vccd.c,worker.c,work-queue.c,spawn.c,
@@ -171,7 +171,7 @@ link lock (a second link while one runs), and the build-generation wait.
 Not wrapped: the lexer's own `open`/`read` of a file no I/O thread reached
 (12-40 us; a wake costs as much) and output writes into the page cache;
 both are short, and their share of a job is the measurement the review
-lists as missing (`bench/sched-measure.py` reports per-job wall against
+lists as missing (`src/scripts/sched-measure.py` reports per-job wall against
 CPU so that it can be seen).
 
 ### 1.5 Per-thread state
@@ -221,10 +221,10 @@ the base.
 ## 2. Stages
 
 Each stage is one PR against main, usable alone.  Every stage's proof
-includes `bench/vccd-test.py`, `vtest suite stress --vccd`,
-`bench/vccd-cc.py`, the same three with the TSan build for stages 1-3
+includes `src/scripts/vccd-test.py`, `vtest suite stress --vccd`,
+`src/scripts/vccd-cc.py`, the same three with the TSan build for stages 1-3
 (`make -C src -j 3 vcc-tsan`; `--bin-dir build/src-tsan`), and
-measurements before and after with `bench/sched-measure.py`.
+measurements before and after with `src/scripts/sched-measure.py`.
 
 ### Stage 0: this document
 
@@ -249,9 +249,9 @@ covered here or in 3 with a reason).
   default).  `--threads N` now works for every link of a process (the
   frozen pool size of 2.1 row 3 is gone).
 
-Proof: `bench/vcc-sema.py batch`, `bench/vcc-diff.py batch --cmp --kernel`,
-`bench/vlink-opts.py`, `VCC_LDCMP=1 bench/vcc-ctests.py --no-cache`, TSan
-`bench/vcc-cbatch.py`, the unit test (also under TSan); measurements A
+Proof: `src/scripts/vcc-sema.py batch`, `src/scripts/vcc-diff.py batch --cmp --kernel`,
+`src/scripts/vlink-opts.py`, `VCC_LDCMP=1 src/scripts/vcc-ctests.py --no-cache`, TSan
+`src/scripts/vcc-cbatch.py`, the unit test (also under TSan); measurements A
 (`sched-measure.py batch`) and E (`sched-measure.py link`) against the base.
 
 ### Stage 2: the emitter on the pool
@@ -264,8 +264,8 @@ lives with the pool's threads instead of leaking per round (Q-SCHED-05).
 `VCC_THREADS` keeps its meaning (the number of slots); under vccd and
 `v++ --batch` the slots beyond what is idle run on the caller.
 
-Proof: the `vcc-threads-same` cases of `bench/vcc-ctests.py` (`-S` with
-`VCC_THREADS=1` and `8` byte-identical), `bench/vcc-ctests.py --no-cache`
+Proof: the `vcc-threads-same` cases of `src/scripts/vcc-ctests.py` (`-S` with
+`VCC_THREADS=1` and `8` byte-identical), `src/scripts/vcc-ctests.py --no-cache`
 with `VCC_THREADS=8` against `=1`, the TSan suite (`cmake --workflow --preset tsan`'s
 threaded emitter tests), measurements B (`sched-measure.py batch --emit
 4`: resident size per `--warm` pass must stay flat) and C
@@ -295,18 +295,18 @@ the kernel A/B):
 Without the switch vccd behaves exactly as before the stage.
 
 Proof: the stage-wide list with and without the switch (`VCCD_ARGS`/the
-environment), `bench/vccd-cc.py` with `-j` 2/6/20 against the switch,
+environment), `src/scripts/vccd-cc.py` with `-j` 2/6/20 against the switch,
 measurement D (`sched-measure.py vccd`: 168 TUs, 6 clients, both modes),
 and the kernel A/B below.
 
 **Kernel A/B** (needs a quiet machine; each makes its own fresh build tree,
-`bench/kbuild.py` removes only the directory it is given):
+`src/scripts/kbuild.py` removes only the directory it is given):
 
 ```
-nice -n 10 bench/vccd-kbuild.sh work/build-sched-a -j 6
-VCCD_ARGS=--shared-pool nice -n 10 bench/vccd-kbuild.sh work/build-sched-b -j 6
-python3 bench/sched-measure.py kbuild-log work/build-sched-a.vccd.log work/build-sched-b.vccd.log
-python3 bench/boot-test.py --kernel work/build-sched-b/arch/arm64/boot/Image --timeout 60
+nice -n 10 src/scripts/vccd-kbuild.sh work/build-sched-a -j 6
+VCCD_ARGS=--shared-pool nice -n 10 src/scripts/vccd-kbuild.sh work/build-sched-b -j 6
+python3 src/scripts/sched-measure.py kbuild-log work/build-sched-a.vccd.log work/build-sched-b.vccd.log
+python3 src/scripts/boot-test.py --kernel work/build-sched-b/arch/arm64/boot/Image --timeout 60
 ```
 
 Repeat at `-j 14` (vccd-kbuild's default) and `-j 20`: the shared pool is

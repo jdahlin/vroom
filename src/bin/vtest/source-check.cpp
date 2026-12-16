@@ -199,7 +199,7 @@ bool selected(const Selection &s, const char *path)
 
 bool baseline_read(const Context &c, const char *name, Array<char *> *lines)
 {
-    char *relative = vtest_suite::text_format("bench/%s.baseline", name);
+    char *relative = vtest_suite::text_format("src/scripts/%s.baseline", name);
     char *absolute = c.path(relative);
     size_t length = 0;
     char *text = vtest_suite::file_text(absolute, &length);

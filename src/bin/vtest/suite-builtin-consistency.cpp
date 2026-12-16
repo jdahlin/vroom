@@ -1,5 +1,5 @@
 // The builtin-consistency suite: the facts vcc keeps about each builtin of its C table agree
-// (doc/PLAN-builtins.md; replaces bench/vcc-builtins-consistency.py).  For every builtin of
+// (doc/PLAN-builtins.md; replaces src/scripts/vcc-builtins-consistency.py).  For every builtin of
 // src/test/builtins/table.tsv (name, flags, signature, encoding; written once from the sources of the
 // table) the suite runs v++, with no other compiler, per language (C, C++) and target (aarch64, x86-64):
 //

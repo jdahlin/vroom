@@ -1,6 +1,6 @@
 /*
  * The vtest-self suite: vtest itself (compile, vlink, run in one process each) on src/test/vtest, the old
- * bench/vtest-test.py.  The first line of each case is a "vtest: STATUS CODE" comment, vtest's result for
+ * src/scripts/vtest-test.py.  The first line of each case is a "vtest: STATUS CODE" comment, vtest's result for
  * it: exit through exit(), a signal, a timeout, a compile error.  Every case is built by one `vtest build`
  * and run by one `vtest run`, both children of this process (/proc/self/exe); x86-64 Linux hosts only.
  */

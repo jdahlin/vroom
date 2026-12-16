@@ -15,7 +15,7 @@
 # Names follow doc/STYLE.md: module_noun_verb in full words; diag_ in src/diag/, pp_ in the three pp files
 # (source-map.c, source-query.c, macro-backtrace.c).  Where two old names do the same job (lvname/lvjson, line_of/lstart,
 # sn_ls/lstart) they get distinct new names here and step 6 of the work order merges them.
-# Checked: every old name occurs in src/ bench/ ci/ contrib/ (no stale row), no new name occurs there already and no two
+# Checked: every old name occurs in src/ src/scripts/ .github/ci/ contrib/ (no stale row), no new name occurs there already and no two
 # rows share a new name.  Rows of kind unsafe are commented out below, so that the script never applies them.
 #
 # --- src/diag/fixit-apply.c

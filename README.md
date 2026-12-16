@@ -11,11 +11,13 @@ vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compile
 
 **SQLite.** Both builds produced the same verification hash in SQLite’s `speedtest1`. Under Wine, the vcc binary took 1.15× as long to run that test as the Clang binary. [SQLite benchmark notes](doc/PLAN-win64.md#win8-2026-11-14-zlib-sqlite-and-ffmpegs-c-fallbacks-by-vccs-own-toolchain-under-wine)
 
-**Linux.** On a Ryzen 7 9700X, six vcc workers compiled the same object jobs Clang built from an arm64 configuration derived from `allmodconfig`. The vcc batch took 84 s of wall time. This run ended at object emission. [Kernel measurements](results/kernel-allmod-vir-fixed-20261113.json)
+**Linux.** On a Ryzen 7 9700X, six vcc workers compiled the same object jobs Clang built from an arm64 configuration derived from `allmodconfig`. The vcc batch took 84 s of wall time. This run ended at object emission.
 
-For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian. [Boot log](results/boot-20261110-133025.log)
+For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian.
 
 ## 🔧 Build and try it
+
+[doc/BUILDING.md](doc/BUILDING.md) describes the CMake presets, options and tests.
 
 Build with clang on Apple Silicon or Linux (arm64 or x86-64). To compile and run a native C program:
 
@@ -56,10 +58,10 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 No LLVM, clang or Linux build is needed.  `cmake --workflow --preset windows` is what the premerge job runs
 (`.github/workflows/windows.yml`); the status of the Windows host port is `doc/PLAN-msvc-host.md`.
 
-For the kernel benchmark, set up the kernel tree under `work/linux` using the [build environment](env/), then build and boot the image:
+For the kernel benchmark, set up the kernel tree under `work/linux` using the [build environment](src/scripts/env/), then build and boot the image:
 
 ```sh
-python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60
+python3 src/scripts/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60
 ```
 
 
@@ -76,10 +78,11 @@ The targets are arm64 and x86-64 Linux (ELF) and macOS arm64 (Mach-O). Windows x
 ## Tests
 
 ```sh
-bench/vcc-ctests.py -j 6     # Compare program output with clang under QEMU
-bench/vcc-abi.py             # Mix callers and callees from both compilers
-bench/vcc-diag.py -j 6       # Check diagnostic text, locations and flags
-vtest suite vir -j 6        # Check the IR parser, printer and verifier
+build/linux/src/vtest suite vcc -j 6     # our own regression programs against clang
+build/linux/src/vtest suite abi          # callers and callees from both compilers
+build/linux/src/vtest suite diag -j 6    # diagnostic text, locations and flags
+build/linux/src/vtest suite vir -j 6     # the IR parser, printer and verifier
+build/linux/src/vtest check all --check  # source checks
 ```
 
 Tests are CMake's: configure and build as above, then run them with CTest from `src/`:
@@ -114,11 +117,12 @@ Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)
 | `src/platform/<os>/` | per-OS object formats: `linux` (ELF), `darwin` (Mach-O), `win` (COFF/PE, paused) |
 | [src/test/](src/test/) | test suites (own, plus vendored gcc c-torture, tcc tests2 and others) |
 | [src/test/fuzz/](src/test/fuzz/) | libFuzzer targets for the lexer, preprocessor and diagnostics |
-| [contrib/phase1/](contrib/phase1/) | `vroom-ld`, the ld.lld wrapper the -O0 kernel build links with |
-| [bench/](bench/) | harnesses: parity against clang, test runners, benchmarks, kernel build and boot |
-| [ci/](ci/), [env/](env/) | CI scripts, kernel configs and the Linux/macOS environments |
-| [patches/](patches/) | kernel build patches |
-| [doc/](doc/) | plans, specs, research notes and reviews |
+| `src/third_party/` | vendored data the build reads (clang's builtin tables) |
+| [src/scripts/](src/scripts/) | harnesses: parity against clang, test runners, benchmarks, kernel build and boot |
+| [.github/ci/](.github/ci/), [src/scripts/env/](src/scripts/env/) | CI scripts, kernel configs and the Linux/macOS environments |
+| [doc/](doc/) | plans, specs, research notes and reviews ([index](doc/README.md)) |
+
+Most directories under `src/` have their own README.
 
 [AGENTS.md](AGENTS.md) has the full per-file map.
 
@@ -127,7 +131,7 @@ Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)
 All documentation (plans, status notes, specs, research notes and agent
 notes) is in English.
 
-- [PLAN-cxx-sema.md](doc/PLAN-cxx-sema.md), [PLAN-cxx-unsupported.md](doc/PLAN-cxx-unsupported.md): the C++ front end
+- [PLAN-cxx-sema.md](doc/PLAN-cxx-sema.md): the C++ front end
 - [PLAN-release.md](doc/PLAN-release.md): what vcc 1.0 is and its release gates
 - [PLAN-vir.md](doc/PLAN-vir.md), [SPEC-vir.md](doc/SPEC-vir.md): the SSA IR
 - [PLAN-x86.md](doc/PLAN-x86.md), [PLAN-diag.md](doc/PLAN-diag.md): further targets and diagnostics
@@ -142,5 +146,4 @@ vroom and vcc are released under the [MIT License](LICENSE).
 The vendored test suites under `src/test/` keep their own licenses
 (for example GPL-3.0 for gcc c-torture and LGPL-2.1 for tcc tests2).
 [src/test/README.md](src/test/README.md) lists each suite with
-its source and license.  The kernel patches in [patches/](patches/) apply
-to Linux and fall under its license (GPL-2.0).
+its source and license.

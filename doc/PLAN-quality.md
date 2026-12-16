@@ -19,7 +19,7 @@ here and in the reviews.  Line numbers are those of the tree the reviews read
 
 1. **A sequence of behaviour-preserving steps, not a rewrite.**  The default
    rule for every step is: outputs byte for byte
-   (`bench/vcc-same.py --base`), `bench/vbench.py gate` within budget, unity
+   (`src/scripts/vcc-same.py --base`), `src/scripts/vbench.py gate` within budget, unity
    and file-by-file builds, premerge green.  A step that is meant to change
    output or speed says so and is reviewed as such.  The test wall (15 k
    outputs, kernel boot, PostgreSQL, SQLite) is what lets a restructuring this
@@ -50,7 +50,7 @@ here and in the reviews.  Line numbers are those of the tree the reviews read
 | Passes | One pass per file and a named pass table, for VIR first.  The direct path's passes are counted on VIR output and then deleted or rewritten as VIR passes, not tidied |
 | Files with many jobs | `ld/ld.c`, `as/as.c` (4.1 k), `codegen/vir/build.c` (4.0 k: SSA construction, lowering interface, GVN, dominators, if-conversion, emission, vectorizer by `#include`), `server/vccd.c`, `driver/ppdriver.c` (`ppd_run1`: 1066 lines), `arch/a64/codegen/opt.c`.  18 functions over 300 lines | |
 | Names | File names that hide their job (`hcentry.c`, `replay.c` with three meanings across modules, `exprop.c`, `tu.c`, `ppdriver.c`, `ccsnap.c`, `rsh.c`, `w*.c`); most arm64 emitter functions unprefixed (`mem`, `slot`, `treg`); state named `E->mf`, `E->K`, `W.la`, `VLT.chs`; `W` names three structs | |
-| Documents | No document traces the pipeline end to end.  Stale headers: `include/codegen/emit.h`, `include/obj/obj.h`, `include/as/as.h` say arm64 only; AGENTS.md says `vir/` is linked into no tool.  No duplicate detection or lint in `bench/` or `ci/` | 58 distinct `getenv` knobs |
+| Documents | No document traces the pipeline end to end.  Stale headers: `include/codegen/emit.h`, `include/obj/obj.h`, `include/as/as.h` say arm64 only; AGENTS.md says `vir/` is linked into no tool.  No duplicate detection or lint in `src/scripts/` or `.github/ci/` | 58 distinct `getenv` knobs |
 
 ## Lenses
 
@@ -73,7 +73,7 @@ Your six, and four more that the survey says belong with them:
 
 | Stage | Output | How |
 |---|---|---|
-| **P0** Baseline | `bench/quality.py` and its numbers in Status below | A report script: token-level clone scan on vcc's own lexer (normalised identifiers, windows of N tokens, so renamed copies show), file and function sizes, counts of the private helpers above, thread mechanisms, environment knobs, files without a header comment, includes across modules.  Under 10 s, checkout only, so it can become a premerge ratchet |
+| **P0** Baseline | `src/scripts/quality.py` and its numbers in Status below | A report script: token-level clone scan on vcc's own lexer (normalised identifiers, windows of N tokens, so renamed copies show), file and function sizes, counts of the private helpers above, thread mechanisms, environment knobs, files without a header comment, includes across modules.  Under 10 s, checkout only, so it can become a premerge ratchet |
 | **P1** Reviews | `doc/review/quality-AREA.md`, one per area | One read-only session per area, in parallel, each reading its files in full and filling the template below.  Areas: (1) lex, pp, header cache; (2) diagnostics; (3) C front end; (4) shared codegen: `tu`, prepass, `walk`, `rec`, `opt`, `flow`; (5) the three walkers as one concept matrix: arm64, x86-64, wasm; (6) record optimizers and printers per target; (7) VIR: `vir/`, the builder, both lowerings; (8) assembler, `obj`, object writers; (9) linkers and binutils; (10) driver, server, shim, `rsh`, `ar`; (11) `lib/`.  Cross-cutting: (A) scheduling, with a measurement of idle and oversubscribed time in a kernel build; (B) traversal cost per pass in instructions (`vperf`), so fusing is ranked by what it saves |
 | **P2** Target | `doc/ARCHITECTURE.md`, `doc/STYLE.md` | ARCHITECTURE: the pipeline as it is (missing today, and cheap), then as it should be: pass list with inputs/outputs, the analysis each pass may reuse, the scheduler, the shared library, the module dependency graph.  STYLE: file-name rules, prefix per module, header-comment template, glossary.  The decisions below are taken here, by measurement where they depend on speed |
 | **P3** Plan | this file rewritten | Findings grouped into workstreams; each step has what, files, verification, the number it moves, and what it depends on.  Order: shared library first (everything else uses it), then splits (moves only), then renames in one window per module, then the unifications (walkers, linkers, scheduler, pass fusion), each behind the gates |
@@ -131,7 +131,7 @@ where the two differ.
 | wasm | Disabled now, build and CI, and left to rot until needed (its own PR) |
 | Error policy | Fail the job, never the server: bad input, limits and out-of-memory end one job with a diagnostic; `abort` only for internal inconsistency, through one macro; standalone tools print and exit |
 | Environment switches | Product knobs become options that travel with the job; test aids go in one registry read from the job's environment; finished experiments are deleted |
-| Ratchet | `bench/quality.py --check` gates a module once it has had its pass; other modules are reported only |
+| Ratchet | `src/scripts/quality.py --check` gates a module once it has had its pass; other modules are reported only |
 | Bugs from the reviews | Fixed now, each with a test, in their own PR |
 | Done, for a module | One job per file (exceptions allowed where they make sense, with the reason in the file's comment); every name follows STYLE.md; an opening comment on every file.  Hitting a number is not required |
 | Diagnostics | Its own module below pp, behind a small source-map interface; assembler, linker and driver report through it and keep their lld and llvm-mc wording |
@@ -143,7 +143,7 @@ where the two differ.
 | Shared pool (later, same day, after wave 1) | vccd's shared pool stays off by default and uncapped; vccd joins make's jobserver later, after the cleanup.  No scheduler work in wave 2 |
 | Where VIR's optimizer lives (later, same day) | On VIR itself: new passes, and passes moved from the direct emitters, work on the documented VIR format and are testable with `virtest` on `.vir` files.  Existing pre-IR passes stay until each is ported.  A 2-3 % compile-time loss on VIR is acceptable.  Moving existing passes onto VIR is parked: see the next row |
 | Moving optimizations onto VIR (later, same day, 20:58) | Parked for later.  It is fine that some optimization stays on the AST and in the record optimizer and some is on VIR.  The row above still holds for where a new VIR pass goes; what is parked is the moves |
-| Ratchet regressions of wave 1 (later, same day, 21:45) | Accepted: `bench/quality-baseline.json` is blessed at main's numbers (redundant_tokens 45173, realloc_calls 97, thread_locals 112, environment_knobs 65, functions_over_300_lines 31).  A focused run to bring them back down comes later; PR #196 lists which PR moved each number.  Track G (linker) is no longer held: an agent finishes `WORK-linker.md` from PR #183 on |
+| Ratchet regressions of wave 1 (later, same day, 21:45) | Accepted: `src/scripts/quality-baseline.json` is blessed at main's numbers (redundant_tokens 45173, realloc_calls 97, thread_locals 112, environment_knobs 65, functions_over_300_lines 31).  A focused run to bring them back down comes later; PR #196 lists which PR moved each number.  Track G (linker) is no longer held: an agent finishes `WORK-linker.md` from PR #183 on |
 | Struct field renames (later, same day) | Done with a mode of vcc's own front end that reports every use of a given struct field with its location; the rename script applies them.  No clang tooling |
 | Integrator (later, same day) | Coordinates as before: spawns workers, checks proofs, merges; the PR's agent keeps it mergeable and green |
 
@@ -242,7 +242,7 @@ record optimizer's clean-ups.
 
 PR #134 is on main (`src/`, `doc/`); PR #136 took wasm out of the default
 build.  This plan, the reviews and the work orders moved to `doc/` with
-them.  `bench/quality-baseline.json` is blessed again on `src/`: the
+them.  `src/scripts/quality-baseline.json` is blessed again on `src/`: the
 numbers that moved are path-dependent (includes of another module's
 internal header 4 to 7 and mutual module pairs 4 to 5, because public
 headers now sit under `include/`), one more environment switch from main,
@@ -314,10 +314,10 @@ such fan-out.
 
 ### 2026-11-13: P0 done, the baseline
 
-`bench/quality.py` reads the tree once (no build, 3 s) and prints the report;
+`src/scripts/quality.py` reads the tree once (no build, 3 s) and prints the report;
 `--clones N` lists the longest duplicates, `--json FILE` has every list
 (clones with both line ranges, repeated static names, knobs, module edges),
-`--check` fails when a ratchet number is above `bench/quality-baseline.json`.
+`--check` fails when a ratchet number is above `src/scripts/quality-baseline.json`.
 It runs unchanged on the reorganised tree (checked on PR #134's `src/`: same
 numbers, other paths).
 

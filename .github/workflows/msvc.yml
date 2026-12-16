@@ -7,9 +7,9 @@
 #            src/test/cxx/run programs (cd src && cmake --workflow --preset msvc)
 #   windows  windows-2025: link.exe links vxx-self.exe, it runs, the unit tests (src/test/common, port) link and
 #            run, and vxx-self.exe compiles the cxx/run programs, which link.exe links and which run against the
-#            exit codes of clang++ -O2 for the same target (bench/msvc-run-tests.ps1 -Oracle), then a Linux job judges
-#            its result lines against the rows of bench/msvc-run-known.txt (vtest msvc-run judge)
-# The same scripts run on the local Windows VM (bench/msvc-self.py).
+#            exit codes of clang++ -O2 for the same target (src/scripts/msvc-run-tests.ps1 -Oracle), then a Linux job judges
+#            its result lines against the rows of src/scripts/msvc-run-known.txt (vtest msvc-run judge)
+# The same scripts run on the local Windows VM (src/scripts/msvc-self.py).
 name: msvc
 on:
   workflow_call:
@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       image:
-        description: the CI image's tag (ci/image-tag.sh)
+        description: the CI image's tag (.github/ci/image-tag.sh)
         type: string
         required: true
       probe:
@@ -38,11 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: bench
+          sparse-checkout: src/scripts
       - name: What the image has
         shell: pwsh
         run: |
-          . bench/msvc-common.ps1
+          . src/scripts/msvc-common.ps1
           "vcvars: $(Get-Vcvars)"
           foreach ($c in 'clang++', 'clang-cl', 'lld-link', 'cl', 'link', 'python', 'tar') { $x = Get-Command $c -ErrorAction SilentlyContinue; "$c : $($x.Source)" }
           clang++ --version
@@ -54,8 +54,8 @@ jobs:
         if: ${{ !inputs.probe }}
         shell: pwsh
         run: |
-          . bench/msvc-common.ps1
-          ./bench/msvc-export-headers.ps1 -Out $PWD/msvc-win
+          . src/scripts/msvc-common.ps1
+          ./src/scripts/msvc-export-headers.ps1 -Out $PWD/msvc-win
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & $Tar -czf msvc-win.tgz -C msvc-win .
           "{0} MiB" -f [int]((Get-Item msvc-win.tgz).Length / 1MB)
@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: ci/setup-debian.sh
+      - run: .github/ci/setup-debian.sh
         id: setup
       - uses: actions/cache@v6
         with:
@@ -118,7 +118,7 @@ jobs:
       - name: Unpack
         shell: pwsh
         run: |
-          . bench/msvc-common.ps1
+          . src/scripts/msvc-common.ps1
           New-Item -ItemType Directory -Force build/msvc-win | Out-Null
           & $Tar -xzf msvc-headers/msvc-win.tgz -C build/msvc-win
           & $Tar -xzf msvc-out/support.tgz
@@ -128,22 +128,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $w = "$env:RUNNER_TEMP\vccself"
-          ./bench/msvc-link-self.ps1 -Work $w -Archive "$PWD\msvc-out\vccself-objs.tgz"
+          ./src/scripts/msvc-link-self.ps1 -Work $w -Archive "$PWD\msvc-out\vccself-objs.tgz"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./bench/msvc-run-self.ps1 -Work $w
+          ./src/scripts/msvc-run-self.ps1 -Work $w
           exit $LASTEXITCODE
       - name: Unit tests (src/test/common, src/test/port)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          ./bench/msvc-unit-tests.ps1 -Work "$env:RUNNER_TEMP\vccut" -Archive "$PWD\msvc-out\vccut.tgz"
+          ./src/scripts/msvc-unit-tests.ps1 -Work "$env:RUNNER_TEMP\vccut" -Archive "$PWD\msvc-out\vccut.tgz"
           exit $LASTEXITCODE
       - name: cxx/run programs, compiled by vxx-self.exe, against clang++ for the MSVC target
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
           $root = (Get-Location).Path
-          ./bench/msvc-run-tests.ps1 -Compile -Oracle -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
+          ./src/scripts/msvc-run-tests.ps1 -Compile -Oracle -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
             -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v7

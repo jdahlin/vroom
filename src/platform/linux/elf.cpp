@@ -7,7 +7,7 @@
  * returns the file size; elf_emit then writes that many bytes into a caller buffer, so the caller
  * decides whether the object goes to a file, a pipe or memory.  Errors (an undefined temporary
  * symbol, a write failure) are recorded in o->err and make elf_finish return 0; the ELF bytes must
- * stay identical to clang's, so any change here is checked with bench/vas-obj.py.
+ * stay identical to clang's, so any change here is checked with src/scripts/vas-obj.py.
  *
  * Output layout (as ELFObjectWriter writes it):
  *   ELF header | section data in section order, each aligned |

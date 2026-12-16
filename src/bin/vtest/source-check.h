@@ -8,7 +8,7 @@
  *
  * The tree under ROOT/src is read once and shared by the checks; a check scans the
  * text by hand (no regular expressions) and prints `file:line: message`.  A baseline is
- * the data file ROOT/bench/NAME.baseline.  ROOT: --root, $VTEST_ROOT, else the current
+ * the data file ROOT/src/scripts/NAME.baseline.  ROOT: --root, $VTEST_ROOT, else the current
  * directory.  A check is one self-registering file.
  */
 #ifndef VCC_BIN_VTEST_CHECK_H

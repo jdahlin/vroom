@@ -258,7 +258,7 @@ static int lextest_core(const char *list, int repetitions)
                 cb[j] = c1[j] - c0[j];
         }
     }
-    /* untimed: a hash of every token record (bench/vbench.py's correctness check) */
+    /* untimed: a hash of every token record (src/scripts/vbench.py's correctness check) */
     for (size_t i = 0; i < lextest_path_count; i++)
         if (src[i]) {
             size_t n = lex::tokenize(src[i], sz[i], out, scratch);

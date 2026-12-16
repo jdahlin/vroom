@@ -64,12 +64,12 @@ inventory below is the input, section 5 is the work left.
    ("The shared layer"), not this series'.
 5. **Proof for every group PR**: the static's deletion makes the compiler
    find every use (a missed one does not compile); linker output byte for
-   byte against the merge-base's `vlink` (`bench/vlink-pool.py
+   byte against the merge-base's `vlink` (`src/scripts/vlink-pool.py
    base=DIR new=build/src` on `work/build-o0`: the vmlinux link with its
    script, `ld -r` of `vmlinux.a`, small `ld -r`; it also gives the time),
-   `VCC_LDCMP=1 bench/vcc-ctests.py -j 4 --no-cache`, `bench/vlink-bad.py`,
-   `bench/vlink-opts.py`, `bench/vccd-test.py`, `vtest suite stress
-   --vccd`, and the rules' builds and `bench/vcc-ctests.py`.
+   `VCC_LDCMP=1 src/scripts/vcc-ctests.py -j 4 --no-cache`, `src/scripts/vlink-bad.py`,
+   `src/scripts/vlink-opts.py`, `src/scripts/vccd-test.py`, `vtest suite stress
+   --vccd`, and the rules' builds and `src/scripts/vcc-ctests.py`.
 6. **How a group is moved** (what step 1 did): add the group's struct to
    `ld-internal.h` (with the types it needs, moved unchanged from the part
    that defined them) and a member to `struct ld_context`; delete the
@@ -369,7 +369,7 @@ Decisions this implies:
 - Hot helpers that read the context at every call (`isec_va`, `gsym_va`,
   `reloc_target_final`, `strhash`, `kget`) take the context in a register;
   `gsyms`/`hmask`/`isec_fva` are the loads to watch, so the performance gate
-  (`bench/vbench.py gate`, 1 %) is part of the step's proof.
+  (`src/scripts/vbench.py gate`, 1 %) is part of the step's proof.
 - `errlock` moves into `diagnostics` (it guards that link's `errf`);
   `prev_multi` joins it.
 - `ld -r` state (`relocatable output`) could be a separate struct that only
@@ -604,7 +604,7 @@ Step 3 of the context (the input side, lines 7-10) is applied too:
 Series (a) is done with step 3.  Series (b), the parameter (after 10; one or a few part files per PR, by the
 call graph from the leaves up): add `struct ld_context *ctx` to every
 function that uses it (section 3: 187 of 227); `pfor` callbacks take it from
-`arg`.  Proof as above plus `bench/vbench.py gate` is not enough (it times
+`arg`.  Proof as above plus `src/scripts/vbench.py gate` is not enough (it times
 the compiler): the `vlink-pool.py` times must stay within noise.  Last PR:
 `ld_main` allocates and frees a zeroed context per link, the file-scope
 `ld_link_context` and `ctx` are deleted.  Dropping `ld_link_lock` waits for the

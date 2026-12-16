@@ -5,7 +5,7 @@
  * Each returns X64_NEXT for a mnemonic that is not theirs; the order in which asm.c tries the
  * families is in x64as.h (AVX sits between x64_i_sse and x64_i_sse4).  Most instructions are table
  * rows of mnemonic, mandatory prefix, opcode and operand shape, encoded through x64_emit.  The
- * bytes equal LLVM MC's (bench/vas-enc.py); a bad operand shape fails the assembly through
+ * bytes equal LLVM MC's (src/scripts/vas-enc.py); a bad operand shape fails the assembly through
  * as_error_report. */
 #include <array>
 #include "x64as.h"

@@ -8,7 +8,7 @@
  * the baseline is then expected and not reported).  Runs clang-tidy, through run-clang-tidy and
  * its own thread pool, with the checked-in .clang-tidy on every file of compile_commands.json
  * under PATH (default src/), headers under src/ included, and counts the unique findings per
- * check and file.  Fails when a count is above bench/cxx-lint-baseline.json: new code meets the
+ * check and file.  Fails when a count is above src/scripts/cxx-lint-baseline.json: new code meets the
  * style, old code is a ratchet.  A count below it is reported so that --bless lowers it in the
  * same commit as the fix.  --report prints the totals per check, largest first.
  */
@@ -132,7 +132,7 @@ struct JsonReader {
 
 bool baseline_load(const Context &c, Array<Entry> *out)
 {
-    char *path = c.path("bench/cxx-lint-baseline.json");
+    char *path = c.path("src/scripts/cxx-lint-baseline.json");
     size_t length = 0;
     char *text = vtest_suite::file_text(path, &length);
     free(path);
@@ -166,7 +166,7 @@ bool baseline_load(const Context &c, Array<Entry> *out)
 void baseline_save(const Context &c, Array<Entry> &entries)
 {
     std::sort(entries.v, entries.v + entries.n, entry_less);
-    char *path = c.path("bench/cxx-lint-baseline.json");
+    char *path = c.path("src/scripts/cxx-lint-baseline.json");
     FILE *f = fopen(path, "w");
     free(path);
     if (!f)
@@ -502,9 +502,9 @@ int run_lint(Context &c)
         for (int i = 0; i < counts.n; i++)
             out.add() = counts[i];
         baseline_save(c, out);
-        c.print(
-            "cxx-lint: %s/bench/cxx-lint-baseline.json written, %d findings",
-            root, total);
+        c.print("cxx-lint: %s/src/scripts/cxx-lint-baseline.json written, %d "
+                "findings",
+                root, total);
         return 0;
     }
     int worse = 0, better = 0;
@@ -538,7 +538,8 @@ int run_lint(Context &c)
 
 Check lint = {
     .name = "lint",
-    .about = "clang-tidy's style checks against bench/cxx-lint-baseline.json",
+    .about =
+        "clang-tidy's style checks against src/scripts/cxx-lint-baseline.json",
     .run = run_lint,
     .in_all = false};
 CheckRegistration lint_registration(&lint);

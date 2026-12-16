@@ -2,7 +2,7 @@
 
 Files, relative to `src/`: `frontend/c/{expr,exprop,conv,const,bitcast,lit,type,layout,record,complex,atomic,bigint,bigfloat,sym,token}.c`
 and `frontend/c/{cc,ccint,ccimpl}.h`: 11 368 lines, all read in full.  Nothing was built or run except
-`bench/quality.py` and a 5-line program, outside the tree, printing struct sizes and enum counts.
+`src/scripts/quality.py` and a 5-line program, outside the tree, printing struct sizes and enum counts.
 
 ## 1. Summary
 
@@ -274,7 +274,7 @@ type, radix, scratch index, member base), "tag" (record, `S_TAG` sym, `tagdecl`)
   `__real__`, are inferred, not tested.
 - The count of `struct cc` fields used outside `frontend/c/` (24 by emit and arch, 67 with `driver/`) is
   from a regex over `c->NAME`, approximate.
-- `bench/quality.py --clones 999 --min-tokens 40 --only frontend/c/`: 378 runs under `frontend/c/`; I triaged
+- `src/scripts/quality.py --clones 999 --min-tokens 40 --only frontend/c/`: 378 runs under `frontend/c/`; I triaged
   those touching my files (about 130).  Real second copies are in Q-02, -04, -07, -08, -10, -14,
   -15, -17; the predicate runs against `arch/wasm/codegen/reachability.c` and `wexpr.c` are the same
   switch shape over different facts, not copies; `type.c:15-26` and `layout.c:366-373` are tables.

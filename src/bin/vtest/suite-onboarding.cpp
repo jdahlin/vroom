@@ -1,6 +1,6 @@
 /*
  * The onboarding suite: 25 beginner C repair stories against exact messages and semantic
- * contracts (src/test/onboarding, the old bench/vcc-onboarding.py).  Per case and Linux target:
+ * contracts (src/test/onboarding, the old src/scripts/vcc-onboarding.py).  Per case and Linux target:
  * the broken program's default and narrated diagnostics are the checked-in text; the JSON records
  * meet the case's contract (a diagnostic of the severity at the line whose message, label and help
  * match the pattern), each carries a stable id, and the three exit statuses agree; the repaired and

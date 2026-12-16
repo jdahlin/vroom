@@ -218,7 +218,7 @@ is to make the *arithmetic* one implementation:
    caller decides policy: C++ treats `overflowed` as `not_constant`, C warns,
    the walker and VIR wrap, everyone refuses `trapped`.
 2. Switch the walker's `walk_integer_fold_t`/`walk_comparison_fold_t` and
-   VIR's `rules.cpp` folds to it (byte-identical outputs: `bench/vcc-same.py`),
+   VIR's `rules.cpp` folds to it (byte-identical outputs: `src/scripts/vcc-same.py`),
    which also gives VIR i8/i16/i128 and division folds for free.  Do this as
    part of the VIR simplifier port, so the pass owns the fold from the start.
 3. Switch C++'s `folding.cpp` and the C evaluator's binary and unary cases to

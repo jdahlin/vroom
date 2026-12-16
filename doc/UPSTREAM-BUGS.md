@@ -10,7 +10,7 @@ shows it, the exact version and command, and how it affects a harness.
 
 ## 1. SemaCXX/using-decl-templates.cpp: segmentation fault
 
-Noted in `bench/cxx-sema.py` (`check`): the harness compares only up to the
+Noted in `src/scripts/cxx-sema.py` (`check`): the harness compares only up to the
 place clang crashed.  Not re-checked or reduced here.
 
 ## 2. Recursive noexcept specification: stack overflow, segmentation fault
@@ -39,7 +39,7 @@ the program, which the crash hid.  vcc now refuses this self-growing shape
 
 ## Related: warning analysis
 
-`bench/cxx-sema.py` also notes that clang 23's `-Wthread-safety` crashes on
+`src/scripts/cxx-sema.py` also notes that clang 23's `-Wthread-safety` crashes on
 SemaCXX/warn-thread-safety-analysis.cpp; the harness retries without the
 `-W` options.  Not re-checked here.
 
@@ -64,5 +64,5 @@ the alias refers to q, where E was declared); clang accepts it.
 
 Met in clang's SemaCXX/inline-namespace-redeclarations.cpp:32, while
 checking vcc's [dcl.enum]/4 against a second compiler
-(docs/audit/dcl.enum.md).  No harness runs GCC on it.
+(doc/audit/dcl.enum.md).  No harness runs GCC on it.
 

@@ -6,7 +6,7 @@ ABI. The MSVC target and object-generation path are not enabled. The x64
 reference is MSVC 19.52.37025 (`cl /std:c++20`) in the Windows VM; clang 23's
 `x86_64-pc-windows-msvc` target is a second reference. The fixtures in
 `src/test/cxx/mangle-ms/` record individual expected symbols;
-`bench/cxx-mangle-msvc.ps1` verifies them using cl and dumpbin, and
+`src/scripts/cxx-mangle-msvc.ps1` verifies them using cl and dumpbin, and
 `vtest suite cxx-target` verifies clang and vcc's developer dump.
 
 Microsoft's [decorated names documentation](https://learn.microsoft.com/en-us/cpp/build/reference/decorated-names?view=msvc-170)

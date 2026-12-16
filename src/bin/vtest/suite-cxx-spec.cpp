@@ -9,7 +9,7 @@
  * Per example: the example with every error line blanked scores the accept lines and the example as
  * a whole; then one variant per error line, the other error lines blanked (vcc may stop at a
  * function's first error).  A refusal (vcc says it lacks the rule) is not a verdict.  This is
- * bench/cxx-spec-conformance.py, which it replaced.  The compiles run in a child per example.
+ * src/scripts/cxx-spec-conformance.py, which it replaced.  The compiles run in a child per example.
  */
 #include "check.h"
 #include "port/tree.h"
@@ -482,7 +482,7 @@ int run_spec(const Host &h, const Options &o)
     struct stat st = {};
     if (stat(spec.examples, &st)) {
         fprintf(stderr,
-                "no %s: bench/fetch-testsuites.sh spec (or "
+                "no %s: src/scripts/fetch-testsuites.sh spec (or "
                 "vtest gen spec-examples)\n",
                 spec.examples);
         return 1;

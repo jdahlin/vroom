@@ -7,3 +7,5 @@
 test/**
 server/capabilities.cpp
 include/arch/x64/vexforms.h
+scripts/env/host-include/**
+scripts/data/**

@@ -1,7 +1,7 @@
 # Beginner C diagnostic repair tests
 
 One directory per mistake, 25 in all: the practical teaching targets, not a measured frequency
-ranking.  The learner research is in [compiler-onboarding.md](../../../../doc/compiler-onboarding.md).
+ranking.  The learner research is in [compiler-onboarding.md](../../../doc/compiler-onboarding.md).
 
 ## Files of a case
 
@@ -30,6 +30,5 @@ example is silent.  A case with a `known-gap` for its target must still miss its
 diagnostic improvement removes the gap after the new text is reviewed); one without must meet it.
 The link story builds the three programs with vcc and links them with vlink and the host C runtime;
 the broken one must fail with `link-error.txt`.  (That the JSON records rebuild the text and that
-the SARIF is well formed is `bench/vcc-mutate.py --formats`, with `bench/diag-render.py` and
-`bench/sarif-check.py`.)  Compile acceptance does not prove runtime behavior for every input or
+the SARIF is well formed was checked by scripts that are no longer in the tree.)  Compile acceptance does not prove runtime behavior for every input or
 allocation failure.

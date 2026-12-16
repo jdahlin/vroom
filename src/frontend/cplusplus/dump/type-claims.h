@@ -2,13 +2,13 @@
  * type-claims.h: -fcxx-dump=type-claims (doc/PLAN-cxx-sema.md, C4): for every
  * expression analysis gave a type, that type and value category, in the
  * encoding of the declarator claims (declarator-claims.h), which
- * bench/cxx-parse.py's PRELUDE defines:
+ * src/scripts/cxx-parse.py's PRELUDE defines:
  *
  *     ::vcc_claim::pointer_to<::vcc_claim::const_<int>>
  *
  * vtest's cxx-sema suite compares it with clang's canonical type and value
  * category of the expression at the same place (recorded by
- * bench/cxx-sema-snapshot.py), where [dcl.type.decltype]/1 makes
+ * src/scripts/cxx-sema-snapshot.py), where [dcl.type.decltype]/1 makes
  * decltype((E)) the type T of E for a prvalue, T& for an lvalue and T&& for an
  * xvalue: the claim says both.
  *

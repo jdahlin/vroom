@@ -98,7 +98,7 @@
       },
       "filter": {
         "exclude": {
-          "label": "^(arm64|generic|asan|tsan|musl|macos|msvc|gcc|apple-clang)$"
+          "label": "^(arm64|generic|asan|tsan|musl|macos|msvc|gcc|apple-clang|packages)$"
         }
       }
     },

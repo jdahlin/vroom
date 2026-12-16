@@ -27,11 +27,11 @@ and `LEX_SRC` lists in `src/Makefile`.  It does not touch `src/frontend/diag/`,
 ## Steps
 
 Each step is one PR.  Proof for every step unless it says otherwise:
-`make -C src -j 6 vcc` both unity and `VCC_UNITY=`, `bench/vcc-diff.py batch
---cmp --kernel`, `bench/vcc-ctests.py --suite vcc`, `bench/vcc-diag.py`,
-`make -C src fuzz-regress`, `bench/vcc-same.py --base` byte-identical against a
+`make -C src -j 6 vcc` both unity and `VCC_UNITY=`, `src/scripts/vcc-diff.py batch
+--cmp --kernel`, `src/scripts/vcc-ctests.py --suite vcc`, `src/scripts/vcc-diag.py`,
+`make -C src fuzz-regress`, `src/scripts/vcc-same.py --base` byte-identical against a
 base built before the step, and, because this is the kernel build's hottest
-module (53 % of a TU), `bench/vbench.py gate` within 1 %.
+module (53 % of a TU), `src/scripts/vbench.py gate` within 1 %.
 
 ### 1. Split (moves only, this PR)
 
@@ -113,7 +113,7 @@ it touches other modules; the fifth column is the comment text to write where
 the meaning took reading to find).  The grouping of `struct pp` is in
 `doc/quality/rename-lexpp-groups.md`.  The script applies whole-word renames
 across `src/` (fields by struct: `p->old` and `.old` only where the owning
-struct is that one; `where` names it), `bench/`, `ci/` and
+struct is that one; `where` names it), `src/scripts/`, `.github/ci/` and
 `src/tools/gen-ppdata.sh` (the generated tables name `has_tab`).  The
 diagnostics files read `struct pp` fields and constants (`diagnostic_*`,
 `T_*`): the script edits them, a worker owning them must not have open work.
@@ -134,7 +134,7 @@ Opening comment of `pp.h` becomes the module overview (draft: review section
 ### 6. Comments, ratchet
 
 Fix the stale lines of Q-lexpp-21, `lex.h`'s masks, `AGENTS.md`'s layout
-paragraph; bless `bench/quality.py` for `lex/` and `pp/`.
+paragraph; bless `src/scripts/quality.py` for `lex/` and `pp/`.
 
 ## Not in this order
 
@@ -200,7 +200,7 @@ comments get only names that cannot be English words (underscore, upper case,
 
 Names still to decide are as listed in step 5 (`hent.span`, `rst`, `hm`,
 `pend`, ...): they are in the table with the review's draft word.  By hand
-afterwards: `builtin`'s prototype in `pp-internal.h`, `bench/vcc-diagcov.py`'s
+afterwards: `builtin`'s prototype in `pp-internal.h`, `src/scripts/vcc-diagcov.py`'s
 `PP_ERROR`/`PP_WARN`/`PP_FATAL`, the `T_*` lists in comments of
 `codegen/walk/proto.h`.  Not renamed (history): `TODO.md` lines that tell what
 was done under the old names, and `doc/` other than the plans' own text.

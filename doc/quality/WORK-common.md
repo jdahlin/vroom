@@ -30,9 +30,9 @@ owns those files.
 ## Steps
 
 Each step is one PR.  Proof for every step unless it says otherwise:
-`make -C src -j 6 vcc` both unity and `VCC_UNITY=`, `bench/vcc-same.py
+`make -C src -j 6 vcc` both unity and `VCC_UNITY=`, `src/scripts/vcc-same.py
 --base` byte-identical against a base built before the step,
-`bench/vbench.py gate` within 1 %, `(cd src && cmake --workflow --preset arm64)`.
+`src/scripts/vbench.py gate` within 1 %, `(cd src && cmake --workflow --preset arm64)`.
 
 ### 1. Split (moves only)
 
@@ -54,7 +54,7 @@ The line numbers are today's `lib/` ones; find the same text after #134.
 
 Write `src/tools/rename-table.py`: it reads a table of `old new` pairs and
 rewrites whole-word identifiers and `#include` paths across `src/`,
-`bench/`, `ci/` and the live documents (not status history).  The table for
+`src/scripts/`, `.github/ci/` and the live documents (not status history).  The table for
 this step is checked in as `doc/quality/rename-common.tsv`.  Build it from
 these rules, then have it reviewed against STYLE.md before applying:
 
@@ -99,8 +99,8 @@ Rule to write into `scoped-cleanup.h`: a scope that holds a `VAUTO*` or
 `VLOCK` resource must not call anything that can `vjob_fail`; the library's
 buffer therefore fails by sticky flag, not by jump.
 
-Proof adds: `vtest suite stress --vccd`, `bench/vccd-test.py`,
-`bench/vlink-bad.py`, the ASan suite; a new stress case per failure path
+Proof adds: `vtest suite stress --vccd`, `src/scripts/vccd-test.py`,
+`src/scripts/vlink-bad.py`, the ASan suite; a new stress case per failure path
 that can be reached from input.
 
 ### 4. Merge the variants (identical output)
@@ -122,7 +122,7 @@ that can be reached from input.
 ### 5. Add the missing facilities
 
 Each is a header (and a `.c` where needed) with an opening comment and a
-unit test under `src/test/common/`, run by a new `bench/common-test.py`
+unit test under `src/test/common/`, run by a new `src/scripts/common-test.py`
 (fast, checkout only, added to `src/ci-tests.cmake`).  Contracts are the
 review's table "The proposed target"; names by STYLE.md:
 
@@ -137,8 +137,8 @@ review's table "The proposed target"; names by STYLE.md:
 | `port/clock.h` | `vclock_seconds()` |
 
 No caller outside the library changes in this step.  `qbig` in
-`softfloat.h` moves onto `bigint.h`'s limbs only if `bench/vcc-ldconst.py`
-and `bench/vcc-f80.sh` stay bit-identical; otherwise it is left and noted.
+`softfloat.h` moves onto `bigint.h`'s limbs only if `src/scripts/vcc-ldconst.py`
+and `src/scripts/vcc-f80.sh` stay bit-identical; otherwise it is left and noted.
 
 ### 6. Comments, Makefile, gate
 
@@ -149,7 +149,7 @@ and `bench/vcc-f80.sh` stay bit-identical; otherwise it is left and noted.
   for"), corrected for what steps 1-5 changed.
 - `src/Makefile`: `common_SRC` and `port_SRC`, linked by every tool.
 - Fix the stale lines of Q-lib-21 and the `lib/` paragraph of AGENTS.md.
-- `bench/quality.py`: bless the baseline; add `common/` and `port/` to the
+- `src/scripts/quality.py`: bless the baseline; add `common/` and `port/` to the
   gated set (their own duplicates, sizes, comments) and the rule that
   `common/` includes nothing from `port/`.
 

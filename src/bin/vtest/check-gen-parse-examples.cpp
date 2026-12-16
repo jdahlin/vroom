@@ -658,9 +658,9 @@ int run_parse_examples(Context &c)
     state.table = c.path("src/test/cxx/parse/spec-annotations.tsv");
     char *readme = vtest_suite::text_format("%s/README.md", state.spec);
     if (access(readme, 0) != 0) {
-        c.print(
-            "cxx-spec-examples: no %s; bench/fetch-testsuites.sh spec makes it",
-            state.spec);
+        c.print("cxx-spec-examples: no %s; src/scripts/fetch-testsuites.sh "
+                "spec makes it",
+                state.spec);
         return 1;
     }
     if (list) {

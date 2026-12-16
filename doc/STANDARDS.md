@@ -4,7 +4,7 @@ One table of every external specification the tree follows: where the text
 comes from, where the code is, how code cites it, what tests it, and where
 citations are still thin.  Spec text is never copied into the tree (licences);
 a short quote in a comment is fine.  Fetch what has a script with
-`bench/fetch-testsuites.sh` (`spec`, `itanium-abi`, `llvm`, ...).
+`src/scripts/fetch-testsuites.sh` (`spec`, `itanium-abi`, `llvm`, ...).
 
 Counts below are from `grep` over `src/` on 2026-12-13 and show where
 citations are dense or sparse; they are not coverage numbers.
@@ -50,7 +50,7 @@ for any other standard below.
 | Mach-O (chained fixups, ad-hoc signature) | `platform/darwin/`, `macho-linker.cpp` | by Apple tool behaviour | `vlink-macho`, `vcc-darwin-s` |
 | DWARF 4/5 (`doc/PLAN-debuginfo.md`) | line tables, then locations and types | 33 files mention DWARF | `vcc-dwarf`, `debug-info`, `debug-values`, `debug-coverage`, `cxx-debug-lines` |
 | CFI / `.eh_frame` | codegen CFI directives | few | `vcc-cfi` |
-| Itanium EH tables (LSDA, `.gcc_except_table`) | `doc/PLAN-vir-eh.md` | 27 files mention LSDA | `vcc-eh`, `vcc-eh --lsda` (`bench/lsda.py`) |
+| Itanium EH tables (LSDA, `.gcc_except_table`) | `doc/PLAN-vir-eh.md` | 27 files mention LSDA | `vcc-eh`, `vcc-eh --lsda` (`src/scripts/lsda.py`) |
 | Win64 SEH, `.xdata`/`.pdata` | `platform/win/unwind.cpp`, `.seh_*` | 16 files | `vcc-win64 --seh` (paused) |
 | ar archive format | `common/archive-reader.cpp`, `utils/ar.cpp` | n/a | `var-cmp`, `vtest suite vsh` |
 
@@ -94,5 +94,5 @@ Read from the table, not yet measured per function.  Candidates in order:
 
 - Extend `vtest check cxx-spec-anchors` to the files in rows 1, 3 and 4: a
   function over N lines in an emitter needs a `[label]`, baseline empty.
-- A `bench/standards.py` that lists, per standard, citations and tests from
+- A `src/scripts/standards.py` that lists, per standard, citations and tests from
   this table, so it cannot go stale silently.

@@ -7,20 +7,20 @@ harness family each); each commit leaves CI green.
 
 Run the whole validation quickly, with the least overhead, from one place:
 `ctest --preset JOB` (src/CMakePresets.json).  No Python in the test path: the
-harnesses in `bench/` are temporary hacks that spawn a process per compile,
+harnesses in `src/scripts/` are temporary hacks that spawn a process per compile,
 link, run and oracle query, each with its own scheduler.  They go away; what
 they check stays.
 
 ## Where things stand (origin/main, 2026-12-13)
 
 - CTest exists: `src/ci-tests.cmake` has 171 `ci_test(JOB NAME guard CMD)`
-  entries labelled by job; `ci/premerge.sh` is gone.  161 of the 171 commands
-  are `python3 bench/X.py`.
-- `bench/` holds 292 scripts.  Two registries exist: `src/tests.cmake` (3 `vcc_test` entries and an x86 list, the developer entry point) and `src/ci-tests.cmake` (171 `ci_test` entries); T1 makes it one.
+  entries labelled by job; `.github/ci/premerge.sh` is gone.  161 of the 171 commands
+  are `python3 src/scripts/X.py`.
+- `src/scripts/` holds 292 scripts.  Two registries exist: `src/tests.cmake` (3 `vcc_test` entries and an x86 list, the developer entry point) and `src/ci-tests.cmake` (171 `ci_test` entries); T1 makes it one.
 - `vtest` (`src/bin/vtest/vtest.cpp`) compiles with `driver::job_run` on the
   shared pool, links with `ld::ld_main`, and runs the image mapped and
   relocated in its own process (no exec, no ld.so): two processes for
-  thousands of tests.  `bench/vtestlib.py` is its Python client; four
+  thousands of tests.  `src/scripts/vtestlib.py` is its Python client; four
   harnesses use it (`vcc-x86`, `vcc-torture-execute`, `vcc-gcc-dg`,
   `test-runtime-oracle`).
 - Many harnesses compare against clang at test time (`cxx-run`, `vcc-x86`, `cxx-sema`, `vcc-diff`, ...); that is what T3 removes.
@@ -101,7 +101,7 @@ Principle: a process is spent only on what must be one.
 | T5 | the C suites natively: `vcc-x86.py` (gcc torture, tcc tests2, vcc, inline: expectations from T3 instead of clang's native build) becomes `vtest suite`; `vcc-ctests.py` is arm64 bare metal under qemu-system (its runtime `src/test/rt`, semihosting) and is not ported: the arm64 job gets the same suites natively in T6 | `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted; `vcc-ctests.py` leaves the arm64 job when T6 lands |
 | T6 | native arm64 (Linux, macOS): loader for R_AARCH64; `abi` (two compilers per test), `eh`, `atomic`, `bitint`; the qemu path only as the opt-in edge case | arm64 and macos jobs run with no Python |
 | T7 | pure checks and VIR/sema families (`vir-*`, `cxx-sema`, `diag`, `field-uses`, `vref`, ...) | `ci_test` has no `python3` command |
-| T8 | delete `bench/vtestlib.py`, `hostenv.py` (and its successors `llvmtools.py`, `paths.py`, `cmakebuild.py`) and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `bench/` holds only what is not a test (fetch, generators, project builds) |
+| T8 | delete `src/scripts/vtestlib.py`, `hostenv.py` (and its successors `llvmtools.py`, `paths.py`, `cmakebuild.py`) and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `src/scripts/` holds only what is not a test (fetch, generators, project builds) |
 
 Out of scope: the project harnesses (`pg`, `v8`, `skia`, `stockfish`,
 kernel), which need `work/` and are not CI tests; the generators in
@@ -193,17 +193,17 @@ come from `vtest`'s own counters (T1 adds them).
   choices are `gen-syntax-views-data.inc`).  cxx-spec-conformance's checker was already `vtest suite cxx-spec`.
   The work/spec tests are registered in tests.cmake only when work/spec exists at configure time.  Left:
   `vtest gen diagids` regenerates `src/diag/diagnostic-ids.inc` in C++ (2026-12-14; it replaces
-  `src/tools/gen-diagids.py` and `bench/vcc-diagcov.py`): the format literals of the diagnostic calls of today's sources
+  `src/tools/gen-diagids.py` and `src/scripts/vcc-diagcov.py`): the format literals of the diagnostic calls of today's sources
   (a call table from the declarations' `VFORMAT(n, m)`: `report_error`, `report_warning`, `codegen_fatal_report`,
   `diag_record_begin`, `PP_ERROR`, ...: 26 calls; the old table still named `cc_report_*`, which is why it found 132
   formats of 572), the ids set at call sites (`->id = "..."`), and `src/diag/clang-diagnostic-names.tsv` (name, class, -W
   group and template of the C-bucket diagnostics and of the table's ids; recorded by `vtest snapshot diagids` =
-  `bench/clangdiag.py names`, the only place the .td files are read).  A format already in the table keeps its id (the
+  `src/scripts/clangdiag.py names`, the only place the .td files are read).  A format already in the table keeps its id (the
   match of a vcc format to a clang diagnostic is a judgement the earlier matcher made once; the table is its record); a
   new format gets the clang diagnostic whose template reads the same and whose class the call can report, else `vcc_` and
   its words.  Regenerating changed the table by 37 formats added (two clang names, 35 `vcc_*`), 32 rows dropped that no
   source passes any more, and the header line; `--check` also holds that regenerating gives the file.
-  `bench/clangdiag.py` stays as the snapshot driver (`src/tools/gen-cplusplus-data.py` reads it too).
+  `src/scripts/clangdiag.py` stays as the snapshot driver (`src/tools/gen-cplusplus-data.py` reads it too).
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`
@@ -211,7 +211,7 @@ come from `vtest`'s own counters (T1 adds them).
   in 0.03 s (the Python: 1.2 s wall).  Kept: the `.stderr`, `.json`, `.sarif`, `.narrated` and `.fixed` files, an id on
   every C diagnostic, exit status non-zero exactly when an error is reported, `--fix` settling.  Dropped with the
   clang runs: the location comparison (the snapshot holds the locations), the JSON-rebuilds-the-text and SARIF
-  validity checks (`bench/diag-render.py` and `sarif-check.py` stay: `vcc-mutate.py` uses them).  The `.sarif`
+  validity checks (`src/scripts/diag-render.py` and `sarif-check.py` stay: `vcc-mutate.py` uses them).  The `.sarif`
   and `.json` files are v++'s raw output, no longer re-indented.  Found: `cxx_narrowing_unary_bit_field` now
   accepts what clang rejects (xfail, TODO.md); two snapshots held stale source line numbers.
   `vtest suite field-uses` replaces `vcc-field-uses.py` (11 cases + the refusals and the mode off as cases: 0.00 s, the
@@ -241,7 +241,7 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite cxx-debug-lines` replaces `cxx-debug-lines.py`: 6 cases in 0.04 s, without clang++ (its rows for the marked lines were only a check
   of the test programs, made when they were written).
   `vtest suite debug-coverage` replaces the unit-test half of `debug-coverage.py` (10 floors in 0.02 s); the `suites` measurement against clang stays
-  as `bench/debug-coverage.py`, a report and not a test.
+  as `src/scripts/debug-coverage.py`, a report and not a test.
   `vtest suite debug-values` replaces `debug-values.py`: v++ -g object linked in process (vlink, glibc runtime), gdb run through popen, values compared
   with the program's `.expect` (clang's values, made once with gdb; the lldb path is gone), 15 cases in 0.5 s.  The suite is absent without gdb.
   `vtest suite debug-info` replaces `debug-info.py`: the renderer of the DIEs is C++ now (llvm-dwarfdump through popen), clang's renderings are
@@ -313,7 +313,7 @@ come from `vtest`'s own counters (T1 adds them).
   samples and its table-membership check are gone from the test path; the python ledger modes stay as developer tools) replaces `builtin-typed-samples`.
   `vtest suite builtin-consistency` (suite-builtin-consistency.cpp: the C++ port of the probes, 724 builtins from src/test/builtins/table.tsv,
   written once from the sources; 2 cases (targets), 1.7 s; Python 8.0 s; the same 757 known violations, `--bless` rewrites
-  consistency-failures.txt) replaces `vcc-builtins.py --check-consistency`.  `bench/vcc-builtins-consistency.py` stays as the library of the
+  consistency-failures.txt) replaces `vcc-builtins.py --check-consistency`.  `src/scripts/vcc-builtins-consistency.py` stays as the library of the
   developer tool `vcc-builtins-demand.py`.  Follow-up: table.tsv is not checked against the sources (a new builtin is not probed until added).
   Not ported, and why: `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
   `vtest suite atomic` (3 hosted programs with threads; libatomic found by the host probe, resolved in vtest's process by dlopen) replaces `vcc-atomic.py` (0.0 s; the arm64 CI line is gone: vtest's native C builds are x86-64 only).
@@ -354,13 +354,13 @@ come from `vtest`'s own counters (T1 adds them).
 `vtest suite gcc|tcc|inline|alias` (`src/bin/vtest/suite-gcc.cpp`, `suite-tcc.cpp`; dg-option parsing and skip tables in `collect.cpp`): 1615 gcc torture, 105 tcc, 84+1 xfail inline, 45 alias tests pass at -O0..3 with `-fvir-verify -fvir-check -fvir-passes=verify`, 2.3 s, 0.5 s, 0.1 s, 0.1 s of wall time (the Python harness: 40 s cold).  Verdicts equal vcc-x86.py's (skip sets recorded from its clang references in each suite's `skip.tsv`; the 9+9+1+9 tests that print were blessed only after vcc's output equalled clang's byte for byte).  `ctest`: `{vcc,gcc,tcc,inline,alias}-verify-O{0..3}`.
 Done afterwards: `gcc-dg` and `gcc-execute` (work/testsuites/gcc, dropped when absent; -O0 as the old harnesses ran: gcc-dg 1848 pass / 38 xfail, gcc-execute 120 pass) replace `vcc-gcc-dg.py` and `vcc-torture-execute.py` (deleted, with `test-gcc-dg.py`; the old `--suite errors` row-parity mode compared clang's diagnostics and is dropped: diagnostics belong to the diag suite).  At -O1..3 they find optimizer gaps (the `link_error` tests of builtin-cproj-2, builtin-ctype, fp-cmp-6/-9: a constant not folded; pr94988 aborts at -O2/-O3).  Left: `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.
 
-T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program is now the vcc test `stdio-native`) are deleted.  Per-case stdin, arguments and timeout (`vcc-stdin:`, `vcc-args:`, `vcc-timeout:`, T2) are in vtest; `vtest suite --pie|--pic` replace vcc-x86.py's options.  Modes of vcc-x86.py dropped, with the reason: `--objcmp` (vasm against clang's assembler byte for byte: an oracle comparison that `vas-obj.py` and `vas-corpus.py` already make; the `v++ -c` = object of `v++ -S`'s text half is `vtest suite x86-objects`), `--vlink` (lld as the oracle for the loaded image: `vlink-opts.py`/`vlink-dyn.py` and the ld.lld parity runs cover it), `--fpcheck` (`vcc-fpcheck.py`).  The clang-versus-vcc harnesses (`vcc-abi.py`, `vcc-bitint.py`, `vcc-bitint-abi.py`) take their compile/link/run helpers from `bench/x86host.py`: they are oracle comparisons by design.  Not ported: `test-verify.py` (unit tests of `vcc-verify.py`'s checker function, not a suite), `test-libc-test.py`, `test-kefir.py` (see the report).
+T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program is now the vcc test `stdio-native`) are deleted.  Per-case stdin, arguments and timeout (`vcc-stdin:`, `vcc-args:`, `vcc-timeout:`, T2) are in vtest; `vtest suite --pie|--pic` replace vcc-x86.py's options.  Modes of vcc-x86.py dropped, with the reason: `--objcmp` (vasm against clang's assembler byte for byte: an oracle comparison that `vas-obj.py` and `vas-corpus.py` already make; the `v++ -c` = object of `v++ -S`'s text half is `vtest suite x86-objects`), `--vlink` (lld as the oracle for the loaded image: `vlink-opts.py`/`vlink-dyn.py` and the ld.lld parity runs cover it), `--fpcheck` (`vcc-fpcheck.py`).  The clang-versus-vcc harnesses (`vcc-abi.py`, `vcc-bitint.py`, `vcc-bitint-abi.py`) take their compile/link/run helpers from `src/scripts/x86host.py`: they are oracle comparisons by design.  Not ported: `test-verify.py` (unit tests of `vcc-verify.py`'s checker function, not a suite), `test-libc-test.py`, `test-kefir.py` (see the report).
 
 
 ## cxx-sema without clang (T7, re-architecture)
 
 Decision (user): the suite does not run clang.  Clang runs only in an occasional developer-only snapshot,
-`vtest snapshot cxx-sema` (LLVM=/usr/lib/llvm-23; it runs `bench/cxx-sema-snapshot.py`, the only place clang runs),
+`vtest snapshot cxx-sema` (LLVM=/usr/lib/llvm-23; it runs `src/scripts/cxx-sema-snapshot.py`, the only place clang runs),
 which records clang's facts about clang's own C++ tests in `src/test/cxx/sema/`, keyed by test, options and source
 location or entity name, never by text v++ generated.  The files' headers hold clang's version and flags (a drift
 shows in a diff); a second run changes nothing.  `vtest suite cxx-sema` (needs `work/testsuites/llvm`; 4930 runs,
@@ -401,7 +401,7 @@ other does not; both sets are explained by the classes above and recorded, none 
 Mutation checks: a changed recorded type, category, integer and float value, a dropped record and a dropped symbol each fail the suite;
 v++ printing `long` for `int` in `write_type_claim` fails 3013 runs.
 
-`bench/cxx-sema.py` is deleted (its `--suites all`, `--why`, `--std` and selftest modes with it); the snapshot tool has the
+`src/scripts/cxx-sema.py` is deleted (its `--suites all`, `--why`, `--std` and selftest modes with it); the snapshot tool has the
 RUN-line reader and clang's output parsers it needed.  `clang-metrics.json` had no reader and is deleted.
 
 Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsuites/gcc and share torture_directives with the compile harnesses); `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.
@@ -494,14 +494,14 @@ Status by step:
 | T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
 | T6 | arm64 done through the system loader and vlink (ld.lld only as `VTEST_LINKER`'s oracle), verified under qemu-aarch64 only (no arm64 host here); open: macOS arm64 (no host) |
 | T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
-| T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` was kept at first and deleted afterwards ("T8 hostenv", below); no `bench/vtestlib.py` remains.  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
+| T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `src/scripts/refactor.py`'s checks, TODO.md and the plans); `src/scripts/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `src/scripts/hostenv.py` was kept at first and deleted afterwards ("T8 hostenv", below); no `src/scripts/vtestlib.py` remains.  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
 
-Unreferenced scripts: the 16 that nothing named (`alloc-compare`, `cxx-deep`, `cxx-libcxx-tests`, `frame-sizes`, `libcxx-build`, `test-vcc-small`, `vcc-bodies`, `vccdm`, `vcc-kbuild`, `vcc-kernel-time`, `vcc-mulconst-parity`, `vcc-opt-cost`, `vcc-x86-unwind-locals`, `vir-clones`, `vld-rcmp`, `vlink-msvc-directives`) are deleted (in git history); a rescan of `bench/**/*.py` for their basenames in the CMake files, AGENTS.md, ci, .github, bench, src/tools, doc and TODO.md finds no other.
+Unreferenced scripts: the 16 that nothing named (`alloc-compare`, `cxx-deep`, `cxx-libcxx-tests`, `frame-sizes`, `libcxx-build`, `test-vcc-small`, `vcc-bodies`, `vccdm`, `vcc-kbuild`, `vcc-kernel-time`, `vcc-mulconst-parity`, `vcc-opt-cost`, `vcc-x86-unwind-locals`, `vir-clones`, `vld-rcmp`, `vlink-msvc-directives`) are deleted (in git history); a rescan of `src/scripts/**/*.py` for their basenames in the CMake files, AGENTS.md, ci, .github, bench, src/tools, doc and TODO.md finds no other.
 
 `ctest --preset generic -j 8` (109 tests, 79 s wall; it runs without work/ corpora here): 106 pass.  Failures found and
 fixed: `cxx-spec-refs` (a `[ext:clang]` comment in `decl-specifier.cpp` named no extension: now `[impl.clang]`) and
 `cxx-syntax-views` (it read `work/spec` while `generic.spec` was still fetching it: now `FIXTURES_REQUIRED spec`).  Open,
-recorded in TODO.md ("cxx-lint baseline"): `cxx-lint` reports 196 files over `bench/cxx-lint-baseline.json`, mostly the
+recorded in TODO.md ("cxx-lint baseline"): `cxx-lint` reports 196 files over `src/scripts/cxx-lint-baseline.json`, mostly the
 new vtest sources and `src/test/codegen-units` (designated initializers, C arrays, `?:`, `reinterpret_cast`, module
 namespace functions) from the parallel branches.
 
@@ -542,14 +542,14 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
 
 ## T9: vcc-ctests.py retired (branch `tests/retire-ctests`, 2026-12-14)
 
-- asan and tsan: `ctests-vcc` (`bench/vcc-ctests.py --suite vcc`, `VCC_TIMEOUT_SCALE=6`) became `vtest-vcc` (asan also `-O 1`) running
+- asan and tsan: `ctests-vcc` (`src/scripts/vcc-ctests.py --suite vcc`, `VCC_TIMEOUT_SCALE=6`) became `vtest-vcc` (asan also `-O 1`) running
   `vtest suite vcc` from the sanitizer tree (`vcc-asan`/`vcc-tsan` presets build vtest).
 - musl: dropped, with the reason: vtest's loader is glibc's (`VCC_HOST_GLIBC`, src/CMakeLists.txt), so the C suites cannot run on a musl
   host.  The job keeps what needs no loader: `task-test`, `virtest --selftest`, and `v++ -c` at -O0..3 plus a vlink link of a program
   (not run).  Coverage lost: vcc's arm64 code generation as built by clang on musl, run over the C suites.
-- macos: `vtest suite vcc` at -O0..3 (2026-12-15, TODO.md T-darwin-vtest); the asan and tsan trees are still `bench/vcc-ctests.py`.
+- macos: `vtest suite vcc` at -O0..3 (2026-12-15, TODO.md T-darwin-vtest); the asan and tsan trees are still `src/scripts/vcc-ctests.py`.
   vtest builds on macOS: Mach-O images linked by vlink and run as a process each, no in-process loader.  `vcc-ctests.py` is reduced to the runner
-  proper (`suite_flags`, `reference`, `one`, `init`, main); what is shared is `bench/ctests_lib.py`.
+  proper (`suite_flags`, `reference`, `one`, `init`, main); what is shared is `src/scripts/ctests_lib.py`.
 - Importers (`vcc-abi.py`, `cxx-c-suites.py`, `cxx-run-flags.py`, `x86host.py`, `debug-coverage.py`, `vir-failures.py`, `vcc-win64.py`)
   load `ctests_lib.py`; `refactor.py` and `vir-passes.py --bisect` run `vtest suite` instead.  `vcc-ctests.py`,
   `test-runtime-exceptions.py` and `test-runtime-oracle.py` stay for macOS until a Darwin vtest exists.
@@ -557,7 +557,7 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
   `VCC_VMREG_CHECK=1` (2880 passed, 1 xfail), in the vcc-tsan tree `suite vcc` (532 passed); `ctest --preset vtest -L fast`
   57/57.  Not run: `ctest --preset asan|tsan|musl|macos` as presets (only their commands), anything on arm64, musl or macOS.
 
-## T8 hostenv: bench/hostenv.py retired and vir-run-check on arm64 (branch `tests/hostenv`, 2026-12-14)
+## T8 hostenv: src/scripts/hostenv.py retired and vir-run-check on arm64 (branch `tests/hostenv`, 2026-12-14)
 
 - `vtest suite vir-run-check` runs for the aarch64 target (an arm64 host, or `VTEST_QEMU=1`): flags from `c_native_flags`, the caller
   compiled for the host's triple, linked by vlink and run by the system loader (qemu here).  The Python took the C return types from
@@ -565,20 +565,20 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
   the suite asks v++: `--vcc-layout-checks -fsyntax-only` prints each function's type with typedefs resolved, and a function whose
   type is not printed (a vector's) counts as narrow.  The suite prints `N calls in M TUs` (each case leaves a `.calls` file: it runs
   in a child process) and fails when nothing was checked.  Under qemu-aarch64: 8031 calls in 473 TUs, 0 differ, 71 s at -j 4;
-  `bench/vir-run-check.py` on the same tree and target: 7505 calls in 414 TUs, 0 differ, 33 s (other argument samples; clang's
+  `src/scripts/vir-run-check.py` on the same tree and target: 7505 calls in 414 TUs, 0 differ, 33 s (other argument samples; clang's
   AST dump failing on some TUs the suite checks; the suite also compiles each TU twice).  x86-64: 8024 calls in 474 TUs, 0 differ.
-  `bench/vir-run-check.py` and the `vir-run-check-a64` CI entry are gone (the arm64 job runs `vtest suite vir-run-check`).
-- `bench/hostenv.py` (162 lines, ~57 importers, each using a different piece) is split by concern, so a script imports only what it
+  `src/scripts/vir-run-check.py` and the `vir-run-check-a64` CI entry are gone (the arm64 job runs `vtest suite vir-run-check`).
+- `src/scripts/hostenv.py` (162 lines, ~57 importers, each using a different piece) is split by concern, so a script imports only what it
   uses and none carries the rest.  This is not a rename: the pieces are single-purpose, the old module's git-worktree probing, Wine
   and cmake code no longer load for a script that only wants `llvm('clang')`, and the total is smaller (143 lines, `cmake_build`
-  included).  `bench/llvmtools.py` (26 lines: `llvm(tool)`), `bench/paths.py` (29: `BUILD`, `WORK`, `SPEC`, `KTREE`, `PPREF`,
-  `ASREF`, `LINUX`, `R`), `bench/winehelp.py` (71: MinGW sysroot, Wine prefix and server; the ten Windows harnesses),
-  `bench/cmakebuild.py` (17: `cmake_build`, for `refactor.py`, `vbench.py`, `vir-coverage.py`).  Not inlined: the 40 scripts that
+  included).  `src/scripts/llvmtools.py` (26 lines: `llvm(tool)`), `src/scripts/paths.py` (29: `BUILD`, `WORK`, `SPEC`, `KTREE`, `PPREF`,
+  `ASREF`, `LINUX`, `R`), `src/scripts/winehelp.py` (71: MinGW sysroot, Wine prefix and server; the ten Windows harnesses),
+  `src/scripts/cmakebuild.py` (17: `cmake_build`, for `refactor.py`, `vbench.py`, `vir-coverage.py`).  Not inlined: the 40 scripts that
   need `BUILD` would each copy a platform-dependent expression, and `WORK`'s git-common-dir lookup is not a one-liner.
 - **Final design (branch `tests/no-hostenv`)**: `llvmtools.py`, `paths.py` and `cmakebuild.py` are deleted too; environment discovery is
   data, not code.  Each script defines what it uses with one `os.environ.get(..)` and a default relative to itself: `VCC_BUILD`
   (default `build/linux/src`; `build/src` on macOS), `LLVM` (the reference LLVM's prefix, default `/usr`; a tool is `LLVM_BIN + '/clang'`),
-  `VCC_SPEC`, `VCC_KTREE`, `VCC_PPREF`, `VAS_REF`, and `VROOM_WORK` for work/.  The one shared helper is `bench/work_dir.py`
+  `VCC_SPEC`, `VCC_KTREE`, `VCC_PPREF`, `VAS_REF`, and `VROOM_WORK` for work/.  The one shared helper is `src/scripts/work_dir.py`
   (`work_dir()`, 17 lines): a git worktree has no work/, so the main checkout's is found through `git rev-parse --git-common-dir`,
   which is not a one-liner.  `winehelp.py` stays (the Windows harnesses only; paused) and imports only `work_dir`.  ctest sets
   `VCC_BUILD=${OUT}` for the CI entries (`src/ci-tests.cmake`).  `cmake_build` is gone: `vir-coverage.py` and `vbench.py` call
@@ -605,34 +605,34 @@ Replaced, each checked once against the Python (same verdict per case), mutation
 - `test-torture-directives.py` (and `torture_directives.py`, which only it and `vcc-torture-compile.py` used) is `vtest suite gcc-directives`: 40 cases on the C++ DejaGnu subset (`gcc-directives.cpp`) that the GCC suites really use, which the Python tested a copy of.  The Python's `action` parameter has no C++ twin (the action comes from `dg-do`), so those cases are re-expressed; the target-selector cases are dropped on a non-x86-64 host at collection.  Two mutations (a capability removed from the list, `dg-skip-if` made applicable) fail two cases.
 - `vlink-msvc-cmdline.py` is `vtest suite vlink-msvc-cmdline` (30 cases: the 6 link-with-both-linkers cases need lld-link, the whole suite clang and llvm-ar; llvm-readobj is replaced by reading the PE headers in process).  The Python and the suite agree (0 failures each).  Three mutated expectations fail.
 - `msvc-run-tests.py`: its Linux half (`--emit`) and its verdict (`--judge`) are `vtest msvc-run emit|judge` (`msvc-run.cpp`) and `vtest suite msvc-run` (12 judge cases, the real known file, the selection).  `sources.txt` is byte-identical to the Python's for -n 5, 7, 100, 150, and the judge's output and exit status are identical on 7 result files.  The Windows runner cannot run vtest, so the workflow's verdict moved to a new Linux job `judge` (the `cross` job puts its vtest in the archive).  The Python's local-VM modes (`--on-windows`, the VM `scp`/`ssh` run) are gone with it.  **Not executed here**: `.github/workflows/msvc.yml`'s new job and the artifact hand-off (no GitHub runner); the Windows side.
-- `bench/test-libc-test.py`, `test-kefir.py`, `test-verify.py` with the drivers they tested (`vcc-libc-test.py`, `vcc-kefir.py`, `vcc-verify.py`) and `vcc-torture-compile.py` are deleted without a port.  Reason: CI only ran the unit tests of the Python (command-line and contract logic), the drivers themselves were developer tools over fetched corpora (`work/testsuites`, not in CI), and the torture-compile corpus is covered by `vtest suite gcc` / `gcc-dg`.  They are in git history; TODO.md T20 (clang `-verify`) says it is to be redone as a vtest suite over recorded clang verdicts.  `bench/kefir-source.json` (the corpus's provenance) stays.
+- `src/scripts/test-libc-test.py`, `test-kefir.py`, `test-verify.py` with the drivers they tested (`vcc-libc-test.py`, `vcc-kefir.py`, `vcc-verify.py`) and `vcc-torture-compile.py` are deleted without a port.  Reason: CI only ran the unit tests of the Python (command-line and contract logic), the drivers themselves were developer tools over fetched corpora (`work/testsuites`, not in CI), and the torture-compile corpus is covered by `vtest suite gcc` / `gcc-dg`.  They are in git history; TODO.md T20 (clang `-verify`) says it is to be redone as a vtest suite over recorded clang verdicts.  `src/scripts/kefir-source.json` (the corpus's provenance) stays.
 
-Kept, with the reason: `bench/msvc-self.py` is a build driver for the Windows job, not a test (it compiles vcc's 660 sources for x86_64-pc-windows-msvc, builds `libvccrt.a` and writes the archives the `.ps1` scripts expect, with VM and SDK-link modes).  It needs the MSVC and Windows SDK headers of a Windows runner (`build/msvc-win`), which this machine lacks, so a port could not be run here; it is the one Python step left in `msvc.yml`'s Linux half.
+Kept, with the reason: `src/scripts/msvc-self.py` is a build driver for the Windows job, not a test (it compiles vcc's 660 sources for x86_64-pc-windows-msvc, builds `libvccrt.a` and writes the archives the `.ps1` scripts expect, with VM and SDK-link modes).  It needs the MSVC and Windows SDK headers of a Windows runner (`build/msvc-win`), which this machine lacks, so a port could not be run here; it is the one Python step left in `msvc.yml`'s Linux half.
 
 ## Python left (branch `tests/less-python`, 2026-12-14)
 
-Goal: as little Python as possible, ctest dispatching what is left.  Before: 159 `.py` files (bench/ 128,
-src/tools/ 27, src/bin and src/test 4).  After: 38 (bench/ 20, src/ 18).  The CI and ctest entries that still run
+Goal: as little Python as possible, ctest dispatching what is left.  Before: 159 `.py` files (src/scripts/ 128,
+src/tools/ 27, src/bin and src/test 4).  After: 38 (src/scripts/ 20, src/ 18).  The CI and ctest entries that still run
 Python: `ci-tests.cmake`'s `runtime-exceptions`, `runtime-oracle-harness`, `rename-table`, `msvc.archives`
 (`msvc-self.py`) and the macOS `ctests*` and `vlink-macho`; the build's `gen-builtin-registrations.py`,
 `vcc-builtins.py --check-clang-reader`, `vref.py` and `fuzz-diff` (`pp-diff.py`); `fetch-testsuites.sh spec`'s
 `cxx-spec.py` and `itanium-abi.py`.  The one workflow step that calls Python itself is `stockfish-bench.yml`'s
-`compare.py` (manual, measuring on a quiet runner).  `bench/pg/cc` is Python too (no `.py` suffix), a build wrapper.
+`compare.py` (manual, measuring on a quiet runner).  `src/scripts/pg/cc` is Python too (no `.py` suffix), a build wrapper.
 
 ### Ported or merged (each checked against the Python once, deleted in the same change)
 
 | Python | Now | Verified |
 | --- | --- | --- |
-| `bench/vtest-test.py` | `vtest suite vtest-self` (ctest `vtest-self`) | the 9 cases and 2 side checks pass; `segv.c` expecting signal 9 fails it |
-| `bench/vcc-volatile.py` | `vtest suite volatile` (ctest `volatile`) | the Python (run with `--target=aarch64-linux-gnu`; on x86 it counted nothing) gives 61/66 with 5 failing (function, level) pairs, the suite the same; those 5 are listed in `suite-volatile.cpp` with the counts they give today: an unlisted failure, a listed one that changes, or one that is fixed fails the suite (a bug found by the port, not fixed here) |
-| `bench/vcc-explain.py` | `vtest suite explain` (ctest `explain`) | 12 pages pass; a page whose wrong example is made valid fails |
-| `bench/vir-alloc.py` (test mode) | ctest `vir-alloc-NAME`: `viralloc FILE` per `src/test/vir-alloc/*.vir` (`file(GLOB)` in `tests.cmake`, no C++) | 27 files pass.  `random`, `mutate`, `time` not ported (generated functions and measurements; the checker's mutants are `vtest suite vir-mutate`) |
+| `src/scripts/vtest-test.py` | `vtest suite vtest-self` (ctest `vtest-self`) | the 9 cases and 2 side checks pass; `segv.c` expecting signal 9 fails it |
+| `src/scripts/vcc-volatile.py` | `vtest suite volatile` (ctest `volatile`) | the Python (run with `--target=aarch64-linux-gnu`; on x86 it counted nothing) gives 61/66 with 5 failing (function, level) pairs, the suite the same; those 5 are listed in `suite-volatile.cpp` with the counts they give today: an unlisted failure, a listed one that changes, or one that is fixed fails the suite (a bug found by the port, not fixed here) |
+| `src/scripts/vcc-explain.py` | `vtest suite explain` (ctest `explain`) | 12 pages pass; a page whose wrong example is made valid fails |
+| `src/scripts/vir-alloc.py` (test mode) | ctest `vir-alloc-NAME`: `viralloc FILE` per `src/test/vir-alloc/*.vir` (`file(GLOB)` in `tests.cmake`, no C++) | 27 files pass.  `random`, `mutate`, `time` not ported (generated functions and measurements; the checker's mutants are `vtest suite vir-mutate`) |
 | `src/tools/check-no-conditional-operator.py` | `vtest check conditional-operator` (fixture `src/test/check/conditional-operator`), the pre-commit hook, ctest `check-conditional-operator` | tree clean; the fixture (`?` in comment, string and character literal passes, `?:` and `? :` fail) is its selftest |
-| `bench/pg/test-cc.py` | `bench/pg/test-cc.sh` (ctest `pg-cc-contract`) | passes; `VCC_PG_FALLBACK=1` fails it |
-| `bench/pg/test-speed.py` | deleted with `bench/pg/speed.py`, whose accounting it tested | - |
-| `bench/test-runtime-oracle.py`, `test-runtime-exceptions.py` | one file, `bench/test-vcc-ctests.py` (`OracleTests`, `RuntimeExceptions`), same ctest names | 10 oracle tests pass; the exceptions test needs the arm64 image (`/usr/bin/llvm-objcopy`) and fails the same way here before and after |
-| `bench/msvc_common.py`, `bench/cxx-json.py` (three functions) | inlined into `msvc-self.py` and `stockfish/run.py` | `py_compile`, `run.py --help` |
-| `bench/win64-native.py`, `ci/win64-native-allow.txt` | deleted, with `win64.yml`'s `native` job | its producer (`vcc-win64.py --export`) is gone and the workflow is `if: false` |
+| `src/scripts/pg/test-cc.py` | `src/scripts/pg/test-cc.sh` (ctest `pg-cc-contract`) | passes; `VCC_PG_FALLBACK=1` fails it |
+| `src/scripts/pg/test-speed.py` | deleted with `src/scripts/pg/speed.py`, whose accounting it tested | - |
+| `src/scripts/test-runtime-oracle.py`, `test-runtime-exceptions.py` | one file, `src/scripts/test-vcc-ctests.py` (`OracleTests`, `RuntimeExceptions`), same ctest names | 10 oracle tests pass; the exceptions test needs the arm64 image (`/usr/bin/llvm-objcopy`) and fails the same way here before and after |
+| `src/scripts/msvc_common.py`, `src/scripts/cxx-json.py` (three functions) | inlined into `msvc-self.py` and `stockfish/run.py` | `py_compile`, `run.py --help` |
+| `src/scripts/win64-native.py`, `.github/ci/win64-native-allow.txt` | deleted, with `win64.yml`'s `native` job | its producer (`vcc-win64.py --export`) is gone and the workflow is `if: false` |
 
 ### Deleted (in git history), by family
 
@@ -652,28 +652,28 @@ covers objects), `var-cmp.py coff` (ar against llvm-ar on generated members), `v
 `vlink-pe-bad` and `vlink-msvc-cmdline` cover the rest), `vcc-fpcheck.py` (kernel TUs), `vcc-mutate.py`'s
 diagnostics corpus (`vtest suite onboarding` and `diag` cover the contracts), `vcc-abi-generated.py`.
 
-### Kept (20 in bench/, 18 in src/), with the reason
+### Kept (20 in src/scripts/, 18 in src/), with the reason
 
 | File | Reason |
 | --- | --- |
-| `bench/vcc-ctests.py`, `ctests_lib.py` | macOS job's runner of `src/test/vcc` (vtest's loader is glibc's and does not build on macOS), also the oracle logic the unit tests below test |
-| `bench/test-vcc-ctests.py` | unit tests of the above (ctest `generic.runtime-oracle-harness`, `arm64.runtime-exceptions`) |
-| `bench/vlink-macho.py` | macOS job: vld's Mach-O output linked and run, needs macOS |
-| `bench/msvc-self.py` | build driver of the Windows job (not a test): vcc's 660 sources for x86_64-pc-windows-msvc, VM and SDK-link modes; needs the Windows SDK headers of a runner |
-| `bench/stockfish/compare.py`, `run.py` | `stockfish-bench.yml` (manual): vcc at several refs against clang++ in one run, needs the network and a quiet runner |
-| `bench/vcc-builtins.py` | `src/CMakeLists.txt`'s `--check-clang-reader` of the generated builtin tables (the reader needs clang's libraries) |
-| `bench/cxx-sema-snapshot.py` (+ `cxx-parse.py`, `cxx-pp.py`) | `vtest snapshot cxx-sema`: records clang's facts again through libclang's Python binding (ctypes), the only place clang runs for the cxx-sema suite; the other two are the helpers it imports |
-| `bench/clangdiag.py` | `vtest snapshot diagids` and `gen-cplusplus-data.py`: parses clang's Diagnostic*.td |
-| `bench/cxx-spec.py`, `itanium-abi.py` | `fetch-testsuites.sh spec` makes `work/spec` with them (CI's `spec` step): LaTeX to Markdown, 1400 lines of text handling |
-| `bench/vcc-diff.py`, `vcc-sema.py`, `work_dir.py` | AGENTS.md's stated gate for `frontend/pp/` and `frontend/c/` (token parity and sema against clang over the kernel's TUs; needs `work/linux` and clang's references); `vbench.py` imports `vcc-diff.py`, `work_dir.py` is their shared helper |
-| `bench/kbuild.py`, `boot-test.py` | the kernel test project: cold build with phase timing (`vccd-kbuild.sh`), boot of Debian in QEMU |
-| `bench/vbench.py` | the performance gate (`vbench.py gate`: instructions against the merge base, budget 1 %), needs `perf` and a base build |
+| `src/scripts/vcc-ctests.py`, `ctests_lib.py` | macOS job's runner of `src/test/vcc` (vtest's loader is glibc's and does not build on macOS), also the oracle logic the unit tests below test |
+| `src/scripts/test-vcc-ctests.py` | unit tests of the above (ctest `generic.runtime-oracle-harness`, `arm64.runtime-exceptions`) |
+| `src/scripts/vlink-macho.py` | macOS job: vld's Mach-O output linked and run, needs macOS |
+| `src/scripts/msvc-self.py` | build driver of the Windows job (not a test): vcc's 660 sources for x86_64-pc-windows-msvc, VM and SDK-link modes; needs the Windows SDK headers of a runner |
+| `src/scripts/stockfish/compare.py`, `run.py` | `stockfish-bench.yml` (manual): vcc at several refs against clang++ in one run, needs the network and a quiet runner |
+| `src/scripts/vcc-builtins.py` | `src/CMakeLists.txt`'s `--check-clang-reader` of the generated builtin tables (the reader needs clang's libraries) |
+| `src/scripts/cxx-sema-snapshot.py` (+ `cxx-parse.py`, `cxx-pp.py`) | `vtest snapshot cxx-sema`: records clang's facts again through libclang's Python binding (ctypes), the only place clang runs for the cxx-sema suite; the other two are the helpers it imports |
+| `src/scripts/clangdiag.py` | `vtest snapshot diagids` and `gen-cplusplus-data.py`: parses clang's Diagnostic*.td |
+| `src/scripts/cxx-spec.py`, `itanium-abi.py` | `fetch-testsuites.sh spec` makes `work/spec` with them (CI's `spec` step): LaTeX to Markdown, 1400 lines of text handling |
+| `src/scripts/vcc-diff.py`, `vcc-sema.py`, `work_dir.py` | AGENTS.md's stated gate for `frontend/pp/` and `frontend/c/` (token parity and sema against clang over the kernel's TUs; needs `work/linux` and clang's references); `vbench.py` imports `vcc-diff.py`, `work_dir.py` is their shared helper |
+| `src/scripts/kbuild.py`, `boot-test.py` | the kernel test project: cold build with phase timing (`vccd-kbuild.sh`), boot of Debian in QEMU |
+| `src/scripts/vbench.py` | the performance gate (`vbench.py gate`: instructions against the merge base, budget 1 %), needs `perf` and a base build |
 | `src/bin/vref/vref.py` | a product (the refactoring preview tool the vref suite tests), copied into the build tree |
 | `src/test/fuzz/pp-diff.py` | cmake target `fuzz-diff`: v++ against `clang -E -P` on fuzz inputs, needs clang |
 | `src/tools/rename-table.py`, `field-uses.py` | `rename-table --selftest` runs in CI (ctest `rename-table`); `field-uses.py` is the reader of its `--fields` mode |
 | `src/tools/gen-*.py` (14) | generators of checked-in files from clang (`gen-builtin-registrations`, `gen-builtin-sema`, `gen-cplusplus-data` (uses Python's `unicodedata`), `gen-cpu-supports`, `gen-cxxpredef`, `gen-explain`, `gen-fmttab`, `gen-libbuiltins`, `gen-msvcdata`, `gen-ppdata-order`, `gen-spec-examples`, `gen-x86features`, `gen-x86native`, `gen-x86stencils`): run by hand when clang moves, the generated file says which |
 
-bench/ is over the 15 the step aimed for by five, each with a reason above and no port yet: `vcc-sema.py`,
+src/scripts/ is over the 15 the step aimed for by five, each with a reason above and no port yet: `vcc-sema.py`,
 `vcc-diff.py` (+ `work_dir.py`) and `vbench.py` are the C front end's and the performance gates;
 `cxx-pp.py` and `cxx-parse.py` exist only for `cxx-sema-snapshot.py`.  A vtest suite for the kernel parity
 (it needs the clang references of `work/ppref`) would remove four.

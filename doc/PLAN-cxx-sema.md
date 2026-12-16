@@ -94,14 +94,14 @@ smaller reference of the same kind and gets the same treatment:
   `[abi:mangling-type]` (5.1.5), checked by `vtest check spec-refs`.  The
   text has no licence that allows copying it into the tree (decided
   2026-11-17): `fetch-testsuites.sh itanium-abi` fetches `abi.html` and
-  `abi-eh.html` at a pinned commit, and `bench/itanium-abi.py` writes the
+  `abi-eh.html` at a pinned commit, and `src/scripts/itanium-abi.py` writes the
   committed index `work/spec/itanium-abi-index.tsv` (label, file, number,
   title: 179 sections) and each section's text to `work/itanium-abi/`;
 - spec-driven like the standard (decided 2026-11-17): the code of a
   section is written against it and cites it, and its grammar is checked.
   The mangling grammar's notation (not its prose) is committed as
   `work/spec/itanium-abi-grammar.tsv` (section, nonterminal, alternative: 292
-  alternatives in 28 sections), which `bench/itanium-abi.py` extracts
+  alternatives in 28 sections), which `src/scripts/itanium-abi.py` extracts
   with the index.  The mangler has one function per nonterminal, whose
   comment quotes the productions it writes after the section's citation
   (`[abi:mangle.name]` then `<unscoped-name> ::= <unqualified-name>`);
@@ -244,13 +244,13 @@ and nobody compares printed ASTs or message texts.
   standard has about 780 examples in these clauses; they are the first test
   of every subclause.
 
-### C3. clang's conformance tests by paragraph (`bench/cxx-sema.py`)
+### C3. clang's conformance tests by paragraph (`src/scripts/cxx-sema.py`)
 
 - `clang/test/CXX` is organized as the standard is
   (`basic/basic.lookup/basic.lookup.unqual/p3.cpp`), so each test names the
   paragraph it checks: 901 files with `drs`, 663 of them with `expected-error` lines
   (6236).  Ours: the lines with an error.  Compared per line as
-  the (deleted) `bench/vcc-verify.py` did for C: "agree / we reject, clang accepts / we
+  the (deleted) `src/scripts/vcc-verify.py` did for C: "agree / we reject, clang accepts / we
   accept, clang rejects / unsupported".
 - Each disagreement is fixed, or goes to `known-differences.txt` with the
   paragraph or the core issue.
@@ -292,7 +292,7 @@ In the order they become possible:
    compared with the C front end's; a difference is explained or a bug.
 2. `src/test/cxx/run/`: our own small programs per feature, expected output
    from clang's build, on arm64 Linux (qemu), x86-64 Linux and macOS.
-3. `bench/vcc-abi.py` with C++ cases (clang/vcc x caller/callee, linked
+3. `src/scripts/vcc-abi.py` with C++ cases (clang/vcc x caller/callee, linked
    together): class arguments and returns, virtual calls into the other
    compiler's vtables, exceptions thrown across.
 4. llvm-test-suite's SingleSource C++ (123 files, fetched), YARPGen
@@ -300,7 +300,7 @@ In the order they become possible:
 5. `libcxx/test/std`: thousands of small pass/fail programs organized by
    library clause; the count that pass is the number for S6-S8.
 6. nlohmann/json's 71 test TUs (PLAN-cxx's goal), then the other targets of
-   `bench/cxx-profile.py`.
+   `src/scripts/cxx-profile.py`.
 
 ### C6. Robustness (the ASan build)
 
@@ -338,7 +338,7 @@ token for `-fsyntax-only` on json.hpp.
   ranked by the declarations each one blocks, is the work list (as
   `vir-failures.py` is for VIR): the next thing to write is the one that
   frees most, in the standard's order inside it.
-- **An inner loop under 5 s.**  `bench/cxx-sema.py LABEL` runs one
+- **An inner loop under 5 s.**  `src/scripts/cxx-sema.py LABEL` runs one
   subclause: its clang directory, its examples, its claims, with clang's
   side cached.  The full run is for closing a step.
 - **Checks in three tiers** (decided for the parser 2026-11-16): while
@@ -369,7 +369,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
 
 ### S0. Scaffolding (no rules)
 
-- `sema/` tables, `cxxsema`, `unsupported`, `bench/cxx-sema.py` with C3 and
+- `sema/` tables, `cxxsema`, `unsupported`, `src/scripts/cxx-sema.py` with C3 and
   the type claim, the extra suites fetched, the ABI text and its citations.
 - Gate: every C3 test runs and reports "unsupported"; C7.
 - Status (2026-11-17, done): `src/include/frontend/cplusplus/sema.h` and
@@ -379,7 +379,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   first rule ([dcl.pre]/7, an empty-declaration), `syntax_tree::
   declarations` shared by `cxxparse` and `cxxsema`; `cxxsema`
   (`-dump-analysis`, `-debug-unsupported`, `-stats`, `-selftest`, in CI);
-  `bench/cxx-sema.py` (C3); `fetch-testsuites.sh llvm` adds SemaCXX,
+  `src/scripts/cxx-sema.py` (C3); `fetch-testsuites.sh llvm` adds SemaCXX,
   SemaTemplate, CodeGenCXX and `libcxx/test/std`.  C3: 4185 runs of 2618
   tests, no crash; 470 declarations as clang, 0 we reject and clang
   accepts, 18 we accept and clang rejects (empty declarations under
@@ -491,7 +491,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   unsupported declaration, also inside `extern "C" { }` and in templates
   or using-declarations, makes the name's entity unknown (overloads the
   analysis did not see).  `-Wno-error=X` demotes a warning that is an
-  error by default (`-Wno-error=narrowing`; `bench/clangdiag.py` now loads
+  error by default (`-Wno-error=narrowing`; `src/scripts/clangdiag.py` now loads
   clang's anonymous group aliases).  Type claims inside a body are placed
   after the enclosing block statement and only at that scope; the
   harnesses leave claims in files with line markers unchecked, compare
@@ -590,7 +590,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   the compiler's `__builtin_*` among the names) 738, classes
   ([class.pre]) 448, files the parser does not finish 369, elaborated
   type specifiers 256, GNU extensions 169.
-- Status (2026-11-17, C5.1's harness): `bench/cxx-c-suites.py` compiles
+- Status (2026-11-17, C5.1's harness): `src/scripts/cxx-c-suites.py` compiles
   the programs of the C suites vcc-ctests.py runs (gcc torture, tcc
   tests2, inlining, vcc's; their skips and flags, a C `-std=` dropped) as
   C++20 with the driver at -O0 and -O2, runs them under qemu against
@@ -604,7 +604,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   to the C one by `--defsym`, on both sides; a function that flows off
   its end (undefined in C++, [stmt.return]/2) is out.  Baseline: 2268
   programs, 1718 valid C++; at -O0 and -O2 822 runs pass
-  (`bench/cxx-c-suites.passing`, a lost one is an error), 0 wrong, 0
+  (`src/scripts/cxx-c-suites.passing`, a lost one is an error), 0 wrong, 0
   symbol differences; 111 rejected (56 programs, one only at -O2: C-style casts between
   pointers and integers or dropping const reported ill-formed instead of
   unsupported, 29; parser errors on GNU syntax, 12; ...); 2503 not yet,
@@ -702,7 +702,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   `unknown_defaults` and a call that needs them is unsupported.
   `= delete` (`declaration/deleted-definition.cpp`).  An aggregate argument is
   lowered as a compound literal.  Tests: `src/test/cxx/run/overloading.cpp`,
-  `default-arguments.cpp`.  `bench/cxx-sema.py`: 26169 declarations as
+  `default-arguments.cpp`.  `src/scripts/cxx-sema.py`: 26169 declarations as
   clang (S2: 24590), 0 we reject that clang accepts, 447 we accept that
   clang rejects (S2: 413), 0 refuted; lookup 10063 verified (S2: 9388),
   symbols 1458 (S2: 1400), lowering 211 files (S2: 206); CXX/over 1101 as
@@ -726,7 +726,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   writes [abi:mangling-operator]'s codes.  Also: a braced-init-list
   returned for a class lowers as a compound literal; an lvalue reference
   returned by name is no implicitly movable entity.  Tests:
-  `src/test/cxx/run/operators.cpp`.  `bench/cxx-sema.py`: 26564
+  `src/test/cxx/run/operators.cpp`.  `src/scripts/cxx-sema.py`: 26564
   declarations as clang, 0 we reject that clang accepts, 448 we accept
   that clang rejects, 0 refuted; lookup 10128, symbols 1484, lowering 212
   files; CXX/over 1234 as clang (1101 before), 0 wrong; type claims fell
@@ -750,7 +750,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   value, a cast.  A function that differs only in its exception
   specification or return type, a member function (a pointer to member)
   and a qualified name are not analysed.  Test:
-  `src/test/cxx/run/overload-address.cpp`.  `bench/cxx-sema.py`: 26592
+  `src/test/cxx/run/overload-address.cpp`.  `src/scripts/cxx-sema.py`: 26592
   declarations as clang, 0 wrong, 0 refuted; lookup 10161; CXX/over 1259
   as clang.  cxx-run 132/132, cxx-c-suites 0 wrong.
 - Status (2026-11-18, [over.literal]): `overload/literal-operator.cpp`.  A
@@ -767,7 +767,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   operator templates, raw literal operators called for numbers, floating
   literals, suffixes without `_` ([usrlit.suffix]: the standard
   library's).  Test: `src/test/cxx/run/user-defined-literals.cpp`.
-  `bench/cxx-sema.py`: 26683 declarations as clang, 0 we reject that
+  `src/scripts/cxx-sema.py`: 26683 declarations as clang, 0 we reject that
   clang accepts, 448 we accept that clang rejects, 0 refuted; symbols
   1487.  cxx-run 136/136, cxx-c-suites 0 wrong.
 - Status (2026-11-18, operator=, () and []): [over.ass], [over.call] and
@@ -782,7 +782,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   assignment makes a class no POD for layout ([abi:pod]).  Also: two
   user-defined conversion sequences ranked alike are not_supported, not an
   ambiguity ([over.ics.rank]/3.3); && before C++11 is clang's extension.
-  Test: `src/test/cxx/run/operators-member.cpp`.  `bench/cxx-sema.py`:
+  Test: `src/test/cxx/run/operators-member.cpp`.  `src/scripts/cxx-sema.py`:
   27208 declarations as clang, 0 we reject that clang accepts, 448 we
   accept that clang rejects, 0 refuted; lookup 10591, symbols 1496,
   lowering 216.  cxx-run 140/140, cxx-c-suites 0 wrong.
@@ -792,7 +792,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   members, are not analysed); [over.ref]'s x->m applies operator-> while
   the result is of class type (`member-access.cpp`; a chain of 16, or a cycle,
   is not analysed).  Mangled cm, pm, ad and pt.  Test:
-  `src/test/cxx/run/operators-rest.cpp`.  `bench/cxx-sema.py`: 27290
+  `src/test/cxx/run/operators-rest.cpp`.  `src/scripts/cxx-sema.py`: 27290
   declarations as clang, 0 wrong, 448 we accept that clang rejects, 0
   refuted; lookup 10786.  cxx-run 144/144, cxx-c-suites 0 wrong.
 - Status (2026-11-18, <=>): operator<=> is declared (C++20), mangled ss,
@@ -803,14 +803,14 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   the built-in <=> and the comparison category types of <compare> (so
   neither a reversed x <=> y nor std::strong_ordering results), and an
   enumeration's rewritten candidates.  Test:
-  `src/test/cxx/run/three-way.cpp`.  `bench/cxx-sema.py`: 27309
+  `src/test/cxx/run/three-way.cpp`.  `src/scripts/cxx-sema.py`: 27309
   declarations as clang, 0 wrong, 448 we accept that clang rejects, 0
   refuted.  cxx-run 148/148, cxx-c-suites 0 wrong.  Left: the allocation
   functions.
 - Status (2026-11-18, members defined outside their class): a declarator-id
   X::operator@ (`declarator-meaning.cpp`) defines the member operator function
   declared in X.  Test: `src/test/cxx/run/operators-out-of-class.cpp`.
-  `bench/cxx-sema.py`: 27310 declarations as clang, 0 wrong, 0 refuted
+  `src/scripts/cxx-sema.py`: 27310 declarations as clang, 0 wrong, 0 refuted
   (clang's tests define them mostly in templates).  cxx-run 152/152,
   cxx-c-suites 0 wrong.
 - Status (2026-11-18, member functions' default arguments): a complete-class
@@ -821,7 +821,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   non-static member or uses this (/8, /9), and default
   arguments added by a definition outside the class (/6: the member's calls
   then do not know its defaults).  Test:
-  `src/test/cxx/run/member-default-arguments.cpp`.  `bench/cxx-sema.py`:
+  `src/test/cxx/run/member-default-arguments.cpp`.  `src/scripts/cxx-sema.py`:
   27330 declarations as clang, 0 wrong, 448 we accept that clang rejects,
   0 refuted.  cxx-run 156/156, cxx-c-suites 0 wrong.
 - Status (2026-11-18, constructors' default arguments): deferred like
@@ -833,7 +833,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   and an implicitly-defined special member that would be ill-formed
   (deleted, [class.default.ctor]/2).  Test:
   `src/test/cxx/run/constructor-default-arguments.cpp`.
-  `bench/cxx-sema.py`: 27355 declarations as clang, 0 wrong, 448 we accept
+  `src/scripts/cxx-sema.py`: 27355 declarations as clang, 0 wrong, 448 we accept
   that clang rejects, 0 refuted.  cxx-run 160/160, cxx-c-suites 0 wrong.
 - Status (2026-11-18, [over.ics.list]): a braced-init-list argument of an
   overloaded call with one element that is no list, for parameters of
@@ -842,7 +842,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   shared with `list_initialization`).  Not analysed: other lists (/10.2
   {}), and class (/7, /8), std::initializer_list (/5), array (/6) and
   reference (/9) parameters.  Test: `src/test/cxx/run/overload-braced.cpp`.
-  `bench/cxx-sema.py` unchanged (27355 as clang, 0 wrong: clang's tests
+  `src/scripts/cxx-sema.py` unchanged (27355 as clang, 0 wrong: clang's tests
   pass lists to classes).  cxx-run 164/164, cxx-c-suites 0 wrong.
 - Status (2026-11-18, new and delete): the allocation and deallocation
   functions ([basic.stc.dynamic]): declarations of operator new, new[],
@@ -868,7 +868,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   an operator new or delete spelled in the translation unit was not
   analysed and lookup may miss it.  Test: `src/test/cxx/run/new-delete.cpp`
   (it does not count calls of the replaceable functions: clang -O2 omits
-  them, /12).  `bench/cxx-sema.py`: 28046 declarations as clang, 0 wrong,
+  them, /12).  `src/scripts/cxx-sema.py`: 28046 declarations as clang, 0 wrong,
   449 we accept that clang rejects, 0 refuted.  cxx-run 168/168,
   cxx-c-suites 0 wrong (its `#pragma pack` programs are not yet, as at the
   previous commit).
@@ -1018,7 +1018,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   integer in a switch on a scoped enumeration is accepted.
   `src/test/cxx/run/enums.cpp`, `local-classes.cpp`, `static-members.cpp`;
   C5.1 1206 passing, 1204 after the merge with main (which made a
-  variable's `aligned` unsupported), 0 wrong.  bench/cxx-sema.py not run
+  variable's `aligned` unsupported), 0 wrong.  src/scripts/cxx-sema.py not run
   (needs clang 23).
   Then GCC's attributes ([ext:gnu_attributes], `ext/gnu/attribute.cpp`)
   wherever GCC takes them: before a declaration (the 251 function
@@ -1071,7 +1071,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   `__has_builtin`), vector builtins and GCC `vector_size` types,
   `__builtin_clear_padding`, `__builtin_coro_*`, `__is_final`,
   `__is_standard_layout`, `__is_pod`, `__is_literal_type` and the other
-  traits `bench/cxx-libcxx-builtins.py` lists; `src/test/cxx/run/gnu-builtin-*.cpp`
+  traits `src/scripts/cxx-libcxx-builtins.py` lists; `src/test/cxx/run/gnu-builtin-*.cpp`
   (the ones in xfail.txt are what is missing), `src/test/cxx/sema/gram/ext.gnu-builtins.cpp`.
   libc++'s first refusal at [ext.gnu] (19 headers: `__builtin_assume_aligned`,
   then `__builtin_invoke`) is gone; the sweep of its 109 headers stops
@@ -1114,7 +1114,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   claim exists: `-fcxx-dump=layout-claims` (per complete class: size, data
   size, alignment, each base's and member's offset, bit-fields by bit)
   against clang's `-fdump-record-layouts-complete`, per record by name, in
-  `bench/cxx-sema.py` (and its `selftest`: hand-written claims, five of
+  `src/scripts/cxx-sema.py` (and its `selftest`: hand-written claims, five of
   them wrong).  First run: 8586 classes as clang's, 8 refuted, two bugs,
   both fixed: an empty class is the ABI's ([abi:definitions]: a
   zero-width bit-field does not make a base non-empty, so `struct D : C {
@@ -1123,20 +1123,20 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   class with nothing but a zero-width bit-field has its alignment as its
   size (it was 1).  Now 8594 as clang's, 0 refuted, 470 not checkable (a
   local class's name twice, a declaration clang rejects).  C5.3 has its
-  harness: `bench/vcc-abi.py` runs `src/test/cxx/abi/NAME/` (caller.cpp,
+  harness: `src/scripts/vcc-abi.py` runs `src/test/cxx/abi/NAME/` (caller.cpp,
   callee.cpp, clang/vcc x caller/callee, as CI's `abi` step): `classes`
   passes (layouts, bit-fields, unions, empty bases, classes passed by
   address and returned through x8, constructors and destructors of the
   other object, static members, namespaces, dynamic initialization, a
   callback); `tail_padding` and `virtual_calls` are `vcc-xfail` until
-  their items below land (an XPASS is an error).  `bench/itanium-abi.py`
+  their items below land (an XPASS is an error).  `src/scripts/itanium-abi.py`
   dropped the text under a heading without an anchor, which was all of
   2.4's procedure: `work/itanium-abi/class-types.txt` has it now (the
   index and grammar are unchanged), and the script finds `work/` from a
   worktree.  Unchanged by the move: cxx-sema's other numbers (0 refuted
   anywhere; one more type claim, the size above), cxx-run 116/116, v++ -S
   of every run test byte for byte, C5.1 2206 passing and 0 wrong as with
-  the binary before (bench/cxx-c-suites.passing is stale on main: 8
+  the binary before (src/scripts/cxx-c-suites.passing is stale on main: 8
   listed runs need [cpp.pragma] or lost `_ZL1m`, 15 new ones are not
   listed), vcc-abi 35 pass, 2 xfail.
 
@@ -1267,7 +1267,7 @@ lines:
   of an implicitly movable entity (P2266R3), generic parameter types, auto
   template parameters, class template argument deduction, constrained
   placeholders, and lambdas, range-based for and structured bindings
-  (their own steps).  `bench/cxx-sema.py`: declarations 49855 -> 50855 as
+  (their own steps).  `src/scripts/cxx-sema.py`: declarations 49855 -> 50855 as
   clang, 8 we reject and clang accepts (the same 8), 2285 -> 2352 we
   accept and clang rejects, unsupported [dcl.spec.auto] 3694 -> 1692;
   declared types 25899 -> 26681, types 43087 -> 44826, constants 17608 ->
@@ -1313,7 +1313,7 @@ lines:
   operator function are), `explicit(bool)`, an explicit constructor that
   is defaulted or chosen in list-initialization ([over.match.list]), two
   conversion functions [over.ics.rank]/3.2.1 would tell apart by a proper
-  subsequence to another type, and casts (step 3).  `bench/cxx-sema.py`:
+  subsequence to another type, and casts (step 3).  `src/scripts/cxx-sema.py`:
   declarations 50913 -> 52255 as clang, 0 we reject and clang accepts,
   2305 -> 2322 we accept and clang rejects, unsupported 71971 -> 70612;
   declared types 26684 -> 26768, types 44815 -> 65306, constants 18333 ->
@@ -1353,7 +1353,7 @@ lines:
   inaccessible bases) or to an incomplete class ([expr.cast]/5),
   `reinterpret_cast` of std::nullptr_t and of a bit-field to its own type,
   a class with no constructors from another class, Microsoft's extra
-  casts (unsupported in its mode).  `bench/cxx-sema.py`: declarations
+  casts (unsupported in its mode).  `src/scripts/cxx-sema.py`: declarations
   53608 -> 54051 as clang, 12 we reject and clang accepts (the same 12),
   2392 -> 2396 we accept and clang rejects, unsupported 69209 -> 68762;
   declared types 26974 -> 26976, types 65885 -> 67244, constants 27345 ->
@@ -1383,7 +1383,7 @@ lines:
   the temporary's address).  Still not analysed: such a temporary in a
   constant expression (unsupported by the evaluator) or of a class type,
   the cast notation through a virtual or ambiguous base, slicing a
-  prvalue through a virtual base.  `bench/cxx-sema.py`: declarations
+  prvalue through a virtual base.  `src/scripts/cxx-sema.py`: declarations
   54051 -> 54065 as clang, 12 we reject and clang accepts, 2396 we accept
   and clang rejects, 0 refuted; cxx-run 420/420 (105 programs).
 - Status (2026-11-18, step 4: pointers to members): [dcl.mptr]'s
@@ -1411,7 +1411,7 @@ lines:
   different classes, conversion functions to a member pointer.  Not
   lowered: zero-initializing an aggregate holding a data member pointer
   other than as a constant, a call through a member pointer whose result
-  is returned through memory.  `bench/cxx-sema.py`: declarations 54065 ->
+  is returned through memory.  `src/scripts/cxx-sema.py`: declarations 54065 ->
   54506 as clang, 12 we reject and clang accepts (the same 12), 2396 ->
   2398 we accept and clang rejects, unsupported 68748 -> 68305; declared
   types 26976 -> 27010, types 67258 -> 67644, constants 27370 -> 27490,
@@ -1431,7 +1431,7 @@ lines:
   a class with a destructor, or an aggregate's temporary, stays
   unsupported [class.temporary].  `&` of a bit-field is one check citing
   [class.bit]/3, ill-formed (clang's error) for `&s.b` and `&S::b`.
-  Tests added to `member-pointers.cpp`.  `bench/cxx-sema.py`: declarations
+  Tests added to `member-pointers.cpp`.  `src/scripts/cxx-sema.py`: declarations
   54506 -> 54535 as clang, 12 we reject and clang accepts (the same), 2398
   we accept and clang rejects, all 0 refuted.  cxx-run 428/428 (107
   programs); cxx-c-suites 0 wrong; quality redundant_tokens 58937,
@@ -1458,7 +1458,7 @@ lines:
   function body, an init-capture with a trailing-return-type, the
   conversion of a variadic lambda; a closure capturing a class with a
   destructor fails in lowering (a temporary with a destructor).  Test
-  `lambdas.cpp`.  `bench/cxx-sema.py`: declarations 55698 -> 55862 as
+  `lambdas.cpp`.  `src/scripts/cxx-sema.py`: declarations 55698 -> 55862 as
   clang, 12 we reject and clang accepts (the same), 2453 -> 2467 we accept
   and clang rejects, all 0 refuted; lowering 428 -> 435 files, [expr.prim.lambda]
   no longer among the reasons.  cxx-run 460/460 (115 programs);
@@ -1508,7 +1508,7 @@ lines:
   `finish_synthesized`, `semantic_tree::set_list`, `this_object`,
   `make_members_contiguous`.  `vtest suite cxx-run` links programs of several
   units (`/* cxx-run-units: */`, `src/test/cxx/run/units/`):
-  `vague-linkage.cpp`; cases added to `lambdas.cpp`.  `bench/cxx-sema.py`:
+  `vague-linkage.cpp`; cases added to `lambdas.cpp`.  `src/scripts/cxx-sema.py`:
   declarations 55862 -> 55874 as clang, 12 we reject and clang accepts
   (the same), 2467 -> 2464 we accept and clang rejects, all 0 refuted;
   declared types 27332 -> 27327 verified (declarations now rejected as
@@ -1547,7 +1547,7 @@ lines:
   the expression paths; declarations 55926 -> 55935 as clang (types
   69149 -> 69145, constants 27979 -> 27975: claims of declarations now
   rejected as clang rejects them), the rest unchanged.
-  `bench/cxx-sema.py`: declarations 55874 -> 55926 as clang, 12 we
+  `src/scripts/cxx-sema.py`: declarations 55874 -> 55926 as clang, 12 we
   reject and clang accepts (the same), 2464 we accept and clang rejects
   (the same), all 0 refuted; declared types 27327 -> 27328, types
   69136 -> 69149, lookup 20986 -> 21395, symbols 2456 -> 2483 verified;
@@ -1581,7 +1581,7 @@ lines:
   [temp.mem]) or one only a hidden friend declares; an incomplete
   `std::tuple_size<E>` when a declaration naming tuple_size was not
   analysed; anonymous union members, virtual bases.
-  `bench/cxx-sema.py`: declarations 55935 -> 56000 as clang, 12 we reject
+  `src/scripts/cxx-sema.py`: declarations 55935 -> 56000 as clang, 12 we reject
   and clang accepts (the same), 2464 we accept and clang rejects (the
   same), all 0 refuted; types 69145 -> 69364, constants 27975 -> 28001,
   lookup 21395 -> 21465, symbols 2483 -> 2496, layout 15020 -> 15025,
@@ -2455,7 +2455,7 @@ lines:
   errors as clang's.
 - Status (2026-11-24): try-blocks with handlers, throw-expressions and
   `throw;` are analysed and lowered ([except.pre], [except.handle],
-  [except.throw]; doc/PLAN-vir-eh.md E8): `bench/vcc-eh.py` runs
+  [except.throw]; doc/PLAN-vir-eh.md E8): `src/scripts/vcc-eh.py` runs
   `src/test/eh/cxx_*.cpp` against clang++ under libstdc++'s unwinder.
   Left: function-try-blocks, exception specifications and `noexcept`
   ([except.spec]), constructors that throw, `typeid`, `dynamic_cast`.
@@ -2572,7 +2572,7 @@ libc++, Skia and nlohmann/json.  Its run tests are kept as
   takes no space, non-POD-for-layout gives up tail padding), packed classes,
   constant bit-field widths, `__builtin_offsetof`, `__datasizeof`.  Without
   them `std::string`, `vector`, `map` had no size.  Today: checked by
-  `bench/cxx-sema.py` class layouts against clang.
+  `src/scripts/cxx-sema.py` class layouts against clang.
 - Traits for classes not POD for layout (7e8e60d4): trivially
   destructible/assignable answered only for POD classes, so `optional<T>`
   of a `T` with `~T()` (SkMatrix) chose no base and nothing holding one got
@@ -2655,7 +2655,7 @@ Shared with C, not copied: the layout and validity rule
   unsupported is left undefined (`defer_unsupported_body`), one whose
   lowering fails is dropped (`function_definition_or_drop`), and a use of
   either is a refusal with the reason.  Tests: `src/test/cxx/run/x86-sse2-intrinsics.cpp`
-  (`bench/cxx-x86.py`: native, vcc -O0..3 against clang; not in CI yet:
+  (`src/scripts/cxx-x86.py`: native, vcc -O0..3 against clang; not in CI yet:
   needs the x86-64 job).  Follow-up (2026-11-20, `cxx/sse2-builtins`):
   `__builtin_elementwise_add_sat` and `_sub_sat` (integer vectors, vector
   operations only, shared with C), `__builtin_nontemporal_store` and `_load`
@@ -2666,7 +2666,7 @@ Shared with C, not copied: the layout and validity rule
   sign for `psra`), `cvttps2dq`, `cvttpd2dq`, `vec_ext_v8hi`, `vec_set_v8hi`,
   `undef128`, `emms`; the table's signature letters `I` (v4si), `Q` (v2di),
   `E` (v2df) and `N` (short).  Test: `x86-sse2-ops.cpp`, whose output
-  `bench/cxx-x86.py` compares with clang's.  Not yet (of emmintrin.h):
+  `src/scripts/cxx-x86.py` compares with clang's.  Not yet (of emmintrin.h):
   the saturating narrows (`packs*`), `pavg*`, `pmulh*`, `pmaddwd`, `pmuludq`,
   `psadbw`, the shifts by a vector count (`psll*128`), the float compares and
   min/max, `cvtps2dq` and `cvtpd2dq` (rounding), `ucomi`/`comi`, `rcp`/`rsqrt`.

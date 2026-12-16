@@ -19,7 +19,7 @@ against main at ddbb6413 (after PRs #140, #141, #154, #167, #172 and #175).
 - **Nothing changes at `-O0` or on the direct path.**  VIR passes run only
   inside `vw_emit` (`src/codegen/vir/pipeline.c`), which `vw_try` reaches
   only at `-O2` and up (`doc/OPTIMIZATION.md`).  Every PR from this design
-  proves it with `bench/vcc-same.py --base DIR -j 3 --modes c0,c1`
+  proves it with `src/scripts/vcc-same.py --base DIR -j 3 --modes c0,c1`
   (byte-identical).
 - **A pass on VIR depends on nothing in `frontend/`, `codegen/` or
   `arch/`** (the rule of `src/vir/`, stated in `vir.h`'s opening comment).
@@ -182,7 +182,7 @@ Whether to allow this interface at all is Q3.
 and the proof includes `vtest suite vir-x86`.
 
 **Decision: one table for the user, two lists in the code.**
-`-fvir-passes`, the `time` statistics and `bench/vir-passes.py` see one
+`-fvir-passes`, the `time` statistics and `src/scripts/vir-passes.py` see one
 ordered table: the builder's rows, then the VIR rows.  Pass names are unique
 across both.  In the code:
 
@@ -279,7 +279,7 @@ virtest [--no-verify] [--bless] [--passes A,B,...] FILE
 (inputs that must change) and `keep-*.vir` (inputs that must not), each with
 its expected output after `; ---`.
 
-- `bench/vir-test.py` walks every `.vir` under `src/test/vir`, so it runs
+- `src/scripts/vir-test.py` walks every `.vir` under `src/test/vir`, so it runs
   them with no change.
 - `--bless PATTERN` writes the expected part.
 - `--mutate N` mutates them like the others, and the mutants now run the
@@ -310,37 +310,37 @@ the normal path (SPEC-vir 22.7).
 identical output cannot prove it):
 
 ```
-bench/vcc-same.py --base DIR -j 3 --modes c0,c1                     # -O0 and the direct path (-O1) byte-identical
-bench/vcc-ctests.py -j 3 --no-cache -O3 --vflags -fvir-passes=verify   # all C suites under qemu, no vir-verify line
-bench/vcc-ctests.py -j 3 --no-cache -O3 --cpu cortex-a53
-bench/vcc-ctests.py -j 3 --no-cache -O3 --suite inline
-bench/vcc-abi.py ; bench/vcc-abi.py --host                          # at -O2: through VIR
+src/scripts/vcc-same.py --base DIR -j 3 --modes c0,c1                     # -O0 and the direct path (-O1) byte-identical
+src/scripts/vcc-ctests.py -j 3 --no-cache -O3 --vflags -fvir-passes=verify   # all C suites under qemu, no vir-verify line
+src/scripts/vcc-ctests.py -j 3 --no-cache -O3 --cpu cortex-a53
+src/scripts/vcc-ctests.py -j 3 --no-cache -O3 --suite inline
+src/scripts/vcc-abi.py ; src/scripts/vcc-abi.py --host                          # at -O2: through VIR
 build/u/vtest suite vir-x86                     # x86-64's VIR lowering sees the pass's output
-bench/vir-test.py -j 3 ; bench/vir-test.py --mutate 3000 --bin-dir build/src-asan
-bench/vcc-ctests.py -j 3 -O3 --vflags -fvir-passes=verify --suite vcc --bin-dir build/src-asan
-bench/vcc-tsvc.py                                                   # if work/testsuites/TSVC_2 is fetched: 151 checksums, vectorized count
-bench/zlib/run.py all ; bench/sqlite/run.py all                     # same bytes; testrunner: no vcc-only failures
-bench/pg/build.sh vcc                                               # when work/ is usable
-bench/record-passes.py -j 3 -n 200                                  # the counters the pass should move (section 6)
-bench/vir-passes.py -j 3                                            # the pass's own row: runs, changed, instructions, share
+src/scripts/vir-test.py -j 3 ; src/scripts/vir-test.py --mutate 3000 --bin-dir build/src-asan
+src/scripts/vcc-ctests.py -j 3 -O3 --vflags -fvir-passes=verify --suite vcc --bin-dir build/src-asan
+src/scripts/vcc-tsvc.py                                                   # if work/testsuites/TSVC_2 is fetched: 151 checksums, vectorized count
+src/scripts/zlib/run.py all ; src/scripts/sqlite/run.py all                     # same bytes; testrunner: no vcc-only failures
+src/scripts/pg/build.sh vcc                                               # when work/ is usable
+src/scripts/record-passes.py -j 3 -n 200                                  # the counters the pass should move (section 6)
+src/scripts/vir-passes.py -j 3                                            # the pass's own row: runs, changed, instructions, share
 ```
 
 Some measurements need a quiet machine.  The integrator runs them, and the
 PR lists them under "Proof not run":
 
-- `bench/vbench.py ab cc emit --base DIR --per-tu` on the kernel
+- `src/scripts/vbench.py ab cc emit --base DIR --per-tu` on the kernel
   sample and SQLite (their `-O2`: through VIR);
-- `bench/vbench.py gate`;
+- `src/scripts/vbench.py gate`;
 - `speedtest1` and `zbench` run time.
 
 **Compile-time budget.**  Measured in instructions retired, two ways:
 
-1. **The pass's own cost:** its row in `bench/vir-passes.py` (`-O3
+1. **The pass's own cost:** its row in `src/scripts/vir-passes.py` (`-O3
    -fvir-stats -fvir-passes=time`), as a share of `@build` +
    `@lower`, on SQLite and the kernel sample.  The first pass's budget is
    at most 0.3 %.
 2. **The net effect**, which can be smaller or negative (fewer records to
-   allocate, lower and clean up): `bench/vbench.py ab cc emit
+   allocate, lower and clean up): `src/scripts/vbench.py ab cc emit
    --base DIR --per-tu` (the TUs' `-O2`: through VIR).  This percentage is the pass's row in
    VIR-MIGRATION.md's "Budget used" table, whose running sum must stay
    under the owner's 3 %.
@@ -542,7 +542,7 @@ Must not change (`; pass ... unchanged`):
 
 ### Expected effect
 
-- **`exts` counter** (`bench/record-passes.py -j 3 -n 200`): on the VIR path
+- **`exts` counter** (`src/scripts/record-passes.py -j 3 -n 200`): on the VIR path
   it falls by the share R1-R3 cover.  That is at most about a third on the
   suites and SQLite (the `and` and same-type `uxtb`/`uxth` rows above), and
   probably less on the kernel (not measured: `work/build-o0` was not used for
@@ -551,7 +551,7 @@ Must not change (`; pass ... unchanged`):
 - **R4** moves records from the `uxtb` row into the `mov w` row.  That only
   pays off once the lowering rule of Q5 exists.  If R4 does not lower
   `exts`, it is left out of the PR (measure with and without it).
-- **Pass cost** (`bench/vir-passes.py`): one new row, `redundant-extensions`,
+- **Pass cost** (`src/scripts/vir-passes.py`): one new row, `redundant-extensions`,
   under 0.3 % of `@build` + `@lower` on SQLite and the kernel sample.
 - **Instructions per TU** (`vbench.py ab cc emit`): about flat; the fewer
   records afterwards may pay for the pass.
@@ -570,17 +570,17 @@ x86-64.  The proof is therefore section 5's list, not byte identity:
 - the C suites with `-O3 --vflags -fvir-passes=verify`: no `vir-verify`
   line and no new failure, including the gcc-torture, tcc and inline suites;
 - `--cpu cortex-a53`, the ABI checks and `vtest suite vir-x86`;
-- `bench/vcc-tsvc.py` when TSVC is fetched, zlib's same bytes and SQLite's
+- `src/scripts/vcc-tsvc.py` when TSVC is fetched, zlib's same bytes and SQLite's
   testrunner;
-- `bench/vir-test.py` with the new tests, and `--mutate` under ASan;
+- `src/scripts/vir-test.py` with the new tests, and `--mutate` under ASan;
 - the counters.
 
 Two byte-identity checks still apply:
 
-- `bench/vcc-same.py --base DIR --modes c0,c1` is byte-identical
+- `src/scripts/vcc-same.py --base DIR --modes c0,c1` is byte-identical
   (nothing at `-O0` or on the direct path moved);
 - VIR's output with `-fvir-passes=-redundant-extensions` is byte-identical
-  to the base's VIR output too (`bench/vcc-same.py --base DIR --modes c2,s3
+  to the base's VIR output too (`src/scripts/vcc-same.py --base DIR --modes c2,s3
   --vflags -fvir-passes=-redundant-extensions`): with the pass off, VIR output is what it was
   before, so step 4.0's infrastructure changed nothing.
 
@@ -633,7 +633,7 @@ constant only after promotion.
 3. **Target facts in `src/vir/`.**  Allow the data-only table of section 2
    (`vir_target_facts_get`, keyed by `VTG_*`) for passes that need ABI
    facts, or require every such pass to stay in the lowering?
-4. **CI.**  Add `bench/vcc-ctests.py -O3 --vflags -fvir-passes=verify
+4. **CI.**  Add `src/scripts/vcc-ctests.py -O3 --vflags -fvir-passes=verify
    --suite vcc` to `src/ci-tests.cmake`'s arm64 job (and the asan job) along
    with the first pass?  `src/ci-tests.cmake` is not in WORK-vir's file list.
 5. **The lowering half of `exts`** (about 57 %: `mov w` for `ext.4u` of a

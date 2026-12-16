@@ -10,7 +10,7 @@
  *   clang     a comment that says what clang does ("clang accepts", "as clang", ...) with no
  *             [ext:...] or [impl...] label in the same comment: an unmarked deviation
  *
- * What is there today is bench/cxx-spec-anchors.baseline, one "check file function" per line.
+ * What is there today is src/scripts/cxx-spec-anchors.baseline, one "check file function" per line.
  * --check fails on a finding not listed and on a listed one that is gone (a fix removes its
  * line); --bless rewrites the list.
  */
@@ -461,7 +461,7 @@ int run_anchors(Context &c)
             keys[distinct++] = keys[k];
     keys.n = distinct;
     if (c.bless) {
-        char *path = c.path("bench/cxx-spec-anchors.baseline");
+        char *path = c.path("src/scripts/cxx-spec-anchors.baseline");
         FILE *out = fopen(path, "w");
         free(path);
         if (!out)
