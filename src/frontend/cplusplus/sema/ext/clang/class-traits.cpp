@@ -11,6 +11,7 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -1334,8 +1335,10 @@ bool SemanticAnalysis::unique_class_extent(EntityIndex c, bool &unique,
 void SemanticAnalysis::member_declaring_fields(
     EntityIndex c, OwnedArray<EntityIndex> &out) const
 {
-    const Entity &x = entity_table[c];
-    for (EntityIndex member : members_of(x)) {
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return;
+    for (EntityIndex member : cls->members()) {
         const Entity &m = entity_table[member];
         if (m.kind == Entity::Kind::Variable && m.nonstatic_member &&
             !m.base_subobject)
@@ -1343,13 +1346,11 @@ void SemanticAnalysis::member_declaring_fields(
     }
     if (!out.empty())
         return;
-    for (EntityIndex base_spec : bases_of(x)) {
+    for (EntityIndex base_spec : cls->bases()) {
         if (!out.empty())
             break;
-        const struct Type &b =
-            type_table[entity_table[base_spec].type.unqualified()];
-        if (b.kind == Type::Kind::ClassType)
-            member_declaring_fields(b.entity, out);
+        if (Optional<sema::Class> base = as_class(entity_table[base_spec].type))
+            member_declaring_fields(base->index(), out);
     }
 }
 

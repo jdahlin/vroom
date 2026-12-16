@@ -22,6 +22,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -614,14 +615,16 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(EntityIndex c,
 bool SemanticAnalysis::primary_base_choice(EntityIndex c,
                                            EntityIndex &primary) const
 {
-    const Entity &x = entity_table[c];
-    for (EntityIndex specifier : bases_of(x)) {
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return true;
+    for (EntityIndex specifier : cls->bases()) {
         if (primary)
             break;
-        const Entity &base = entity_table[specifier];
-        if (base.virtual_base)
+        if (entity_table[specifier].virtual_base)
             continue;
-        if (entity_table[base_class_of(specifier)].details().dynamic)
+        Optional<sema::Class> base = as_class(base_class_of(specifier));
+        if (base && base->is_dynamic())
             primary = specifier;
     }
     return true;

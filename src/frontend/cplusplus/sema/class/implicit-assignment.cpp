@@ -31,6 +31,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -291,10 +292,10 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
                                                             SyntaxRef at)
 {
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType || !x.details().size)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls || !cls->complete())
         return AnalysisResult::WellFormed;
-    if (x.bytewise_assignment &&
+    if (entity_table[c].bytewise_assignment &&
         !entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal)))
         implicit_assignments(c, true);
     /* the enclosing function's state kept aside, as for a lambda's body */
@@ -370,10 +371,12 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
 void SemanticAnalysis::assignment_order(EntityIndex c,
                                         OwnedArray<EntityIndex> &order) const
 {
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x))
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return;
+    for (EntityIndex base_index : cls->bases())
         order.append(base_index);
-    for (EntityIndex member_index : members_of(x))
+    for (EntityIndex member_index : cls->members())
         if (!entity_table[member_index].base_subobject)
             order.append(member_index);
 }
