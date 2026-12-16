@@ -32,6 +32,8 @@ class ConstantData
     bool wide_constant_arithmetic(SemanticIndex n) const;
     bool address_constant(SemanticIndex n) const;
     bool static_lvalue(SemanticIndex n) const;
+    bool null_based(SemanticIndex n) const;
+    bool null_offset_constant(SemanticIndex n) const;
     bool constant_offset(SemanticIndex n) const;
     bool folded_read(const SemanticNode &x) const;
     SemanticIndex constant_reference_referent(EntityIndex e) const;

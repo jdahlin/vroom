@@ -3215,6 +3215,9 @@ class SemanticAnalysis
     /* ... likewise a 128-bit integer expression: its 16 bytes, little-endian,
        written at `bytes` */
     bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);
+    /* [ext:clang_vla] node's value as clang folds an array bound that is no
+       constant expression and reads nothing ((long)(char *)0 + 1) */
+    Constness fold_constant(SemanticIndex node, ConstantValue &v);
     /* ... likewise a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits);
@@ -6525,9 +6528,6 @@ class SemanticAnalysis
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
     Constness evaluate_effects(SemanticIndex node);
-    /* [ext:clang_vla] node's value as clang folds an array bound that is no
-       constant expression and reads nothing ((long)(char *)0 + 1) */
-    Constness fold_constant(SemanticIndex node, ConstantValue &v);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
     Constness evaluate_reference_binding(SemanticIndex node,
