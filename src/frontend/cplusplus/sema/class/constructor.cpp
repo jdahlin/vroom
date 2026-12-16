@@ -207,9 +207,14 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
            friend class has no declarator) */
         DeclaratorParts parts = DeclaratorParts::of_declaration(innermost);
         if (befriends && !(parts.id && !parts.qualifier())) {
-            entity_table[c].access_unchecked = true;
-            if (entity_table[c].instantiation)
-                entity_table[specialized_template(c)].access_unchecked = true;
+            /* (a friend class of this form is "ignoring this friend
+               declaration" instead: it grants nothing) */
+            if (parts.id) {
+                entity_table[c].access_unchecked = true;
+                if (entity_table[c].instantiation)
+                    entity_table[specialized_template(c)].access_unchecked =
+                        true;
+            }
             return AnalysisResult::WellFormed;
         }
     }
