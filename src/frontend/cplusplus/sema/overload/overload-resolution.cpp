@@ -85,6 +85,52 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
  * never converts to an array X: brace elision belongs to the
  * initialization ([dcl.init.aggr]/15), not to the conversion sequence.
  */
+/* [impl.clang] a candidate is not viable when a list mixing designated and
+   positional clauses initializes a member of its aggregate twice */
+bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
+{
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    DesignationSet designations;
+    if (!is_aggregate(c) || list_clauses(list, clauses, packs, designations) !=
+                                AnalysisResult::WellFormed)
+        return false;
+    if (!designations.any)
+        return false;
+    OwnedArray<AggregateClassElement> elements;
+    aggregate_class_elements(c, elements);
+    OwnedArray<bool> initialized;
+    initialized.resize(elements.size());
+    for (bool &b : initialized)
+        b = false;
+    size_t at = 0;
+    for (size_t i = 0; i < clauses.size(); i++) {
+        const ClauseDesignation d = designations.of[i];
+        if (d.count) {
+            /* one ". identifier" of the class's own member */
+            SyntaxElement designator = designations.pool[d.first];
+            if (d.count != 1 || designator.is_token() || designator.size() != 2)
+                return false;
+            SyntaxElement name = last_element(designator.elements());
+            if (!name.is_token() ||
+                tokens[name.token()].kind != TokenKind::Identifier)
+                return false;
+            at = 0;
+            while (at < elements.size() &&
+                   (!elements[at].member ||
+                    entity_table[elements[at].member].name !=
+                        tokens.identifier(name.token())))
+                at++;
+        }
+        if (at >= elements.size())
+            return false;
+        if (initialized[at])
+            return true;
+        initialized[at++] = true;
+    }
+    return false;
+}
+
 bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
                                               QualifiedType target)
 {
@@ -92,7 +138,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     QualifiedType element = target;
     if (t.kind == Type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
-            return true;
+            return !overrides_element(list, t.entity);
     } else if (t.kind == Type::Kind::Array) {
         element = t.operand;
     } else {

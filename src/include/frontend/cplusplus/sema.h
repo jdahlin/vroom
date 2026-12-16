@@ -7263,6 +7263,7 @@ class SemanticAnalysis
        std::initializer_list<X> and arrays of X with X an array, each
        element is a braced-init-list or string-literal that converts to X;
        no brace elision (the initialization's own) */
+    bool overrides_element(SyntaxRef list, EntityIndex c);
     bool list_sequence_possible(SyntaxRef list, QualifiedType target);
     /* a list's clause, or an expansion's pattern for one element */
     AnalysisResult expansion_expression(SyntaxElement clause, uint32_t pack,

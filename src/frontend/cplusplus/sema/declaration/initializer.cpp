@@ -1400,9 +1400,11 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
         }
         if (c.is(SyntaxKind::GnuDesignation)) {
             if (!designated)
-                return ill_formed(list,
-                                  "a GNU designator where none is allowed",
-                                  "dcl.init.aggr");
+                /* (as a ". identifier" clause above: a caller that only
+                   asks what a candidate takes reports nothing) */
+                return not_supported_because(list, "dcl.init.aggr",
+                                             "a designator where none is "
+                                             "allowed");
             pending.clear();
             for (SyntaxElement d : c.elements()) {
                 if (d.is(SyntaxKind::Designator) || d.is_identifier())
