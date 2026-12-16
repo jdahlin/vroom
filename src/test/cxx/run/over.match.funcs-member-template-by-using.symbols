@@ -1,0 +1,5 @@
+_ZN4base3barITk7IsEmpty5EmptyEEiT_ weak comdat
+_ZN4base3fooITk7IsEmpty5EmptyEEiv weak comdat
+_ZN7derived3barIiEEiT_ weak comdat
+_ZN7derived3fooIiEEiv weak comdat
+main global

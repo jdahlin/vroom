@@ -3242,9 +3242,11 @@ class SemanticAnalysis
        copy constructor */
     bool template_beside_deleted_copy(EntityIndex c) const;
     bool declares_move_constructor(EntityIndex c) const;
+    void declared_special_members(EntityIndex c, ImplicitMember kind,
+                                  OwnedArray<EntityIndex> &out) const;
     void special_members(EntityIndex c, ImplicitMember kind,
-                         OwnedArray<EntityIndex> &out,
-                         bool with_ignored = false) const;
+                         OwnedArray<EntityIndex> &out) const;
+    void sequence_right_first(ExpressionMeaning &m);
     bool trivial_member(EntityIndex c, ImplicitMember kind) const;
     bool explicit_default_constructor(EntityIndex c) const;
     /* whether the destructor of subobject class k is not accessible from

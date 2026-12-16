@@ -1642,9 +1642,15 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                did not declare (clang's FIXME on PR17294: "not picking up
                partial specializations added after the primary template is
                instantiated") */
-            if (r == AnalysisResult::WellFormed &&
-                function_templates.size() > templates_before && for_complete)
-                forget_template(templates_before);
+            /* (a template template parameter's record may precede it) */
+            if (r == AnalysisResult::WellFormed && for_complete)
+                for (size_t i = function_templates.size(); i > templates_before;
+                     i--) {
+                    const FunctionTemplate &made =
+                        function_templates[TemplateRef::at(i - 1)];
+                    if (made.is_variable && made.primary)
+                        forget_template(i - 1);
+                }
         } else
             r = variable_template_definition(o.inner, o.definition);
         leave_instantiation(context);

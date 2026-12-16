@@ -2044,8 +2044,12 @@ AnalysisResult SemanticAnalysis::construct(
         VTRY(called, call_conversion_function(at, arguments[0], chosen, !copy));
         if (arguments[0].type.unqualified() != type.unqualified())
             VTRY_SET(called, to_base(at.first_token(), c, arguments[0]));
-        /* (no copy elided into a base class subobject or by a delegation) */
-        if (object || constructing_base)
+        /* (no copy elided into a base class subobject or by a delegation; a
+           member's prvalue is the member itself, [class.copy.elision]/1) */
+        const bool elided =
+            arguments[0].category == ValueCategory::Prvalue &&
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
+        if (constructing_base || (object && !elided))
             return construct(at, type, arguments, object, result, false);
         return initialize_with(at, arguments[0], type, InitForm::Direct)
             .into(result);
@@ -2819,7 +2823,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                        base's tail padding are not overwritten */
                     require_complete(record.entity);
                     set_slot(slot, id,
-                             subobject_store(object, type, id, value.node));
+                             subobject_store(object, type, id, value.node,
+                                             semantics[value.node].kind ==
+                                                 SemanticNode::Kind::Call));
                     continue;
                 }
                 if (elided)
@@ -3527,6 +3533,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     for (EntityIndex k : classes)
         destruction |= destroys(k);
     if (EntityIndex f = entity_table[c].details().destructor) {
+        /* [class.dtor]/4: overload resolution selects none of the
+           prospective destructors */
+        if (entity_table[f].constraint_unsatisfied)
+            return ill_formed(n,
+                              "no prospective destructor of the class is "
+                              "viable",
+                              "class.dtor");
         if (!destruction && entity_table[f].defaulted &&
             entity_table[f].implicit && !entity_table[f].virtual_) {
             entity_table[f].trivial = true;
@@ -4793,6 +4806,13 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
             "a destructor name that differs from its class name");
     } else if (m.destructor) {
         e = entity_table[c].details().destructor;
+        /* (the selected one alone is kept) */
+        if (e && entity_table[e].trailing_requires !=
+                     static_cast<bool>(trailing_constraint(n)))
+            return not_supported_because(
+                n, "class.dtor",
+                "the definition of a prospective destructor that is not the "
+                "selected one, outside its class");
     } else {
         /* [temp.inst]/15: a specialization's declaration whose
            noexcept-specifier is not instantiated yet (C++17 puts it in the

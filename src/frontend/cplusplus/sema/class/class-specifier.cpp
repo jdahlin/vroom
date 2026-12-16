@@ -3126,11 +3126,15 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             virt_override = override_;
             virt_final = final_;
             virt_pure = pure_;
+            const EntityIndex prior = destructor_of(c);
             AnalysisResult r = special_member_declarator(
                 c, node, special(member.declarator), access, false,
                 constexpr_specified, virtual_specified, explicit_specified,
                 inline_specified);
             virt_override = virt_final = virt_pure = false;
+            if (r == AnalysisResult::WellFormed && prior &&
+                destructor_of(c) != prior)
+                return select_destructor(c, node, prior, last_declared);
             return r;
         }
         override_ = override_ || member.override_;

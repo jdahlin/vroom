@@ -248,10 +248,18 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
             analysis.special_members(
                 r.entity, SemanticAnalysis::ImplicitMember::CopyConstructor,
                 copies);
+            /* (from a const object; const X& is better than const volatile
+               X&, [over.ics.rank]/3.2.6) */
             EntityIndex copy;
-            for (EntityIndex f : copies)
-                if (!analysis.entity_table[f].deleted)
+            for (EntityIndex f : copies) {
+                QualifiedType from = analysis.type_table.parameters(
+                    analysis.entity_table[f].type.unqualified())[0];
+                Qualifiers cv =
+                    analysis.type_table[from.unqualified()].operand.cv();
+                if (!analysis.entity_table[f].deleted && cv.has(cv_const) &&
+                    (!copy || !cv.has(cv_volatile)))
                     copy = f;
+            }
             if (!copy)
                 return fail("a thrown class whose copy constructor is not "
                             "known on the Microsoft ABI",

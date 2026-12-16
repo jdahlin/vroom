@@ -152,12 +152,18 @@ bool SemanticAnalysis::trivial_or_deleted_destructor(EntityIndex c) const
     if (d && (entity_table[d].virtual_ ||
               (!entity_table[d].implicit && !declared_deleted(d))))
         return false;
-    bool trivial = true;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (EntityIndex k : classes)
-        trivial &= trivial_or_deleted_destructor(k);
-    return trivial;
+    for (size_t i = 0; i < classes.size(); i++) {
+        /* (each class once: two members of one class at each of many levels
+           are exponentially many) */
+        bool seen = false;
+        for (size_t k = 0; k < i; k++)
+            seen |= classes[k] == classes[i];
+        if (!seen && !trivial_or_deleted_destructor(classes[i]))
+            return false;
+    }
+    return true;
 }
 
 /* [class.derived]/2: whether class d has class b among its direct or

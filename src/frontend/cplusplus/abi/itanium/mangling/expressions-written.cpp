@@ -317,7 +317,8 @@ bool ItaniumMangler::fold_of_written(SyntaxElement fold)
     for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
         const auto &b = binding;
-        if (b.element != UINT32_MAX && b.element + 1 > count)
+        /* (UINT32_MAX - 1 marks an empty pack's expansion) */
+        if (b.element < UINT32_MAX - 1 && b.element + 1 > count)
             count = b.element + 1;
     }
     if (count < 2) {

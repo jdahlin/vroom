@@ -2040,31 +2040,6 @@ E	102:12-102:13	lvalue	int
 E	103:5-103:22	prvalue	<bound member function type>
 E	103:5-103:25	prvalue	void
 E	103:23-103:24	lvalue	int
-E	135:5-135:33	prvalue	void
-E	135:12-135:13	-
-E	136:5-136:31	prvalue	void
-E	136:12-136:13	-
-E	136:26-136:27	-
-E	137:5-137:37	prvalue	void
-E	137:12-137:13	prvalue	int
-E	138:5-138:35	prvalue	void
-E	138:12-138:13	-
-E	138:30-138:31	-
-E	139:5-139:37	prvalue	void
-E	139:12-139:13	prvalue	int
-E	140:5-140:35	prvalue	void
-E	140:12-140:13	-
-E	140:30-140:31	-
-E	141:5-141:37	prvalue	void
-E	141:12-141:13	-
-E	142:5-142:35	prvalue	void
-E	142:12-142:13	prvalue	int
-E	142:30-142:31	-
-E	143:5-143:37	prvalue	void
-E	143:12-143:13	-
-E	144:5-144:35	prvalue	void
-E	144:12-144:13	prvalue	int
-E	144:30-144:31	-
 @	CXX/dcl.dcl/basic.namespace/namespace.udecl/p12.cpp	-std=c++11
 D	86:8	void (int)
 D	100:8	void (int)
@@ -2102,31 +2077,6 @@ E	102:12-102:13	lvalue	int
 E	103:5-103:22	prvalue	<bound member function type>
 E	103:5-103:25	prvalue	void
 E	103:23-103:24	lvalue	int
-E	135:5-135:33	prvalue	void
-E	135:12-135:13	-
-E	136:5-136:31	prvalue	void
-E	136:12-136:13	-
-E	136:26-136:27	-
-E	137:5-137:37	prvalue	void
-E	137:12-137:13	prvalue	int	0
-E	138:5-138:35	prvalue	void
-E	138:12-138:13	-
-E	138:30-138:31	-
-E	139:5-139:37	prvalue	void
-E	139:12-139:13	prvalue	int	0
-E	140:5-140:35	prvalue	void
-E	140:12-140:13	-
-E	140:30-140:31	-
-E	141:5-141:37	prvalue	void
-E	141:12-141:13	-
-E	142:5-142:35	prvalue	void
-E	142:12-142:13	prvalue	int	1
-E	142:30-142:31	-
-E	143:5-143:37	prvalue	void
-E	143:12-143:13	-
-E	144:5-144:35	prvalue	void
-E	144:12-144:13	prvalue	int	1
-E	144:30-144:31	-
 @	CXX/dcl.dcl/basic.namespace/namespace.udecl/p12.cpp	-std=gnu++17
 D	86:8	void (int)
 D	100:8	void (int)
@@ -2164,31 +2114,6 @@ E	102:12-102:13	lvalue	int
 E	103:5-103:22	prvalue	<bound member function type>
 E	103:5-103:25	prvalue	void
 E	103:23-103:24	lvalue	int
-E	135:5-135:33	prvalue	void
-E	135:12-135:13	-
-E	136:5-136:31	prvalue	void
-E	136:12-136:13	-
-E	136:26-136:27	-
-E	137:5-137:37	prvalue	void
-E	137:12-137:13	prvalue	int	0
-E	138:5-138:35	prvalue	void
-E	138:12-138:13	-
-E	138:30-138:31	-
-E	139:5-139:37	prvalue	void
-E	139:12-139:13	prvalue	int	0
-E	140:5-140:35	prvalue	void
-E	140:12-140:13	-
-E	140:30-140:31	-
-E	141:5-141:37	prvalue	void
-E	141:12-141:13	-
-E	142:5-142:35	prvalue	void
-E	142:12-142:13	prvalue	int	1
-E	142:30-142:31	-
-E	143:5-143:37	prvalue	void
-E	143:12-143:13	-
-E	144:5-144:35	prvalue	void
-E	144:12-144:13	prvalue	int	1
-E	144:30-144:31	-
 @	CXX/dcl.dcl/basic.namespace/namespace.udecl/p13.cpp	-std=gnu++17
 D	38:8	void ()
 D	43:8	void ()

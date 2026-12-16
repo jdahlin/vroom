@@ -53,12 +53,9 @@ bool SemanticAnalysis::is_special_member(EntityIndex c, EntityIndex f,
     return false;
 }
 
-/* class c's own special members of that kind that take part in overload
-   resolution: not one whose constraints are not satisfied, nor (but for
-   with_ignored) a defaulted move one that is deleted ([over.match.funcs]/8) */
-void SemanticAnalysis::special_members(EntityIndex c, ImplicitMember kind,
-                                       OwnedArray<EntityIndex> &out,
-                                       bool with_ignored) const
+/* class c's own special members of that kind */
+void SemanticAnalysis::declared_special_members(
+    EntityIndex c, ImplicitMember kind, OwnedArray<EntityIndex> &out) const
 {
     OwnedArray<EntityIndex> declared;
     if (assigns(kind)) {
@@ -71,9 +68,21 @@ void SemanticAnalysis::special_members(EntityIndex c, ImplicitMember kind,
         every_constructor(c, declared);
     }
     for (EntityIndex f : declared)
+        if (is_special_member(c, f, kind))
+            out.append(f);
+}
+
+/* ... that take part in overload resolution: not one whose constraints are
+   not satisfied, nor a defaulted move one that is deleted
+   ([over.match.funcs]/8) */
+void SemanticAnalysis::special_members(EntityIndex c, ImplicitMember kind,
+                                       OwnedArray<EntityIndex> &out) const
+{
+    OwnedArray<EntityIndex> declared;
+    declared_special_members(c, kind, declared);
+    for (EntityIndex f : declared)
         if (!entity_table[f].constraint_unsatisfied &&
-            (with_ignored || !ignored_by_overload_resolution(f)) &&
-            is_special_member(c, f, kind))
+            !ignored_by_overload_resolution(f))
             out.append(f);
 }
 
@@ -132,10 +141,13 @@ EntityIndex SemanticAnalysis::user_declared_member(EntityIndex c,
                                                    ImplicitMember kind) const
 {
     OwnedArray<EntityIndex> members;
-    special_members(c, kind, members, true);
+    declared_special_members(c, kind, members);
     EntityIndex found;
+    /* (one whose constraints are not satisfied is declared too) */
     for (EntityIndex f : members)
-        if (!found && (!entity_table[f].implicit || entity_table[f].defaulted))
+        if ((!entity_table[f].implicit || entity_table[f].defaulted) &&
+            (!found || (entity_table[found].constraint_unsatisfied &&
+                        !entity_table[f].constraint_unsatisfied)))
             found = f;
     return found;
 }

@@ -9747,10 +9747,6 @@ E	100:33-100:34	prvalue	int	4
 E	120:16-120:17	-
 E	123:32-123:33	-
 E	124:34-124:35	-
-E	129:3-129:25	prvalue	<builtin fn type>
-E	129:26-129:28	prvalue	int	42
-E	130:3-130:28	prvalue	<builtin fn type>
-E	130:29-130:31	lvalue	void *
 E	153:3-153:25	prvalue	<builtin fn type>
 E	153:3-153:29	prvalue	void *
 E	153:26-153:28	prvalue	int	42
@@ -79280,7 +79276,6 @@ D	37:8	void (double *, const char *, long)
 D	38:8	void (double *, const char *, const char *)
 D	39:8	void (double *, int, int)
 D	63:8	bool ()
-E	16:5-16:9	lvalue	<overloaded function type>
 @	SemaCXX/paren-list-agg-init.cpp	-std=c++20
 D	34:5	int ()
 D	95:6	void (int)

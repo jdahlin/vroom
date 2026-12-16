@@ -778,8 +778,12 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
     if (c != owner && x.name && !x.conversion_function &&
         is_class_entity(owner) && is_class_entity(c)) {
         LookupResult found = lookup_qualified(c, x.name, LookupFilter::Any);
-        if (found.found_in != owner && is_class_entity(found.found_in))
-            owner = found.found_in;
+        EntityIndex in = found.found_in;
+        /* (member function templates' name is an entity held in its class) */
+        if (found.unknown_entity)
+            in = entity_table[found.unknown_entity].enclosing;
+        if (in != owner && is_class_entity(in))
+            owner = in;
     }
     if (c != owner) {
         s.identity = false;

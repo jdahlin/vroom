@@ -106,6 +106,8 @@ AnalysisResult SemanticAnalysis::braced_assignment(SyntaxRef n,
     AnalysisResult r =
         overloaded_operator(n, first_element(n.elements(1)).token(), op, false,
                             syntax, operands, handled, m);
+    if (r == AnalysisResult::WellFormed && handled)
+        sequence_right_first(m);
     if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [over.match.oper]/9: a class has no built-in compound assignment */
@@ -130,6 +132,16 @@ AnalysisResult SemanticAnalysis::braced_assignment(SyntaxRef n,
                          first_element(n.elements(2)), left, right, m);
 }
 
+/* [over.match.oper]/2: the operands of the operator function's call m are
+   sequenced as the built-in operator's, the right one first ([expr.ass]/1) */
+void SemanticAnalysis::sequence_right_first(ExpressionMeaning &m)
+{
+    if (semantics[m.node].kind == SemanticNode::Kind::Call)
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.edit<SemanticNode::Kind::Call>().set_right_first(true);
+        });
+}
+
 /* [expr.ass] of the analysed operands: the operator function the overload
    rules select, or the built-in assignment (the traits ask it of declval
    operands too) */
@@ -143,13 +155,8 @@ AnalysisResult SemanticAnalysis::assignment_of(
     bool handled = false;
     r = binary_operator_function(n, at, op, left_syntax, left, right_syntax,
                                  right, handled, m);
-    if (r == AnalysisResult::WellFormed && handled &&
-        semantics[m.node].kind == SemanticNode::Kind::Call)
-        /* [over.match.oper]/2: the operands sequenced as the built-in
-           operator's, the right one first ([expr.ass]/1) */
-        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
-            changed.edit<SemanticNode::Kind::Call>().set_right_first(true);
-        });
+    if (r == AnalysisResult::WellFormed && handled)
+        sequence_right_first(m);
     if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [ext:clang_atomic] an atomic object is assigned a value of its value
