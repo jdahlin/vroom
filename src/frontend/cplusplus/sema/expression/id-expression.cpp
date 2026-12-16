@@ -728,7 +728,11 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
 {
     if (n.size() >= 2 &&
         first_element(n.elements()).is(SyntaxKind::NestedNameSpecifier) &&
-        last_element(n.elements()).is(SyntaxKind::SimpleTemplateId) &&
+        (last_element(n.elements()).is(SyntaxKind::SimpleTemplateId) ||
+         (last_element(n.elements()).is(SyntaxKind::TemplateId) &&
+          last_element(n.elements()).size() >= 3 &&
+          first_element(last_element(n.elements()).elements())
+              .operator_function_id())) &&
         (n.size() == 2 ||
          (n.size() == 3 &&
           first_element(n.elements(1)).is(StandardKeyword::Template))))
@@ -972,12 +976,21 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                                                        ExpressionMeaning &m)
 {
     SyntaxElement id = last_element(n.elements());
-    if (id.size() < 3 || !first_element(id.elements()).is_identifier())
+    SyntaxElement written = first_element(id.elements());
+    if (id.size() < 3 ||
+        (!written.is_identifier() && !written.operator_function_id()))
         return not_supported_because(
             n, "temp.names",
             "a qualified template-id without an identifier and arguments");
     VTRY_VALUE(scope, nested_name_specifier(first_element(n.elements())));
-    TokenIndex t = first_element(id.elements()).token();
+    TokenIndex t = 0;
+    if (auto function = written.operator_function_id()) {
+        DeclaratorMeaning function_name;
+        VTRY(named_operator, operator_function_id(function, function_name));
+        t = function_name.id;
+    } else {
+        t = written.token();
+    }
     if (is_namespace(scope.entity)) {
         LookupResult x = lookup_qualified(scope.entity, tokens.identifier(t),
                                           LookupFilter::Any);
