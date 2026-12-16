@@ -91,6 +91,8 @@ E	84:12-84:13	-
 E	84:18-84:19	prvalue	int	0
 @	SemaTemplate/GH71595.cpp	-std=c++20
 D	32:6	void ()
+E	33:5-33:13	prvalue	void
+E	34:5-34:13	prvalue	void
 @	SemaTemplate/PR25708.cpp	-std=c++11
 D	17:5	int ()
 D	19:28	int
@@ -2578,6 +2580,7 @@ E	198:5-198:15	prvalue	void
 E	199:12-199:13	prvalue	int	0
 E	230:5-230:15	prvalue	void
 E	231:12-231:13	prvalue	int	0
+E	242:17-242:18	-
 E	321:11-321:26	prvalue	<bound member function type>
 E	321:11-321:28	prvalue	int
 @	SemaTemplate/friend.cpp	-std=gnu++17
