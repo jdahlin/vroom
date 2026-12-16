@@ -1,8 +1,8 @@
 # Case-sensitive volume with kernel tree and build directories
 /work.sparsebundle/
 /work
-# build output and external clones
-/build/
+# build output (at any depth: tools run from src/ write src/build/) and external clones
+build/
 /third_party/
 __pycache__/
 /src/build/

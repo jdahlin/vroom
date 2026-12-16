@@ -93,7 +93,7 @@ Major directories have a `README.md`; update it when what it says changes.
   C++ only (no `VCC_LANG=c`, no `make self`).
 - `PLAN-cxx-vir.md` (steps CV0-CV9, a proposal): the C++ front end lowered
   straight to VIR through a shared, front-end-neutral building library
-  instead of C's AST and the walker; the C walker follows, then the pre-IR goes.
+  instead of C's AST and the walker; the C walker follows.
 - `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
   and CV8: typed symbols and data objects from sema in place of the old `lower/`.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
@@ -102,7 +102,7 @@ Major directories have a `README.md`; update it when what it says changes.
 - `PLAN-vir.md` (steps V0-V7), `SPEC-vir.md` (VIR format, draft) and
   `RESEARCH-vir.md` (LLVM IR's problems): VIR, the SSA IR every optimization level goes
   through, built by the shared walker against a virtual lowering target.  Update the status of a step in `PLAN-vir.md`.
-- `src/codegen/vir/`: the VIR builder, one pass per file (`preir.h` the pre-IR and what the files share, `ssa-construction.cpp`, `lower-*.cpp`, `simplify.cpp` (what the simplifier on VIR asks the compiler), `to-vir.cpp`, `pipeline.cpp`).  `vir/pass/vectorize.cpp` is the loop vectorizer, on
+- `src/codegen/vir/`: the VIR builder, one pass per file (`builder.h` what the files share, `builder.cpp` the walker's VIR as it is made, `variables.cpp`, `lower-*.cpp`, `simplify.cpp` (what the simplifier on VIR asks the compiler), `debug-values.cpp`, `pipeline.cpp`).  `vir/pass/vectorize.cpp` is the loop vectorizer, on
   VIR, from `-O2` but not `-Oz` (`-fvectorize`; `-fvir-vectorize-report` reports each
   innermost loop to stderr, `-fno-hoist-loop-constants` keeps loop constants unhoisted: `vir/pass/hoist-loop-constants.cpp` for scalar loops from `-O1`, `loop_constants_pin` for the loops it makes; also the byte OR reduction).  `vir/pass/carry-placement.cpp` puts an unsigned carry or borrow test behind its addition or subtraction, whose flags the lowerings then read (`-fno-carry-flags`).  VIR's vectors: `SPEC-vir.md` 7.5.
 - `src/arch/a64/vir/` (internal header `lowering-internal.h`; files by topic: `calling-convention.cpp`, `moves.cpp`, `compares.cpp`, `memory.cpp`, `calls.cpp`, `switch.cpp`, `address-folds.cpp`, `returns-and-jumps.cpp`, `vectors.cpp`, `instructions.cpp`, `function.cpp`) and `src/arch/x64/vir/` (the same cut): VIR's arm64 and x86-64 lowerings.  A target's own VIR passes live there too, as rows that run for that target alone (`VirbuildPassFlagTargetX64`; `arch/x64/vir/operators.cpp`, the `x86-operators` row; `arch/x64/vir/vector-elements.cpp`, `x86-vector-elements`, the 256- and 512-bit vectors on vector-elements' shared scan, `include/vir/vector-elements.h`); the shared passes in `vir/` may meet a target's instructions (`Op::X86` after `x86-operators`) but never interpret their target-specific codes.  `-fno-rotate-loops` keeps VIR's block order (no loop
@@ -591,6 +591,10 @@ argument in the thread.
   ones and merge.
 
 ## Working conventions
+- Never commit anything under a `build/` directory, at any depth: `vtest` writes
+  `build/vtest-failed/` below the directory it runs in (so `src/build/` too).
+  `.gitignore` covers it; do not `git add -f` it, and check `git status`
+  before `git add -A`.
 - **No new environment variables.**  A new switch of vtest, vcc or a harness
   is a command-line option (vtest: `Options` in `src/bin/vtest/suite.h`, parsed
   in `suite.cpp`) or a CMake cache option; `getenv` in new code is rejected in

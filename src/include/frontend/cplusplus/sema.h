@@ -6385,7 +6385,7 @@ class SemanticAnalysis
        function) converts to type to (pointer to function) */
     bool noexcept_function_pair(QualifiedType a, QualifiedType b) const;
     bool member_function_pointer_convertible(QualifiedType from,
-                                             QualifiedType to);
+                                             QualifiedType to) const;
     bool function_pointer_convertible(QualifiedType from,
                                       QualifiedType to) const;
     /* whether the function types a and b differ in their exception
@@ -9975,6 +9975,8 @@ class SemanticAnalysis
         uint32_t name = 0;
         uint64_t value = 0;
     };
+    /* constraint_atoms kept a large disjunction as one atom */
+    bool constraint_atoms_truncated = false;
     void constraint_atoms(SyntaxElement e, EntityIndex scope,
                           const OwnedArray<ConstraintBinding> &env,
                           OwnedArray<uint64_t> &atoms, unsigned depth);

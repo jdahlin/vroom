@@ -5,7 +5,7 @@
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
-#include "preir.h"
+#include "builder.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "common/span.h"
 namespace codegen
@@ -17,14 +17,14 @@ VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
                                                uint32_t v, vir::Type to)
 {
     VirbuildContext *V = e->vir_builder;
-    vir::Type from = V->insns[v].insn.type;
+    vir::Type from = V->f.insns[v].type;
 
     if (from == to)
         return v;
-    if (V->insns[v].insn.op == vir::Op::Iconst && to != vir::Type::F32 &&
+    if (V->f.insns[v].op == vir::Op::Iconst && to != vir::Type::F32 &&
         to != vir::Type::F64) {
-        uint64_t x = V->insns[v].insn.b |
-                     static_cast<uint64_t>(V->insns[v].insn.c) << 32;
+        uint64_t x = V->f.insns[v].b | static_cast<uint64_t>(V->f.insns[v].c)
+                                           << 32;
 
         int64_t selected = 0;
         if (to == vir::Type::I32) {
@@ -470,11 +470,10 @@ VPRIV void virbuild_ext(CodegenContext *e, int r, int from, bool sgn)
     if (from >= 8)
         return;
     v = virbuild_register_read_raw(e, r);
-    if (e->vir_builder->insns[v].insn.op ==
+    if (e->vir_builder->f.insns[v].op ==
         vir::Op::Iconst) { /* a constant: folded */
-        uint64_t x = e->vir_builder->insns[v].insn.b |
-                     static_cast<uint64_t>(e->vir_builder->insns[v].insn.c)
-                         << 32;
+        uint64_t x = e->vir_builder->f.insns[v].b |
+                     static_cast<uint64_t>(e->vir_builder->f.insns[v].c) << 32;
         int sh = 64 - 8 * from;
 
         if (sgn) {
@@ -605,12 +604,9 @@ VPRIV void virbuild_branch_if(CodegenContext *e, uint32_t c, uint32_t lbl,
     } else {
         selected_2 = t;
     }
-    V->blocks[V->current_block].terminator =
-        virbuild_preir_insn_add(e, vir::Op::Brif, vir::Type::Void, 0, c,
-                                selected, selected_2, V->current_block);
+    virbuild_insn_append(e, vir::Op::Brif, vir::Type::Void, 0, c, selected,
+                         selected_2);
     V->current_block = f;
-    /* (the fallthrough's only predecessor is this block: the store table stays valid) */
-    V->blocks[f].falls_through = 1;
 }
 
 VPRIV void virbuild_cmpbr(CodegenContext *e, int op, int size, bool sgn,
@@ -711,10 +707,10 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
             return left.lo < right.lo;
         });
     o = virbuild_extra_append(e, &m, 1);
-    VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity, m * st);
+    uint32_t range_words = virbuild_extra_append(e, nullptr, m * st);
     for (uint32_t k = 0; k < m; k++) {
         uint64_t lo = c3[k].lo, hi = c3[k].hi;
-        uint32_t *w = &V->extra[V->extra_count];
+        uint32_t *w = &V->f.extra[range_words + k * st];
 
         if (size == 8) {
             w[0] = static_cast<uint32_t>(lo),
@@ -725,7 +721,6 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
             w[0] = static_cast<uint32_t>(lo), w[1] = static_cast<uint32_t>(hi);
         }
         w[st - 1] = static_cast<uint32_t>(c3[k].target);
-        V->extra_count += st;
     }
     free(c3);
     virbuild_block_terminate(e, vir::Op::Switch, x,
@@ -1333,7 +1328,7 @@ static uint32_t virbuild_splat_pattern(CodegenContext *e, int rs, unsigned size)
     const vir::Insn *in = nullptr;
 
     if (held)
-        in = &V->insns[*held].insn;
+        in = &V->f.insns[*held];
     if (in && (in->op == vir::Op::Fconst || in->op == vir::Op::Iconst)) {
         uint64_t bits = in->b | static_cast<uint64_t>(in->c) << 32;
 
@@ -1388,11 +1383,10 @@ static bool virbuild_register_constant(CodegenContext *e, int r, int64_t *out)
     uint32_t *held = virbuild_variable_slot(e, V->current_block,
                                             static_cast<uint32_t>(r), false);
 
-    if (!held || V->insns[*held].insn.op != vir::Op::Iconst)
+    if (!held || V->f.insns[*held].op != vir::Op::Iconst)
         return false;
-    *out = static_cast<int64_t>(V->insns[*held].insn.b |
-                                static_cast<uint64_t>(V->insns[*held].insn.c)
-                                    << 32);
+    *out = static_cast<int64_t>(
+        V->f.insns[*held].b | static_cast<uint64_t>(V->f.insns[*held].c) << 32);
     return true;
 }
 
@@ -2800,10 +2794,9 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
         0, 1, vir_asm_descriptor(0, Rdi, codegen::A64AsmOperandRegister),
         integer, UINT32_MAX};
     std::array<uint32_t, 2> values = {1, value};
-    uint32_t b = virbuild_extra_append(e, words, 5);
-    uint32_t vs = virbuild_extra_append(e, values.data(), 2);
-    virbuild_insn_append(e, vir::Op::Asm, vir::Type::Void, 0,
-                         codegen::VIR_ASM_STENCIL | n, b, vs);
+    virbuild_insn_append(
+        e, vir::Op::Asm, vir::Type::Void, 0, codegen::VIR_ASM_STENCIL | n,
+        virbuild_asm_operands_append(e, words, values.data()), 0);
     if (!result_size)
         return codegen_value_constant(0);
     return virbuild_walk_lvalue_reload(e, &block, x->ty);
@@ -3639,12 +3632,12 @@ static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
             x ||
         !x)
         return 0;
-    if (V->insns[m].insn.op == vir::Op::Fneg)
-        *fl |= vir::VirInsnFlagNegp, m = V->insns[m].insn.a;
-    if (V->insns[m].insn.op != vir::Op::Fmul || V->insns[m].insn.type != ty)
+    if (V->f.insns[m].op == vir::Op::Fneg)
+        *fl |= vir::VirInsnFlagNegp, m = V->f.insns[m].a;
+    if (V->f.insns[m].op != vir::Op::Fmul || V->f.insns[m].type != ty)
         return 0;
-    if (V->insns[V->insns[m].insn.a].insn.op == vir::Op::Fconst &&
-        V->insns[V->insns[m].insn.b].insn.op == vir::Op::Fconst)
+    if (V->f.insns[V->f.insns[m].a].op == vir::Op::Fconst &&
+        V->f.insns[V->f.insns[m].b].op == vir::Op::Fconst)
         return 0; /* (a constant product is rounded on its own) */
     return m;
 }
@@ -3678,8 +3671,8 @@ VPRIV CodegenValue virbuild_fbin(CodegenContext *e, int op,
     if (m) {
         /* a product this expression made, added or subtracted: one fused operation, as clang's
 		 * -ffp-contract=on (the left operand first; the product itself goes when nothing else reads it) */
-        const VirbuildPreirInsn *P = e->vir_builder->insns;
-        uint32_t pa = P[m].insn.a, pb = P[m].insn.b, c = x;
+        const vir::Insn *P = e->vir_builder->f.insns;
+        uint32_t pa = P[m].a, pb = P[m].b, c = x;
         if (left)
             c = y;
 
@@ -3691,12 +3684,12 @@ VPRIV CodegenValue virbuild_fbin(CodegenContext *e, int op,
             }
         }
         /* a negated factor or addend is a flag (exact) */
-        if (P[pa].insn.op == vir::Op::Fneg)
-            fl ^= vir::VirInsnFlagNegp, pa = P[pa].insn.a;
-        if (P[pb].insn.op == vir::Op::Fneg)
-            fl ^= vir::VirInsnFlagNegp, pb = P[pb].insn.a;
-        if (P[c].insn.op == vir::Op::Fneg)
-            fl ^= vir::VirInsnFlagNegc, c = P[c].insn.a;
+        if (P[pa].op == vir::Op::Fneg)
+            fl ^= vir::VirInsnFlagNegp, pa = P[pa].a;
+        if (P[pb].op == vir::Op::Fneg)
+            fl ^= vir::VirInsnFlagNegp, pb = P[pb].a;
+        if (P[c].op == vir::Op::Fneg)
+            fl ^= vir::VirInsnFlagNegc, c = P[c].a;
         v = virbuild_insn_append(e, vir::Op::Fma, ty, fl, pa, pb, c);
     } else {
         v = virbuild_insn_append(e, vop, ty, 0, x, y, 0);
@@ -3737,7 +3730,7 @@ VPRIV CodegenValue virbuild_fneg(CodegenContext *e, cc::AstQualifiedType t,
         a.register_number >= VIRBUILD_FLOAT_REGISTER_FIRST && x &&
         e->vir_builder->float_products[a.register_number -
                                        VIRBUILD_FLOAT_REGISTER_FIRST] == x &&
-        e->vir_builder->insns[x].insn.op == vir::Op::Fmul;
+        e->vir_builder->f.insns[x].op == vir::Op::Fmul;
     uint32_t v = virbuild_insn_append(e, vir::Op::Fneg, ty, 0, x, 0, 0);
 
     virbuild_register_write(e, r, v);

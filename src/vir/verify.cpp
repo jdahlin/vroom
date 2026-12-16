@@ -784,7 +784,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
     a = &v->unit->asms[in->a];
     nops = a->output_count + a->input_count;
-    /* the compiler's form (SPEC-vir.md, the asm instruction; codegen/vir/preir.h): a descriptor also holds a register
+    /* the compiler's form (SPEC-vir.md, the asm instruction; codegen/vir/builder.h): a descriptor also holds a register
        and a kind above its low byte, and in-out, immediate and zero operands are inputs of
        their own, and an alternative of the constraint is already chosen, so only each
        operand's index is checked */

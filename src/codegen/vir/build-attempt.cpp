@@ -1,6 +1,6 @@
 /*
  * A function through VIR (PLAN-vir.md): the VIR walker builds it
- * (codegen/vir/preir.h) and a lowering emits it; what VIR cannot compile is an error
+ * (codegen/vir/builder.h) and a lowering emits it; what VIR cannot compile is an error
  * (virbuild_function_compile).
  *
  * The developer's aids, cc_options.vir_aid (doc/OPTIMIZATION.md):
@@ -26,7 +26,7 @@
 #include "codegen/gen.h"
 #include "vir/alias.h"
 #include "vir/inline.h"
-#include "preir.h"
+#include "builder.h"
 #include "pass-table.h"
 #include "lowering-driver.h"
 #include "port/performance-counters.h"
@@ -175,8 +175,7 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
  * A function a front end built as VIR (doc/PLAN-cxx-vir.md,
  * codegen::gen::PrebuiltFunctions) in place of the walk of its body: the
  * state the walker would set for the lowering, the function into the
- * builder's, then the pass table from `canon` (the rows before it make the
- * pre-IR into VIR).  False: s has none, and is walked.
+ * builder's, then the pass table, from `canon` on.  False: s has none, and is walked.
  */
 /* the largest callee inlined into a directly built function
    (vir::inline_cost): any, an `inline` one (a template or in-class one too),
@@ -308,7 +307,9 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
             l.SourceLocation = SymbolInfo::of(c, s, false).location;
     V->failure_reason = nullptr;
     V->failure_detail[0] = 0;
-    V->slot_count = V->block_count = V->extra_count = 0;
+    V->slot_count = 0;
+    V->is_walked = false;
+    V->editor = nullptr;
     /* the labels the function names, which the lowerings define (the block
        of indirect_dispatch only has to differ from none) */
     V->indirect_dispatch = VIRBUILD_BLOCK_NONE;

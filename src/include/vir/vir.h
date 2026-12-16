@@ -938,8 +938,9 @@ void uses_count(
    distinct (a slotaddr's slot renumbered): the function stays canonical */
 void constants_rehash(vir::Function *f);
 bool canon(
-    vir::Function *
-        f); /* 2.4; false (function unchanged) when it exceeds a limit or its graph is malformed */
+    vir::Function *f,
+    bool reverse_postorder =
+        false); /* 2.4; false (function unchanged) when it exceeds a limit or its graph is malformed */
 
 /* iterating the value operands and the block references of an instruction */
 struct OperandIterator {

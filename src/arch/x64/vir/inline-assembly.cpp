@@ -1,6 +1,6 @@
 /* x86-64 lowering of VIR: inline assembly (SPEC-vir.md 8.6, 15.10).  The
    builder fixed every register operand (codegen/vir/lower-asm.cpp, the
-   descriptors in preir.h); the allocator put the values there, and the
+   descriptors in builder.h); the allocator put the values there, and the
    template is printed as the direct emitter's (x64_asm_template_append). */
 
 #include <array>

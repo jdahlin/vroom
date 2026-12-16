@@ -7,7 +7,7 @@
 #include "common/attributes.h"
 #include "../codegen/x64-internal.h"
 #include "../../../codegen/walk/proto.h"
-#include "../../../codegen/vir/preir.h"
+#include "../../../codegen/vir/builder.h"
 #include "../../../codegen/vir/lowering-driver.h"
 #include "vir/layout.h"
 namespace codegen

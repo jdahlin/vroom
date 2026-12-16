@@ -2248,10 +2248,6 @@ AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
        part of the immediate context: a default with one is substituted
        as before, its errors not a deduction failure */
     const FunctionTemplate ft = function_templates[function_template];
-    VTRY(packs,
-         empty_pack_types_substitute(function_template, values, set, failed));
-    if (failed)
-        return AnalysisResult::WellFormed;
     OwnedArray<SyntaxElement> pending;
     for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
              ft.first_parameter, ft.parameter_count))) {
@@ -2265,9 +2261,12 @@ AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
         pending.resize(pending.size() - 1);
         if (x.is_token())
             continue;
-        if (x.is(SyntaxKind::LambdaExpression))
-            return default_template_arguments(at, function_template, values,
-                                              set);
+        if (x.is(SyntaxKind::LambdaExpression)) {
+            VTRY(d, default_template_arguments(at, function_template, values,
+                                               set));
+            return empty_pack_types_substitute(function_template, values, set,
+                                               failed);
+        }
         for (SyntaxElement child : x.elements())
             pending.append(child);
     }
@@ -2282,7 +2281,10 @@ AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
         failed = true;
         return AnalysisResult::WellFormed;
     }
-    return r;
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    /* an empty pack's type may name a default filled in above */
+    return empty_pack_types_substitute(function_template, values, set, failed);
 }
 
 /*
