@@ -2,7 +2,7 @@
  * The VIR interpreter (include/vir/interpret.h; SPEC-vir.md section 13, doc/PLAN-vir-passes.md
  * P1).  One function at a time, values as 128-bit patterns, memory as sparse 4 KiB pages:
  *
- *   slot s       at SLOT_BASE + s * 2^32: an access outside [0, size) of its slot is UB
+ *   slot s       at SLOT_BASE + s * 2^32 (s the caller's number: RunOptions::slot_numbers): an access outside [0, size) of its slot is UB
  *   alloca k     at ALLOCA_BASE + k * 2^32 (the frame's, like a slot, without bounds)
  *   symbol x     at SYMBOL_BASE + hash(name) * 2^28
  *   argument g   at ARGUMENT_BASE + g * 2^28 (a pointer piece or a memory group)
@@ -229,6 +229,9 @@ class Machine
     Value *values_ = nullptr;
     Value *pool_ = nullptr; /* the pieces of multi results */
     uint32_t pool_count_ = 0, pool_capacity_ = 0;
+    /* the slot of each number (slot_number's inverse); slot_count: none */
+    uint32_t *slot_of_number_ = nullptr;
+    uint32_t slot_number_count_ = 0;
     Page **pages_ = nullptr; /* open addressing on the page number */
     uint32_t page_capacity_ = 0, page_count_ = 0;
     uint32_t block_ = 0, at_ = 0; /* the instruction being run, for reports */
@@ -250,12 +253,28 @@ class Machine
     bool check(uint64_t addr, uint64_t n);
     uint32_t based_on(uint32_t v) const;
     bool check_based(uint32_t v, uint64_t addr);
+    uint64_t unwritten_word(uint64_t seed, uint64_t addr) const;
     uint8_t byte_read(uint64_t addr);
     void byte_write(uint64_t addr, uint8_t b);
+    bool in_literal(uint64_t addr) const;
     bool read(uint64_t addr, uint64_t n, uint8_t *out);
     bool write(uint64_t addr, uint64_t n, const uint8_t *in);
     uint64_t pool_add(uint32_t n);
     const char *symbol_name(uint32_t s);
+    uint32_t slot_number(uint32_t s) const
+    {
+        if (options_.slot_numbers)
+            return options_.slot_numbers[s];
+        return s;
+    }
+    /* the slot at an address from SLOT_BASE on; slot_count: none */
+    uint32_t slot_at(uint64_t addr) const
+    {
+        uint64_t number = (addr - SLOT_BASE) >> 32;
+        if (number >= slot_number_count_)
+            return f_->slot_count;
+        return slot_of_number_[number];
+    }
     uint64_t symbol_address(uint32_t s, uint64_t addend);
     Value constant(const vir::Insn *in);
     Value argument(const vir::Insn *in);
@@ -274,10 +293,9 @@ class Machine
     /* addr lies in a slot or an alloca area this run may have used: the frame, not logged */
     bool in_frame(uint64_t addr) const
     {
-        uint64_t slots = static_cast<uint64_t>(f_->slot_count) << 32,
-                 areas = static_cast<uint64_t>(allocas_high_ + 1) << 32;
+        uint64_t areas = static_cast<uint64_t>(allocas_high_ + 1) << 32;
 
-        return (addr >= SLOT_BASE && addr - SLOT_BASE < slots) ||
+        return (addr >= SLOT_BASE && slot_at(addr) < f_->slot_count) ||
                (addr >= ALLOCA_BASE + (1ull << 32) &&
                 addr - ALLOCA_BASE < areas);
     }
@@ -292,6 +310,7 @@ Machine::~Machine()
     free(pages_);
     free(values_);
     free(pool_);
+    free(slot_of_number_);
 }
 
 void Machine::fail(vir::RunStatus s, const char *fmt, ...)
@@ -352,8 +371,9 @@ Page *Machine::page(uint64_t base, bool create)
     Page *p = interpret_checked<Page>(malloc(sizeof(Page)));
     p->base = base;
     p->written = {};
-    for (uint64_t k = 0; k < PAGE; k += 8) {
-        uint64_t h = mix(options_.seed ^ mix(base + k));
+    /* (a frame page's unwritten bytes are never read from it: byte_read) */
+    for (uint64_t k = 0; k < PAGE && !in_frame(base); k += 8) {
+        uint64_t h = unwritten_word(options_.seed, base + k);
         memcpy(p->bytes.data() + k, &h, 8);
     }
     uint32_t i = static_cast<uint32_t>(mix(base)) & mask;
@@ -388,12 +408,14 @@ uint32_t Machine::based_on(uint32_t v) const
    moved from one slot onto the next is UB to access, whatever the bounds of that next one */
 bool Machine::check_based(uint32_t v, uint64_t addr)
 {
+    if (!options_.check_based)
+        return true;
     uint32_t o = based_on(v);
 
     if (!o || (o & BASED_SYMBOL))
         return true;
     uint32_t s = o - 1;
-    if (addr >= SLOT_BASE && ((addr - SLOT_BASE) >> 32) == s)
+    if (addr >= SLOT_BASE && slot_at(addr) == s)
         return true;
     /* (a slot of 4 GiB or more does not fit its 2^32 stride: not a run to compare) */
     if (f_->slot[s].size > (1ull << 32)) {
@@ -417,15 +439,14 @@ bool Machine::check(uint64_t addr, uint64_t n)
         fail(vir::RunStatus::Ub, "access at null");
         return false;
     }
-    uint64_t slots = static_cast<uint64_t>(f_->slot_count) << 32;
     if (f_->slot_count && addr < SLOT_BASE &&
         SLOT_BASE - addr <= (1ull << 31)) {
         fail(vir::RunStatus::Ub, "access of %llu bytes before $0",
              static_cast<unsigned long long>(n));
         return false;
     }
-    if (addr >= SLOT_BASE && addr - SLOT_BASE < slots) {
-        auto s = static_cast<uint32_t>((addr - SLOT_BASE) >> 32);
+    if (addr >= SLOT_BASE && slot_at(addr) < f_->slot_count) {
+        uint32_t s = slot_at(addr);
         uint64_t off = addr & 0xffffffffull;
 
         if (off + n > f_->slot[s].size) {
@@ -469,6 +490,26 @@ bool Machine::check(uint64_t addr, uint64_t n)
     return true;
 }
 
+/* the small number of the word at addr (RunOptions::small_word) */
+static uint64_t small_number(uint64_t seed, uint64_t addr)
+{
+    uint64_t h = mix(seed ^ mix(addr));
+    if (h & 256)
+        return h & 7;
+    return h & 0xf8; /* (as an address: aligned) */
+}
+
+/* the 8 bytes at addr, a multiple of 8, before anything is written there */
+uint64_t Machine::unwritten_word(uint64_t seed, uint64_t addr) const
+{
+    if (!options_.small_word || in_frame(addr))
+        return mix(seed ^ mix(addr));
+    uint64_t word = small_number(seed, addr);
+    if (options_.small_word == 4)
+        word |= small_number(seed, addr + 4) << 32;
+    return word;
+}
+
 uint8_t Machine::byte_read(uint64_t addr)
 {
     Page *p = page(addr & ~(PAGE - 1), false);
@@ -480,10 +521,12 @@ uint8_t Machine::byte_read(uint64_t addr)
        unwritten frame byte is the seed's, as on its first use) */
     if (p && (written || !in_frame(addr)))
         return p->bytes[o];
+    if (options_.unwritten_zero && in_frame(addr))
+        return 0;
     uint64_t seed = options_.seed;
     if (options_.unwritten_seed)
         seed = options_.unwritten_seed;
-    return static_cast<uint8_t>(mix(seed ^ mix((addr & ~7ull))) >>
+    return static_cast<uint8_t>(unwritten_word(seed, addr & ~7ull) >>
                                 (8 * (addr & 7)));
 }
 
@@ -496,10 +539,28 @@ void Machine::byte_write(uint64_t addr, uint8_t b)
     p->written[o / 64] |= 1ull << (o % 64);
 }
 
+/* addr is in a string literal */
+bool Machine::in_literal(uint64_t addr) const
+{
+    if (!u_ || addr < SYMBOL_BASE)
+        return false;
+    uint64_t number = (addr - SYMBOL_BASE) >> 28;
+    for (uint32_t s = 0; s < u_->symbol_count; s++) {
+        uint32_t k = s;
+        if (options_.symbol_numbers)
+            k = options_.symbol_numbers[s];
+        if (k == number)
+            return !strncmp(u_->symbols[s].name, ".L.str", 6);
+    }
+    return false;
+}
+
 bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
 {
     if (!check(addr, n))
         return false;
+    if (!report_.literal && in_literal(addr))
+        report_.literal = true;
     for (uint64_t i = 0; i < n; i++)
         out[i] = byte_read(addr + i);
     return true;
@@ -532,8 +593,10 @@ const char *Machine::symbol_name(uint32_t s)
 
 uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
 {
-    /* the symbol's index in the unit: the same in the runs before and after a pass, and
-       distinct for distinct symbols (6.1) */
+    /* the symbol's index in the unit, or its number: the same in the runs before and after a
+       pass, and distinct for distinct symbols (6.1) */
+    if (options_.symbol_numbers)
+        s = options_.symbol_numbers[s];
     return SYMBOL_BASE + ((static_cast<uint64_t>(s) & 0x3ffffff) << 28) +
            addend;
 }
@@ -553,7 +616,8 @@ Value Machine::constant(const vir::Insn *in)
         r.lo = symbol_address(in->a, v);
         break;
     case vir::Op::Slotaddr:
-        r.lo = SLOT_BASE + (static_cast<uint64_t>(in->a) << 32) + v;
+        r.lo =
+            SLOT_BASE + (static_cast<uint64_t>(slot_number(in->a)) << 32) + v;
         break;
     case vir::Op::Labeladdr:
         r.lo = LABEL_BASE + in->a;
@@ -632,6 +696,13 @@ Value Machine::argument(const vir::Insn *in)
         break;
     }
     default:
+        if (options_.small_word) {
+            if (h & 1)
+                r.lo = 256 + ((h >> 8) & 0xfff);
+            else if (h & 2)
+                r.lo = (h >> 8) & 15;
+            break;
+        }
         switch (h & 3) {
         case 0:
             r.lo = (h >> 8) & 15;
@@ -1148,6 +1219,12 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
            or its p2i, so both log as i64 */
         if (at == vir::Type::Ptr)
             at = vir::Type::I64;
+        if (!k && options_.any_result_slot &&
+            VIR_GROUP_KIND(f_->extra[in->b + 1]) == vir::VirGroupSret &&
+            in_frame(v.lo)) {
+            common::buffer_string_append(log, "sret");
+            continue;
+        }
 
         value_log(log, at, v);
         if (vir::type_is_vector(at))
@@ -1578,6 +1655,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
                  static_cast<unsigned long long>(n));
             return false;
         }
+        /* (its bytes count as steps, 16 to one: a loop of big ones ends at the limit too) */
+        report_.steps += n / 16;
+        if (report_.steps > options_.steps) {
+            fail(vir::RunStatus::Timeout, "more than %llu steps",
+                 static_cast<unsigned long long>(options_.steps));
+            return false;
+        }
         if (in->op == vir::Op::Memset) {
             for (uint64_t k = 0; k < n; k++) {
                 auto x = static_cast<uint8_t>(b.lo);
@@ -1762,6 +1846,13 @@ void Machine::memory_log()
 vir::RunReport Machine::run()
 {
     report_.status = vir::RunStatus::Ok;
+    for (uint32_t s = 0; s < f_->slot_count; s++)
+        slot_number_count_ = std::max(slot_number_count_, slot_number(s) + 1);
+    slot_of_number_ = interpret_checked<uint32_t>(malloc(
+        (static_cast<size_t>(slot_number_count_) + 1) * sizeof(uint32_t)));
+    std::fill_n(slot_of_number_, slot_number_count_, f_->slot_count);
+    for (uint32_t s = 0; s < f_->slot_count; s++)
+        slot_of_number_[slot_number(s)] = s;
     values_ =
         interpret_checked<Value>(calloc(f_->insn_count + 1, sizeof *values_));
     for (uint32_t i = 0; i < f_->constant_count; i++)

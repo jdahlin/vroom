@@ -5,6 +5,8 @@
 namespace vtest_suite
 {
 char *directive_text(const char *source, const char *directive);
+void directive_words(const char *source, const char *directive,
+                     Array<char *> *flags);
 void words_add(char **list_flags, int *count, const char *text);
 int directory_names(const char *dir, const char *suffix, char ***names);
 /* the flags every C++ program of src/test/cxx/run is compiled with (suite-cxx-run.cpp) */

@@ -251,6 +251,8 @@ struct VirbuildPassSwitch {
     bool
         active; /* skip, verify or time: virbuild_function_emit takes the instrumented path */
     uint32_t dump_after; /* -fvir-dump-after: its row + 1 (0: none) */
+    bool
+        dump_after_all; /* ... =all: every row that runs, dump_after (canon) on */
     const char *
         dump_function; /* ... only the function of this name (NULL: every function) */
 };

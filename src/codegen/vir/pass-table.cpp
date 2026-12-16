@@ -826,7 +826,7 @@ static void virbuild_pass_read_cost_measure()
     virbuild_pass_read_cost = best;
 }
 
-/* -fvir-dump-after=PASS[@FUNCTION]: a row from canon on (VIR before canon is not in the layout the
+/* -fvir-dump-after=PASS[@FUNCTION], PASS `all` (each) or a row: a row from canon on (VIR before canon is not in the layout the
    parser reads, SPEC-vir 2.3) */
 static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
 {
@@ -838,7 +838,12 @@ static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
         n = static_cast<size_t>(at - s);
         w->dump_function = at + 1;
     }
-    i = virbuild_pass_switch_find(s, n);
+    if (n == 3 && !memcmp(s, "all", 3)) {
+        w->dump_after_all = true;
+        i = canon;
+    } else {
+        i = virbuild_pass_switch_find(s, n);
+    }
     if (i < canon)
         virbuild_pass_switch_error(
             "-fvir-dump-after: VIR is printed from canon on, not after", s, n);
@@ -1221,6 +1226,34 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
         out->clobbers[k] = string(a->clob[k]);
 }
 
+/* -fvir-dump-after=all: a slot keeps its number from one dump to the next, in the upper bits of its flags
+   (the passes drop slots, which renumbers the others); the new ones are numbered here */
+constexpr uint32_t DUMP_SLOT_SHIFT = 8;
+
+static void virbuild_dump_slots_number(vir::Function *f, common::Buffer *line)
+{
+    uint32_t next = 0;
+
+    for (const auto &slot : common::vspan(f->slot, f->slot_count))
+        next = std::max(next, slot.flags >> DUMP_SLOT_SHIFT);
+    common::buffer_string_append(line, "; slots");
+    for (auto &slot : common::vspan(f->slot, f->slot_count)) {
+        if (!(slot.flags >> DUMP_SLOT_SHIFT))
+            slot.flags |= ++next << DUMP_SLOT_SHIFT;
+        common::buffer_format_append(line, " %u",
+                                     slot.flags >> DUMP_SLOT_SHIFT);
+    }
+    common::buffer_string_append(line, "\n");
+}
+
+VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)
+{
+    vir::Function *f = &e->vir_builder->f;
+
+    for (auto &slot : common::vspan(f->slot, f->slot_count))
+        slot.flags &= (1u << DUMP_SLOT_SHIFT) - 1;
+}
+
 /* -fvir-dump-after: the function after row i, as a unit of its own, on stderr */
 VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
 {
@@ -1243,8 +1276,12 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
                             .symbol = virbuild_reference_name,
                             .asm_template = virbuild_asm_template};
 
-    const vir::Function *f = &e->vir_builder->f;
+    vir::Function *f = &e->vir_builder->f;
     bool has_asm = false;
+    common::Buffer slots = {.p = nullptr};
+
+    if (w->dump_after_all)
+        codegen::virbuild_dump_slots_number(f, &slots);
 
     for (const auto &in : common::vspan(f->insns, f->insn_count))
         has_asm = has_asm || in.op == vir::Op::Asm || in.op == vir::Op::Asmgoto;
@@ -1257,9 +1294,15 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
     int fd = e->compile_context->o->vir_aid.dump_fd - 1;
     if (fd < 0)
         fd = 2; /* (no dump descriptor: standard error) */
-    dprintf(fd, "; function %s after %s\n%s%.*s", nm.data(),
-            virbuild_passes[i].name, verify, static_cast<int>(b.n),
+    common::buffer_append(&slots, "", 1);
+    /* (one unit at a time: the threads of a compile share the descriptor) */
+    static port::Mutex dump_mutex = PORT_MUTEX_INIT;
+    port::mutex_lock(&dump_mutex);
+    dprintf(fd, "; function %s after %s\n%s%s%.*s", nm.data(),
+            virbuild_passes[i].name, slots.p, verify, static_cast<int>(b.n),
             static_cast<const char *>(b.p));
+    port::mutex_unlock(&dump_mutex);
+    free(slots.p);
     free(b.p);
 }
 

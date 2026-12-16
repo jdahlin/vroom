@@ -101,6 +101,20 @@ char *directive_text(const char *source, const char *directive)
     return r;
 }
 
+/* words of the first DIRECTIVE comment onto flags */
+void directive_words(const char *source, const char *directive,
+                     Array<char *> *flags)
+{
+    char *text = directive_text(source, directive);
+    if (!text)
+        return;
+    char *rest = text;
+    for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
+        if (*w)
+            flags->add() = text_dup(w);
+    free(text);
+}
+
 void words_add(char **list_flags, int *count, const char *text)
 {
     char *copy = text_dup(text);

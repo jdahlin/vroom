@@ -6,6 +6,8 @@
 #   checks  VIR's verifier after every pass over the C and C++ suites at every
 #           level, and what a refused allocation does (the allocation check
 #           itself is on in every compile)
+#   passes  every pass on VIR: the suites' functions run in VIR's interpreter
+#           before and after it, x86-64 and arm64; a pass nothing exercises fails
 #   asan  ASan+UBSan build (arm64 target suites under qemu, as before)
 #   tsan  TSan build: vcc suite, VIR x86
 # Cache keys carry runner.arch, so they never mix with arm64.yml's.
@@ -46,6 +48,7 @@ jobs:
           - { job: generic, os: ubuntu-24.04 }
           - { job: x86,  os: ubuntu-24.04 }
           - { job: checks, os: ubuntu-24.04 }
+          - { job: passes, os: ubuntu-24.04 }
           - { job: asan, os: ubuntu-24.04 }
           - { job: tsan, os: ubuntu-24.04 }
     steps:

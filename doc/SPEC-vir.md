@@ -984,7 +984,17 @@ status 5. Otherwise the exit status is 0 and the output is the event log.
 13.9 **Equivalence check** (`virtest --equiv`): run the function before and
 after a pass on the same inputs and seeds. Pass if the "before" run reports UB,
 or both logs and results are equal. Timeout on either side is inconclusive
-and reported separately.
+and reported separately, except an "after" run that times out where the "before"
+run ended in an eighth of the limit: that is a difference.
+
+`virtest --equiv-dump` does the same from row to row of the compiler's own pipeline,
+read from `v++ -fvir-dump-after=all`. The units of one function may number their
+symbols and slots differently: symbols are matched by name, slots by the numbers of
+the dump's `; slots` line. Three things a pass may change are not differences there:
+the slot passed as a call's `sret` pointer; an access that leaves the slot its pointer
+is based on (outside memory in both runs); and the count of calls to `strlen`,
+`strcpy` and `memcmp`, which the simplifier evaluates and the stubs do not (such a
+change is inconclusive).
 
 13.10 **What `vir::run` does today.** It runs one function, not a unit:
 - Arguments are the pieces in group order: given (`virtest --run --args`,

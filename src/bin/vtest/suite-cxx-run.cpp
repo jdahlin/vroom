@@ -54,20 +54,6 @@ void common_flags(const Host &h, const Options &o, bool hosted,
     flags->add() = text_dup(o.level);
 }
 
-/* words of the first DIRECTIVE comment onto flags */
-void directive_words(const char *source, const char *directive,
-                     Array<char *> *flags)
-{
-    char *text = directive_text(source, directive);
-    if (!text)
-        return;
-    char *rest = text;
-    for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
-        if (*w)
-            flags->add() = text_dup(w);
-    free(text);
-}
-
 /* [cpp.replace]: a function-like macro with 70,000 parameters whose replacement list names parameters
    past 32,767 and 65,535, also as the operand of # (the front end once kept a parameter's index in 16 bits) */
 char *macro_parameters_source()

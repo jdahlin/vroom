@@ -30,6 +30,23 @@ foreach(target x86_64 aarch64)
     sh ${OUT}/v++ ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   set_tests_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
+# virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
+# the function does, and one whose `simplify` adds 2 for 1, which it must name
+add_test(NAME equiv-dump-right COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/right.txt)
+set_tests_properties(equiv-dump-right PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "dead-stores: 1 functions, 1 changed, 1 equal, 0 failed")
+add_test(NAME equiv-dump-wrong COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/wrong.txt)
+set_tests_properties(equiv-dump-wrong PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "@f: after simplify: differs.*simplify: 1 functions, 1 changed, 0 equal, 1 failed")
+# a dump that ends in the middle of a header is a failure
+add_test(NAME equiv-dump-cut COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/cut.txt)
+set_tests_properties(equiv-dump-cut PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "incomplete dump: ; function g after canon")
+# a pass that made an `ext.4u` of an index an `ext.1u` as it moved it out of a loop: it shows only in a run whose index
+# is above 255 and whose loop bound, read from memory, lets the loop end (interpret.h: small_word)
+add_test(NAME equiv-dump-lost-width COMMAND ${OUT}/virtest --equiv-dump --seeds 8 ${SRC}/test/vir-equiv/lost-width.txt)
+set_tests_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "@pick: after hoist-loop-addresses: differs")
 set(BENCH "${SRC}/../bench")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
 set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
@@ -179,6 +196,15 @@ if(vtest_dep)
   endforeach()
 endif()
 if(vtest_dep)
+  # every pass of the table on the functions of the C and C++ suites, run before and after it in VIR's interpreter
+  # (doc/PLAN-invariants.md IV9); -O3 is -O2's pipeline
+  if(NOT MSVC) # (the C suites are not ported to Windows yet)
+    foreach(suite vir-equiv vir-equiv-a64)
+      foreach(level 0 1 2)
+        vtest_suite(${suite}-O${level} "passes;vtest" ${suite} -O ${level})
+      endforeach()
+    endforeach()
+  endif()
   # VIR: units, shape tests, vectorizer, random mutants (no Python; doc/PLAN-tests.md T7)
   foreach(suite vir vir-shape vir-vectorize vir-mutate asm-shape vir-roundtrip vir-roundtrip-x86 tail-controls switch-bitsets constant-control slot-observable opt-rules-compile interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 vir-run-check volatile explain)
     if(MSVC AND suite MATCHES "^vir-roundtrip") # (they dump the functions of the C suites, not ported to Windows yet: 200 s there)
