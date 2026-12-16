@@ -4345,6 +4345,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
            subobjects of a class." */
         entity_table[e].nonstatic_member = false;
         entity_table[e].inline_ = s.inline_;
+        /* (before C++17 the specification of a pointer or reference to
+           function is not part of its type) */
+        if (m.exceptions.written)
+            entity_table[e].exceptions = m.exceptions;
         entity_table[e].defined = s.inline_;
         entity_table[e].initializer_declared = initialized;
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
