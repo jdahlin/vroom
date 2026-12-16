@@ -1,0 +1,4 @@
+_ZN4Path4bothIciEEN2enIXaa9is_sourceIT_E9is_sourceIT0_EEiE4typeES2_S3_ weak comdat
+_ZN4Path6assignIiEEN2enIX9is_sourceIT_EEiE4typeES2_ weak comdat
+_ZN6TraitsIcE9constructIiJcEEEN2enIX3canIcT_DpT0_EEiE4typeES3_S5_ weak comdat
+main global

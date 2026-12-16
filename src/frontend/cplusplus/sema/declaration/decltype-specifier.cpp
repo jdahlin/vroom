@@ -804,7 +804,10 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
            the qualifier once per element, the pack standing for it) */
         EntityIndex pack{};
         for (TokenIndex k = x.first_token(); k < x.end_token() && !pack; k++) {
-            if (tokens[k].kind == TokenKind::Identifier)
+            /* (Ts... expanded in the qualifier is all of it) */
+            if (tokens[k].kind == TokenKind::Identifier &&
+                !SyntaxElement::from_token(k + 1).is(
+                    PreprocessingOpOrPunc::Ellipsis))
                 pack = find_pack(tokens.identifier(k));
         }
         uint32_t count = 1;

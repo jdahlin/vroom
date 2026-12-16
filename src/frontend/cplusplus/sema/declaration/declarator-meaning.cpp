@@ -602,7 +602,27 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
                 return expression_node_make(
                     TagTypeParameter, entity_table[of.entity].value, 0, 0);
         }
-        return expression_node_make(TagIdentifier, 0, identifier, 0);
+        /* (a member of a class template's instantiation, to<N> of
+           variant<int, char>, and its pack: another one in each) */
+        uint64_t instantiated = 0;
+        EntityIndex named = x.entity;
+        if (!named)
+            named = x.unknown_entity;
+        if (named && is_class_entity(entity_table[named].enclosing) &&
+            entity_table[entity_table[named].enclosing].instantiation)
+            instantiated = entity_table[named].enclosing.index();
+        if (EntityIndex pack = find_pack(identifier)) {
+            const Entity &p = entity_table[pack];
+            bool dependent = false;
+            for (EntityIndex element :
+                 pack_elements.run(p.value, p.member_count))
+                dependent |=
+                    depends_on_template_parameter(entity_table[element].type) ||
+                    entity_table[element].kind == Entity::Kind::DependentValue;
+            if (!dependent)
+                instantiated = pack.index();
+        }
+        return expression_node_make(TagIdentifier, instantiated, identifier, 0);
     }
     if (k.literal != LiteralKind::None) {
         const LiteralValue &v = tokens.files.value_of(k);

@@ -764,9 +764,15 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         EntityIndex named = analysis.constraint_name(
             analysis.entity_table[encoding_template].enclosing,
             template_id.name().token());
-        if (!named || (!analysis.names_function_template(named) &&
-                       !analysis.names_member_template(named) &&
-                       !analysis.names_variable_template(named)))
+        /* (one only the scope of the alias template that wrote it sees, or a
+           base class's: with no operands after it, not a cast) */
+        SyntaxElement next = SyntaxElement::from_token(id.end_token());
+        const bool operands = next.is(PreprocessingOpOrPunc::LeftParenthesis) ||
+                              next.is(PreprocessingOpOrPunc::LeftBrace);
+        if ((!named && operands) ||
+            (named && !analysis.names_function_template(named) &&
+             !analysis.names_member_template(named) &&
+             !analysis.names_variable_template(named)))
             return written_form(false);
         if (!source_name(analysis.token_identifier(template_id.name().token())))
             return written_form(false);
