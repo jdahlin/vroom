@@ -486,6 +486,10 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, vir::barrier_kind_names[fl]);
         }
         break;
+    case vir::Op::Br:
+        if (fl & vir::VirInsnFlagFinite)
+            vir::print_append(p, " finite");
+        break;
     case vir::Op::Brif:
         if (fl & vir::VirInsnFlagLikely)
             vir::print_append(p, " likely");
@@ -787,6 +791,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
             }
             vir::print_append(p, ")");
         }
+        vir::print_flags_append(p, in);
         return;
     }
     case vir::VirFormSwitch: {

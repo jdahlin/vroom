@@ -330,6 +330,7 @@ terminator.
 | `icmp fcmp` | 0-3 condition code |
 | `memcpy memset` | 4-7 log2 alignment of `a`; 8-11 of `b` (memcpy) |
 | `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `TAIL` (reserved, 0) |
+| `br` | 2 `FINITE`: the back edge of a source loop that may be taken to end if it has no effect |
 | `brif` | 0 `LIKELY`, 1 `UNLIKELY` |
 
 The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
@@ -791,7 +792,7 @@ instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
 operand   = VALUE | const [ ":" TYPE ] .
 const     = INT | FLOAT | SYM [ addend ] | SLOT [ addend ] | "&" BLOCK .
 iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" INT
-          | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" .
+          | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" | "finite" .
 ```
 
 A `call musttail` (C's `musttail`) is lowered as the frame's end and a jump to the callee: nothing

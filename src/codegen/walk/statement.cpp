@@ -1347,6 +1347,18 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
 
 /* ---------------- statements ---------------- */
 
+/* the jump from a loop's end back to its head: where its condition is not constant (not
+   `for (;;)`, not `while (1)`), the loop may be taken to end */
+template <class Target>
+static void walk_loop_back_jump_t(CodegenContext *e, uint32_t condition,
+                                  uint32_t head)
+{
+    e->finite_back_edge = condition && e->compile_context->o->finite_loops &&
+                          walk_condition_fold_t<Target>(e, condition) < 0;
+    Target::op_jump(e, head);
+    e->finite_back_edge = false;
+}
+
 template <class Target>
 static void walk_loop_push_t(CodegenContext *e, uint32_t brk, uint32_t cont)
 {
@@ -1725,7 +1737,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         walk_loop_push_t<Target>(e, lbrk, lhead);
         walk_statement_emit_t<Target>(e, x->b);
         W->loop_count--;
-        Target::op_jump(e, lhead);
+        walk_loop_back_jump_t<Target>(e, x->a, lhead);
         walk_label_place_t<Target>(e, lbrk);
         return;
     }
@@ -1739,7 +1751,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         walk_statement_emit_t<Target>(e, x->b);
         W->loop_count--;
         walk_label_place_t<Target>(e, lcont);
-        walk_condition_emit_t<Target>(e, x->a, true, lhead);
+        walk_condition_emit_t<Target>(e, x->a, false, lbrk);
+        walk_loop_back_jump_t<Target>(e, x->a, lhead);
         walk_label_place_t<Target>(e, lbrk);
         return;
     }
@@ -1770,7 +1783,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
 
             walk_value_free_t<Target>(e, &v);
         }
-        Target::op_jump(e, lhead);
+        walk_loop_back_jump_t<Target>(e, x->b, lhead);
         walk_label_place_t<Target>(e, lbrk);
         if (W->cleanup_count > cmark) {
             walk_cleanups_run_t<Target>(e, cmark);

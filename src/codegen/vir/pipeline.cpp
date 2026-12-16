@@ -183,7 +183,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
         if ((p->flags & VirbuildPassFlagTargetX64) &&
             !CODEGEN_IS_X64(e->compile_context))
             continue;
-        if (w->skip >> i & 1)
+        if (w->skip.has(i))
             changed = false;
         else if (!w->active)
             changed = virbuild_pass_step(e, p);
@@ -195,7 +195,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
             last = changed;
         if (w->dump_after == i + 1 ||
             (w->dump_after_all && i + 1 >= w->dump_after &&
-             !(w->skip >> i & 1))) {
+             !(w->skip.has(i)))) {
             codegen::virbuild_function_dump_after(e, i);
             if (e->compile_context->o->vir_aid.dump_only && !w->dump_after_all)
                 break; /* (-fvir-dump-only: the later passes are not wanted) */

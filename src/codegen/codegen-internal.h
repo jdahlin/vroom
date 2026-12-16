@@ -241,10 +241,55 @@ struct CodegenInlineSearchState {
 
 inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
 
+/* a set of the pass table's rows, a bit each */
+struct VirbuildRowSet {
+    std::array<uint64_t, 2> word;
+
+    static constexpr VirbuildRowSet row(uint32_t i)
+    {
+        VirbuildRowSet s = {};
+
+        s.word[i / 64] = 1ull << (i % 64);
+        return s;
+    }
+    static constexpr VirbuildRowSet all()
+    {
+        return {{~0ull, ~0ull}};
+    }
+    bool has(uint32_t i) const
+    {
+        return word[i / 64] >> (i % 64) & 1;
+    }
+    explicit operator bool() const
+    {
+        return (word[0] | word[1]) != 0;
+    }
+    VirbuildRowSet operator~() const
+    {
+        return {{~word[0], ~word[1]}};
+    }
+    VirbuildRowSet operator|(VirbuildRowSet o) const
+    {
+        return {{word[0] | o.word[0], word[1] | o.word[1]}};
+    }
+    VirbuildRowSet operator&(VirbuildRowSet o) const
+    {
+        return {{word[0] & o.word[0], word[1] & o.word[1]}};
+    }
+    VirbuildRowSet &operator|=(VirbuildRowSet o)
+    {
+        return *this = *this | o;
+    }
+    VirbuildRowSet &operator&=(VirbuildRowSet o)
+    {
+        return *this = *this & o;
+    }
+};
+
 /* -fvir-passes (codegen/vir/pass-table.cpp reads it, once per TU) */
 struct VirbuildPassSwitch {
-    uint64_t skip;   /* bit per row: left out */
-    uint64_t verify; /* bit per row: the check runs after it */
+    VirbuildRowSet skip;   /* left out */
+    VirbuildRowSet verify; /* the check runs after it */
     bool time; /* per pass: runs, changed, instructions (with -fvir-stats) */
     bool
         analyses; /* a VIR pass's `keeps` is checked against a fresh computation (vir_pass_run) */
@@ -637,6 +682,8 @@ struct CodegenContext {
     uint32_t slot_allocation_count;
     uint32_t *live_slots,
         live_slot_count; /* the live ones (indices into sla, deepest last) */
+    /* the jump made now is the back edge of a loop that may be taken to end */
+    bool finite_back_edge;
     int volatile_untag_depth; /* inside a volatile access: its records stay untagged */
     uint32_t
         access_alias_class; /* the typed load or store being lowered: its alias class

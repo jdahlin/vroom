@@ -332,7 +332,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         const VirbuildPass *table = virbuild_pass_list(&rows);
         for (uint32_t i = 0; i < rows; i++)
             if (!strcmp(table[i].name, "join-blocks") &&
-                (e->unit->vir_pass_switch.skip >> i & 1))
+                (e->unit->vir_pass_switch.skip.has(i)))
                 join = false;
         if (join) {
             /* the chains of blocks inlining leaves are joined before the

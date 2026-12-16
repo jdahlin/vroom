@@ -70,6 +70,7 @@ static inline void compiler_options_print()
         "  -finstrument-functions -fomit-frame-pointer "
         "-fno-omit-frame-pointer\n"
         "  -foptimize-sibling-calls -fno-optimize-sibling-calls\n"
+        "  -ffinite-loops -fno-finite-loops\n"
         "  -fasynchronous-unwind-tables -fno-asynchronous-unwind-tables "
         "-fwrapv\n"
         "  -fno-strict-overflow -fno-wrapv -fstrict-overflow "

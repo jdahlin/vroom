@@ -1337,6 +1337,34 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
         Target::op_tfree(e, value);
         return walk_value_from_register_t<Target>(Target::op_laddr(e, &tmp));
     }
+    /* A read of an _Atomic scalar is an atomic load, then a load of its snapshot as the
+       type: as an ordinary load it would be hoisted out of the loop that waits on it. */
+    CodegenLvalue snapshot = {};
+    uint64_t width = 0;
+
+    if ((T(c, t)->flags & cc::AstTypeFlagAtomic) && !l->is_bitfield) {
+        width = codegen_type_size(c, t);
+        if (l->align && l->align < width) {
+            vol =
+                1; /* packed: no atomic access of an odd address (arm64 faults) */
+        } else if (width == 1 || width == 2 || width == 4 || width == 8) {
+            auto size = static_cast<int>(width);
+
+            snapshot = {.kind = CodegenLvalueFrame,
+                        .align = static_cast<uint32_t>(size),
+                        .offset = walk_slot_temporary_t<Target>(
+                            e, width, static_cast<uint32_t>(size))};
+            int rp = Target::op_laddr(e, l);
+            int value = Target::op_atomic(e, WalkAtomicLoad, size, rp, -1, -1);
+
+            Target::op_tfree(e, rp);
+            Target::op_store(e, value, &snapshot, size);
+            Target::op_tfree(e, value);
+            walk_lvalue_free_t<Target>(e, l);
+            l = &snapshot;
+            vol = 0;
+        }
+    }
     if (l->is_bitfield) {
         e->volatile_untag_depth += vol;
         CodegenValue v = walk_bitfield_load_t<Target>(e, l, t);

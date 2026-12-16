@@ -1373,6 +1373,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "musttail", .bit = vir::VirInsnFlagCallMusttail, .low = true},
         {.n = "likely", .bit = vir::VirInsnFlagLikely, .low = true},
         {.n = "unlikely", .bit = vir::VirInsnFlagUnlikely, .low = true},
+        {.n = "finite", .bit = vir::VirInsnFlagFinite, .low = true},
         {.n = "negp", .bit = vir::VirInsnFlagNegp, .low = true},
         {.n = "negc", .bit = vir::VirInsnFlagNegc, .low = true},
     };
