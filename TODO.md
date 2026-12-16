@@ -1573,3 +1573,22 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - A vcc test of the MSVC `long double` call ABI (codegen/vir/lower-call.cpp): the argument and return of a `long double`
   as a double on `x86_64-pc-windows-msvc`.  The existing long-double-test.c is built by the host compiler; the new one
   must be compiled for the Microsoft target and fail without the change.
+
+- C++ mangling of an expression in a signature (found on harfbuzz): a
+  dependent member in it (`decltype(sizeof(int[is<T>::value + 1]))`) is
+  refused, and `T` named inside `sizeof` there is not recorded as a
+  substitution candidate (`ET_` where clang writes `ES0_`).  Validate with a
+  run test whose symbols match clang's.
+- C++ overload resolution (found on harfbuzz's `hb_array_t<T>`): a class with
+  `operator arr<const T>()` and a `template <class U> operator U *()` compares
+  with no pointer (`[expr.type]`: the built-in candidates take no types from
+  conversion function templates there).  And where a sibling specialization's
+  constructor template competes with a non-explicit conversion function
+  (`arr<const T> c = m;`, or `m` as an argument), vcc calls the constructor
+  where clang calls the function: a miscompile.
+- C++ mangling: `names_dependent_parameter` maps a parameter by its written
+  position, wrong where an enclosing class pack expands to other than one
+  parameter before it (CodeRabbit on #1416).
+- C++ covariant returns in constant evaluation: the return path is found by
+  scanning the class's primary table, which may pick the wrong one of a
+  repeated base (CodeRabbit on #1416).

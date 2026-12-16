@@ -1,6 +1,7 @@
 // debug values (PLAN-debuginfo D5b): with -g each named local gets a record
 // at each assignment and the loop parameters carry the variables.
 // ROW: none
+// STAGE: trivial-promoted
 // FLAGS: -g
 // CHECK: sum: dbg \d+ = v\d+
 // the loop header's parameter is recorded at its block's top

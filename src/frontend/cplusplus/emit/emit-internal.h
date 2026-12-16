@@ -387,14 +387,15 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        destructor's (1 complete object, 0 deleting) */
     struct ThunkRecord {
         EntityIndex f;
-        int64_t adjustment = 0, vcall = 0;
+        /* result: what a covariant one adds to f's */
+        int64_t adjustment = 0, vcall = 0, result = 0;
         int variant = 2;
         uint32_t symbol = 0;
         bool defined = false;
     };
     OwnedArray<ThunkRecord> thunks;
     uint32_t thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
-                   int64_t vcall = 0, int variant = 2);
+                   int64_t vcall = 0, int variant = 2, int64_t result = 0);
     bool thunk_definitions(EntityIndex f, TokenIndex at);
     uint32_t vcall_thunk(EntityIndex f, TokenIndex at);
     bool vcall_thunk_definitions();

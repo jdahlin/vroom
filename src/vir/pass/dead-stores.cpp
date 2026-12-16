@@ -5,7 +5,7 @@
  * the span of the slot's loads (from the lowest byte any load reads to the highest) goes,
  * unless the slot is pinned (SPEC 6.4a: memory as the source wrote it).  The slots then named by
  * nothing are dropped by the row (codegen/vir/pass-table.cpp), so the frame is as if they never
- * were.  Required, at every level: it replaces the stores to-vir used to leave out as it emitted
+ * were.  Required, at every level: it replaces the stores the old lowering left out as it emitted
  * (a slot that no load read).
  */
 #include "common/int128.h"

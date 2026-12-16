@@ -89,6 +89,7 @@ ITANIUM_TERMINAL(TCConstructionVirtualTable, "TC")
 ITANIUM_TERMINAL(TThunk, "T")
 ITANIUM_TERMINAL(HNonVirtualOffset, "h")
 ITANIUM_TERMINAL(VVirtualOffset, "v")
+ITANIUM_TERMINAL(CCovariant, "c")
 /*
  * [abi:mangling-special-ctor-dtor]:
  *

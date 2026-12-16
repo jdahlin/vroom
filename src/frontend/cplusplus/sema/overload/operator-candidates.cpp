@@ -58,6 +58,14 @@ bool SemanticAnalysis::converts_to_non_class(EntityIndex c,
         if (type_table[to.unqualified()].kind != Type::Kind::ClassType)
             return true;
     }
+    /* (a template beside a plain conversion function is not among its
+       overloads) */
+    OwnedArray<EntityIndex> functions, templates;
+    if (!visible_conversion_functions(c, functions, templates))
+        return true;
+    for (EntityIndex held : templates)
+        if (explicit_counts || implicit_conversion_template(held))
+            return true;
     return false;
 }
 

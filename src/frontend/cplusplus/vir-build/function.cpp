@@ -335,6 +335,7 @@ class Emitter
     bool needs_flags = false;
     bool build(vir::Function *f);
     bool build_thunk(vir::Function *f);
+    void return_adjusted(Value v, QualifiedType function);
     bool build_deleting(vir::Function *f);
     bool build_calls(vir::Function *f);
     bool build_destroy_array(vir::Function *f);
@@ -5242,7 +5243,7 @@ Value Emitter::new_array(const SemanticNode &n)
 }
 
 /* the descriptor kinds of SPEC-vir.md 8.6 (codegen-internal.h's
-   A64AsmOperand*), and a descriptor (preir.h's vir_asm_descriptor) */
+   A64AsmOperand*), and a descriptor (builder.h's vir_asm_descriptor) */
 enum class AsmKind : uint8_t {
     Register = 0,
     Immediate = 1,
@@ -5649,9 +5650,29 @@ bool Emitter::asm_statement(const SemanticNode &n)
                     made))
                 return false;
             if (made.tied >= 0) {
-                if (operands[static_cast<uint32_t>(made.tied)].type !=
-                    made.type)
-                    return refuse("a matching asm operand of another type");
+                const AsmOperand &out =
+                    operands[static_cast<uint32_t>(made.tied)];
+                if (out.type != made.type) {
+                    /* (a narrower integer input is extended to its
+                       output's width, as clang does: with zeros) */
+                    if (made.in_out || !made.value ||
+                        ::codegen::gen::scalar_is_float(made.scalar) ||
+                        ::codegen::gen::scalar_is_float(out.scalar) ||
+                        ::codegen::gen::scalar_size(made.scalar) >
+                            ::codegen::gen::scalar_size(out.scalar))
+                        return refuse("a matching asm operand of another type");
+                    /* (zero-extended, a signed input's too) */
+                    ::codegen::gen::Scalar from = made.scalar;
+                    if (::codegen::gen::scalar_is_signed(from))
+                        from = static_cast<::codegen::gen::Scalar>(
+                            static_cast<uint8_t>(from) + 1);
+                    /* (the bits above a char's or short's width cleared
+                       first) */
+                    made.value = b->convert(made.value, made.scalar, from);
+                    made.value = b->convert(made.value, from, out.scalar);
+                    made.scalar = out.scalar;
+                    made.type = out.type;
+                }
                 continue;
             }
         }
@@ -16704,7 +16725,9 @@ bool Emitter::build_thunk(vir::Function *f)
     } else {
         Value v = b->call(callee, called, arguments.data(), count,
                           result.scalar, returns);
-        if (returns)
+        if (returns && r.synthesis.result_adjustment)
+            return_adjusted(v, x.type);
+        else if (returns)
             b->return_value(b->to_piece(v, result.scalar));
         else
             b->return_void();
@@ -16712,6 +16735,23 @@ bool Emitter::build_thunk(vir::Function *f)
     if (!b->finish())
         return refuse("a VIR limit");
     return true;
+}
+
+/* a covariant thunk's return of v, the overrider's pointer or reference:
+   the base's address in it; [class.virtual]/8's pointer may be null, which
+   stays null */
+void Emitter::return_adjusted(Value v, QualifiedType function)
+{
+    const struct Type &returned =
+        a.type_table[record(function).operand.unqualified()];
+    if (returned.kind == Type::Kind::Pointer) {
+        Label adjust = b->label(), null = b->label();
+        b->branch_if(truth(v, Scalar::Ptr), adjust, null);
+        b->place(null);
+        b->return_value(v);
+        b->place(adjust);
+    }
+    b->return_value(b->offset(v, r.synthesis.result_adjustment));
 }
 
 bool Emitter::build_deleting(vir::Function *f)

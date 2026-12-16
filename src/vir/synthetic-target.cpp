@@ -116,7 +116,7 @@ static uint8_t synth_return_register(const vir::Function *f, uint32_t sig,
 }
 
 /* whether the descriptors of the asm whose list is at extra[at] name registers, as the
-   compiler's do (codegen/vir/preir.h); a unit written by hand may have operand
+   compiler's do (codegen/vir/builder.h); a unit written by hand may have operand
    numbers alone (SPEC-vir.md 8.6), which constrain nothing */
 static bool synth_asm_names_registers(const vir::Function *f, uint32_t at)
 {
@@ -132,7 +132,7 @@ static bool synth_asm_names_registers(const vir::Function *f, uint32_t at)
     return false;
 }
 
-/* the register of an asm operand's descriptor (codegen/vir/preir.h) */
+/* the register of an asm operand's descriptor (codegen/vir/builder.h) */
 static uint8_t synth_asm_register(uint32_t descriptor)
 {
     return static_cast<uint8_t>(descriptor >> 8);
