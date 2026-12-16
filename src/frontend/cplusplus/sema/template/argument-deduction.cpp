@@ -106,6 +106,12 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
        placeholder_type_deduces orders two of them */
     if (pr.kind == Type::Kind::Placeholder && matching_partial)
         return true;
+    /* [temp.deduct.decl]/1 with [temp.over.link]/7: a declared return type
+       of a constrained placeholder, whose type-constraint is written anew:
+       the same concept of the same placeholder (its arguments name
+       parameters the rest of the type deduces) */
+    if (matching_declaration && same_constrained_placeholder(p, a))
+        return true;
     /* [temp.deduct.decl]/1: a declaration's noexcept-specifier is not
        compared, so a function type that names no template parameter is
        compared part by part (an explicit instantiation of a template

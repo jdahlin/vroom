@@ -7939,6 +7939,8 @@ class SemanticAnalysis
         EntityIndex named;
     };
     OwnedArray<PlaceholderConstraintEntry> placeholder_constraints;
+    /* two placeholders of one kind, each constrained by the same concept */
+    bool same_constrained_placeholder(QualifiedType x, QualifiedType y) const;
     AnalysisResult inheriting_using(UsingDeclarator n, TokenIndex at,
                                     EntityIndex base);
     AnalysisResult inherit_constructors(EntityIndex c, SyntaxRef n);
