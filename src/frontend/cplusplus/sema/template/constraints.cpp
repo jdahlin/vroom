@@ -874,28 +874,24 @@ bool SemanticAnalysis::constraint_type(EntityIndex t, SyntaxElement written,
  */
 void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                                          unsigned depth,
-                                         OwnedArray<EntityIndex> &rebound,
-                                         OwnedArray<Entity> &saved)
+                                         EntityIndex &rebind_scope)
 {
     for (TokenIndex k = written.first_token(); k < written.end_token(); k++) {
         /* (a name after :: is looked up in its qualifier's) */
-        if (!tokens.identifier(k) ||
+        uint32_t name = tokens.identifier(k);
+        if (!name ||
             (k != written.first_token() &&
              is_operator(tokens[k - 1], PreprocessingOpOrPunc::ColonColon)))
+            continue;
+        if (rebind_scope && entity_table.find(rebind_scope, name))
             continue;
         EntityIndex pe = constraint_parameter(t, k);
         if (pe && (constraint_parameter_is_own(t, pe) ||
                    type_table[entity_table[pe].type.unqualified()].kind !=
                        Type::Kind::TemplateParameter))
             continue;
-        EntityIndex bound =
-            lookup_unqualified(tokens.identifier(k), LookupFilter::Any).entity;
+        EntityIndex bound = lookup_unqualified(name, LookupFilter::Any).entity;
         if (!bound || entity_table[bound].kind != Entity::Kind::TypedefName)
-            continue;
-        bool done = false;
-        for (EntityIndex already : rebound)
-            done |= already == bound;
-        if (done)
             continue;
         QualifiedType type;
         if (pe) {
@@ -930,12 +926,13 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
             }
             if (!aliased)
                 continue;
-            size_t before = rebound.size();
-            constraint_rebind(t, aliased, depth + 1, rebound, saved);
-            /* (one that names nothing of the class template's stays) */
+            EntityIndex before_scope = rebind_scope;
+            size_t before_entities = entity_table.size();
+            constraint_rebind(t, aliased, depth + 1, rebind_scope);
             /* (one that names nothing of the class template's stays; a
                declarator's is not analysed here) */
-            if (rebound.size() == before ||
+            if ((rebind_scope == before_scope &&
+                 entity_table.size() == before_entities) ||
                 !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
                 continue;
             Specified spelled;
@@ -945,9 +942,12 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                 continue;
             type = spelled.type;
         }
-        rebound.append(bound);
-        saved.append(entity_table[bound]);
-        entity_table[bound].type = type;
+        if (!rebind_scope)
+            rebind_scope = open_scope({}, true);
+        EntityIndex shadow =
+            entity_table.make(Entity::Kind::TypedefName, name, rebind_scope);
+        entity_table[shadow].type = type;
+        entity_table.bind(rebind_scope, name, shadow);
     }
 }
 
@@ -965,10 +965,9 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     size_t unsupported_before = unsupported.size();
     ScopedValue in_scope(current_scope, scope);
     /* an enclosing template's parameter, bound in the specialization to
-       its argument: back to a parameter, which is what is mangled */
-    OwnedArray<EntityIndex> rebound;
-    OwnedArray<Entity> saved;
-    constraint_rebind(t, written, 0, rebound, saved);
+       its argument: shadowed in a temporary scope without mutating entities */
+    EntityIndex rebind_scope = {};
+    constraint_rebind(t, written, 0, rebind_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         /* (A...: the expansion of the pattern's type) */
@@ -1033,8 +1032,6 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
             type = QualifiedType::make(type_table.pack_expansion_of(type),
                                        cv_none);
     }
-    for (size_t k = rebound.size(); k-- > 0;)
-        entity_table[rebound[k]] = saved[k];
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     unsupported.resize(unsupported_before);

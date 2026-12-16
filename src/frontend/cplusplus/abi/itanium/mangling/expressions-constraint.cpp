@@ -239,6 +239,21 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     /* (a member alias of the class the function is a member of, using
        Base = maybe_const<C, V>;: [impl.clang] the type its type-id names in
        the template's parameters) */
+    if (a.is_token()) {
+        EntityIndex own_pe = analysis.constraint_parameter(t, a.token());
+        if (own_pe && analysis.constraint_parameter_is_own(t, own_pe)) {
+            if (!analysis.template_template_parameter(own_pe) &&
+                record(analysis.entity_table[own_pe].type).kind !=
+                    Type::Kind::TemplateParameter) {
+                enc.write(Terminal::XTemplateArgExpression);
+                if (!template_param_of_constraint(t, own_pe))
+                    return false;
+                enc.write(Terminal::EEnd);
+                return true;
+            }
+            return template_param_of_constraint(t, own_pe);
+        }
+    }
     TokenIndex alone{};
     if (a.is_token())
         alone = a.token();

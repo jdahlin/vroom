@@ -10729,8 +10729,7 @@ class SemanticAnalysis
     bool constraint_partial_member_alias(EntityIndex member_class, TokenIndex i,
                                          QualifiedType &type) const;
     void constraint_rebind(EntityIndex t, SyntaxElement written, unsigned depth,
-                           OwnedArray<EntityIndex> &rebound,
-                           OwnedArray<Entity> &saved);
+                           EntityIndex &rebind_scope);
     bool constraint_type_in(EntityIndex t, SyntaxElement written,
                             QualifiedType &type);
     bool constraint_requirement_parameters_in(
