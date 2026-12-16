@@ -56,6 +56,32 @@ bool more_cv(Qualifiers a, Qualifiers b)
 /* typename X<T>::type, or a reference to one: as a parameter's type a
    non-deduced context ([temp.deduct.type]/5.1), as an argument's a unique
    type */
+/* whether t, or a type it is made of by a pointer, reference, array or
+   function, is a member of an unknown specialization */
+bool SemanticAnalysis::names_unknown_specialization(QualifiedType t) const
+{
+    if (member_of_unknown_specialization(t))
+        return true;
+    const struct Type &x = type_table[t.unqualified()];
+    switch (x.kind) {
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::Array:
+    case Type::Kind::PointerToMember:
+        return names_unknown_specialization(x.operand);
+    case Type::Kind::Function:
+        if (names_unknown_specialization(x.operand))
+            return true;
+        for (QualifiedType p : type_table.parameters(t.unqualified()))
+            if (names_unknown_specialization(p))
+                return true;
+        return false;
+    default:
+        return false;
+    }
+}
+
 bool SemanticAnalysis::member_of_unknown_specialization(QualifiedType t) const
 {
     if (is_reference(type_table, t))
@@ -911,6 +937,7 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
     EntityIndex scope = entity_table[f].enclosing;
+    disjunctions_expanded = 0;
     constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
     constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
     bool f_sub_g = atoms_subsume(a, b);
@@ -1065,7 +1092,8 @@ void SemanticAnalysis::constraint_atoms(
        would grow large) */
     if (e.is(SyntaxKind::LogicalOrExpression,
              SyntaxKind::ConstraintLogicalOrExpression) &&
-        e.size() == 3 && atoms.size() < 64) {
+        e.size() == 3 && atoms.size() < 64 && disjunctions_expanded < 4096) {
+        disjunctions_expanded++;
         OwnedArray<uint64_t> other;
         for (uint64_t x : atoms)
             other.append(x);
@@ -1225,6 +1253,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
+    disjunctions_expanded = 0;
     for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
              ft.first_parameter, ft.parameter_count))) {
         TemplateParameterParts parts;

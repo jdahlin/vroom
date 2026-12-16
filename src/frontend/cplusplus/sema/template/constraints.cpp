@@ -1597,11 +1597,15 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     ScopedValue<EntityIndex> not_the_callers(function_state.this_entity,
                                              function_state.this_entity);
     const Entity member = entity_table[ft.entity];
-    if (is_trailing && member.nonstatic_member) {
+    /* (a generic lambda's clause sees the this around the lambda, not its
+       closure's) */
+    if (is_trailing && member.nonstatic_member &&
+        !entity_table[member.enclosing].details().lambda) {
         function_state.this_entity = 0;
         EntityIndex owner = member.enclosing;
         function_state.this_class = owner;
-        Qualifiers cv = type_table[member.type.unqualified()].function_cv;
+        Qualifiers cv = type_table[member.type.unqualified()].function_cv |
+                        member.member_cv;
         declarator_this =
             QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                     entity_table[owner].type.unqualified(),

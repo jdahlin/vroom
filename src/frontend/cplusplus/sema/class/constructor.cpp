@@ -1850,11 +1850,12 @@ bool SemanticAnalysis::exact_constructor(
    non-class lvalue) a parameter of its own type */
 bool SemanticAnalysis::exact_function(
     const OwnedArray<OverloadCandidate> &candidates,
-    CheckedSpan<const ExpressionMeaning> arguments) const
+    CheckedSpan<const ExpressionMeaning> arguments)
 {
     for (const OverloadCandidate &one : candidates) {
         if (!one.function ||
-            entity_table[one.function].gnu_flags.has(GnuFlag::EnableIf))
+            entity_table[one.function].gnu_flags.has(GnuFlag::EnableIf) ||
+            constraint_unsatisfied_now(one.function))
             continue;
         const struct Type &f = type_table[one.type.unqualified()];
         if (f.kind != Type::Kind::Function || f.variadic ||

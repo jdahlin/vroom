@@ -2289,6 +2289,10 @@ AnalysisResult SemanticAnalysis::empty_pack_types_substitute(
         /* (after another pack the type may expand it: left alone) */
         if (form.pack && (form.type || form.template_template))
             return AnalysisResult::WellFormed;
+        /* (its type may name a parameter before it that only a default
+           argument gives, not yet substituted here: left alone) */
+        if (!set[i] && !form.pack)
+            return AnalysisResult::WellFormed;
         if (!form.pack || !set[i] ||
             values[i].kind != TemplateArgument::KindT::Pack ||
             values[i].count ||

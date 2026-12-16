@@ -513,10 +513,8 @@ AnalysisResult SemanticAnalysis::select_for_target(
            [except.spec]/13) */
         bool return_type_compared =
             !placeholder_return &&
-            member_of_unknown_specialization(
-                type_table[entity_table[function_templates[t].entity]
-                               .type.unqualified()]
-                    .operand);
+            names_unknown_specialization(
+                entity_table[function_templates[t].entity].type);
         if (return_type_compared) {
             EntityIndex specialization{};
             size_t unsupported_before = unsupported.size();

@@ -9979,6 +9979,9 @@ class SemanticAnalysis
         uint32_t name = 0;
         uint64_t value = 0;
     };
+    /* the disjunctions constraint_atoms has split into clauses, bounded
+       because each doubles them */
+    uint32_t disjunctions_expanded = 0;
     void constraint_atoms(SyntaxElement e, EntityIndex scope,
                           const OwnedArray<ConstraintBinding> &env,
                           OwnedArray<uint64_t> &atoms, unsigned depth);
@@ -9997,6 +10000,7 @@ class SemanticAnalysis
     bool non_deduced(QualifiedType t) const;
     bool pointer_to_non_deduced(QualifiedType t) const;
     bool member_of_unknown_specialization(QualifiedType t) const;
+    bool names_unknown_specialization(QualifiedType t) const;
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
        arguments */
@@ -11330,7 +11334,7 @@ class SemanticAnalysis
     int compare_standard_conversions(const ConversionSequence &a,
                                      const ConversionSequence &b) const;
     bool exact_function(const OwnedArray<OverloadCandidate> &candidates,
-                        CheckedSpan<const ExpressionMeaning> arguments) const;
+                        CheckedSpan<const ExpressionMeaning> arguments);
     bool exact_constructor(
         const OwnedArray<OverloadCandidate> &candidates,
         const OwnedArray<ExpressionMeaning> &arguments,
