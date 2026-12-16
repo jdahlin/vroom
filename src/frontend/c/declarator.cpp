@@ -250,9 +250,11 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             c->syms[s].tdef = cc::typedef_sugar_declared(c, ds.tdef, ds.ty, t);
             c->syms[s].flags |=
                 cc::AstSymbolFlagParameter |
-                ((d.at.nonnull | ds.at.nonnull) ? cc::AstSymbolFlagNonnull
-                                                : 0) |
-                (ds.invalid ? cc::AstSymbolFlagInvalid : 0);
+                ((d.at.nonnull | ds.at.nonnull)
+                     ? static_cast<uint32_t>(cc::AstSymbolFlagNonnull)
+                     : 0) |
+                (ds.invalid ? static_cast<uint32_t>(cc::AstSymbolFlagInvalid)
+                            : 0);
             if (ds.invalid) [[unlikely]]
                 cc::report_delayed_bug(c, d.loc,
                                        "an invalid parameter without an error");

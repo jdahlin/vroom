@@ -58,6 +58,10 @@ elseif(NOT VCC_SANITIZE STREQUAL "")
 endif()
 set(VCC_OUT "${vcc_default_out}${vcc_out_suffix}" CACHE PATH "Where the tools go (the Makefile's OUT)")
 option(VCC_WERROR "Warnings are errors" ON)
+set(vcc_werror_flag "")
+if(VCC_WERROR AND NOT CMAKE_HOST_WIN32)
+  set(vcc_werror_flag -Werror)
+endif()
 option(VCC_EXTRA_WARNINGS "The warnings beyond -Wall -Wextra (the Makefile's VCC_WARN)" ON)
 set(VCC_LTO "" CACHE STRING "LTO flag, e.g. -flto=thin (off: the split modules are one TU each)")
 set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-instr-use=/abs/merged.profdata")
@@ -199,6 +203,16 @@ set(vcc_cflags -O2 -Wall -Wextra -Wimplicit-fallthrough -Wno-unused-parameter)
 if(VCC_EXTRA_WARNINGS AND vcc_clang) # the extra warnings are clang's
   list(APPEND vcc_cflags ${extra_warn})
 endif()
+if(NOT vcc_clang)
+  # GCC warnings that report what the sources do on purpose, or that clang has
+  # no counterpart of and that are false positives here:
+  #   format-truncation, stringop-truncation: bounded snprintf/strncpy into
+  #     fixed buffers and Mach-O's 16-byte names truncate by design
+  #   format-zero-length: an empty print() is a harmless call
+  #   clobbered: GCC's guess about locals across setjmp; clang has no such check
+  list(APPEND dialect_warn -Wno-format-truncation -Wno-stringop-truncation
+    -Wno-format-zero-length -Wno-clobbered)
+endif()
 list(APPEND vcc_cflags ${dialect_warn})
 if(APPLE)
   # Recent macOS SDKs mark sprintf(3) deprecated in favour of snprintf(3);
@@ -243,7 +257,7 @@ if(lto)
   endif()
 endif()
 # The C++ front end's subset of C++ (doc/PLAN-cxx-spec.md, Conventions)
-set(CPLUSPLUS_FLAGS -fno-rtti -Wold-style-cast -Werror)
+set(CPLUSPLUS_FLAGS -fno-rtti -Wold-style-cast ${vcc_werror_flag})
 if(vcc_clang)
   list(APPEND CPLUSPLUS_FLAGS -Wglobal-constructors -Wexit-time-destructors)
 endif()
@@ -346,7 +360,7 @@ if(VCC_BUILTIN_READER_CXX)
   # executable the generators use has its own name.
   set(reader_bin "${OUT}/clang-builtin-reader")
   add_custom_command(OUTPUT ${reader_bin}
-    COMMAND ${VCC_BUILTIN_READER_CXX} -std=c++23 -O2 -Wall -Wextra -Werror
+    COMMAND ${VCC_BUILTIN_READER_CXX} -std=c++23 -O2 -Wall -Wextra ${vcc_werror_flag}
             ${reader_SRC} -o ${reader_bin}
     DEPENDS ${reader_SRC} tools/clang-builtins/reader.h
     WORKING_DIRECTORY "${SRC}" COMMENT "Building clang-builtin-reader with ${VCC_BUILTIN_READER_CXX}")
@@ -362,7 +376,7 @@ else()
     target_compile_options(clang-builtin-reader PRIVATE /nologo /std:c++latest /permissive- /Zc:__cplusplus /utf-8 /EHsc /O2)
     target_compile_definitions(clang-builtin-reader PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
   else()
-    target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra -Werror)
+    target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra ${vcc_werror_flag})
   endif()
 endif()
 file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/../contrib/clang-builtins/clang/include/clang/Basic/*.td")
@@ -451,8 +465,6 @@ vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
-include(CheckCXXSymbolExists)
-check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
 if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
@@ -540,7 +552,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
     runtime/float-rounding.c runtime/float-encoding.c runtime/linux/dso-handle.c
     runtime/linux/unwind.c runtime/linux/unwind-x86_64.S)
   set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
-  target_compile_options(libvcc PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
+  target_compile_options(libvcc PRIVATE -Wall -Wextra ${vcc_werror_flag} -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
   target_include_directories(libvcc PRIVATE runtime)
   set(libvcc_dep libvcc)
 endif()
@@ -550,7 +562,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   add_library(libvcc STATIC runtime/small-float-convert.c runtime/float-rounding.c runtime/float-encoding.c
     runtime/complex-arithmetic.c runtime/real-math.c runtime/libm-apple.c)
   set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
-  target_compile_options(libvcc PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
+  target_compile_options(libvcc PRIVATE -Wall -Wextra ${vcc_werror_flag} -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
   target_include_directories(libvcc PRIVATE runtime)
   set(libvcc_dep libvcc)
 endif()
@@ -607,7 +619,7 @@ foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files)
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
 endforeach()
 target_include_directories(vbuild PRIVATE "${SRC}/include" "${SRC}/include/host-${host_layer}")
-target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra -Werror -pthread)
+target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra ${vcc_werror_flag} -pthread)
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})
 

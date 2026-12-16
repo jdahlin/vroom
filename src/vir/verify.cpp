@@ -507,11 +507,13 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     /* T1 */
     if (op >= vir::Op::TargetFirst) {
         vir::verify_fail(v, "T1", b, i,
-                         "opcode %u is reserved for target instructions", op);
+                         "opcode %u is reserved for target instructions",
+                         static_cast<unsigned>(op));
         return;
     }
     if (!oi->name) {
-        vir::verify_fail(v, "T1", b, i, "%u is not an opcode", op);
+        vir::verify_fail(v, "T1", b, i, "%u is not an opcode",
+                         static_cast<unsigned>(op));
         return;
     }
     if (!vir::type_is_valid(in->type) ||

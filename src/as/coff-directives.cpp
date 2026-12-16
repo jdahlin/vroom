@@ -611,7 +611,7 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
     }
     int xmm = SEH_IS("savexmm");
     if (SEH_IS("pushreg") || SEH_IS("setframe") || SEH_IS("savereg") || xmm) {
-        unsigned reg;
+        unsigned reg = 0;
         int64_t off = 0;
         if (as::coff_seh_register(a, &p, e, xmm, &reg))
             return -1;

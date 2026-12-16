@@ -26,7 +26,7 @@
 #include "port/cpu.h"
 #include "port/reserve.h"
 
-extern "C" char __data_start, _end, __executable_start;
+extern "C" char __data_start[], _end[], __executable_start[];
 
 namespace port
 {
@@ -176,12 +176,12 @@ static void tls_locate()
    that the capture and the restore compare with */
 static void snapshot_executable()
 {
-    auto data_bytes = static_cast<size_t>(&_end - &__data_start);
+    auto data_bytes = static_cast<size_t>(_end - __data_start);
     data_at_start =
         static_cast<char *>(mmap(nullptr, data_bytes, PROT_READ | PROT_WRITE,
                                  MAP_PRIVATE | MAP_ANON, -1, 0));
     if (data_at_start != MAP_FAILED)
-        memcpy(data_at_start, &__data_start, data_bytes);
+        memcpy(data_at_start, __data_start, data_bytes);
     tls_locate();
     tls_at_start =
         static_cast<char *>(mmap(nullptr, tls_bytes + 1, PROT_READ | PROT_WRITE,
@@ -208,7 +208,7 @@ bool stack_address(uint64_t v)
 
 void image_capture_executable()
 {
-    auto data_bytes = static_cast<size_t>(&_end - &__data_start);
+    auto data_bytes = static_cast<size_t>(_end - __data_start);
     auto changed = [](const char *then, const char *now) {
         uint64_t v = 0;
         memcpy(&v, now, 8);
@@ -216,7 +216,7 @@ void image_capture_executable()
     };
     size_t n = 0;
     for (size_t i = 0; i + 8 <= data_bytes; i += 8)
-        if (changed(data_at_start + i, &__data_start + i))
+        if (changed(data_at_start + i, __data_start + i))
             n++;
     for (size_t i = 0; i + 8 <= tls_bytes; i += 8)
         if (changed(tls_at_start + i, tls_block + i))
@@ -225,9 +225,9 @@ void image_capture_executable()
         image_alloc((n + 1) * sizeof(ExecutablePatch)));
     size_t k = 1;
     for (size_t i = 0; i + 8 <= data_bytes; i += 8)
-        if (changed(data_at_start + i, &__data_start + i)) {
+        if (changed(data_at_start + i, __data_start + i)) {
             t[k].where = i;
-            memcpy(&t[k].value, &__data_start + i, 8);
+            memcpy(&t[k].value, __data_start + i, 8);
             k++;
         }
     for (size_t i = 0; i + 8 <= tls_bytes; i += 8)
@@ -250,7 +250,7 @@ void image_restore_executable()
        driver's own job state) is kept; the others are the prefix's */
     for (size_t k = 1; k <= t[0].where; k++) {
         size_t at = t[k].where & ~PATCH_TLS;
-        char *now = &__data_start + at;
+        char *now = __data_start + at;
         const char *base = data_at_start + at;
         if (t[k].where & PATCH_TLS) {
             now = const_cast<char *>(tls_block) + at;

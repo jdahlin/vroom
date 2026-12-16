@@ -931,7 +931,7 @@ unsigned long long pch_recipe_current(const char *cwd, const char *path)
         long long size, mtime;
         int k = 0;
         port::FileStat st;
-        if (sscanf(q + 7, "%lld %lld %*llx %n", &size, &mtime, &k) < 2 || !k)
+        if (sscanf(q + 7, "%lld %lld %*x %n", &size, &mtime, &k) < 2 || !k)
             return 0;
         char *name = q + 7 + k;
         char *e = strchr(name, 0x0a);

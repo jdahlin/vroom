@@ -24,7 +24,7 @@ static const char *vasm_file_map(const char *path, size_t *n)
         perror(path);
         exit(1);
     }
-    port::FileStat st;
+    port::FileStat st{};
     port::file_stat(fd, &st);
     *n = static_cast<size_t>(st.st_size);
     const void *p = "";

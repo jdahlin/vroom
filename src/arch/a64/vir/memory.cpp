@@ -150,7 +150,8 @@ VPRIV void a64_vir_load_lower(A64VirContext *L, uint32_t i, const vir::Insn *in,
         a64_record_emit_memory(
             e, A64OpLdf, w, 0,
             res == vir::VirRegisterNone ? 31 : a64_vir_vector_register(res),
-            l.kind == CodegenLvalueFrame ? A64RegisterFrame : l.register_number,
+            l.kind == CodegenLvalueFrame ? static_cast<int>(A64RegisterFrame)
+                                         : l.register_number,
             l.offset);
         e->volatile_untag_depth -= (in->flags & vir::VirInsnFlagVol) != 0;
         return;
@@ -220,7 +221,8 @@ VPRIV void a64_vir_store_lower(A64VirContext *L, const vir::Insn *in)
         e->volatile_untag_depth += (in->flags & vir::VirInsnFlagVol) != 0;
         a64_record_emit_memory(
             e, A64OpStf, w, 0, a64_vir_vector_register(L->operand_registers[1]),
-            l.kind == CodegenLvalueFrame ? A64RegisterFrame : l.register_number,
+            l.kind == CodegenLvalueFrame ? static_cast<int>(A64RegisterFrame)
+                                         : l.register_number,
             l.offset);
         e->volatile_untag_depth -= (in->flags & vir::VirInsnFlagVol) != 0;
         return;

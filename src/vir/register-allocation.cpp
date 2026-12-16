@@ -1894,9 +1894,9 @@ static bool alloc_value_is_read_next(vir::Allocator *a, uint32_t b, uint32_t q)
         return false;
     for (uint32_t s = ax.soff[b]; s < ax.soff[b + 1]; s++) {
         const vir::Block *k = &f->blocks[ax.succ[s]];
-        uint32_t end = k->first + (k->insn_count < k->parameter_count + 16
+        uint32_t end = k->first + (k->insn_count < k->parameter_count + 16u
                                        ? k->insn_count
-                                       : k->parameter_count + 16);
+                                       : k->parameter_count + 16u);
         bool hit = false;
 
         for (uint32_t i = k->first + k->parameter_count;
@@ -2348,11 +2348,13 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
             vir::alloc_value_stored_mark(a, q);
         }
         ax.opr[a->operand_register_count++] =
-            r >= 0 ? static_cast<uint8_t>(r) : vir::VirRegisterNone;
+            r >= 0 ? static_cast<uint8_t>(r)
+                   : static_cast<uint8_t>(vir::VirRegisterNone);
         if (a->options && a->options->entry)
             a->options->entry(a->options->entry_context, b, best, q,
-                              r >= 0 ? static_cast<uint8_t>(r)
-                                     : vir::VirRegisterNone,
+                              r >= 0
+                                  ? static_cast<uint8_t>(r)
+                                  : static_cast<uint8_t>(vir::VirRegisterNone),
                               ax.sst[q] == ax.bgen, decision);
     }
     if (loop_header && best != VIR_BLOCK_NONE && !a->linear)
@@ -2482,7 +2484,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             ax.opr[a->operand_register_count++] =
                 vir::alloc_value_is_in_register(a, entry)
                     ? ax.reg[entry]
-                    : vir::VirRegisterNone;
+                    : static_cast<uint8_t>(vir::VirRegisterNone);
         vir::alloc_state_save(a, ax.end_off, ax.end_n, b);
         return true;
     }
@@ -2762,7 +2764,8 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                     r); /* the first argument sets the parameter's tentative register */
         }
         ax.opr[a->operand_register_count++] =
-            r >= 0 ? static_cast<uint8_t>(r) : vir::VirRegisterNone;
+            r >= 0 ? static_cast<uint8_t>(r)
+                   : static_cast<uint8_t>(vir::VirRegisterNone);
         ax.sdef[i] = 0;
         if (ax.vfl[i] & vir::VirAllocFlagNeedsSlot) {
             vir::alloc_spill_slot_assign(a, i);

@@ -891,7 +891,8 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         obj::put(h + 36,
                  static_cast<uint32_t>(se->flags) |
                      static_cast<uint32_t>(se->align + 1) << 20 |
-                     (n >= 0xffff ? ImageScnLnkNrelocOvfl : 0),
+                     (n >= 0xffff ? static_cast<uint32_t>(ImageScnLnkNrelocOvfl)
+                                  : 0),
                  4);
     }
     uint8_t *y = b + w->symbol_offset;

@@ -676,9 +676,9 @@ program:;
          i++) /* (COFF: section-relative, MC's emitCOFFSecRel32) */
         obj::elf_fixup(
             o, sec, at + sfix[2 * i], q + sfix[2 * i],
-            coff                         ? RVccCoffSecrel32
-            : o->machine == obj::EmX8664 ? RX866432
-                                         : RAarch64Abs32,
+            coff ? static_cast<uint32_t>(RVccCoffSecrel32)
+            : o->machine == obj::EmX8664 ? static_cast<uint32_t>(RX866432)
+                                         : static_cast<uint32_t>(RAarch64Abs32),
             VCC_LITERAL(as::Value, lsym, 0, (int64_t)sfix[2 * i + 1]));
     for (uint32_t i = 0; i < nafix; i++) {
         as::DwarfRow *l = &a->dwarf_rows[afix[2 * i + 1]];
@@ -1104,10 +1104,11 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     obj::ElfObj *o = a->object;
     int coff = o->format == obj::ObjCoff, x86 = o->machine == obj::EmX8664,
         v = a->dwarf_version;
-    uint32_t off32 = coff  ? RVccCoffSecrel32
-                     : x86 ? RX866432
-                           : RAarch64Abs32,
-             addr64 = x86 ? RX866464 : RAarch64Abs64;
+    uint32_t off32 = coff  ? static_cast<uint32_t>(RVccCoffSecrel32)
+                     : x86 ? static_cast<uint32_t>(RX866432)
+                           : static_cast<uint32_t>(RAarch64Abs32),
+             addr64 = x86 ? static_cast<uint32_t>(RX866464)
+                          : static_cast<uint32_t>(RAarch64Abs64);
     if (a->gen_dwarf != 1 || !a->dwarf_row_count)
         return; /* (2: no input at all; MC: no line entries, no unit) */
     uint32_t kept =

@@ -315,7 +315,7 @@ bool loop_trips(const vir::Function *f, BranchLoop *L)
             if (L->narrow && tested.op == vir::Op::Ext &&
                 tested.type == vir::Type::I32 &&
                 8u << VIR_INSN_FLAG_WIDTH_LOG2(tested.flags) == L->narrow &&
-                (tested.flags & vir::VirInsnFlagMs) != 0 == L->narrow_signed)
+                ((tested.flags & vir::VirInsnFlagMs) != 0) == L->narrow_signed)
                 tested_value = tested.a;
             bool next_tested = tested_value == step_value;
             if (!counts || (tested_value != p && !next_tested))

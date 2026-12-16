@@ -261,8 +261,10 @@ static VNOINLINE size_t statement_next_copy(as::Context *a, as::Frame *f)
  * the frame text (no comment or string in it, the common case) or in
  * a->statement_buffer.  Returns its length; sets *raw to where it started in the frame
  * text.  The text is not NUL-terminated. */
-VPRIV VALWAYS_INLINE size_t statement_next(as::Context *a, as::Frame *f,
-                                           const char **raw, const char **s)
+static inline VALWAYS_INLINE size_t statement_next_here(as::Context *a,
+                                                        as::Frame *f,
+                                                        const char **raw,
+                                                        const char **s)
 {
     const char *p = f->cursor, *e = f->end;
     *raw = p;
@@ -295,6 +297,13 @@ VPRIV VALWAYS_INLINE size_t statement_next(as::Context *a, as::Frame *f,
 slow:
     *s = reinterpret_cast<const char *>(a->statement_buffer.base);
     return as::statement_next_copy(a, f);
+}
+
+/* for the other files of the module */
+VPRIV size_t statement_next(as::Context *a, as::Frame *f, const char **raw,
+                            const char **s)
+{
+    return statement_next_here(a, f, raw, s);
 }
 
 /* ---------------------------------------------------------------- statements */
@@ -1237,7 +1246,7 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
             continue;
         }
         const char *raw, *s;
-        size_t n = as::statement_next(a, f, &raw, &s);
+        size_t n = as::statement_next_here(a, f, &raw, &s);
         a->statement_count++;
         a->statement_bytes += n + 1;
         if (as::statement_assemble(a, s, s + n)) {

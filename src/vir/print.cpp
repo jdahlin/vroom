@@ -551,7 +551,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
 
     vir::print_append(p, "  ");
     if (!oi->name) {
-        vir::print_append_format(p, "op%u", in->op);
+        vir::print_append_format(p, "op%u", static_cast<unsigned>(in->op));
         return;
     }
     if (in->type != vir::Type::Void && p->names[idx] != VIR_BLOCK_NONE)
