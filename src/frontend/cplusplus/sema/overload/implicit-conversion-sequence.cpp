@@ -418,15 +418,17 @@ bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
 /* the specializations of class to's converting constructor templates for the
    argument a.  The candidates of one operator ask the same of the same
    classes: that there is none is remembered for an argument of a complete
-   class, whose type and category are all that deduction sees, until a
-   declaration may change it */
+   class or one that is no constant, whose type and category are all that
+   deduction sees, until a declaration may change it */
 AnalysisResult SemanticAnalysis::converting_specializations(
     const ExpressionMeaning &a, EntityIndex to,
     OwnedArray<OverloadCandidate> &specializations)
 {
     const struct Type &from = type_table[a.type.unqualified()];
-    const bool remembers = from.kind == Type::Kind::ClassType &&
-                           entity_table[from.entity].details().size &&
+    const bool remembers = ((from.kind == Type::Kind::ClassType &&
+                             entity_table[from.entity].details().size) ||
+                            (from.kind == Type::Kind::Fundamental &&
+                             a.evaluation == Constness::NotConstant)) &&
                            entity_table[to].details().size;
     const RefusedConversion asked = {.to = to,
                                      .from = a.type,
@@ -441,10 +443,11 @@ AnalysisResult SemanticAnalysis::converting_specializations(
         refused |= one == asked;
     if (remembers && refused)
         return AnalysisResult::WellFormed;
+    const size_t before = specializations.size();
     VTRY(r, constructor_template_candidates(SyntaxRef(), to, {&a, 1}, true,
                                             specializations));
     /* (deducing may have completed a class) */
-    if (remembers && specializations.empty() &&
+    if (remembers && specializations.size() == before &&
         refused_conversions_at == entity_table.visible_changes)
         refused_conversions.append(asked);
     return AnalysisResult::WellFormed;

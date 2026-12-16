@@ -897,6 +897,8 @@ bool SemanticAnalysis::defaults_unknown_here(EntityIndex f) const
         return true;
     if (callee_found && among_found(entity_table, callee_found, f))
         return false;
+    if (!entity_table[f].details().default_arguments)
+        return false;
     /* (a view that saw fewer than the function has now) */
     bool fewer = false;
     for (const UsingDefaultsView &v : using_default_views)
