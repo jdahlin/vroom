@@ -635,14 +635,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
        lambda return type is auto, which is replaced by the type specified
        by the trailing-return-type if provided and/or deduced from return
        statements as described in [dcl.spec.auto]." */
-    LambdaEnclosingState saved;
-    saved.parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
-    function_parameters = OwnedArray<ParameterMeaning>();
-    saved.function_empty_pack = function_empty_pack;
-    saved.function_cv = function_cv;
-    saved.function_ref = function_ref;
-    function_empty_pack = 0;
+    FunctionDeclarator saved = save_function_declarator();
     AnalysisResult r = AnalysisResult::WellFormed;
     QualifiedType returns = placeholder_type(false);
     type = returns;
@@ -782,13 +775,9 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
     }
     parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
-    function_parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(saved.parameters);
     /* (the body's: lambda_body declares it) */
     l.empty_pack = function_empty_pack;
-    function_empty_pack = saved.function_empty_pack;
-    function_cv = saved.function_cv;
-    function_ref = saved.function_ref;
+    restore_function_declarator(std::move(saved));
     for (const ParameterMeaning &parameter : parameters) {
         if (r != AnalysisResult::WellFormed)
             break;
@@ -845,13 +834,9 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     placeholder_group = false;
     deducing_variable = 0;
     in_condition = false;
-    saved.parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
+    saved.declarator = save_function_declarator();
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(parameters);
-    saved.function_cv = function_cv;
-    saved.function_ref = function_ref;
-    saved.function_empty_pack = function_empty_pack;
     function_empty_pack = l.empty_pack;
     last_declared = l.call;
     lambdas.append(l);
@@ -876,8 +861,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
         captures.append(lambda_captures[i]);
     lambda_captures.resize(l.first_capture);
-    function_parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(saved.parameters);
+    restore_function_declarator(std::move(saved.declarator));
     function_state = std::move(saved.function);
     block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(saved.block_variables);
@@ -890,9 +874,6 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     placeholder_group = saved.placeholder_group;
     deducing_variable = saved.deducing_variable;
     in_condition = saved.in_condition;
-    function_cv = saved.function_cv;
-    function_ref = saved.function_ref;
-    function_empty_pack = saved.function_empty_pack;
     return r;
 }
 

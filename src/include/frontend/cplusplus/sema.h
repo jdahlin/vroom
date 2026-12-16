@@ -8372,19 +8372,57 @@ class SemanticAnalysis
     /* the state of the enclosing function's analysis that a lambda's body
        changes, kept aside meanwhile (as class_definition does for a local
        class's member functions) */
+    struct FunctionDeclarator {
+        OwnedArray<ParameterMeaning> parameters;
+        uint32_t empty_pack = 0;
+        Qualifiers cv;
+        RefQualifier ref = RefQualifier::None;
+        bool explicit_object = false;
+        ExceptionSpecification exceptions;
+        bool member_declarator = false;
+    };
+    FunctionDeclarator save_function_declarator(bool clear = true)
+    {
+        FunctionDeclarator d;
+        if (clear) {
+            d.parameters = static_cast<OwnedArray<ParameterMeaning> &&>(
+                function_parameters);
+            function_parameters = OwnedArray<ParameterMeaning>();
+        } else {
+            for (const ParameterMeaning &p : function_parameters)
+                d.parameters.append(p);
+        }
+        d.empty_pack = function_empty_pack;
+        d.cv = function_cv;
+        d.ref = function_ref;
+        d.explicit_object = function_explicit_object;
+        d.exceptions = function_exceptions;
+        d.member_declarator = in_member_declarator;
+        if (clear)
+            function_empty_pack = 0;
+        return d;
+    }
+    void restore_function_declarator(FunctionDeclarator &&d)
+    {
+        function_parameters =
+            static_cast<OwnedArray<ParameterMeaning> &&>(d.parameters);
+        function_empty_pack = d.empty_pack;
+        function_cv = d.cv;
+        function_ref = d.ref;
+        function_explicit_object = d.explicit_object;
+        function_exceptions = d.exceptions;
+        in_member_declarator = d.member_declarator;
+    }
     struct LambdaEnclosingState {
         FunctionContext function;
         OwnedArray<EntityIndex> block_variables;
-        OwnedArray<ParameterMeaning> parameters;
+        FunctionDeclarator declarator;
         EntityIndex scope = 0, last_declared = 0, deducing_variable = 0;
         SyntaxRef declaration = 0;
         TokenIndex claim_place = 0;
         EntityIndex claim_scope = 0;
         QualifiedType declaration_deduced;
         bool placeholder_group = false, in_condition = false;
-        Qualifiers function_cv;
-        RefQualifier function_ref = RefQualifier::None;
-        uint32_t function_empty_pack = 0;
     };
     /* the invocations of constexpr functions analysed so far: an
        initializer that has one is the evaluator's to decide
@@ -8784,8 +8822,6 @@ class SemanticAnalysis
         bool explicit_declaration_names = false;
         SyntaxRef declaration = 0;
         TokenIndex horizon = 0, callee = 0;
-        Qualifiers function_cv;
-        RefQualifier function_ref = RefQualifier::None;
         uint32_t instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
         unsigned unevaluated = 0, unevaluated_operator = 0;
@@ -8796,7 +8832,7 @@ class SemanticAnalysis
         Access access = Access::Public;
         bool in_condition = false, claimable = false, expanding = false;
         FunctionContext function;
-        OwnedArray<ParameterMeaning> parameters;
+        FunctionDeclarator declarator;
         size_t expressions_before = 0, uses_before = 0;
         bool argument_named = false;
         bool explicit_instantiating = false;
@@ -10566,39 +10602,17 @@ class SemanticAnalysis
        requires-expressions and trailing requires-clauses) */
     struct FunctionParameterGuard {
         SemanticAnalysis &self;
-        OwnedArray<ParameterMeaning> parameters;
-        Qualifiers cv;
-        RefQualifier ref;
-        uint32_t empty_pack;
-        ExceptionSpecification exceptions;
-        bool member_declarator;
+        FunctionDeclarator saved;
         explicit FunctionParameterGuard(SemanticAnalysis &s, bool clear = true)
-            : self(s), cv(s.function_cv), ref(s.function_ref),
-              empty_pack(s.function_empty_pack),
-              exceptions(s.function_exceptions),
-              member_declarator(s.in_member_declarator)
+            : self(s), saved(s.save_function_declarator(clear))
         {
-            if (clear) {
-                parameters = static_cast<OwnedArray<ParameterMeaning> &&>(
-                    s.function_parameters);
-                s.function_parameters.clear();
-            } else {
-                for (const ParameterMeaning &p : s.function_parameters)
-                    parameters.append(p);
-            }
         }
         FunctionParameterGuard(const FunctionParameterGuard &) = delete;
         FunctionParameterGuard &
         operator=(const FunctionParameterGuard &) = delete;
         ~FunctionParameterGuard()
         {
-            self.function_cv = cv;
-            self.function_ref = ref;
-            self.function_empty_pack = empty_pack;
-            self.function_exceptions = exceptions;
-            self.in_member_declarator = member_declarator;
-            self.function_parameters =
-                static_cast<OwnedArray<ParameterMeaning> &&>(parameters);
+            self.restore_function_declarator(std::move(saved));
         }
     };
     /* operand: the operand's node, initialized as the result (0: none) */
@@ -11214,6 +11228,15 @@ class SemanticAnalysis
             return AnalysisResult::WellFormed;
         ok = r == AnalysisResult::WellFormed;
         return r;
+    }
+    /* run fn under substituting++ and always roll back the substitution mark */
+    template <typename F> void probe_substitution(F &&fn)
+    {
+        SubstitutionMark mark = mark_substitution();
+        substituting++;
+        fn();
+        substituting--;
+        undo_substitution(mark);
     }
     /* run fn in an unevaluated substitution context */
     template <typename F> AnalysisResult try_unevaluated(F &&fn, bool &ok)
