@@ -261,7 +261,7 @@ static VNOINLINE size_t statement_next_copy(as::Context *a, as::Frame *f)
  * the frame text (no comment or string in it, the common case) or in
  * a->statement_buffer.  Returns its length; sets *raw to where it started in the frame
  * text.  The text is not NUL-terminated. */
-static VALWAYS_INLINE inline size_t statement_next_here(as::Context *a,
+static inline VALWAYS_INLINE size_t statement_next_here(as::Context *a,
                                                         as::Frame *f,
                                                         const char **raw,
                                                         const char **s)
