@@ -89,7 +89,7 @@ class Class
     }
     EntityIndex destructor() const
     {
-        return analysis->destructor_of(id);
+        return analysis->entity_table[id].details().destructor;
     }
     template <typename F> void for_each_direct_subobject(F &&fn) const
     {

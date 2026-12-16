@@ -442,7 +442,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
-    if (class_of(of_class).has_virtual_bases())
+    if (class_of(compared).has_virtual_bases())
         return not_supported_because(
             current_declaration, "class.compare.default",
             "a defaulted comparison of a class with virtual bases");
@@ -523,9 +523,16 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             Optional<OwnedArray<SemanticIndex> &> collected;
             if (three_way)
                 collected = statements;
-            AnalysisResult r =
-                compare_subobjects(at, type, sides[0], sides[1], all, any,
-                                   deleted, collected, category, constant);
+            AnalysisResult r = AnalysisResult::WellFormed;
+            {
+                /* an inaccessible comparison operator is one more that does not
+                   work ([class.eq]/2): not an error where it is declared */
+                DiagnosticsSuppressed hush(diagnostics);
+                r = compare_subobjects(at, type, sides[0], sides[1], all, any,
+                                       deleted, collected, category, constant);
+            }
+            if (r == AnalysisResult::IllFormed)
+                deleted = true;
             if (deleted) {
                 /* [class.eq]/2: "A defaulted == operator function for class C
                is defined as deleted if ... overload resolution as applied
