@@ -916,7 +916,7 @@ bool SemanticAnalysis::writes_lambda(SyntaxRef d)
         if (is(t, PreprocessingOpOrPunc::LeftBracket) &&
             !(t > d.first_token() &&
               tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
-              tokens[t - 1].op_or_punc == PreprocessingOpOrPunc::assigns) &&
+              tokens[t - 1].op_or_punc == PreprocessingOpOrPunc::Equal) &&
             is(t + 1, PreprocessingOpOrPunc::RightBracket) &&
             (is(t + 2, PreprocessingOpOrPunc::LeftBrace) ||
              is(t + 2, PreprocessingOpOrPunc::LeftParenthesis)))
