@@ -2328,7 +2328,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    be the name's only where this lookup sees it.  In an
                    instantiation the associated namespaces may declare it
                    later, below) */
-                bool none_later =
+                const bool none_later =
                     (classes.empty() && spaces.empty()) || !instantiation_depth;
                 if (associated && !implementation && none_later &&
                     !unparsed_may_declare_visible(name, spaces))
@@ -2463,41 +2463,14 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                                 operand_syntax, operands, handled, m);
         if (r != AnalysisResult::WellFormed || handled)
             return r;
-        /* [over.call.object]/2-3: the surrogate call function of the one
-           conversion to a pointer to function: the call is of the converted
-           object */
-        bool surrogate_converted = false;
-        bool several = false;
-        QualifiedType surrogate =
-            viable_surrogate_target(f, arguments.size(), several, operands);
-        if (surrogate.unqualified() &&
-            arguments.size() + 1 == operands.size()) {
-            VTRY_VALUE(converted,
-                       conversion_function_call(n, f, surrogate, false));
-            surrogate_converted = converted;
-        }
-        /* [over.call.object]/2: if the class has no viable operator() and no
-           conversion functions (no surrogate call functions), calling it is
-           ill-formed in a substitution context */
-        if (!surrogate_converted) {
-            /* (several conversions to functions: their surrogate call
-               functions are candidates together, which is not analysed) */
-            if (several)
-                return not_supported_because(
-                    n, "over.call.object",
-                    "a call of an object of a class with several surrogate "
-                    "call functions");
-            if (substituting &&
-                !converts_to_callable(type_table[f.type.unqualified()].entity))
-                return ill_formed(n,
-                                  "called object type is not a function or "
-                                  "function pointer",
-                                  "over.call.object");
+        /* [over.call.object]/3: a surrogate call function chosen: the call is
+           of the converted object */
+        f = operands[0];
+        if (class_operand(f))
             return ill_formed(n,
                               "no operator() or surrogate call function takes "
                               "these arguments",
                               "over.call.object");
-        }
     }
     QualifiedType function_type = f.type;
     /* [expr.call]/2: "For a call to a non-static member function, the

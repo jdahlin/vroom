@@ -1159,6 +1159,43 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
     return s;
 }
 
+/* [over.ics.user]: the class object a converted to a type that is no class by
+   a conversion function, an explicit one too where direct */
+SemanticAnalysis::ConversionSequence
+SemanticAnalysis::conversion_function_sequence(const ExpressionMeaning &a,
+                                               QualifiedType parameter,
+                                               bool direct)
+{
+    bool ambiguous = false, unknown = false;
+    EntityIndex f =
+        conversion_function_for(a, parameter, direct, ambiguous, unknown);
+    if (unknown) {
+        Sequence s = of_form(Sequence::Form::Unknown);
+        s.user_defined_if_viable = true;
+        return s;
+    }
+    if (ambiguous) {
+        Sequence s = of_form(Sequence::Form::UserDefined);
+        s.ambiguous = true;
+        s.target = QualifiedType::make(parameter.unqualified(), cv_none);
+        return s;
+    }
+    if (!f)
+        return of_form(Sequence::Form::Bad);
+    /* the second standard conversion sequence, kept in the sequence
+       for [over.ics.rank]/3.3 */
+    ExpressionMeaning value = conversion_function_result(f);
+    Sequence s = standard_conversion_sequence(value, parameter);
+    if (s.kind != Sequence::Form::Standard) {
+        Sequence u = of_form(Sequence::Form::Unknown);
+        u.user_defined_if_viable = true;
+        return u;
+    }
+    s.kind = Sequence::Form::UserDefined;
+    s.function = f;
+    return s;
+}
+
 SemanticAnalysis::ConversionSequence
 SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
                                                QualifiedType parameter,
@@ -1252,34 +1289,7 @@ SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
                 }
             }
         }
-        bool ambiguous = false, unknown = false;
-        EntityIndex f =
-            conversion_function_for(a, parameter, false, ambiguous, unknown);
-        if (unknown) {
-            Sequence s = of_form(Sequence::Form::Unknown);
-            s.user_defined_if_viable = true;
-            return s;
-        }
-        if (ambiguous) {
-            Sequence s = of_form(Sequence::Form::UserDefined);
-            s.ambiguous = true;
-            s.target = QualifiedType::make(parameter.unqualified(), cv_none);
-            return s;
-        }
-        if (!f)
-            return of_form(Sequence::Form::Bad);
-        /* the second standard conversion sequence, kept in the sequence
-           for [over.ics.rank]/3.3 */
-        ExpressionMeaning value = conversion_function_result(f);
-        Sequence s = standard_conversion_sequence(value, parameter);
-        if (s.kind != Sequence::Form::Standard) {
-            Sequence u = of_form(Sequence::Form::Unknown);
-            u.user_defined_if_viable = true;
-            return u;
-        }
-        s.kind = Sequence::Form::UserDefined;
-        s.function = f;
-        return s;
+        return conversion_function_sequence(a, parameter, false);
     }
     return standard_conversion_sequence(a, parameter);
 }

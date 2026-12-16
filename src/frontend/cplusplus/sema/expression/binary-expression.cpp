@@ -1154,23 +1154,52 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         return not_supported_because(
             n, "class.member.lookup",
             "a conditional operand conversion to an ambiguous base class");
-    /* /4.2: "If E2 is an xvalue, the target type is 'rvalue reference to
-       T2', subject to the constraint that the reference must bind
-       directly": an lvalue does not; a class rvalue binds to its base; a
-       conversion function may yield what binds (not analysed).  Where
-       none does, /4.3 */
-    if (to.category == ValueCategory::Xvalue && source_class && !to_is_base &&
+    /* /4.1, /4.2: to the glvalue of a compatible type that a conversion
+       function yields, the reference binds directly */
+    if (to.category != ValueCategory::Prvalue && source_class && !to_is_base &&
         has_conversion_functions(source.entity) &&
-        conversion_may_yield_rvalue(source.entity, to.type))
-        return not_supported_because(n, "expr.cond",
-                                     "a conditional operand converted to an "
-                                     "xvalue by a conversion function");
-    if (to.category == ValueCategory::Lvalue && source_class && !to_is_base &&
-        converts_to_lvalue_reference(source.entity))
-        /* /4.1 through a conversion function returning an lvalue reference */
-        return not_supported_because(n, "over.match.ref",
-                                     "a conditional operand bound to a "
-                                     "reference by a conversion function");
+        (to.category == ValueCategory::Xvalue ||
+         conversion_may_yield_lvalue(source.entity, to.type))) {
+        TypeIndex reference = type_table.lvalue_reference_to(to.type);
+        if (to.category == ValueCategory::Xvalue)
+            reference = type_table.rvalue_reference_to(to.type);
+        const ConversionSequence s = implicit_conversion_sequence(
+            from, QualifiedType::make(reference, cv_none), true);
+        if (s.kind == ConversionSequence::Form::Unknown)
+            return not_supported_because(n, "over.match.ref",
+                                         "a conditional operand bound to a "
+                                         "reference by a conversion function");
+        if (s.function && !s.ambiguous &&
+            entity_table[s.function].conversion_function) {
+            const ExpressionMeaning yields =
+                conversion_function_result(s.function);
+            /* ([dcl.init.ref]/5.3.2: an rvalue reference binds directly to a
+               class prvalue too) */
+            if (to.category == ValueCategory::Xvalue &&
+                yields.category == ValueCategory::Prvalue && target_class &&
+                reference_compatible(to.type, yields.type))
+                return not_supported_because(
+                    n, "expr.cond",
+                    "a conditional operand converted to an xvalue by a "
+                    "conversion function that yields a class prvalue");
+            if (yields.category == to.category &&
+                reference_compatible(to.type, yields.type)) {
+                possible = true;
+                if (!apply)
+                    return AnalysisResult::WellFormed;
+                converted = from;
+                VTRY(r,
+                     call_conversion_function(n, converted, s.function, false));
+                if (converted.type == to.type)
+                    return AnalysisResult::WellFormed;
+                if (target_class &&
+                    converted.type.unqualified() != to.type.unqualified())
+                    VTRY_SET(r, to_base(n.first_token(), target.entity,
+                                        converted, true, true));
+                return glvalue_as(n, converted, to.type);
+            }
+        }
+    }
     bool binds_lvalue = to.category == ValueCategory::Lvalue &&
                         from.category == ValueCategory::Lvalue;
     bool binds_xvalue = to.category == ValueCategory::Xvalue &&
@@ -1237,47 +1266,14 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     return AnalysisResult::WellFormed;
 }
 
-/* the arithmetic type an operand of [expr.cond]/6 takes in the built-in
-   candidate: its own when arithmetic or an unscoped enumeration; for a
-   class, the one arithmetic type its implicit conversion functions yield
-   (false when none, several, or a conversion template) */
-bool SemanticAnalysis::arithmetic_conversion_of(const ExpressionMeaning &e,
-                                                QualifiedType &to)
-{
-    const struct Type &t = type_table[e.type.unqualified()];
-    if (t.kind != Type::Kind::ClassType) {
-        to = e.type;
-        return arithmetic_or_enumeration(e.type);
-    }
-    OwnedArray<EntityIndex> functions, templates;
-    if (!visible_conversion_functions(t.entity, functions, templates) ||
-        !templates.empty())
-        return false;
-    QualifiedType found;
-    for (EntityIndex f : functions) {
-        if (entity_table[f].explicit_)
-            continue;
-        ExpressionMeaning result = conversion_function_result(f);
-        if (!is_arithmetic(result.type))
-            continue;
-        QualifiedType plain =
-            QualifiedType::make(result.type.unqualified(), cv_none);
-        if (found.unqualified() && found.unqualified() != plain.unqualified())
-            return false;
-        found = plain;
-    }
-    to = found;
-    return static_cast<bool>(found.unqualified());
-}
-
 /*
  * [expr.cond]/4 for operands of different types, one a class: "If exactly one
  * conversion sequence can be formed, that conversion is applied to the chosen
  * operand and the converted operand is used in place of the original operand
  * for the remainder of this subclause.  Otherwise, if both sequences can be
  * formed, or one can be formed but it is the ambiguous conversion sequence,
- * the program is ill-formed."  If neither can, /6's built-in candidates
- * ([over.match.oper]) are for operands with conversion functions only.
+ * the program is ill-formed."  If neither can, the built-in candidates
+ * choose (/6).
  */
 AnalysisResult
 SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
@@ -1291,90 +1287,31 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
         return ill_formed(n, "each operand converts to the type of the other",
                           "expr.cond");
     if (!second && !third) {
-        bool conversions = false;
-        const struct Type t2 = type_table[e2.type.unqualified()];
-        const struct Type t3 = type_table[e3.type.unqualified()];
-        if (t2.kind == Type::Kind::ClassType)
-            conversions = has_conversion_functions(t2.entity);
-        if (t3.kind == Type::Kind::ClassType)
-            conversions = conversions || has_conversion_functions(t3.entity);
-        /* [expr.cond]/5, [over.match.oper]/3.3: the built-in candidate
-           T operator?:(bool, T, T) for a pointer type T, where one operand
-           is a class converting to T by a conversion function and the other
-           is a pointer (or an array, which decays) of type T: that
-           candidate is the one viable (a flag's operator const char *() and
-           "gc") */
-        bool class_second = t2.kind == Type::Kind::ClassType &&
-                            t3.kind != Type::Kind::ClassType;
-        bool class_third = t3.kind == Type::Kind::ClassType &&
-                           t2.kind != Type::Kind::ClassType;
-        if (conversions && (class_second || class_third)) {
-            QualifiedType other_type = e3.type;
-            if (class_third)
-                other_type = e2.type;
-            const struct Type pt = type_table[other_type.unqualified()];
-            QualifiedType to;
-            if (pt.kind == Type::Kind::Pointer)
-                to = QualifiedType::make(other_type.unqualified(), cv_none);
-            else if (pt.kind == Type::Kind::Array)
-                to = QualifiedType::make(type_table.pointer_to(pt.operand),
-                                         cv_none);
-            if (to.unqualified()) {
-                bool converted_class = false;
-                ExpressionMeaning candidate = e2;
-                if (class_third)
-                    candidate = e3;
-                VTRY(cf, conversion_function_call(n, candidate, to, false)
-                             .into(converted_class));
-                if (converted_class) {
-                    if (class_third)
-                        e3 = candidate;
-                    else
-                        e2 = candidate;
-                    return AnalysisResult::WellFormed;
-                }
-            }
-        }
-        /* [expr.cond]/6, [over.built]/27: the candidates
-           LR operator?:(bool, L, R) for promoted arithmetic types L and R;
-           a class operand whose one implicit conversion function (no
-           template) yields an arithmetic type converts to it, the other
-           operand is arithmetic or converts the same way, and /7.3's usual
-           arithmetic conversions follow (LLVM's ELF.h: two
-           packed_endian_specific_integral of different widths) */
-        if (conversions) {
-            QualifiedType to2, to3;
-            bool one2 = arithmetic_conversion_of(e2, to2);
-            bool one3 = arithmetic_conversion_of(e3, to3);
-            if (one2 && one3) {
-                bool converted = true;
-                if (t2.kind == Type::Kind::ClassType) {
-                    VTRY_VALUE(made_e2,
-                               conversion_function_call(n, e2, to2, false));
-                    converted = made_e2;
-                }
-                if (converted && t3.kind == Type::Kind::ClassType) {
-                    VTRY_VALUE(made_e3,
-                               conversion_function_call(n, e3, to3, false));
-                    converted = made_e3;
-                }
-                if (converted) {
-                    /* the built-in candidates take promoted types: two
-                       bool conversions give an int */
-                    if (is_arithmetic(e2.type) && is_arithmetic(e3.type))
-                        usual_arithmetic_conversions(e2, e3);
-                    return AnalysisResult::WellFormed;
-                }
-            }
-        }
-        if (conversions)
-            return not_supported_because(
-                n, "over.match.oper",
-                "conditional operands of class type needing built-in operator "
-                "candidates");
-        return ill_formed(n,
-                          "the operands cannot be converted to a common type",
-                          "expr.cond");
+        /* /6, [over.built]/27-/28: overload resolution determines the
+           conversions, "using the candidates" of the built-in ?: */
+        OwnedArray<ExpressionMeaning> operands;
+        operands.append(e2);
+        operands.append(e3);
+        OwnedArray<OverloadCandidate> candidates;
+        VTRY_SET(r, builtin_candidates(n, PreprocessingOpOrPunc::Question,
+                                       false, operands, candidates));
+        size_t chosen = 0;
+        bool none_viable = candidates.empty();
+        if (!none_viable)
+            VTRY_SET(r, best_viable_function(n, candidates, none_value,
+                                             operands, chosen, none_viable));
+        if (none_viable)
+            return ill_formed(
+                n, "the operands cannot be converted to a common type",
+                "expr.cond");
+        VTRY_SET(r, convert_for_builtin(n, candidates[chosen], operands));
+        e2 = operands[0];
+        e3 = operands[1];
+        /* (the candidates take promoted types: two bool conversions give an
+           int) */
+        if (is_arithmetic(e2.type) && is_arithmetic(e3.type))
+            usual_arithmetic_conversions(e2, e3);
+        return AnalysisResult::WellFormed;
     }
     if (second) {
         VTRY_SET(r,

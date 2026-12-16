@@ -11136,6 +11136,16 @@ class SemanticAnalysis
            argument-dependent lookup for a dependent expression finds
            ([temp.dep.candidate]/1) */
         bool late = false;
+        /* [over.built]: a built-in operator (no function), one whose operands
+           are contextually converted to bool, or a surrogate call function
+           ([over.call.object]/2) */
+        enum class Builtin : uint8_t {
+            None,
+            Operator,
+            ContextualBool,
+            Surrogate,
+        };
+        Builtin builtin = Builtin::None;
     };
 
   private:
@@ -11152,9 +11162,6 @@ class SemanticAnalysis
     bool undo_substitution(const SubstitutionMark &m);
     void remove_hidden_assignments(EntityIndex c,
                                    OwnedArray<EntityIndex> &members) const;
-    bool builtin_comparison_beats_all(
-        const OwnedArray<ExpressionMeaning> &operands,
-        const OwnedArray<OverloadCandidate> &candidates);
     /* [over.match.oper] (P2468R2): whether c's operator== is a rewrite
        target with a first operand of type first_operand */
     bool rewrite_target(const OverloadCandidate &c,
@@ -11346,6 +11353,9 @@ class SemanticAnalysis
     AnalysisResult
     converting_specializations(const ExpressionMeaning &a, EntityIndex to,
                                OwnedArray<OverloadCandidate> &specializations);
+    ConversionSequence conversion_function_sequence(const ExpressionMeaning &a,
+                                                    QualifiedType parameter,
+                                                    bool direct);
     ConversionSequence class_sequence(const ExpressionMeaning &a,
                                       QualifiedType to, bool user_defined);
     /* [over.match.funcs]/4-5: the object expression to the implicit object
@@ -11361,27 +11371,13 @@ class SemanticAnalysis
        inherited") */
     bool has_conversion_function_templates(EntityIndex c);
     bool has_conversion_functions(EntityIndex c) const;
-    bool arithmetic_conversion_of(const ExpressionMeaning &e,
-                                  QualifiedType &to);
     /* whether a conversion function of class c, or a specialization of one
        of its templates deduced for to, may yield an lvalue (true when not
        known) */
     bool conversion_may_yield_lvalue(EntityIndex c, QualifiedType to);
-    /* whether a non-explicit conversion function of class c may yield an
-       rvalue an rvalue reference to `to` binds directly (true when not
-       known) */
-    bool conversion_may_yield_rvalue(EntityIndex c, QualifiedType to);
     /* [basic.type.qualifier]/3: t's cv-qualifiers, an array's being its
        elements' */
     Qualifiers qualifiers_of(QualifiedType t) const;
-    /* whether object[index], object of class type, has no built-in
-       candidate */
-    EntityIndex
-    preferred_pointer_conversion(const OwnedArray<EntityIndex> &functions,
-                                 Qualifiers object);
-    bool converts_to_vectors_only(QualifiedType object);
-    bool converts_to_no_arithmetic(QualifiedType object);
-    bool subscript_has_no_builtin(QualifiedType object, QualifiedType index);
     /* whether the class s has a non-explicit conversion function that may
        yield the class t or one derived from it ([over.match.copy]/1.2) */
     bool has_implicit_conversion_functions(EntityIndex c) const;
@@ -11393,31 +11389,38 @@ class SemanticAnalysis
     /* ... a base class of c does */
     bool base_has_conversion_functions(EntityIndex c) const;
     bool converts_to_non_class(EntityIndex c, bool explicit_counts);
-    bool converts_to_callable(EntityIndex c) const;
-    /* [over.call.object]/2: the pointer to function type of the one
-       surrogate call function of object's class viable for count
-       arguments; empty when none is, or when several are or may be
-       (several set); with the operands (the object and count arguments),
-       a function an argument cannot be converted for is not viable */
-    QualifiedType
-    viable_surrogate_target(const ExpressionMeaning &object, size_t count,
-                            bool &several,
-                            const OwnedArray<ExpressionMeaning> &operands);
-    bool
-    class_operands_convert_to(const OwnedArray<ExpressionMeaning> &arguments,
-                              QualifiedType to);
-    /* [over.built]: other's type, if it is a scoped enumeration that one
-       of the conversion functions fns yields; 0 otherwise */
-    QualifiedType scoped_enumeration_among(const OwnedArray<EntityIndex> &fns,
-                                           QualifiedType other);
-    /* whether class c may bind to a non-const lvalue reference to a non-class
-       type: a conversion function returning an lvalue reference
-       ([over.match.ref]) */
-    /* [over.call.object]/2: no surrogate call function of c's conversion
-       functions is a better candidate than the call operators calls */
-    bool call_surrogates_lose(EntityIndex c,
-                              const OwnedArray<EntityIndex> &calls) const;
-    bool converts_to_lvalue_reference(EntityIndex c) const;
+    /* builtin-candidates.cpp: [over.built], [over.call.object]/2 */
+    struct BuiltinOperand;
+    void add_builtin_types(const ExpressionMeaning &value,
+                           BuiltinOperand &types);
+    AnalysisResult builtin_operand(SyntaxRef n, const ExpressionMeaning &m,
+                                   BuiltinOperand &types);
+    void add_builtin_candidate(QualifiedType first, QualifiedType second,
+                               OwnedArray<OverloadCandidate> &candidates,
+                               OverloadCandidate::Builtin builtin =
+                                   OverloadCandidate::Builtin::Operator);
+    void unary_builtin_candidates(PreprocessingOpOrPunc op, bool postfix,
+                                  const BuiltinOperand &operand,
+                                  OwnedArray<OverloadCandidate> &candidates);
+    OwnedArray<QualifiedType>
+    builtin_pointer_types(const BuiltinOperand &left,
+                          const BuiltinOperand &right);
+    void same_type_builtin_candidates(
+        PreprocessingOpOrPunc op, const BuiltinOperand &left,
+        const BuiltinOperand &right, OwnedArray<OverloadCandidate> &candidates);
+    void binary_builtin_candidates(PreprocessingOpOrPunc op,
+                                   const BuiltinOperand &left,
+                                   const BuiltinOperand &right,
+                                   OwnedArray<OverloadCandidate> &candidates);
+    AnalysisResult
+    builtin_candidates(SyntaxRef n, PreprocessingOpOrPunc op, bool postfix,
+                       const OwnedArray<ExpressionMeaning> &operands,
+                       OwnedArray<OverloadCandidate> &candidates);
+    AnalysisResult
+    surrogate_candidates(SyntaxRef n, EntityIndex c,
+                         OwnedArray<OverloadCandidate> &candidates);
+    AnalysisResult convert_for_builtin(SyntaxRef n, const OverloadCandidate &c,
+                                       OwnedArray<ExpressionMeaning> &operands);
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
     EntityIndex own_conversion_functions(EntityIndex c) const;
@@ -11789,6 +11792,9 @@ class SemanticAnalysis
        it to to (0 when none does); the call in m */
     Analysed<bool> conversion_function_call(SyntaxRef at, ExpressionMeaning &m,
                                             QualifiedType to, bool direct);
+    /* ... the conversion function f chosen: m becomes its call */
+    AnalysisResult call_conversion_function(SyntaxRef at, ExpressionMeaning &m,
+                                            EntityIndex f, bool direct);
     /* the operator-function-id node id as a declarator-id */
     AnalysisResult operator_function_id(OperatorFunctionId id,
                                         DeclaratorMeaning &m);

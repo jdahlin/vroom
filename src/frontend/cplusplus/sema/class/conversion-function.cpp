@@ -326,37 +326,6 @@ bool SemanticAnalysis::conversion_may_yield_lvalue(EntityIndex c,
     return false;
 }
 
-/* [dcl.init.ref]/5.3.1: an rvalue reference binds directly to what a
-   conversion function yields when that is an xvalue or a class prvalue of a
-   reference-compatible type */
-bool SemanticAnalysis::conversion_may_yield_rvalue(EntityIndex c,
-                                                   QualifiedType to)
-{
-    OwnedArray<EntityIndex> functions, templates;
-    if (entity_table[c].kind != Entity::Kind::ClassType ||
-        !entity_table[c].details().size ||
-        !visible_conversion_functions(c, functions, templates) ||
-        !templates.empty())
-        return true;
-    for (EntityIndex f : functions) {
-        if (entity_table[f].explicit_)
-            continue;
-        ExpressionMeaning result = conversion_function_result(f);
-        if (result.category == ValueCategory::Lvalue)
-            continue;
-        if (result.type.unqualified() == to.unqualified())
-            return true;
-        const struct Type &r = type_table[result.type.unqualified()];
-        const struct Type &t = type_table[to.unqualified()];
-        bool ambiguous = false;
-        if (r.kind == Type::Kind::ClassType &&
-            t.kind == Type::Kind::ClassType &&
-            base_step(r.entity, t.entity, ambiguous))
-            return true;
-    }
-    return false;
-}
-
 /*
  * [over.match.conv]/1: "A call to a conversion function returning
  * "reference to X" is a glvalue of type X"; [expr.call]/14: "A function
@@ -973,7 +942,20 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
             "standard conversion sequences are not compared)");
     if (!f)
         return false;
+    AnalysisResult r = call_conversion_function(at, m, f, direct);
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    return true;
+}
+
+/* ... the conversion function f chosen: m becomes its call, what f yields */
+AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
+                                                          ExpressionMeaning &m,
+                                                          EntityIndex f,
+                                                          bool direct)
+{
     EntityIndex c = type_table[m.type.unqualified()].entity;
+    const QualifiedType to = conversion_function_result(f).type;
     if (!accessible(f, c))
     /* [class.access]/4 */
     {
@@ -1115,7 +1097,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     VTRY_SET(r, call_with(at, callee, x.type, address.node, f, syntax,
                           arguments, result, true));
     m = result;
-    return true;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

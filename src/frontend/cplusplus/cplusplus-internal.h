@@ -365,6 +365,8 @@ inline bool is_closing_bracket(const Token &t)
            is_operator(t, PreprocessingOpOrPunc::RightBrace);
 }
 
+VPRIV bool is_comparison(PreprocessingOpOrPunc op);
+
 /* [expr.ass]/6: the binary operator of a compound assignment op=, or
    count for = */
 inline PreprocessingOpOrPunc

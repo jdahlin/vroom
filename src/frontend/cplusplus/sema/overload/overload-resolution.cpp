@@ -783,6 +783,12 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                     }
                 } else if (argument.overload_name) {
                     a = overload_set_sequence(argument, target);
+                } else if (c.builtin ==
+                               OverloadCandidate::Builtin::ContextualBool &&
+                           class_operand(argument)) {
+                    /* [over.built]/23, [conv]/4: an explicit conversion
+                       function too */
+                    a = conversion_function_sequence(argument, target, true);
                 } else {
                     a = implicit_conversion_sequence(argument, target,
                                                      user_defined);
@@ -1076,6 +1082,10 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            synthesized candidate with reversed order of parameters and F1
            is not" */
         const OverloadCandidate &a = candidates[f1], &b = candidates[f2];
+        /* [impl.clang] a static operator(), whose object no conversion ranks,
+           is better than a surrogate call function */
+        if (b.builtin == OverloadCandidate::Builtin::Surrogate && a.function)
+            return true;
         if (b.rewritten && !a.rewritten)
             return true;
         return a.rewritten && b.rewritten && b.reversed && !a.reversed;
@@ -1205,6 +1215,13 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             candidates[i].rewritten == candidates[w].rewritten &&
             candidates[i].reversed == candidates[w].reversed)
             continue;
+        if (!better(w, i) &&
+            (candidates[w].builtin != OverloadCandidate::Builtin::None ||
+             candidates[i].builtin != OverloadCandidate::Builtin::None))
+            return ill_formed(at,
+                              "the operator is ambiguous: a built-in candidate "
+                              "and another one are equally good",
+                              "over.match.oper");
         /* a member that is no template against a non-member candidate:
            [over.match.best]/2 prefers neither unless its conversions are
            no worse, so crosswise ones are an ambiguity (clang's error too,
