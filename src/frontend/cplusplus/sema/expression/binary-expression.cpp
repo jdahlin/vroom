@@ -1206,6 +1206,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     /* what no constructor or conversion function of a class can do */
     if (!to_is_base && target_class &&
         !entity_table[target.entity].details().first_constructor &&
+        !entity_table[target.entity].details().constructor_templates &&
         !(source_class && has_conversion_functions(source.entity)))
         return AnalysisResult::WellFormed;
     if (!to_is_base && source_class && !target_class &&
