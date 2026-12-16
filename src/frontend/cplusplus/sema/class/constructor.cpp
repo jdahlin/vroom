@@ -3302,9 +3302,8 @@ void SemanticAnalysis::construction_order(EntityIndex c,
     for (EntityIndex base_index : cls->bases())
         if (!entity_table[base_index].virtual_base)
             order.append(base_index);
-    for (EntityIndex member_index : cls->members())
-        if (!entity_table[member_index].base_subobject)
-            order.append(member_index);
+    for (EntityIndex member : cls->data_members())
+        order.append(member);
 }
 
 SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
@@ -3431,16 +3430,14 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    for (EntityIndex vb : cls->virtual_bases())
-        out.append(base_class_of(vb));
+    for (sema::Class base : cls->virtual_base_classes())
+        out.append(base.index());
     for (EntityIndex base : cls->bases())
-        if (!entity_table[base].virtual_base)
+        if (!entity_table[base].virtual_base &&
+            is_class_entity(base_class_of(base)))
             out.append(base_class_of(base));
-    for (EntityIndex member : cls->members()) {
-        const Entity &m = entity_table[member];
-        if (m.base_subobject)
-            continue;
-        QualifiedType t = m.type;
+    for (EntityIndex member : cls->data_members()) {
+        QualifiedType t = entity_table[member].type;
         bool empty = false;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             const struct Type &dim = type_table[t.unqualified()];
@@ -3497,12 +3494,12 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(EntityIndex c,
                 return false;
         return true;
     }
-    const Entity &x = entity_table[c];
-    for (EntityIndex member_index : members_of(x)) {
-        const Entity &m = entity_table[member_index];
-        if (!m.base_subobject && element_class(m.type) == k)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
+    for (EntityIndex member : cls->data_members())
+        if (element_class(entity_table[member].type) == k)
             return true;
-    }
     return false;
 }
 

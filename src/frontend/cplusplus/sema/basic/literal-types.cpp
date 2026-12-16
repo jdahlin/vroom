@@ -88,7 +88,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
         Optional<sema::Class> y = as_class(k);
         if (!y)
             return Constness::Unknown;
-        if (y->is_aggregate()) {
+        if (y->aggregate()) {
             /* an aggregate's default initialization: as its implicit
                constructor would do */
             return implicit_default_constexpr(k);
@@ -120,11 +120,8 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
         result = both(result, subobject_class(b->index()));
     }
     bool union_initialized = false;
-    for (EntityIndex member : cls->members()) {
+    for (EntityIndex member : cls->data_members()) {
         const Entity &m = entity_table[member];
-        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
-            m.base_subobject)
-            continue;
         if (m.details().default_initializer) {
             union_initialized = true;
             continue;
@@ -175,7 +172,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
     }
     /* "an aggregate type, or has at least one constexpr constructor ...
        that is not a copy or move constructor" */
-    if (!cls->is_aggregate()) {
+    if (!cls->aggregate()) {
         /* the implicitly declared ones: constexpr when they would satisfy
            a constexpr constructor's requirements ([class.default.ctor]/4,
            [class.copy.ctor]/12), which analysis does not check */
@@ -250,11 +247,9 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
     }
     if (cls->is_union() && x.member_count)
         members = Constness::NotConstant;
-    for (EntityIndex member_index : cls->members()) {
-        /* (a base is judged below: once, or a tuple of n elements, a chain
-           of n bases, takes 2^n steps) */
-        if (entity_table[member_index].base_subobject)
-            continue;
+    /* (a base is judged below: once, or a tuple of n elements, a chain of n
+       bases, takes 2^n steps) */
+    for (EntityIndex member_index : cls->data_members()) {
         QualifiedType m = entity_table[member_index].type;
         Constness literal = Constness::NotConstant;
         if (!m.cv().has(cv_volatile))

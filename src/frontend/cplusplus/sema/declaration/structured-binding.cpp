@@ -467,8 +467,8 @@ uint32_t SemanticAnalysis::binding_member_count(EntityIndex c) const
         if (binding_data_member(m))
             count++;
     }
-    for (EntityIndex base : cls->bases())
-        count += binding_member_count(base_class_of(base));
+    for (sema::Class base : cls->base_classes())
+        count += binding_member_count(base.index());
     return count;
 }
 
@@ -499,9 +499,8 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
         own++;
     }
     EntityIndex with_members = 0;
-    for (EntityIndex base_index : cls->bases()) {
-        EntityIndex b = base_class_of(base_index);
-        if (!binding_member_count(b))
+    for (sema::Class base : cls->base_classes()) {
+        if (!binding_member_count(base.index()))
             continue;
         if (own || with_members)
             return ill_formed(n,
@@ -509,7 +508,7 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
                               "direct members of E or of the same base "
                               "class of E",
                               "dcl.struct.bind");
-        with_members = b;
+        with_members = base.index();
     }
     if (with_members)
         return binding_members_class(n, with_members, holder);

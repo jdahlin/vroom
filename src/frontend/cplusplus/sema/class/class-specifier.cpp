@@ -25,6 +25,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -2286,10 +2287,13 @@ EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
  */
 bool SemanticAnalysis::is_aggregate(EntityIndex c) const
 {
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
     const Entity &x = entity_table[c];
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* /1.3: "no virtual functions" */
-    if (entity_table[c].details().dynamic)
+    if (cls->dynamic())
         return false;
     /* [dcl.init.aggr]/1.1: "no user-declared or inherited constructors"
        (C++20); "no user-provided, explicit, or inherited constructors"
@@ -2317,10 +2321,9 @@ bool SemanticAnalysis::is_aggregate(EntityIndex c) const
         if (b2.virtual_base || b2.access != Access::Public)
             return false;
     }
-    for (EntityIndex member : members_of(x)) {
+    /* (a base's access is the base-specifier's, checked above) */
+    for (EntityIndex member : cls->data_members()) {
         const Entity &m = entity_table[member];
-        if (m.base_subobject)
-            continue; /* its access is the base-specifier's, checked above */
         if (m.access != Access::Public)
             return false;
         /* C++11's [dcl.init.aggr]/1: "no brace-or-equal-initializers for

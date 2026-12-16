@@ -9430,7 +9430,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                 EntityIndex held = vtable_returns[slot];
                 if (vtable_slots[slot] == function && held &&
                     single_nonvirtual_path(got, held) &&
-                    derives_from(held, expected))
+                    class_of(held).derives_from(expected))
                     through = held;
             }
         OwnedArray<EntityIndex> steps, rest;

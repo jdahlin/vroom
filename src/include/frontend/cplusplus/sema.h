@@ -358,6 +358,8 @@ namespace sema
 class Enum;
 class Class;
 struct SubobjectSteps;
+struct DataMemberSteps;
+struct BaseClassSteps;
 struct PriorDeclaration;
 } // namespace sema
 
@@ -1585,7 +1587,8 @@ template <typename Steps> class EntityIterator
   public:
     /* the names std::forward_iterator reads */
     // NOLINTBEGIN(readability-identifier-naming)
-    using value_type = EntityIndex;
+    using value_type = decltype(Steps::value(
+        std::declval<const typename Steps::Source &>(), {}));
     using difference_type = std::ptrdiff_t;
     using iterator_concept = std::forward_iterator_tag;
     // NOLINTEND(readability-identifier-naming)
@@ -1595,7 +1598,7 @@ template <typename Steps> class EntityIterator
         : source(s), at(p)
     {
     }
-    EntityIndex operator*() const
+    value_type operator*() const
     {
         return Steps::value(*source, at);
     }
@@ -2811,6 +2814,8 @@ class SemanticAnalysis
     friend class sema::Enum;
     friend class sema::Class;
     friend struct sema::SubobjectSteps;
+    friend struct sema::DataMemberSteps;
+    friend struct sema::BaseClassSteps;
 
     /* [basic.link]: every declaration of the translation unit, in order */
     void translation_unit();
@@ -3177,9 +3182,8 @@ class SemanticAnalysis
     bool first_parameter_rvalue_reference(EntityIndex k) const;
     bool trivial_abi_applies(EntityIndex c) const;
     bool passes_by_dropped_trivial_abi(EntityIndex c) const;
-    /* [abi:definitions], [class.prop]/5 (std::is_empty): no non-static data
-       member but zero-width bit-fields, no virtual function or base, every
-       base empty (ext/clang/class-traits.cpp) */
+    /* sema::Class::empty of a class; an undefined base, whose error is
+       reported, has nothing in it */
     bool empty_class(EntityIndex c) const;
     /* a class whose implicit copy reads no value: no union, no scalar
        or array subobject ([class.copy.ctor]/14) */
@@ -6064,16 +6068,10 @@ class SemanticAnalysis
                                                          EntityIndex e) const;
     void layout_member_types(EntityIndex c, OwnedArray<TypeIndex> &out);
     bool first_data_class(EntityIndex c, EntityIndex &owner) const;
-    bool derives_from(EntityIndex d, EntityIndex b) const;
     AnalysisResult clang_base_of_trait(SyntaxRef n, bool virtual_base,
                                        ExpressionMeaning &m,
                                        bool interconvertible = false);
 
-  public:
-    bool polymorphic_class(EntityIndex c) const;
-
-  private:
-    bool virtual_destructor(EntityIndex c) const;
     /* the classes of c's mutable members (arrays too): their copy is made
        from a non-const object, so a T& constructor is not set aside */
     bool class_trivially_copyable(EntityIndex c) const;
@@ -8627,9 +8625,8 @@ class SemanticAnalysis
     record_written_parameter_names(FunctionTemplate &record,
                                    const OwnedArray<ParameterMeaning> &params)
     {
-        record.first_written_param =
-            static_cast<uint32_t>(written_parameter_names.size());
-        record.written_param_count = static_cast<uint32_t>(params.size());
+        record.first_written_param = written_parameter_names.size();
+        record.written_param_count = params.size();
         for (const ParameterMeaning &p : params) {
             uint32_t id = 0;
             if (p.id)
@@ -9818,7 +9815,7 @@ class SemanticAnalysis
            entities' index) */
         uint32_t first_parameter = 0;
         /* the member's name (record_template_member) */
-        TokenIndex name = {};
+        TokenIndex name;
         /* [temp.mem]/1: a member of a member class template, defined
            outside both (template<class T> template<class U> R
            X<T>::Y<U>::f(P) {...}): the record of X (member_class), which

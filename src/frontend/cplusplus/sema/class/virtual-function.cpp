@@ -80,15 +80,15 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
 {
     CheckedSpan<const QualifiedType> p =
         type_table.parameters(entity_table[e].type.unqualified());
-    bool overridden = false;
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
     for (QualifiedType parameter : p) {
-        QualifiedType t = referenced_type(parameter);
-        if (!is_class_type(t))
-            continue;
-        EntityIndex k = type_table[t.unqualified()].entity;
-        overridden = overridden || (k != c && !derives_from(c, k));
+        Optional<sema::Class> of = as_class(referenced_type(parameter));
+        if (of && of.value() != cls.value() && !cls->derives_from(of->index()))
+            return true;
     }
-    return overridden;
+    return false;
 }
 
 /* [class.virtual]/8: whether a direct base step is accessible where the
@@ -460,8 +460,8 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             }
             EntityIndex base_returned = returned_class(overridden);
             EntityIndex returned = returned_class(e);
-            if (base_returned && returned && base_returned != returned &&
-                derives_from(returned, base_returned) &&
+            Optional<sema::Class> derived = as_class(returned);
+            if (derived && derived->derives_from(base_returned) &&
                 !nonvirtual_subobjects(returned, base_returned))
                 return not_supported_because(
                     declaration, "class.virtual",
@@ -621,7 +621,7 @@ bool SemanticAnalysis::primary_base_choice(EntityIndex c,
         if (entity_table[specifier].virtual_base)
             continue;
         Optional<sema::Class> base = as_class(base_class_of(specifier));
-        if (base && base->is_dynamic())
+        if (base && base->dynamic())
             primary = specifier;
     }
     return true;
@@ -1309,11 +1309,8 @@ bool SemanticAnalysis::destructor_vtable_store_unneeded(EntityIndex c)
     const Entity &x = entity_table[c];
     if (x.final_)
         return true;
-    for (EntityIndex member_index : members_of(x)) {
-        const Entity &m = entity_table[member_index];
-        if (m.base_subobject)
-            continue;
-        EntityIndex k = element_class(m.type);
+    for (EntityIndex member : class_of(c).data_members()) {
+        EntityIndex k = element_class(entity_table[member].type);
         if (k && entity_table[k].kind == Entity::Kind::ClassType && destroys(k))
             return false;
     }

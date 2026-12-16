@@ -23,6 +23,7 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include <limits>
 
@@ -1342,7 +1343,8 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
                           "__builtin_get_vtable_pointer requires an argument "
                           "with a complete type",
                           "ext.clang");
-    if (!polymorphic_class(type_table[pointee.unqualified()].entity))
+    Optional<sema::Class> cls = as_class(pointee);
+    if (!cls || !cls->polymorphic())
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of polymorphic class pointer type",

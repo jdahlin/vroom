@@ -244,7 +244,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
            parenthesized list since C++20 only (P0960R3), where nothing
            converts a lone argument to it */
-        if (cls->is_aggregate() && count &&
+        if (cls->aggregate() && count &&
             (count != 1 || !is_class_type(arguments[0].type))) {
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
                 return AnalysisResult::WellFormed;

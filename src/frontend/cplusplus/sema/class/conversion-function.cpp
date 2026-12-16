@@ -282,10 +282,13 @@ bool SemanticAnalysis::conversion_ignores_value_category(EntityIndex c) const
 
 bool SemanticAnalysis::base_has_conversion_functions(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    return std::ranges::any_of(bases_of(x), [&](EntityIndex base_index) {
-        return has_conversion_functions(base_class_of(base_index));
-    });
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
+    for (sema::Class base : cls->base_classes())
+        if (has_conversion_functions(base.index()))
+            return true;
+    return false;
 }
 
 bool SemanticAnalysis::has_conversion_functions(EntityIndex c) const

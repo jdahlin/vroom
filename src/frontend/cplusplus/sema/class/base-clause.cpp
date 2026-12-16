@@ -488,12 +488,14 @@ uint32_t SemanticAnalysis::nonvirtual_subobjects(EntityIndex c,
 uint32_t SemanticAnalysis::base_subobjects(EntityIndex c,
                                            EntityIndex base) const
 {
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return 0;
     uint32_t count = nonvirtual_subobjects(c, base);
-    for (EntityIndex vb : class_of(c).virtual_bases()) {
-        EntityIndex v = base_class_of(vb);
-        if (v == base)
+    for (sema::Class v : cls->virtual_base_classes()) {
+        if (v.index() == base)
             count++;
-        count += nonvirtual_subobjects(v, base);
+        count += nonvirtual_subobjects(v.index(), base);
     }
     return count;
 }
@@ -1419,11 +1421,12 @@ EntityIndex SemanticAnalysis::nonvirtual_step(EntityIndex c,
 EntityIndex SemanticAnalysis::virtual_route(EntityIndex c,
                                             EntityIndex base) const
 {
-    for (EntityIndex vb : class_of(c).virtual_bases()) {
-        EntityIndex v = base_class_of(vb);
-        if (v == base || nonvirtual_subobjects(v, base))
-            return v;
-    }
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return 0;
+    for (sema::Class v : cls->virtual_base_classes())
+        if (v.index() == base || nonvirtual_subobjects(v.index(), base))
+            return v.index();
     return 0;
 }
 
