@@ -1661,6 +1661,7 @@ src/test/cxx/sema/gram/over.ics.list-initializer-list-of-array.cpp	-std=c++20	_Z
 src/test/cxx/sema/gram/over.ics.rank-declared-assignment-beats-implicit.cpp	-std=c++98	_Z1fR1D	_Z1gR1DRKS_
 src/test/cxx/sema/gram/over.ics.rank-identity-array-reference-beats-pointer.cpp	-std=c++98	_Z4testv
 src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	-std=c++20	_GLOBAL__sub_I_over.ics.rank_initializer_list.cpp	_Z1g1S	_ZGR1c0_	_ZGR1c_	__cxx_global_var_init	__cxx_global_var_init.1	__cxx_global_var_init.2	array_of_three	c	empty_list
+src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20	_Z4testR1DIiE
 src/test/cxx/sema/gram/over.match.copy-conversion-function-derived-prvalue.cpp	-std=c++98	_GLOBAL__sub_I_over.match.copy_conversion_function_derived_prvalue.cpp	__cxx_global_var_init	__cxx_global_var_init.1	c1	c3
 src/test/cxx/sema/gram/over.match.copy-conversion-to-reference.cpp	-std=c++98	_GLOBAL__sub_I_over.match.copy_conversion_to_reference.cpp	_ZL1c	_ZL2c2	__cxx_global_var_init	__cxx_global_var_init.1	e	f
 src/test/cxx/sema/gram/over.match.oper-assignment-conversion.cpp	-std=c++20

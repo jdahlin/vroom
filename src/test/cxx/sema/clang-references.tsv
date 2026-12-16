@@ -153506,8 +153506,9 @@
 @	src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	-std=c++20
 11:34	7:3
 12:34	8:3
-@	src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20 -isystem @RESOURCE@
-16:11	14:19
+@	src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20
+23:11	21:19
+24:38	23:9
 @	src/test/cxx/sema/gram/over.match.conv-ambiguous-reference-results.cpp	-std=c++98
 12:36	9:3	12:13
 14:15	13:13

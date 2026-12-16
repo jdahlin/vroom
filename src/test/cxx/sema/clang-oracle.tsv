@@ -4757,7 +4757,7 @@ src/test/cxx/sema/gram/over.match.best-conversion-template-builtin-ambiguous.cpp
 src/test/cxx/sema/gram/over.match.best-template-specializations-unordered-ambiguous.cpp	-std=c++98	err=9	syn=
 src/test/cxx/sema/gram/over.match.call-address-of-overload-set.cpp	-std=c++98	err=13,20	syn=
 src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	-std=c++20	err=18	syn=
-src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20 -isystem @RESOURCE@	err=	syn=3	fatal=3
+src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/over.match.conv-ambiguous-reference-results.cpp	-std=c++98	err=14	syn=
 src/test/cxx/sema/gram/over.match.copy-class-to-other-extended-vector.cpp	-std=c++98	err=10	syn=
 src/test/cxx/sema/gram/over.match.copy-constructor-and-conversion-function-ambiguous.cpp	-std=c++98	err=14	syn=
