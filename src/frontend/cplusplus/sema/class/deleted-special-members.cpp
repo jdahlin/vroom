@@ -11,6 +11,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -74,7 +75,7 @@ bool SemanticAnalysis::destructor_deleted_in(
     for (EntityIndex reported : cxx03_ill_formed_destructors)
         if (reported == c)
             return false;
-    if (cls.destructor() && entity_table[cls.destructor()].deleted)
+    if (cls.destructor() && function_of(cls.destructor()).is_deleted())
         return true;
     if (cls.destructor() && !entity_table[cls.destructor()].implicit)
         return false;

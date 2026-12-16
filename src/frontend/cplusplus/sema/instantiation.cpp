@@ -17,6 +17,7 @@
 #include <algorithm>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../parser/template/declared-templates.h"
@@ -1909,7 +1910,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     if (name && lookup_id == entity_table[scope].name) {
         if (EntityIndex d = class_of(scope).destructor())
             if (entity_table[d].member_definition_needed ||
-                (entity_table[d].virtual_ && !vtable_elsewhere) ||
+                (method_of(d).is_virtual() && !vtable_elsewhere) ||
                 (explicit_definition &&
                  explicitly_instantiated(d) ==
                      EntityDetails::InstantiationKind::Definition))
@@ -1941,7 +1942,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                     .parameter_count != static_cast<uint32_t>(written))
             continue;
         if (entity_table[overload].member_definition_needed ||
-            (entity_table[overload].virtual_ && !entity_table[overload].pure &&
+            (method_of(overload).is_virtual() && !entity_table[overload].pure &&
              !vtable_elsewhere) ||
             (explicit_definition &&
              explicitly_instantiated(overload) ==
@@ -2237,7 +2238,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             }
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
-            if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
+            if (!b.c || (b.function && !method_of(b.function).is_virtual() &&
                          !entity_table[b.function].member_definition_needed &&
                          explicitly_instantiated(b.function) !=
                              EntityDetails::InstantiationKind::Definition))

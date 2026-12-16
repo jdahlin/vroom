@@ -11,6 +11,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -251,7 +252,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
            (postfix_expression's call); a virtual call or a pointer to
            member is no use of it (a destructor is: [class.dtor]/12) */
         if (function && entity_table[function].pure &&
-            entity_table[function].virtual_ &&
+            method_of(function).is_virtual() &&
             entity_table[entity_table[function].enclosing]
                     .details()
                     .destructor != function)

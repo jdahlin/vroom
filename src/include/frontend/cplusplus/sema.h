@@ -359,9 +359,13 @@ class Enum;
 class Class;
 class Function;
 class Method;
+class VirtualMethod;
 class Constructor;
 class Destructor;
 class ConversionFunction;
+class Variable;
+class Field;
+class FunctionTemplate;
 struct PriorDeclaration;
 } // namespace sema
 
@@ -2880,12 +2884,21 @@ class SemanticAnalysis
     /* e as a non-static member function (including ctor/dtor/conversion) */
     Optional<sema::Method> as_method(EntityIndex e) const;
     sema::Method method_of(EntityIndex e) const;
+    Optional<sema::VirtualMethod> as_virtual_method(EntityIndex e) const;
     /* e as a constructor, destructor, or conversion function */
     Optional<sema::Constructor> as_constructor(EntityIndex e) const;
     sema::Constructor constructor_of(EntityIndex e) const;
     Optional<sema::Destructor> as_destructor(EntityIndex e) const;
     Optional<sema::ConversionFunction>
     as_conversion_function(EntityIndex e) const;
+    /* e as a variable or non-static data member (field) */
+    Optional<sema::Variable> as_variable(EntityIndex e) const;
+    sema::Variable variable_of(EntityIndex e) const;
+    Optional<sema::Field> as_field(EntityIndex e) const;
+    sema::Field field_of(EntityIndex e) const;
+    /* t as a template handle (function, class, variable, alias, concept) */
+    Optional<sema::FunctionTemplate> as_template(TemplateRef t) const;
+    sema::FunctionTemplate template_of(TemplateRef t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */

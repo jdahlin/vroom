@@ -14,6 +14,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
@@ -1232,7 +1233,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                      member_access_allowed(n.first_token(), deallocation, c));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
-        if (array && deallocation && entity_table[deallocation].deleted)
+        if (array && deallocation && function_of(deallocation).is_deleted())
             return AnalysisResult::WellFormed;
         /* without a cookie a runtime count is not recoverable while
            unwinding */

@@ -17,6 +17,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "common/span.h"
 
@@ -143,7 +144,7 @@ void SemanticAnalysis::defer_needs_of_instantiated_body(EntityIndex f)
     defer_next_body_needs = false;
     if (!defer || !f)
         return;
-    if (!entity_table[f].member_definition_needed && !entity_table[f].virtual_)
+    if (!entity_table[f].member_definition_needed && !method_of(f).is_virtual())
         needs_deferred_by = f;
     else
         needs_deferred_by = 0;
@@ -267,7 +268,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
     if (skip_unneeded_member_body) {
         skip_unneeded_member_body = false;
         if (f && !entity_table[f].member_definition_needed &&
-            !entity_table[f].virtual_ &&
+            !method_of(f).is_virtual() &&
             explicitly_instantiated(f) !=
                 EntityDetails::InstantiationKind::Definition) {
             entity_table[f].defined = false;
@@ -549,7 +550,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            [class.free]): an ambiguous lookup, none usual, or a deleted
            one makes the definition ill-formed (an implicit destructor's
            is the class's, virtual-function.cpp) */
-        if (entity_table[f].virtual_ && !entity_table[f].deleted &&
+        if (method_of(f).is_virtual() && !function_of(f).is_deleted() &&
             !entity_table[owner].instantiation) {
             EntityIndex chosen{};
             bool sized = false;
@@ -559,7 +560,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 chosen, sized);
             if (dr != AnalysisResult::WellFormed)
                 result = worse(result, dr);
-            else if (chosen && entity_table[chosen].deleted)
+            else if (chosen && function_of(chosen).is_deleted())
                 result = worse(
                     result,
                     ill_formed(definition,
@@ -740,7 +741,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            value and has no return statement flows off its end
            ([stmt.return]/2), which clang diagnoses until C++23 */
         if (!b.has(LanguageFeature::ConstexprWithoutConstantResult) &&
-            !returns_void && !found.returns && !entity_table[f].deleted)
+            !returns_void && !found.returns && !function_of(f).is_deleted())
             result =
                 worse(result,
                       ill_formed_at_token(first_token(compound),

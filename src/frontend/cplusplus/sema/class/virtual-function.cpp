@@ -555,7 +555,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                                    "of a virtual function",
                                    "class.mem");
     }
-    if (entity_table[e].deleted)
+    if (function_of(e).is_deleted())
         return not_supported_because(
             declaration, "class.virtual",
             "a deleted virtual function that overrides nothing");
@@ -750,12 +750,12 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        table that has it ([class.dtor]/4) */
     EntityIndex written = class_of(c).destructor();
     if (!written ||
-        (entity_table[written].implicit && !entity_table[written].virtual_)) {
+        (entity_table[written].implicit && !method_of(written).is_virtual())) {
         bool virtual_destructor = false;
         for (EntityIndex base_index : bases_of(x)) {
             EntityIndex b = base_class_of(base_index);
             EntityIndex bd = class_of(b).destructor();
-            if (bd && entity_table[bd].virtual_)
+            if (bd && method_of(bd).is_virtual())
                 virtual_destructor = true;
         }
         if (virtual_destructor) {
@@ -782,7 +782,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     for (EntityIndex k : classes) {
         EntityIndex kd = class_of(k).destructor();
         if (!(subobject_destructor_inaccessible(c, k) ||
-              (kd && entity_table[kd].deleted)))
+              (kd && function_of(kd).is_deleted())))
             continue;
         EntityIndex own = class_of(c).destructor();
         /* (a user-provided destructor's subobject destructions are checked
@@ -797,7 +797,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         /* C++03 has no deleted functions: [impl.clang] a virtual implicit
            destructor is defined with the class (its virtual table), whose
            definition is ill-formed, the class complete all the same */
-        if (own && entity_table[own].virtual_ &&
+        if (own && method_of(own).is_virtual() &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
             /* (an instantiated class's: reported where its destructor is
                first used, require_destructor_definition; nothing is
@@ -817,7 +817,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
         if (own)
             entity_table[own].deleted = true;
-        if (own && entity_table[own].virtual_) {
+        if (own && method_of(own).is_virtual()) {
             /* [class.virtual]/17: "A function with a deleted definition
                shall not override a function that does not have a deleted
                definition." */
@@ -828,16 +828,16 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 EntityIndex bd = class_of(base_class_of(base)).destructor();
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
-                if (bd && entity_table[bd].virtual_ &&
-                    !entity_table[bd].deleted && instantiation_depth)
+                if (bd && method_of(bd).is_virtual() &&
+                    !function_of(bd).is_deleted() && instantiation_depth)
                     return ill_formed(n,
                                       "a function with a deleted "
                                       "definition shall not override a "
                                       "function that does not have a "
                                       "deleted definition",
                                       "class.virtual");
-                if (bd && entity_table[bd].virtual_ &&
-                    !entity_table[bd].deleted) {
+                if (bd && method_of(bd).is_virtual() &&
+                    !function_of(bd).is_deleted()) {
                     (void)recovered_error_at(n.first_token(),
                                              "a function with a deleted "
                                              "definition shall not override "
@@ -1094,8 +1094,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             "a virtual override in a secondary virtual table that is ambiguous "
             "or adjusted across a virtual base");
     /* (a deleted destructor is never defined: no deleting destructor) */
-    if (destructor && entity_table[destructor].virtual_ &&
-        !entity_table[destructor].deleted) {
+    if (destructor && method_of(destructor).is_virtual() &&
+        !function_of(destructor).is_deleted()) {
         /* [class.dtor]/12: "At the point of definition of a virtual
            destructor (including an implicit definition), the non-array
            deallocation function is determined as if for the expression
@@ -1151,7 +1151,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (d.deallocation && dtor_defined &&
             ((entity_table[d.deallocation].access == Access::Private &&
               entity_table[d.deallocation].enclosing != c) ||
-             entity_table[d.deallocation].deleted))
+             function_of(d.deallocation).is_deleted()))
         /* [class.dtor]/6: the destructor is deleted when the lookup
                "results in an ambiguity or in a function that is deleted
                or inaccessible from the destructor" (access from the

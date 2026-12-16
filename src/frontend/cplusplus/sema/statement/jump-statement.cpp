@@ -12,6 +12,7 @@
  * coroutine-return-statement is coroutine-return-statement.cpp's.
  */
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "../../parser/statement/ambiguity-resolution.h"
 
@@ -341,7 +342,7 @@ bool SemanticAnalysis::template_beside_deleted_copy(EntityIndex c) const
     special_members(c, ImplicitMember::CopyConstructor, copies);
     bool deleted = false;
     for (EntityIndex k : copies)
-        deleted |= entity_table[k].deleted;
+        deleted |= function_of(k).is_deleted();
     return deleted;
 }
 

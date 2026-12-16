@@ -31,6 +31,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -68,7 +69,7 @@ bool SemanticAnalysis::move_assignment_operator(EntityIndex f,
    that uses it), or by a declaration whose function-body is = delete */
 bool SemanticAnalysis::declared_deleted(EntityIndex f) const
 {
-    if (entity_table[f].deleted)
+    if (function_of(f).is_deleted())
         return true;
     for (uint32_t d = entity_table[f].first_declaration; d;
          d = entity_table.declaration(d).next) {
@@ -318,7 +319,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
-        if (entity_table[f].implicit && !entity_table[f].deleted &&
+        if (entity_table[f].implicit && !function_of(f).is_deleted() &&
             !entity_table[f].definition && (named || !entity_table[f].trivial))
             operators.append(f);
     QualifiedType self =

@@ -20,6 +20,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -2012,7 +2013,7 @@ bool SemanticAnalysis::has_user_constructor_template(EntityIndex c) const
     for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(i)];
-        if (t.name == held && !entity_table[t.entity].deleted &&
+        if (t.name == held && !function_of(t.entity).is_deleted() &&
             !(t.definition && t.definition.size() &&
               deleted_body(last_element(t.definition.elements()))))
             return true;
@@ -2827,7 +2828,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
     if (omitted &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
         for (EntityIndex k : constructors_of(base))
-            if (entity_table[k].deleted &&
+            if (function_of(k).is_deleted() &&
                 !type_table[entity_table[k].type.unqualified()].parameter_count)
                 return ill_formed_at_token(list.end_token() - 1,
                                            "call to deleted constructor of an "

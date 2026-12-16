@@ -27,6 +27,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
@@ -3892,7 +3893,7 @@ AnalysisResult SemanticAnalysis::template_call(
         /* the only template of the name, its definition deleted
            (std::ranges::swap's poison pill) */
         if (substituting && specialization &&
-            entity_table[specialization].deleted) {
+            function_of(specialization).is_deleted()) {
             VTRY(referred, deleted_use(name, specialization));
         }
     }
@@ -4129,7 +4130,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        requires-expression's requirement then unsatisfied); one chosen by
        overload resolution is checked there */
     if (called && entity_table[called].kind == Entity::Kind::Function &&
-        entity_table[called].deleted && !entity_table[called].instantiation &&
+        function_of(called).is_deleted() &&
+        !entity_table[called].instantiation &&
         (substituting || function_state.active)) {
         VTRY(referred, deleted_use(n.first_token(), called));
     }
@@ -4264,7 +4266,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     /* (a closure's function call operator may be constexpr without the
        specifier: [expr.prim.lambda.closure]/4, evaluate_invocation) */
     if (called && !entity_table[called].constexpr_ &&
-        !(entity_table[called].virtual_ &&
+        !(method_of(called).is_virtual() &&
           tokens.files.behavior.edition >= StandardEdition::Cplusplus20) &&
         !(entity_table[called].enclosing &&
           entity_table[entity_table[called].enclosing].details().lambda) &&
@@ -4289,7 +4291,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        definition of it */
     bool pure_dispatched =
         called && member && entity_table[called].pure &&
-        entity_table[called].virtual_ &&
+        method_of(called).is_virtual() &&
         class_of(entity_table[called].enclosing).destructor() != called &&
         (operator_expression || !callee_is_qualified(n));
     if (called && !unevaluated && !pure_dispatched &&
@@ -4315,7 +4317,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     /* [class.virtual]/16: "Explicit qualification with the scope operator
        ([expr.prim.id.qual]) suppresses the virtual call mechanism" */
     bool dispatched = false;
-    if (member && entity_table[member].virtual_)
+    if (member && method_of(member).is_virtual())
         /* [over.match.oper]/2: an operator expression is the call of
            x.operator@(y), a call of an unqualified name */
         dispatched = operator_expression || !callee_is_qualified(n);
@@ -4447,8 +4449,8 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
             for (EntityIndex k : constructors)
                 if (copy_or_move_constructor(argument_type.entity, k)) {
                     any = true;
-                    usable =
-                        usable || (!entity_table[k].deleted && accessible(k));
+                    usable = usable ||
+                             (!function_of(k).is_deleted() && accessible(k));
                 }
             if (any && !usable)
                 return ill_formed(n,

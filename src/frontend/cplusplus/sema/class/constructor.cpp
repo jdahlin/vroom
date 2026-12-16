@@ -36,6 +36,7 @@
 
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -2122,7 +2123,7 @@ AnalysisResult SemanticAnalysis::construct(
     VTRY(allowed,
          member_access_allowed(at.first_token(), chosen, object_class));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
-    if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
+    if (entity_table[chosen].implicit && function_of(chosen).is_deleted() &&
         ((arguments.empty() && cxx03_default_used(c)) ||
          (!arguments.empty() && cxx03_copy_used(c)))) {
         zero_initialized(type, at.first_token(), result);
@@ -3607,8 +3608,8 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                               "no prospective destructor of the class is "
                               "viable",
                               "class.dtor");
-        if (!destruction && entity_table[f].defaulted &&
-            entity_table[f].implicit && !entity_table[f].virtual_) {
+        if (!destruction && function_of(f).is_defaulted() &&
+            entity_table[f].implicit && !method_of(f).is_virtual()) {
             entity_table[f].trivial = true;
             entity_table.set(entity_table[c], &EntityDetails::destructor,
                              EntityIndex());
@@ -3651,7 +3652,7 @@ bool SemanticAnalysis::user_declares_constructor(EntityIndex c) const
     OwnedArray<EntityIndex> constructors;
     every_constructor(c, constructors);
     for (EntityIndex f : constructors)
-        declares |= !entity_table[f].implicit || entity_table[f].defaulted;
+        declares |= !entity_table[f].implicit || function_of(f).is_defaulted();
     return declares;
 }
 
@@ -3932,7 +3933,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
             entity_table.set(f, &EntityDetails::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
-            f.deleted = entity_table[k].deleted || others_deleted;
+            f.deleted = function_of(k).is_deleted() || others_deleted;
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
@@ -4344,7 +4345,7 @@ AnalysisResult SemanticAnalysis::implicit_definitions(EntityIndex c,
 {
     OwnedArray<EntityIndex> implicit;
     for (EntityIndex k : constructors_of(c))
-        if (entity_table[k].implicit && !entity_table[k].deleted)
+        if (entity_table[k].implicit && !function_of(k).is_deleted())
             implicit.append(k);
     if (class_of(c).destructor() &&
         entity_table[class_of(c).destructor()].implicit)

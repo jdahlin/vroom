@@ -17,6 +17,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -198,7 +199,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                followed for a class that cannot be */
             if (!u_reference)
                 for (EntityIndex k : constructors_of(uc))
-                    if (entity_table[k].deleted &&
+                    if (function_of(k).is_deleted() &&
                         copy_or_move_constructor(uc, k))
                         return not_supported_because(
                             n, "dcl.init.ref",

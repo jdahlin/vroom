@@ -158,6 +158,28 @@ class Method : public Function
     }
 };
 
+/* [class.virtual]: a virtual member function. */
+class VirtualMethod : public Method
+{
+  public:
+    VirtualMethod() = default;
+    uint32_t vtable_slot() const
+    {
+        return analysis->entity_table[id].details().vtable_slot;
+    }
+    bool overrides(EntityIndex base_fn) const
+    {
+        return analysis->overrides_function(id, base_fn);
+    }
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    VirtualMethod(const SemanticAnalysis &context, EntityIndex fn)
+        : Method(context, fn)
+    {
+    }
+};
+
 /* [class.ctor]: a constructor of a class. */
 class Constructor : public Method
 {
@@ -245,6 +267,15 @@ inline Optional<sema::Method> SemanticAnalysis::as_method(EntityIndex e) const
 inline sema::Method SemanticAnalysis::method_of(EntityIndex e) const
 {
     return sema::Method(*this, e);
+}
+
+inline Optional<sema::VirtualMethod>
+SemanticAnalysis::as_virtual_method(EntityIndex e) const
+{
+    if (!e || entity_table[e].kind != Entity::Kind::Function ||
+        !entity_table[e].virtual_)
+        return {};
+    return sema::VirtualMethod(*this, e);
 }
 
 inline Optional<sema::Constructor>

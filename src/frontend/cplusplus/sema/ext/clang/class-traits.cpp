@@ -11,6 +11,7 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -97,7 +98,7 @@ bool SemanticAnalysis::virtual_destructor(EntityIndex c) const
     if (!cls)
         return false;
     EntityIndex dtor = cls->destructor();
-    if (dtor && entity_table[dtor].virtual_)
+    if (dtor && method_of(dtor).is_virtual())
         return true;
     for (EntityIndex base_index : cls->bases())
         if (virtual_destructor(base_class_of(base_index)))
@@ -140,7 +141,7 @@ bool SemanticAnalysis::class_trivially_copyable(EntityIndex c) const
 bool SemanticAnalysis::trivial_or_deleted_destructor(EntityIndex c) const
 {
     EntityIndex d = class_of(c).destructor();
-    if (d && (entity_table[d].virtual_ ||
+    if (d && (method_of(d).is_virtual() ||
               (!entity_table[d].implicit && !declared_deleted(d))))
         return false;
     OwnedArray<EntityIndex> classes;
@@ -1544,7 +1545,8 @@ bool SemanticAnalysis::copy_or_move_available(EntityIndex c) const
     every_constructor(c, constructors);
     bool available = entity_table[c].bytewise_construction;
     for (EntityIndex k : constructors)
-        available |= !entity_table[k].deleted && copy_or_move_constructor(c, k);
+        available |=
+            !function_of(k).is_deleted() && copy_or_move_constructor(c, k);
     return available;
 }
 
@@ -1561,12 +1563,12 @@ bool SemanticAnalysis::trivial_for_calls(EntityIndex c) const
     if (cls.is_dynamic())
         return false;
     for (EntityIndex k : cls.constructors())
-        if (!entity_table[k].implicit && !entity_table[k].deleted &&
+        if (!entity_table[k].implicit && !function_of(k).is_deleted() &&
             copy_or_move_constructor(c, k))
             return false;
     EntityIndex destructor = cls.destructor();
     if (destructor && !entity_table[destructor].implicit &&
-        !entity_table[destructor].deleted)
+        !function_of(destructor).is_deleted())
         return false;
     /* [impl.clang] a template's specialization that trivial_abi was
        dropped from for its base or member: what it declares implicitly
@@ -1599,7 +1601,7 @@ bool SemanticAnalysis::passable_through_ellipsis(EntityIndex c) const
     for (EntityIndex k : constructors)
         /* (a private or protected one is accessed from the call's context,
            which is not decided here: not passed) */
-        if ((entity_table[k].deleted ||
+        if ((function_of(k).is_deleted() ||
              entity_table[k].access != Access::Public) &&
             !ignored_by_overload_resolution(k) &&
             copy_or_move_constructor(c, k))

@@ -12,6 +12,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -436,7 +437,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         return not_supported_because(
             n, "class.temporary",
             "a destructor call on a class or array prvalue");
-    if (entity_table[destructor].virtual_ && !qualified) {
+    if (method_of(destructor).is_virtual() && !qualified) {
         /* [class.virtual]/16: the final overrider */
         ExpressionMeaning address;
         address.type =

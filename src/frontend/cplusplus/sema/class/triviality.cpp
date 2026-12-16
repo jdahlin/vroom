@@ -12,6 +12,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -77,8 +78,8 @@ bool SemanticAnalysis::trivial_class(EntityIndex c) const
     special_members(c, ImplicitMember::MoveConstructor, members);
     bool available = entity_table[c].bytewise_construction, trivial = true;
     for (EntityIndex f : members) {
-        available |= !entity_table[f].deleted;
-        trivial &= entity_table[f].deleted || entity_table[f].trivial;
+        available |= !function_of(f).is_deleted();
+        trivial &= function_of(f).is_deleted() || entity_table[f].trivial;
     }
     return available && trivial && !destroys(c);
 }

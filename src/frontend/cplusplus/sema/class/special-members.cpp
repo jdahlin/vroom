@@ -9,6 +9,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -146,7 +147,7 @@ EntityIndex SemanticAnalysis::user_declared_member(EntityIndex c,
     EntityIndex found;
     /* (one whose constraints are not satisfied is declared too) */
     for (EntityIndex f : members)
-        if ((!entity_table[f].implicit || entity_table[f].defaulted) &&
+        if ((!entity_table[f].implicit || function_of(f).is_defaulted()) &&
             (!found || (entity_table[found].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
             found = f;
@@ -188,7 +189,7 @@ bool SemanticAnalysis::explicit_default_constructor(EntityIndex c) const
 bool SemanticAnalysis::defaults_member(EntityIndex c, ImplicitMember kind) const
 {
     EntityIndex f = user_declared_member(c, kind);
-    return f && entity_table[f].defaulted;
+    return f && function_of(f).is_defaulted();
 }
 
 /* whether class c, whose definition is complete, has no entity for its
@@ -238,7 +239,7 @@ bool SemanticAnalysis::subobjects_copy_from_const(EntityIndex c,
 bool SemanticAnalysis::user_declared_destructor(EntityIndex c) const
 {
     EntityIndex f = destructor_of(c);
-    return f && (!entity_table[f].implicit || entity_table[f].defaulted);
+    return f && (!entity_table[f].implicit || function_of(f).is_defaulted());
 }
 
 bool SemanticAnalysis::assigns(ImplicitMember kind)
@@ -269,7 +270,7 @@ bool SemanticAnalysis::trivially_declared(EntityIndex c, ImplicitMember kind,
     bool trivial = !members.empty() || bytewise_member(c, kind);
     for (EntityIndex f : members)
         trivial &=
-            entity_table[f].trivial && !(usable && entity_table[f].deleted);
+            entity_table[f].trivial && !(usable && function_of(f).is_deleted());
     return trivial;
 }
 
@@ -370,7 +371,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
         OwnedArray<EntityIndex> members;
         special_members(k, kind, members);
         for (EntityIndex f : members)
-            if (entity_table[f].implicit && entity_table[f].deleted)
+            if (entity_table[f].implicit && function_of(f).is_deleted())
                 return {.use = SpecialMemberChoice::Use::Deleted,
                         .trivial = trivially_declared(k, kind)};
     }

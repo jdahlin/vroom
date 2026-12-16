@@ -39,6 +39,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
@@ -2456,7 +2457,7 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
        which the object's value does not list) */
     EntityIndex holder = entity_table[p.designator].enclosing;
     if (object.kind != Type::Kind::ClassType ||
-        entity_table[p.designator].virtual_ ||
+        method_of(p.designator).is_virtual() ||
         (entity_table[holder].kind == Entity::Kind::ClassType &&
          entity_table[holder].details().anonymous_object))
         return CONST_UNKNOWN;
@@ -7875,8 +7876,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             /* ([expr.eq]/4.2: unspecified only when both are non-null; a
                null one compares unequal to any other, virtual or not) */
             if (p.designator && q.designator &&
-                (entity_table[p.designator].virtual_ ||
-                 entity_table[q.designator].virtual_)) {
+                (method_of(p.designator).is_virtual() ||
+                 method_of(q.designator).is_virtual())) {
                 if (state.potential)
                     return CONST_UNKNOWN;
                 return CONST_NOT_CONSTANT_RULE;
@@ -9351,7 +9352,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     EntityIndex function = called;
     /* [expr.const]/5.4 (C++20 allowed it): an invocation of a virtual
        function, called through its dynamic type or not */
-    if (entity_table[function].virtual_ &&
+    if (method_of(function).is_virtual() &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus20)
         return CONST_NOT_CONSTANT_RULE;
     if (x.as<SemanticNode::Kind::Call>().virtual_call() &&

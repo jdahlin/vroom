@@ -32,6 +32,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
@@ -707,7 +708,7 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     if (x.kind != Type::Kind::ClassType)
         return true;
     EntityIndex d = class_of(x.entity).destructor();
-    return !d || (accessible(d, x.entity) && !entity_table[d].deleted);
+    return !d || (accessible(d, x.entity) && !function_of(d).is_deleted());
 }
 
 /* whether a class is among c's bases more than once (by two paths,

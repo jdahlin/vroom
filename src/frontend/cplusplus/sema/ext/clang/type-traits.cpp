@@ -36,6 +36,7 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -553,7 +554,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         OwnedArray<EntityIndex> constructors;
         every_constructor(c, constructors);
         for (EntityIndex k : constructors)
-            trivial |= entity_table[k].trivial && !entity_table[k].deleted;
+            trivial |= entity_table[k].trivial && !function_of(k).is_deleted();
         answer = trivial;
         break;
     }
@@ -599,7 +600,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
         EntityIndex d = destructor_of(t.entity);
-        if (d && (entity_table[d].deleted ||
+        if (d && (function_of(d).is_deleted() ||
                   entity_table[d].access != Access::Public))
             return false;
     }

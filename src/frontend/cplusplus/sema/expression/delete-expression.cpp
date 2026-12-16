@@ -10,6 +10,7 @@
 
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/function.h"
 #include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
@@ -171,7 +172,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     if (!incomplete && alignment_of_type(object_type) > 16 &&
         (!over_aligned || !align_val_type(align_type) ||
          (c && class_of(c).destructor() &&
-          entity_table[class_of(c).destructor()].virtual_)))
+          method_of(class_of(c).destructor()).is_virtual())))
         return not_supported_because(n, "expr.delete",
                                      "an over-aligned delete without aligned "
                                      "deallocation or with virtual dtor");
@@ -218,7 +219,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                 n, "expr.delete",
                 "a destroying operator delete inherited from a base class");
         if (destroying && class_of(c).destructor() &&
-            entity_table[class_of(c).destructor()].virtual_)
+            method_of(class_of(c).destructor()).is_virtual())
             /* the deleting destructor would call it */
             return not_supported_because(
                 n, "expr.delete",
@@ -346,7 +347,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     NodeOperands operands = {
         .c = call.node, .computation = deleted.type, .value = cookie << 32};
     if (!array && c && class_of(c).destructor() &&
-        entity_table[class_of(c).destructor()].virtual_) {
+        method_of(class_of(c).destructor()).is_virtual()) {
         /* ... but ::delete's global deallocation function is called here,
            after the complete object destructor */
         operands.value |= 1;
