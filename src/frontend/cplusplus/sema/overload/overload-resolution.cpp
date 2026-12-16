@@ -85,6 +85,33 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
  * never converts to an array X: brace elision belongs to the
  * initialization ([dcl.init.aggr]/15), not to the conversion sequence.
  */
+/* whether the clause is, the whole of it, name{...} or name(...) */
+bool SemanticAnalysis::is_cast_to(SyntaxElement clause, uint32_t name) const
+{
+    if (clause.is_token())
+        return false;
+    TokenIndex first = clause.first_token();
+    TokenIndex end = tree[clause].end_token;
+    if (end - first < 3 || tokens[first].kind != TokenKind::Identifier ||
+        tokens.identifier(first) != name ||
+        (!is_operator(tokens[first + 1], PreprocessingOpOrPunc::LeftBrace) &&
+         !is_operator(tokens[first + 1],
+                      PreprocessingOpOrPunc::LeftParenthesis)))
+        return false;
+    unsigned depth = 0;
+    for (TokenIndex t = first + 1; t < end; t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis))
+            depth++;
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::RightBrace) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::RightParenthesis))
+            depth--;
+        if (!depth)
+            return t + 1 == end;
+    }
+    return false;
+}
+
 /* [impl.clang] a candidate is not viable when a list mixing designated and
    positional clauses initializes a member of its aggregate twice */
 bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
@@ -131,7 +158,11 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
                 return false;
             const struct Type &e = type_table[entity_table[elements[at].member]
                                                   .type.unqualified()];
-            if (e.kind == Type::Kind::Array || e.kind == Type::Kind::ClassType)
+            /* (B{1} for a member of class B is that whole member) */
+            bool whole = e.kind == Type::Kind::ClassType &&
+                         is_cast_to(clauses[i], entity_table[e.entity].name);
+            if (e.kind == Type::Kind::Array ||
+                (e.kind == Type::Kind::ClassType && !whole))
                 return false;
         }
         if (initialized[at])
@@ -425,7 +456,9 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::list_elements_sequence(
             QualifiedType to =
                 QualifiedType::make(element.unqualified(), cv_none);
             substituting++;
+            overload_probes++;
             AnalysisResult r = list_initialization(clause, to, false, value);
+            overload_probes--;
             substituting--;
             bool rolled_back = undo_substitution(mark);
             if (r == AnalysisResult::IllFormed && rolled_back)
@@ -737,11 +770,13 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                one a candidate not chosen would call is not
                                instantiated: its body may be ill-formed) */
                             substituting++;
+                            overload_probes++;
                             unevaluated++;
                             r = list_initialization(
                                 written_arguments.value()[k], list_target,
                                 false, value);
                             unevaluated--;
+                            overload_probes--;
                             substituting--;
                             rolled_back = undo_substitution(mark);
                         }
