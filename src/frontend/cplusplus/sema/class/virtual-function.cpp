@@ -615,14 +615,13 @@ bool SemanticAnalysis::primary_base_choice(EntityIndex c,
                                            EntityIndex &primary) const
 {
     const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count && !primary; i++) {
-        EntityIndex specifier = class_bases[x.details().first_base + i];
+    for (EntityIndex specifier : bases_of(x)) {
+        if (primary)
+            break;
         const Entity &base = entity_table[specifier];
         if (base.virtual_base)
             continue;
-        if (entity_table[type_table[base.type.unqualified()].entity]
-                .details()
-                .dynamic)
+        if (entity_table[base_class_of(specifier)].details().dynamic)
             primary = specifier;
     }
     return true;

@@ -1343,10 +1343,11 @@ void SemanticAnalysis::member_declaring_fields(
     }
     if (!out.empty())
         return;
-    for (uint32_t i = 0; i < x.details().base_count && out.empty(); i++) {
+    for (EntityIndex base_spec : bases_of(x)) {
+        if (!out.empty())
+            break;
         const struct Type &b =
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()];
+            type_table[entity_table[base_spec].type.unqualified()];
         if (b.kind == Type::Kind::ClassType)
             member_declaring_fields(b.entity, out);
     }

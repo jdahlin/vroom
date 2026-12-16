@@ -270,11 +270,8 @@ bool SemanticAnalysis::conversion_ignores_value_category(EntityIndex c) const
     if (entity_table[c].kind != Entity::Kind::ClassType)
         return false;
     const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        if (!conversion_ignores_value_category(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+    for (EntityIndex base_spec : bases_of(x))
+        if (!conversion_ignores_value_category(base_class_of(base_spec)))
             return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
