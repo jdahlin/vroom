@@ -4917,6 +4917,7 @@ src/test/cxx/sema/gram/temp.names-template-keyword-without-arguments.cpp	-std=c+
 src/test/cxx/sema/gram/temp.over-member-template-deduction-conflict.cpp	-std=c++98	err=11,13	syn=
 src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	-std=c++20	err=8	syn=
 src/test/cxx/sema/gram/temp.param-function-type-parameter-adjusted.cpp	-std=c++17	err=	syn=
 src/test/cxx/sema/gram/temp.param-member-definition-default.cpp	-std=c++98	err=4,7	syn=
