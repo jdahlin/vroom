@@ -45,7 +45,7 @@ int main()
     P2 q{1, 7};
     if (read(&p[0]) != 42 || read(&p[1]) != 54)
         return 1;
-    if (__builtin_offsetof(P1, s) != 9 || b.t != 2.5 || q.i != 7)
+    if (__builtin_offsetof(P1, s) != 5 || b.t != 2.5 || q.i != 7)
         return 2;
     return 0;
 }

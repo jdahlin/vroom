@@ -375,6 +375,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
         L.vector_size = std::max(static_cast<int>(vir::type_size(insn.type)),
                                  L.vector_size);
+    x64_vir_ms_wide_registers_restrict(f, L.vector_size, ms, &regs);
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (L.vector_size == 64 &&
         x86_feature_has(cc::x86_features_get(e->compile_context, sym),

@@ -10,6 +10,7 @@
  * implemented; callers must never use the Itanium layout as a fallback.
  */
 #include <algorithm>
+#include <bit>
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -231,6 +232,13 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         return true;
     case Type::Kind::Matrix:
         return false;
+    case Type::Kind::Complex: {
+        /* [ext:gnu_complex] two of its element, aligned as one (clang's) */
+        if (!type_layout(analysis, t.operand, out, depth + 1))
+            return false;
+        out.size *= 2;
+        return true;
+    }
     case Type::Kind::Vector:
     case Type::Kind::ExtVector: {
         /* [msvc.layout.vector] aligned as wide as it is, to 64 bytes */
@@ -243,14 +251,17 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         return true;
     }
     case Type::Kind::Atomic: {
-        /* [ext:clang_atomic] _Atomic(T): T's size, rounded up to a power
-           of two up to 8 bytes (clang's), aligned to it */
+        /* [ext:clang_atomic] _Atomic(T): a T of up to 16 bytes widened to a
+           power of two and aligned to it; a larger one as it is (clang's) */
         SizeAlign inner;
-        if (!type_layout(analysis, t.operand, inner, depth + 1) ||
-            inner.size > 8 || (inner.size & (inner.size - 1)))
+        if (!type_layout(analysis, t.operand, inner, depth + 1) || !inner.size)
             return false;
-        out = {.size = inner.size,
-               .alignment = static_cast<uint32_t>(inner.size)};
+        out = inner;
+        if (inner.size <= 16) {
+            uint64_t widened = std::bit_ceil(inner.size);
+            out = {.size = widened,
+                   .alignment = static_cast<uint32_t>(widened)};
+        }
         return true;
     }
     case Type::Kind::Enumeration: {
@@ -651,26 +662,89 @@ static void bases_in_layout_order(const SemanticAnalysis &analysis,
         }
 }
 
-/* [msvc.layout.base] whether a class's first subobject (at offset 0) is a
-   zero-sized one: clang's LeadsWithZeroSizedBase */
+/* whether a class holds no byte before the one a complete object is given:
+   empty, or of zero-length arrays and such classes alone */
+static bool holds_no_bytes(const SemanticAnalysis &analysis, EntityIndex c,
+                           unsigned depth)
+{
+    if (empty_record(analysis, c))
+        return true;
+    const Entity &x = analysis.entity_table[c];
+    if (depth >= 256 || x.details().dynamic)
+        return false;
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        if (member.bit_field)
+            return false;
+        QualifiedType t = member.type;
+        bool no_elements = false;
+        while (analysis.type_table[t.unqualified()].kind == Type::Kind::Array) {
+            SizeAlign whole;
+            if (type_layout(analysis, t, whole, depth + 1) && !whole.size)
+                no_elements = true;
+            t = analysis.type_table[t.unqualified()].operand;
+        }
+        if (no_elements && !member.base_subobject)
+            continue;
+        EntityIndex of = analysis.type_table[t.unqualified()].entity;
+        if (!of ||
+            analysis.type_table[t.unqualified()].kind !=
+                Type::Kind::ClassType ||
+            !holds_no_bytes(analysis, of, depth + 1))
+            return false;
+    }
+    return true;
+}
+
+/* [msvc.layout.base] clang's EndsWithZeroSizedObject: true for an empty
+   class; else the last base's, overwritten by each member of class type (or
+   array of one); members of other types leave it */
+static bool ends_with_zero_sized(const SemanticAnalysis &analysis,
+                                 EntityIndex c, unsigned depth)
+{
+    if (holds_no_bytes(analysis, c, depth))
+        return true;
+    if (depth >= 256)
+        return false;
+    const Entity &x = analysis.entity_table[c];
+    bool ends = false;
+    OwnedArray<EntityIndex> order;
+    bases_in_layout_order(analysis, x, order);
+    if (!order.empty()) {
+        EntityIndex last =
+            analysis
+                .type_table[analysis.entity_table[order[order.size() - 1]]
+                                .type.unqualified()]
+                .entity;
+        ends = last && ends_with_zero_sized(analysis, last, depth + 1);
+    }
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        if (member.base_subobject)
+            continue;
+        QualifiedType t = member.type;
+        while (analysis.type_table[t.unqualified()].kind == Type::Kind::Array)
+            t = analysis.type_table[t.unqualified()].operand;
+        EntityIndex of = analysis.type_table[t.unqualified()].entity;
+        if (of &&
+            analysis.type_table[t.unqualified()].kind == Type::Kind::ClassType)
+            ends = ends_with_zero_sized(analysis, of, depth + 1);
+    }
+    return ends;
+}
+
+/* [msvc.layout.base] clang's LeadsWithZeroSizedBase: an empty class, or one
+   whose first base (at offset 0) leads so; members do not count */
 static bool leads_with_zero_sized(const SemanticAnalysis &analysis,
                                   EntityIndex c, unsigned depth)
 {
     const Entity &x = analysis.entity_table[c];
+    if (empty_record(analysis, c))
+        return true;
     if (depth >= 256)
         return false;
     OwnedArray<EntityIndex> order;
     bases_in_layout_order(analysis, x, order);
-    bool dynamic_base = false;
-    for (EntityIndex id : order) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[id].type.unqualified()]
-                .entity;
-        if (of && analysis.entity_table[of].details().dynamic)
-            dynamic_base = true;
-    }
-    if (x.details().dynamic && !dynamic_base)
-        return false;
     if (!order.empty()) {
         EntityIndex of =
             analysis
@@ -678,14 +752,7 @@ static bool leads_with_zero_sized(const SemanticAnalysis &analysis,
                 .entity;
         return of && leads_with_zero_sized(analysis, of, depth + 1);
     }
-    for (EntityIndex id : analysis.members_of(x)) {
-        const Entity &member = analysis.entity_table[id];
-        if (member.base_subobject)
-            continue;
-        const Type &t = analysis.type_table[member.type.unqualified()];
-        return t.entity && empty_record(analysis, t.entity);
-    }
-    return true;
+    return false;
 }
 
 /* [msvc.layout.base] clang's MicrosoftRecordLayoutBuilder for a class
@@ -708,24 +775,6 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
     /* [msvc.layout.pack] #pragma pack(N) caps each base's and member's
        alignment */
     const uint32_t pack = x.details().max_field_alignment;
-    /* a base with bytes and empty subobjects beside any other base that has
-       or is one */
-    uint32_t bases_with_empties = 0;
-    bool bytes_with_empties = false;
-    for (EntityIndex b : analysis.bases_of(x)) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (!of)
-            return false;
-        bool empty = empty_record(analysis, of);
-        if (empty || has_empty_subobject(analysis, of, 0))
-            bases_with_empties++;
-        if (!empty && has_empty_subobject(analysis, of, 0))
-            bytes_with_empties = true;
-    }
-    if (bytes_with_empties && bases_with_empties > 1)
-        return false;
     bool own_vfptr = x.details().dynamic;
     for (EntityIndex b : analysis.bases_of(x)) {
         EntityIndex of =
@@ -775,14 +824,8 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         if (pack)
             field.alignment = std::min<uint32_t>(field.alignment, pack);
         uint64_t offset = 0;
-        if (have_previous &&
-            (empty_record(analysis, previous) ||
-             has_empty_subobject(analysis, previous, 0)) &&
+        if (have_previous && ends_with_zero_sized(analysis, previous, 0) &&
             leads_with_zero_sized(analysis, of, depth + 1)) {
-            /* (a base with bytes that leads with a zero-sized member
-               overlaps the empty base in clang's placement: not modelled) */
-            if (!empty_record(analysis, of))
-                return false;
             size++;
         }
         if (!align_checked(size, field.alignment, offset))

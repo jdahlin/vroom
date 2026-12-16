@@ -2,9 +2,9 @@
 template <class T, T v> struct ic { static const T value = v; };
 template <unsigned long long v> struct u { static unsigned long long f() { return v; } };
 struct S {
-	static bool unique(unsigned long x) { return !(x & bit::value); }
+	static bool unique(unsigned long long x) { return !(x & bit::value); }
 private:
-	typedef ic<unsigned long, (1ULL << 63)> bit;
+	typedef ic<unsigned long long, (1ULL << 63)> bit;
 };
 int main() {
 	if (!S::unique(1) || S::unique(1ULL << 63))

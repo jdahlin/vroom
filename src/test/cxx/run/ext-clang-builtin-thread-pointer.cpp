@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (clang has no __builtin_thread_pointer on Windows) */
 /* [ext:clang_builtin_functions] __builtin_thread_pointer(): the thread
    pointer, TPIDR_EL0 on arm64 Linux and %fs:0 on x86-64 Linux, as clang's
    llvm.thread.pointer (LLVM's llvm-exegesis BenchmarkRunner.cpp unregisters

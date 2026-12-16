@@ -21,7 +21,7 @@ int main()
     global.v[1].narrow[3] = 7;
     global.last.narrow[0] = 5;
     const char *base = reinterpret_cast<const char *>(&global);
-    int sum = *reinterpret_cast<const int *>(base + 8 + 32 + 12) +
-              *reinterpret_cast<const int *>(base + 72);
+    int sum = *reinterpret_cast<const int *>(base + 32 + 32 + 12) +
+              *reinterpret_cast<const int *>(base + 96);
     return sum - 12;
 }

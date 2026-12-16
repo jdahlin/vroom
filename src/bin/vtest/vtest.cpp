@@ -227,6 +227,8 @@ int external_link(const char *program, char **args, int count,
     return port::process_run_in(program, args, directory, errfd);
 }
 
+static const char *wine_program = nullptr; /* --wine: runs Windows images */
+
 void test_build_one(Test *t)
 {
     std::array<char, 4096> object{}, image{}, errfile{};
@@ -338,6 +340,9 @@ void test_build_one(Test *t)
         close(devnull);
         return;
     }
+    if (link_msvc)
+        reason =
+            nullptr; /* (every image is a Windows loader's: "--vtest-native" has nothing to ask for) */
     if (reason && !exe_post_count) { /* (no C runtime files given for it) */
         dprintf(errfd, "vtest: not run in this process: %s\n", reason);
         t->status = "unsupported";
@@ -468,6 +473,17 @@ void test_run_native(Test *t)
         dup2(rerr, 2);
         settings.argv[0] = path.data();
         alarm(static_cast<unsigned>((settings.timeout + 999) / 1000));
+        if (const char *wine = wine_program) {
+            /* a Windows image on Linux: Wine, without its debug output */
+            std::array<char *, 70> av{};
+            size_t k = 0;
+            av[k++] = const_cast<char *>(wine);
+            for (size_t i = 0; settings.argv[i] && k < av.size() - 1; i++)
+                av[k++] = settings.argv[i];
+            setenv("WINEDEBUG", "-all", 1);
+            execvp(wine, av.data());
+            _exit(127);
+        }
         if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
             /* an arm64 image on another CPU: qemu-user against the cross sysroot */
             std::array<char *, 70> av{};
@@ -973,7 +989,8 @@ void frame_registrations_make(const Image *img, FrameRegistrations *r)
 
 void test_run(Test *t)
 {
-    if (!strcmp(t->status, "native")) {
+    if (!strcmp(t->status, "native") ||
+        wine_program) { /* (a Windows image: a process of Wine's) */
         test_run_native(t);
         return;
     }
@@ -1671,6 +1688,8 @@ int main(int argc, char **argv)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
             timeout_milliseconds = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--wine") && i + 1 < argc)
+            wine_program = argv[++i];
         else if (!strcmp(argv[i], "--isolate"))
             isolate_tests = true;
         else if (!strcmp(argv[i], "--shard") && i + 1 < argc) {
@@ -1687,12 +1706,12 @@ int main(int argc, char **argv)
     }
     bool run = argc > 1 && !strcmp(argv[1], "run");
     if ((!build && !run) || !out_directory || (build && !manifest)) {
-        fprintf(
-            stderr,
-            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] [--msvc] "
-            "[--link FILE]...\n"
-            "                  [--exe-pre FILE]... [--exe-post FILE]...\n"
-            "       vtest run -d OUTDIR [--timeout MS] [--resume] [ID...]\n");
+        fprintf(stderr,
+                "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] [--msvc] "
+                "[--link FILE]...\n"
+                "                  [--exe-pre FILE]... [--exe-post FILE]...\n"
+                "       vtest run -d OUTDIR [--timeout MS] [--wine PROG] "
+                "[--resume] [ID...]\n");
         return 2;
     }
 #ifdef _WIN32

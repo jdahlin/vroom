@@ -14,8 +14,8 @@ struct __attribute__((packed)) P2 {
 };
 struct Q {
   struct __attribute__((packed)) {
-    unsigned long a : 1;
-    unsigned long b : 63;
+    unsigned long long a : 1;
+    unsigned long long b : 63;
   };
   char tail;
 };

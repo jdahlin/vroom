@@ -29,11 +29,11 @@ constexpr hours operator"" _x(unsigned long long v)
 
 struct sv {
     const char *p;
-    unsigned long n;
+    decltype(sizeof 0) n;
 };
 inline namespace L
 {
-constexpr sv operator""sv(const char *p, unsigned long n)
+constexpr sv operator""sv(const char *p, decltype(sizeof 0) n)
 {
     return {p, n};
 }

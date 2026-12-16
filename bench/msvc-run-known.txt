@@ -15,7 +15,7 @@ old-class-templates	oracle	exit 0 want 3	1L << 40 in a 32-bit long
 temp.friend.namespace-qualified-template	oracle	exit 0 want 3	the mingw clang aborts where Linux clang and vcc return 0
 vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in the oracle, a double on the MSVC ABI
 sibling-calls	oracle	exit -1073741571 want 1	Windows x64 passes a vector by the address of a copy in the caller's frame: clang -O2 calls (no jump) too, so its 3000000-deep recursion overflows the stack as vcc's does
-elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
+elementwise-scalar-saturation	oracle	exit 0 want 1	the oracle fails bit 1 (signed char saturation), vcc does not
 class.friend-class-named-through-using-directive	oracle		Microsoft lookup: the friend is util::Tracker, so second::Tracker reading secret is ill-formed (clang -target x86_64-pc-windows-msvc rejects it too)
 delete-beside-member-new-template	oracle		-std=c++98 with the Windows SDK: the UCRT headers use noexcept (clang -target x86_64-pc-windows-msvc rejects them too)
 empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.exe and clang for MSVC give 8, 4, 1 (vcc's: src/test/cxx/layout-ms/empty-subobjects.cpp, checked against clang)
@@ -26,7 +26,7 @@ musttail	cioracle	exit 0 want -1073741819	clang++ -O2 for the MSVC target builds
 old-class-templates	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long is undefined: clang for the MSVC target on the runner gives another value
 rtti-class-info	cioracle	exit 9 want 1	reads the Itanium type_info objects (vcc's object model on this target) with a 4-byte long: clang for the MSVC target has none of them and stops at the first check
 vir-direct-dynamic-cast	cioracle	exit 2 want 0	its __dynamic_cast stand-in reads the vtable's offset-to-top as a long (LP64): 4 bytes here; clang for the MSVC target does not call __dynamic_cast
-elementwise-scalar-saturation	cioracle	exit 512 want 539	checks 64-bit long (LLP64 truncates it: bit 512 on both); clang for the MSVC target also fails the signed and unsigned char checks (bits 1, 2, 8 and 16), vcc does not
+elementwise-scalar-saturation	cioracle	exit 0 want 27	clang for the MSVC target fails the signed and unsigned char checks (bits 1, 2, 8 and 16), vcc does not
 expr.dynamic.cast.pointer	cioracle	exit 0 want 3	counts the calls of its own __dynamic_cast: clang for the MSVC target does not call it (as vir-direct-dynamic-cast)
 member-pointers-initialization	gap		Microsoft pointers to virtual member functions (a thunk address, not a vtable offset) are not built: the emitter refuses them (PLAN-win64.md)
 basic.stc.thread.destructor	gap	exit 0 want 2	the test calls the callback that __cxa_thread_atexit recorded; none is recorded for the thread_local on Windows x64 (exit 2), so the registration is missing (PLAN-win64.md); thread-exit destruction itself is untested

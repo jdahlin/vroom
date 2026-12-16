@@ -3,6 +3,7 @@
  * and OS this is, which tools exist, where the C runtime files are.  A case
  * that needs what the host lacks is not collected (suite.cpp: --why lists it).
  */
+#include "collect.h"
 #include "suite.h"
 #include <array>
 #include "port/fd.h"
@@ -145,7 +146,36 @@ char *command_output(const char *command)
 
 const char *expect_arch = nullptr;
 
-void host_probe(Host *h, const char *argv0)
+/* the newest version directory under DIR, or null */
+static char *newest_version(const char *dir)
+{
+    char **names = nullptr;
+    int n = directory_names(dir, "", &names);
+    if (!n)
+        return nullptr;
+    return text_format("%s/%s", dir, names[n - 1]);
+}
+
+/* INCLUDE and LIB, as MSVC's own tools read them, for an msvc-wine install at ROOT */
+static bool msvc_environment_set(const char *root)
+{
+    char *tools = newest_version(text_format("%s/vc/tools/msvc", root));
+    char *headers = newest_version(text_format("%s/kits/10/include", root));
+    char *libraries = newest_version(text_format("%s/kits/10/lib", root));
+    if (!tools || !headers || !libraries)
+        return false;
+    setenv("INCLUDE",
+           text_format("%s/include;%s/shared;%s/ucrt;%s/um;%s/winrt", tools,
+                       headers, headers, headers, headers),
+           1);
+    setenv("LIB",
+           text_format("%s/lib/x64;%s/ucrt/x64;%s/um/x64", tools, libraries,
+                       libraries),
+           1);
+    return true;
+}
+
+void host_probe(Host *h, const char *argv0, const char *msvc_root)
 {
     port::HostMachine machine;
     port::host_machine(&machine);
@@ -181,6 +211,26 @@ void host_probe(Host *h, const char *argv0)
             setenv("VTEST_QEMU_BIN", h->qemu,
                    1); /* (the run process reads them) */
             setenv("VTEST_QEMU_SYSROOT", h->sysroot, 1);
+        }
+    }
+    /* the Windows target (COFF objects, vlink's link.exe mode against the MSVC libraries), every program built here,
+     * natively, with the I/O; Wine only runs the images */
+    if (msvc_root && !strcmp(h->cpu, "x86_64") && !strcmp(h->os, "linux")) {
+        const char *wine = tool_path("wine64");
+        if (!wine)
+            wine = tool_path("wine");
+        if (wine && msvc_environment_set(msvc_root)) {
+            h->os = "windows";
+            h->wine = wine;
+        } else {
+            if (wine)
+                fprintf(stderr,
+                        "vtest: --msvc-root %s: no MSVC toolset and Windows "
+                        "kit there\n",
+                        msvc_root);
+            else
+                fprintf(stderr, "vtest: --msvc-root: no Wine on PATH\n");
+            exit(2);
         }
     }
     if (!strcmp(h->os, "darwin")) {

@@ -22,10 +22,10 @@ int main()
     double d = __builtin_bit_cast(double, 0x3ff0000000000000ull);
     if (d != 1.0)
         return 2;
-    long l = 42;
-    long *p = &l;
-    unsigned long a = __builtin_bit_cast(unsigned long, p);
-    if (*__builtin_bit_cast(long *, a) != 42)
+    long long l = 42;
+    long long *p = &l;
+    unsigned long long a = __builtin_bit_cast(unsigned long long, p);
+    if (*__builtin_bit_cast(long long *, a) != 42)
         return 3;
     if (bit_cast<unsigned>(f) != u)
         return 4;

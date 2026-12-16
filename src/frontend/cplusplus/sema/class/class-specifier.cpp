@@ -4623,7 +4623,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
             (m.gnu_flags | entity_table[c].gnu_flags) & GnuFlag::Packed;
         /* [dcl.attr.nouniqueaddr]/2: the declaration's or the
            declarator's */
+        /* (clang's Microsoft ABI ignores [[no_unique_address]]: the member
+           is an ordinary one there) */
         entity_table[e].no_unique_address =
+            !tokens.files.behavior.microsoft_abi &&
             (s.gnu_flags | m.gnu_flags).has(GnuFlag::NoUniqueAddress);
     }
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;

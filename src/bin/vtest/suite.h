@@ -74,7 +74,8 @@ struct Host {
     const char *dynamic_linker; /* the program interpreter the images name */
     char *
         qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
-    char *sysroot; /* its -L: the cross C library */
+    char *sysroot;    /* its -L: the cross C library */
+    const char *wine; /* runs the Windows images (--msvc-root), else null */
 };
 
 bool file_exists(const char *path);
@@ -84,7 +85,7 @@ char *tool_path(
         name); /* LLVM's tool NAME (newest /usr/lib/llvm-N/bin, else PATH) or null */
 char *
 command_output(const char *command); /* standard output of a shell command */
-void host_probe(Host *h, const char *argv0);
+void host_probe(Host *h, const char *argv0, const char *msvc_root);
 extern const char *
     expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
 /* the C runtime files of this host's target (x86-64 or arm64) */
@@ -230,6 +231,8 @@ struct Options {
     int timeout_milliseconds = 20000;
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     const char *junit = nullptr;
+    /* --msvc-root: on x86-64 Linux, build for the Windows target against this msvc-wine install, run by Wine */
+    const char *msvc_root = nullptr;
     bool first =
         false; /* -x: report the first failure only (and stop judging after it where cases are judged one by one) */
     bool failed_only =

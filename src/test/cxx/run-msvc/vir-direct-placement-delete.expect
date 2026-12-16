@@ -1,0 +1,10 @@
+vtest-expect exit=0
+new 1 9
+made 0
+new 2 9
+delete 1 1 2 9
+caught 1
+new 3 9
+delete 1 1 3 9
+caught 2
+evaluated 3

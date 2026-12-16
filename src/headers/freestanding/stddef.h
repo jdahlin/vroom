@@ -8,7 +8,13 @@ typedef __WCHAR_TYPE__ wchar_t;
 #endif
 #ifndef NULL
 #ifdef __cplusplus
+#if defined(_MSC_VER) ||                                                       \
+    defined(                                                                   \
+        __MINGW32__) /* (as clang's: the Windows targets' NULL is the int 0, not __null) */
+#define NULL 0
+#else
 #define NULL __null
+#endif
 #else
 #define NULL ((void *)0)
 #endif

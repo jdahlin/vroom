@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (clang has no __float128 on x86_64-pc-windows-msvc) */
 /* [ext:gnu_float128], [over.ics.scs]: __float128 converts to double (a
    Conversion), so the call of a set of overloads with a double parameter has
    a viable function (LLVM's ConstantFP::get(Type *, double) beside

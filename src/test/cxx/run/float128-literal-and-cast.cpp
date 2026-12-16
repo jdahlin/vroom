@@ -1,9 +1,11 @@
-/* cxx-run-requires: cpu=x86_64 */
+/* cxx-run-requires: os!=windows */
+/* (clang has no __float128 on x86_64-pc-windows-msvc; x86-64 only) */
 /* cxx-run-flags: -std=gnu++20 */
 /* GNU's __float128: the Q suffix and the functional cast of an extension
    type keyword ([ext:float128]) */
 template<typename T> constexpr int bits = sizeof(T) * 8;
 
+#if defined(__x86_64__)
 volatile double two = 2.0;
 
 int main()
@@ -17,3 +19,6 @@ int main()
         return 3;
     return 0;
 }
+#else
+int main() { return 0; }
+#endif

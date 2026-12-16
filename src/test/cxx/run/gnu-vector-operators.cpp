@@ -7,7 +7,7 @@ typedef float v4sf __attribute__((vector_size(16)));
 typedef double v2df __attribute__((vector_size(16)));
 typedef signed char v16qi __attribute__((vector_size(16)));
 typedef short v8hi __attribute__((vector_size(16)));
-typedef long v2di __attribute__((vector_size(16)));
+typedef long long v2di __attribute__((vector_size(16)));
 
 template <class V, class E> static E lane(V v, int i)
 {
@@ -75,7 +75,7 @@ int main()
     __builtin_memcpy(&dv, da, 16);
     v2di dc = dv < 0.0;
     CHECK(lane<v2df, double>(dv - dv, 1) == 0.0);
-    CHECK(lane<v2di, long>(dc, 0) == 0 && lane<v2di, long>(dc, 1) == -1);
+    CHECK(lane<v2di, long long>(dc, 0) == 0 && lane<v2di, long long>(dc, 1) == -1);
 
     v16qi c = zero<v16qi>();
     c = c + 3;
@@ -104,5 +104,6 @@ int main()
     CHECK(lane<v4sf, float>(kf, 2) == 5.25f);
     v4si kk = (k += 1);
     CHECK(lane<v4si, int>(kk, 0) == 43);
-    return failures;
+    /* (the mask itself would lose its bits past 8 in an exit status) */
+    return failures != 0;
 }

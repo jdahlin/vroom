@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (clang has no __float128 on x86_64-pc-windows-msvc) */
 /* [ext:clang_type_traits] the unary type traits of __float128, each value
    clang's (llvm-libc's is_class_v<float128> in V8's ieee754.cc); x86-64
    only: clang has no __float128 on aarch64 */

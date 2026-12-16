@@ -2048,7 +2048,10 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         if (wide(t) &&
             (wide_kind(t) == Wide::Half || wide_kind(t) == Wide::Bfloat))
             return wide_passing(t, result, out.passing);
-        bool plain_vector = vector(t) && size >= 16;
+        /* (by its bytes alone, so lanes without a scalar form, __bf16's,
+           pass the same) */
+        bool plain_vector =
+            is_vector_kind(k.kind) && !bool_vector(t) && size >= 16;
         if ((plain_vector || (wide(t) && is_int128(wide_kind(t)))) && result &&
             size == 16) {
             /* (clang's: a 16-byte vector or __int128 result is in xmm0) */
@@ -4343,27 +4346,27 @@ static constexpr std::array<X86Instruction, 13> x86_instructions = {{
      .outputs = 0,
      .by_address = false},
     {.name = "_mm_clflush",
-     .text = "clflush (%0)",
+     .text = "clflush (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = false},
     {.name = "_m_prefetch",
-     .text = "prefetcht0 (%0)",
+     .text = "prefetcht0 (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = false},
     {.name = "_m_prefetchw",
-     .text = "prefetchw (%0)",
+     .text = "prefetchw (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = false},
     {.name = "_mm_setcsr",
-     .text = "ldmxcsr (%0)",
+     .text = "ldmxcsr (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = true},
     {.name = "_mm_getcsr",
-     .text = "stmxcsr (%0)",
+     .text = "stmxcsr (%q0)",
      .arguments = 0,
      .outputs = 0,
      .by_address = true},
@@ -4392,10 +4395,6 @@ static constexpr std::array<X86Instruction, 13> x86_instructions = {{
 bool Emitter::x86_instruction(const SemanticNode &n, const Name &name,
                               Value &out)
 {
-    /* (the templates name 64-bit registers as the System V target prints
-       them: Windows x64's headers have their own bodies) */
-    if (r.windows)
-        return false;
     const Operands operands = builtin_operands(n);
     Optional<const X86Instruction &> k;
     for (const X86Instruction &x : x86_instructions)
@@ -11276,17 +11275,29 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
                 x, n.as<SemanticNode::Kind::Conversion>().operand());
         case ConversionKind::MemberPointerToDerived:
         case ConversionKind::MemberPointerToBase: {
-            if (!initialize_member_function(
-                    x, n.as<SemanticNode::Kind::Conversion>().operand()))
+            auto conversion = n.as<SemanticNode::Kind::Conversion>();
+            uint64_t from = a.size_of_type(node(conversion.operand()).type);
+            /* (Windows x64: a class of one base at most has a word where one
+               of more has two.  A base of the latter gets the function
+               alone: its pointers carry no adjustment, so it is built in
+               full and the adjustment dropped) */
+            if (r.windows && member_function_size == 8 && from == 16) {
+                Address whole = {.at = b->slot(16, 8), .align = 8};
+                member_function_size = from;
+                bool built =
+                    initialize_member_function(whole, conversion.operand());
+                member_function_size = 8;
+                if (!built)
+                    return false;
+                b->copy(x.at, x.align, whole.at, whole.align, 8);
+                return true;
+            }
+            if (!initialize_member_function(x, conversion.operand()))
                 return false;
-            /* (a base's pointer is a word where a derived class's is two) */
-            if (r.windows && member_function_size == 16 &&
-                a.size_of_type(
-                    node(n.as<SemanticNode::Kind::Conversion>().operand())
-                        .type) == 8)
+            if (r.windows && member_function_size == 16 && from == 8)
                 b->store(pair_word(x, 1), b->integer(vir::Type::I64, 0));
             if (r.windows && member_function_size != 16) {
-                if (n.as<SemanticNode::Kind::Conversion>().offset())
+                if (conversion.offset())
                     return refuse("a pointer to member function moved to "
                                   "another class on Windows x64");
                 return true;
@@ -16662,7 +16673,9 @@ bool Emitter::build_thunk(vir::Function *f)
     Value adjusted = self;
     if (r.synthesis.adjustment)
         adjusted = b->offset(self, r.synthesis.adjustment);
-    if (r.synthesis.vcall) {
+    /* (a Microsoft vcall thunk's `vcall` is the slot it calls through, not an
+       adjustment of this) */
+    if (r.synthesis.vcall && !r.synthesis.through_table) {
         Value table =
             b->load({.address = self, .scalar = Scalar::Ptr, .align = 8});
         Value by = b->load({.address = b->offset(table, r.synthesis.vcall),

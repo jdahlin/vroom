@@ -66,7 +66,7 @@ static void pos_stage(const stage *program, long n, F r, F g, F b, F a)
 // ---- negative
 
 static const int *saved;
-static long saved_number;
+static long long saved_number;
 
 NOINLINE static int churn(int k)
 {
@@ -99,7 +99,7 @@ static inline const int &give_back(const int &x) { return x; }
 static inline const int *give_pointer(const int *x) { return x + 0; }
 static inline void store_number(const int &x)
 {
-    saved_number = reinterpret_cast<long>(&x);
+    saved_number = reinterpret_cast<long long>(&x);
 }
 static inline void store_alias(const int &x)
 {
