@@ -82,13 +82,43 @@ int check_run(CheckCases *cases, const Options &o)
     Pool pool = {};
     pool.cases = cases;
     pool.first = o.first;
-    for (int i = 0; i < cases->names.n; i++) {
-        if (!matches(o, cases->names[i]))
-            continue;
-        if (o.list)
-            printf("%s\n", cases->names[i]);
-        pool.picked.add() = i;
-        pool.verdicts.add();
+    pool.isolate = o.isolate;
+    pool.journal_dir = o.out_directory;
+    if (o.replay) {
+        size_t len = 0;
+        char *text = file_text(o.replay, &len);
+        if (!text) {
+            fprintf(stderr, "%s: cannot read replay file %s\n", cases->suite,
+                    o.replay);
+            return 2;
+        }
+        for (char *rest = text, *line = nullptr;
+             (line = strsep(&rest, "\n"));) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
+                line[--n] = 0;
+            if (!*line)
+                continue;
+            for (int i = 0; i < cases->names.n; i++) {
+                if (!strcmp(cases->names[i], line)) {
+                    if (o.list)
+                        printf("%s\n", cases->names[i]);
+                    pool.picked.add() = i;
+                    pool.verdicts.add();
+                    break;
+                }
+            }
+        }
+        free(text);
+    } else {
+        for (int i = 0; i < cases->names.n; i++) {
+            if (!matches(o, cases->names[i]))
+                continue;
+            if (o.list)
+                printf("%s\n", cases->names[i]);
+            pool.picked.add() = i;
+            pool.verdicts.add();
+        }
     }
     if (o.list) {
         if (o.why)
@@ -104,6 +134,20 @@ int check_run(CheckCases *cases, const Options &o)
         return 2;
     }
     int width = std::max(1, std::min(o.jobs, pool.picked.n));
+    if (o.replay)
+        width = 1;
+    if (!o.replay && o.order == Options::Order::Seed && pool.picked.n > 1) {
+        uint64_t s = o.seed;
+        if (s == 0)
+            s = 0x9e3779b97f4a7c15ULL;
+        for (int i = pool.picked.n - 1; i > 0; i--) {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            int j = static_cast<int>(s % static_cast<uint64_t>(i + 1));
+            std::swap(pool.picked[i], pool.picked[j]);
+        }
+    }
     port::task_budget_set(width);
     if (cases->forked) {
         /* children are forked from the main thread only: the pool is not used */

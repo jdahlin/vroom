@@ -5,6 +5,7 @@
  * the file.  No build step, no run step, no other compiler.
  */
 #include "collect.h"
+#include "check-internal.h"
 #include "port/tree.h"
 #include <atomic>
 #include <stddef.h>
@@ -76,12 +77,34 @@ char *replace_all(const char *text, const char *from, const char *to);
 Captured compile_run(const Case &c, const Probe &p, const char *tag,
                      const char *cwd, const char *extra_flag)
 {
-    char *out_path =
-        text_format("%s/%s.%s.out", run_state.directory, c.id, tag);
-    char *err_path =
-        text_format("%s/%s.%s.err", run_state.directory, c.id, tag);
-    int out_fd = open(out_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    int err_fd = open(err_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    /* reuse per-thread scratch files for stdout/stderr when p.verify doesn't need named files on disk */
+    static thread_local int scratch_out = -1, scratch_err = -1;
+    bool keep_files = false;
+    for (int k = 0; k < c.probes.n; k++)
+        keep_files |= c.probes[k].verify_reads_streams;
+    char *out_path = nullptr;
+    char *err_path = nullptr;
+    int out_fd = -1, err_fd = -1;
+    if (keep_files) {
+        out_path = text_format("%s/%s.%s.out", run_state.directory, c.id, tag);
+        err_path = text_format("%s/%s.%s.err", run_state.directory, c.id, tag);
+        out_fd = open(out_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        err_fd = open(err_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    } else {
+        if (scratch_out < 0) {
+            std::array<char, 4096> path = {};
+            scratch_out =
+                port::file_temporary("snap-out", path.data(), path.size());
+            scratch_err =
+                port::file_temporary("snap-err", path.data(), path.size());
+        }
+        out_fd = scratch_out;
+        err_fd = scratch_err;
+        for (int fd : {out_fd, err_fd}) {
+            if (ftruncate(fd, 0) == 0)
+                port::file_seek(fd, 0, SEEK_SET);
+        }
+    }
     Array<char *> argv;
     argv.add() = p.compile.argv[0];
     if (extra_flag)
@@ -105,14 +128,18 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     for (int i = 0; i < p.environment.n; i++)
         env.add() = p.environment.v[i];
     env.add() = nullptr;
-    driver::Environment e = {.cwd = cwd, .outfd = out_fd, .errfd = err_fd};
+    driver::Environment e = {
+        .cwd = cwd, .outfd = out_fd, .errfd = err_fd, .direct_output = true};
     if (p.environment.n)
         e.envp = env.v;
     Captured r;
     if (p.link) {
         /* vlink in this process, as vtest build does: the arguments are vlink's, relative to cwd */
         port::Directory dir(cwd);
-        FILE *err = fdopen(err_fd, "a");
+        int dup_err = err_fd;
+        if (!keep_files)
+            dup_err = dup(err_fd);
+        FILE *err = fdopen(dup_err, "a");
         r.status = 1;
         if (dir && err) {
             /* argv[0] picks the tool as it does for the standalone programs */
@@ -134,15 +161,17 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
         }
         if (err)
             fclose(err);
-        else
-            close(err_fd);
-        err_fd = -1;
+        else if (dup_err >= 0)
+            close(dup_err);
+        if (keep_files)
+            err_fd = -1;
     } else {
         r.status = driver::job_run(argv.n - 1, argv.v, &e);
-        close(err_fd);
+        if (keep_files)
+            close(err_fd);
     }
-    close(out_fd);
-    {
+    if (keep_files) {
+        close(out_fd);
         /* the status beside the captured text (Probe::verify reads it) */
         char *status_path =
             text_format("%s/%s.%s.status", run_state.directory, c.id, tag);
@@ -152,16 +181,20 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
             fclose(sf);
         }
         free(status_path);
+        r.out = capture_read(out_path);
+        r.err = capture_read(err_path);
+        free(out_path);
+        free(err_path);
+    } else {
+        size_t out_len = 0, err_len = 0;
+        r.out = bytes_of(out_fd, &out_len);
+        r.err = bytes_of(err_fd, &err_len);
     }
-    r.out = capture_read(out_path);
-    r.err = capture_read(err_path);
     if (p.link) {
         /* the linker's name in front of its messages is not the oracle's (lld's "ld.lld: ") */
         r.err = replace_all(r.err, "vld: error: ", "error: ");
         r.err = replace_all(r.err, "vld: warning: ", "warning: ");
     }
-    free(out_path);
-    free(err_path);
     return r;
 }
 

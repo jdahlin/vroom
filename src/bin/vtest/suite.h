@@ -157,6 +157,8 @@ struct Probe {
        (@OBJECT@, @ALT_OBJECT@, @THIRD_OBJECT@, @ASSEMBLY@); false with *detail set fails it */
     bool (*verify)(const char *base, const char *argument,
                    char **detail) = nullptr; /* argument: render_argument */
+    bool verify_reads_streams =
+        false; /* true when verify reads ID.pK.{out,err,status} on disk */
     char *(*render)(const char *base, const char *argument) =
         nullptr; /* ProbeFormat::Rendered: the text compared with the expectation (base as for verify) */
     char *render_argument = nullptr; /* its second argument */
@@ -253,6 +255,10 @@ struct Options {
         nullptr; /* --break trap|hang: x86-intrinsics' programs fault or spin first (the watchdog's test) */
     const char *coverage =
         nullptr; /* --coverage FILE (with -j 1): write the corpus list again, as the suite's .inc text */
+    enum class Order { Auto, Canonical, Lpt, Seed } order = Order::Auto;
+    uint64_t seed = 0; /* --order seed:N */
+    const char *replay =
+        nullptr; /* --replay FILE: run only the cases in FILE, in that exact order */
 };
 
 struct Collected {
@@ -310,7 +316,8 @@ bool case_selected(const Options &o, const char *name);
 void failures_record(const Options &o, const Array<char *> &selected,
                      const Array<char *> &failed);
 Case &case_add(Collected *c, const char *suite, const char *name,
-               const char *path, const Options &o, bool plain_ok = false);
+               const char *path, const Options &o, bool plain_ok = false,
+               bool read_expect = true);
 void compile_add(Case *c, const char *const *argv, int argc);
 
 /* run a snapshot suite's probes in this process on the pool and judge them */
