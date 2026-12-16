@@ -11314,6 +11314,8 @@ class SemanticAnalysis
                         Optional<const ExpressionMeaning &> known = {});
     int compare_standard_conversions(const ConversionSequence &a,
                                      const ConversionSequence &b) const;
+    bool exact_function(const OwnedArray<OverloadCandidate> &candidates,
+                        CheckedSpan<const ExpressionMeaning> arguments) const;
     bool exact_constructor(
         const OwnedArray<OverloadCandidate> &candidates,
         const OwnedArray<ExpressionMeaning> &arguments,

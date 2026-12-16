@@ -3721,10 +3721,16 @@ AnalysisResult SemanticAnalysis::template_call(
             given_written = written;
             given_expansion = written_expansion;
         }
-        VTRY(added,
-             template_candidates(n, group, meanings, candidates,
-                                 first_arguments, all, given_written,
-                                 written_at, none_value, given_expansion));
+        /* [temp.over]/1 [impl.clang] (CWG2369): where a non-template
+           function takes every argument exactly, no specialization can be
+           better, and none is deduced (its constraints and default
+           arguments are not instantiated) */
+        if (template_id || !exact_function(candidates, meanings)) {
+            VTRY(added,
+                 template_candidates(n, group, meanings, candidates,
+                                     first_arguments, all, given_written,
+                                     written_at, none_value, given_expansion));
+        }
         if (candidates.empty()) {
             /* [temp.deduct]/8: no viable candidate in an immediate context
                is a substitution failure */
