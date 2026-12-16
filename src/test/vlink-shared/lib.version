@@ -1,0 +1,6 @@
+LIB_1 {
+ global:
+  lib_*;
+ local:
+  *;
+};

@@ -917,8 +917,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   threads: a link was not reproducible).  `vtest suite vlink-dyn`: 24/24, clang's
   and v++'s objects in PIE, no-PIE and -z now run as with lld; vcc built by
   v++ and linked by vlink (no clang in the link) passes the vcc suite, and
-  rebuilds itself to byte-identical objects.)  Left: arm64; `-shared` on
-  x86-64; TLS relocations against shared-object symbols; IFUNC/IRELATIVE (a
+  rebuilds itself to byte-identical objects.)  Left: arm64; TLS in
+  shared objects and TLS relocations against shared-object symbols;
+  (x86-64 `-shared` without a script is done 2026-12-16, with `--version-script`:
+  ctest vlink-shared-*); IFUNC/IRELATIVE (a
   static glibc link); versioned references (foo@V); lld byte identity of the
   dynamic sections; `--gc-sections` with shared objects.
   *Validate:* `vtest suite vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a v++ + vlink wrapper).

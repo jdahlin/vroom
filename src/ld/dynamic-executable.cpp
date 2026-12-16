@@ -125,7 +125,8 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
-    if (ctx->options.dynlinker && !ctx->options.no_dynlinker) {
+    if (ctx->options.dynlinker && !ctx->options.no_dynlinker &&
+        !ctx->dyn.shlib) {
         size_t n = strlen(ctx->options.dynlinker) + 1;
         auto *d = static_cast<uint8_t *>(ld::region_alloc(n));
 
@@ -148,6 +149,10 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
     ctx->dyn.verneed_isec = ld::input_section_create(
         ctx, ".gnu.version_r", ld::LdSectionKindVersionRequirements,
         0x6ffffffeu, ld::ShfAlloc, 4);
+    if (ctx->dyn.shlib && ctx->script.version_definition_count)
+        ctx->output.verdef_section = ld::input_section_create(
+            ctx, ".gnu.version_d", ld::LdSectionKindVersionDefinitions,
+            0x6ffffffdu /* SHT_GNU_verdef */, ld::ShfAlloc, 4);
     ctx->output.gnu_hash_section = ld::input_section_create(
         ctx, ".gnu.hash", ld::LdSectionKindGnuHashTable,
         0x6ffffff6u /* SHT_GNU_HASH */, ld::ShfAlloc, 8);
@@ -381,10 +386,34 @@ VPRIV ld::GlobalSymbol *dyn_imported(ld::Context *ctx, const ld::Object *o,
     ld::GlobalSymbol *s =
         &ctx->symbols.globals[o->global_slots[symi - o->first_global_index]];
 
-    if (s->dso1) {
+    if (s->dso1 || ld::symbol_is_preemptible(ctx, s)) {
         return s;
     }
     return nullptr;
+}
+
+/* another module's definition may take this one's place at run time */
+VPRIV bool symbol_is_preemptible(ld::Context *ctx, const ld::GlobalSymbol *s)
+{
+    if (!ctx->dyn.shlib || s->visibility != ld::StvDefault ||
+        s->binding == ld::StbLocal)
+        return false;
+    if (s->state == ld::LdSymbolStateUndefined)
+        return true;
+    return s->state == ld::LdSymbolStateObject && !s->demoted &&
+           s->version != 0 && !ctx->options.bsymbolic;
+}
+
+/* a global's GOT slot is filled by name (GLOB_DAT) */
+VPRIV bool got_slot_is_symbolic(ld::Context *ctx, uint32_t g)
+{
+    const ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+
+    if (!ctx->dyn.dynexe)
+        return false;
+    if (s->dso1 && s->state == ld::LdSymbolStateUndefined)
+        return true;
+    return ld::symbol_is_preemptible(ctx, s);
 }
 
 VPRIV void reloc_where(ld::Context *ctx, const ld::Object *o,
@@ -408,6 +437,28 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
 
     if (!(is->flags & ld::ShfAlloc))
         return 0;
+    if (s && ctx->dyn.shlib) {
+        if (type == RX8664Plt32) {
+            std::atomic_store_explicit(&s->needplt, 1,
+                                       std::memory_order_relaxed);
+            return 0;
+        }
+        if (type == RX866464 && wr)
+            return 1; /* symbolic */
+        if (type == RX866464 || type == RX8664Pc32 || type == RX8664Pc64 ||
+            type == RX866432 || type == RX866432s || type == RX866416 ||
+            type == RX8664Pc16 || type == RX86648 || type == RX8664Pc8) {
+            ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
+            ld::error_report(
+                ctx,
+                "%s: relocation %u against %s cannot be used in a shared "
+                "object; recompile with -fPIC",
+                where.data(), type,
+                ld::global_name(ctx,
+                                o->global_slots[symi - o->first_global_index]));
+        }
+        return 0;
+    }
     if (s) {
         bool func = s->type == ld::SttFunc || s->type == 10 /* STT_GNU_IFUNC */;
 
@@ -590,7 +641,8 @@ VPRIV void dyn_localize(ld::Context *ctx)
         uint32_t g = entry;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-        if (!s->dso1 || s->state != ld::LdSymbolStateUndefined)
+        if (!(s->dso1 && s->state == ld::LdSymbolStateUndefined) &&
+            !ld::symbol_is_preemptible(ctx, s))
             continue;
         if (s->needplt) {
             s->pltidx = ctx->dyn.plts.n;
@@ -760,7 +812,8 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         uint32_t g = ctx->symbols.order.v[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-        if (s->dso1 && s->state == ld::LdSymbolStateUndefined &&
+        if ((s->dso1 || (ctx->dyn.shlib && s->visibility == ld::StvDefault)) &&
+            s->state == ld::LdSymbolStateUndefined &&
             ld::global_symbol_is_referenced(ctx, g))
             VVEC_PUSH(ctx->dyn.xdsyms, g, ld::region_alloc);
     }
@@ -770,7 +823,8 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         bool def = (s->dso1 && s->state == ld::LdSymbolStateScript) ||
                    (s->state == ld::LdSymbolStateObject && !s->demoted &&
-                    (ctx->dyn.xexport[g] || ctx->options.export_dynamic) &&
+                    (ctx->dyn.xexport[g] || ctx->options.export_dynamic ||
+                     ctx->dyn.shlib) &&
                     (s->visibility == ld::StvDefault ||
                      s->visibility == ld::StvProtected) &&
                     s->binding != ld::StbLocal && s->version != 0);
@@ -808,13 +862,24 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.needed.n = 0;
     for (uint32_t d = 0; d < ctx->dso.dsos.n; d++)
         if (!ctx->dso.dsos.v[d]->as_needed ||
-            std::atomic_load(&ctx->dso.dsos.v[d]->used))
-            VVEC_PUSH(ctx->dyn.needed,
-                      ld::xstr_add(ctx, ctx->dso.dsos.v[d]->soname),
-                      ld::region_alloc);
+            std::atomic_load(&ctx->dso.dsos.v[d]->used)) {
+            uint32_t name = ld::xstr_add(ctx, ctx->dso.dsos.v[d]->soname);
+            bool listed = false;
+
+            /* one DT_NEEDED a soname, however often it was named */
+            for (uint32_t k = 0; k < ctx->dyn.needed.n && !listed; k++)
+                listed = ctx->dyn.needed.v[k] == name;
+            if (!listed)
+                VVEC_PUSH(ctx->dyn.needed, name, ld::region_alloc);
+        }
     ctx->dyn.needvers.n = 0;
     ctx->dyn.nverneed = 0;
-    uint16_t nextver = 2;
+    /* (version indexes: this library's definitions first, then the needed) */
+    uint32_t own_versions = 0;
+
+    if (ctx->dyn.shlib)
+        own_versions = ctx->script.version_definition_count;
+    auto nextver = static_cast<uint16_t>(2 + own_versions);
     /* each name's .gnu.hash value, on the pool */
     ld::parallel_for(n, dyn_name_hash, ctx);
 
@@ -825,6 +890,9 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         s->dynamic_index = i + 1;
         ctx->dyn.xname[i] = ld::xstr_add(ctx, ld::global_name(ctx, g));
         ctx->dyn.xver[i] = 1;
+        if (ctx->dyn.shlib && !s->dso1 &&
+            s->state != ld::LdSymbolStateUndefined)
+            ctx->dyn.xver[i] = s->version;
         if (!s->dso1)
             continue;
         const ld::Dso *so = ctx->dso.dsos.v[s->dso1 - 1];
@@ -864,6 +932,26 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
             (void)ld::xstr_add(
                 ctx, ctx->dso.dsos.v[ctx->dyn.needvers.v[k].dso]->soname);
         }
+    if (ctx->dyn.shlib) {
+        const char *soname = ctx->options.output_path;
+
+        if (ctx->options.soname)
+            soname = ctx->options.soname;
+        ctx->dynamic.soname_offset = ld::xstr_add(ctx, soname);
+        if (ctx->script.version_definition_count) {
+            ctx->dynamic.version_name_offsets =
+                static_cast<uint32_t *>(ld::region_alloc(
+                    ctx->script.version_definition_count * sizeof(uint32_t)));
+            for (uint32_t v = 0, k = 0; v < ctx->script.version_nodes.n; v++)
+                if (*ctx->script.version_nodes.v[v].name)
+                    ctx->dynamic.version_name_offsets[k++] =
+                        ld::xstr_add(ctx, ctx->script.version_nodes.v[v].name);
+            ctx->inputs.sections.v[ctx->output.verdef_section].size =
+                static_cast<uint64_t>(ctx->script.version_definition_count +
+                                      1) *
+                28;
+        }
+    }
     /* .dynamic */
     bool init =
         ld::global_name_find(ctx, "_init") != LD_NONE &&
@@ -877,11 +965,12 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.rpath = 0;
     if (ctx->options.rpath)
         ctx->dyn.rpath = ld::xstr_add(ctx, ctx->options.rpath);
-    ctx->dyn.nxdyn =
-        ctx->dyn.needed.n + (ctx->options.rpath != nullptr) + 1 /* DEBUG */ +
-        3 /* RELA */ + 4 /* PLT */ + 4 /* SYMTAB.. */ + 2 /* hashes */ +
-        3 /* versions */ + (init ? 1 : 0) + (fini ? 1 : 0) +
-        6 /* (pre)init/fini arrays */ + 2 /* FLAGS, FLAGS_1 */ + 1 /* NULL */;
+    ctx->dyn.nxdyn = ctx->dyn.needed.n + (ctx->options.rpath != nullptr) +
+                     1 /* DEBUG */ + 3 /* RELA */ + 4 /* PLT */ +
+                     4 /* SYMTAB.. */ + 2 /* hashes */ + 3 /* versions */ +
+                     (init ? 1 : 0) + (fini ? 1 : 0) +
+                     6 /* (pre)init/fini arrays */ + 2 /* FLAGS, FLAGS_1 */ +
+                     1 /* NULL */ + 3 /* SONAME, VERDEF, VERDEFNUM */;
 
     ctx->inputs.sections.v[ctx->output.dynsym_section].size =
         static_cast<uint64_t>(n + 1) * sizeof(ld::ElfSymbol);
@@ -952,6 +1041,13 @@ VPRIV void dyn_shdrs(ld::Context *ctx)
     ctx->script.sections
         .v[ld::input_section_output_section(ctx, ctx->output.versym_section)]
         .link = ds;
+    if (ctx->dyn.shlib && ctx->script.version_definition_count) {
+        ld::OutputSection *os =
+            &ctx->script.sections.v[ld::input_section_output_section(
+                ctx, ctx->output.verdef_section)];
+        os->link = dstr;
+        os->info = ctx->script.version_definition_count + 1;
+    }
     if (ld::input_section_is_live(ctx, ctx->dyn.verneed_isec)) {
         ctx->script.sections
             .v[ld::input_section_output_section(ctx, ctx->dyn.verneed_isec)]
@@ -1235,7 +1331,20 @@ VPRIV void dyn_write(ld::Context *ctx)
             tag = 15; /* DT_RPATH */
         XDYN(tag, ctx->dyn.rpath);
     }
-    XDYN(21, 0); /* DT_DEBUG */
+    if (ctx->dyn.shlib) {
+        XDYN(14, ctx->dynamic.soname_offset); /* DT_SONAME */
+        if (ctx->script.version_definition_count) {
+            ld::version_definitions_write(
+                ctx, ld::isec_out(ctx, ctx->output.verdef_section),
+                ctx->dynamic.soname_offset, ctx->dynamic.version_name_offsets);
+            XDYN(0x6ffffffc, /* DT_VERDEF */ ld::input_section_address(
+                     ctx, ctx->output.verdef_section, 0));
+            XDYN(0x6ffffffd, /* DT_VERDEFNUM */
+                 ctx->script.version_definition_count + 1);
+        }
+    } else {
+        XDYN(21, 0); /* DT_DEBUG */
+    }
     if (ld::input_section_is_live(ctx, ctx->output.rela_dyn_section) &&
         ctx->inputs.sections.v[ctx->output.rela_dyn_section].size) {
         XDYN(7, ld::input_section_address(ctx, ctx->output.rela_dyn_section,
@@ -1294,8 +1403,14 @@ VPRIV void dyn_write(ld::Context *ctx)
             XDYN(entry.sz, ctx->script.sections.v[o].size);
         }
     }
+    uint32_t dt_flags = 0;
+
     if (ctx->options.znow)
-        XDYN(30, 8); /* DT_FLAGS: DF_BIND_NOW */
+        dt_flags |= 8; /* DF_BIND_NOW */
+    if (ctx->dyn.shlib && ctx->options.bsymbolic)
+        dt_flags |= static_cast<uint32_t>(ld::DfSymbolic);
+    if (dt_flags)
+        XDYN(30, dt_flags); /* DT_FLAGS */
     if (ctx->options.pie || ctx->options.znow)
         XDYN(0x6ffffffb, (ctx->options.znow ? 1u : 0) |
                              (ctx->options.pie ? 0x08000000u

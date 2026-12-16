@@ -58,9 +58,13 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         ctx->dyn.dynexe = !ctx->options.shared && !ctx->options.relocatable &&
                           ctx->dso.dsos.n;
     }
+    ctx->dyn.shlib = ctx->inputs.x86 && ctx->options.shared &&
+                     !ctx->options.script && !ctx->options.relocatable;
+    if (ctx->dyn.shlib)
+        ctx->dyn.dynexe = true;
     ctx->dyn.deflayout = !ctx->options.script && !ctx->options.relocatable &&
-                         !ctx->options.shared;
-    if (ctx->options.pie) {
+                         (!ctx->options.shared || ctx->dyn.shlib);
+    if (ctx->options.pie || ctx->dyn.shlib) {
         ctx->dyn.image_base = 0;
     } else {
         ctx->dyn.image_base = 0x200000;
@@ -72,6 +76,16 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         if (!b)
             return 1;
         ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
+        if (std::atomic_load(&ctx->diagnostics.error_count))
+            return 1;
+    }
+    if (ctx->options.version_script) {
+        size_t n = 0;
+        uint8_t *b = ld::file_map(ctx, ctx->options.version_script, &n);
+        if (!b)
+            return 1;
+        ld::version_script_parse(
+            ctx, static_cast<const char *>(static_cast<const void *>(b)), n);
         if (std::atomic_load(&ctx->diagnostics.error_count))
             return 1;
     }
@@ -174,15 +188,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         if (std::atomic_load(&ctx->symbols.globals[g].needs_got)) {
             ctx->symbols.globals[g].got_index = ctx->output.got_symbols.n;
             VVEC_PUSH(ctx->output.got_symbols, g, ld::region_alloc);
-            if (ctx->relocations.pic && ctx->output.got_section != LD_NONE &&
-                !ld::global_symbol_is_absolute(ctx, g) &&
-                ctx->symbols.globals[g].state != ld::LdSymbolStateUndefined &&
-                !ctx->symbols.globals[g].demoted)
-                ctx->inputs.sections.v[ctx->output.got_section]
-                    .dynamic_relocation_count++;
-            else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
-                     ctx->symbols.globals[g].state ==
-                         ld::LdSymbolStateUndefined)
+            if (ld::got_slot_is_symbolic(ctx, g) ||
+                (ctx->relocations.pic && ctx->output.got_section != LD_NONE &&
+                 !ld::global_symbol_is_absolute(ctx, g) &&
+                 ctx->symbols.globals[g].state != ld::LdSymbolStateUndefined &&
+                 !ctx->symbols.globals[g].demoted))
                 ctx->inputs.sections.v[ctx->output.got_section]
                     .dynamic_relocation_count++;
         }

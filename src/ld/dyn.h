@@ -19,6 +19,8 @@ struct DynIfunc {
 /* Per-link x86-64 executable dynamic sections and import bookkeeping. */
 struct DynamicExecutable {
     bool dynexe, deflayout;
+    bool shlib; /* -shared without a script (x86-64): dynexe's machinery,
+                 * exported definitions preemptible */
     uint64_t image_base;
     uint32_t def_nph;
     uint32_t interp_isec, plt_isec, gotplt_isec, relaplt_isec, verneed_isec,

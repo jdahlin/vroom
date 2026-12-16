@@ -91,7 +91,7 @@ VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)
 VPRIV void dynamic_symbol_define(ld::Context *ctx)
 {
     ctx->output.dynamic_live =
-        ctx->options.shared &&
+        ctx->options.shared && !ctx->dyn.shlib &&
         ld::input_section_is_live(ctx, ctx->output.dynamic_section);
     if (!ctx->output.dynamic_live)
         return;
@@ -281,6 +281,44 @@ static uint8_t *input_section_image_pointer(ld::Context *ctx, uint32_t isec)
            ctx->inputs.sections.v[isec].offset;
 }
 
+/* .gnu.version_d: the file's base definition, then the script's named nodes */
+VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
+                                     uint32_t soname_offset,
+                                     const uint32_t *name_offsets)
+{
+    const char *fname = ctx->options.output_path;
+
+    if (ctx->options.soname)
+        fname = ctx->options.soname;
+    for (uint32_t k = 0; k <= ctx->script.version_definition_count; k++) {
+        uint8_t *e = vd + 28 * k;
+        const char *nm = fname;
+        if (k)
+            for (uint32_t v = 0, c = 0; v < ctx->script.version_nodes.n; v++)
+                if (*ctx->script.version_nodes.v[v].name && ++c == k)
+                    nm = ctx->script.version_nodes.v[v].name;
+        uint16_t ver = 1, flags = 0, ndx = static_cast<uint16_t>(k + 1),
+                 cnt = 1;
+        uint32_t next = 28, name = soname_offset;
+
+        if (!k)
+            flags = 1; /* VER_FLG_BASE */
+        else
+            name = name_offsets[k - 1];
+        if (k == ctx->script.version_definition_count)
+            next = 0;
+        memcpy(e, &ver, 2);
+        memcpy(e + 2, &flags, 2);
+        memcpy(e + 4, &ndx, 2);
+        memcpy(e + 6, &cnt, 2);
+        ld::u32_store(e + 8, ld::symbol_name_elf_hash(nm));
+        ld::u32_store(e + 12, 20);
+        ld::u32_store(e + 16, next);
+        ld::u32_store(e + 20, name);
+        ld::u32_store(e + 24, 0);
+    }
+}
+
 VPRIV void dynamic_sections_write(ld::Context *ctx)
 {
     if (!ctx->output.dynamic_live)
@@ -375,46 +413,10 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
                 ctx->symbols.globals[ctx->dynamic.symbols.v[i]].version;
             memcpy(vs + 2 * (i + 1), &v, 2);
         }
-        uint8_t *vd =
-            ld::input_section_image_pointer(ctx, ctx->output.verdef_section);
-        const char *fname = nullptr;
-        if (ctx->options.soname) {
-            fname = ctx->options.soname;
-        } else {
-            fname = ctx->options.output_path;
-        }
-        for (uint32_t k = 0; k <= ctx->script.version_definition_count; k++) {
-            uint8_t *e = vd + 28 * k;
-            const char *nm = fname;
-            if (k)
-                for (uint32_t v = 0, c = 0; v < ctx->script.version_nodes.n;
-                     v++)
-                    if (*ctx->script.version_nodes.v[v].name && ++c == k)
-                        nm = ctx->script.version_nodes.v[v].name;
-            uint16_t ver = 1, flags = k ? 0 : 1,
-                     ndx = static_cast<uint16_t>(k + 1), cnt = 1;
-            memcpy(e, &ver, 2);
-            memcpy(e + 2, &flags, 2);
-            memcpy(e + 4, &ndx, 2);
-            memcpy(e + 6, &cnt, 2);
-            ld::u32_store(e + 8, ld::symbol_name_elf_hash(nm));
-            ld::u32_store(e + 12, 20);
-            uint32_t selected = 0;
-            if (k == ctx->script.version_definition_count) {
-                selected = 0;
-            } else {
-                selected = 28;
-            }
-            ld::u32_store(e + 16, selected);
-            uint32_t selected_2 = 0;
-            if (k) {
-                selected_2 = ctx->dynamic.version_name_offsets[k - 1];
-            } else {
-                selected_2 = ctx->dynamic.soname_offset;
-            }
-            ld::u32_store(e + 20, selected_2);
-            ld::u32_store(e + 24, 0);
-        }
+        ld::version_definitions_write(
+            ctx,
+            ld::input_section_image_pointer(ctx, ctx->output.verdef_section),
+            ctx->dynamic.soname_offset, ctx->dynamic.version_name_offsets);
     }
     /* .dynamic (lld DynamicSection::computeContents order) */
     uint8_t *dy =

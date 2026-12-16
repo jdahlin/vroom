@@ -96,22 +96,20 @@ VPRIV void input_section_write(void *arg, size_t j)
                     v = plt; /* an ifunc: its address is its PLT entry */
             }
             ld::u64_store(dst + 8 * k, v);
-            if (ctx->relocations.pic && !undef &&
-                !ld::global_symbol_is_absolute(ctx, g)) {
-                dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
-                dyn[nd].r_info =
-                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Relative);
-                dyn[nd].r_addend = static_cast<int64_t>(v);
-                nd++;
-            } else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
-                       ctx->symbols.globals[g].state ==
-                           ld::LdSymbolStateUndefined) {
+            if (ld::got_slot_is_symbolic(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
                 dyn[nd].r_info =
                     static_cast<uint64_t>(ctx->symbols.globals[g].dynamic_index)
                         << 32 |
                     ld::dyn_reloc_type(ctx, ld::DynRelocKind::GlobDat);
                 dyn[nd++].r_addend = 0;
+            } else if (ctx->relocations.pic && !undef &&
+                       !ld::global_symbol_is_absolute(ctx, g)) {
+                dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
+                dyn[nd].r_info =
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Relative);
+                dyn[nd].r_addend = static_cast<int64_t>(v);
+                nd++;
             }
         }
         for (uint32_t k = 0; k < ctx->output.got_locals.n; k++) {

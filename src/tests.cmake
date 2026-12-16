@@ -70,6 +70,21 @@ function(vcc_test name labels)
   endif()
 endfunction()
 
+# -shared: a library and its program built and linked by v++ and vlink, then run (x86-64 Linux)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  set(shared_dir "${SRC}/test/vlink-shared")
+  vcc_test(vlink-shared-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/lib.c -o ${OUT}/libvlink-shared.so
+    -Wl,-soname,libvlink-shared.so -Wl,--version-script=${shared_dir}/lib.version)
+  set_tests_properties(vlink-shared-library PROPERTIES FIXTURES_SETUP vlink-shared-library)
+  vcc_test(vlink-shared-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/app.c ${OUT}/libvlink-shared.so
+    -Wl,-rpath,${OUT} -o ${OUT}/vlink-shared-program)
+  set_tests_properties(vlink-shared-program PROPERTIES FIXTURES_REQUIRED vlink-shared-library
+    FIXTURES_SETUP vlink-shared-program)
+  vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
+  set_tests_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
+    "lib ctor\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+endif()
+
 # A suite of `vtest suite NAME`: collected, built, run and judged by one tool, no Python, no other
 # compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).
 function(vtest_suite name labels)

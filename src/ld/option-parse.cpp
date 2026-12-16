@@ -290,6 +290,10 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 ld::error_report(ctx, "unable to find library -l%s", v);
             continue;
         }
+        if ((v = LD_ARGUMENT_VALUE("--version-script"))) {
+            ctx->options.version_script = v;
+            continue;
+        }
         if ((v = LD_ARGUMENT_VALUE("--script")) ||
             (v = LD_ARGUMENT_VALUE("-T"))) {
             ctx->options.script = v;

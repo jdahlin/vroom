@@ -65,6 +65,7 @@ struct InputArgument {
 struct Options {
     const char *output_path;
     const char *script;
+    const char *version_script;
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
     bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */
@@ -839,6 +840,7 @@ VPRIV ld::Expression *script_parenthesized_expression_parse(ld::Context *ctx);
 VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx);
 /* script-statements.c */
 VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name);
+VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len);
 VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len);
 /* glob-match.c */
 VPRIV bool glob_match(const char *p, const char *s);
@@ -993,6 +995,11 @@ VPRIV void headers_write(ld::Context *ctx);
 VPRIV void synthetic_sections_write(ld::Context *ctx);
 VPRIV void build_id_write(ld::Context *ctx);
 /* dynamic-sections.c */
+VPRIV bool symbol_is_preemptible(ld::Context *ctx, const ld::GlobalSymbol *s);
+VPRIV bool got_slot_is_symbolic(ld::Context *ctx, uint32_t g);
+VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
+                                     uint32_t soname_offset,
+                                     const uint32_t *name_offsets);
 VPRIV void symbol_versions_assign(ld::Context *ctx);
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec);
 VPRIV void dynamic_symbol_define(ld::Context *ctx);

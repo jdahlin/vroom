@@ -207,7 +207,9 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         {
             ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi);
 
-            if (im && im->state == ld::LdSymbolStateUndefined && im->needplt) {
+            if (im && im->needplt &&
+                (im->state == ld::LdSymbolStateUndefined ||
+                 type == RX8664Plt32)) {
                 t.is_undefined = t.is_absolute = false;
                 t.symbol_address = ld::dyn_plt_va(ctx, im);
                 t.address =
