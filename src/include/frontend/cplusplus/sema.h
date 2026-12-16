@@ -3234,6 +3234,8 @@ class SemanticAnalysis
         return destructor_of(c) && !accessible(destructor_of(c), c);
     }
     bool temporary_destructor_unusable(EntityIndex c) const;
+    AnalysisResult temporary_destroyed(TokenIndex at,
+                                       const ExpressionMeaning &m);
     bool trivial_special_members(EntityIndex c) const;
     EntityIndex class_or_reference_to(QualifiedType t) const;
     bool copy_or_move_constructor(EntityIndex c, EntityIndex k) const;
@@ -5470,7 +5472,7 @@ class SemanticAnalysis
                                                  EntityIndex c,
                                                  ExpressionMeaning &m);
     AnalysisResult class_member_value(SyntaxRef n, TokenIndex t, EntityIndex e,
-                                      ExpressionMeaning &m);
+                                      EntityIndex naming, ExpressionMeaning &m);
     /* [expr.prim.id]: the expression that names the entity e, found by
        lookup of the identifier t */
     AnalysisResult address_parameter(TokenIndex t, EntityIndex parameter,
@@ -7447,7 +7449,8 @@ class SemanticAnalysis
     sema::PriorDeclaration find_prior_declaration(EntityIndex scope,
                                                   uint32_t name);
     /* [class.access]: an error for a member named without access */
-    AnalysisResult member_access_allowed(TokenIndex t, EntityIndex e);
+    AnalysisResult member_access_allowed(TokenIndex t, EntityIndex e,
+                                         EntityIndex through = {});
     /* [dcl.type.elab]: the enumeration type (or a typedef-name's) e names */
     AnalysisResult elaborated_enum_type(SyntaxRef n, EntityIndex e,
                                         TypeIndex &type);
@@ -7639,7 +7642,6 @@ class SemanticAnalysis
     Access access_as_member_of(EntityIndex naming, EntityIndex declared,
                                Access access, uint32_t name = 0) const;
     bool accessible_at_here(EntityIndex naming, Access access) const;
-    EntityIndex qualified_naming_class(SyntaxRef n);
     AnalysisResult base_member_type_access(TokenIndex t, EntityIndex e,
                                            const LookupResult &found);
     /* [temp.spec]/6: set while the names of the declaration of an explicit

@@ -1649,17 +1649,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         /* [class.access]/4: access applies to the name used, so a
            typedef-name's (a template parameter's too), not that of the
            class it denotes */
-        const Entity &used_name = entity_table[r.entity];
-        if (used_name.kind != Entity::Kind::NamespaceEntity &&
-            used_name.enclosing &&
-            entity_table[used_name.enclosing].kind == Entity::Kind::ClassType &&
-            !accessible(r.entity)) {
-            VTRY(denied, access_error(t,
-                                      "a private or protected member's name "
-                                      "can be used only by members and "
-                                      "friends of the class in which it is "
-                                      "declared",
-                                      "class.access"));
+        if (entity_table[r.entity].kind != Entity::Kind::NamespaceEntity) {
+            VTRY(allowed, member_access_allowed(t, r.entity));
         }
         VTRY(defined, define_member_enumeration(e));
         scope.entity = e;

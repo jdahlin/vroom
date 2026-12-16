@@ -800,17 +800,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     }
     EntityIndex object_class = type_table[ordered[0].type.unqualified()].entity;
     if (c.member) {
-        if (!accessible(f, object_class))
         /* [class.access]/4: "access control is applied to the function
-               selected by overload resolution" */
-        {
-            VTRY(denied,
-                 access_error(n,
-                              "a private or protected member's name can be "
-                              "used only by members and friends of the class "
-                              "in which it is declared",
-                              "class.access"));
-        }
+           selected by overload resolution" */
+        VTRY(allowed, member_access_allowed(n.first_token(), f, object_class));
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY_SET(r, deleted_use(at, f));

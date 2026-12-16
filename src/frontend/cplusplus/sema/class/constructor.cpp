@@ -2073,14 +2073,8 @@ AnalysisResult SemanticAnalysis::construct(
     EntityIndex object_class = c;
     if (constructing_base)
         object_class = {};
-    if (!accessible(chosen, object_class)) {
-        VTRY(denied,
-             access_error(at,
-                          "a private or protected member's name can be used "
-                          "only by members and friends of the class in which "
-                          "it is declared",
-                          "class.access"));
-    }
+    VTRY(allowed,
+         member_access_allowed(at.first_token(), chosen, object_class));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
     if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(c)) ||

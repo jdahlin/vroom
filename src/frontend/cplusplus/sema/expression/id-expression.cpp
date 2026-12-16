@@ -505,14 +505,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         return implicit_member_access(t, e, m);
     /* [class.access]/4: of an overload set called, the function selected
        is checked (call_function) */
-    if (x.enclosing &&
-        entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-        !overload_set_called(t, e) && !accessible(e)) {
-        VTRY(denied, access_error(t,
-                                  "a private or protected member's name can "
-                                  "be used only by members and friends of "
-                                  "the class in which it is declared",
-                                  "class.access"));
+    if (!overload_set_called(t, e)) {
+        VTRY(allowed, member_access_allowed(t, e));
     }
     if (x.bound_unknown)
         /* (the initializer analysis has no rules for yet) */
@@ -794,20 +788,20 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (t && t == overload_target_token) {
         if (is_namespace(c))
             return named_entity(t, overload_target_choice, m);
-        return class_member_value(n, t, overload_target_choice, m);
+        return class_member_value(n, t, overload_target_choice, c, m);
     }
     if (!is_namespace(c) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
         VTRY(declared, named_assignment_operators(c, n));
     }
     LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
-    Access introduced = Access::Public;
-    if (!is_namespace(c) && entity_table[c].kind == Entity::Kind::ClassType &&
-        entity_table.bound_by_using_access(c, name, introduced)) {
-        UsingNamed x;
-        x.at = t;
-        x.naming = c;
-        using_named_members.append(x);
+    if (!is_namespace(c) && entity_table[c].kind == Entity::Kind::ClassType) {
+        /* (0: another instantiation named one through its class here) */
+        EntityIndex naming;
+        if (entity_table.bound_by_using(c, name))
+            naming = c;
+        if (naming || using_naming_class(t))
+            using_named_members.append({.at = t, .naming = naming});
     }
     if (found.ambiguous && found.naming_class)
         return ambiguous_member_name(t);
@@ -930,17 +924,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (entity_table[e].kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
-        EntityIndex through = 0;
-        if (entity_table.bound_by_using(c, name))
-            through = c;
-        if (!accessible(e, through)) {
-            VTRY(denied, access_error(t,
-                                      "a private or protected member's name "
-                                      "can be used only by members and "
-                                      "friends of the class in which it is "
-                                      "declared",
-                                      "class.access"));
-        }
+        VTRY(allowed, member_access_allowed(t, e, c));
         m = ExpressionMeaning();
         return enumerator_value(t, e, m);
     }
@@ -956,7 +940,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return not_supported_because(
             n, "over.over",
             "a qualified overloaded function name without a call");
-    return class_member_value(n, t, e, m);
+    return class_member_value(n, t, e, c, m);
 }
 
 /*
@@ -1038,7 +1022,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                           "class.qual");
     EntityIndex e = 0;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
-    return class_member_value(n, t, e, m);
+    return class_member_value(n, t, e, scope.entity, m);
 }
 
 /*
@@ -1183,29 +1167,11 @@ EntityIndex SemanticAnalysis::using_naming_class(TokenIndex t) const
     return 0;
 }
 
-/* [class.access.base]/5: the naming class of the qualified-id n, the class
-   its nested-name-specifier nominates (0: none, or a dependent one) */
-EntityIndex SemanticAnalysis::qualified_naming_class(SyntaxRef n)
-{
-    EntityIndex naming = {};
-    if (!n.is(SyntaxKind::QualifiedId) || !n.size() ||
-        !first_element(n.elements()).is(SyntaxKind::NestedNameSpecifier))
-        return naming;
-    size_t uses_before = name_uses.size();
-    NominatedScope q;
-    if (nested_name_specifier(first_element(n.elements()), false).into(q) ==
-            AnalysisResult::WellFormed &&
-        !q.dependent && q.entity &&
-        entity_table[q.entity].kind == Entity::Kind::ClassType)
-        naming = q.entity;
-    name_uses.resize(uses_before);
-    return naming;
-}
-
-/* the member e of a class a qualified-id names (at its token t): a pointer
+/* the member e of the class naming a qualified-id names (at its token t): a pointer
    to member's operand, (*this)'s member, or the static member itself */
 AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                                     EntityIndex e,
+                                                    EntityIndex naming,
                                                     ExpressionMeaning &m)
 {
     complete_static_member_array(e);
@@ -1217,9 +1183,9 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         VTRY(r, undeduced_use(t, e));
     }
     if (x.nonstatic_member && n == member_pointer_operand)
-        return member_pointer_constant(t, e, m, qualified_naming_class(n));
+        return member_pointer_constant(t, e, m, naming);
     if (x.nonstatic_member)
-        return implicit_member_access(t, e, m, qualified_naming_class(n));
+        return implicit_member_access(t, e, m, naming);
     /* [impl.clang]: -fms-compatibility takes a dependent type name without
        typename where a type-id may stand (sizeof's parenthesized operand,
        with clang's -Wtypename-missing), not as an expression's operand */
@@ -1251,23 +1217,20 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
             n, "expr.prim.id.qual",
             "a qualified-id naming neither a function nor a variable");
     /* [class.access]/4, as named_entity */
-    if (!overload_set_called(t, e) && !accessible(e, using_naming_class(t))) {
-        VTRY(denied, access_error(t,
-                                  "a private or protected member's name can "
-                                  "be used only by members and friends of "
-                                  "the class in which it is declared",
-                                  "class.access"));
+    if (!overload_set_called(t, e)) {
+        VTRY(allowed, member_access_allowed(t, e, using_naming_class(t)));
     }
     /* [class.access.base]/5.3: a protected member named in class N is
        accessible "in a member or friend of class N, or in a member of a
        class P derived from N": not in a friend of P, unless P is the class
        the nested-name-specifier names (/5.4) */
-    EntityIndex naming = {};
-    if (x.access == Access::Protected && !using_naming_class(t) &&
-        !overload_set_called(t, e) && x.enclosing &&
-        entity_table[x.enclosing].kind == Entity::Kind::ClassType)
-        naming = qualified_naming_class(n);
-    if (naming && !accessible_named_in(naming, x.enclosing, x.access)) {
+    if (overload_set_called(t, e) || using_naming_class(t)) {
+        /* (call_function's, and the using-declaration's access above) */
+    } else if (x.access == Access::Public) {
+        VTRY(inherited, member_access_allowed(t, e, naming));
+    } else if (x.access == Access::Protected && x.enclosing &&
+               entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
+               !accessible_named_in(naming, x.enclosing, x.access)) {
         VTRY(denied, access_error(t,
                                   "a protected member named in a class is "
                                   "accessible only in a member or friend of "
@@ -1346,7 +1309,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
                           "a qualified name shall name a member of the "
                           "class its nested-name-specifier nominates",
                           "basic.lookup.qual");
-    return class_member_value(n, conversion.first_token(), found, m);
+    return class_member_value(n, conversion.first_token(), found, c, m);
 }
 
 } // namespace cplusplus

@@ -2693,8 +2693,9 @@ bool SemanticAnalysis::accessible_through(EntityIndex member,
 {
     const Entity &x = entity_table[member];
     bool ambiguous = false;
-    /* (a member protected or private in its own class: accessible's) */
-    if (x.access != Access::Public || !object_class ||
+    /* (a member protected or private in its own class: accessible's; a
+       conversion function, found by its type: the candidates') */
+    if (x.access != Access::Public || !object_class || x.conversion_function ||
         object_class == x.enclosing ||
         entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
         entity_table[object_class].kind != Entity::Kind::ClassType ||
