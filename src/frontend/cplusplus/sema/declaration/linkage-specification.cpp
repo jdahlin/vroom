@@ -34,7 +34,7 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
     }
     /* [dcl.link]/4: "A linkage-specification shall inhabit a namespace
        scope." */
-    /* the token's text: literals to be concatenated ([lex.phases]/6), each
+    /* the token's text: literals to be concatenated ([lex.phases], phase 6), each
        without its quotes, a raw one without its delimiters: extern
        R"(C++)", extern "C" "++" */
     OwnedBuffer spelling;
