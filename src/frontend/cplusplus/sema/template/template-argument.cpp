@@ -420,13 +420,13 @@ bool SemanticAnalysis::dependent_value_rebound(EntityIndex e) const
 {
     const Entity &w =
         entity_table[type_table[entity_table[e].type.unqualified()].entity];
+    bool rebound = false;
     for (const WrittenBinding &b :
          written_bindings.run(w.first_member, w.member_count))
-        if (b.identifier && depends_on_template_parameter(b.type) &&
-            type_table[b.type.unqualified()].kind !=
-                Type::Kind::TemplateParameter)
-            return true;
-    return false;
+        rebound |= b.identifier && depends_on_template_parameter(b.type) &&
+                   type_table[b.type.unqualified()].kind !=
+                       Type::Kind::TemplateParameter;
+    return rebound;
 }
 
 /* [temp.over.link]/5: whether dependent values e and f are known not to be
@@ -441,12 +441,12 @@ bool SemanticAnalysis::distinct_dependent_structures(EntityIndex e,
     /* (a name bound to a type without a structure: not known) */
     const Entity &w =
         entity_table[type_table[entity_table[e].type.unqualified()].entity];
+    bool known = true;
     for (const WrittenBinding &b :
          written_bindings.run(w.first_member, w.member_count))
-        if (b.identifier && depends_on_template_parameter(b.type) &&
-            !type_structure(b.type))
-            return false;
-    return true;
+        known &= !b.identifier || !depends_on_template_parameter(b.type) ||
+                 type_structure(b.type) != 0;
+    return known;
 }
 
 /* [temp.dep.constexpr]/2: the entity the identifier at t of the expression

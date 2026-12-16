@@ -486,8 +486,9 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
     return expression_node_make(tag, entity_table[of.entity].value, 0, 0);
 }
 
-/* [temp.over.link]/5: a type built of pointers and references on a template
-   parameter, by the parameter's position (0: another dependent type) */
+/* [temp.over.link]/5: a type built of pointers, references and class
+   templates' specializations on template parameters, those by their
+   positions (0: another dependent type) */
 uint32_t SemanticAnalysis::type_structure(QualifiedType t)
 {
     const struct Type &r = type_table[t.unqualified()];
@@ -499,6 +500,32 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
              r.kind == Type::Kind::LvalueReference ||
              r.kind == Type::Kind::RvalueReference)
         of = type_structure(r.operand);
+    else if (r.kind == Type::Kind::Dependent &&
+             entity_table[r.entity].instantiation &&
+             !template_template_parameter(specialized_template(r.entity))) {
+        uint32_t arguments = 0;
+        for (uint32_t i = specialization_argument_count(r.entity); i > 0; i--) {
+            const TemplateArgument a =
+                specialization_template_argument(r.entity, i - 1);
+            uint32_t argument = 0;
+            if (a.kind != TemplateArgument::KindT::Type)
+                return 0;
+            if (depends_on_template_parameter(a.type))
+                argument = type_structure(a.type);
+            else
+                argument = expression_node_make(
+                    TagDerivedType,
+                    static_cast<uint64_t>(a.type.unqualified().index()) << 32 |
+                        a.type.cv().raw(),
+                    0, 0);
+            if (!argument)
+                return 0;
+            arguments =
+                expression_node_make(TagChildren, 0, argument, arguments);
+        }
+        of = expression_node_make(
+            TagEntity, 0, specialized_template(r.entity).index(), arguments);
+    }
     if (!of || (r.kind == Type::Kind::TemplateParameter && !t.cv()))
         return of;
     return expression_node_make(

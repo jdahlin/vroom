@@ -349,7 +349,15 @@ bool SemanticAnalysis::gnu_member_trait(int which, EntityIndex c, bool &answer)
     }
     OwnedArray<EntityIndex> members;
     special_members(c, kind, members);
-    const bool exists = !members.empty() || bytewise_member(c, kind);
+    /* ([class.copy.ctor]/8, [class.copy.assign]/4: a class with another
+       special member of the user's has no implicit move one) */
+    bool moves = !user_declared_destructor(c);
+    for (ImplicitMember other :
+         {ImplicitMember::CopyConstructor, ImplicitMember::MoveConstructor,
+          ImplicitMember::CopyAssignment, ImplicitMember::MoveAssignment})
+        moves &= !user_declared_member(c, other);
+    const bool exists = !members.empty() || (bytewise_member(c, kind) &&
+                                             (moves || copying(kind) == kind));
     bool trivial = exists || !needs_existence, throws = false, known = true;
     for (EntityIndex f : members) {
         const Entity &x = entity_table[f];
