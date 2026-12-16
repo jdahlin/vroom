@@ -579,6 +579,16 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         dependent_values.append(e);
         return e;
     }
+    if (written.is_token() && written.keyword() == StandardKeyword::Nullptr) {
+        const uint64_t code =
+            dependent_value_code(DependentValueForm::NullptrLiteral);
+        for (EntityIndex d : dependent_values_like(code, 0))
+            if (entity_table[d].value == code)
+                return d;
+        entity_table[e].value = code;
+        dependent_values.append(e);
+        return e;
+    }
     if (written.is_token()) {
         OwnedBuffer sp;
         token_spelling(written.token(), sp.get());

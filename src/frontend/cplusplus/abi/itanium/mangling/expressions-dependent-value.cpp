@@ -65,6 +65,10 @@ bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
         enc.write(Terminal::StSizeofType);
         return type(x.type);
     }
+    if (is(Form::NullptrLiteral)) {
+        expr_primary_nullptr();
+        return true;
+    }
     if (is(Form::IntegerLiteral)) {
         expr_primary_value(FundamentalType::Int, false, x.name);
         return true;

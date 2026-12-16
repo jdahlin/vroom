@@ -988,15 +988,16 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* [expr.sub]/1: "The other shall be a prvalue of unscoped
            enumeration or integral type" */
         promote_enumeration(*index);
-        /* (a complete class with no conversion function converts to
-           neither: no built-in subscript takes it, [over.built]/14) */
+        /* (a complete class with no conversion function, or with ones that
+           yield classes only, converts to neither: no built-in subscript takes it, [over.built]/14) */
         auto inconvertible = [&](QualifiedType t) {
             const struct Type &ct = type_table[t.unqualified()];
             return ct.kind == Type::Kind::ClassType &&
                    entity_table[ct.entity].kind == Entity::Kind::ClassType &&
                    entity_table[ct.entity].defined &&
                    entity_table[ct.entity].details().size &&
-                   !has_conversion_functions(ct.entity);
+                   (!has_conversion_functions(ct.entity) ||
+                    conversion_functions_yield_classes(ct.entity));
         };
         bool no_builtin =
             inconvertible(base->type) || inconvertible(index->type);

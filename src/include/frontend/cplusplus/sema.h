@@ -395,6 +395,8 @@ enum class DependentValueForm : uint8_t {
     /* Q::template f<args>(): type Q, name f, the arguments
        dependent_value_arguments' */
     MemberTemplateCall = 21,
+    /* the literal nullptr */
+    NullptrLiteral = 22,
 };
 constexpr uint64_t dependent_value_negated = 2;
 constexpr uint64_t dependent_value_alias = 0x10000;
