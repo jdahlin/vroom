@@ -591,6 +591,10 @@ argument in the thread.
   ones and merge.
 
 ## Working conventions
+- Never commit anything under a `build/` directory, at any depth: `vtest` writes
+  `build/vtest-failed/` below the directory it runs in (so `src/build/` too).
+  `.gitignore` covers it; do not `git add -f` it, and check `git status`
+  before `git add -A`.
 - **No new environment variables.**  A new switch of vtest, vcc or a harness
   is a command-line option (vtest: `Options` in `src/bin/vtest/suite.h`, parsed
   in `suite.cpp`) or a CMake cache option; `getenv` in new code is rejected in
