@@ -893,10 +893,10 @@ bool SemanticAnalysis::ordering_constrained(TemplateRef f)
     if (constructor.is(SyntaxKind::TemplateDeclaration))
         return template_head_constrained(ft.guide_constructor) ||
                trailing_constraint(ft.guide_constructor);
+    bool requires_clause = false;
     for (SyntaxElement c : constructor.elements())
-        if (c.is(SyntaxKind::RequiresClause))
-            return true;
-    return false;
+        requires_clause = requires_clause || c.is(SyntaxKind::RequiresClause);
+    return requires_clause;
 }
 
 /*
@@ -938,6 +938,7 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
     OwnedArray<ConstraintBinding> env;
     EntityIndex scope = entity_table[f].enclosing;
     disjunctions_expanded = 0;
+    constraint_atoms_truncated = false;
     constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
     constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
     bool f_sub_g = atoms_subsume(a, b);
@@ -1092,17 +1093,23 @@ void SemanticAnalysis::constraint_atoms(
        would grow large) */
     if (e.is(SyntaxKind::LogicalOrExpression,
              SyntaxKind::ConstraintLogicalOrExpression) &&
-        e.size() == 3 && atoms.size() < 64 && disjunctions_expanded < 4096) {
-        disjunctions_expanded++;
-        OwnedArray<uint64_t> other;
-        for (uint64_t x : atoms)
-            other.append(x);
-        constraint_atoms(first_element(e.elements()), scope, env, atoms, depth);
-        constraint_atoms(last_element(e.elements()), scope, env, other, depth);
-        atoms.append(clause_end);
-        for (uint64_t x : other)
-            atoms.append(x);
-        return;
+        e.size() == 3) {
+        if (atoms.size() >= 64 || disjunctions_expanded >= 4096) {
+            constraint_atoms_truncated = true;
+        } else {
+            disjunctions_expanded++;
+            OwnedArray<uint64_t> other;
+            for (uint64_t x : atoms)
+                other.append(x);
+            constraint_atoms(first_element(e.elements()), scope, env, atoms,
+                             depth);
+            constraint_atoms(last_element(e.elements()), scope, env, other,
+                             depth);
+            atoms.append(clause_end);
+            for (uint64_t x : other)
+                atoms.append(x);
+            return;
+        }
     }
     SyntaxElement id = e;
     EntityIndex from = scope;
