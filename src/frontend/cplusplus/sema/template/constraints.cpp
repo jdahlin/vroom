@@ -500,6 +500,11 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
        and E shall be a constant expression of type bool." */
     SubstitutionMark mark = mark_substitution();
     ExpressionMeaning value;
+    /* (an atom is a constant expression wherever its satisfaction is asked:
+       not an operand of the decltype around it, nor of the implicit member
+       being judged, whose calls need no definition) */
+    ScopedValue evaluated(unevaluated, 0u);
+    ScopedValue evaluated_operator(unevaluated_operator, 0u);
     AnalysisResult r = AnalysisResult::WellFormed;
     ScopedValue<TokenIndex> first_of_atom(atom_first, first_token(e));
     ScopedValue<TokenIndex> end_of_atom(atom_end, element_end(e));
