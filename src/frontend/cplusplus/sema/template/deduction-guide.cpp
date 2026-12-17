@@ -89,7 +89,7 @@ AnalysisResult
 SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
                                             DeductionGuide n)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
     TemplateRef ct = class_template_of(x.unknown_entity);
@@ -104,13 +104,12 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     /* [temp.pre]/1, [temp.constr.decl]: a guide template's requires-clause
        is checked as any function template's, with its candidates */
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     VTRY(declared, template_parameter_scope(t, parameters, outer, 0, index,
                                             scope, first));
     QualifiedType type;
-    AnalysisResult r = with_value(current_scope, scope_at(scope), [&] {
-        return deduction_guide_type(n, type);
-    });
+    AnalysisResult r = with_value(
+        current_scope, scope, [&] { return deduction_guide_type(n, type); });
     if (r != AnalysisResult::WellFormed)
         return r;
     if (index != function_templates.size()) {
@@ -123,8 +122,8 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
         }
     }
     FunctionTemplate record =
-        new_template(tokens.identifier(guide_parts_of(n).name), scope_at(outer),
-                     t, index, first, parameters.size());
+        new_template(tokens.identifier(guide_parts_of(n).name), outer, t, index,
+                     first, parameters.size());
     record.declarator = n;
     record.guide_of = ct;
     entity_table[record.entity].type = type;
@@ -145,7 +144,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
 {
     VTRY(named, deduction_guide(n));
     size_t unsupported_before = unsupported.size();
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     ScopedValue in_outer(current_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     LookupResult x = lookup_unqualified(
@@ -154,19 +153,19 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
     if (ct && !function_templates[ct].is_alias) {
         OwnedArray<SyntaxRef> parameters;
         uint32_t index = 0, first = 0;
-        EntityIndex scope = 0;
+        sema::Scope scope;
         r = template_parameter_scope(n, parameters, outer, 0, index, scope,
                                      first);
         QualifiedType type;
         if (r == AnalysisResult::WellFormed)
-            r = with_value(current_scope, scope_at(scope),
+            r = with_value(current_scope, scope,
                            [&] { return deduction_guide_type(n, type); });
         if (r == AnalysisResult::WellFormed) {
             if (index != function_templates.size())
                 index = function_templates.size();
             FunctionTemplate record =
-                new_template(tokens.identifier(guide_parts_of(n).name),
-                             scope_at(outer), n, index, first, 0);
+                new_template(tokens.identifier(guide_parts_of(n).name), outer,
+                             n, index, first, 0);
             record.declarator = n;
             record.guide_of = ct;
             entity_table[record.entity].type = type;
@@ -350,9 +349,10 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     bool abbreviated = parameters.size() != written;
     EntityIndex outer = entity_table[c.entity].enclosing;
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY(declared, template_parameter_scope(c.declaration, parameters, outer, 0,
-                                            index, scope, first));
+    sema::Scope scope;
+    VTRY(declared,
+         template_parameter_scope(c.declaration, parameters, scope_at(outer), 0,
+                                  index, scope, first));
     /* the return type: the class template with its own parameters */
     OwnedArray<TemplateArgument> own_arguments;
     for (auto [i, parameter] :
@@ -372,12 +372,12 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     }
     QualifiedType type = QualifiedType::make(
         dependent_specialization(c.entity, own_arguments), cv_none);
-    current_scope = scope_at(scope);
+    current_scope = scope;
     defining_class = {};
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     function_parameters.clear();
-    bind_guide_member_types(c.definition, scope_at(scope));
+    bind_guide_member_types(c.definition, scope);
     VTRY(typed, function(ctor.parameters(), type));
     if (index != function_templates.size()) {
         index = function_templates.size();

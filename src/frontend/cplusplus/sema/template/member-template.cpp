@@ -138,16 +138,16 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
         return not_supported_because(
             n, "temp.mem", "a member template definition of an unhandled form");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY(declared,
-         template_parameter_scope(n, parameters, c, 0, index, scope, first));
+    sema::Scope scope;
+    VTRY(declared, template_parameter_scope(n, parameters, scope_at(c), 0,
+                                            index, scope, first));
     /* the declarator, in the template-parameters' scope (whose enclosing
        scope is the class, [basic.scope.class]) */
     Specified s;
     DeclaratorMeaning m;
     QualifiedType type;
-    VTRY(r, function_template_declarator(definition, lead, c, scope_at(scope),
-                                         s, m, type));
+    VTRY(r,
+         function_template_declarator(definition, lead, c, scope, s, m, type));
     /* [dcl.fct]/6 (C++23): an explicit object parameter: no `this`, the
        object is the first argument (as a static member's list) */
     bool explicit_object = function_explicit_object;

@@ -309,7 +309,7 @@ bool VtableLayout::subobject_location(const TableSpec &t, EntityIndex f,
             EntityIndex step = analysis.nonvirtual_step(from, to);
             at += static_cast<int64_t>(
                 analysis.entity_table[step].details().offset);
-            from = analysis.class_of(analysis.base_class_of(step));
+            from = analysis.base_class_of(step);
         }
         return at;
     };

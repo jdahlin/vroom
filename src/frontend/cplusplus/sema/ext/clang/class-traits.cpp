@@ -1731,32 +1731,33 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
        ([class.copy.ctor]/6, [class.copy.assign]/2) unless that is
        defaulted too (deletion by a base or member is theirs to answer,
        below) */
-    const sema::Class cls3 = cls.value();
-    const sema::Class cls2 = cls3;
-    const bool moves = defaults_member(cls2, ImplicitMember::MoveConstructor);
-    const bool copies = defaults_member(cls2, ImplicitMember::CopyConstructor);
+    const sema::Class members = cls.value();
+    const bool moves =
+        defaults_member(members, ImplicitMember::MoveConstructor);
+    const bool copies =
+        defaults_member(members, ImplicitMember::CopyConstructor);
     if (cpp26 && moves &&
-        !defaults_member(cls2, ImplicitMember::MoveAssignment) &&
-        !defaults_member(cls2, ImplicitMember::CopyAssignment))
+        !defaults_member(members, ImplicitMember::MoveAssignment) &&
+        !defaults_member(members, ImplicitMember::CopyAssignment))
         return false;
-    if (cpp26 && defaults_member(cls2, ImplicitMember::MoveAssignment) &&
+    if (cpp26 && defaults_member(members, ImplicitMember::MoveAssignment) &&
         !moves && !copies)
         return false;
     /* (both operations an xvalue takes defaulted) */
     bool defaulted_pair =
         cpp26 &&
-        ((moves && defaults_member(cls2, ImplicitMember::MoveAssignment)) ||
-         (copies && defaults_member(cls2, ImplicitMember::CopyAssignment) &&
-          !moves && !defaults_member(cls2, ImplicitMember::MoveAssignment)));
+        ((moves && defaults_member(members, ImplicitMember::MoveAssignment)) ||
+         (copies && defaults_member(members, ImplicitMember::CopyAssignment) &&
+          !moves && !defaults_member(members, ImplicitMember::MoveAssignment)));
     if (!defaulted_pair &&
-        user_declared_member(cls2, ImplicitMember::CopyAssignment)) {
+        user_declared_member(members, ImplicitMember::CopyAssignment)) {
         if (cpp26)
             return false;
         known = false;
         return false;
     }
     OwnedArray<EntityIndex> constructors;
-    special_members(cls3, ImplicitMember::CopyConstructor, constructors);
+    special_members(members, ImplicitMember::CopyConstructor, constructors);
     if (!defaulted_pair && !cpp26 && !constructors.empty() &&
         entity_table[constructors[0]].deleted) {
         known = false;

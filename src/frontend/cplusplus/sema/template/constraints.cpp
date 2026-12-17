@@ -45,9 +45,9 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
             n, "temp.concept",
             "a concept whose name is already declared in the scope");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
-                                         scope, first));
+    sema::Scope scope;
+    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), name,
+                                         index, scope, first));
     FunctionTemplate record =
         new_template(name, outer, n, index, first, parameters.size());
     entity_table[record.entity].defined = true;

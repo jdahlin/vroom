@@ -48,9 +48,9 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         return AnalysisResult::WellFormed;
     }
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
-                                         scope, first));
+    sema::Scope scope;
+    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), name,
+                                         index, scope, first));
     /* [temp.param]/14's rule is a class template's: a default after which
        one is missing is left to clang */
     if (default_missing_after_one(parameters))
@@ -60,7 +60,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
             "argument, each subsequent template-parameter shall have one",
             "temp.param");
     size_t unsupported_before = unsupported.size();
-    r = with_value(current_scope, scope_at(scope),
+    r = with_value(current_scope, scope,
                    [&] { return alias_type(alias).result(); });
     /* a type analysis cannot follow with the parameters unbound (T...
        where the template named takes a parameter before its pack,

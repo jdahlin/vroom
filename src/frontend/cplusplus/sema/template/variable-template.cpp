@@ -58,17 +58,17 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     /* (the name is not known before the declarator: the template-parameters
        are checked against it below) */
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
-                                         first));
+    sema::Scope scope;
+    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), 0,
+                                         index, scope, first));
     if (default_missing_after_one(parameters))
         return not_supported_because(n, "temp.param",
                                      "a variable template parameter with no "
                                      "default after a defaulted one");
-    EntityIndex saved_scope = current_scope;
+    sema::Scope saved_scope = current_scope;
     Qualifiers saved_cv = function_cv;
     RefQualifier saved_ref = function_ref;
-    current_scope = scope_at(scope);
+    current_scope = scope;
     ScopedValue<EntityIndex> member_scope(template_member_scope, scope);
     /* [class.access]/6, /7: the decl-specifier-seq and the qualified
        declarator-id of a member's definition outside its class (A::B<T>::m,
@@ -95,7 +95,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         if (r == AnalysisResult::WellFormed)
             r = misplaced_function_qualifiers(declaration, type, false);
     }
-    current_scope = scope_at(saved_scope);
+    current_scope = saved_scope;
     function_cv = saved_cv;
     function_ref = saved_ref;
     if (r != AnalysisResult::WellFormed)

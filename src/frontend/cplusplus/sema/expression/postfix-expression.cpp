@@ -2093,7 +2093,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     bool looked_up = false;
     /* the namespace whose functions declared after the template are no
        candidates ([temp.dep.candidate]/1) */
-    EntityIndex hides_late = {};
+    sema::Scope hides_late;
     /* (0 is the global namespace: hiding is its own flag) */
     bool hiding_late = false;
     EntityIndex late_associated = {};
@@ -2575,7 +2575,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     if (hiding_late) {
         size_t kept = 0;
         for (EntityIndex e : set)
-            if (!declared_past_horizon(e, scope_at(hides_late)))
+            if (!declared_past_horizon(e, hides_late))
                 set[kept++] = e;
         set.resize(kept);
     }

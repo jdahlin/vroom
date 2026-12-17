@@ -1454,7 +1454,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     OwnedArray<EntityIndex> enclosing_block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
-    EntityIndex enclosing_scope = current_scope;
+    sema::Scope enclosing_scope = current_scope;
     result = worse(result, member_default_arguments(cls));
     {
         /* (a static constexpr member function they call, whose body is
@@ -1728,7 +1728,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     function_state = std::move(*enclosing_function);
     block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
-    current_scope = scope_at(enclosing_scope);
+    current_scope = enclosing_scope;
     class_kept_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;
     if (class_kept_ill_formed)

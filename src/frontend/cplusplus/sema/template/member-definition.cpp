@@ -684,7 +684,7 @@ bool SemanticAnalysis::member_writes_name(SyntaxElement member, uint32_t name)
 AnalysisResult SemanticAnalysis::member_definition_of_template(
     SyntaxRef n, SyntaxRef definition, SyntaxRef inner)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     const Optional<sema::Class> specialized_owner = specialized_member_owner;
     specialized_member_owner = {};
     OwnedArray<SyntaxRef> parameters;
@@ -921,7 +921,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                                   "class.static.data");
     }
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     {
         ScopedValue<EntityIndex> access(access_class, head_access);
         VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index,
@@ -932,7 +932,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(id, ct, scope_at(scope), arguments);
+    r = template_id_arguments_in(id, ct, scope, arguments);
     declaring_specializations--;
     partial_arguments--;
     if (r != AnalysisResult::WellFormed)
@@ -1899,13 +1899,13 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     InstantiationContext context;
     enter_instantiation(context, scope_at(home), o.declaration);
     uint32_t number = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     AnalysisResult r =
         template_head_parameters(o.inner, parameters, true, true, true, true);
     current_scope = scope_at(c);
     if (r == AnalysisResult::WellFormed)
-        r = template_parameter_scope(o.inner, parameters, c, 0, number, scope,
-                                     first);
+        r = template_parameter_scope(o.inner, parameters, scope_at(c), 0,
+                                     number, scope, first);
     /* [temp.mem]/1: Y<U>'s arguments, analysed in the scope of the second
        template-head, are its own parameters in order ([temp.class]/3, as
        member_definition_of_template's) */
@@ -1913,7 +1913,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     if (r == AnalysisResult::WellFormed) {
         partial_arguments++;
         declaring_specializations++;
-        r = template_id_arguments_in(y_id, yt, scope_at(scope), arguments);
+        r = template_id_arguments_in(y_id, yt, scope, arguments);
         declaring_specializations--;
         partial_arguments--;
     }
@@ -2231,9 +2231,9 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
         return r;
     }
     uint32_t number = 0, first = 0;
-    EntityIndex scope = 0;
-    r = template_parameter_scope(inner, parameters, c, name, number, scope,
-                                 first);
+    sema::Scope scope;
+    r = template_parameter_scope(inner, parameters, scope_at(c), name, number,
+                                 scope, first);
     leave_instantiation(context);
     EntityIndex held = entity_table.find(c, name);
     TemplateRef declared = class_template_of(held);
@@ -2348,13 +2348,13 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         }
     current_scope = c;
     uint32_t number = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     Specified s;
     DeclaratorMeaning m;
     QualifiedType type;
     uint32_t lead = leading_gnu_attributes(definition);
-    AnalysisResult r =
-        template_parameter_scope(inner, parameters, c, 0, number, scope, first);
+    AnalysisResult r = template_parameter_scope(inner, parameters, scope_at(c),
+                                                0, number, scope, first);
     /* (the parameters' scope stands for the namespace of the qualified
        declarator-id, as define_template_member's) */
     template_member_scope = scope;
@@ -2380,13 +2380,13 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             EntityIndex pe =
                 template_parameter_entities[od.first_parameter + i];
             if (!entity_table.find(scope, entity_table[pe].name))
-                bind_template_argument(scope_at(scope), pe,
+                bind_template_argument(scope, pe,
                                        template_arguments[ofirst + i]);
         }
     }
     if (r == AnalysisResult::WellFormed)
-        r = function_template_declarator(definition, lead, c, scope_at(scope),
-                                         s, m, type);
+        r = function_template_declarator(definition, lead, c, scope, s, m,
+                                         type);
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     bool exceptions_specified = m.exceptions.written;

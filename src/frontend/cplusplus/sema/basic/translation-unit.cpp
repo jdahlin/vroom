@@ -1672,8 +1672,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     bool initialized, EntityIndex &declared_entity)
 {
     uint32_t name = tokens.identifier(id);
-    EntityIndex block = current_scope;
-    sema::Scope space = scope_at(block).innermost_namespace();
+    sema::Scope block = current_scope;
+    sema::Scope space = block.innermost_namespace();
     const bool enable_if =
         (s.gnu_flags | declarator_flags).has(GnuFlag::EnableIf);
     /* [dcl.stc]/4: "There can be no static function declarations within a

@@ -9562,8 +9562,8 @@ class SemanticAnalysis
         SyntaxRef n, const OwnedArray<SyntaxRef> &parameters, sema::Scope scope,
         uint32_t &index, uint32_t reserved);
     AnalysisResult template_parameter_scope(
-        SyntaxRef n, const OwnedArray<SyntaxRef> &parameters, EntityIndex outer,
-        uint32_t reserved, uint32_t &index, EntityIndex &scope,
+        SyntaxRef n, const OwnedArray<SyntaxRef> &parameters, sema::Scope outer,
+        uint32_t reserved, uint32_t &index, sema::Scope &scope,
         uint32_t &first);
     SyntaxRef sole_decl_specifier(SyntaxRef declaration) const;
     bool expansion_list(SyntaxRef list, OwnedArray<SyntaxElement> &written,

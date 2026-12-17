@@ -246,12 +246,13 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             n, "temp.fct",
             "a function template declaration of an unhandled form");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     EntityIndex lookup_outer = outer;
     if (defining_class)
         lookup_outer = scope_of(defining_class);
-    VTRY(declared, template_parameter_scope(n, parameters, lookup_outer, 0,
-                                            index, scope, first));
+    VTRY(declared,
+         template_parameter_scope(n, parameters, scope_at(lookup_outer), 0,
+                                  index, scope, first));
     Specified s;
     DeclaratorMeaning m;
     QualifiedType type;
@@ -274,8 +275,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                                       "declaration",
                                       "temp.decls");
     }
-    VTRY(r, function_template_declarator(definition, lead, 0, scope_at(scope),
-                                         s, m, type));
+    VTRY(r,
+         function_template_declarator(definition, lead, 0, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */

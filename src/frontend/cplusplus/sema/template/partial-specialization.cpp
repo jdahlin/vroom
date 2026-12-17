@@ -170,13 +170,13 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                                      "a variable partial specialization with "
                                      "no parameters or elsewhere");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
-                                         first));
+    sema::Scope scope;
+    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), 0,
+                                         index, scope, first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(id, vt, scope_at(scope), arguments);
+    r = template_id_arguments_in(id, vt, scope, arguments);
     partial_arguments--;
     declaring_specializations--;
     if (r != AnalysisResult::WellFormed)
@@ -870,15 +870,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     }
     const FunctionTemplate primary = function_templates[ct];
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
-                                     first));
+    sema::Scope scope;
+    VTRY(r, template_parameter_scope(n, parameters, scope_at(outer), 0, index,
+                                     scope, first));
     /* the arguments, in the parameters' scope; what they record for
        claims is the template's */
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(written, ct, scope_at(scope), arguments);
+    r = template_id_arguments_in(written, ct, scope, arguments);
     partial_arguments--;
     declaring_specializations--;
     if (r != AnalysisResult::WellFormed)

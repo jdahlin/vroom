@@ -385,14 +385,14 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
                           "dependent type shall be deducible from its class",
                           "temp.friend");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     VTRY(sr, template_parameter_scope(n, parameters,
                                       scope_at(c).innermost_namespace(), 0,
                                       index, scope, first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(id, ct, scope_at(scope), arguments);
+    r = template_id_arguments_in(id, ct, scope, arguments);
     partial_arguments--;
     declaring_specializations--;
     if (r != AnalysisResult::WellFormed)
@@ -781,9 +781,10 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                     entity_table[target].details().lambda)
                     return closure_member_friend(n, c, class_of(target));
                 uint32_t number = 0, first = 0;
-                EntityIndex scope = 0;
-                VTRY(tr, template_parameter_scope(n, parameters, target, 0,
-                                                  number, scope, first));
+                sema::Scope scope;
+                VTRY(tr,
+                     template_parameter_scope(n, parameters, scope_at(target),
+                                              0, number, scope, first));
                 Specified s;
                 DeclaratorMeaning m;
                 QualifiedType type;
@@ -803,8 +804,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                     ScopedValue outer_ref(function_ref);
                     ScopedValue no_class(defining_class, {});
                     ScopedValue allowed(friend_allowed, true);
-                    dr = function_template_declarator(
-                        inner, lead, member_of, scope_at(scope), s, m, type);
+                    dr = function_template_declarator(inner, lead, member_of,
+                                                      scope, s, m, type);
                     cv = function_cv;
                     ref = function_ref;
                 }

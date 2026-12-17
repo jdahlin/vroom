@@ -920,15 +920,16 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
             n, "temp.constr",
             "requires-clauses both after the template head and the declarator");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    VTRY(r, template_parameter_scope(n, parameters, c, 0, index, scope, first));
+    sema::Scope scope;
+    VTRY(r, template_parameter_scope(n, parameters, scope_at(c), 0, index,
+                                     scope, first));
     /* the template's declarator, in the template-parameters' scope; what
        it records for claims is the template's, which clang has none of */
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     QualifiedType type;
     OwnedArray<ParameterMeaning> call_parameters;
-    r = with_value(current_scope, scope_at(scope), [&] {
+    r = with_value(current_scope, scope, [&] {
         return lambda_call_type(n, declarator, l, type, call_parameters);
     });
     /* [dcl.fct.default]/4: the trailing parameters with a default
