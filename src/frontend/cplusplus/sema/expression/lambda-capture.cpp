@@ -56,7 +56,7 @@ SemanticAnalysis::lambda_captures_of(SyntaxRef n,
     return AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::make_data_member(sema::Class c, uint32_t name,
+sema::Field SemanticAnalysis::make_data_member(sema::Class c, uint32_t name,
                                                QualifiedType type)
 {
     /* (a class analysed since added its members after c's) */
@@ -68,7 +68,7 @@ EntityIndex SemanticAnalysis::make_data_member(sema::Class c, uint32_t name,
     e.declare_field_number(entity_table[c].member_count);
     class_members.append(e);
     entity_table[c].member_count++;
-    return e;
+    return field_of(e);
 }
 
 /*

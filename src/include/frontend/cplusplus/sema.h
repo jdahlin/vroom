@@ -5914,7 +5914,7 @@ class SemanticAnalysis
     void make_members_contiguous(sema::Class c);
     /* [class.mem]: class c's next non-static data member, name (0: unnamed,
        as a capture's, [expr.prim.lambda.capture]/10) of type type */
-    EntityIndex make_data_member(sema::Class c, uint32_t name,
+    sema::Field make_data_member(sema::Class c, uint32_t name,
                                  QualifiedType type);
     /* [basic.stc.auto]: a variable of scope with automatic storage duration
        (a parameter, a local the analysis makes), name 0 if unnamed */

@@ -4197,13 +4197,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "be declared const, volatile, or "
                                        "const volatile",
                                        "class.static.mfct");
-        e = new_function(name, c);
-        entity_table[e].type = type;
-        entity_table[e].exceptions =
-            resolved_exceptions(m.exceptions, type, m.gnu_flags);
+        const sema::FunctionDeclaration function = new_function(name, c);
+        e = function;
+        function.declare_type(type);
+        function.declare_exceptions(
+            resolved_exceptions(m.exceptions, type, m.gnu_flags));
         if (deferred_noexcept) {
             PendingNoexcept p;
-            p.function = e;
+            p.function = function;
             p.specifier = deferred_noexcept;
             p.first_parameter = deferred_first_parameter;
             p.parameter_count = deferred_parameter_count;
@@ -4211,17 +4212,17 @@ AnalysisResult SemanticAnalysis::member_declarator(
             pending_noexcepts.append(p);
             deferred_noexcept = SyntaxRef();
         }
-        entity_table[e].placeholder_return = placeholder_return;
+        entity_table[function].placeholder_return = placeholder_return;
         SyntaxRef requires_clause = trailing_requires_clause(declaration, d);
-        entity_table[e].trailing_requires = static_cast<bool>(requires_clause);
+        entity_table[function].trailing_requires =
+            static_cast<bool>(requires_clause);
         if (requires_clause)
-            entity_table.set(entity_table[e],
+            entity_table.set(entity_table[function],
                              &EntityDetails::trailing_constraint,
                              requires_clause);
-        entity_table[e].nonstatic_member = !is_static;
-        entity_table[e].explicit_object = explicit_object;
-        entity_table[e].member_cv = function_cv;
-        entity_table[e].member_ref = function_ref;
+        entity_table[function].explicit_object = explicit_object;
+        if (!is_static)
+            function.declare_nonstatic_member(function_cv, function_ref);
         /* [class.mfct]/1: "A member function may be defined in its class
            definition, in which case it is an inline member function
            ([dcl.inline])" */
@@ -4232,46 +4233,45 @@ AnalysisResult SemanticAnalysis::member_declarator(
                               "a constexpr member function is not allowed in "
                               "a class with virtual base classes",
                               "dcl.constexpr");
-        entity_table[e].inline_ = definition || s.inline_ || s.constexpr_;
+        if (definition || s.inline_ || s.constexpr_)
+            function.declare_inline();
         /* [dcl.constexpr]/1: constexpr makes it inline; its body's rules
            and its invocations in constant expressions are the evaluator's
            (S6) */
-        entity_table[e].constexpr_ = s.constexpr_;
+        entity_table[function].constexpr_ = s.constexpr_;
         /* [dcl.constexpr]/2: "A function or constructor declared with the
            consteval specifier is called an immediate function."  A call of
            a member one, an operator's too, is an immediate invocation
            ([expr.const]/13) */
-        entity_table[e].immediate = s.consteval_;
+        entity_table[function].immediate = s.consteval_;
         /* [support.srcloc.cons]: std::source_location::current()'s value
            is the call site's, a default argument's use too, and its class
            value is not kept as constant data: it stays a call made at run
            time, which passes the site's __builtin_source_location() */
-        if (entity_table[e].name && named(e, "current") &&
+        if (entity_table[function].name && named(e, "current") &&
             named(c, "source_location")) {
             EntityIndex around = c.enclosing();
             while (around && entity_table[around].inline_)
                 around = entity_table[around].enclosing;
             if (scope_at(around).std_namespace())
-                entity_table[e].immediate = false;
+                entity_table[function].immediate = false;
         }
-        entity_table[e].defined = definition;
+        if (definition)
+            function.define();
         /* [ext:gnu_attributes] its symbol's; and unavailable, which a
            use answers */
-        set_gnu_attributes(e, m,
+        set_gnu_attributes(function, m,
                            gnu_function_symbol_flags | gnu_inline_flags |
                                GnuFlag::EnableIf | GnuFlag::Used |
                                GnuFlag::Unavailable | GnuFlag::Section);
-        diagnose_if_declared(declaration, e);
+        diagnose_if_declared(declaration, function);
         if (pending_enable_ifs.size() != pending)
-            enable_if_declared(declaration, function_of(e));
+            enable_if_declared(declaration, function);
         if (m.operator_function) {
-            entity_table[e].operator_function = true;
-            entity_table.set(entity_table[e], &EntityDetails::implemented,
-                             m.implemented);
-            entity_table.set(entity_table[e], &EntityDetails::allocation,
+            function.declare_operator(m.implemented);
+            entity_table.set(entity_table[function], &EntityDetails::allocation,
                              m.allocation);
-            VTRY(checked,
-                 operator_function_declaration(declaration, function_of(e)));
+            VTRY(checked, operator_function_declaration(declaration, function));
         }
         if (m.conversion_function) {
             /* [class.conv.fct]/1: "A conversion function shall have no
@@ -4282,18 +4282,18 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                            "a conversion function shall have "
                                            "no non-object parameters",
                                            "class.conv.fct");
-            entity_table[e].conversion_function = true;
-            entity_table[e].explicit_ = s.explicit_;
+            entity_table[function].conversion_function = true;
+            function.declare_explicit(s.explicit_);
         }
         if (m.literal_operator) {
-            VTRY(checked, literal_operator_declaration(declaration, e));
+            VTRY(checked, literal_operator_declaration(declaration, function));
         }
         if (has_defaults) {
             /* [basic.stc.dynamic.allocation]/1: "The first parameter
                shall not have an associated default argument"; a later one
                may (LLVM's yaml::Node::operator new(size_t,
                BumpPtrAllocator &, size_t Alignment = 16)) */
-            if (entity_table[e].details().allocation !=
+            if (entity_table[function].details().allocation !=
                     AllocationFunction::None &&
                 !parameters.empty() && parameters[0].default_argument)
                 return ill_formed(declaration,
@@ -4301,19 +4301,19 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                   "function shall not have a default "
                                   "argument",
                                   "basic.stc.dynamic.allocation");
-            if (entity_table[e].operator_function &&
-                entity_table[e].details().allocation ==
+            if (entity_table[function].operator_function &&
+                entity_table[function].details().allocation ==
                     AllocationFunction::None &&
-                entity_table[e].details().implemented !=
+                entity_table[function].details().implemented !=
                     PreprocessingOpOrPunc::LeftParenthesis)
                 /* [over.oper]/10 */
                 return ill_formed(declaration,
                                   "an operator function cannot have default "
                                   "arguments",
                                   "over.oper");
-            defer_default_arguments(e, declaration, parameters);
+            defer_default_arguments(function, declaration, parameters);
         }
-        VTRY(v, virtual_member(c, e, declaration, m.id, s.virtual_));
+        VTRY(v, virtual_member(c, function, declaration, m.id, s.virtual_));
     } else if (has_defaults) {
         /* /3: a default argument of a member that is not a function */
         return ill_formed(declaration,
@@ -4341,32 +4341,34 @@ AnalysisResult SemanticAnalysis::member_declarator(
             return not_supported_because(
                 declaration, "class.static.data",
                 "a static data member of abstract class type");
-        e = new_variable(name, c);
-        entity_table[e].type = type;
+        const sema::VariableDeclaration variable = new_variable(name, c);
+        e = variable;
+        variable.declare_type(type);
         /* [class.static.data]/1: "A static data member is not part of the
            subobjects of a class." */
-        entity_table[e].nonstatic_member = false;
-        entity_table[e].inline_ = s.inline_;
+        if (s.inline_)
+            variable.declare_inline();
         /* (before C++17 the specification of a pointer or reference to
            function is not part of its type) */
         if (m.exceptions.written)
-            entity_table[e].exceptions = m.exceptions;
-        entity_table[e].defined = s.inline_;
-        entity_table[e].initializer_declared = initialized;
+            entity_table[variable].exceptions = m.exceptions;
+        if (s.inline_)
+            variable.define();
+        entity_table[variable].initializer_declared = initialized;
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
            the definition outside the class is checked too */
-        entity_table[e].c11_thread_local = s.c11_thread_local;
-        entity_table[e].cxx_thread_local = s.cxx_thread_local;
-        entity_table[e].constinit_ = s.constinit_;
-        set_gnu_attributes(e, m, static_member_symbol_flags);
+        entity_table[variable].c11_thread_local = s.c11_thread_local;
+        entity_table[variable].cxx_thread_local = s.cxx_thread_local;
+        entity_table[variable].constinit_ = s.constinit_;
+        set_gnu_attributes(variable, m, static_member_symbol_flags);
         /* its first declaration, which a name found refers to (the
            definition outside the class is a later one) */
-        declare_name(declaration, e, m.id, type, declarations_claimable);
+        declare_name(declaration, variable, m.id, type, declarations_claimable);
         /* [class.static.data]/3, [dcl.init]/12: an inline one without an
            initializer is defined here, default-initialized */
         if (s.inline_ && !initialized) {
             bool constructed = false;
-            VTRY(made, default_initialize_variable(declaration, e, type,
+            VTRY(made, default_initialize_variable(declaration, variable, type,
                                                    s.constexpr_, constructed));
         }
     } else {
