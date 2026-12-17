@@ -1027,6 +1027,7 @@ void SemanticAnalysis::check_late_undeclared_calls()
 
 void SemanticAnalysis::end_translation_unit()
 {
+    finishing = true;
     instantiate_pending();
     check_late_undeclared_calls();
     for (const UndefinedExplicitInstantiation &u :

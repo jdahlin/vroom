@@ -320,12 +320,36 @@ class Types
     CheckedSpan<const QualifiedType> parameters(TypeIndex t) const
     {
         const Type &r = records[t];
-        return {parameter_lists.data() + r.first_parameter, r.parameter_count};
+        if (!r.parameter_count)
+            return {};
+        /* a list is in one of a shared base and this array, never both */
+        return {&parameter_lists[r.first_parameter], r.parameter_count};
     }
     /* the number of types, the unused type 0 included */
     uint32_t size() const
     {
         return records.size();
+    }
+
+    void freeze(bool protect = false)
+    {
+        if (protect) {
+            records.protect_read_only();
+            parameter_lists.protect_read_only();
+        }
+    }
+    void share_from(const Types &base)
+    {
+        records.share_base(base.records);
+        parameter_lists.share_base(base.parameter_lists);
+        /* the base's table is read where it is; this one takes the unit's
+           own types */
+        inherited = base.slots;
+        inherited_types = records.size();
+        slots.clear();
+        slots.resize(64);
+        for (TypeIndex &slot : slots)
+            slot = TypeIndex{};
     }
 
   private:
@@ -342,6 +366,9 @@ class Types
     StableArray<QualifiedType> parameter_lists;
     /* open addressing: a type's index, 0 for an empty slot */
     OwnedArray<TypeIndex> slots;
+    /* a prefix's table, never written, and the number of its types */
+    Optional<const OwnedArray<TypeIndex> &> inherited;
+    uint32_t inherited_types = 0;
 };
 
 /* ---- entities ----------------------------------------------------------- */
@@ -954,7 +981,7 @@ class EntityDetailsPointer
   private:
     Optional<EntityDetails &> share() const
     {
-        if (details)
+        if (details && !details->shared)
             details->shared = true;
         return details;
     }
@@ -1483,10 +1510,23 @@ class Entities
 
     Entity &operator[](EntityIndex e)
     {
+        uint32_t idx = e.index();
+        if (frozen_entities && idx < frozen_entities) [[unlikely]]
+            return edit_frozen(e);
         return records[e];
     }
     const Entity &operator[](EntityIndex e) const
     {
+        uint32_t idx = e.index();
+        if (frozen_entities && idx < frozen_entities) {
+            uint32_t pg = idx >> 6;
+            if (pg < overlay_page.size() && overlay_page[pg]) [[unlikely]] {
+                uint32_t slot =
+                    overlay_slots[(overlay_page[pg] - 1) * 64 + (idx & 63)];
+                if (slot)
+                    return overlay_entities[slot - 1];
+            }
+        }
         return records[e];
     }
     const EntityDeclaration &declaration(uint32_t d) const
@@ -1496,6 +1536,12 @@ class Entities
     uint32_t size() const
     {
         return records.size();
+    }
+    /* OPTIMIZATION: whether a walk over every entity for those of explicit
+       instantiation definitions can find one */
+    bool has_explicit_definitions() const
+    {
+        return explicit_definitions;
     }
 
     /* e's details for writing (entities::set when only one member changes) */
@@ -1509,11 +1555,96 @@ class Entities
     void set(Entity &e, T EntityDetails::*member,
              const typename MemberValue<T>::type &assigned)
     {
+        if constexpr (std::is_same_v<T, EntityDetails::InstantiationKind>)
+            if (assigned == EntityDetails::InstantiationKind::Definition)
+                explicit_definitions = true;
         if (!(e.details().*member == assigned))
             edit(e).*member = assigned;
     }
 
+    /* mark every EntityDetails record as shared before freezing/protecting
+       detail_records read-only, so EntityDetailsPointer::share() performs
+       zero writes on frozen storage */
+    void freeze_details(bool protect = false)
+    {
+        for (EntityDetails &d : detail_records)
+            d.shared = true;
+        frozen_declarations = declarations.size();
+        frozen_entities = records.size();
+        if (protect) {
+            detail_records.protect_read_only();
+            declarations.protect_read_only();
+            records.protect_read_only();
+        }
+    }
+    void share_from(const Entities &base)
+    {
+        detail_records.share_base(base.detail_records);
+        records.share_base(base.records);
+        declarations.share_base(base.declarations);
+        /* the base's bindings are read where they are (a unit's bind of the
+           same name in the same scope is found before them) */
+        inherited = base.slots;
+        slots.clear();
+        slots.resize(64);
+        for (Binding &slot : slots)
+            slot = Binding();
+        used = 0;
+        scopes_by_name.clone_from(base.scopes_by_name);
+        c_linkage.clone_from(base.c_linkage);
+        explicit_definitions = base.explicit_definitions;
+        /* the lazy indexes, so that a unit does not rebuild them */
+        by_name.clone_from(base.by_name);
+        c_linkage_by_name.clone_from(base.c_linkage_by_name);
+        visible_changes = base.visible_changes;
+        frozen_declarations = base.declarations.size();
+        frozen_entities = base.records.size();
+    }
+    /* whether e is a shared prefix's record that this unit has not copied:
+       as the prefix left it */
+    bool unchanged_in_base(EntityIndex e) const
+    {
+        uint32_t idx = e.index();
+        if (idx >= frozen_entities)
+            return false;
+        uint32_t pg = idx >> 6;
+        return pg >= overlay_page.size() || !overlay_page[pg] ||
+               !overlay_slots[(overlay_page[pg] - 1) * 64 + (idx & 63)];
+    }
+    uint32_t frozen_entity_count() const
+    {
+        return frozen_entities;
+    }
+    uint32_t mutated_entity_count() const
+    {
+        return overlay_entities.size();
+    }
+
   private:
+    Entity &edit_frozen(EntityIndex e)
+    {
+        uint32_t idx = e.index();
+        uint32_t pg = idx >> 6;
+        if (pg >= overlay_page.size())
+            overlay_page.resize_zeroed(pg + 1);
+        uint32_t page = overlay_page[pg];
+        if (!page) {
+            page = overlay_slots.size() / 64 + 1;
+            overlay_slots.resize_zeroed(overlay_slots.size() + 64);
+            overlay_page[pg] = page;
+        }
+        uint32_t &slot = overlay_slots[(page - 1) * 64 + (idx & 63)];
+        if (!slot) {
+            overlay_entities.append(records[e]);
+            slot = overlay_entities.size();
+        }
+        return overlay_entities[slot - 1];
+    }
+    uint32_t frozen_declarations = 0;
+    uint32_t frozen_entities = 0;
+    OwnedArray<uint32_t> overlay_page;
+    OwnedArray<uint32_t> overlay_slots;
+    StableArray<Entity> overlay_entities;
     /* made before records, which refer into it */
     StableArray<EntityDetails> detail_records;
     StableArray<Entity, EntityIndex> records;
@@ -1529,6 +1660,12 @@ class Entities
     };
     OwnedArray<Binding> slots;
     size_t used = 0;
+    /* a prefix's table, never written */
+    Optional<const OwnedArray<Binding> &> inherited;
+    /* some entity was explicitly instantiated by a definition */
+    bool explicit_definitions = false;
+    /* what the name is bound to in the scope, none if nothing */
+    Optional<const Binding &> binding(EntityIndex scope, uint32_t name) const;
     /* OPTIMIZATION: per name, a bit for each scope index modulo 64 it is
        bound in; most lookups pass scopes that do not bind the name, which
        this answers without hashing */
@@ -2555,7 +2692,15 @@ class SemanticTree
     }
     CheckedSpan<const uint32_t> items(uint32_t first) const
     {
-        return {lists.data() + first, list_rest[first]};
+        if (!list_rest[first])
+            return {};
+        return {&lists[first], list_rest[first]};
+    }
+    void share_from(const SemanticTree &base)
+    {
+        records.clone_from(base.records);
+        lists.share_base(base.lists);
+        list_rest.clone_from(base.list_rest);
     }
     /* ... of a list of nodes */
     NodeList nodes(uint32_t first) const
@@ -2824,17 +2969,32 @@ class SemanticAnalysis
     void begin_translation_unit();
     void analyse_declarations(const NodeIndex *first, size_t count);
     void end_translation_unit();
+    /* HU3: share immutable prefix analysis state across worker threads */
+    void share_from(const SemanticAnalysis &base);
     /* the entities and tokens before these are a shared prefix's (0: no
        prefix) */
-    uint32_t prefix_entities = 0, prefix_tokens = 0;
+    uint32_t prefix_entities = 0, prefix_tokens = 0, prefix_declared_names = 0;
     /* the prefix's declarations get symbols, and its droppable functions
        code, only when used (-fno-cxx-prefix-lazy) */
     bool prefix_lazy = false;
+    /* OPTIMIZATION: the prefix's thread_local variables, found once: each
+       translation unit's lowering looks for them (no later declaration
+       makes another of the prefix's entities one) */
+    OwnedArray<EntityIndex> prefix_thread_locals;
+    void note_inert_candidates();
     void note_prefix_end(size_t token_count, bool lazy)
     {
         prefix_lazy = lazy;
         prefix_entities = entity_table.size();
+        prefix_declared_names = declared_names.size();
         prefix_tokens = static_cast<uint32_t>(token_count);
+        const Entities &entities = entity_table;
+        prefix_thread_locals.resize(0);
+        for (uint32_t i = 1; i < prefix_entities; i++) {
+            const Entity &x = entities[EntityIndex{i}];
+            if (x.kind == Entity::Kind::Variable && x.c11_thread_local)
+                prefix_thread_locals.append(EntityIndex{i});
+        }
     }
     /* all: the project's templates too, not only the system headers'
        (-fcxx-prefix-early): what a later declaration could change is noted,
@@ -3020,6 +3180,9 @@ class SemanticAnalysis
     /* the dynamic classes (entity::dynamic) and their virtual tables'
        functions (dynamic_class::first_slot) */
     OwnedArray<DynamicClass> dynamic_classes;
+    /* by entity, 1 for a dynamic class: a walk over every entity asks this
+       first, without reading the entity's records */
+    OwnedArray<uint8_t, EntityIndex> dynamic_marks;
     OwnedArray<EntityIndex> vtable_slots;
     OwnedArray<int64_t> vtable_adjustments;
     /* per slot, for a function returning a pointer or reference to a
@@ -4105,6 +4268,25 @@ class SemanticAnalysis
        in its own exception specification */
     EntityIndex swap_hack_class;
     uint32_t swap_hack_name = 0;
+    LookupResult unqualified_found(uint32_t name, LookupFilter filter) const;
+    LookupResult qualified_found(EntityIndex scope, uint32_t name,
+                                 LookupFilter filter) const;
+    void note_visibility(EntityIndex found, uint32_t name) const;
+    bool declaration_visible(EntityIndex e) const;
+    void note_hidden(EntityIndex e) const;
+    bool in_hidden_code() const;
+    void note_chosen(EntityIndex e) const;
+    /* by class: where its definition is, 0 for none recorded */
+    OwnedArray<SourceLocation, EntityIndex> class_definitions;
+    /* the declarations of a class that declare it again (class C;), which
+       its chain does not keep: note_visibility counts them */
+    struct Redeclaration {
+        EntityIndex entity = {};
+        SourceLocation location = 0;
+    };
+    OwnedArray<Redeclaration> redeclarations;
+    /* the unit's own source is analysed: lookups are the compiler's */
+    bool finishing = false;
     /* a member definition of a class template that names the template's
        parameters otherwise than the class, instantiated for specialization
        member_of: within definition, names holds the definition's own
@@ -6212,6 +6394,27 @@ class SemanticAnalysis
     void mark_needed(EntityIndex function);
     bool pass_deferred_needs();
     bool emitted_functions_needed();
+    /* OPTIMIZATION: what emitted_functions_needed can learn from each of
+       the prefix's candidates, asked once at the prefix's end
+       (note_inert_candidates): a unit skips an inert one while its record
+       is the prefix's */
+    enum class Inert : uint8_t {
+        No,
+        Always,
+        /* an inline function: only an explicit instantiation definition
+           makes it one the unit emits */
+        WithoutExplicitDefinitions,
+    };
+    bool inert_here(EntityIndex f) const
+    {
+        if (f.index() >= emitted_inert.size())
+            return false;
+        Inert inert = emitted_inert[f];
+        if (inert == Inert::No || !entity_table.unchanged_in_base(f))
+            return false;
+        return inert == Inert::Always ||
+               !entity_table.has_explicit_definitions();
+    }
     bool static_member_destructor_needed(QualifiedType type);
     bool deleting_destructor_needs(EntityIndex c, EntityIndex destructor);
     /* set by a default member initializer that is ill-formed: an error of
@@ -9755,6 +9958,10 @@ class SemanticAnalysis
                             const TemplateArgument *arguments, uint32_t count,
                             uint32_t &pattern,
                             OwnedArray<TemplateArgument> &deduced);
+    AnalysisResult matching_pattern(SyntaxRef at, TemplateRef class_template,
+                                    const TemplateArgument *arguments,
+                                    uint32_t count, uint32_t &pattern,
+                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class]: a class template defined at namespace scope */
     AnalysisResult class_template_definition(SyntaxRef n, SyntaxRef specifier);
     /* [temp.names]/1: a simple-template-id's arguments for the class
@@ -10361,6 +10568,7 @@ class SemanticAnalysis
     /* emitted_functions_needed's functions and variables not yet needed,
        and the entities it has looked at */
     OwnedArray<EntityIndex> emitted_candidates;
+    OwnedArray<Inert, EntityIndex> emitted_inert;
     uint32_t emitted_scanned = 1;
     OwnedArray<PostponedBody> postponed_bodies;
     /* postponed_bodies by the entity a use finds them by
@@ -11565,6 +11773,15 @@ class SemanticAnalysis
         Optional<bool &> none_viable = {}, bool user_defined = true,
         Optional<const OwnedArray<SyntaxElement> &> written_arguments = {},
         EntityIndex list_class = 0);
+    AnalysisResult ranked_function(
+        SyntaxRef at, const OwnedArray<OverloadCandidate> &candidates,
+        Optional<const ExpressionMeaning &> object,
+        const OwnedArray<ExpressionMeaning> &arguments, size_t &chosen,
+        Optional<bool &> none_viable, bool user_defined,
+        Optional<const OwnedArray<SyntaxElement> &> written_arguments,
+        EntityIndex list_class);
+    /* inside a question of the compiler's own */
+    mutable unsigned querying = 0;
     /* whether the braced-init-list list converts to the class x with no
        user-defined conversion ([over.ics.list]) */
     bool list_is_identity(SyntaxElement list, EntityIndex x);
@@ -12118,6 +12335,9 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
 bool itanium_symbol_name(const SemanticAnalysis &analysis,
                          const Preprocessor &pp, EntityIndex e,
                          common::Buffer *out, int variant = 2);
+bool microsoft_symbol_name(const SemanticAnalysis &analysis,
+                           TokenStream &tokens, EntityIndex e,
+                           common::Buffer *out);
 /* the same; when it is false, why: the first construct the mangler has no
    rule for and the part of the symbol it is in */
 bool itanium_symbol_name(const SemanticAnalysis &analysis,

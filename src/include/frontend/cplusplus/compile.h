@@ -74,6 +74,27 @@ struct CplusplusCompileOptions {
 int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co);
 
+/* HU3: in-process immutable prefix snapshot (zero fork(), cross-platform).
+   Build once per prefix group, compile any number of TUs concurrently on
+   worker threads against the read-only prefix, then destroy. */
+struct CplusplusPrefix;
+struct CplusplusPrefix *
+cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
+                       const cc::Options *co);
+int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
+                                  const struct CplusplusCompileOptions *o,
+                                  pp::Context *p, const cc::Options *co);
+void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix);
+
+/* the text of a file that the front end reads in place of the file's on
+   disk, or NULL to read it: vpp --rename-symbol's edited files, read by
+   every translation unit of its second pass.  Set while no translation unit
+   runs; the hook is called from any thread, and the text must stay as it is
+   until the hook is unset */
+using CplusplusSourceOverlay = const char *(*)(void *context, const char *path,
+                                               size_t *length);
+void cplusplus_source_overlay_set(CplusplusSourceOverlay hook, void *context);
+
 #ifdef __cplusplus
 }
 

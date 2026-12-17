@@ -69,7 +69,7 @@ bool Preprocessor::read_unexpanded(PreprocessingToken &t)
             t = context_tokens[c.next++];
             read_from_file = false;
             if (is_identifier(t) && !t.not_replaceable) {
-                int32_t m = identifiers[identifier(t)].macro;
+                int32_t m = identifier_states[identifier(t)].macro;
                 if (m >= 0 && macros[static_cast<size_t>(m)].being_replaced)
                     t.not_replaceable = true;
             }
@@ -93,7 +93,7 @@ bool Preprocessor::read_expanded(PreprocessingToken &t)
         if (!read_unexpanded(t))
             return false;
         if (is_identifier(t) && !t.not_replaceable) {
-            int32_t m = identifiers[identifier(t)].macro;
+            int32_t m = identifier_states[identifier(t)].macro;
             if (m >= 0 && replace_macro(t, m))
                 continue;
         }
@@ -130,6 +130,7 @@ bool Preprocessor::peek_left_parenthesis()
  */
 bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
 {
+    note_macro_use(index);
     const MacroDefinition m = macros[static_cast<size_t>(index)];
     if (m.being_replaced) {
         name.not_replaceable = true;

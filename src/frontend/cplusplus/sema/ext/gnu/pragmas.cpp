@@ -102,12 +102,13 @@ bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
             return true;
         uint32_t id = identifier(name.data(), name.size());
         if (spelled_as(files, t[0], "push_macro")) {
-            pushed_macros.append({.name = id, .macro = identifiers[id].macro});
+            pushed_macros.append(
+                {.name = id, .macro = identifier_states[id].macro});
             return true;
         }
         for (size_t i = pushed_macros.size(); i-- > 0;)
             if (pushed_macros[i].name == id) {
-                identifiers[id].macro = pushed_macros[i].macro;
+                identifier_states[id].macro = pushed_macros[i].macro;
                 for (size_t k = i + 1; k < pushed_macros.size(); k++)
                     pushed_macros[k - 1] = pushed_macros[k];
                 pushed_macros.resize(pushed_macros.size() - 1);
@@ -138,12 +139,12 @@ bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
                 return true;
             }
             uint32_t id = identifier(t[i]);
-            if (identifiers[id].poisoned)
+            if (identifier_states[id].poisoned)
                 continue;
-            if (identifiers[id].macro >= 0)
+            if (identifier_states[id].macro >= 0)
                 diagnostics.issue(DiagnosticId::PpPoisoningExistingMacro,
                                   t[i].location);
-            identifiers[id].poisoned = true;
+            identifier_states[id].poisoned = true;
         }
         return true;
     }

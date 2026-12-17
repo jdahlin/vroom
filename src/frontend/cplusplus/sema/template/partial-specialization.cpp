@@ -1561,6 +1561,8 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
     return true;
 }
 
+/* -fcxx-prefix-checked: a partial specialization chosen is one the file
+   includes */
 AnalysisResult SemanticAnalysis::matching_specialization(
     SyntaxRef at, TemplateRef class_template, const TemplateArgument *arguments,
     uint32_t count, uint32_t &pattern, OwnedArray<TemplateArgument> &deduced)

@@ -13,6 +13,7 @@
 
 #include "port/fd.h"
 #include "port/path.h"
+#include <algorithm>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -281,6 +282,9 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
     bool identified = stat_file(path.data(), &st) == 0;
     /* before a skip below: a file included again is still depended on */
     note_dependency(path.data(), system);
+    if (identified)
+        note_include(static_cast<uint64_t>(st.st_dev),
+                     static_cast<uint64_t>(st.st_ino));
     for (const IncludedOnce &o : once_files)
         if (o.device == st.st_dev && o.inode == st.st_ino)
             return;
@@ -306,6 +310,10 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
     if (kind == DirectiveKind::Import) /* [ext.clang]: included once */
         once_files.append({.device = st.st_dev, .inode = st.st_ino});
     file->system_header = system;
+    if (identified && !hiding)
+        prefix_files.append({.device = static_cast<uint64_t>(st.st_dev),
+                             .inode = static_cast<uint64_t>(st.st_ino),
+                             .index = file->index});
     inclusions.append({.file = file,
                        .directory = directory,
                        .conditional_depth = conditionals.size(),
@@ -318,6 +326,87 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
         entered.guard_state = 1;
     entered.device = st.st_dev;
     entered.inode = st.st_ino;
+}
+
+/* in the prefix, the edge from the current file; in the unit, the file and
+   all it includes are shown */
+bool Preprocessor::file_before(const PrefixFile &a, const PrefixFile &b)
+{
+    if (a.device != b.device)
+        return a.device < b.device;
+    return a.inode < b.inode;
+}
+
+void Preprocessor::note_include(uint64_t device, uint64_t inode)
+{
+    if (!hiding) {
+        include_edges.append({.device = device,
+                              .inode = inode,
+                              .from = inclusions.back().file->index});
+        return;
+    }
+    OwnedArray<PrefixFile> work;
+    work.append({.device = device, .inode = inode});
+    while (!work.empty()) {
+        PrefixFile next = work.back();
+        work.resize(work.size() - 1);
+        const PrefixFile *f = std::lower_bound(
+            prefix_files.begin(), prefix_files.end(), next, file_before);
+        for (; f != prefix_files.end() && !file_before(next, *f); ++f) {
+            if (!hidden_files[f->index])
+                continue;
+            hidden_files[f->index] = 0;
+            const IncludeEdge *e = std::lower_bound(
+                include_edges.begin(), include_edges.end(), f->index,
+                [](const IncludeEdge &edge, uint32_t from) {
+                    return edge.from < from;
+                });
+            for (; e != include_edges.end() && e->from == f->index; ++e)
+                work.append({.device = e->device, .inode = e->inode});
+        }
+    }
+}
+
+void Preprocessor::hide_prefix_files()
+{
+    if (!files.behavior.prefix_checked)
+        return;
+    for (const PrefixFile &f : prefix_files) {
+        while (hidden_files.size() <= f.index)
+            hidden_files.append(0);
+        hidden_files[f.index] = 1;
+    }
+    /* OPTIMIZATION: note_include searches both, at every #include */
+    std::sort(prefix_files.begin(), prefix_files.end(), file_before);
+    std::sort(include_edges.begin(), include_edges.end(),
+              [](const IncludeEdge &a, const IncludeEdge &b) {
+                  return a.from < b.from;
+              });
+    hiding = true;
+}
+
+bool Preprocessor::hidden(SourceLocation location) const
+{
+    Optional<const SourceFiles::Entry &> file = files.find(location);
+    return file && file->index < hidden_files.size() &&
+           hidden_files[file->index];
+}
+
+void Preprocessor::note_hidden_use(const char *what, size_t length)
+{
+    if (!first_hidden_use[0])
+        snprintf(first_hidden_use.data(), first_hidden_use.size(), "%.*s",
+                 static_cast<int>(length), what);
+}
+
+void Preprocessor::note_macro_use(int32_t macro)
+{
+    if (hiding && hidden(macros[static_cast<size_t>(macro)].location)) {
+        size_t length = 0;
+        const char *name = identifier_spelling(
+            macros[static_cast<size_t>(macro)].name, &length);
+        note_hidden_use(name, length);
+    }
 }
 
 /*
@@ -364,7 +453,7 @@ bool Preprocessor::guard_skips(uint64_t device, uint64_t inode)
 {
     for (const GuardedFile &g : guarded_files)
         if (g.device == device && g.inode == inode)
-            return identifiers[g.name].macro >= 0;
+            return identifier_states[g.name].macro >= 0;
     return false;
 }
 

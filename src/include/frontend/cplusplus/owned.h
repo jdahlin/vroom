@@ -19,6 +19,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_OWNED_H
 #define VCC_FRONTEND_CPLUSPLUS_OWNED_H
 
+#include "port/page-snapshot.h"
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -274,25 +275,29 @@ template <typename T, typename Index = size_t> class OwnedArray
     OwnedArray() = default;
     ~OwnedArray()
     {
-        heap_free(elements);
+        release();
+        if (snapshot >= 0)
+            port::page_snapshot_close(snapshot);
     }
     OwnedArray(const OwnedArray &) = delete;
     OwnedArray &operator=(const OwnedArray &) = delete;
     OwnedArray(OwnedArray &&other) noexcept
-        : elements(other.elements), count(other.count), capacity(other.capacity)
+        : elements(other.elements), count(other.count),
+          capacity(other.capacity), mapped(other.mapped)
     {
         other.elements = nullptr;
-        other.count = other.capacity = 0;
+        other.count = other.capacity = other.mapped = 0;
     }
     OwnedArray &operator=(OwnedArray &&other) noexcept
     {
         if (this != &other) {
-            heap_free(elements);
+            release();
             elements = other.elements;
             count = other.count;
             capacity = other.capacity;
+            mapped = other.mapped;
             other.elements = nullptr;
-            other.count = other.capacity = 0;
+            other.count = other.capacity = other.mapped = 0;
         }
         return *this;
     }
@@ -321,12 +326,21 @@ template <typename T, typename Index = size_t> class OwnedArray
                 grown = n;
         /* (realloc copies the whole block) */
         unpoison_room();
-        T *p = static_cast<T *>(
-            heap_realloc(static_cast<void *>(elements), grown * sizeof(T)));
+        T *p = nullptr;
+        if (mapped) {
+            p = static_cast<T *>(heap_malloc(grown * sizeof(T)));
+            if (p && count)
+                memcpy(static_cast<void *>(p),
+                       static_cast<const void *>(elements), count * sizeof(T));
+            if (p)
+                release();
+        } else
+            p = static_cast<T *>(
+                heap_realloc(static_cast<void *>(elements), grown * sizeof(T)));
         if (!p)
             common::out_of_memory();
         elements = p;
-        capacity = grown;
+        capacity = static_cast<uint32_t>(grown);
         poison_room();
     }
     /* value may be one of this array's own elements, which reserve moves:
@@ -353,7 +367,27 @@ template <typename T, typename Index = size_t> class OwnedArray
     {
         reserve(n);
         unpoison(count, n);
-        count = n;
+        count = static_cast<uint32_t>(n);
+        poison_room();
+    }
+    /* other's elements.  A large array is not copied: its pages are
+       published once and mapped copy on write, so other must not change
+       from the first clone on */
+    void clone_from(const OwnedArray &other)
+    {
+        if (other.count * sizeof(T) >= snapshot_from && map_from(other))
+            return;
+        count = 0;
+        if (!other.count) {
+            poison_room();
+            return;
+        }
+        reserve(other.count);
+        unpoison(0, other.count);
+        memcpy(static_cast<void *>(elements),
+               static_cast<const void *>(other.elements),
+               other.count * sizeof(T));
+        count = other.count;
         poison_room();
     }
     /* n elements: the first ones kept, any new ones T{} (all of whose
@@ -377,18 +411,18 @@ template <typename T, typename Index = size_t> class OwnedArray
             if (count)
                 memcpy(static_cast<void *>(p),
                        static_cast<const void *>(elements), count * sizeof(T));
-            heap_free(elements);
+            release();
             elements = p;
-            capacity = grown;
+            capacity = static_cast<uint32_t>(grown);
             unpoison(count, n);
-            count = n;
+            count = static_cast<uint32_t>(n);
             poison_room();
             return;
         }
         unpoison(count, n);
         memset(static_cast<void *>(elements + count), 0,
                (n - count) * sizeof(T));
-        count = n;
+        count = static_cast<uint32_t>(n);
         poison_room();
     }
     void clear()
@@ -480,8 +514,55 @@ template <typename T, typename Index = size_t> class OwnedArray
                                 (capacity - count) * sizeof(T));
     }
 
+    static constexpr size_t snapshot_from = 64 * 1024;
+    void release()
+    {
+        if (mapped) {
+            unpoison_room();
+            port::page_snapshot_unmap(static_cast<void *>(elements),
+                                      static_cast<size_t>(mapped) << 20);
+            mapped = 0;
+        } else
+            heap_free(elements);
+        elements = nullptr;
+    }
+    bool map_from(const OwnedArray &other)
+    {
+        size_t bytes = other.count * sizeof(T);
+        int from = __atomic_load_n(&other.snapshot, __ATOMIC_ACQUIRE);
+        if (from < 0) {
+            from = port::page_snapshot_make(other.elements, bytes);
+            if (from < 0)
+                return false;
+            int none = -1;
+            if (!__atomic_compare_exchange_n(&other.snapshot, &none, from,
+                                             false, __ATOMIC_ACQ_REL,
+                                             __ATOMIC_ACQUIRE)) {
+                port::page_snapshot_close(from);
+                from = none;
+            }
+        }
+        /* room to grow into before the elements move to the heap */
+        size_t room = (bytes * 4 + 0xfffff) & ~static_cast<size_t>(0xfffff);
+        void *p = port::page_snapshot_map(from, bytes, room);
+        if (!p)
+            return false;
+        unpoison_room();
+        release();
+        elements = static_cast<T *>(p);
+        mapped = static_cast<uint32_t>(room >> 20);
+        capacity = static_cast<uint32_t>(room / sizeof(T));
+        count = other.count;
+        poison_room();
+        return true;
+    }
     T *elements = nullptr;
-    size_t count = 0, capacity = 0;
+    /* (32 bits, as reserve's bound: the arrays in the parser's and the
+       analysis' recursive frames stay three words) */
+    uint32_t count = 0, capacity = 0;
+    /* the address space mapped at elements, in MiB, or 0 */
+    uint32_t mapped = 0;
+    mutable int snapshot = -1; /* this array's published pages */
 };
 
 /*
@@ -599,6 +680,8 @@ template <typename T, typename Index = size_t> class OwnedObjects
         if (process_ends_after_job)
             return;
         for (size_t i = pointers.size(); i-- > 0;) {
+            if (!pointers[i])
+                continue;
             pointers[i]->~T();
             heap_free(pointers[i]);
         }
@@ -618,11 +701,33 @@ template <typename T, typename Index = size_t> class OwnedObjects
     }
     T &operator[](Index i) VLIFETIMEBOUND
     {
-        return *pointers[table_slot(i)];
+        return at(table_slot(i));
     }
     const T &operator[](Index i) const VLIFETIMEBOUND
     {
-        return *pointers[table_slot(i)];
+        return at(table_slot(i));
+    }
+    /* base's objects, each copied into this one by copy the first time it is
+       asked for (a const access too: T may cache in mutable members); base
+       must not change meanwhile.  Those already made here are copied now. */
+    void copy_on_access(const OwnedObjects &from, void (*copy)(T &, const T &))
+    {
+        base = &from;
+        copy_object = copy;
+        materialize = [](const OwnedObjects &self, size_t i) {
+            void *storage = heap_malloc(sizeof(T));
+            if (!storage)
+                common::out_of_memory();
+            T *object = new (OwnedPlacement{}, storage) T();
+            /* (from a base that is itself a copy, its object is made) */
+            self.copy_object(*object, self.base->at(i));
+            self.pointers[i] = object;
+        };
+        size_t made = pointers.size();
+        for (size_t i = 0; i < made && i < from.pointers.size(); i++)
+            copy(*pointers[i], *from.pointers[i]);
+        for (size_t i = made; i < from.pointers.size(); i++)
+            pointers.append(nullptr);
     }
     uint32_t size() const
     {
@@ -630,7 +735,17 @@ template <typename T, typename Index = size_t> class OwnedObjects
     }
 
   private:
-    OwnedArray<T *> pointers;
+    T &at(size_t i) const
+    {
+        if (!pointers[i]) [[unlikely]]
+            materialize(*this, i);
+        return *pointers[i];
+    }
+    mutable OwnedArray<T *> pointers;
+    const OwnedObjects *base = nullptr;
+    void (*copy_object)(T &, const T &) = nullptr;
+    /* set by copy_on_access, which alone needs T to be default-made */
+    void (*materialize)(const OwnedObjects &, size_t) = nullptr;
 };
 
 /* a NUL-terminated copy of n characters */
@@ -719,6 +834,12 @@ class RecordChains
         page_of.clear();
         chains.clear();
         next.clear();
+    }
+    void clone_from(const RecordChains &other)
+    {
+        page_of.clone_from(other.page_of);
+        chains.clone_from(other.chains);
+        next.clone_from(other.next);
     }
 
   private:

@@ -70,7 +70,14 @@ bool SemanticAnalysis::no_bytes_type(QualifiedType t) const
 
 uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
 {
-    require_complete(t);
+    /* ([expr.sizeof] requires the referenced type complete, a reference
+       member's layout does not: -fcxx-prefix-checked) */
+    with_value(
+        querying,
+        querying +
+            (type_table[t.unqualified()].kind == Type::Kind::LvalueReference ||
+             type_table[t.unqualified()].kind == Type::Kind::RvalueReference),
+        [&] { return require_complete(t); });
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     const struct Type record = type_table[t.unqualified()];
     switch (record.kind) {

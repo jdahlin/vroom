@@ -47,6 +47,52 @@ Preprocessor::Preprocessor(SourceFiles &f, const PreprocessorOptions &o)
     memset(time_of_day, 0, sizeof time_of_day);
 }
 
+void Preprocessor::share_from(const Preprocessor &base)
+{
+    identifiers.clone_from(base.identifiers);
+    identifier_states.clone_from(base.identifier_states);
+    identifier_spellings.clone_from(base.identifier_spellings);
+    identifier_slots.clone_from(base.identifier_slots);
+    predefines_file = base.predefines_file;
+    started = base.started;
+    once_files.clone_from(base.once_files);
+    prefix_files.clone_from(base.prefix_files);
+    include_edges.clone_from(base.include_edges);
+    hidden_files.clone_from(base.hidden_files);
+    hiding = base.hiding;
+    entered_files.clone_from(base.entered_files);
+    include_limit_reached = base.include_limit_reached;
+    guarded_files.clone_from(base.guarded_files);
+    main_pending = base.main_pending;
+    macros.clone_from(base.macros);
+    elements.clone_from(base.elements);
+    parameters.clone_from(base.parameters);
+    definition_order.clone_from(base.definition_order);
+    pushed_macros.clone_from(base.pushed_macros);
+    pragma_end = base.pragma_end;
+    counter = base.counter;
+    memcpy(date, base.date, sizeof date);
+    memcpy(time_of_day, base.time_of_day, sizeof time_of_day);
+    inclusions.clone_from(base.inclusions);
+    directive_end = base.directive_end;
+    last_file_token = base.last_file_token;
+    collecting_arguments = base.collecting_arguments;
+    in_condition = base.in_condition;
+    read_from_file = base.read_from_file;
+    stop_at_file_end = base.stop_at_file_end;
+    conditionals.clone_from(base.conditionals);
+    defined_condition_operand = base.defined_condition_operand;
+    unused_candidates.clone_from(base.unused_candidates);
+    contexts.clone_from(base.contexts);
+    context_tokens.clone_from(base.context_tokens);
+    variadic_elided = base.variadic_elided;
+    pending_flags = base.pending_flags;
+    pending_start_of_line = base.pending_start_of_line;
+    pending_white_space = base.pending_white_space;
+    trailing_space = base.trailing_space;
+    embed_continues_line = base.embed_continues_line;
+}
+
 /* [cpp.pre]: the directive names "appearing after a # in the syntax";
    elifdef, elifndef and warning are C++23's (P2334R1, P2437R1), whose use
    in earlier editions clang accepts with a warning
@@ -591,10 +637,10 @@ PreprocessingToken Preprocessor::next()
                 break;
             uint32_t id = identifier(t);
             /* [impl.clang] only as written in a source file */
-            if (identifiers[id].poisoned && !t.expansion)
+            if (identifier_states[id].poisoned && !t.expansion)
                 diagnostics.issue(DiagnosticId::ErrPpUsedPoisonedId,
                                   t.location);
-            int32_t m = identifiers[id].macro;
+            int32_t m = identifier_states[id].macro;
             if (m >= 0 && replace_macro(t, m))
                 continue;
         }

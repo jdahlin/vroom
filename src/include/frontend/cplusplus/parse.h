@@ -90,6 +90,8 @@ class TokenStream
     {
         return tokens.size();
     }
+    void freeze(bool protect = false);
+    void share_from(const TokenStream &base);
     /* [ext.clang] clang_type_trait_names: the keywords (by their index in
        the keyword table) that are identifiers when no '(' follows them;
        set by the parser before the first token is made */
@@ -129,6 +131,8 @@ class TokenStream
         uint32_t name;
     };
     OwnedArray<NamedToken> named;
+    uint32_t frozen_tokens = 0;
+    uint32_t frozen_named = 0;
     /* OPTIMIZATION: preprocessing_token::expansion by runs of tokens, from
        each run's first token on (tokens of one macro invocation share it) */
     struct ExpansionRun {
@@ -341,6 +345,15 @@ class SyntaxTree
     void declarations(OwnedArray<NodeIndex> *out) const;
 
     NodeIndex root = 0;
+    void share_from(const SyntaxTree &base)
+    {
+        nodes.clone_from(base.nodes);
+        child_lists.clone_from(base.child_lists);
+        split_tokens.clone_from(base.split_tokens);
+        template_names_as_types.clone_from(base.template_names_as_types);
+        kind_counts = base.kind_counts;
+        root = base.root;
+    }
 
   private:
     void retire_unparsed(NodeIndex at);
@@ -425,6 +438,35 @@ class DeclaredNames
     DeclaredNames();
     DeclaredNames(const DeclaredNames &) = delete;
     DeclaredNames &operator=(const DeclaredNames &) = delete;
+    void share_from(const DeclaredNames &base)
+    {
+        scopes.copy_on_access(base.scopes, [](Scope &dst, const Scope &src) {
+            dst.names.slots.clone_from(src.names.slots);
+            dst.names.previous.clone_from(src.names.previous);
+            dst.names.used = src.names.used;
+            dst.kind = src.kind;
+            dst.enclosing = src.enclosing;
+            dst.declarations.clone_from(src.declarations);
+            dst.searched_with.clone_from(src.searched_with);
+            dst.complete = src.complete;
+            dst.unnamed = src.unnamed;
+            dst.dependent_base = src.dependent_base;
+            dst.unknown_base = src.unknown_base;
+        });
+        current_scope = base.current_scope;
+        dependent_found = base.dependent_found;
+        member_template_names.clone_from(base.member_template_names);
+        template_parameters_in_effect.clone_from(
+            base.template_parameters_in_effect);
+        complete_contexts = base.complete_contexts;
+        record_lookups = base.record_lookups;
+        lookups.clone_from(base.lookups);
+        journal.clone_from(base.journal);
+        missed.clone_from(base.missed);
+        missed_lookup = base.missed_lookup;
+        ignoring_non_types = base.ignoring_non_types;
+        ignoring_non_scopes = base.ignoring_non_scopes;
+    }
 
     /* [basic.scope.namespace]/1: a namespace-definition's region; a
        namespace already declared in the current scope is entered again
@@ -1020,6 +1062,58 @@ class Parser
            DiagnosticConsumer &diagnostics);
     Parser(const Parser &) = delete;
     Parser &operator=(const Parser &) = delete;
+    void share_from(const Parser &base)
+    {
+        /* [temp.names]/2 before C++20 */
+        operator_templates = base.operator_templates;
+        unit_begun = base.unit_begun;
+        unit_mark = base.unit_mark;
+        unit_first = base.unit_first;
+        position = base.position;
+        pending.clone_from(base.pending);
+        in_export_declaration = base.in_export_declaration;
+        enclosing_braces = base.enclosing_braces;
+        debug_fallbacks = base.debug_fallbacks;
+        unparsed_reasons.clone_from(base.unparsed_reasons);
+        unknown_name = base.unknown_name;
+        unknown_names_are_types = base.unknown_names_are_types;
+        extension_diagnosed_at = base.extension_diagnosed_at;
+        nesting = base.nesting;
+        nesting_limit_exceeded = base.nesting_limit_exceeded;
+        nesting_limit_at = base.nesting_limit_at;
+        declaration_speculations = base.declaration_speculations;
+        speculation_limit = base.speculation_limit;
+        speculation_limit_exceeded = base.speculation_limit_exceeded;
+        failure = base.failure;
+        standard_attributes_first = base.standard_attributes_first;
+        last_type_region = base.last_type_region;
+        qualifier_dependent = base.qualifier_dependent;
+        lookup_in_member_scope = base.lookup_in_member_scope;
+        collecting_members = base.collecting_members;
+        member_declarator_context = base.member_declarator_context;
+        explicit_object_ok = base.explicit_object_ok;
+        explicit_object_clause = base.explicit_object_clause;
+        member_class_name = base.member_class_name;
+        friend_names.clone_from(base.friend_names);
+        speculation = base.speculation;
+        recovery_level = base.recovery_level;
+        block_scope = base.block_scope;
+        greater_is_operator = base.greater_is_operator;
+        split_active = base.split_active;
+        split_rest = base.split_rest;
+        parameters_implicit_typename = base.parameters_implicit_typename;
+        type_id_only = base.type_id_only;
+        template_scope = base.template_scope;
+        explicit_declaration = base.explicit_declaration;
+        explicit_instantiation_ = base.explicit_instantiation_;
+        single_declarator_scope = base.single_declarator_scope;
+        last_qualifier_name = base.last_qualifier_name;
+        specialization_regions.clone_from(base.specialization_regions);
+        counters = base.counters;
+        keyword_kinds.clone_from(base.keyword_kinds);
+        extension_kinds.clone_from(base.extension_kinds);
+        fp16_keyword = base.fp16_keyword;
+    }
 
     /* [basic.link]: translation-unit; the tree's root */
     NodeIndex translation_unit();

@@ -23,6 +23,9 @@
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
 #include "port/image-zone.h"
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
 
 namespace cplusplus
 {
@@ -62,6 +65,7 @@ template <typename T, typename Index = size_t> class StableArray
     }
     ~StableArray()
     {
+        unprotect();
         if (in_zone)
             return;
         vregion_unpoison(&region);
@@ -76,6 +80,15 @@ template <typename T, typename Index = size_t> class StableArray
     StableArray(const StableArray &) = delete;
     StableArray &operator=(const StableArray &) = delete;
 
+    /* attach a frozen read-only base array (zero copy, zero locks, cross-platform);
+       reads < base_count hit base_elements, appends go to this thread's region */
+    void share_base(const StableArray &base)
+    {
+        clear();
+        base_elements = base.elements;
+        base_count = base.count;
+        count = base.count;
+    }
     T &append(const T &value)
     {
         void *at =
@@ -87,8 +100,14 @@ template <typename T, typename Index = size_t> class StableArray
     /* shorter: the first n elements kept */
     void truncate(size_t n)
     {
+        if (n <= base_count) {
+            count = n;
+            base_count = n;
+            vregion_truncate(&region, 0);
+            return;
+        }
         count = n;
-        vregion_truncate(&region, n * sizeof(T));
+        vregion_truncate(&region, (n - base_count) * sizeof(T));
     }
     void clear()
     {
@@ -105,21 +124,41 @@ template <typename T, typename Index = size_t> class StableArray
         check_element(first + n <= size());
         return {data() + first, n};
     }
+    /* copy another array's elements into this thread's region (zero syscalls
+       when the pooled region is already mapped; cross-platform, no fork()) */
+    void clone_from(const StableArray &other)
+    {
+        clear();
+        if (!other.count)
+            return;
+        size_t bytes = other.count * sizeof(T);
+        void *at =
+            common::region_push(&region, bytes, alignof(T),
+                                "too many records in one translation unit");
+        memcpy(at, other.elements, bytes);
+        count = other.count;
+    }
     T &back()
     {
         check_element(count);
-        return elements[count - 1];
+        return (*this)[Index{static_cast<uint32_t>(count - 1)}];
     }
 
     T &operator[](Index i)
     {
-        check_element(table_slot(i) < count);
-        return elements[table_slot(i)];
+        size_t s = table_slot(i);
+        check_element(s < count);
+        if (s < base_count)
+            return const_cast<T &>(base_elements[s]);
+        return elements[s - base_count];
     }
     const T &operator[](Index i) const
     {
-        check_element(table_slot(i) < count);
-        return elements[table_slot(i)];
+        size_t s = table_slot(i);
+        check_element(s < count);
+        if (s < base_count)
+            return base_elements[s];
+        return elements[s - base_count];
     }
     T *data()
     {
@@ -127,6 +166,7 @@ template <typename T, typename Index = size_t> class StableArray
     }
     const T *data() const
     {
+        check_element(!base_count); /* not contiguous over a base */
         return elements;
     }
     /* (the region holds at most 4 GiB, so fewer than 2^32 records) */
@@ -136,26 +176,55 @@ template <typename T, typename Index = size_t> class StableArray
     }
     T *begin()
     {
+        check_element(!base_count); /* not contiguous over a base */
         return elements;
     }
     T *end()
     {
+        check_element(!base_count); /* not contiguous over a base */
         return elements + count;
     }
     const T *begin() const
     {
+        check_element(!base_count); /* not contiguous over a base */
         return elements;
     }
     const T *end() const
     {
+        check_element(!base_count); /* not contiguous over a base */
         return elements + count;
+    }
+
+    /* protect the full pages within [0 .. count * sizeof(T)) read-only to
+       verify in hardware that frozen prefix storage is never mutated (HU1) */
+    void protect_read_only()
+    {
+#ifdef __linux__
+        size_t bytes = (count * sizeof(T)) & ~static_cast<size_t>(4095);
+        if (bytes && elements) {
+            if (mprotect(elements, bytes, PROT_READ) == 0)
+                protected_bytes = bytes;
+        }
+#endif
+    }
+    void unprotect()
+    {
+#ifdef __linux__
+        if (protected_bytes && elements) {
+            mprotect(elements, protected_bytes, PROT_READ | PROT_WRITE);
+            protected_bytes = 0;
+        }
+#endif
     }
 
   private:
     port::JobRegion *set = nullptr;
     bool in_zone = false;
+    size_t protected_bytes = 0;
     common::Region region{};
     T *elements = nullptr;
+    const T *base_elements = nullptr;
+    size_t base_count = 0;
     size_t count = 0;
 };
 

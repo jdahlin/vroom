@@ -1362,6 +1362,13 @@ bool SemanticAnalysis::require_complete(EntityIndex c) const
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return true;
     lazy().complete_instantiation(c);
+    /* -fcxx-prefix-checked: complete only where the file includes the
+       definition */
+    if (c.index() < prefix_entities && tokens.pp.hides() &&
+        !instantiation_depth && !finishing && !querying &&
+        c.index() < class_definitions.size() && class_definitions[c] &&
+        tokens.pp.hidden(class_definitions[c]))
+        note_hidden(c);
     const Entity &x = entity_table[c];
     return entity_table[c].details().size || x.defined;
 }
@@ -1877,6 +1884,9 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
    specialization with its definition needed, or explicitly instantiated */
 bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
 {
+    /* (reads through the const table: a non-const access to a prefix's
+       entity copies its record into the unit's overlay) */
+    const Entities &entities = entity_table;
     const TemplateMemberDefinition o =
         template_member_definitions[b.member_definition - 1];
     TokenIndex name = o.name;
@@ -1894,7 +1904,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         LookupResult found = lookup_qualified(
             scope, tokens.identifier(member.token()), LookupFilter::Any);
         if (found.ambiguous || !found.entity ||
-            entity_table[found.entity].kind != Entity::Kind::ClassType)
+            entities[found.entity].kind != Entity::Kind::ClassType)
             return true;
         scope = found.entity;
     }
@@ -1935,20 +1945,19 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     EntityIndex first = entity_table.find(scope, lookup_id);
     /* (a constructor, destructor or operator is found by no such name here:
        defined with the unit) */
-    if (!first || (entity_table[first].kind != Entity::Kind::Function &&
-                   entity_table[first].kind != Entity::Kind::Variable))
+    if (!first || (entities[first].kind != Entity::Kind::Function &&
+                   entities[first].kind != Entity::Kind::Variable))
         return true;
     /* (the overloads it may define: those with as many parameters, a
        definition declaring one function, [dcl.meaning]/1) */
     int written = definition_parameter_count(o.definition);
     for (EntityIndex overload : overloads_of(first)) {
-        if (written >= 0 &&
-            entity_table[overload].kind == Entity::Kind::Function &&
-            type_table[entity_table[overload].type.unqualified()].kind ==
+        if (written >= 0 && entities[overload].kind == Entity::Kind::Function &&
+            type_table[entities[overload].type.unqualified()].kind ==
                 Type::Kind::Function &&
-            !type_table[entity_table[overload].type.unqualified()].variadic &&
-            type_table[entity_table[overload].type.unqualified()]
-                    .parameter_count != static_cast<uint32_t>(written))
+            !type_table[entities[overload].type.unqualified()].variadic &&
+            type_table[entities[overload].type.unqualified()].parameter_count !=
+                static_cast<uint32_t>(written))
             continue;
         if (entity_table[overload].member_definition_needed ||
             (entity_table[overload].virtual_ && !entity_table[overload].pure &&
@@ -2074,14 +2083,42 @@ bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c,
    deferred (an instantiated body nothing was known to use,
    defer_needs_of_instantiated_body) are passed on.  Whether any became
    needed */
+void SemanticAnalysis::note_inert_candidates()
+{
+    const Entities &entities = entity_table;
+    emitted_inert.resize(entities.size());
+    for (Inert &i : emitted_inert)
+        i = Inert::No;
+    for (EntityIndex f : emitted_candidates) {
+        const Entity &x = entities[f];
+        if (x.kind == Entity::Kind::Variable) {
+            /* (a static data member's destructor is asked for) */
+            if (!x.defined || x.nonstatic_member || x.automatic || !x.enclosing)
+                emitted_inert[f] = Inert::Always;
+            continue;
+        }
+        if (x.kind != Entity::Kind::Function || x.member_definition_needed ||
+            (x.virtual_ && x.special == Entity::SpecialMember::Destructor))
+            continue;
+        if (!x.defined || x.member_body_deferred ||
+            x.details().unsupported_body || x.deleted || x.implicit)
+            emitted_inert[f] = Inert::Always;
+        else if (x.inline_)
+            emitted_inert[f] = Inert::WithoutExplicitDefinitions;
+    }
+}
+
 bool SemanticAnalysis::emitted_functions_needed()
 {
     bool marked = false;
+    /* (read through the const table: a non-const access to a prefix's
+       entity copies it into the unit's overlay) */
+    const Entities &entities = entity_table;
     /* OPTIMIZATION: the functions and variables made since the last call
        join the candidates; a function marked needed leaves them (each
        round of instantiate_pending walked every entity) */
     for (uint32_t i = emitted_scanned; i < entity_table.size(); i++) {
-        Entity::Kind k = entity_table[EntityIndex{i}].kind;
+        Entity::Kind k = entities[EntityIndex{i}].kind;
         if (k == Entity::Kind::Function || k == Entity::Kind::Variable)
             emitted_candidates.append(EntityIndex{i});
     }
@@ -2089,10 +2126,15 @@ bool SemanticAnalysis::emitted_functions_needed()
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
         EntityIndex f = emitted_candidates[c];
+        if (inert_here(f)) {
+            emitted_candidates[kept++] = f;
+            continue;
+        }
         /* (the walk waits on memory: entities are large) */
-        if (c + 16 < emitted_candidates.size())
-            port::prefetch(&entity_table[emitted_candidates[c + 16]]);
-        Entity &x = entity_table[f];
+        if (c + 16 < emitted_candidates.size() &&
+            !inert_here(emitted_candidates[c + 16]))
+            port::prefetch(&entities[emitted_candidates[c + 16]]);
+        const Entity &x = entities[f];
         if (x.kind != Entity::Kind::Function || !x.member_definition_needed)
             emitted_candidates[kept++] = f;
         if (x.kind == Entity::Kind::Variable && x.defined &&
@@ -2113,7 +2155,7 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (explicitly_instantiated(f) ==
             EntityDetails::InstantiationKind::Declaration)
             continue;
-        x.member_definition_needed = true;
+        entity_table[f].member_definition_needed = true;
         marked = true;
     }
     emitted_candidates.resize(kept);
@@ -2185,6 +2227,9 @@ bool SemanticAnalysis::early_instantiation_changed() const
    translation unit's declarations (each may use more) */
 void SemanticAnalysis::instantiate_pending(bool at_end)
 {
+    /* (reads through the const table: a non-const access to a prefix's
+       entity copies its record into the unit's overlay) */
+    const Entities &entities = entity_table;
     size_t next_definition = 0;
     bool progress = false;
     do {
@@ -2206,7 +2251,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 continue;
             }
             if (b.c && b.free_function) {
-                if (!entity_table[b.function].member_definition_needed)
+                if (!entities[b.function].member_definition_needed)
                     continue;
                 postponed_bodies[i].c = {};
                 entity_table[b.function].member_body_deferred = false;
@@ -2263,16 +2308,12 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                explicit instantiation ill-formed, not the template */
             EntityIndex explicit_class = b.c;
             while (explicit_class &&
-                   entity_table[explicit_class].kind ==
-                       Entity::Kind::ClassType &&
-                   entity_table[explicit_class]
-                           .details()
-                           .explicitly_instantiated !=
+                   entities[explicit_class].kind == Entity::Kind::ClassType &&
+                   entities[explicit_class].details().explicitly_instantiated !=
                        EntityDetails::InstantiationKind::Definition)
-                explicit_class = entity_table[explicit_class].enclosing;
-            bool explicit_ =
-                explicit_class &&
-                entity_table[explicit_class].kind == Entity::Kind::ClassType;
+                explicit_class = entities[explicit_class].enclosing;
+            bool explicit_ = explicit_class && entities[explicit_class].kind ==
+                                                   Entity::Kind::ClassType;
             uint32_t failure = 0;
             uint32_t dependent_before = dependent_errors;
             uint32_t independent_before = independent_errors;
@@ -2297,7 +2338,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 continue;
             EntityIndex t = instantiations.at_index(index).template_entity;
             const FunctionTemplate ft =
-                function_templates[entity_table[t].template_record];
+                function_templates[entities[t].template_record];
             if (!at_end && !instantiable_early(ft.declaration))
                 continue;
             if (!ft.definition) {

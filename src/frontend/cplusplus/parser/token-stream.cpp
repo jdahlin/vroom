@@ -322,16 +322,23 @@ uint32_t TokenStream::identifier(TokenIndex i)
     const Token &t = (*this)[i];
     if (i.index() >= tokens.size())
         return 0;
+    /* a frozen token cannot be marked named: of the names given since the
+       freeze, one may be its own, so only those are searched for it */
+    size_t searched_from = named.size();
     if (t.named)
-        for (size_t k = named.size(); k-- > 0;)
-            if (named[k].at == i)
-                return named[k].name;
+        searched_from = 0;
+    else if (i.index() < frozen_tokens)
+        searched_from = frozen_named;
+    for (size_t k = named.size(); k-- > searched_from;)
+        if (named[k].at == i)
+            return named[k].name;
     if (t.kind != TokenKind::Identifier)
         return 0;
     /* (an identifier has no ud-suffix: the union holds its number) */
+    if (t.identifier)
+        return t.identifier;
     Token &own = tokens[i];
-    if (!own.identifier)
-        own.identifier = pp.identifier(rebuild(i, false)) + 1;
+    own.identifier = pp.identifier(rebuild(i, false)) + 1;
     return own.identifier;
 }
 
@@ -339,8 +346,50 @@ void TokenStream::name_token(TokenIndex i, uint32_t id)
 {
     if (i.index() >= tokens.size())
         return;
-    tokens[i].named = true;
+    if (!frozen_tokens || i.index() >= frozen_tokens)
+        tokens[i].named = true;
     named.append({.at = i, .name = id});
+}
+
+void TokenStream::freeze(bool protect)
+{
+    for (uint32_t k = 0; k < tokens.size(); k++) {
+        TokenIndex i{k};
+        if (tokens[i].kind == TokenKind::Identifier && !tokens[i].identifier)
+            tokens[i].identifier = pp.identifier(rebuild(i, false)) + 1;
+    }
+    frozen_tokens = tokens.size();
+    frozen_named = named.size();
+    if (protect)
+        tokens.protect_read_only();
+}
+
+void TokenStream::share_from(const TokenStream &base)
+{
+    tokens.share_base(base.tokens);
+    revertible_keywords.clone_from(base.revertible_keywords);
+    layout_change_at.clone_from(base.layout_change_at);
+    layout_change_to.clone_from(base.layout_change_to);
+    layout_pragma_before = base.layout_pragma_before;
+    target_change_at.clone_from(base.target_change_at);
+    target_change_to.clone_from(base.target_change_to);
+    target_pragma_before = base.target_pragma_before;
+    floating_change_at.clone_from(base.floating_change_at);
+    floating_change_to.clone_from(base.floating_change_to);
+    floating_pragma_before = base.floating_pragma_before;
+    kept.clone_from(base.kept);
+    preprocessing_tokens.clone_from(base.preprocessing_tokens);
+    named.clone_from(base.named);
+    expansion_runs.clone_from(base.expansion_runs);
+    last_expansion = base.last_expansion;
+    rebuilt = base.rebuilt;
+    next_rebuilt = base.next_rebuilt;
+    last_run = base.last_run;
+    lookahead = base.lookahead;
+    has_lookahead = base.has_lookahead;
+    complete = base.complete;
+    frozen_tokens = base.tokens.size();
+    frozen_named = base.named.size();
 }
 
 } // namespace cplusplus

@@ -107,6 +107,11 @@ enum class Extension : uint8_t {
  * implementation, plus the extensions ([intro.compliance]/8) that are on.
  */
 struct ImplementationDefinedBehavior {
+    /* -fcxx-prefix-checked: a use of what only a header of the prefix that
+       the file does not include declares fails the compile
+       (Preprocessor::hide_prefix_files).  Without it -fcxx-prefix=P is
+       -include P */
+    bool prefix_checked = false;
     StandardEdition edition = StandardEdition::Cplusplus17;
     /* [intro.compliance]/8 extensions: GNU (-std=gnu++NN), Microsoft */
     bool gnu_extensions = true;
@@ -766,6 +771,11 @@ class Lexer
             return no_literal_value;
         return values[t.value_index - 1];
     }
+    void share_from(const Lexer &base)
+    {
+        code_units.clone_from(base.code_units);
+        values.clone_from(base.values);
+    }
     struct PpNumberAnalysis;
     bool analyze_pp_number(const char *spelling, size_t n, SourceLocation at,
                            PpNumberAnalysis &a);
@@ -836,6 +846,8 @@ class SourceFiles
                 DiagnosticConsumer &diagnostics);
     SourceFiles(const SourceFiles &) = delete;
     SourceFiles &operator=(const SourceFiles &) = delete;
+    /* HU3: share immutable prefix source files read-only across threads */
+    void share_from(const SourceFiles &base);
 
     /* text appended to the scratch space, its lexer at the text
        ([cpp.concat], [cpp.stringize]: clang's "scratch space") */
@@ -912,7 +924,7 @@ class SourceFiles
     }
     uint32_t size() const
     {
-        return files.size();
+        return base_count + files.size();
     }
     SourcePosition position(SourceLocation location) const;
     /* where a token's first character is: after any splices before it */
@@ -937,6 +949,11 @@ class SourceFiles
 
   private:
     OwnedObjects<Entry> files;
+    /* HU3: read-only shared prefix source files (never mutated by children) */
+    Optional<const SourceFiles &> base_files;
+    uint32_t base_count = 0;
+    SourceLocation base_next_base = 0;
+    mutable size_t last_base_found = 0;
     /* OPTIMIZATION: each file's base, in order, for find's search (an
        entry is large: its lexer) */
     OwnedArray<SourceLocation> bases;
@@ -1131,6 +1148,8 @@ struct Preprocessor {
     Preprocessor(SourceFiles &files, const PreprocessorOptions &options);
     Preprocessor(const Preprocessor &) = delete;
     Preprocessor &operator=(const Preprocessor &) = delete;
+    /* HU3: clone prefix preprocessor state at the prefix boundary */
+    void share_from(const Preprocessor &base);
 
     /* the main source file, after the predefined macros and the command
        line's; false if it cannot be read */
@@ -1149,13 +1168,17 @@ struct Preprocessor {
 
     /* the implementation, one file per subclause */
 
-    /* ---- identifiers: their spellings, and the macro each one names */
-    struct IdentifierEntry {
+    /* ---- identifiers: immutable spellings/hashes, and TU-local macro/poison
+       state (HU4) */
+    struct InternedIdentifier {
         uint32_t spelling_offset, length, hash;
-        int32_t macro;
-        bool poisoned;
     };
-    OwnedArray<IdentifierEntry> identifiers;
+    struct IdentifierState {
+        int32_t macro = -1;
+        bool poisoned = false;
+    };
+    OwnedArray<InternedIdentifier> identifiers;
+    OwnedArray<IdentifierState> identifier_states;
     OwnedArray<char> identifier_spellings;
     OwnedArray<uint32_t> identifier_slots;
     OwnedBuffer spelling_buffer;
@@ -1335,6 +1358,46 @@ struct Preprocessor {
     bool read_expanded(PreprocessingToken &token);
     bool peek_left_parenthesis();
     bool replace_macro(PreprocessingToken &name, int32_t index);
+
+  public:
+    /* -fcxx-prefix=: the prefix is the unit's memory of headers it may not
+       have included (doc/PLAN-header-units.md 5.6).  At the prefix's end
+       every file it read is hidden; an #include in the unit shows that file
+       and what it includes.  A use of what only hidden files declare makes
+       the unit refuse the prefix */
+    void hide_prefix_files();
+    bool hides() const
+    {
+        return hiding;
+    }
+    bool hidden(SourceLocation location) const;
+    void note_macro_use(int32_t macro);
+    void note_hidden_use(const char *what, size_t length);
+    /* the first use of something hidden, "" if none */
+    const char *hidden_use() const
+    {
+        return first_hidden_use.data();
+    }
+
+  private:
+    struct PrefixFile {
+        uint64_t device = 0, inode = 0;
+        uint32_t index = 0;
+    };
+    struct IncludeEdge {
+        uint64_t device = 0, inode = 0;
+        uint32_t from = 0;
+    };
+    static bool file_before(const PrefixFile &a, const PrefixFile &b);
+    void note_include(uint64_t device, uint64_t inode);
+    OwnedArray<PrefixFile> prefix_files;
+    OwnedArray<IncludeEdge> include_edges;
+    /* by the file's index, 1 while hidden */
+    OwnedArray<uint8_t> hidden_files;
+    bool hiding = false;
+    std::array<char, 96> first_hidden_use = {};
+
+  public:
     void finish_replacement(const PreprocessingToken &name,
                             OwnedArray<PreprocessingToken> &result);
     bool collect_arguments(const PreprocessingToken &name,

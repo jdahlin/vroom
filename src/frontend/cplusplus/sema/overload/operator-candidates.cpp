@@ -208,7 +208,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         bool members_looked_up = t1.kind == Type::Kind::ClassType;
         if (members_looked_up) {
             EntityIndex c = t1.entity;
-            require_complete(c);
+            with_value(querying, querying + 1,
+                       [&] { return require_complete(c); });
             /* (incomplete and not being defined: no member candidates) */
             if (entity_table[c].kind == Entity::Kind::ClassType &&
                 !entity_table[c].defined && !entity_table[c].details().size)
