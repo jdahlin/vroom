@@ -1341,8 +1341,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             QualifiedType t = semantics[callee_node].type;
             if (type_table[t.unqualified()].kind == Type::Kind::Pointer)
                 t = type_table[t.unqualified()].operand;
-            const struct Type &f = type_table[t.unqualified()];
-            if (f.kind != Type::Kind::Function)
+            const Optional<sema::FunctionType> f = as_function_type(t);
+            if (!f)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose callee has no function type");
@@ -1355,7 +1355,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
-            bool quiet = f.non_throwing;
+            bool quiet = f->non_throwing();
             /* [temp.inst]/15: a specialization's specification not
                instantiated yet (deferred, or one that needs itself): its
                type does not say it */

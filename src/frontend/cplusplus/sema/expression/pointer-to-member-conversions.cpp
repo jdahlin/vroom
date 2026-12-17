@@ -40,8 +40,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
 {
     handled = false;
     to = QualifiedType::make(to.unqualified(), cv_none);
-    const struct Type target = type_table[to.unqualified()];
-    if (target.kind != Type::Kind::PointerToMember)
+    const Optional<sema::MemberPointerType> target = as_member_pointer_type(to);
+    if (!target)
         return AnalysisResult::WellFormed;
     handled = true;
     const char *rule = "a standard conversion sequence converts the "
@@ -68,7 +68,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         m.type = to;
         return AnalysisResult::WellFormed;
     }
-    EntityIndex b = source.entity, d = target.entity;
+    EntityIndex b = source.entity, d = target->class_entity();
     if (b == d) {
         /* [conv.fctptr]/1: a pointer to noexcept member function to one
            without */
@@ -84,12 +84,13 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
            __restrict) alone: no conversion takes one to the other */
         const struct Type from_pointee =
             type_table[source.operand.unqualified()];
-        const struct Type to_pointee = type_table[target.operand.unqualified()];
+        const struct Type to_pointee =
+            type_table[target->member().unqualified()];
         if (from_pointee.kind == Type::Kind::Function &&
             to_pointee.kind == Type::Kind::Function &&
             type_table.function_qualified(source.operand.unqualified(), cv_none,
                                           RefQualifier::None) ==
-                type_table.function_qualified(target.operand.unqualified(),
+                type_table.function_qualified(target->member().unqualified(),
                                               cv_none, RefQualifier::None))
             return ill_formed(at, rule, "dcl.init");
         return not_supported_because(at, "conv.mem",
@@ -106,7 +107,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     if (via.unqualified() != to.unqualified() &&
         !qualification_convertible(via, to) && !similar(via, to) &&
         type_table[source.operand.unqualified()].kind != Type::Kind::Function &&
-        type_table[target.operand.unqualified()].kind != Type::Kind::Function)
+        type_table[target->member().unqualified()].kind != Type::Kind::Function)
         return ill_formed(at, rule, "dcl.init");
     if ((via.unqualified() != to.unqualified() &&
          !qualification_convertible(via, to)) ||

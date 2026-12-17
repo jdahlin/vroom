@@ -287,12 +287,12 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a function pointer conversion of a generic lambda with captures");
-    const struct Type to_ptr = type_table[to.unqualified()];
-    if (to_ptr.kind != Type::Kind::Pointer)
+    const Optional<sema::PointerType> to_ptr = as_pointer_type(to);
+    if (!to_ptr)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a generic lambda converted to a type that is not a pointer");
-    const struct Type to_fn = type_table[to_ptr.operand.unqualified()];
+    const struct Type to_fn = type_table[to_ptr->pointee().unqualified()];
     if (to_fn.kind != Type::Kind::Function || to_fn.variadic)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
@@ -314,7 +314,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
     CheckedSpan<const QualifiedType> pat_params =
         signature(f.entity).parameters();
     CheckedSpan<const QualifiedType> to_params =
-        type_table.parameters(to_ptr.operand.unqualified());
+        type_table.parameters(to_ptr->pointee().unqualified());
     OwnedArray<TemplateArgument> values;
     OwnedArray<bool> set;
     for (uint32_t i = 0; i < f.parameter_count; i++) {

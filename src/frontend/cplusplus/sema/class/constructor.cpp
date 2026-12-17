@@ -3578,8 +3578,8 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         QualifiedType t = m.type;
-        const struct Type &ar = type_table[t.unqualified()];
-        if (ar.kind != Type::Kind::Array)
+        const Optional<sema::ArrayType> ar = as_array_type(t);
+        if (!ar)
             continue;
         bool all_dims_known = true, flexible = false;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {

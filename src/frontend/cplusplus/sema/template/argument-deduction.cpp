@@ -14,11 +14,11 @@ namespace cplusplus
    type without it ([conv.fctptr]/1); none (bits 0) for any other type */
 QualifiedType SemanticAnalysis::throwing_function_pointer(QualifiedType a)
 {
-    const struct Type pointer = type_table[a.unqualified()];
-    if (pointer.kind != Type::Kind::Pointer)
+    const Optional<sema::PointerType> pointer = as_pointer_type(a);
+    if (!pointer)
         return {};
-    const QualifiedType f = with_non_throwing(pointer.operand, false);
-    if (f == pointer.operand)
+    const QualifiedType f = with_non_throwing(pointer->pointee(), false);
+    if (f == pointer->pointee())
         return {};
     return QualifiedType::make(type_table.pointer_to(f), a.cv());
 }

@@ -8337,8 +8337,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         if (x.kind != SemanticNode::Kind::NewObject)
             return CONST_UNKNOWN;
         auto new_object_node = x.as<SemanticNode::Kind::NewObject>();
-        const struct Type pointer = type_table[x.type.unqualified()];
-        if (pointer.kind != Type::Kind::Pointer)
+        const Optional<sema::PointerType> pointer = as_pointer_type(x.type);
+        if (!pointer)
             return CONST_UNKNOWN;
         /* ([new.delete.placement]: a pointer after the size; the
            replaceable nothrow form's std::nothrow_t and an alignment are
@@ -8420,7 +8420,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                         if (where.kind == ConstantValue::Kind::Pointer) {
                             QualifiedType made_array = QualifiedType::make(
                                 type_table.array_of(
-                                    pointer.operand,
+                                    pointer->pointee(),
                                     static_cast<uint64_t>(bound.integer)),
                                 cv_none);
                             c = placement_target(state, where, arg, made_array);
@@ -8441,7 +8441,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                    alignment after it change nothing here) */
                 if (call.as<SemanticNode::Kind::Call>().arguments_count() < 1)
                     return CONST_UNKNOWN;
-                uint64_t elem_sz = size_of_type(pointer.operand);
+                uint64_t elem_sz = size_of_type(pointer->pointee());
                 if (!elem_sz)
                     return CONST_UNKNOWN;
                 SemanticIndex size = semantics.nodes(
@@ -8502,7 +8502,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             ConstantEvaluation::Object o;
             o.heap = true;
             o.heap_array = true;
-            o.allocated_type = pointer.operand;
+            o.allocated_type = pointer->pointee();
             auto place = state.objects.size();
             append_object(state, o);
             pin_objects(state);
@@ -8516,7 +8516,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             state.objects[place].value.kind = ConstantValue::Kind::Array;
             state.objects[place].value.first = elem_base;
             state.objects[place].value.count = n;
-            Type::Kind ek = type_table[pointer.operand.unqualified()].kind;
+            Type::Kind ek = type_table[pointer->pointee().unqualified()].kind;
             if (new_object_node.initialization() &&
                 semantics[new_object_node.initialization()].kind ==
                     SemanticNode::Kind::InitializerList) {
@@ -8527,7 +8527,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 SemanticIndex zero_node = {};
                 if (init_count < n) {
                     ExpressionMeaning zm;
-                    zm.type = pointer.operand;
+                    zm.type = pointer->pointee();
                     zm.category = ValueCategory::Prvalue;
                     zm.evaluation = Constness::Constant;
                     zero_node =
@@ -8541,7 +8541,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                                 .as<SemanticNode::Kind::InitializerList>()
                                 .elements_first())[i];
                     c = evaluate_initialization(
-                        state, pointer.operand, item, false,
+                        state, pointer->pointee(), item, false,
                         element_place | (elem_base + i));
                     if (c != Constness::Constant)
                         return c;
@@ -8553,8 +8553,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     if (new_object_node.initialization() &&
                         semantics[new_object_node.initialization()].kind ==
                             SemanticNode::Kind::Construct) {
-                        c = evaluate_initialization(state, pointer.operand, {},
-                                                    false, elem_place);
+                        c = evaluate_initialization(state, pointer->pointee(),
+                                                    {}, false, elem_place);
                         if (c != Constness::Constant)
                             return c;
                         state.allocations.append(elem_place);
@@ -8564,7 +8564,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                         state.allocations.resize(state.allocations.size() - 1);
                     } else {
                         c = evaluate_initialization(
-                            state, pointer.operand,
+                            state, pointer->pointee(),
                             new_object_node.initialization(), false,
                             elem_place);
                     }
@@ -8621,7 +8621,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (allocation_owner(state, where) == ~0u ||
                 !(where.first & element_place)) {
                 c = placement_target(state, where, new_object_node.allocation(),
-                                     pointer.operand);
+                                     pointer->pointee());
                 if (c != Constness::Constant)
                     return c;
             }
@@ -8671,7 +8671,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 ended = ConstantValue();
             bool outer_reusing = state.reusing_storage;
             state.reusing_storage = true;
-            c = evaluate_initialization(state, pointer.operand, {}, false,
+            c = evaluate_initialization(state, pointer->pointee(), {}, false,
                                         place);
             if (c == Constness::Constant && new_object_node.initialization()) {
                 state.allocations.append(place);
@@ -8682,7 +8682,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                                       stored);
                 } else {
                     c = evaluate_initialization(
-                        state, pointer.operand,
+                        state, pointer->pointee(),
                         new_object_node.initialization(), false, place);
                 }
                 state.allocations.resize(state.allocations.size() - 1);
@@ -8695,12 +8695,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         }
         ConstantEvaluation::Object o;
         o.heap = true;
-        o.allocated_type = pointer.operand;
+        o.allocated_type = pointer->pointee();
         auto place = state.objects.size();
         append_object(state, o);
         pin_objects(state);
         state.heap_live++;
-        c = evaluate_initialization(state, pointer.operand, {}, false, place);
+        c = evaluate_initialization(state, pointer->pointee(), {}, false,
+                                    place);
         if (c != Constness::Constant)
             return c;
         if (new_object_node.initialization()) {
@@ -8713,7 +8714,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                                   stored);
             } else {
                 /* the value the object is initialized with */
-                c = evaluate_initialization(state, pointer.operand,
+                c = evaluate_initialization(state, pointer->pointee(),
                                             new_object_node.initialization(),
                                             false, place);
             }
@@ -11025,14 +11026,14 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
     m.type = QualifiedType::make(t.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Unknown;
-    const struct Type pointer = type_table[t.unqualified()];
-    if (pointer.kind != Type::Kind::Pointer)
+    const Optional<sema::PointerType> pointer = as_pointer_type(t);
+    if (!pointer)
         return {};
     if (!v.count)
         return expression_node(SemanticNode::Kind::Zero, m, at);
     if (v.extent && v.base == UINT32_MAX)
         return {};
-    QualifiedType pointee = pointer.operand;
+    QualifiedType pointee = pointer->pointee();
     const struct Type pointee_record = type_table[pointee.unqualified()];
     bool void_pointer = pointee_record.kind == Type::Kind::Fundamental &&
                         pointee_record.fundamental == FundamentalType::Void;
@@ -11333,8 +11334,8 @@ SemanticIndex SemanticAnalysis::static_subobject_tree(
         auto search = [&](auto &self, const ConstantValue &value,
                           QualifiedType t,
                           SemanticIndex object) -> SemanticIndex {
-            const struct Type record = type_table[t.unqualified()];
-            if (record.kind != Type::Kind::Array)
+            const Optional<sema::ArrayType> record = as_array_type(t);
+            if (!record)
                 return subobject_tree(state, value, t, object, element,
                                       array_first, array_count, type, at, 0);
             for (uint32_t k = 0;
@@ -11344,19 +11345,19 @@ SemanticIndex SemanticAnalysis::static_subobject_tree(
                     continue;
                 ExpressionMeaning pm;
                 pm.type = QualifiedType::make(
-                    type_table.pointer_to(record.operand), cv_none);
+                    type_table.pointer_to(record->element()), cv_none);
                 pm.category = ValueCategory::Prvalue;
                 pm.evaluation = Constness::Unknown;
                 SemanticIndex pointer =
                     array_element_pointer(pm, object, k, at);
                 ExpressionMeaning lm;
-                lm.type = record.operand;
+                lm.type = record->element();
                 lm.category = ValueCategory::Lvalue;
                 SemanticIndex one = expression_node(
                     SemanticNode::Kind::Indirection, lm, at, pointer);
                 if (SemanticIndex found =
                         self(self, state.elements[value.first + k],
-                             record.operand, one))
+                             record->element(), one))
                     return found;
             }
             return {};

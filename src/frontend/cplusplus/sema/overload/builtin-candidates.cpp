@@ -423,8 +423,8 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
         else if (t.kind == Type::Kind::Function)
             to = QualifiedType::make(type_table.lvalue_reference_to(to),
                                      cv_none);
-        const struct Type function = type_table[called.unqualified()];
-        if (function.kind != Type::Kind::Function)
+        const Optional<sema::FunctionType> function = as_function_type(called);
+        if (!function)
             continue;
         OwnedArray<QualifiedType> parameters;
         parameters.append(to);
@@ -432,9 +432,9 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
             parameters.append(p);
         OverloadCandidate one;
         one.type = QualifiedType::make(
-            type_table.function(function.operand,
+            type_table.function(function->result(),
                                 {parameters.data(), parameters.size()},
-                                function.variadic),
+                                function->variadic()),
             cv_none);
         one.builtin = OverloadCandidate::Builtin::Surrogate;
         candidates.append(one);
