@@ -43,15 +43,18 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
     EntityIndex impl = 0;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ =
+        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     if (std_ && is_namespace(std_)) {
         EntityIndex named =
-            lookup_in_namespace(std_,
-                                tokens.pp.identifier("source_location", 15) + 1,
-                                LookupFilter::Types)
+            lookup_in_namespace(
+                std_,
+                tokens.files.identifiers.intern("source_location", 15) + 1,
+                LookupFilter::Types)
                 .entity;
         if (named && entity_table[named].kind == Entity::Kind::ClassType)
-            impl = declared_in(named, tokens.pp.identifier("__impl", 6) + 1,
+            impl = declared_in(named,
+                               tokens.files.identifiers.intern("__impl", 6) + 1,
                                LookupFilter::Types);
     }
     if (!impl || entity_table[impl].kind != Entity::Kind::ClassType)

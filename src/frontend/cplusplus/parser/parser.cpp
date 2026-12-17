@@ -136,7 +136,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     static constexpr char va_list_name[] = "__builtin_va_list";
     names.declare_in(
         DeclaredNames::global_namespace,
-        tokens.pp.identifier(va_list_name, sizeof va_list_name - 1) + 1,
+        tokens.files.identifiers.intern(va_list_name, sizeof va_list_name - 1) +
+            1,
         NameKind::TypeName);
     /* [impl.clang] clang's predeclared typedef-names of __int128 and
        unsigned __int128 (<mach/arm/_structs.h> uses __uint128_t) */
@@ -144,7 +145,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         std::to_array<const char *const>({"__int128_t", "__uint128_t"});
     for (const char *name : int128_names)
         names.declare_in(DeclaredNames::global_namespace,
-                         tokens.pp.identifier(name, strlen(name)) + 1,
+                         tokens.files.identifiers.intern(name, strlen(name)) +
+                             1,
                          NameKind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
@@ -154,7 +156,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
          "__builtin_dedup_pack"});
     for (const char *name : builtin_templates)
         names.declare_in(DeclaredNames::global_namespace,
-                         tokens.pp.identifier(name, strlen(name)) + 1,
+                         tokens.files.identifiers.intern(name, strlen(name)) +
+                             1,
                          NameKind::TemplateName);
 }
 

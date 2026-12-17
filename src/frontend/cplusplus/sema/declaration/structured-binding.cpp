@@ -172,11 +172,13 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
                                                     TemplateRef &template_index)
 {
     template_index = 0;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ =
+        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))
         return AnalysisResult::WellFormed;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier(name, strlen(name)) + 1, LookupFilter::Any);
+        std_, tokens.files.identifiers.intern(name, strlen(name)) + 1,
+        LookupFilter::Any);
     /* a class template's name is held with no entity of its own
        (unknown_entity); a name of a declaration analysis did not follow
        is none (tuple_size_of looks for those) */
@@ -259,7 +261,8 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     found = class_member_lookup(
-        c, tokens.pp.identifier(member, strlen(member)) + 1, ambiguous);
+        c, tokens.files.identifiers.intern(member, strlen(member)) + 1,
+        ambiguous);
     if (ambiguous)
         return not_supported_because(
             n, "class.member.lookup",
@@ -285,7 +288,7 @@ AnalysisResult SemanticAnalysis::tuple_size_of(SyntaxRef n, QualifiedType type,
     if (!v) {
         /* not complete, or no member value: a specialization of
            std::tuple_size analysis did not follow may give it one */
-        uint32_t name = tokens.pp.identifier("tuple_size", 10) + 1;
+        uint32_t name = tokens.files.identifiers.intern("tuple_size", 10) + 1;
         for (const AnalysedDeclaration &d : declarations) {
             if (d.result == AnalysisResult::WellFormed)
                 continue;
@@ -342,7 +345,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
                                                   QualifiedType type,
                                                   ExpressionMeaning &m)
 {
-    uint32_t name = tokens.pp.identifier("get", 3) + 1;
+    uint32_t name = tokens.files.identifiers.intern("get", 3) + 1;
     EntityIndex c = type_table[type.unqualified()].entity;
     bool ambiguous = false;
     EntityIndex member = class_member_lookup(c, name, ambiguous);
@@ -606,7 +609,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
            name the identifier-list has twice (C++26's placeholder _,
            P2169, may be: not analysed) */
         if (prior && first_binding && prior >= first_binding &&
-            name != tokens.pp.identifier("_", 1) + 1)
+            name != tokens.files.identifiers.intern("_", 1) + 1)
             return ill_formed_at_token(t,
                                        "declarations of the same name in a "
                                        "declarative region shall all refer "

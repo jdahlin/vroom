@@ -40,43 +40,51 @@ uint32_t hash_spelling(const char *s, size_t n)
     return common::hash_bytes(s, n);
 }
 
-uint32_t Preprocessor::identifier(const char *s, size_t n)
+uint32_t IdentifierTable::intern(const char *s, size_t n)
 {
     uint32_t h = hash_spelling(s, n);
-    if (identifier_slots.size() < 2 * identifiers.size() + 16) {
+    if (slots.size() < 2 * entries.size() + 16) {
         /* grow the table to keep it at most half full */
         size_t size = 1024;
-        if (!identifier_slots.empty())
-            size = identifier_slots.size() * 2;
-        identifier_slots.resize(size);
-        memset(identifier_slots.data(), 0, size * sizeof(uint32_t));
-        for (uint32_t i = 0; i < identifiers.size(); i++) {
-            size_t k = identifiers[i].hash & (size - 1);
-            while (identifier_slots[k])
+        if (!slots.empty())
+            size = slots.size() * 2;
+        slots.resize(size);
+        memset(slots.data(), 0, size * sizeof(uint32_t));
+        for (uint32_t i = 0; i < entries.size(); i++) {
+            size_t k = entries[i].hash & (size - 1);
+            while (slots[k])
                 k = (k + 1) & (size - 1);
-            identifier_slots[k] = i + 1;
+            slots[k] = i + 1;
         }
     }
-    size_t mask = identifier_slots.size() - 1;
+    size_t mask = slots.size() - 1;
     for (size_t k = h & mask;; k = (k + 1) & mask) {
-        uint32_t slot = identifier_slots[k];
+        uint32_t slot = slots[k];
         if (!slot) {
-            InternedIdentifier e{};
-            e.spelling_offset = identifier_spellings.size();
+            Entry e{};
+            e.spelling_offset = spellings.size();
             e.length = static_cast<uint32_t>(n);
             e.hash = h;
-            memcpy(identifier_spellings.extend(n + 1), s, n);
-            identifier_spellings[identifier_spellings.size() - 1] = 0;
-            identifiers.append(e);
-            identifier_states.append(IdentifierState{});
-            identifier_slots[k] = identifiers.size();
-            return identifiers.size() - 1;
+            memcpy(spellings.extend(n + 1), s, n);
+            spellings[spellings.size() - 1] = 0;
+            entries.append(e);
+            slots[k] = entries.size();
+            return entries.size() - 1;
         }
-        const InternedIdentifier &e = identifiers[slot - 1];
+        const Entry &e = entries[slot - 1];
         if (e.hash == h && e.length == n &&
-            !memcmp(identifier_spellings.data() + e.spelling_offset, s, n))
+            !memcmp(spellings.data() + e.spelling_offset, s, n))
             return slot - 1;
     }
+}
+
+uint32_t Preprocessor::identifier(const char *s, size_t n)
+{
+    uint32_t id = files.identifiers.intern(s, n);
+
+    while (identifier_states.size() <= id)
+        identifier_states.append(IdentifierState{});
+    return id;
 }
 
 namespace
@@ -183,12 +191,6 @@ uint32_t Preprocessor::identifier(const PreprocessingToken &t)
     return identifier(canonical.data(), canonical.size());
 }
 
-const char *Preprocessor::identifier_spelling(uint32_t id, size_t *n) const
-{
-    *n = identifiers[id].length;
-    return identifier_spellings.data() + identifiers[id].spelling_offset;
-}
-
 /* [impl.clang] an identifier as clang prints one in a message: 'name' */
 DiagnosticMessage &Preprocessor::quoted(DiagnosticMessage &m,
                                         const PreprocessingToken &t)
@@ -257,7 +259,7 @@ bool Preprocessor::is_language_defined(const MacroDefinition &m) const
     if (!m.predefined)
         return false;
     size_t n = 0;
-    const char *s = identifier_spelling(m.name, &n);
+    const char *s = files.identifiers.spelling(m.name, &n);
     return (n >= 6 && !memcmp(s, "__STDC", 6)) ||
            (n == 11 && !memcmp(s, "__cplusplus", 11)) ||
            (n >= 5 && !memcmp(s, "__cpp", 5));

@@ -33,7 +33,7 @@ uint32_t CEmitter::label(uint32_t identifier)
         if (l.identifier == identifier)
             return l.label;
     size_t length = 0;
-    const char *s = tokens.pp.identifier_spelling(identifier - 1, &length);
+    const char *s = tokens.files.identifiers.spelling(identifier - 1, &length);
     LabelRecord made;
     made.identifier = identifier;
     made.label = cc::ast_builder_label(c, s, length);

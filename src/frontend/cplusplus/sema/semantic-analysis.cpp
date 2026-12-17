@@ -470,8 +470,8 @@ AnalysisResult SemanticAnalysis::not_supported_builtin(SyntaxRef n,
                                                        CallSite where)
 {
     size_t length = 0;
-    const char *spelling =
-        tokens.pp.identifier_spelling(entity_table[called].name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(
+        entity_table[called].name - 1, &length);
     char text[256];
     snprintf(text, sizeof text, "%.*s %s", static_cast<int>(length), spelling,
              what);
@@ -917,7 +917,8 @@ void SemanticAnalysis::begin_translation_unit()
        (the parser's names know it too) */
     {
         static constexpr char name[] = "__builtin_va_list";
-        uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
+        uint32_t id =
+            tokens.files.identifiers.intern(name, sizeof name - 1) + 1;
         TypeIndex va_list =
             type_table.fundamental(FundamentalType::BuiltinVaList);
         if (tokens.files.behavior.microsoft_abi) {
@@ -942,7 +943,8 @@ void SemanticAnalysis::begin_translation_unit()
         {.name = "__int128_t", .type = FundamentalType::Int128},
         {.name = "__uint128_t", .type = FundamentalType::UnsignedInt128}};
     for (const auto &t : int128_names) {
-        uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
+        uint32_t id =
+            tokens.files.identifiers.intern(t.name, strlen(t.name)) + 1;
         make_typedef_name(
             0, id,
             QualifiedType::make(type_table.fundamental(t.type), cv_none));

@@ -49,10 +49,8 @@ Preprocessor::Preprocessor(SourceFiles &f, const PreprocessorOptions &o)
 
 void Preprocessor::share_from(const Preprocessor &base)
 {
-    identifiers.clone_from(base.identifiers);
+    files.identifiers.clone_from(base.files.identifiers);
     identifier_states.clone_from(base.identifier_states);
-    identifier_spellings.clone_from(base.identifier_spellings);
-    identifier_slots.clone_from(base.identifier_slots);
     predefines_file = base.predefines_file;
     started = base.started;
     once_files.clone_from(base.once_files);

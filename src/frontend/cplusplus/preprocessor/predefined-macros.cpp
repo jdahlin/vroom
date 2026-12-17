@@ -329,7 +329,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
             m.dynamic != DynamicMacro::None)
             continue;
         size_t n = 0;
-        const char *name = identifier_spelling(m.name, &n);
+        const char *name = files.identifiers.spelling(m.name, &n);
         print(out, "#define ", Text{.data = name, .length = n});
         if (m.function_like) {
             common::buffer_append(out, "(", 1);
@@ -342,7 +342,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
                     common::buffer_append(out, "...", 3);
                     break;
                 }
-                const char *p = identifier_spelling(parameter, &n);
+                const char *p = files.identifiers.spelling(parameter, &n);
                 common::buffer_append(out, p, n);
                 if (m.named_variadic && i + 1 == m.parameter_count)
                     common::buffer_append(out, "...", 3);

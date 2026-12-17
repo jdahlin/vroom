@@ -395,8 +395,8 @@ bool Parser::at_availability()
     if (peek().kind != TokenKind::Identifier)
         return false;
     uint32_t id = tokens.identifier(position);
-    return id == tokens.pp.identifier("availability", 12) + 1 ||
-           id == tokens.pp.identifier("__availability__", 16) + 1;
+    return id == tokens.files.identifiers.intern("availability", 12) + 1 ||
+           id == tokens.files.identifiers.intern("__availability__", 16) + 1;
 }
 
 /*

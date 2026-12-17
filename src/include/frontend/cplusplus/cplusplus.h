@@ -30,6 +30,7 @@
 #include "frontend/cplusplus/enum-array.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/identifier-table.h"
 
 namespace port
 {
@@ -905,6 +906,7 @@ class SourceFiles
        offset plus one of the current one (0: none), target_stack the ones
        the open pushes replaced */
     OwnedBuffer target_strings;
+    IdentifierTable identifiers;
     uint32_t target_pragma = 0;
     OwnedArray<uint32_t> target_stack;
     /* text that is not a file: the predefined macros, the command line's,
@@ -1174,25 +1176,18 @@ struct Preprocessor {
 
     /* the implementation, one file per subclause */
 
-    /* ---- identifiers: immutable spellings/hashes, and TU-local macro/poison
-       state (HU4) */
-    struct InternedIdentifier {
-        uint32_t spelling_offset, length, hash;
-    };
+    /* ---- identifiers: TU-local macro/poison state of each one, by its
+       number in files.identifiers (HU4) */
     struct IdentifierState {
         int32_t macro = -1;
         bool poisoned = false;
         /* where another file's #define was undone: -fcxx-prefix-checked */
         SourceLocation undefined_at = 0;
     };
-    OwnedArray<InternedIdentifier> identifiers;
     OwnedArray<IdentifierState> identifier_states;
-    OwnedArray<char> identifier_spellings;
-    OwnedArray<uint32_t> identifier_slots;
     OwnedBuffer spelling_buffer;
     uint32_t identifier(const char *spelling, size_t n);
     uint32_t identifier(const PreprocessingToken &token);
-    const char *identifier_spelling(uint32_t id, size_t *n) const;
     DiagnosticMessage &quoted(DiagnosticMessage &m,
                               const PreprocessingToken &token);
 

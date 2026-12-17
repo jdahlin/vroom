@@ -383,12 +383,13 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                               "the element type cannot be deduced "
                               "from a braced range of braced lists",
                               "dcl.type.auto.deduct");
-        EntityIndex std_ns =
-            entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
+        EntityIndex std_ns = entity_table.find(
+            {}, tokens.files.identifiers.intern("std", 3) + 1);
         EntityIndex ilist_tmpl = {};
         if (std_ns)
             ilist_tmpl = entity_table.find(
-                std_ns, tokens.pp.identifier("initializer_list", 16) + 1);
+                std_ns,
+                tokens.files.identifiers.intern("initializer_list", 16) + 1);
         TemplateRef ct = {};
         if (ilist_tmpl)
             ct = class_template_of(ilist_tmpl);
@@ -452,8 +453,8 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         r = builtin_binary(n, at, PreprocessingOpOrPunc::Plus, base, bound,
                            last);
     } else {
-        uint32_t begin_name = tokens.pp.identifier("begin", 5) + 1;
-        uint32_t end_name = tokens.pp.identifier("end", 3) + 1;
+        uint32_t begin_name = tokens.files.identifiers.intern("begin", 5) + 1;
+        uint32_t end_name = tokens.files.identifiers.intern("end", 3) + 1;
         bool member = false;
         if (record.kind == Type::Kind::ClassType) {
             /* /1.2: "if the for-range-initializer is an expression of class

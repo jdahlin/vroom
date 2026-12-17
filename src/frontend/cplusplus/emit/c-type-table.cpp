@@ -209,7 +209,7 @@ cc::AstQualifiedType CTypeTable::class_tag(EntityIndex e)
     spelling(e, name);
     if (!x.name && x.details().linkage_name) {
         size_t length = 0;
-        const char *s = tokens.pp.identifier_spelling(
+        const char *s = tokens.files.identifiers.spelling(
             x.details().linkage_name - 1, &length);
         common::buffer_append(name.get(), s, length);
     }
@@ -333,7 +333,7 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
             } else {
                 size_t length = 0;
                 const char *spelled =
-                    tokens.pp.identifier_spelling(m.name - 1, &length);
+                    tokens.files.identifiers.spelling(m.name - 1, &length);
                 add(t, spelled, length, slot.alignment, slot.packed,
                     slot.width);
             }
@@ -500,7 +500,7 @@ void CTypeTable::spelling(EntityIndex e, OwnedBuffer &out)
         return;
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
-    const char *s = tokens.pp.identifier_spelling(id - 1, &length);
+    const char *s = tokens.files.identifiers.spelling(id - 1, &length);
     common::buffer_append(out.get(), s, length);
 }
 
