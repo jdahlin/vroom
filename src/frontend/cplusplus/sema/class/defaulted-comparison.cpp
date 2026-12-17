@@ -598,7 +598,7 @@ bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
     function_parameters.clear();
     AnalysisResult r = declarator(current_declaration, d, type, m);
     in_member_declarator = false;
-    if (r != AnalysisResult::WellFormed || !m.has_id || m.qualifier ||
+    if (r != AnalysisResult::WellFormed || !m.has_id || !m.qualifier.global() ||
         !m.operator_function || m.aligned ||
         (m.implemented != PreprocessingOpOrPunc::EqualEqual &&
          m.implemented != PreprocessingOpOrPunc::ExclamationEqual &&

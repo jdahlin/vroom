@@ -948,14 +948,13 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         NominatedScope qscope;
         VTRY(qr,
              nested_name_specifier(qualifier, false, false, c).into(qscope));
-        if (!qscope.global && !qscope.dependent && qscope.entity &&
+        if (!qscope.global && !qscope.dependent && !qscope.entity.global() &&
             entity_table[qscope.entity].kind == Entity::Kind::Enumeration) {
             /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the
                enumerator e, E1 evaluated first (TLI.ReciprocalEstimate::
                Disabled) */
-            LookupResult found =
-                lookup_qualified(scope_at(qscope.entity),
-                                 tokens.identifier(name), LookupFilter::Any);
+            LookupResult found = lookup_qualified(
+                qscope.entity, tokens.identifier(name), LookupFilter::Any);
             if (!found.entity || found.ambiguous || found.unknown ||
                 entity_table[found.entity].kind != Entity::Kind::Enumerator)
                 return not_supported_because(n, "expr.ref",
@@ -968,14 +967,14 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         if (!qscope.dependent &&
             entity_table[c].kind == Entity::Kind::ClassType &&
             (qscope.global ||
-             (qscope.entity && entity_table[qscope.entity].kind ==
-                                   Entity::Kind::NamespaceEntity)))
+             (!qscope.entity.global() && entity_table[qscope.entity].kind ==
+                                             Entity::Kind::NamespaceEntity)))
             return ill_formed(n,
                               "a qualified member name of a namespace names "
                               "no member of the object's class",
                               "expr.ref");
         require_complete(qscope.entity);
-        if (qscope.global || qscope.dependent || !qscope.entity ||
+        if (qscope.global || qscope.dependent || qscope.entity.global() ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
             !entity_table[qscope.entity].details().size)
             return not_supported_because(n, "expr.ref",

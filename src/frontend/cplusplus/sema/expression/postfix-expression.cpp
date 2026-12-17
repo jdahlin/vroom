@@ -1821,9 +1821,9 @@ SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
         size_t errors = diagnostics.error_count;
         if (nested_name_specifier(first_element(named.elements()))
                     .into(scope) == AnalysisResult::WellFormed &&
-            scope.entity && diagnostics.error_count == errors)
+            !scope.entity.global() && diagnostics.error_count == errors)
             x = lookup_qualified(
-                scope_at(scope.entity),
+                scope.entity,
                 tokens.identifier(last_element(named.elements()).token()),
                 LookupFilter::Any);
     }
@@ -2841,7 +2841,7 @@ AnalysisResult SemanticAnalysis::member_callee(
             VTRY(declared,
                  named_assignment_operators(class_of(scope.entity), callee));
         }
-        x = lookup_qualified(scope_at(scope.entity), tokens.identifier(name),
+        x = lookup_qualified(scope.entity, tokens.identifier(name),
                              LookupFilter::Any);
         named_in = scope.entity;
     } else {
@@ -2969,7 +2969,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
     LookupResult x;
     bool member = qualified && !is_namespace(scope.entity);
     if (qualified)
-        x = lookup_qualified(scope_at(scope.entity), tokens.identifier(name),
+        x = lookup_qualified(scope.entity, tokens.identifier(name),
                              LookupFilter::Any);
     else
         x = lookup_unqualified(tokens.identifier(name), LookupFilter::Any);

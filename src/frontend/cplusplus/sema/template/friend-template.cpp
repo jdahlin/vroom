@@ -174,7 +174,7 @@ SemanticAnalysis::friend_member_template(sema::Class c, TemplateDeclaration n,
     VTRY_VALUE(ns,
                nested_name_specifier(first_element(elaborated.elements(1))));
     EntityIndex prior = 0;
-    if (ns.entity && !ns.dependent && elaborated.size() == 3 &&
+    if (!ns.entity.global() && !ns.dependent && elaborated.size() == 3 &&
         first_element(elaborated.elements(2)).is_identifier() &&
         entity_table[ns.entity].kind == Entity::Kind::ClassType)
         prior = entity_table.find(
@@ -234,7 +234,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
     VTRY_VALUE(ns,
                nested_name_specifier(first_element(elaborated.elements(1))));
     /* (entity 0 is the global namespace: friend struct ::C) */
-    sema::Scope scope = scope_at(ns.entity);
+    sema::Scope scope = ns.entity;
     if (ns.dependent || (!scope.namespace_scope() &&
                          entity_table[scope].kind != Entity::Kind::ClassType))
         return not_supported_because(n, "temp.friend",

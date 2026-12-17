@@ -280,7 +280,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
-    if (!m.has_id || m.qualifier ||
+    if (!m.has_id || !m.qualifier.global() ||
         (m.allocation != AllocationFunction::None && outer) ||
         function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)

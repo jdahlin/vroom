@@ -1293,7 +1293,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
            up, [basic.lookup.classref]/4) */
         if (part.has_template && !qualified && object_class &&
             entity_table[object_class].kind == Entity::Kind::ClassType) {
-            scope.entity = object_class;
+            scope.entity = scope_at(object_class);
             qualified = true;
         }
         if (part.has_template && !qualified)
@@ -1366,7 +1366,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                   depends_on_template_parameter(
                       QualifiedType::make(named, cv_none))))) {
                 /* (::X<A> is not looked up here: it stays unbound) */
-                scope.entity = 0;
+                scope.entity = {};
                 scope.global = false;
                 scope.dependent = named;
                 qualified = true;
@@ -1376,7 +1376,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                scope, its enumerators' names */
             if (st.kind == Type::Kind::Enumeration) {
                 VTRY(defined, define_member_enumeration(st.entity));
-                scope.entity = st.entity;
+                scope.entity = scope_at(st.entity);
                 scope.global = false;
                 qualified = true;
                 continue;
@@ -1419,7 +1419,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                     n, "basic.lookup.qual",
                     "a nested-name-specifier naming an incomplete class");
             }
-            scope.entity = st.entity;
+            scope.entity = scope_at(st.entity);
             scope.global = false;
             qualified = true;
             continue;
@@ -1440,7 +1440,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         /* [expr.prim.id.qual]/2 with [basic.lookup.qual]/1: after an
            enumeration's nested-name-specifier only its enumerators are
            named, and an enumerator is no class, namespace or enumeration */
-        if (qualified && scope.entity &&
+        if (qualified && !scope.entity.global() &&
             entity_table[scope.entity].kind == Entity::Kind::Enumeration)
             return ill_formed_at_token(t,
                                        "the name found before :: shall "
@@ -1448,8 +1448,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                                        "enumeration, or dependent type",
                                        "basic.lookup.qual");
         if (qualified) {
-            r = lookup_qualified(scope_at(scope.entity), name,
-                                 LookupFilter::Scopes);
+            r = lookup_qualified(scope.entity, name, LookupFilter::Scopes);
         } else {
             /* [basic.lookup.classref]/4: in a class member access the first
                name is looked up in the object's class first */
@@ -1474,7 +1473,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                class has no member of (T::EmptyTrait::value of a T without
                it) is a substitution failure */
             if (qualified && !r.unknown) {
-                VTRY(missing, missing_member(t, scope_at(scope.entity)));
+                VTRY(missing, missing_member(t, scope.entity));
             }
             /* [basic.lookup.unqual]: nothing declares the first name */
             /* (not in a class being defined, whose later members its
@@ -1513,7 +1512,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                         n, "temp.res",
                         "a dependent typedef-name in a nested-name-specifier "
                         "here");
-                scope.entity = 0;
+                scope.entity = {};
                 scope.global = false;
                 scope.dependent = entity_table[e].type.unqualified();
                 qualified = true;
@@ -1633,7 +1632,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             VTRY(allowed, member_access_allowed(t, r.entity));
         }
         VTRY(defined, define_member_enumeration(e));
-        scope.entity = e;
+        scope.entity = scope_at(e);
         scope.global = false;
         qualified = true;
     }

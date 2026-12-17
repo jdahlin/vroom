@@ -713,7 +713,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 entity_table[entity_table[y].enclosing].kind ==
                     Entity::Kind::ClassType &&
                 !entity_table[entity_table[y].enclosing].instantiation)
-                q.entity = entity_table[y].enclosing;
+                q.entity = scope_at(entity_table[y].enclosing);
             bool declared = y &&
                             entity_table[y].kind == Entity::Kind::ClassType &&
                             entity_table[y].enclosing == q.entity;
@@ -752,11 +752,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     "a nested class definition qualified by a class that "
                     "cannot take it");
             }
-            scope = scope_at(q.entity);
+            scope = q.entity;
         } else {
             LookupResult found = lookup_in_namespace(
-                scope_at(q.entity), tokens.identifier(head_name),
-                LookupFilter::Types);
+                q.entity, tokens.identifier(head_name), LookupFilter::Types);
             /* [class.pre]/3: the class-head-name of a qualified class
                definition names a class the namespace declared before:
                none, or a typedef-name, is ill-formed */
@@ -794,10 +793,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     f.name == tokens.identifier(head_name) &&
                     !entity_table.find(q.entity, f.name))
                     friend_introduced = true;
-            if (friend_introduced &&
-                current_scope.encloses(scope_at(q.entity))) {
+            if (friend_introduced && current_scope.encloses(q.entity)) {
                 found.entity = {};
-                found.found_in = scope_at(q.entity);
+                found.found_in = q.entity;
             }
             /* [ext:using-declared class] [impl.clang]: one a
                using-declaration binds in the nominated namespace is defined
@@ -811,9 +809,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                             tokens.identifier(head_name)) &&
                 current_scope.encloses(declaring_scope(found.entity)))
                 nominated = found.found_in = declaring_scope(found.entity);
-            if (friend_introduced &&
-                current_scope.encloses(scope_at(q.entity))) {
-                scope = scope_at(q.entity);
+            if (friend_introduced && current_scope.encloses(q.entity)) {
+                scope = q.entity;
             } else {
                 /* [class.pre]/3: in a namespace that does not enclose the
                    nominated one, whatever its lookup found (a class a
@@ -821,7 +818,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    define or redeclare 'H' here") */
                 if (definite && found.entity &&
                     current_scope.namespace_scope() &&
-                    !current_scope.encloses(scope_at(q.entity)))
+                    !current_scope.encloses(q.entity))
                     return ill_formed_at_token(head_name,
                                                "a qualified class definition "
                                                "shall appear in a namespace "
@@ -1867,8 +1864,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             type = dependent_written_type(n);
             return AnalysisResult::WellFormed;
         }
-        LookupResult found = lookup_qualified(
-            scope_at(q.entity), tokens.identifier(t), LookupFilter::Types);
+        LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
+                                              LookupFilter::Types);
         if (found.ambiguous)
             return ill_formed_at_token(t,
                                        "the use of a name is ill-formed if "
@@ -1949,7 +1946,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 type = dependent_written_type(n);
                 return AnalysisResult::WellFormed;
             }
-            scope = scope_at(q.entity);
+            scope = q.entity;
             qualified = true;
         }
         /* [dcl.type.elab]/3: the template-id names a class template's
@@ -3821,7 +3818,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
     OwnedArray<ParameterMeaning> parameters;
     for (const ParameterMeaning &p : function_parameters)
         parameters.append(p);
-    if (!m.has_id || m.qualifier)
+    if (!m.has_id || !m.qualifier.global())
         return not_supported_because(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
@@ -3831,8 +3828,9 @@ AnalysisResult SemanticAnalysis::member_declarator(
     if (m.aligned > (static_cast<uint64_t>(1) << 28))
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
-    if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id && !m.qualifier &&
-        !s.typedef_ && !s.static_ && !s.extern_ && !s.inline_)
+    if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id &&
+        m.qualifier.global() && !s.typedef_ && !s.static_ && !s.extern_ &&
+        !s.inline_)
         return held_property(declaration, c, m.id);
     /* [ext:gnu_asm_labels] a member's: not yet */
     if (m.asm_label)

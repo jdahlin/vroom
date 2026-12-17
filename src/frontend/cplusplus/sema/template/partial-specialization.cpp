@@ -756,7 +756,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     if (nested_part) {
         NominatedScope ns;
         if (member_partial_class)
-            ns.entity = member_partial_class;
+            ns.entity = scope_at(member_partial_class);
         else {
             AnalysisResult nr = nested_name_specifier(nested_part).into(ns);
             if (nr != AnalysisResult::WellFormed)
@@ -777,7 +777,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                               "a specialization shall be declared in a "
                               "namespace enclosing the specialized template's",
                               "temp.expl.spec");
-        outer = scope_at(ns.entity);
+        outer = ns.entity;
         qualified_head = true;
     }
     LookupResult x;

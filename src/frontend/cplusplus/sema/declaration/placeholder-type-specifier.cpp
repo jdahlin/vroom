@@ -302,7 +302,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         return not_supported_because(declaration, "dcl.spec.auto",
                                      "a deduced return type before C++14");
     if (placeholder &&
-        (kind == Entity::Kind::TypedefName || m.qualifier ||
+        (kind == Entity::Kind::TypedefName || !m.qualifier.global() ||
          m.qualified_namespace ||
          /* (a member function template's: its name is the
                            template's, held by the class,
@@ -323,8 +323,8 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
     if (m.template_id && kind == Entity::Kind::Variable)
         return AnalysisResult::WellFormed;
     sema::Scope scope = current_scope;
-    if (m.qualifier)
-        scope = scope_at(m.qualifier);
+    if (!m.qualifier.global())
+        scope = m.qualifier;
     else if (m.qualified_namespace)
         scope = m.namespace_qualifier;
     EntityIndex prior = entity_table.find(scope, tokens.identifier(m.id));
@@ -421,7 +421,7 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
         m.template_id || tokens[m.id].kind != TokenKind::Identifier ||
         placeholder_class_template(type))
         return AnalysisResult::WellFormed;
-    if (!m.qualifier && !m.qualified_namespace) {
+    if (m.qualifier.global() && !m.qualified_namespace) {
         EntityIndex prior =
             entity_table.find(current_scope, tokens.identifier(m.id));
         if (!prior || entity_table[prior].kind != Entity::Kind::Variable)
@@ -1255,9 +1255,10 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         /* [basic.lookup.qual]/3: names following the qualified
            declarator-id, the trailing-return-type's among them, are looked
            up in the scope of the member's class or namespace */
-        if (m.qualifier && entity_table[current_scope].enclosing != m.qualifier)
-            current_scope = scope_at(m.qualifier);
-        else if (!m.qualifier && !m.namespace_qualifier.global())
+        if (!m.qualifier.global() &&
+            entity_table[current_scope].enclosing != m.qualifier)
+            current_scope = m.qualifier;
+        else if (m.qualifier.global() && !m.namespace_qualifier.global())
             current_scope = m.namespace_qualifier;
         open_parameter_scope();
         /* [expr.prim.this]/2: "the expression this is a prvalue of type

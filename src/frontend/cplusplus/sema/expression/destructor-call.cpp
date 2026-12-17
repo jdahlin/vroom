@@ -325,16 +325,17 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             VTRY_VALUE(nominated, analysed);
             if (nominated.scalar) {
                 qualifier = nominated.scalar;
-                scope = scope_at(nominated.entity);
+                scope = nominated.entity;
                 in_scope = !scope.global() || nominated.global;
             } else {
-                if (!nominated.entity || entity_table[nominated.entity].kind !=
-                                             Entity::Kind::ClassType)
+                if (nominated.entity.global() ||
+                    entity_table[nominated.entity].kind !=
+                        Entity::Kind::ClassType)
                     return not_supported_because(
                         n, "basic.lookup.qual",
                         "a nested-name-specifier before ~ that does not name "
                         "a class");
-                scope = scope_at(nominated.entity);
+                scope = nominated.entity;
                 in_scope = true;
                 qualifier = entity_table[scope].type.unqualified();
             }

@@ -551,19 +551,20 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                so are those of a member class explicitly specialized for an
                implicit instantiation (template<> struct A<short>::B {...}) */
             bool specialized_member_class =
-                m.qualifier &&
+                !m.qualifier.global() &&
                 entity_table[m.qualifier].kind == Entity::Kind::ClassType &&
                 !entity_table[m.qualifier].instantiation &&
                 entity_table[m.qualifier].details().explicitly_instantiated ==
                     EntityDetails::InstantiationKind::Specialization;
-            if (mr == AnalysisResult::WellFormed && m.has_id && m.qualifier &&
+            if (mr == AnalysisResult::WellFormed && m.has_id &&
+                !m.qualifier.global() &&
                 entity_table[m.qualifier].kind == Entity::Kind::ClassType &&
                 (explicitly_specialized_class(m.qualifier) ||
                  specialized_member_class) &&
                 !m.template_id)
                 return extraneous_template_header(n);
             if (mr == AnalysisResult::WellFormed &&
-                (m.has_id || m.conversion_function) && m.qualifier &&
+                (m.has_id || m.conversion_function) && !m.qualifier.global() &&
                 !m.template_id && m.allocation == AllocationFunction::None &&
                 !m.literal_operator && !apart.defaults &&
                 entity_table[m.qualifier].kind == Entity::Kind::ClassType &&
@@ -939,7 +940,7 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
                simple-template-id; the template is looked up in the
                scope the qualifier nominates ([basic.lookup.qual]) */
             VTRY_VALUE(scope, nested_name_specifier(parts.qualifier));
-            if (!scope.entity ||
+            if (scope.entity.global() ||
                 (!is_namespace(scope.entity) &&
                  entity_table[scope.entity].kind != Entity::Kind::ClassType))
                 return not_supported_because(n, "temp.explicit",
@@ -1258,7 +1259,7 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
             named = x.unknown_entity;
         if (x.ambiguous)
             named = {};
-    } else if (m.qualifier &&
+    } else if (!m.qualifier.global() &&
                entity_table[m.qualifier].kind == Entity::Kind::ClassType) {
         qualifier = m.qualifier;
         home = declaring_scope(qualifier);
@@ -1310,7 +1311,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
         if (m.qualified_namespace)
             scope = scope_at(m.namespace_qualifier);
         else
-            scope = scope_at(m.qualifier);
+            scope = m.qualifier;
         if (scope.global())
             return AnalysisResult::WellFormed;
         id = first_element(q.elements(1));
@@ -2015,13 +2016,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [dcl.meaning]/1: an explicit instantiation may name the template by
        a namespace-qualified declarator-id */
     if (!m.has_id || m.literal_operator ||
-        (!m.qualifier && !defining_class &&
+        (m.qualifier.global() && !defining_class &&
          (cv || ref != RefQualifier::None)) ||
         apart.defaults ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, rule, "not a function with a named declarator-id");
-    if (m.qualifier &&
+    if (!m.qualifier.global() &&
         entity_table[m.qualifier].kind != Entity::Kind::ClassType)
         return not_supported_because(n, rule,
                                      "a qualifier that is not a class");
@@ -2137,7 +2138,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
            of a member template the class itself declares; a name the
            class has no member of (an enclosing class's, a base's) names
            none (clang: "no function template matches") */
-        if (member_of && !m.qualifier &&
+        if (member_of && m.qualifier.global() &&
             member_of == scope_of(defining_class) && !constructor &&
             !entity_table.find(member_of, tokens.identifier(m.id)))
             return ill_formed_at_token(
@@ -2259,7 +2260,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
        template-id names the template unqualified lookup finds, of any
        enclosing scope (friend void f2<>(int); in a namespace's class names
        ::f2) */
-    if (friend_of && m.template_id && !m.qualifier && !m.qualified_namespace)
+    if (friend_of && m.template_id && m.qualifier.global() &&
+        !m.qualified_namespace)
         owner_scope = scope_at(template_home);
     /* C++03 14.7.2/5: an explicit instantiation in another namespace than
        the template's is a warning before C++11 [impl.clang] (an error
@@ -2875,7 +2877,7 @@ AnalysisResult SemanticAnalysis::declarator_apart(SyntaxRef declaration,
         if (r == AnalysisResult::WellFormed)
             r = misplaced_function_qualifiers(
                 declaration, apart.type,
-                apart.m.qualifier || is_class_entity(current_scope));
+                !apart.m.qualifier.global() || is_class_entity(current_scope));
     }
     for (const ParameterMeaning &p : function_parameters)
         if (p.default_argument)
@@ -2920,7 +2922,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        of a class template "shall not use the inline, constexpr, or
        consteval specifiers" (before C++11 [impl.clang] accepts and ignores
        inline: CWG 551 is applied from C++11) */
-    if (m.has_id && m.qualifier && (s.inline_ || s.constexpr_) &&
+    if (m.has_id && !m.qualifier.global() && (s.inline_ || s.constexpr_) &&
         type_table[type.unqualified()].kind == Type::Kind::Function) {
         if (s.inline_ && !s.constexpr_ &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
@@ -2931,8 +2933,9 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                               "inline, constexpr, or consteval specifiers",
                               "temp.explicit");
     }
-    if (!m.has_id || !m.qualifier || m.literal_operator || apart.defaults ||
-        s.typedef_ || s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
+    if (!m.has_id || m.qualifier.global() || m.literal_operator ||
+        apart.defaults || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
+        s.constexpr_ ||
         ((s.gnu_flags | m.gnu_flags).without(GnuFlag::DefaultVisibility)) ||
         s.aligned || m.aligned || s.section || m.section || m.asm_label)
         return not_supported_because(

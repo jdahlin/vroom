@@ -1116,7 +1116,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         if (p.default_argument)
             has_defaults = true;
     }
-    if (!m.has_id || m.qualifier || m.aligned ||
+    if (!m.has_id || !m.qualifier.global() || m.aligned ||
         (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))
         return not_supported_because(
             declaration, "class.ctor",
@@ -1443,8 +1443,8 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
         return r;
-    if (!m.has_id || m.qualifier || function_qualified() || m.aligned ||
-        m.gnu_flags)
+    if (!m.has_id || !m.qualifier.global() || function_qualified() ||
+        m.aligned || m.gnu_flags)
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted special member with a qualified or missing name, "
@@ -1631,13 +1631,13 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
        function shall match the implicit declaration's: a cv-qualified
        copy assignment differs */
     if (m.has_id && m.operator_function &&
-        m.implemented == PreprocessingOpOrPunc::Equal && !m.qualifier &&
+        m.implemented == PreprocessingOpOrPunc::Equal && m.qualifier.global() &&
         function_cv)
         return ill_formed(n,
                           "an explicitly defaulted copy assignment operator "
                           "shall not be cv-qualified",
                           "dcl.fct.def.default");
-    if (!m.has_id || m.qualifier || function_cv || m.aligned ||
+    if (!m.has_id || !m.qualifier.global() || function_cv || m.aligned ||
         !m.operator_function || m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(
             n, "dcl.fct.def.default",

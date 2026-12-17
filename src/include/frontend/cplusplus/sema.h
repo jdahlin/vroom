@@ -4001,7 +4001,7 @@ class SemanticAnalysis
         bool reference_made = false;
         /* a qualified-id's class: [dcl.meaning]/1 the declarator declares
            a member of it again (a definition outside the class) */
-        EntityIndex qualifier = 0;
+        sema::Scope qualifier;
         /* ... or its namespace (0: the global one): a member of it
            declared again outside it ([namespace.memdef]/2) */
         bool qualified_namespace = false;
@@ -4791,7 +4791,7 @@ class SemanticAnalysis
        namespace (global: the global namespace, entity 0), a class or an
        enumeration */
     struct NominatedScope {
-        EntityIndex entity = 0;
+        sema::Scope entity;
         bool global = false;
         /* [temp.dep.type]/9: the nested-name-specifier names a dependent
            type (only when the caller allows one; entity is then 0) */

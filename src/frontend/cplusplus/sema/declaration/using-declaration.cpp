@@ -438,11 +438,11 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
         uint32_t name = tokens.identifier(first_element(n.elements(2)).token());
         LookupResult found;
         bool definite = false;
-        if (q.entity && is_namespace(q.entity)) {
+        if (!q.entity.global() && is_namespace(q.entity)) {
             found = lookup_in_namespace(scope_at(q.entity), name,
                                         LookupFilter::Any);
             definite = true;
-        } else if (q.entity &&
+        } else if (!q.entity.global() &&
                    entity_table[q.entity].kind == Entity::Kind::ClassType &&
                    entity_table[q.entity].details().size &&
                    !depends_on_template_parameter(
@@ -471,9 +471,9 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
                 n, "namespace.udecl",
                 "an instantiated using typename naming nothing, whose "
                 "attributes (using_if_exists) are not seen");
-        class_member = q.entity && !is_namespace(q.entity) &&
+        class_member = !q.entity.global() && !is_namespace(q.entity) &&
                        entity_table[q.entity].kind == Entity::Kind::ClassType;
-        if (found.entity && q.entity && is_namespace(q.entity) &&
+        if (found.entity && !q.entity.global() && is_namespace(q.entity) &&
             (entity_table[found.entity].kind == Entity::Kind::ClassType ||
              entity_table[found.entity].kind == Entity::Kind::Enumeration))
             imported = found.entity;

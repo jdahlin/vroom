@@ -923,7 +923,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                         FlagSet parameter(template_parameter_declarator, true);
                         r = declarator(node, form.declarator, type, dm);
                         if (r == AnalysisResult::WellFormed &&
-                            (dm.qualifier || dm.qualified_namespace ||
+                            (!dm.qualifier.global() || dm.qualified_namespace ||
                              !dm.pack != !form.pack || dm.gnu_flags ||
                              dm.aligned || dm.template_id ||
                              dm.has_id != form.named))
@@ -976,7 +976,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                     FlagSet parameter(template_parameter_declarator, true);
                     r = declarator(node, form.declarator, type, dm);
                     if (r == AnalysisResult::WellFormed &&
-                        (dm.qualifier || dm.qualified_namespace ||
+                        (!dm.qualifier.global() || dm.qualified_namespace ||
                          !dm.pack != !form.pack || dm.gnu_flags || dm.aligned ||
                          dm.template_id || dm.has_id != form.named))
                         r = not_supported_because(

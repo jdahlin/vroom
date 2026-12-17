@@ -154,12 +154,12 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     EntityIndex named = 0;
     if (name_at) {
         VTRY_VALUE(ns, nested_name_specifier(written.first));
-        if (!ns.entity)
+        if (ns.entity.global())
             return not_supported_because(
                 q, "temp.param", "a type-constraint with an unknown qualifier");
-        LookupResult found = lookup_qualified(
-            scope_at(ns.entity), tokens.identifier(concept_name.token()),
-            LookupFilter::Any);
+        LookupResult found =
+            lookup_qualified(ns.entity, tokens.identifier(concept_name.token()),
+                             LookupFilter::Any);
         if (!found.ambiguous) {
             if (found.entity)
                 named = found.entity;
@@ -1357,7 +1357,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                     x.constraint, "temp.param",
                     "a constrained parameter's type-constraint qualified by a "
                     "non-namespace");
-            lookup_scope = scope_at(ns.entity);
+            lookup_scope = ns.entity;
             name_at = 1;
             concept_name = written.second;
             qualified = true;

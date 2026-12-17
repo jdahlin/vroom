@@ -63,7 +63,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
             if (n.is(SyntaxKind::TypeRequirement)) {
                 const struct Type &qr = type_table[scope.dependent];
                 if (qr.kind == Type::Kind::ClassType) {
-                    scope.entity = qr.entity;
+                    scope.entity = scope_at(qr.entity);
                     scope.dependent = 0;
                 }
             }
@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                 return AnalysisResult::WellFormed;
             }
         }
-        if (!scope.entity)
+        if (scope.entity.global())
             return not_supported_because(
                 n, "temp.res",
                 "a typename-specifier whose nested-name-specifier names no "

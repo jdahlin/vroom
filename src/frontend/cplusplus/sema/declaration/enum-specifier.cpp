@@ -705,7 +705,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            instantiation the member's failure is not the instantiation's
            yet: left refused) */
         bool complete_scope =
-            q.entity &&
+            !q.entity.global() &&
             (is_namespace(q.entity) ||
              (entity_table[q.entity].kind == Entity::Kind::ClassType &&
               entity_table[q.entity].defined &&

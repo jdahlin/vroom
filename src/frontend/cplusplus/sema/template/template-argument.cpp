@@ -2201,7 +2201,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                 cv_none);
             return AnalysisResult::WellFormed;
         }
-        if (scope.entity && !is_namespace(scope.entity) &&
+        if (!scope.entity.global() && !is_namespace(scope.entity) &&
             entity_table[scope.entity].kind != Entity::Kind::ClassType)
             return not_supported_because(
                 at, "temp.arg.template",
