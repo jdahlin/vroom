@@ -1999,6 +1999,12 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     /* (from C++11 it is the member the class declared before it) */
     bool own_member_friend = friend_declarator && defining_class &&
                              scope.entity == scope_of(defining_class);
+    /* (a class around the one being defined names the members it declared
+       before the nested class) */
+    if (friend_declarator && defining_class)
+        for (EntityIndex k = entity_table[scope_of(defining_class)].enclosing;
+             k; k = entity_table[k].enclosing)
+            own_member_friend = own_member_friend || k == scope.entity;
     defining_class = {};
     if (is_namespace(declared_or_none(scope.entity))) {
         m.qualified_namespace = true;
