@@ -240,7 +240,7 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
     return nullptr;
 }
 
-/* UNW_FLAG_EHANDLER, UNW_FLAG_UHANDLER and the handler's address */
+/* UNW_FLAG_EHANDLER_VALUE, UNW_FLAG_UHANDLER_VALUE and the handler's address */
 const char *coff_seh_handler(obj::ElfObj *o, uint32_t handler_sym, int unwind,
                              int except)
 {
@@ -361,9 +361,9 @@ static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
     constexpr unsigned version = 1;
     unsigned flags = 0, count_of_codes = 0; /* in 16-bit slots */
     if (f->handles_unwind)
-        flags |= obj::UNW_FLAG_UHANDLER;
+        flags |= obj::UNW_FLAG_UHANDLER_VALUE;
     if (f->handles_except)
-        flags |= obj::UNW_FLAG_EHANDLER;
+        flags |= obj::UNW_FLAG_EHANDLER_VALUE;
     for (const auto &code : common::vspan(codes, f->count_of_ops))
         count_of_codes += coff_unwind_code_slots(&code);
     coff_seh_byte(o, frag, version | flags << 3);
