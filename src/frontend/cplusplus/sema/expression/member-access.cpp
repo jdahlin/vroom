@@ -487,11 +487,12 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         }
         member_of = entity_table[object].enclosing;
     }
-    EntityIndex cls = scope_of(current_class());
+    Optional<sema::Class> cls = current_class();
     if (!cls)
-        cls = scope_of(defining_class);
-    bool of_current = cls && (member_of == cls ||
-                              base_step(cls, class_of(member_of), ambiguous));
+        cls = defining_class;
+    bool of_current =
+        cls && (member_of == cls->index() ||
+                base_step(cls->index(), class_of(member_of), ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
@@ -565,9 +566,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            function of the nested one, evaluated, is none of them */
         if (function_state.this_entity && !of_current && !unevaluated &&
             entity_table[e].kind == Entity::Kind::Variable &&
-            entity_table[e].nonstatic_member && cls &&
-            !entity_table[cls].details().lambda &&
-            lexically_enclosed_in(class_of(cls), class_of(member_of)))
+            entity_table[e].nonstatic_member && cls && !cls->is_lambda() &&
+            lexically_enclosed_in(cls.value(), class_of(member_of)))
             return ill_formed_at_token(
                 at,
                 "a non-static data member can be used only as part of a "
@@ -589,12 +589,11 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         /* (a static member function names a member its class inherits,
            evaluated: no object) */
         if (!function_state.this_entity && !in_declarator_with_this() &&
-            function_state.active && !unevaluated && cls &&
-            !entity_table[cls].details().lambda &&
+            function_state.active && !unevaluated && cls && !cls->is_lambda() &&
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member &&
-            ((cls == member_of && !instantiation_depth) ||
-             derived_from(class_of(cls), class_of(member_of))))
+            ((cls->index() == member_of && !instantiation_depth) ||
+             derived_from(cls.value(), class_of(member_of))))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
@@ -606,9 +605,9 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].nonstatic_member &&
             !entity_table[e].details().next_overload && cls &&
-            !entity_table[cls].details().lambda &&
-            lexically_enclosed_in(class_of(cls), class_of(member_of)) &&
-            !derived_from(class_of(cls), class_of(member_of)))
+            !cls->is_lambda() &&
+            lexically_enclosed_in(cls.value(), class_of(member_of)) &&
+            !derived_from(cls.value(), class_of(member_of)))
             return ill_formed_at_token(
                 at,
                 "a non-static member function of an enclosing class called "

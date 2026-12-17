@@ -1033,11 +1033,11 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
         step = nonvirtual_step(derived, to);
         if (check_access && entity_table[step].access != Access::Public &&
             scope_of(access_enclosing_class()) != c && !in_friend_of(derived)) {
-            EntityIndex cur = scope_of(access_enclosing_class());
+            const Optional<sema::Class> cur = access_enclosing_class();
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
                same access rights as any other member. */
-            for (EntityIndex s = cur; s && !accessible;
+            for (EntityIndex s = scope_of(cur); s && !accessible;
                  s = entity_table[s].enclosing)
                 if (s == c)
                     accessible = true;
@@ -1046,7 +1046,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             bool derived_ambiguous = false;
             if (!accessible && cur &&
                 entity_table[step].access == Access::Protected &&
-                base_step(cur, cls, derived_ambiguous) && !derived_ambiguous)
+                base_step(cur->index(), cls, derived_ambiguous) &&
+                !derived_ambiguous)
                 accessible = true;
             if (!accessible) {
                 if (cur)

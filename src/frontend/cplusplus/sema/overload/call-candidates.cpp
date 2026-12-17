@@ -216,12 +216,13 @@ AnalysisResult SemanticAnalysis::resolve_call(
     SemanticIndex implicit_this = {};
     if (!object && semantics[f.node].kind == SemanticNode::Kind::Entity &&
         has_this_object()) {
-        EntityIndex from = scope_of(current_class());
+        const Optional<sema::Class> from = current_class();
         for (EntityIndex e : set) {
             EntityIndex in = entity_table[e].enclosing;
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
-                (in != from && !base_step(from, class_of(in), ambiguous)) ||
+                (in != from->index() &&
+                 !base_step(from->index(), class_of(in), ambiguous)) ||
                 ambiguous)
                 continue;
             ExpressionMeaning self;

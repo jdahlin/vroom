@@ -2023,7 +2023,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         VTRY_SET(r, member_callee(callee, held, named_in, written, written_at));
         if (held) {
             bool ambiguous = false;
-            EntityIndex from = scope_of(current_class());
+            const Optional<sema::Class> from = current_class();
             /* [class.access.base]/5: only a qualified name has a naming
                class of its own; an unqualified one is named where the
                lookup found it, as before */
@@ -2035,9 +2035,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                function, a nested class's member, a default argument) there
                is no object, and only a static member function can be
                called ([class.static.mfct]/2) */
-            bool related =
-                from && (named_in == from ||
-                         base_step(from, class_of(named_in), ambiguous));
+            bool related = from && (named_in == from->index() ||
+                                    base_step(from->index(), class_of(named_in),
+                                              ambiguous));
             if (ambiguous)
                 return not_supported_because(
                     n, "temp.mem",
@@ -2584,10 +2584,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         entity_table[set[0]].explicit_object && has_this_object()) {
         /* [over.call.func]/3: an unqualified call in a member function:
            the implied object argument is (*this) */
-        EntityIndex from = scope_of(current_class());
+        const Optional<sema::Class> from = current_class();
         const sema::Class in = class_of(entity_table[set[0]].enclosing);
         bool ambiguous = false;
-        if (from && (in == from || base_step(from, in, ambiguous)) &&
+        if (from &&
+            (in == from->index() || base_step(from->index(), in, ambiguous)) &&
             !ambiguous) {
             ExpressionMeaning self;
             VTRY_SET(r, this_pointer(semantics[f.node].at, self));

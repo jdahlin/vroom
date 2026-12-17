@@ -1433,7 +1433,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
     /* [class.friend]/11, [namespace.memdef]/3: an unqualified name is not
        looked up in the class: its own member of the name is passed over */
     EntityIndex scope = current_scope;
-    EntityIndex in_class = scope_of(defining_class);
+    Optional<sema::Class> in_class = defining_class;
     SyntaxElement id = DeclaratorParts::of_declaration(n).id;
     SyntaxElement name;
     if (id.is(SyntaxKind::SimpleTemplateId))
@@ -1449,11 +1449,10 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
     if (name && !class_names &&
         entity_table.find(c, tokens.identifier(name.token()))) {
         scope = enclosing_namespace(c);
-        in_class = EntityIndex{};
+        in_class = {};
     }
     ScopedValue<EntityIndex> looked_in(current_scope, scope);
-    ScopedValue<Optional<sema::Class>> past_class(defining_class,
-                                                  class_or_none(in_class));
+    ScopedValue<Optional<sema::Class>> past_class(defining_class, in_class);
     VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
     FriendRecord f;
     f.granting = c;

@@ -671,10 +671,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        called a local class."  Their members are analysed as a class of
        namespace scope's, but member functions (which would need a
        <nested-name> or <local-name> symbol) not yet */
-    EntityIndex outer = scope_of(defining_class);
+    const Optional<sema::Class> outer = defining_class;
     EntityIndex scope = current_scope;
     if (outer)
-        scope = outer;
+        scope = outer->index();
     if (head_qualifier && !class_instantiating) {
         /* [class.pre]/3: "If a class-head-name contains a
            nested-name-specifier, the class-specifier shall refer to a
@@ -890,17 +890,18 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        only declare them here, and define each where it must be complete. */
     if (!specialization && !head_qualifier && !unnamed && outer &&
         key != StandardKeyword::Union &&
-        (entity_table[outer].instantiation ||
-         (deferred_member_defining && outer == deferred_member_defining) ||
-         specializes_with_member_class(n, class_of(outer)))) {
+        (outer->instantiated() ||
+         (deferred_member_defining &&
+          outer->index() == deferred_member_defining) ||
+         specializes_with_member_class(n, outer.value()))) {
         uint32_t member_name = tokens.identifier(head_name);
-        EntityIndex member = entity_table.find(outer, member_name);
+        EntityIndex member = entity_table.find(outer->index(), member_name);
         if (!member) {
-            member = declare_class(outer, member_name, false);
+            member = declare_class(outer->index(), member_name, false);
             entity_table[member].access = declaration_access;
         }
         if (entity_table[member].kind == Entity::Kind::ClassType &&
-            entity_table[member].enclosing == outer &&
+            entity_table[member].enclosing == outer->index() &&
             !entity_table[member].defined) {
             /* (the class-head's attributes are the declaration's: a use that
                never defines it still mangles its abi_tag) */
@@ -1087,8 +1088,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         else if (is_namespace(scope))
             entity_table[c].linkage_of_name = Entity::Linkage::External;
         else if (outer)
-            entity_table[c].linkage_of_name =
-                entity_table[outer].linkage_of_name;
+            entity_table[c].linkage_of_name = outer->linkage_of_name();
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
         if (hider)
@@ -1101,7 +1101,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* [class.access.spec]/4: "When a member is redeclared within its
            class definition, the access specified at its redeclaration
            shall be the same as at its initial declaration." */
-        if (redeclared && entity_table[c].enclosing == outer &&
+        if (redeclared && entity_table[c].enclosing == outer->index() &&
             entity_table[c].access != declaration_access)
             return ill_formed_at_token(id,
                                        "the access of a member's "
@@ -1143,10 +1143,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        back, and its members so far again after this class's, so that they
        stay one range of class_members */
     auto resume_outer = [&]() {
-        defining_class = class_or_none(outer);
+        defining_class = outer;
         declaration_access = outer_access;
         if (outer)
-            make_members_contiguous(class_of(outer));
+            make_members_contiguous(outer.value());
     };
     entity_table.set(entity_table[cls], &EntityDetails::first_base,
                      class_bases.size());
@@ -1393,10 +1393,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                       member_declaration(cls, MemberDeclaration(w.declaration),
                                          w.access, nested_declaration_bodies));
         }
-        defining_class = class_or_none(outer);
+        defining_class = outer;
         declaration_access = outer_access;
         if (outer)
-            make_members_contiguous(class_of(outer));
+            make_members_contiguous(outer.value());
     }
     if (result == AnalysisResult::WellFormed &&
         entity_table[cls].trivial_abi_attribute)
@@ -1541,7 +1541,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         }
         return false;
     };
-    if (outer && entity_table[outer].kind == Entity::Kind::ClassType) {
+    if (outer && outer->declared()) {
         /* [class.mem]/6: a nested class's member function bodies are in
            the complete-class context of the enclosing class too: analysed
            at its closing } */
@@ -1700,10 +1700,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             b.declaration = postponed_declaration;
             b.implicit = true;
             postponed_bodies.append(b);
-        } else if (outer &&
-                   entity_table[outer].kind == Entity::Kind::ClassType &&
-                   !cls.instantiated() && !entity_table[outer].instantiation &&
-                   cls.name() && default_initializer_names_later_member(cls)) {
+        } else if (outer && outer->declared() && !cls.instantiated() &&
+                   !outer->instantiated() && cls.name() &&
+                   default_initializer_names_later_member(cls)) {
             /* [class.mem]/6: a default member initializer of a nested
                class is a complete-class context of the enclosing class:
                the constructors that use it are defined at its closing }
@@ -2575,10 +2574,10 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
             (object_class->index() != r.c &&
              !base_step(object_class->index(), class_of(r.c), ambiguous)))
             continue;
-        EntityIndex here = scope_of(current_class());
+        const Optional<sema::Class> here = current_class();
         if (r.access == Access::Public ||
-            (here &&
-             (here == r.c || base_step(here, class_of(r.c), ambiguous))))
+            (here && (here->index() == r.c ||
+                      base_step(here->index(), class_of(r.c), ambiguous))))
             return true;
     }
     return false;

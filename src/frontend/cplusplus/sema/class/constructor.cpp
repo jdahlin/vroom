@@ -3816,9 +3816,9 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
                                                   TokenIndex at,
                                                   sema::Class base)
 {
-    EntityIndex c = scope_of(defining_class);
+    const sema::Class c = defining_class.value();
     EntityIndex b = {};
-    for (sema::Base k : class_of(c).bases()) {
+    for (sema::Base k : c.bases()) {
         if (k.type().unqualified() == entity_table[base].type.unqualified())
             b = k;
     }

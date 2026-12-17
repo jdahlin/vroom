@@ -318,14 +318,14 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
     QualifiedType type;
     VTRY(r, conversion_type(id, type));
-    EntityIndex c = scope_of(defining_class);
     bool ambiguous = false;
-    if (!c || is_namespace(q.entity) ||
+    if (!defining_class || is_namespace(q.entity) ||
         entity_table[q.entity].kind != Entity::Kind::ClassType ||
-        !base_step(c, class_of(q.entity), ambiguous))
+        !base_step(defining_class->index(), class_of(q.entity), ambiguous))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
+    const sema::Class c = defining_class.value();
     OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(class_of(q.entity), functions, templates))
         return not_supported_because(
@@ -908,7 +908,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             n, "namespace.udecl",
             "a using-declaration qualified by neither a namespace nor a class");
     if (defining_class) {
-        const EntityIndex c = scope_of(defining_class);
+        const sema::Class c = defining_class.value();
         /* [namespace.udecl]/3: "In a using-declaration used as a
            member-declaration, each using-declarator shall either name an
            enumerator or have a nested-name-specifier naming a base class
