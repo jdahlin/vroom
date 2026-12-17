@@ -160,7 +160,8 @@ struct WalkState {
     /* C++ exceptions (options->eh, x86-64): each call's bounds and the innermost cleanup node live there (0: none),
 	   marks .Lvcceh<fn>_<n> (X64_OP_EHMARK); the landing pads' marks per node; eh_fn: this function has a table */
     struct WalkEhSite {
-        uint32_t begin, end, node;
+        uint32_t cs_start, cs_end,
+            node; /* the call-site record's range, as labels */
     } *eh_sites; /* grown by walk_eh_site_new: every call of a function with a table has one */
     uint32_t eh_site_capacity;
     uint32_t eh_nsites, eh_marks, eh_term,

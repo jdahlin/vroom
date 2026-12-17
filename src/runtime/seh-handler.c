@@ -23,17 +23,19 @@
  */
 #include "runtime-internal.h"
 
+/* RUNTIME_FUNCTION and DISPATCHER_CONTEXT, Windows' field names in lower case:
+   https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64 */
 typedef struct {
-    vccrt_u32 begin, end, unwind;
-} Function;
+    vccrt_u32 begin_address, end_address, unwind_data;
+} RuntimeFunction;
 typedef struct {
     vccrt_u64 control_pc, image_base;
-    const Function *function;
-    vccrt_u64 frame, target_ip;
-    vccrt_u64 *context;
+    const RuntimeFunction *function_entry;
+    vccrt_u64 establisher_frame, target_ip;
+    vccrt_u64 *context_record;
     void *language_handler;
     const vccrt_u32 *handler_data;
-    void *history;
+    void *history_table;
 } Dispatcher;
 
 enum { UNWINDING = 2, EXIT_UNWIND = 4, TARGET_UNWIND = 0x20 };
@@ -152,8 +154,9 @@ static int site_find(const Dispatcher *dispatch, Site *site)
 {
     const vccrt_u8 *table =
         (const vccrt_u8 *)(dispatch->image_base + dispatch->handler_data[0]);
-    vccrt_u64 ip = dispatch->control_pc - 1 -
-                   (dispatch->image_base + dispatch->function->begin);
+    vccrt_u64 ip =
+        dispatch->control_pc - 1 -
+        (dispatch->image_base + dispatch->function_entry->begin_address);
     const vccrt_u8 *p = table + 2;
     const vccrt_u8 *types = 0;
     if (table[0] != 0xff || (table[1] != 0xff && table[1] != 0x9b))
@@ -332,14 +335,15 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
         c->image_base = words[INFO + 3];
         words[SELECTOR_WORD] = (vccrt_u64)selector;
         RtlUnwindEx(frame,
-                    (void *)(dispatch->image_base + dispatch->function->begin +
+                    (void *)(dispatch->image_base +
+                             dispatch->function_entry->begin_address +
                              site.pad),
-                    record, c, context, dispatch->history);
+                    record, c, context, dispatch->history_table);
         return CONTINUE_SEARCH;
     }
     if (site.pad && site_cleanup(&site))
-        __vccxx_run_pad(dispatch->image_base + dispatch->function->begin +
-                            site.pad,
+        __vccxx_run_pad(dispatch->image_base +
+                            dispatch->function_entry->begin_address + site.pad,
                         context);
     return CONTINUE_SEARCH;
 }

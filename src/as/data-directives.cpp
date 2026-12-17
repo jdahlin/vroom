@@ -285,7 +285,7 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
 VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     p = as::whitespace_skip(p, e);
     if (p >= e)
         return 0;
@@ -441,7 +441,7 @@ VPRIV int string_parse(as::Context *a, const char **pp, const char *e,
 VPRIV int directive_ascii(as::Context *a, const char *p, const char *e, int z)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     p = as::whitespace_skip(p, e);
     if (p >= e)
         return 0;
@@ -478,7 +478,7 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
                           int size)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     p = as::whitespace_skip(p, e);
     if (p >= e)
         return 0;
@@ -767,7 +767,7 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
                            int sgn)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     for (;;) {
         int64_t v;
         as::Value x;
@@ -1020,7 +1020,7 @@ VPRIV int directive_inst(as::Context *a, const char *p, const char *e)
         if (!as::value_is_absolute(a, &v))
             return as::error_report(a, "expected constant expression in .inst");
         if (a->dwarf_row_is_pending)
-            as::dwarf_row_emit(a);
+            as::dwarf_line_row_append(a);
         obj::elf_insn(a->object, a->fragment_current,
                       static_cast<uint32_t>(v.c));
         p = as::whitespace_skip(p, e);

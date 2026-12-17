@@ -1598,7 +1598,7 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;
     a->x64_high_byte = 0;
     for (auto &xop : common::vspan(o, nops))

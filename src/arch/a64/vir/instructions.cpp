@@ -945,10 +945,10 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
                      "moves on the unwind edge of b%u", b);
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
         }
-        uint32_t site = a64_eh_site_begin(
-            e,
-            a64_eh_pad_node(e, L->labels[unwind],
-                            codegen_eh_vir_action(e, &e->eh_lsda, f, unwind)));
+        uint32_t site = a64_eh_call_site_begin(
+            e, a64_eh_pad_node(
+                   e, L->labels[unwind],
+                   codegen_eh_vir_action_record(e, &e->eh_lsda, f, unwind)));
 
         a64_vir_call_lower(L, b, i, in);
         a64_eh_call_end(e, site);
@@ -1015,7 +1015,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
     case vir::Op::Ehtypeid: /* the type's index in the function's type table */
         a64_record_emit_move_immediate(
             e, 0, rd,
-            static_cast<int64_t>(codegen_eh_type_index(
+            static_cast<int64_t>(codegen_eh_ttype_index(
                 e, &e->eh_lsda, CODEGEN_REFERENCE_INDEX(in->a))));
         return;
     case vir::Op::Resume: { /* _Unwind_Resume(exception) */
@@ -1033,7 +1033,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
         /* (a call site without a pad: C++'s personality routine terminates at an address in none) */
         uint32_t site = 0;
         if (e->eh_function) {
-            site = a64_eh_site_begin(e, 0);
+            site = a64_eh_call_site_begin(e, 0);
         } else {
             site = 0;
         }

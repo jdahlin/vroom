@@ -853,7 +853,7 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
 int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;
     if (x64_numeric_modrm(a, op, size, o))
         return 0;
@@ -875,7 +875,7 @@ int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o)
 int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;
     bool sign_extend = size != 4 && as::fits32(value);
     bool imm64 =
@@ -904,7 +904,7 @@ int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value)
 int x64_direct_branch(as::Context *a, int condition, uint32_t symbol, int mod)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;
     if (condition >= 0 && !a->variable_count &&
         !(obj::elf_symp(a->object, symbol)->flags & obj::EsymAbs))
@@ -916,7 +916,7 @@ int x64_condition(as::Context *a, as::X64ConditionOp op, int condition,
                   int size, as::XOp *operands)
 {
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     a->x64_operand_size = 0;
     return x64_condition_encode(a, condition, size, operands, op);
 }

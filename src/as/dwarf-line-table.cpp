@@ -14,10 +14,15 @@
  * gets a row (the line of the outermost statement, a cpp line marker's file and line when one was
  * seen), each non-temporary label there a DW_TAG_label, and the end adds .debug_info, .debug_abbrev,
  * .debug_aranges and (several sections, DWARF 3 and later) .debug_ranges or .debug_rnglists.  Its
- * sections are .text and, on ELF, every allocated executable one named by .section. */
+ * sections are .text and, on ELF, every allocated executable one named by .section.
+ *
+ * DWARF5 https://dwarfstd.org/doc/DWARF5.pdf: 6.2.4 the line number program header, 6.2.5 the
+ * program (standard opcodes 6.2.5.2, extended 6.2.5.3, special 6.2.5.1), 7.22 the encodings.
+ * The names (dwarf::DW_*, the header's fields) are the specification's. */
 #include <array>
 #include "port/fd.h"
 #include "common/literal.h"
+#include "common/dwarf.h"
 #include "as-internal.h"
 #include "common/span.h"
 
@@ -52,6 +57,7 @@ static int dwarf_number_parse(as::Context *a, const char **pp, const char *e,
     return 0;
 }
 
+/* DWARF5 6.2.4: the header's include directories */
 static uint32_t dwarf_directory_find_from(as::Context *a, as::Text d,
                                           uint32_t from)
 {
@@ -83,7 +89,8 @@ static uint32_t dwarf_directory_find(as::Context *a, as::Text d)
     return as::dwarf_directory_find_from(a, d, 0);
 }
 
-/* .file N ["dir"] "name" [md5 0x...] */
+/* .file N ["dir"] "name" [md5 0x...]
+   DWARF5 6.2.4: an entry of the header's file_names (the .file directive) */
 VPRIV int directive_file(as::Context *a, const char *p, const char *e)
 {
     uint64_t n;
@@ -247,7 +254,10 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-/* .loc file line [col] [basic_block|prologue_end|epilogue_begin|is_stmt N|isa N|discriminator N|view V] */
+/* .loc file line [col] [basic_block|prologue_end|epilogue_begin|is_stmt N|isa
+   N|discriminator N|view V]
+   DWARF5 6.2.2: the state machine registers .loc sets (line, column, is_stmt, isa,
+   discriminator, ...) */
 VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
 {
     uint64_t fi, ln, col = 0;
@@ -263,7 +273,7 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
         as::dwarf_number_parse(a, &p, e, &col))
         return -1;
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     as::DwarfRow *l = &a->dwarf_row_pending;
     l->file = static_cast<uint32_t>(fi);
     l->line = static_cast<uint32_t>(ln);
@@ -313,8 +323,9 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-/* the pending .loc becomes a row at the current position */
-static as::DwarfRow *dwarf_row_new(as::Context *a)
+/* the pending .loc becomes a row at the current position
+   DWARF5 6.2.2: a row of the line number table */
+static as::DwarfRow *dwarf_line_row_new(as::Context *a)
 {
     if (a->dwarf_row_count == a->dwarf_row_capacity) {
         uint32_t nc;
@@ -333,73 +344,80 @@ static as::DwarfRow *dwarf_row_new(as::Context *a)
     return &a->dwarf_rows[a->dwarf_row_count++];
 }
 
-VPRIV void dwarf_row_emit(as::Context *a)
+/* DWARF5 6.2.5: append a row at the current address */
+VPRIV void dwarf_line_row_append(as::Context *a)
 {
     a->dwarf_row_is_pending = 0;
-    as::DwarfRow *l = as::dwarf_row_new(a);
+    as::DwarfRow *l = as::dwarf_line_row_new(a);
     *l = a->dwarf_row_pending;
     l->fragment = a->fragment_current;
     l->offset = obj::elf_frag(a->object, a->fragment_current)->size;
 }
 
-/* MCDwarfLineAddr::encode with DWARF v5's line_base -5, line_range 14, opcode_base 13 */
-static void dwarf_advance_encode(as::ByteSpan *b, int64_t ld, uint64_t ad,
-                                 int end)
+/* MCDwarfLineAddr::encode: advance the state machine by ld lines and ad bytes and append a row
+   (DWARF5 6.2.5.1 special opcodes), or end the sequence */
+/* the header's parameters (DWARF5 6.2.4) */
+static constexpr int line_base = -5;
+static constexpr int line_range = 14;
+static constexpr int opcode_base = 13;
+
+/* DWARF5 6.2.5: the line number program's instructions */
+static void dwarf_line_address_advance_encode(as::ByteSpan *b,
+                                              int64_t line_increment,
+                                              uint64_t address_advance,
+                                              int end_sequence)
 {
-    enum {
-        Base = -5,
-        Range = 14,
-        OpcodeBase = 13,
-        Maxsp = (255 - OpcodeBase) / Range
-    };
-    if (end) {
-        if (ad == Maxsp)
-            b->p[b->n++] = 8;
-        else if (ad) {
-            b->p[b->n++] = 2;
-            as::leb128_unsigned_append(b, ad);
+    /* the address advance of special opcode 255, DW_LNS_const_add_pc's */
+    constexpr uint64_t const_add_pc = (255 - opcode_base) / line_range;
+    if (end_sequence) {
+        if (address_advance == const_add_pc)
+            b->p[b->n++] = dwarf::DW_LNS_const_add_pc;
+        else if (address_advance) {
+            b->p[b->n++] = dwarf::DW_LNS_advance_pc;
+            as::leb128_unsigned_append(b, address_advance);
         }
-        b->p[b->n++] = 0;
+        b->p[b->n++] = 0; /* an extended opcode, of length 1 */
         b->p[b->n++] = 1;
-        b->p[b->n++] = 1;
+        b->p[b->n++] = dwarf::DW_LNE_end_sequence;
         return;
     }
     int copy = 0;
-    auto t = static_cast<uint64_t>(ld - Base);
-    if (t >= Range) {
-        b->p[b->n++] = 3;
-        as::leb128_signed_append(b, ld);
-        ld = 0;
-        t = static_cast<uint64_t>(-Base);
+    auto opcode = static_cast<uint64_t>(line_increment - line_base);
+    if (opcode >= line_range) {
+        b->p[b->n++] = dwarf::DW_LNS_advance_line;
+        as::leb128_signed_append(b, line_increment);
+        line_increment = 0;
+        opcode = static_cast<uint64_t>(-line_base);
         copy = 1;
     }
-    if (!ld && !ad) {
-        b->p[b->n++] = 1;
+    if (!line_increment && !address_advance) {
+        b->p[b->n++] = dwarf::DW_LNS_copy;
         return;
     }
-    t += OpcodeBase;
-    if (ad < 256 + Maxsp) {
-        uint64_t op = t + ad * Range;
-        if (op <= 255) {
-            b->p[b->n++] = static_cast<uint8_t>(op);
+    opcode += opcode_base;
+    if (address_advance < 256 + const_add_pc) {
+        uint64_t special = opcode + address_advance * line_range;
+        if (special <= 255) {
+            b->p[b->n++] = static_cast<uint8_t>(special);
             return;
         }
-        op = t + (ad - Maxsp) * Range;
-        if (op <= 255) {
-            b->p[b->n++] = 8;
-            b->p[b->n++] = static_cast<uint8_t>(op);
+        special = opcode + (address_advance - const_add_pc) * line_range;
+        if (special <= 255) {
+            b->p[b->n++] = dwarf::DW_LNS_const_add_pc;
+            b->p[b->n++] = static_cast<uint8_t>(special);
             return;
         }
     }
-    b->p[b->n++] = 2;
-    as::leb128_unsigned_append(b, ad);
+    b->p[b->n++] = dwarf::DW_LNS_advance_pc;
+    as::leb128_unsigned_append(b, address_advance);
     if (copy)
-        b->p[b->n++] = 1;
+        b->p[b->n++] = dwarf::DW_LNS_copy;
     else
-        b->p[b->n++] = static_cast<uint8_t>(t);
+        b->p[b->n++] = static_cast<uint8_t>(opcode);
 }
 
-static uint32_t dwarf_string_add(obj::ElfObj *o, uint32_t ls, as::Text s)
+/* DWARF5 7.5.5: an offset into .debug_line_str (DW_FORM_line_strp) */
+static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
 {
     /* .debug_line_str: deduplicated, in order of first use */
     obj::ElfFrag *f = obj::elf_frag(o, ls);
@@ -422,7 +440,8 @@ static uint32_t dwarf_string_add(obj::ElfObj *o, uint32_t ls, as::Text s)
     return off;
 }
 
-VPRIV void dwarf_line_finish(as::Context *a)
+/* DWARF5 6.2.4, the header, then 6.2.5, one sequence per section ending in DW_LNE_end_sequence */
+VPRIV void dwarf_line_program_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     int v5 = a->dwarf_version >= 5, coff = o->format == obj::ObjCoff;
@@ -501,22 +520,28 @@ VPRIV void dwarf_line_finish(as::Context *a)
         sizeof(uint32_t) * 2 *
             (a->dwarf_file_count + a->dwarf_directory_count + 1)));
     uint32_t nsfix = 0;
+    /* DWARF5 6.2.4: unit_length (patched below), version */
     b.n = 4;
     b.p[b.n++] = static_cast<uint8_t>(a->dwarf_version);
     b.p[b.n++] = 0;
     if (v5) {
         b.p[b.n++] = 8;
         b.p[b.n++] = 0;
-    } /* address and segment selector sizes */
-    size_t hl = b.n;
+    } /* address_size, segment_selector_size */
+    size_t header_length_at = b.n;
     b.n += 4;
-    static constexpr uint8_t std[] = {1, 1, 1, 0xfb, 14, 13, 0, 1, 1,
-                                      1, 1, 0, 0,    0,  1,  0, 0, 1};
-    memcpy(b.p + b.n, std, sizeof std);
-    b.n += sizeof std;
+    static constexpr uint8_t parameters[] = {
+        1, /* minimum_instruction_length */
+        1, /* maximum_operations_per_instruction */
+        1, /* default_is_stmt */
+        static_cast<uint8_t>(line_base), line_range, opcode_base,
+        /* standard_opcode_lengths, DW_LNS_copy to DW_LNS_set_isa */
+        0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1};
+    memcpy(b.p + b.n, parameters, sizeof parameters);
+    b.n += sizeof parameters;
     if (a->dwarf_version < 4) {
-        memmove(b.p + b.n - sizeof std + 1, b.p + b.n - sizeof std + 2,
-                sizeof std - 2);
+        memmove(b.p + b.n - sizeof parameters + 1,
+                b.p + b.n - sizeof parameters + 2, sizeof parameters - 2);
         b.n--;
     } /* (no maximum_operations_per_instruction) */
     if (!v5) { /* MC's emitV2FileDirTables: the directories but the compilation one, the files from 1 */
@@ -539,33 +564,35 @@ VPRIV void dwarf_line_finish(as::Context *a)
         b.p[b.n++] = 0;
         goto program;
     }
+    /* directory_entry_format_count, directory_entry_format, directories_count */
     b.p[b.n++] = 1;
-    b.p[b.n++] = 1;
-    b.p[b.n++] = 0x1f;
+    b.p[b.n++] = dwarf::DW_LNCT_path;
+    b.p[b.n++] = dwarf::DW_FORM_line_strp;
     as::leb128_unsigned_append(&b, a->dwarf_directory_count);
     for (const auto &dwarf_directory :
          common::vspan(a->dwarf_directories, a->dwarf_directory_count)) {
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
-        sfix[2 * nsfix + 1] = as::dwarf_string_add(o, ls, dwarf_directory);
+        sfix[2 * nsfix + 1] = as::dwarf_line_str_add(o, ls, dwarf_directory);
         nsfix++;
         memset(b.p + b.n, 0, 4);
         b.n += 4;
     }
+    /* file_name_entry_format_count, file_name_entry_format */
     b.p[b.n++] = static_cast<uint8_t>(2 + md5);
-    b.p[b.n++] = 1;
-    b.p[b.n++] = 0x1f;
-    b.p[b.n++] = 2;
-    b.p[b.n++] = 0x0f;
+    b.p[b.n++] = dwarf::DW_LNCT_path;
+    b.p[b.n++] = dwarf::DW_FORM_line_strp;
+    b.p[b.n++] = dwarf::DW_LNCT_directory_index;
+    b.p[b.n++] = dwarf::DW_FORM_udata;
     if (md5) {
-        b.p[b.n++] = 5;
-        b.p[b.n++] = 0x1e;
+        b.p[b.n++] = dwarf::DW_LNCT_MD5;
+        b.p[b.n++] = dwarf::DW_FORM_data16;
     }
     as::leb128_unsigned_append(&b, a->dwarf_file_count);
     for (auto &dwarf_file :
          common::vspan(a->dwarf_files, a->dwarf_file_count)) {
         as::DwarfFile *f = &dwarf_file;
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
-        sfix[2 * nsfix + 1] = as::dwarf_string_add(o, ls, f->name);
+        sfix[2 * nsfix + 1] = as::dwarf_line_str_add(o, ls, f->name);
         nsfix++;
         memset(b.p + b.n, 0, 4);
         b.n += 4;
@@ -576,9 +603,10 @@ VPRIV void dwarf_line_finish(as::Context *a)
         }
     }
 program:;
-    auto hlen = static_cast<uint32_t>(b.n - hl - 4);
-    memcpy(b.p + hl, &hlen, 4);
-    /* sequences: one per section, in order of first row */
+    auto header_length = static_cast<uint32_t>(b.n - header_length_at - 4);
+    memcpy(b.p + header_length_at, &header_length, 4);
+    /* 6.2.5: the program; sequences: one per section, in order of first row.  A register is
+       set only when it changes; discriminator returns to 0 after every row (6.2.5.1) */
     as::fragment_offsets_cache(o);
     auto *afix = static_cast<uint32_t *>(as::region_alloc(
         &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_row_count + 1)));
@@ -606,12 +634,12 @@ program:;
             int64_t ld = static_cast<int64_t>(l->line) - line;
             if (file != l->file) {
                 file = l->file;
-                b.p[b.n++] = 4;
+                b.p[b.n++] = dwarf::DW_LNS_set_file;
                 as::leb128_unsigned_append(&b, file);
             }
             if (col != l->column) {
                 col = l->column;
-                b.p[b.n++] = 5;
+                b.p[b.n++] = dwarf::DW_LNS_set_column;
                 as::leb128_unsigned_append(&b, col);
             }
             if (disc != l->discriminator) {
@@ -621,37 +649,37 @@ program:;
                 b.p[b.n++] = 0;
                 b.p[b.n++] = static_cast<uint8_t>(t.n + 1);
                 memmove(b.p + b.n + 1, b.p + b.n, t.n);
-                b.p[b.n] = 4;
+                b.p[b.n] = dwarf::DW_LNE_set_discriminator;
                 b.n += t.n + 1;
             }
             if (isa != l->isa) {
                 isa = l->isa;
-                b.p[b.n++] = 12;
+                b.p[b.n++] = dwarf::DW_LNS_set_isa;
                 as::leb128_unsigned_append(&b, isa);
             }
             if ((l->flags ^ flags) & 1) {
                 flags = l->flags;
-                b.p[b.n++] = 6;
+                b.p[b.n++] = dwarf::DW_LNS_negate_stmt;
             }
             if (l->flags & 2)
-                b.p[b.n++] = 7;
+                b.p[b.n++] = dwarf::DW_LNS_set_basic_block;
             if (l->flags & 4)
-                b.p[b.n++] = 10;
+                b.p[b.n++] = dwarf::DW_LNS_set_prologue_end;
             if (l->flags & 8)
-                b.p[b.n++] = 11;
+                b.p[b.n++] = dwarf::DW_LNS_set_epilogue_begin;
             if (first) {
-                b.p[b.n++] = 0;
+                b.p[b.n++] = 0; /* an extended opcode, of length 9 */
                 b.p[b.n++] = 9;
-                b.p[b.n++] = 2;
+                b.p[b.n++] = dwarf::DW_LNE_set_address;
                 afix[2 * nafix] = static_cast<uint32_t>(b.n);
                 afix[2 * nafix + 1] = i;
                 nafix++;
                 memset(b.p + b.n, 0, 8);
                 b.n += 8;
-                as::dwarf_advance_encode(&b, ld, 0, 0);
+                as::dwarf_line_address_advance_encode(&b, ld, 0, 0);
                 first = 0;
             } else
-                as::dwarf_advance_encode(&b, ld, at - last, 0);
+                as::dwarf_line_address_advance_encode(&b, ld, at - last, 0);
             disc = 0;
             line = l->line;
             last = at;
@@ -659,7 +687,7 @@ program:;
         uint64_t send = 0;
         for (uint32_t f = sc; f; f = obj::elf_frag(o, f)->next)
             send += obj::elf_frag(o, f)->size;
-        as::dwarf_advance_encode(&b, 0, send - last, 1);
+        as::dwarf_line_address_advance_encode(&b, 0, send - last, 1);
     }
     auto len = static_cast<uint32_t>(b.n - 4);
     memcpy(b.p, &len, 4);
@@ -960,7 +988,7 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
         a->gen_file = a->gen_names[i].file;
     }
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     as::DwarfRow *l = &a->dwarf_row_pending;
     l->file = a->gen_file;
     l->line = as::gen_dwarf_line(a);
@@ -986,12 +1014,13 @@ VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
     if (!k || as::whitespace_skip(w.text + w.length, e) >= e ||
         !a->dwarf_row_count)
         return;
-    as::DwarfRow *l = as::dwarf_row_new(a);
+    as::DwarfRow *l = as::dwarf_line_row_new(a);
     *l = l[-1];
     l->offset++;
 }
 
-/* a label: its DW_TAG_label (MC drops a leading '_' of the name), at the source's own line */
+/* a label: its DW_TAG_label (MC drops a leading '_' of the name), at the source's own line
+   DWARF5 3.6: DW_TAG_label */
 VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
 {
     if (!as::gen_dwarf_enabled(a) || (n >= 2 && s[0] == '.' && s[1] == 'L') ||
@@ -1098,7 +1127,8 @@ static void gen_string(as::ByteSpan *b, const char *s, size_t n)
     b->p[b->n++] = 0;
 }
 
-/* MCGenDwarfInfo::Emit: .debug_info, .debug_abbrev, .debug_aranges and the ranges, in MC's order */
+/* DWARF5 6.1.2 (.debug_aranges), 7.5.1 (the unit header), 7.5.3 (abbreviations), 7.28 (range
+   lists).  MCGenDwarfInfo::Emit: .debug_info, .debug_abbrev, .debug_aranges and the ranges, in MC's order */
 VPRIV void gen_dwarf_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
@@ -1196,7 +1226,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
         for (uint32_t i = 0; i < ns; i++) {
             uint64_t size = as::gen_dwarf_section_size(o, a->gen_sections[i]);
             if (v >= 5)
-                b.p[b.n++] = 7;
+                b.p[b.n++] = dwarf::DW_RLE_start_length;
             else
                 as::gen_put(&b, UINT64_MAX, 8);
             fx[nfx++] =
@@ -1211,7 +1241,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
             }
         }
         if (v >= 5) {
-            b.p[b.n++] = 0;
+            b.p[b.n++] = dwarf::DW_RLE_end_of_list;
             uint32_t l = static_cast<uint32_t>(b.n) - 4;
             memcpy(b.p, &l, 4);
         } else
@@ -1223,26 +1253,48 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     nfx = 0;
     uint8_t sec_offset;
     if (v >= 4) {
-        sec_offset = 0x17;
+        sec_offset = dwarf::DW_FORM_sec_offset;
     } else {
-        sec_offset = 0x06;
+        sec_offset = dwarf::DW_FORM_data4;
     }
-    static constexpr uint8_t tail[] = {
-        0x03, 0x08, 0x1b, 0x08, 0x25, 0x08, 0x13, 0x05, 0,    0, 2, 0x0a,
-        0,    0x03, 0x08, 0x3a, 0x06, 0x3b, 0x06, 0x11, 0x01, 0, 0, 0};
-    b.p[b.n++] = 1;
-    b.p[b.n++] = 0x11;
-    b.p[b.n++] = 1;
-    b.p[b.n++] = 0x10;
+    /* the rest of abbreviation 1, then abbreviation 2 (DW_TAG_label) */
+    static constexpr uint8_t tail[] = {dwarf::DW_AT_name,
+                                       dwarf::DW_FORM_string,
+                                       dwarf::DW_AT_comp_dir,
+                                       dwarf::DW_FORM_string,
+                                       dwarf::DW_AT_producer,
+                                       dwarf::DW_FORM_string,
+                                       dwarf::DW_AT_language,
+                                       dwarf::DW_FORM_data2,
+                                       0,
+                                       0,
+                                       2,
+                                       dwarf::DW_TAG_label,
+                                       0, /* DW_CHILDREN_no */
+                                       dwarf::DW_AT_name,
+                                       dwarf::DW_FORM_string,
+                                       dwarf::DW_AT_decl_file,
+                                       dwarf::DW_FORM_data4,
+                                       dwarf::DW_AT_decl_line,
+                                       dwarf::DW_FORM_data4,
+                                       dwarf::DW_AT_low_pc,
+                                       dwarf::DW_FORM_addr,
+                                       0,
+                                       0,
+                                       0};
+    b.p[b.n++] = 1; /* abbreviation code */
+    b.p[b.n++] = dwarf::DW_TAG_compile_unit;
+    b.p[b.n++] = 1; /* DW_CHILDREN_yes */
+    b.p[b.n++] = dwarf::DW_AT_stmt_list;
     b.p[b.n++] = sec_offset;
     if (ranges) {
-        b.p[b.n++] = 0x55;
+        b.p[b.n++] = dwarf::DW_AT_ranges;
         b.p[b.n++] = sec_offset;
     } else {
-        b.p[b.n++] = 0x11;
-        b.p[b.n++] = 0x01;
-        b.p[b.n++] = 0x12;
-        b.p[b.n++] = 0x01;
+        b.p[b.n++] = dwarf::DW_AT_low_pc;
+        b.p[b.n++] = dwarf::DW_FORM_addr;
+        b.p[b.n++] = dwarf::DW_AT_high_pc;
+        b.p[b.n++] = dwarf::DW_FORM_addr;
     }
     memcpy(b.p + b.n, tail, sizeof tail);
     b.n += sizeof tail;
@@ -1252,7 +1304,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     as::gen_put(&b, 0, 4);
     as::gen_put(&b, static_cast<uint64_t>(v), 2);
     if (v >= 5) {
-        as::gen_put(&b, 1, 1);
+        as::gen_put(&b, dwarf::DW_UT_compile, 1);
         as::gen_put(&b, 8, 1);
     }
     fx[nfx++] = VCC_LITERAL(struct as::GenFixup, (uint32_t)b.n, off32,
@@ -1290,7 +1342,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     as::gen_string(&b, root->name.text, root->name.length);
     as::gen_string(&b, cdir, strlen(cdir));
     as::gen_string(&b, producer, strlen(producer));
-    as::gen_put(&b, 0x8001, 2); /* DW_LANG_Mips_Assembler */
+    as::gen_put(&b, dwarf::DW_LANG_Mips_Assembler, 2);
     for (auto &gen_label : common::vspan(a->gen_labels, a->gen_label_count)) {
         as::GenLabel *l = &gen_label;
         b.p[b.n++] = 2;

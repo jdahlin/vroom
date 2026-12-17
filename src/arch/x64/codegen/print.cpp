@@ -1,4 +1,5 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
+#include "common/dwarf.h"
 #include "common/indexed-table.h"
 #include <array>
 #include <bit>
@@ -319,15 +320,17 @@ static void x64_callee_save_cfi_append(common::Tbuf *b, int r, int64_t off)
         if (last)
             break;
     }
-    /* DW_CFA_expression, register (rbx/r12-r15), length, DW_OP_breg12. */
+    /* DW_CFA_expression (DWARF5 6.4.2.3), register (rbx/r12-r15), then a block: its length and the
+       expression DW_OP_breg12 offset */
     /* DWARF's numbering of the general registers */
     static std::array<const uint8_t, 8> dwarf = {0, 2, 1, 3, 7, 6, 4, 5};
     auto number = static_cast<unsigned>(r);
 
     if (r < 8)
         number = dwarf[static_cast<size_t>(r)];
-    common::vtext_format_append(b, "\t.cfi_escape 0x10, %u, %u, 0x7c", number,
-                                n + 1);
+    common::vtext_format_append(b, "\t.cfi_escape 0x%x, %u, %u, 0x%x",
+                                unsigned{dwarf::DW_CFA_expression}, number,
+                                n + 1, dwarf::DW_OP_breg0 + 12U);
     for (auto entry : common::vspan(leb.data(), n))
         common::vtext_format_append(b, ", %u", static_cast<unsigned>(entry));
     common::vtext_char_append(b, '\n');
@@ -2089,7 +2092,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         x64w_tables(e, b, s);
         if (seh && c->o->ms_eh && x64_eh_wanted(e)) {
             common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"\n");
-            x64_eh_table(e, b, s);
+            x64_lsda_append(e, b, s);
             common::vtext_string_append(b, "\t.popsection\n");
             free(e->walk_state->eh_seen);
             e->walk_state->eh_seen = nullptr;
@@ -2118,7 +2121,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     if (cfi && x64_eh_wanted(e)) {
         common::vtext_string_append(
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
-        x64_eh_table(e, b, s);
+        x64_lsda_append(e, b, s);
         common::vtext_string_append(b, "\t.popsection\n");
         free(e->walk_state->eh_seen);
         e->walk_state->eh_seen = nullptr;

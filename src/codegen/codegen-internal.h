@@ -583,14 +583,14 @@ struct CodegenEhChain {
 /* types[i] of a chain: the filter of the chain's filter[] */
 constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;
 struct CodegenEhLsda {
-    uint32_t types[CODEGEN_EH_TYPES], type_count;
+    uint32_t ttype_entries[CODEGEN_EH_TYPES], ttype_count;
     CodegenEhChain chains[CODEGEN_EH_CHAINS];
-    uint32_t chain_count, action_size;
-    uint8_t actions[CODEGEN_EH_CHAINS * (CODEGEN_EH_CHAIN_TYPES + 1) * 2];
+    uint32_t chain_count, action_table_size;
+    uint8_t action_table[CODEGEN_EH_CHAINS * (CODEGEN_EH_CHAIN_TYPES + 1) * 2];
     /* the exception specification table (after the type table's base): per filter its types' indices
        (uleb128, below 128), then 0; a filter value is -(1 + the offset of its list) */
-    uint8_t specs[64];
-    uint32_t spec_size;
+    uint8_t exception_specs[64];
+    uint32_t exception_specs_size;
 };
 struct CodegenContext {
     CodegenUnit *unit;
@@ -986,7 +986,7 @@ struct CodegenLvalue {
 
 /* exceptions in arm64's direct emitter (codegen_context's eh_sites, eh_nodes) */
 struct CodegenEhSite {
-    uint32_t begin, end, node;
+    uint32_t cs_start, cs_end, node;
 };
 struct CodegenEhNode {
     uint32_t symbol, parent, pad;
@@ -1351,15 +1351,15 @@ static inline const uint32_t *codegen_catch_scope(cc::Context *c, uint32_t s,
 }
 
 VPRIV uint32_t
-codegen_eh_type_index(CodegenContext *e, CodegenEhLsda *l,
-                      uint32_t symbol); /* 1-based; catch (...): symbol 0 */
+codegen_eh_ttype_index(CodegenContext *e, CodegenEhLsda *l,
+                       uint32_t symbol); /* 1-based; catch (...): symbol 0 */
 VPRIV void codegen_eh_chain_node(
     CodegenEhChain *k, cc::Context *c,
     uint32_t
         symbol); /* the node (a cleanup variable or a catch scope) added, innermost first */
-VPRIV uint32_t
-codegen_eh_action(CodegenContext *e, CodegenEhLsda *l,
-                  const CodegenEhChain *k); /* a call site's action field */
+VPRIV uint32_t codegen_eh_action_record(
+    CodegenContext *e, CodegenEhLsda *l,
+    const CodegenEhChain *k); /* a call site's action field */
 /* arm64, -fstack-protector*: the guard stored into e->canary_slot, and checked (func.cpp) */
 VPRIV void a64_canary_store_emit(CodegenContext *e);
 VPRIV void a64_canary_check_emit(CodegenContext *e);
@@ -1371,14 +1371,15 @@ struct TargetRegisters;
 } // namespace vir
 namespace codegen
 {
-VPRIV uint32_t codegen_eh_vir_action(
+VPRIV uint32_t codegen_eh_vir_action_record(
     CodegenContext *e, CodegenEhLsda *l, const struct vir::Function *f,
     uint32_t b); /* the action of a VIR landing pad's clauses */
-VPRIV void codegen_eh_table_begin(common::Tbuf *b, const CodegenEhLsda *l,
-                                  uint32_t id); /* up to the call sites */
-VPRIV void codegen_eh_table_end(common::Tbuf *b, cc::Context *c,
-                                const CodegenEhLsda *l,
-                                uint32_t id); /* after them: actions, types */
+VPRIV void codegen_lsda_header_append(common::Tbuf *b, const CodegenEhLsda *l,
+                                      uint32_t id); /* up to the call sites */
+VPRIV void
+codegen_lsda_tables_append(common::Tbuf *b, cc::Context *c,
+                           const CodegenEhLsda *l,
+                           uint32_t id); /* after them: actions, types */
 
 /* memcpy/memmove/memset declared by a header (symbol s, na arguments): clang's builtin at -O1 and up (not
  * under -ffreestanding/-fno-builtin[-NAME]).  CC_LIBRARY_KIND_MEMCPY.., or 0 */
@@ -1558,11 +1559,11 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
 /* arch/a64/codegen/eh.cpp: exceptions in the direct emitter */
 VPRIV void a64_eh_call_end(CodegenContext *e, uint32_t site);
 VPRIV bool a64_eh_wanted(const CodegenContext *e);
-VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s);
+VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s);
 VPRIV uint32_t
 a64_eh_pad_node(CodegenContext *e, uint32_t label,
                 uint32_t action); /* VIR: the node of a landing pad's label */
-VPRIV uint32_t a64_eh_site_begin(CodegenContext *e, uint32_t node);
+VPRIV uint32_t a64_eh_call_site_begin(CodegenContext *e, uint32_t node);
 /* codegen/vir/lower-memory.cpp: the locals moved to the VIR slots' offsets */
 VPRIV void virbuild_debug_locals_place(CodegenContext *e,
                                        const int64_t *offsets);
@@ -1618,11 +1619,10 @@ VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
 /* D5d: a range for the frame (codegen_debug_frame_store takes them) */
 VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r);
 /* debug-unit.cpp: -g's compile unit, after the code */
-VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
-                                     const CodegenChunk *chunks,
-                                     uint32_t chunk_count,
-                                     CodegenDebugFrame *const *frames,
-                                     codegen::DebugInlineTree *const *inlines);
+VPRIV void codegen_debug_compile_unit_append(
+    cc::Context *c, common::Tbuf *tail, const CodegenChunk *chunks,
+    uint32_t chunk_count, CodegenDebugFrame *const *frames,
+    codegen::DebugInlineTree *const *inlines);
 VPRIV void codegen_string_quote_append(common::Tbuf *b, const char *s);
 VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
                                       uint32_t *file, uint32_t *line,

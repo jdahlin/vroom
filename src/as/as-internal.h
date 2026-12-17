@@ -116,7 +116,8 @@ struct VariableItem {
 };
 
 struct FrameDescription {
-    uint32_t start, end, first_instruction, instruction_count, return_register;
+    uint32_t start, end, first_instruction, instruction_count,
+        return_address_register;
     uint8_t is_simple, is_signal, uses_b_key;
     /* .cfi_personality, .cfi_lsda: the personality routine and the language-specific data (C++ exceptions) */
     uint8_t has_personality, has_lsda, personality_encoding, lsda_encoding;
@@ -445,7 +446,7 @@ VPRIV int a64_as_pools_ltorg(as::Context *a);
 VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                                       const char *e, size_t wn);
 /* dwarf-line-table.c */
-VPRIV void dwarf_row_emit(as::Context *a);
+VPRIV void dwarf_line_row_append(as::Context *a);
 VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len);
 VPRIV int gen_dwarf_instruction(as::Context *a);
 VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e);
@@ -504,7 +505,7 @@ VPRIV void frame_pop(as::Context *a);
 VPRIV int frame_push(as::Context *a, const char *p, size_t n, int kind,
                      size_t mark);
 /* call-frame-information.c */
-VPRIV void cfi_frame_emit(as::Context *a);
+VPRIV void eh_frame_emit(as::Context *a);
 VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
                         const char *e);
 /* conditional.c */
@@ -538,7 +539,7 @@ VPRIV int string_parse(as::Context *a, const char **pp, const char *e,
 /* dwarf-line-table.c */
 VPRIV int directive_file(as::Context *a, const char *p, const char *e);
 VPRIV int directive_loc(as::Context *a, const char *p, const char *e);
-VPRIV void dwarf_line_finish(as::Context *a);
+VPRIV void dwarf_line_program_finish(as::Context *a);
 /* expression.c */
 VPRIV int value_is_deferrable(as::Context *a, const as::Value *v);
 VPRIV int value_is_absolute(as::Context *a, as::Value *v);

@@ -97,8 +97,8 @@ static uint32_t x64_vir_eh_pad_mark(X64VirContext *L, uint32_t b, uint32_t node)
     (void)b;
     if (!W->eh_pad[node]) {
         W->eh_pad[node] = ++W->eh_marks;
-        W->eh_action[node] =
-            codegen_eh_vir_action(L->context, &W->eh_lsda, L->function, b);
+        W->eh_action[node] = codegen_eh_vir_action_record(
+            L->context, &W->eh_lsda, L->function, b);
     }
     return W->eh_pad[node];
 }
@@ -116,12 +116,12 @@ static uint32_t x64_vir_eh_site_begin(X64VirContext *L, const vir::Insn *in)
     const vir::Function *f = L->function;
     uint32_t unwind = f->extra[in->c + 2 + f->extra[in->c]];
 
-    uint32_t node = x64_vir_eh_pad_node(L, unwind), k = x64_eh_site_new(W);
+    uint32_t node = x64_vir_eh_pad_node(L, unwind), k = x64_eh_call_site_new(W);
 
     x64_vir_eh_pad_mark(L, unwind, node);
     W->eh_sites[k].node = node;
-    W->eh_sites[k].begin = ++W->eh_marks;
-    x64_record_emit(L->context, X64OpEhmark)->label = W->eh_sites[k].begin;
+    W->eh_sites[k].cs_start = ++W->eh_marks;
+    x64_record_emit(L->context, X64OpEhmark)->label = W->eh_sites[k].cs_start;
     return k + 1;
 }
 
@@ -129,8 +129,9 @@ static void x64_vir_eh_site_end(X64VirContext *L, uint32_t site)
 {
     WalkState *W = L->context->walk_state;
 
-    W->eh_sites[site - 1].end = ++W->eh_marks;
-    x64_record_emit(L->context, X64OpEhmark)->label = W->eh_sites[site - 1].end;
+    W->eh_sites[site - 1].cs_end = ++W->eh_marks;
+    x64_record_emit(L->context, X64OpEhmark)->label =
+        W->eh_sites[site - 1].cs_end;
 }
 
 /* after an invoke's call: its result where it goes, then the normal edge (the unwind edge has no moves) */
@@ -1409,8 +1410,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
     case vir::Op::Ehtypeid: /* the type's index in the function's type table */
         x64_record_emit_three_registers(e, X64OpMovi, 4, d, X64RegisterNone,
                                         X64RegisterNone)
-            ->immediate = codegen_eh_type_index(e, &e->walk_state->eh_lsda,
-                                                CODEGEN_REFERENCE_INDEX(i->a));
+            ->immediate = codegen_eh_ttype_index(e, &e->walk_state->eh_lsda,
+                                                 CODEGEN_REFERENCE_INDEX(i->a));
         return;
     case vir::Op::Proj:
         if (L->function->insns[i->a].op == vir::Op::Asm &&
@@ -1457,14 +1458,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         {
             /* (a call site without a pad: C++'s personality routine terminates at an address in none) */
             WalkState *W = e->walk_state;
-            uint32_t k = x64_eh_site_new(W);
+            uint32_t k = x64_eh_call_site_new(W);
 
             W->eh_sites[k].node = 0;
-            W->eh_sites[k].begin = ++W->eh_marks;
-            x64_record_emit(e, X64OpEhmark)->label = W->eh_sites[k].begin;
+            W->eh_sites[k].cs_start = ++W->eh_marks;
+            x64_record_emit(e, X64OpEhmark)->label = W->eh_sites[k].cs_start;
             x64_record_emit(e, X64OpCall)->reference = ref;
-            W->eh_sites[k].end = ++W->eh_marks;
-            x64_record_emit(e, X64OpEhmark)->label = W->eh_sites[k].end;
+            W->eh_sites[k].cs_end = ++W->eh_marks;
+            x64_record_emit(e, X64OpEhmark)->label = W->eh_sites[k].cs_end;
         }
         x64_record_emit(e, X64OpUd2);
         e->has_calls = true;

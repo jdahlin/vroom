@@ -5,7 +5,7 @@
  * declared in).  At the end of the body, one landing pad per node reached: it keeps the exception
  * (x0 at the pad) in a slot, runs the node's cleanup and its parents' to the outermost, then
  * _Unwind_Resume(exception).  A call in a pad (a cleanup that throws) goes to the terminate pad
- * (C++: __cxa_begin_catch, std::terminate; C: abort, as clang).  a64_eh_table writes
+ * (C++: __cxa_begin_catch, std::terminate; C: abort, as clang).  a64_lsda_append writes
  * .gcc_except_table after the function (func.cpp), the encodings GCC uses on arm64 (pc-relative
  * sdata4, the personality indirect: .Lvcc_personality, codegen/unit-emit.cpp).
  * The labels are external (CODEGEN_LABEL_EXTERNAL): the record passes keep them, and a pad is
@@ -33,7 +33,7 @@ VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
         if (e->eh_nodes[k].pad == label)
             return k;
     if (e->eh_node_count + 1 >= e->eh_node_capacity)
-        codegen_fatal_report(e, 0, "too many landing pads");
+        codegen_fatal_report(e, 0, "too many landing landing_pads");
     uint32_t k = ++e->eh_node_count;
 
     e->eh_nodes[k] = VCC_LITERAL(struct CodegenEhNode, .symbol = 0, .parent = 0,
@@ -42,15 +42,15 @@ VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
 }
 
 /* VIR's lowering: in front of an invoke's bl/blr, unwinding to node's pad */
-VPRIV uint32_t a64_eh_site_begin(CodegenContext *e, uint32_t node)
+VPRIV uint32_t a64_eh_call_site_begin(CodegenContext *e, uint32_t node)
 {
     if (e->eh_site_count >= e->label_capacity / 2)
         codegen_fatal_report(e, 0, "too many calls for the exception table");
     CodegenEhSite *t = &e->eh_sites[e->eh_site_count++];
 
     t->node = node;
-    t->begin = a64_eh_label_place(e);
-    t->end = 0;
+    t->cs_start = a64_eh_label_place(e);
+    t->cs_end = 0;
     return e->eh_site_count;
 }
 
@@ -58,7 +58,7 @@ VPRIV uint32_t a64_eh_site_begin(CodegenContext *e, uint32_t node)
 VPRIV void a64_eh_call_end(CodegenContext *e, uint32_t site)
 {
     if (site)
-        e->eh_sites[site - 1].end = a64_eh_label_place(e);
+        e->eh_sites[site - 1].cs_end = a64_eh_label_place(e);
 }
 
 /* the labels the records still have (a pass may have removed a call, or code it found dead) */
@@ -89,21 +89,25 @@ VPRIV bool a64_eh_wanted(const CodegenContext *e)
             pad = e->eh_nodes[t->node].pad;
         else if (t->node == 0)
             pad = 0;
-        any = pad && seen[pad] && seen[t->begin] && t->end && seen[t->end];
+        any = pad && seen[pad] && seen[t->cs_start] && t->cs_end &&
+              seen[t->cs_end];
     }
     free(seen);
     return any;
 }
 
-/* the function's exception table, after its code: .cfi_lsda named it */
-VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
+/* the function's exception table, after its code: .cfi_lsda named it .
+   Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
+   landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
+   the layout and names: codegen/eh-table.cpp */
+VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
     bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
-    auto *action = static_cast<uint32_t *>(
+    auto *cs_action = static_cast<uint32_t *>(
              calloc(e->eh_site_count + 1, sizeof(uint32_t))),
-         *pads = static_cast<uint32_t *>(
+         *landing_pads = static_cast<uint32_t *>(
              calloc(e->eh_site_count + 1, sizeof(uint32_t)));
 
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
@@ -113,7 +117,7 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
         CodegenEhChain chain;
 
         memset(&chain, 0, sizeof chain);
-        if (!seen[t->begin] || !t->end || !seen[t->end])
+        if (!seen[t->cs_start] || !t->cs_end || !seen[t->cs_end])
             continue;
         if (in_pad && term)
             pad = e->eh_terminate_pad;
@@ -121,11 +125,11 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
             pad = e->eh_nodes[t->node].pad;
         if (pad && !seen[pad])
             pad = 0;
-        pads[k] = pad;
+        landing_pads[k] = pad;
         if (!pad)
             continue;
         if (!in_pad && e->eh_nodes[t->node].vir) {
-            action[k] = e->eh_nodes[t->node].action;
+            cs_action[k] = e->eh_nodes[t->node].action;
             continue;
         }
         if (in_pad) {
@@ -134,11 +138,11 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
         } else
             for (uint32_t m = t->node; m; m = e->eh_nodes[m].parent)
                 codegen_eh_chain_node(&chain, c, e->eh_nodes[m].symbol);
-        action[k] = codegen_eh_action(e, &e->eh_lsda, &chain);
+        cs_action[k] = codegen_eh_action_record(e, &e->eh_lsda, &chain);
     }
     common::vtext_string_append(
         b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
-    codegen_eh_table_begin(b, &e->eh_lsda, s);
+    codegen_lsda_header_append(b, &e->eh_lsda, s);
     /* every address of the function is in the table: C++'s personality
        routine terminates at a call in none.  Between the sites listed, one
        without a pad (a call that unwinds through, which is given no site) */
@@ -166,32 +170,32 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
         const struct CodegenEhSite *t = &e->eh_sites[k];
 
-        if (!seen[t->begin] || !t->end || !seen[t->end])
+        if (!seen[t->cs_start] || !t->cs_end || !seen[t->cs_end])
             continue;
-        gap(t->begin);
-        after = t->end;
+        gap(t->cs_start);
+        after = t->cs_end;
         common::vtext_string_append(b, "\t.uleb128 ");
-        a64_print_label(b, s, t->begin);
+        a64_print_label(b, s, t->cs_start);
         common::vtext_char_append(b, '-');
         codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "\n\t.uleb128 ");
-        a64_print_label(b, s, t->end);
+        a64_print_label(b, s, t->cs_end);
         common::vtext_char_append(b, '-');
-        a64_print_label(b, s, t->begin);
+        a64_print_label(b, s, t->cs_start);
         common::vtext_char_append(b, '\n');
-        if (pads[k]) {
+        if (landing_pads[k]) {
             common::vtext_string_append(b, "\t.uleb128 ");
-            a64_print_label(b, s, pads[k]);
+            a64_print_label(b, s, landing_pads[k]);
             common::vtext_char_append(b, '-');
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else
             common::vtext_string_append(b, "\t.byte\t0\n");
-        common::vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
+        common::vtext_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
     }
     gap(0);
-    codegen_eh_table_end(b, c, &e->eh_lsda, s);
+    codegen_lsda_tables_append(b, c, &e->eh_lsda, s);
     common::vtext_string_append(b, "\t.popsection\n");
-    free(seen), free(action), free(pads);
+    free(seen), free(cs_action), free(landing_pads);
 }
 } // namespace codegen

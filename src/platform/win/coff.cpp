@@ -647,7 +647,7 @@ size_t coff_finish(obj::ElfObj *o)
         return 0;
     }
     if (o->coff && o->coff->frame_count)
-        obj::coff_unwind_finish(o);
+        obj::coff_pdata_write(o);
     if (o->has_err)
         return 0;
     if (o->has_addrsig)
