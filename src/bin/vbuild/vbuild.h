@@ -8,15 +8,70 @@
 // compiler (cmake --build --preset vbuild).
 #pragma once
 
+#include <pthread.h>
+#include <condition_variable>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace vbuild
 {
+// The build's -j: every compile and command vbuild runs holds one of these
+// slots while it runs, whichever of its thread pools started it.  A holder
+// takes no second one.
+class JobSlot
+{
+  public:
+    JobSlot()
+    {
+        std::unique_lock<std::mutex> lock(mu);
+        cv.wait(lock, [] { return free > 0; });
+        free--;
+    }
+    ~JobSlot()
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        free++;
+        cv.notify_one();
+    }
+    JobSlot(const JobSlot &) = delete;
+    JobSlot &operator=(const JobSlot &) = delete;
+
+    // before the first slot is taken
+    static void limit(int jobs)
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        free = jobs;
+    }
+
+  private:
+    static inline std::mutex mu;
+    static inline std::condition_variable cv;
+    static inline int free = 1;
+};
+
+// The calling thread is named ROLE:FILE, FILE's name up to its last dot, cut
+// to the kernel's 15 characters: what top and a sampler show it doing
+inline void name_thread(const char *role, const std::string &file)
+{
+#ifdef __linux__
+    size_t slash = file.rfind('/');
+    std::string base = file.substr(slash + 1);
+    base = base.substr(0, base.rfind('.'));
+    size_t dot = base.find('.');
+    if (dot != std::string::npos)
+        base = base.substr(dot + 1);
+    std::string name = (std::string(role) + ':' + base).substr(0, 15);
+    pthread_setname_np(pthread_self(), name.c_str());
+#else
+    (void)role;
+    (void)file;
+#endif
+}
 
 class Verified; // scan.h
 
@@ -203,9 +258,6 @@ bool expand_response_files(const std::vector<std::string> &in,
                            std::vector<std::string> *out,
                            const std::string &dir = std::string(),
                            int depth = 0);
-
-// `vbuild --prefix-server` (server.cpp).
-int prefix_server(int argc, char **argv);
 
 // Builds targets; returns the exit status.
 int build(State &state, BuildLog &log, const std::vector<Node *> &targets,

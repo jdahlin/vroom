@@ -69,7 +69,7 @@ bool Preprocessor::read_unexpanded(PreprocessingToken &t)
             t = context_tokens[c.next++];
             read_from_file = false;
             if (is_identifier(t) && !t.not_replaceable) {
-                int32_t m = identifiers[identifier(t)].macro;
+                int32_t m = identifier_states[identifier(t)].macro;
                 if (m >= 0 && macros[static_cast<size_t>(m)].being_replaced)
                     t.not_replaceable = true;
             }
@@ -93,7 +93,10 @@ bool Preprocessor::read_expanded(PreprocessingToken &t)
         if (!read_unexpanded(t))
             return false;
         if (is_identifier(t) && !t.not_replaceable) {
-            int32_t m = identifiers[identifier(t)].macro;
+            uint32_t id = identifier(t);
+            int32_t m = identifier_states[id].macro;
+            if (m < 0 && identifier_states[id].undefined_at)
+                note_undefined(id);
             if (m >= 0 && replace_macro(t, m))
                 continue;
         }
@@ -135,8 +138,10 @@ bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
         name.not_replaceable = true;
         return false;
     }
-    if (m.dynamic != DynamicMacro::None)
+    if (m.dynamic != DynamicMacro::None) {
+        note_macro_use(index);
         return replace_dynamic(name, m);
+    }
 
     OwnedArray<PreprocessingToken> result;
     trailing_space = false;
@@ -159,6 +164,8 @@ bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
         }
         substitute(name, m, arguments, argument_tokens, result);
     }
+    /* (a function-like macro's name without a ( is no use of it) */
+    note_macro_use(index);
     macros[static_cast<size_t>(index)].used = true;
     finish_replacement(name, result);
     push_tokens(result.data(), result.size(), index, false);

@@ -1561,7 +1561,25 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
     return true;
 }
 
+/* -fcxx-prefix-checked: a partial specialization chosen is one the file
+   includes */
 AnalysisResult SemanticAnalysis::matching_specialization(
+    SyntaxRef at, TemplateRef class_template, const TemplateArgument *arguments,
+    uint32_t count, uint32_t &pattern, OwnedArray<TemplateArgument> &deduced)
+{
+    VTRY(r, matching_pattern(at, class_template, arguments, count, pattern,
+                             deduced));
+    if (pattern && tokens.pp.hides()) {
+        SyntaxRef node =
+            function_templates[TemplateRef::from_number(pattern)].declaration;
+        if (node &&
+            tokens.pp.hidden(tokens[tree[node.index()].first_token].location))
+            tokens.pp.note_hidden_use("a partial specialization", 24);
+    }
+    return r;
+}
+
+AnalysisResult SemanticAnalysis::matching_pattern(
     SyntaxRef at, TemplateRef class_template, const TemplateArgument *arguments,
     uint32_t count, uint32_t &pattern, OwnedArray<TemplateArgument> &deduced)
 {

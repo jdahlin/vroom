@@ -440,7 +440,16 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.delta = driver::cxx_delta;
         o.delta_context = &boundary;
     }
-    int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
+    int failed = 0;
+    if (env->cxx_prefix_out) {
+        *env->cxx_prefix_out = cplusplus_prefix_build(&o, p, co);
+        failed = (*env->cxx_prefix_out == nullptr) || pp::error_count(p);
+    } else if (env->cxx_prefix) {
+        failed = cplusplus_compile_with_prefix(env->cxx_prefix, &o, p, co) ||
+                 pp::error_count(p);
+    } else {
+        failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
+    }
     driver::cxx_delta_release(&boundary);
     return failed;
 #else

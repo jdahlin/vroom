@@ -1110,6 +1110,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (gnu.abi_tag)
         entity_table[c].abi_tag = gnu.abi_tag;
     entity_table[c].defined = true;
+    class_definitions.resize_zeroed(c.index() + 1);
+    class_definitions[c] = tokens[n.first_token()].location;
     /* [temp.friend]/4: member classes of a specialization befriended */
     member_friends_of(c, false);
     entity_table[c].final_ = is_final;
@@ -1815,6 +1817,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     }
     bool trivial_abi = attribute && names_trivial_abi(attribute);
     auto declared = [&](EntityIndex k) -> AnalysisResult {
+        redeclarations.append(
+            {.entity = k, .location = tokens[n.first_token()].location});
         if (forward_alignment) {
             /* [dcl.align]/6: after the definition, only the alignment it
                specified */

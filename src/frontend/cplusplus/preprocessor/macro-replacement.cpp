@@ -61,18 +61,18 @@ uint32_t Preprocessor::identifier(const char *s, size_t n)
     for (size_t k = h & mask;; k = (k + 1) & mask) {
         uint32_t slot = identifier_slots[k];
         if (!slot) {
-            IdentifierEntry e{};
+            InternedIdentifier e{};
             e.spelling_offset = identifier_spellings.size();
             e.length = static_cast<uint32_t>(n);
             e.hash = h;
-            e.macro = -1;
             memcpy(identifier_spellings.extend(n + 1), s, n);
             identifier_spellings[identifier_spellings.size() - 1] = 0;
             identifiers.append(e);
+            identifier_states.append(IdentifierState{});
             identifier_slots[k] = identifiers.size();
             return identifiers.size() - 1;
         }
-        const IdentifierEntry &e = identifiers[slot - 1];
+        const InternedIdentifier &e = identifiers[slot - 1];
         if (e.hash == h && e.length == n &&
             !memcmp(identifier_spellings.data() + e.spelling_offset, s, n))
             return slot - 1;
@@ -302,7 +302,7 @@ int32_t Preprocessor::add_definition(const MacroDefinition &m)
 {
     macros.append(m);
     int32_t index = static_cast<int32_t>(macros.size()) - 1;
-    identifiers[m.name].macro = index;
+    identifier_states[m.name].macro = index;
     definition_order.append(index);
     return index;
 }
@@ -518,7 +518,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
        directive provided that the second definition is an object-like macro
        definition and the two replacement lists are identical, otherwise the
        program is ill-formed": [impl.clang] clang warns */
-    int32_t previous = identifiers[m.name].macro;
+    int32_t previous = identifier_states[m.name].macro;
     if (previous >= 0 && !system_header_at(name.location) && !m.predefined) {
         const MacroDefinition &old = macros[static_cast<size_t>(previous)];
         if (is_language_defined(old))
@@ -676,7 +676,7 @@ void Preprocessor::directive_undef(const PreprocessingToken &directive)
         return;
     }
     uint32_t id = identifier(name);
-    int32_t m = identifiers[id].macro;
+    int32_t m = identifier_states[id].macro;
     if (m >= 0) {
         /* [impl.clang] not in "<built-in>" itself: a driver's predefines
            undefine what an option turns off (-fno-exceptions:
@@ -687,7 +687,12 @@ void Preprocessor::directive_undef(const PreprocessingToken &directive)
             diagnostics.issue(DiagnosticId::ExtPpUndefBuiltinMacro,
                               name.location);
         warn_unused_macro(m);
-        identifiers[id].macro = -1;
+        identifier_states[id].macro = -1;
+        Optional<const SourceFiles::Entry &> defined =
+            files.find(macros[static_cast<size_t>(m)].location);
+        Optional<const SourceFiles::Entry &> undone = files.find(name.location);
+        if (defined && undone && defined->index != undone->index)
+            identifier_states[id].undefined_at = name.location;
     }
     expect_end_of_directive("undef");
 }

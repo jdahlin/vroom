@@ -1970,7 +1970,8 @@ QualifiedType SemanticAnalysis::block_type_of(EntityIndex variable) const
 
 void SemanticAnalysis::no_claims_after_hiding(uint32_t name)
 {
-    LookupResult outer = lookup_unqualified(name, LookupFilter::Any);
+    /* (what is shadowed is no use of it: not asked whether it is visible) */
+    LookupResult outer = unqualified_found(name, LookupFilter::Any);
     if (!outer.entity && !outer.unknown && !outer.ambiguous)
         return;
     /* the expressions of the declaration (in a block: of the statement)

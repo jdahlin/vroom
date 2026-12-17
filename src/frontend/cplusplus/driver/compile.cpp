@@ -471,7 +471,7 @@ static int pass_lower(const CplusplusCompileOptions *o, pp::Context *p,
 
 /* Pass: finish semantic analysis (resuming after prefix if needed), run
    analysis dumps/completeness checks, and lower to IR when emitting code. */
-static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
+static int finish_unit(UnitFrame &f, const UnitProcess &here)
 {
     const CplusplusCompileOptions *o = here.o;
     const cc::Options *co = here.co;
@@ -516,6 +516,22 @@ static bool pass_codegen_and_emit(Optional<cc::Context &> lowered)
     return emitted;
 }
 
+/* the unit finished, and refused if it used what only a header of its prefix
+   that it does not include declares (Preprocessor::hide_prefix_files) */
+static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
+{
+    int status = finish_unit(f, here);
+    const char *used = f.tokens->pp.hidden_use();
+    if (!status && used[0]) {
+        dprintf(here.o->errfd,
+                "vcc: '%s' is declared only in headers this file does not "
+                "include (they are in its prefix)\n",
+                used);
+        status = 1;
+    }
+    return status;
+}
+
 /* -fpch-image with no image yet (doc/PLAN-pch.md P3): the zone as it is at the
    prefix's boundary, with the frame the second half reads (what is outside
    the zone, UnitProcess, the process that maps it has of its own) */
@@ -528,7 +544,7 @@ static void save_image(const UnitFrame &f, const DumpRequest &request,
     port::image_root_set(0, z);
     port::image_capture_executable();
     if (int e = port::image_write(path, port::image_binary_id()))
-        fprintf(stderr, "vcc: image %s: %s\n", path, strerror(e));
+        dprintf(2, "vcc: image %s: %s\n", path, strerror(e));
 }
 
 /* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
@@ -579,6 +595,12 @@ static int analyse_translation_unit(
         analysis.instantiate_so_far(prefix_early);
         answered = analysis.allocation_names_answered;
         analysis.note_prefix_end(tokens.made(), prefix_lazy);
+        tokens.pp.hide_prefix_files();
+        if (getenv("VCC_FREEZE_TEST")) {
+            tokens.freeze(true);
+            analysis.type_table.freeze(true);
+            analysis.entity_table.freeze_details(true);
+        }
     }
     UnitFrame frame = {.request = &request,
                        .tokens = &tokens,
@@ -646,7 +668,9 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
                 dprintf(o->errfd, "vcc: error: -fcxx-prefix= names no file\n");
                 return false;
             }
-        } else if (!strcmp(a, "-fcxx-prefix-early"))
+        } else if (!strcmp(a, "-fcxx-prefix-checked"))
+            behavior.prefix_checked = true;
+        else if (!strcmp(a, "-fcxx-prefix-early"))
             prefix_early = true;
         else if (!strcmp(a, "-fno-cxx-prefix-lazy"))
             prefix_lazy = false;
@@ -924,4 +948,282 @@ int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co)
 {
     return cplusplus::compile_pipeline(o, p, co);
+}
+
+/* HU3: in-process immutable prefix snapshot (zero fork(), cross-platform). */
+// NOLINTNEXTLINE(custom-module-namespace-type): compile.h declares it, global as its API
+struct CplusplusPrefix {
+    cplusplus::OwnedObject<cplusplus::DiagnosticOptions> settings;
+    cplusplus::OwnedObject<cplusplus::ImplementationDefinedBehavior> behavior;
+    /* before the members that read the behavior at construction */
+    cplusplus::DumpRequest request;
+    const char *prefix_header = {};
+    bool prefix_lazy = true;
+    bool prefix_early = false;
+    bool arguments_ok = false;
+    cplusplus::OwnedObject<cplusplus::DiagnosticConsumer> diagnostics;
+    cplusplus::OwnedObject<cplusplus::SourceFiles> files;
+    cplusplus::OwnedObject<cplusplus::PreprocessorOptions> options;
+    cplusplus::OwnedObject<cplusplus::Preprocessor> pp;
+    cplusplus::OwnedObject<cplusplus::TokenStream> tokens;
+    cplusplus::OwnedObject<cplusplus::SyntaxTree> tree;
+    cplusplus::OwnedObject<cplusplus::DeclaredNames> names;
+    cplusplus::OwnedObject<cplusplus::Parser> parse;
+    /* made once the prefix is parsed: it reads the tree as it stands */
+    cplusplus::SemanticAnalysis *analysis = {};
+    cplusplus::OwnedObject<cplusplus::OwnedArray<cplusplus::NodeIndex>>
+        prefix_nodes;
+    uint32_t answered = UINT32_MAX;
+    /* the files the prefix read, for the members' depfiles: each path with
+       its NUL in dependency_paths */
+    struct Dependency {
+        uint64_t device = 0, inode = 0;
+        size_t path = 0;
+        bool system = false;
+    };
+    cplusplus::OwnedArray<Dependency> dependencies;
+    cplusplus::OwnedArray<char> dependency_paths;
+    pp::Context *context = {};
+
+    CplusplusPrefix(const CplusplusCompileOptions *o, const cc::Options *co)
+        : behavior(cplusplus::compile_behavior(o, co)),
+          arguments_ok(cplusplus::compile_arguments(o, *behavior, *settings,
+                                                    request, prefix_header,
+                                                    prefix_lazy, prefix_early)),
+          diagnostics(*settings), files(*behavior, *diagnostics),
+          pp(*files, *options), tokens(*pp),
+          parse(*tokens, *tree, *names, *diagnostics)
+    {
+    }
+    ~CplusplusPrefix()
+    {
+        if (analysis) {
+            analysis->~SemanticAnalysis();
+            cplusplus::heap_free(analysis);
+        }
+    }
+    CplusplusPrefix(const CplusplusPrefix &) = delete;
+    CplusplusPrefix &operator=(const CplusplusPrefix &) = delete;
+};
+
+namespace cplusplus
+{
+static void prefix_dependency(void *prefix, const char *path, bool system)
+{
+    auto *built = static_cast<::CplusplusPrefix *>(prefix);
+    port::FileStat st = {};
+    port::path_stat(path, &st);
+    size_t length = strlen(path) + 1;
+    size_t at = built->dependency_paths.size();
+    memcpy(built->dependency_paths.extend(length), path, length);
+    built->dependencies.append({.device = st.st_dev,
+                                .inode = st.st_ino,
+                                .path = at,
+                                .system = system});
+    compile_dependency(built->context, path, system);
+}
+
+} // namespace cplusplus
+
+struct CplusplusPrefix *
+cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
+                       const cc::Options *co)
+{
+    auto *mem = static_cast<CplusplusPrefix *>(
+        cplusplus::heap_malloc(sizeof(CplusplusPrefix)));
+    if (!mem)
+        return {};
+    auto *built = new (cplusplus::OwnedPlacement{}, mem) CplusplusPrefix(o, co);
+    auto destroy = [](CplusplusPrefix *x) {
+        x->~CplusplusPrefix();
+        cplusplus::heap_free(x);
+    };
+    const char *prefix = built->prefix_header;
+    if (!built->arguments_ok || !prefix) {
+        destroy(built);
+        return {};
+    }
+    (*built->behavior).pedantic_errors = (*built->settings).pedantic_errors;
+    if (o->directory)
+        (*built->files).directory = o->directory;
+    (*built->diagnostics).files = *built->files;
+    (*built->files).file_options.preprocessed_input =
+        o->preprocessed_input != 0;
+    (*built->options).predefined_macros = false;
+    built->context = p;
+    (*built->options).dependency =
+        cplusplus::PreprocessorHook<const char *, bool>{
+            .call = cplusplus::prefix_dependency, .context = built};
+    cplusplus::compile_predefines(o, *built->options);
+    cplusplus::OwnedBuffer line;
+    cplusplus::print(line.get(), "#include \"", prefix, "\"\n");
+    memcpy((*built->options).command_line.extend(line.size()), line.data(),
+           line.size());
+    (*built->options).stop_before_main = true;
+    cplusplus::compile_search_path(o->search, *built->options);
+    for (const auto &embed_directory :
+         common::vspan(o->embed_directories, o->embed_directory_count))
+        (*built->options).embed_directories.append(embed_directory);
+    if (!(*built->pp).start(o->path)) {
+        destroy(built);
+        return {};
+    }
+    (*built->parse).prefix_declarations(&*built->prefix_nodes);
+    void *storage = cplusplus::heap_malloc(sizeof(cplusplus::SemanticAnalysis));
+    if (!storage) {
+        destroy(built);
+        return {};
+    }
+    built->analysis = new (cplusplus::OwnedPlacement{}, storage)
+        cplusplus::SemanticAnalysis(*built->tree, *built->tokens, *built->parse,
+                                    *built->diagnostics);
+    (*built->analysis).begin_translation_unit();
+    (*built->analysis)
+        .analyse_declarations((*built->prefix_nodes).data(),
+                              (*built->prefix_nodes).size());
+    (*built->analysis).instantiate_so_far(built->prefix_early);
+    built->answered = (*built->analysis).allocation_names_answered;
+    (*built->analysis)
+        .note_prefix_end((*built->tokens).made(), built->prefix_lazy);
+    (*built->analysis).note_inert_candidates();
+    (*built->tokens).pp.hide_prefix_files();
+    (*built->tokens).freeze(true);
+    (*built->analysis).type_table.freeze(true);
+    (*built->analysis).entity_table.freeze_details(true);
+    /* a prefix that advances __COUNTER__ would start each member further on
+       than its own includes do */
+    if ((*built->diagnostics).error_count || (*built->pp).counter) {
+        destroy(built);
+        return {};
+    }
+    return built;
+}
+
+int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
+                                  const struct CplusplusCompileOptions *o,
+                                  pp::Context *p, const cc::Options *co)
+{
+    using cplusplus::compile_behavior;
+    using cplusplus::compile_dependency;
+    using cplusplus::DeclaredNames;
+    using cplusplus::DiagnosticConsumer;
+    using cplusplus::DiagnosticMessage;
+    using cplusplus::DiagnosticOptions;
+    using cplusplus::DumpRequest;
+    using cplusplus::ImplementationDefinedBehavior;
+    using cplusplus::NodeIndex;
+    using cplusplus::Optional;
+    using cplusplus::OwnedArray;
+    using cplusplus::OwnedBuffer;
+    using cplusplus::OwnedObject;
+    using cplusplus::Parser;
+    using cplusplus::Preprocessor;
+    using cplusplus::PreprocessorHook;
+    using cplusplus::PreprocessorOptions;
+    using cplusplus::SemanticAnalysis;
+    using cplusplus::SourceFiles;
+    using cplusplus::SyntaxTree;
+    using cplusplus::TokenStream;
+    using cplusplus::UnitFrame;
+    if (!prefix)
+        return cplusplus_compile(o, p, co);
+    OwnedObject<DiagnosticOptions> settings_object;
+    DiagnosticOptions &settings = *settings_object;
+    OwnedObject<ImplementationDefinedBehavior> behavior_object(
+        compile_behavior(o, co));
+    ImplementationDefinedBehavior &behavior = *behavior_object;
+    DumpRequest request;
+    const char *prefix_arg = {};
+    bool prefix_lazy = prefix->prefix_lazy;
+    bool prefix_early = prefix->prefix_early;
+    if (!compile_arguments(o, behavior, settings, request, prefix_arg,
+                           prefix_lazy, prefix_early))
+        return 1;
+    behavior.pedantic_errors = settings.pedantic_errors;
+    OwnedBuffer out, messages;
+    int status = 0;
+    OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
+    DiagnosticConsumer &diagnostics = *diagnostics_object;
+    OwnedObject<SourceFiles> files_object(behavior, diagnostics);
+    SourceFiles &files = *files_object;
+    if (o->directory)
+        files.directory = o->directory;
+    diagnostics.files = files;
+    files.share_from(*prefix->files);
+    OwnedObject<PreprocessorOptions> options_object;
+    PreprocessorOptions &options = *options_object;
+    options.predefined_macros = false;
+    options.dependency = PreprocessorHook<const char *, bool>{
+        .call = compile_dependency, .context = p};
+    compile_search_path(o->search, options);
+    for (const auto &embed_directory :
+         common::vspan(o->embed_directories, o->embed_directory_count))
+        options.embed_directories.append(embed_directory);
+    OwnedObject<Preprocessor> pp_object(files, options);
+    Preprocessor &pp = *pp_object;
+    pp.share_from(*prefix->pp);
+    /* the prefix's #pragma diagnostic state, and what it warned of */
+    diagnostics.share_from(*prefix->diagnostics);
+    Optional<cc::Context &> lowered;
+    {
+        OwnedObject<TokenStream> tokens_object(pp);
+        TokenStream &tokens = *tokens_object;
+        tokens.share_from(*prefix->tokens);
+        OwnedObject<SyntaxTree> tree_object;
+        SyntaxTree &tree = *tree_object;
+        tree.share_from(*prefix->tree);
+        OwnedObject<DeclaredNames> names_object;
+        DeclaredNames &names = *names_object;
+        names.share_from(*prefix->names);
+        OwnedObject<Parser> parse_object(tokens, tree, names, diagnostics);
+        Parser &parse = *parse_object;
+        parse.share_from(*prefix->parse);
+        OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
+                                                      diagnostics);
+        SemanticAnalysis &analysis = *analysis_object;
+        analysis.share_from(*prefix->analysis);
+        OwnedArray<NodeIndex> prefix_nodes;
+        prefix_nodes.clone_from(*prefix->prefix_nodes);
+        UnitFrame frame = {.request = &request,
+                           .tokens = &tokens,
+                           .diagnostics = &diagnostics,
+                           .prefix = true,
+                           .prefix_early = prefix_early,
+                           .pp_options = &options,
+                           .settings = &settings,
+                           .tree = &tree,
+                           .parse = &parse,
+                           .analysis = &analysis,
+                           .prefix_nodes = &prefix_nodes,
+                           .answered = prefix->answered};
+        status = finish_translation_unit(frame, {.o = o,
+                                                 .p = p,
+                                                 .co = co,
+                                                 .path = o->path,
+                                                 .out = out.get(),
+                                                 .lowered = lowered});
+        /* the depfile: of the prefix's files, those the unit included */
+        for (const auto &d : prefix->dependencies)
+            if (!pp.still_hidden(d.device, d.inode))
+                compile_dependency(p, prefix->dependency_paths.data() + d.path,
+                                   d.system);
+    }
+    if (!pass_codegen_and_emit(lowered))
+        status = 1;
+    for (const DiagnosticMessage &m : (*prefix->diagnostics).messages)
+        diagnostics.render(m, messages.get());
+    for (const DiagnosticMessage &m : diagnostics.messages)
+        diagnostics.render(m, messages.get());
+    if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||
+        diagnostics.error_count)
+        status = 1;
+    return status;
+}
+
+void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix)
+{
+    if (!prefix)
+        return;
+    prefix->~CplusplusPrefix();
+    cplusplus::heap_free(prefix);
 }

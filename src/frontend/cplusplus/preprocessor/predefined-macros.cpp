@@ -325,7 +325,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
 {
     for (int32_t index : definition_order) {
         const MacroDefinition &m = macros[static_cast<size_t>(index)];
-        if (identifiers[m.name].macro != index ||
+        if (identifier_states[m.name].macro != index ||
             m.dynamic != DynamicMacro::None)
             continue;
         size_t n = 0;

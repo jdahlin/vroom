@@ -17,12 +17,17 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_STABLE_ARRAY_H
 #define VCC_FRONTEND_CPLUSPLUS_STABLE_ARRAY_H
 
+#include <atomic>
 #include <type_traits>
 #include <stddef.h>
 
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
 #include "port/image-zone.h"
+#include "port/page-snapshot.h"
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
 
 namespace cplusplus
 {
@@ -62,6 +67,14 @@ template <typename T, typename Index = size_t> class StableArray
     }
     ~StableArray()
     {
+        unprotect();
+        if (mapping) {
+            vregion_unpoison(&region);
+            port::page_snapshot_unmap(mapping, STABLE_ARRAY_BYTES);
+            region.used = 0;
+        }
+        if (snapshot >= 0)
+            port::page_snapshot_close(snapshot);
         if (in_zone)
             return;
         vregion_unpoison(&region);
@@ -76,6 +89,11 @@ template <typename T, typename Index = size_t> class StableArray
     StableArray(const StableArray &) = delete;
     StableArray &operator=(const StableArray &) = delete;
 
+    /* base's elements as this array's start: see clone_from */
+    void share_base(const StableArray &base)
+    {
+        clone_from(base);
+    }
     T &append(const T &value)
     {
         void *at =
@@ -105,21 +123,41 @@ template <typename T, typename Index = size_t> class StableArray
         check_element(first + n <= size());
         return {data() + first, n};
     }
+    /* other's elements.  A large array is not copied: its pages are
+       published once and mapped copy on write, with room to append, so other
+       must not change while this array lives */
+    void clone_from(const StableArray &other)
+    {
+        clear();
+        if (!other.count)
+            return;
+        size_t bytes = other.count * sizeof(T);
+        if (bytes >= snapshot_from && map_from(other)) {
+            count = other.count;
+            return;
+        }
+        void *at =
+            common::region_push(&region, bytes, alignof(T),
+                                "too many records in one translation unit");
+        memcpy(at, other.elements, bytes);
+        count = other.count;
+    }
     T &back()
     {
         check_element(count);
-        return elements[count - 1];
+        return (*this)[Index{static_cast<uint32_t>(count - 1)}];
     }
 
     T &operator[](Index i)
     {
-        check_element(table_slot(i) < count);
-        return elements[table_slot(i)];
+        size_t s = table_slot(i);
+        return elements[s];
     }
     const T &operator[](Index i) const
     {
-        check_element(table_slot(i) < count);
-        return elements[table_slot(i)];
+        size_t s = table_slot(i);
+        check_element(s < count);
+        return elements[s];
     }
     T *data()
     {
@@ -151,9 +189,65 @@ template <typename T, typename Index = size_t> class StableArray
         return elements + count;
     }
 
+    /* protect the full pages within [0 .. count * sizeof(T)) read-only to
+       verify in hardware that frozen prefix storage is never mutated (HU1) */
+    void protect_read_only()
+    {
+#ifdef __linux__
+        size_t bytes = (count * sizeof(T)) & ~static_cast<size_t>(4095);
+        if (bytes && elements) {
+            if (mprotect(elements, bytes, PROT_READ) == 0)
+                protected_bytes = bytes;
+        }
+#endif
+    }
+    void unprotect()
+    {
+#ifdef __linux__
+        if (protected_bytes && elements) {
+            mprotect(elements, protected_bytes, PROT_READ | PROT_WRITE);
+            protected_bytes = 0;
+        }
+#endif
+    }
+
   private:
+    static constexpr size_t snapshot_from = 64 * 1024;
+    /* a mapping of other's snapshot in place of the region's own memory;
+       false where the host has no snapshots (the caller copies) */
+    bool map_from(const StableArray &other)
+    {
+        if (in_zone || mapping || VCC_ASAN)
+            return false;
+        size_t bytes = other.count * sizeof(T);
+        int memory =
+            std::atomic_ref(other.snapshot).load(std::memory_order_acquire);
+        if (memory < 0) {
+            memory = port::page_snapshot_make(other.elements, bytes);
+            if (memory < 0)
+                return false;
+            int none = -1;
+            if (!std::atomic_ref(other.snapshot)
+                     .compare_exchange_strong(none, memory)) {
+                port::page_snapshot_close(memory);
+                memory = none;
+            }
+        }
+        mapping = port::page_snapshot_map(memory, bytes, STABLE_ARRAY_BYTES);
+        if (!mapping)
+            return false;
+        /* (the region taken from the pool stays untouched, and goes back) */
+        region.base = static_cast<uint8_t *>(mapping);
+        region.used = bytes;
+        elements = static_cast<T *>(mapping);
+        return true;
+    }
+    void *mapping = nullptr;
+    /* this array's published bytes, made by the first clone of it */
+    mutable int snapshot = -1;
     port::JobRegion *set = nullptr;
     bool in_zone = false;
+    size_t protected_bytes = 0;
     common::Region region{};
     T *elements = nullptr;
     size_t count = 0;

@@ -260,6 +260,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
                                  none_value, true, arguments));
     EntityIndex c = set[chosen];
+    /* -fcxx-prefix-checked */
+    note_chosen(c);
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&

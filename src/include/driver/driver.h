@@ -13,6 +13,7 @@
 #ifndef VCC_PPDRIVER_H
 #define VCC_PPDRIVER_H
 
+struct CplusplusPrefix;
 #include <stdbool.h>
 #include <array>
 namespace driver
@@ -43,6 +44,9 @@ struct Environment {
     /* write an output file where it is, not to a temporary renamed over it (a test harness that owns the
        directory: the create, stat and rename were a tenth of a small compile on macOS) */
     bool direct_output;
+    /* HU3: in-process immutable prefix (zero fork(), cross-platform). */
+    const CplusplusPrefix *cxx_prefix;
+    CplusplusPrefix **cxx_prefix_out;
 };
 
 /* a C++ unit with -include-pch RECIPE as the prefix path runs it (pch.cpp,
