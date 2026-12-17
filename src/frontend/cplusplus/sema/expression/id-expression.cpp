@@ -1272,7 +1272,8 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         VTRY(inherited, member_access_allowed(t, e, naming));
     } else if (x.access == Access::Protected && x.enclosing &&
                entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-               !accessible_named_in(naming, x.enclosing, x.access)) {
+               !accessible_named_in(class_of(naming), class_of(x.enclosing),
+                                    x.access)) {
         VTRY(denied, access_error(t,
                                   "a protected member named in a class is "
                                   "accessible only in a member or friend of "

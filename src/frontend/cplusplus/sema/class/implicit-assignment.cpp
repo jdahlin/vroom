@@ -159,13 +159,12 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
              !(m.bit_field && !m.name)))
             return false;
     }
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
     bool bytewise = true;
-    for (EntityIndex k : classes)
+    for (sema::Class k : classes)
         if (constructs)
-            bytewise &=
-                entity_table[k].bytewise_construction && !destroys(class_of(k));
+            bytewise &= entity_table[k].bytewise_construction && !destroys(k);
         else
             bytewise &= entity_table[k].bytewise_assignment;
     return bytewise;

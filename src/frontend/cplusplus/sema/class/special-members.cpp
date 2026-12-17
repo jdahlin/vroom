@@ -226,11 +226,11 @@ bool SemanticAnalysis::copies_from_const(sema::Class c,
 bool SemanticAnalysis::subobjects_copy_from_const(sema::Class c,
                                                   ImplicitMember kind) const
 {
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
     bool from_const = true;
-    for (EntityIndex k : classes)
-        from_const &= copies_from_const(class_of(k), kind);
+    for (sema::Class k : classes)
+        from_const &= copies_from_const(k, kind);
     return from_const;
 }
 

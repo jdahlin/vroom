@@ -1202,9 +1202,9 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
             continue;
         if (x.defaulted_member_throws)
             return true;
-        OwnedArray<EntityIndex> subobjects;
+        OwnedArray<sema::Class> subobjects;
         subobject_classes(class_of(classes[i]), subobjects);
-        for (EntityIndex c : subobjects)
+        for (sema::Class c : subobjects)
             if (std::find(classes.begin(), classes.end(), c) == classes.end())
                 classes.append(c);
     }

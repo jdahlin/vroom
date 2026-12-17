@@ -110,7 +110,7 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
         require_complete(o.entity);
         const Entity &captured = entity_table[o.entity];
         if (captured.kind == Entity::Kind::ClassType && !captured.defined &&
-            !templated_class(o.entity) &&
+            !templated_class(class_of(o.entity)) &&
             !depends_on_template_parameter(captured.type))
             return ill_formed(at, "a capture by copy of an incomplete class",
                               "expr.prim.lambda.capture");

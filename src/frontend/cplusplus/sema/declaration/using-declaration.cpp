@@ -335,7 +335,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     for (EntityIndex f : functions) {
         if (type_table[entity_table[f].type.unqualified()].operand != type)
             continue;
-        if (!accessible(f, c))
+        if (!accessible(f, class_or_none(c)))
             return ill_formed(
                 n, "a using-declaration shall name an accessible member",
                 "namespace.udecl");
@@ -683,7 +683,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     n, "namespace.udecl",
                     "a using of a member template name already bound "
                     "otherwise");
-            if (!accessible(held, scope_of(defining_class)))
+            if (!accessible(held, defining_class))
                 return ill_formed(
                     n, "a using-declaration shall name an accessible member",
                     "namespace.udecl");
@@ -955,7 +955,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             return not_supported_because(n, "namespace.udecl",
                                          "a using of a held name");
         for (EntityIndex overload : overloads_of(e)) {
-            if (!accessible(overload, c))
+            if (!accessible(overload, class_or_none(c)))
                 return ill_formed_at_token(
                     t, "a using-declaration shall name an accessible member",
                     "namespace.udecl");

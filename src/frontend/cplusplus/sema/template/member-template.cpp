@@ -962,7 +962,7 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
     /* [class.protected]: a protected member named through a base class
        (I::f, naming class I) is used on an object of the using class's
        type: the object's class is the one the access is checked for */
-    if (through && accessible(f, object_class))
+    if (through && accessible(f, class_or_none(object_class)))
         named_in = object_class;
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */

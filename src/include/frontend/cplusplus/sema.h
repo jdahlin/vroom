@@ -3272,7 +3272,7 @@ class SemanticAnalysis
     /* (the classes already found not deleted in this query: a class's
        virtual bases are its bases' too, which would be walked again) */
     bool destructor_deleted_in(sema::Class c,
-                               OwnedArray<EntityIndex> &seen) const;
+                               OwnedArray<sema::Class> &seen) const;
     /* ~X() as declared, or an implicit one that is called (0: neither) */
     EntityIndex destructor_of(EntityIndex c) const
     {
@@ -3286,7 +3286,8 @@ class SemanticAnalysis
                                      EntityIndex prior, EntityIndex made);
     bool destructor_inaccessible(EntityIndex c) const
     {
-        return destructor_of(c) && !accessible(destructor_of(c), c);
+        return destructor_of(c) &&
+               !accessible(destructor_of(c), class_or_none(c));
     }
     bool temporary_destructor_unusable(sema::Class c) const;
     AnalysisResult temporary_destroyed(TokenIndex at,
@@ -4583,7 +4584,7 @@ class SemanticAnalysis
     }
     bool grants(sema::Class k, EntityIndex e) const;
     bool in_friend_of(sema::Class k) const;
-    bool friend_of_using_class(EntityIndex naming, EntityIndex declared,
+    bool friend_of_using_class(sema::Class naming, sema::Class declared,
                                uint32_t name) const;
     /* a function of block_declared whose name and parameter-type-list
        are these, in namespace scope, 0 if none */
@@ -6565,7 +6566,7 @@ class SemanticAnalysis
        outer pending entries valid */
     OwnedArray<ParameterMeaning> pending_noexcept_parameters;
     size_t deferred_first_parameter = 0, deferred_parameter_count = 0;
-    bool templated_class(EntityIndex c) const;
+    bool templated_class(sema::Class c) const;
     bool namespace_scope_class(EntityIndex c) const;
     AnalysisResult untemplated_requires_clause(SyntaxRef n, sema::Class c,
                                                const char *what);
@@ -7512,7 +7513,7 @@ class SemanticAnalysis
     /* [class.static.data]: the definition of a static data member */
     AnalysisResult static_member_definition(SyntaxRef declaration,
                                             TokenIndex id,
-                                            EntityIndex qualifier,
+                                            sema::Class qualifier,
                                             QualifiedType type,
                                             const Specified &s, bool definition,
                                             EntityIndex &declared_entity);
@@ -7718,17 +7719,20 @@ class SemanticAnalysis
     bool overload_set_called(TokenIndex t, EntityIndex e) const;
     /* [class.access]: whether a member with this access can be named
        here */
-    bool accessible(EntityIndex member, EntityIndex object_class = 0) const;
+    bool accessible(EntityIndex member,
+                    Optional<sema::Class> object_class = {}) const;
     bool parameter_destructor_unusable(QualifiedType parameter) const;
-    bool accessible_through(EntityIndex member, EntityIndex object_class) const;
-    bool accessible_here(EntityIndex member, EntityIndex object_class) const;
+    bool accessible_through(EntityIndex member,
+                            Optional<sema::Class> object_class) const;
+    bool accessible_here(EntityIndex member,
+                         Optional<sema::Class> object_class) const;
     /* [class.access.base]/5: a member of class declared with access
        access named in class naming */
-    bool accessible_named_in(EntityIndex naming, EntityIndex declared,
+    bool accessible_named_in(sema::Class naming, sema::Class declared,
                              Access access) const;
     /* name (when given): a using-declaration of that name in a class
        between naming and declared gives the member that class's access */
-    Access access_as_member_of(EntityIndex naming, EntityIndex declared,
+    Access access_as_member_of(sema::Class naming, sema::Class declared,
                                Access access, uint32_t name = 0) const;
     bool accessible_at_here(sema::Class naming, Access access) const;
     AnalysisResult base_member_type_access(TokenIndex t, EntityIndex e,
@@ -7910,7 +7914,7 @@ class SemanticAnalysis
     /* [class.dtor]/9: whether class c's implicit destructor is constexpr
        (it satisfies a constexpr destructor's requirements); marks it so */
     bool implicit_destructor_constexpr(sema::Class c, unsigned depth = 0);
-    void subobject_classes(sema::Class c, OwnedArray<EntityIndex> &out,
+    void subobject_classes(sema::Class c, OwnedArray<sema::Class> &out,
                            bool with_empty_arrays = true) const;
     /* [class.default.ctor]/4, [class.dtor]/11: what an implicitly
        defined constructor or destructor of c would do that analysis does
@@ -8094,7 +8098,7 @@ class SemanticAnalysis
                                          ExceptionSpecification now);
     AnalysisResult mismatched_exceptions(TokenIndex id);
     AnalysisResult member_redeclaration(SyntaxRef declaration, TokenIndex id,
-                                        EntityIndex qualifier,
+                                        sema::Class qualifier,
                                         QualifiedType type, const Specified &s,
                                         ExceptionSpecification exceptions,
                                         bool definition);
@@ -8132,7 +8136,7 @@ class SemanticAnalysis
     AnalysisResult anonymous_union_member(EntityIndex c, SyntaxRef n,
                                           const Specified &s, Access access);
     AnalysisResult bind_anonymous_members(EntityIndex c, SyntaxRef n,
-                                          EntityIndex u);
+                                          sema::Class u);
     /* whether the declarator d with no decl-specifier-seq declares a
        constructor or destructor of c */
     bool declares_special_member(sema::Class c, SyntaxElement d) const;

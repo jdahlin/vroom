@@ -3438,18 +3438,17 @@ SemanticIndex SemanticAnalysis::array_loop_statement(TokenIndex at,
    functions; whether a special member is deleted still counts it, as
    clang does [impl.clang]) */
 void SemanticAnalysis::subobject_classes(sema::Class c,
-                                         OwnedArray<EntityIndex> &out,
+                                         OwnedArray<sema::Class> &out,
                                          bool with_empty_arrays) const
 {
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
     for (sema::Class base : cls->virtual_base_classes())
-        out.append(base.index());
-    for (EntityIndex base : cls->bases())
-        if (!entity_table[base].virtual_base &&
-            is_class_entity(base_class_of(base)))
-            out.append(base_class_of(base));
+        out.append(base);
+    for (sema::Base base : cls->bases())
+        if (!base.is_virtual() && is_class_entity(base.cls()))
+            out.append(base.cls());
     for (EntityIndex member : cls->data_members()) {
         QualifiedType t = entity_table[member].type;
         bool empty = false;
@@ -3462,7 +3461,7 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
         if (empty && !with_empty_arrays)
             continue;
         if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
-            out.append(type_table[t.unqualified()].entity);
+            out.append(class_of(type_table[t.unqualified()].entity));
     }
 }
 
@@ -3479,10 +3478,10 @@ bool SemanticAnalysis::implicit_destructor_constexpr(sema::Class c,
     if (!entity_table[destructor].implicit || depth > 64 ||
         c.has_virtual_bases())
         return false;
-    OwnedArray<EntityIndex> subobjects;
+    OwnedArray<sema::Class> subobjects;
     subobject_classes(c, subobjects);
-    for (EntityIndex sub : subobjects)
-        if (!implicit_destructor_constexpr(class_of(sub), depth + 1))
+    for (sema::Class sub : subobjects)
+        if (!implicit_destructor_constexpr(sub, depth + 1))
             return false;
     entity_table[destructor].constexpr_ = true;
     return true;
@@ -3615,11 +3614,11 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
     OwnedArray<EntityIndex> declared;
     every_constructor(c, declared);
     keep_most_constrained(declared);
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
     bool destruction = false;
-    for (EntityIndex k : classes)
-        destruction |= destroys(class_of(k));
+    for (sema::Class k : classes)
+        destruction |= destroys(k);
     if (EntityIndex f = c.destructor()) {
         /* [class.dtor]/4: overload resolution selects none of the
            prospective destructors */
@@ -3643,8 +3642,8 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
        written, throws when a subobject's does */
     EntityIndex destructor = c.destructor();
     bool throws = false;
-    for (EntityIndex k : classes)
-        class_destructible(class_of(k), throws);
+    for (sema::Class k : classes)
+        class_destructible(k, throws);
     if (destructor && throws && !entity_table[destructor].exceptions.written) {
         Entity &f = entity_table[destructor];
         f.exceptions.allows = ExceptionSpecification::Allowance::All;
@@ -4227,12 +4226,12 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
            subobject's deleted or inaccessible destructor deletes a
            constructor ([class.default.ctor]/2, [class.copy.ctor]/10) and
            the destructor ([class.dtor]/7) */
-        OwnedArray<EntityIndex> subobjects;
+        OwnedArray<sema::Class> subobjects;
         subobject_classes(c, subobjects);
-        for (EntityIndex sub : subobjects)
+        for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(class_of(sub)) ||
-                 subobject_destructor_inaccessible(c, class_of(sub))))
+                (destructor_deleted(sub) ||
+                 subobject_destructor_inaccessible(c, sub)))
                 return ill_formed(n,
                                   "defaulting this function would delete it "
                                   "after its first declaration",
@@ -4677,17 +4676,17 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         /* [dcl.constexpr]/5: a constexpr destructor requires constexpr
            destructors for its class subobjects. A trivial destructor
            has no entity. */
-        OwnedArray<EntityIndex> subobjects;
+        OwnedArray<sema::Class> subobjects;
         subobject_classes(class_of(f.enclosing), subobjects);
-        for (EntityIndex sub : subobjects) {
-            EntityIndex dtor = entity_table[sub].details().destructor;
+        for (sema::Class sub : subobjects) {
+            EntityIndex dtor = sub.destructor();
             if (!dtor || entity_table[dtor].constexpr_)
                 continue;
             /* (an implicit destructor is constexpr when its own subobjects'
                are: a class of an anonymous struct holding a member whose
                destructor is constexpr, libc++'s compressed pair) */
             if (entity_table[dtor].implicit &&
-                implicit_destructor_constexpr(class_of(sub)))
+                implicit_destructor_constexpr(sub))
                 continue;
             /* [dcl.constexpr]/6: a member of an instantiated class
                template that would not satisfy the requirements is not
@@ -4739,13 +4738,13 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            destructor for each potentially constructed subobject of class
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
-        OwnedArray<EntityIndex> subobjects;
+        OwnedArray<sema::Class> subobjects;
         const sema::Class g_class = class_of(g.enclosing);
         subobject_classes(g_class, subobjects, false);
-        for (EntityIndex sub : subobjects)
+        for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(class_of(sub)) ||
-                 subobject_destructor_inaccessible(g_class, class_of(sub))))
+                (destructor_deleted(sub) ||
+                 subobject_destructor_inaccessible(g_class, sub)))
                 return worse(result,
                              ill_formed(definition,
                                         "the destructor of a potentially "
@@ -4757,16 +4756,16 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            definition ([temp.inst]/4: an argument-dependent error in an
            instantiated one makes it ill-formed), those of an unnamed
            union's or struct's members too */
-        OwnedArray<EntityIndex> pending;
-        for (EntityIndex sub : subobjects)
+        OwnedArray<sema::Class> pending;
+        for (sema::Class sub : subobjects)
             pending.append(sub);
         for (size_t i = 0; i < pending.size(); i++) {
-            const sema::Class sub = class_of(pending[i]);
+            const sema::Class sub = pending[i];
             if (entity_table[sub].kind != Entity::Kind::ClassType)
                 continue;
             if (entity_table[sub].details().anonymous_object)
                 subobject_classes(sub, pending);
-            EntityIndex dtor = entity_table[sub].details().destructor;
+            EntityIndex dtor = sub.destructor();
             if (!dtor || instantiation_depth)
                 continue;
             entity_table[dtor].member_needed_by = definition;

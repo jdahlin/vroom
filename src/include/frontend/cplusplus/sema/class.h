@@ -34,6 +34,22 @@ inline bool Class::dynamic() const
 {
     return entity().details().dynamic;
 }
+inline bool Class::is_anonymous() const
+{
+    return static_cast<bool>(
+        analysis->entity_table[id].details().anonymous_object);
+}
+
+inline bool Class::destructor_is_deleted() const
+{
+    return destructor() && analysis->entity_table[destructor()].deleted;
+}
+
+inline bool Class::destructor_is_user_provided() const
+{
+    return destructor() && !analysis->entity_table[destructor()].implicit;
+}
+
 inline bool Class::has_virtual_bases() const
 {
     return entity().details().virtual_base_count != 0;

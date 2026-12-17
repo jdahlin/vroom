@@ -716,7 +716,8 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     if (x.kind != Type::Kind::ClassType)
         return true;
     EntityIndex d = entity_table[x.entity].details().destructor;
-    return !d || (accessible(d, x.entity) && !entity_table[d].deleted);
+    return !d ||
+           (accessible(d, class_or_none(x.entity)) && !entity_table[d].deleted);
 }
 
 /* whether a class is among c's bases more than once (by two paths,
@@ -772,7 +773,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     if (ambiguous &&
         !repeated_base_class(
             class_of(type_table[m.type.unqualified()].entity)) &&
-        !templated_class(type_table[m.type.unqualified()].entity))
+        !templated_class(class_of(type_table[m.type.unqualified()].entity)))
         return ill_formed(at, "an ambiguous conversion function",
                           "over.match.conv");
     if (ambiguous)

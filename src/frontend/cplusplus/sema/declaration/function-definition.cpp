@@ -525,14 +525,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            inaccessible or deleted destructor makes the definition
            ill-formed ([class.access], [dcl.fct.def.delete]/2); clang
            reports it at the class */
-        OwnedArray<EntityIndex> subobjects;
+        OwnedArray<sema::Class> subobjects;
         const sema::Class owner = class_of(entity_table[f].enclosing);
         if (!owner.is_union())
             subobject_classes(owner, subobjects, false);
-        for (EntityIndex sub : subobjects)
+        for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(class_of(sub)) ||
-                 subobject_destructor_inaccessible(owner, class_of(sub)))) {
+                (destructor_deleted(sub) ||
+                 subobject_destructor_inaccessible(owner, sub))) {
                 result = worse(
                     result, ill_formed_at_token(
                                 entity_table[owner].details().class_key,

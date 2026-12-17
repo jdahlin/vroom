@@ -1413,7 +1413,8 @@ AnalysisResult SemanticAnalysis::named_member_type(
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        (!accessible(e, naming) || !accessible_through(e, naming))) {
+        (!accessible(e, class_or_none(naming)) ||
+         !accessible_through(e, class_or_none(naming)))) {
         const char *rule = "a private or protected member's name can be used "
                            "only by members and friends of the class in "
                            "which it is declared";
@@ -1459,7 +1460,7 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
     }
     if (declared == naming ||
         entity_table[declared].kind != Entity::Kind::ClassType ||
-        accessible_named_in(naming, declared, access))
+        accessible_named_in(class_of(naming), class_of(declared), access))
         return AnalysisResult::WellFormed;
     return access_error(t,
                         "a member of a base class named in a derived "

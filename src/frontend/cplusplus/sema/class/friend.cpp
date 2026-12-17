@@ -1595,7 +1595,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            no base and no member of class type is throw(), which this
            declaration, written without it, shall repeat ([impl.clang] an
            error there) */
-        OwnedArray<EntityIndex> subobjects;
+        OwnedArray<sema::Class> subobjects;
         const sema::Class k_class = class_of(k);
         subobject_classes(k_class, subobjects);
         if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&

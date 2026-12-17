@@ -3077,9 +3077,9 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     for (EntityIndex member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
             return true;
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(class_of(t.entity), classes);
-    for (EntityIndex k : classes)
+    for (sema::Class k : classes)
         if (empty_list_runs_code(entity_table[k].type))
             return true;
     return false;

@@ -80,7 +80,7 @@ bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
     if (d && (entity_table[d].virtual_ ||
               (!entity_table[d].implicit && !declared_deleted(d))))
         return false;
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
     for (size_t i = 0; i < classes.size(); i++) {
         /* (each class once: two members of one class at each of many levels
@@ -88,7 +88,7 @@ bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
         bool seen = false;
         for (size_t k = 0; k < i; k++)
             seen |= classes[k] == classes[i];
-        if (!seen && !trivial_or_deleted_destructor(class_of(classes[i])))
+        if (!seen && !trivial_or_deleted_destructor(classes[i]))
             return false;
     }
     return true;
@@ -1455,10 +1455,10 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
        still counts as trivial */
     if (entity_table[c].trivial_abi_attribute && c.instantiated())
         return true;
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
-    for (EntityIndex k : classes)
-        if (!entity_table[k].trivial_abi && !trivial_for_calls(class_of(k)))
+    for (sema::Class k : classes)
+        if (!entity_table[k].trivial_abi && !trivial_for_calls(k))
             return false;
     return true;
 }
@@ -1495,15 +1495,15 @@ bool SemanticAnalysis::passable_through_ellipsis(sema::Class c) const
 bool SemanticAnalysis::passes_by_dropped_trivial_abi(sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
     if (x.trivial_abi_attribute && c.instantiated() && !x.trivial_abi &&
         passes_in_registers(c))
-        for (EntityIndex k : classes)
-            if (!passes_in_registers(class_of(k)))
+        for (sema::Class k : classes)
+            if (!passes_in_registers(k))
                 return true;
-    for (EntityIndex k : classes)
-        if (passes_by_dropped_trivial_abi(class_of(k)))
+    for (sema::Class k : classes)
+        if (passes_by_dropped_trivial_abi(k))
             return true;
     return false;
 }
@@ -1660,10 +1660,10 @@ bool SemanticAnalysis::trivial_abi_applies(sema::Class c) const
     sema::Class cls = c;
     if (cls.dynamic() || cls.has_virtual_bases())
         return false;
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
-    for (EntityIndex k : classes)
-        if (!passes_in_registers(class_of(k)))
+    for (sema::Class k : classes)
+        if (!passes_in_registers(k))
             return false;
     return copy_or_move_available(c);
 }

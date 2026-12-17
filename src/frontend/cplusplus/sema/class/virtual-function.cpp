@@ -761,13 +761,13 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        slots point at __cxa_deleted_virtual ([abi:pure-virtual]) */
     /* (C++03 has no deleted functions: the implicit destructor's
        definition destroys no element of a zero-length array) */
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(
         c, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
-    for (EntityIndex k : classes) {
+    for (sema::Class k : classes) {
         EntityIndex kd = entity_table[k].details().destructor;
-        if (!(subobject_destructor_inaccessible(c, class_of(k)) ||
+        if (!(subobject_destructor_inaccessible(c, k) ||
               (kd && entity_table[kd].deleted)))
             continue;
         EntityIndex own = c.destructor();

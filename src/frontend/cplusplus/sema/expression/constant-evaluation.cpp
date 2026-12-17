@@ -10436,9 +10436,9 @@ Constness SemanticAnalysis::evaluate_invocation(
    does only if it is a constexpr one of an empty class */
 bool SemanticAnalysis::bases_construct_nothing(sema::Class c) const
 {
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
-    for (EntityIndex k : classes) {
+    for (sema::Class k : classes) {
         const Entity &x = entity_table[k];
         if (x.details().constructor_template ||
             x.details().constructor_templates)
@@ -10453,11 +10453,11 @@ bool SemanticAnalysis::bases_construct_nothing(sema::Class c) const
             if (constructor.implicit ||
                 t.parameter_count != constructor.details().default_arguments)
                 continue;
-            if (!constructor.constexpr_ || !empty_class(class_of(k)))
+            if (!constructor.constexpr_ || !empty_class(k))
                 return false;
             provided = true;
         }
-        if (!provided && !bases_construct_nothing(class_of(k)))
+        if (!provided && !bases_construct_nothing(k))
             return false;
     }
     return true;

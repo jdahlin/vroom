@@ -433,7 +433,8 @@ AnalysisResult SemanticAnalysis::member_access_allowed(TokenIndex t,
 {
     EntityIndex enclosing = entity_table[e].enclosing;
     if (enclosing && entity_table[enclosing].kind == Entity::Kind::ClassType &&
-        (!accessible(e, through) || !accessible_through(e, through))) {
+        (!accessible(e, class_or_none(through)) ||
+         !accessible_through(e, class_or_none(through)))) {
         VTRY(denied, access_error(t,
                                   "a private or protected member's name can "
                                   "be used only by members and friends of "

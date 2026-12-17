@@ -1266,7 +1266,7 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
        as a member of c here (a member or friend of c, a class nested in
        it, or of a class derived from it for a protected base) */
     if (access_enclosing_class() &&
-        accessible_named_in(c.index(), base_class_of(step), Access::Public))
+        accessible_named_in(c, base_class_of(step), Access::Public))
         return AnalysisResult::WellFormed;
     return ill_formed_at_token(at,
                                "if B is an inaccessible base class of D, a "

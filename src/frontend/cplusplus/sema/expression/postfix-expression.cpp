@@ -112,7 +112,7 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
            defined and of no template) */
         if (!entity_table[src].defined &&
             entity_table[src].kind == Entity::Kind::ClassType &&
-            !templated_class(src) &&
+            !templated_class(class_of(src)) &&
             !depends_on_template_parameter(entity_table[src].type))
             return ill_formed(n, "a dynamic_cast of an incomplete class",
                               "expr.dynamic.cast");

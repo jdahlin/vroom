@@ -166,6 +166,11 @@ class Class
        virtual base, so a virtual table pointer */
     bool dynamic() const;
     bool has_virtual_bases() const;
+    /* the class of an anonymous union or struct */
+    bool is_anonymous() const;
+    /* [class.dtor]: its declared destructor */
+    bool destructor_is_deleted() const;
+    bool destructor_is_user_provided() const;
     bool aggregate() const;
     /* none while it has none declared, implicitly or not */
     EntityIndex destructor() const;
