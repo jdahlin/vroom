@@ -61432,6 +61432,7 @@ X<void>	1,1,1
 X<void>::D	1,1,1
 X<void>::D::E	1,1,1
 @	src/test/cxx/sema/gram/temp.inst-operator-on-ill-formed-specialization.cpp	-std=c++98
+@	src/test/cxx/sema/gram/temp.inst-recovered-member-error.cpp	-std=c++17
 @	src/test/cxx/sema/gram/temp.inst-scoped-member-enum.cpp	-std=c++17
 D<char>	1,1,1
 D<int>	1,1,1

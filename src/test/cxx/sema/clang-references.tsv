@@ -154035,6 +154035,8 @@
 @	src/test/cxx/sema/gram/temp.inst-operator-on-ill-formed-specialization.cpp	-std=c++98
 11:3	10:19
 14:3	13:20
+@	src/test/cxx/sema/gram/temp.inst-recovered-member-error.cpp	-std=c++17
+11:16	10:13
 @	src/test/cxx/sema/gram/temp.inst-scoped-member-enum.cpp	-std=c++17
 12:27	11:36
 15:29	14:37

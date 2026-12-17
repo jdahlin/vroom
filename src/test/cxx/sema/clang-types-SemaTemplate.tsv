@@ -1181,6 +1181,7 @@ D	150:8	void ()
 D	163:8	void ()
 E	66:7-66:11	lvalue	bool
 E	86:12-86:14	prvalue	int	17
+E	151:5-151:25	prvalue	void
 @	SemaTemplate/constructor-template.cpp	-std=c++17
 D	19:6	void (int, float)
 D	113:6	void ()
@@ -1189,6 +1190,7 @@ D	150:8	void ()
 D	163:8	void ()
 E	66:7-66:11	lvalue	bool
 E	86:12-86:14	prvalue	int	17
+E	151:5-151:25	prvalue	void
 @	SemaTemplate/ctad.cpp	-std=c++17 -Wno-c++20-extensions
 D	10:8	void (int)
 D	12:8	void ()

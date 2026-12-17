@@ -4903,6 +4903,7 @@ src/test/cxx/sema/gram/temp.inst-member-after-ill-formed-member.cpp	-std=c++98	e
 src/test/cxx/sema/gram/temp.inst-member-of-defining-class-argument.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.inst-nested-member-class-deferred.cpp	-std=c++98	err=9,15	syn=	inst=15
 src/test/cxx/sema/gram/temp.inst-operator-on-ill-formed-specialization.cpp	-std=c++98	err=6,10,13	syn=	inst=10,13
+src/test/cxx/sema/gram/temp.inst-recovered-member-error.cpp	-std=c++17	err=7,9	syn=
 src/test/cxx/sema/gram/temp.inst-scoped-member-enum.cpp	-std=c++17	err=10,21,26,37	syn=	inst=26
 src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization-in-instantiation.cpp	-std=c++98	err=5,8	syn=	inst=8
 src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization.cpp	-std=c++98	err=5,8	syn=	inst=8

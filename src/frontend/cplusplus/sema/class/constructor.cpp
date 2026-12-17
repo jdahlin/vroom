@@ -1258,11 +1258,11 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                   listed[1].default_argument)) &&
                 parameters[0].unqualified() ==
                     entity_table[c].type.unqualified())
-                return ill_formed_at_token(m.id,
-                                           "a constructor for a class X is "
-                                           "ill-formed if its only parameter "
-                                           "is of type cv X",
-                                           "class.copy.ctor");
+                return access_error(m.id,
+                                    "a constructor for a class X is "
+                                    "ill-formed if its only parameter "
+                                    "is of type cv X",
+                                    "class.copy.ctor");
         }
         for (sema::Function ctor : c.constructors(*this))
             if (ctor.type(*this) == type && !trailing_requires &&
