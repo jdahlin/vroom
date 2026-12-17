@@ -1020,7 +1020,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
        ([expr.prim.this]/2) the members declared so far are found */
     bool declarator_of_class =
         !entity_table[c].details().size && entity_table[c].defined &&
-        in_declarator_with_this() && c == function_state.this_class;
+        in_declarator_with_this() && c == entity_of(function_state.this_class);
     bool in_definition = false;
     for (EntityIndex d = defining_class; d && !in_definition;
          d = entity_table[d].enclosing)

@@ -341,7 +341,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         SyntaxRef member_head = templated;
         SyntaxRef def = last_element(templated.elements());
         if (Optional<sema::Class> owner = specialized_member_class_owner(def)) {
-            specialized_member_owner = owner.value();
+            specialized_member_owner = owner;
             return member_definition_of_template(inner, def, member_head);
         }
     }
@@ -427,7 +427,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 def.is(SyntaxKind::FunctionDefinition))
                 if (Optional<sema::Class> owner =
                         specialized_member_class_owner(def)) {
-                    specialized_member_owner = owner.value();
+                    specialized_member_owner = owner;
                     return member_definition_of_template(inner, def);
                 }
             if (d.noptr && d.qualifier()) {

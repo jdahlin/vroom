@@ -685,7 +685,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     SyntaxRef n, SyntaxRef definition, SyntaxRef inner)
 {
     EntityIndex outer = current_scope;
-    EntityIndex specialized_owner = specialized_member_owner;
+    const Optional<sema::Class> specialized_owner = specialized_member_owner;
     specialized_member_owner = {};
     OwnedArray<SyntaxRef> parameters;
     /* [class.access]/6: the template-head of a member's definition has the
@@ -833,7 +833,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     EntityIndex named = 0;
     EntityIndex owner_cls = 0;
     if (specialized_owner)
-        owner_cls = specialized_owner;
+        owner_cls = specialized_owner.value();
     else if (!class_member) {
         SyntaxRef nested = enum_nested;
         if (!enum_nested && variable)

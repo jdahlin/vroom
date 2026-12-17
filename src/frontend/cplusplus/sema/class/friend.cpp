@@ -1989,7 +1989,8 @@ AnalysisResult SemanticAnalysis::friend_function_body(
         last_declared = f;
         auto body = definition.function_body();
         if (body.defaulted()) {
-            ScopedValue<EntityIndex> compared(defaulted_comparison, c);
+            ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
+                                                        class_of(c));
             r = analyse_function_body(definition, body);
             if (entity_table[f].name ==
                 operator_name(PreprocessingOpOrPunc::EqualEqual))

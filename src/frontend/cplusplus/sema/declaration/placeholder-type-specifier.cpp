@@ -1266,8 +1266,8 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
            members named there are members of (*this)
            ([class.mfct.non-static]/2) */
         ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-        ScopedValue<EntityIndex> around(function_state.this_class,
-                                        function_state.this_class);
+        ScopedValue<Optional<sema::Class>> around(function_state.this_class,
+                                                  function_state.this_class);
         ScopedValue<bool> body(function_state.active, function_state.active);
         ScopedValue<EntityIndex> own(function_state.this_entity,
                                      function_state.this_entity);
@@ -1281,11 +1281,11 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
                          declares_with(declaration, StandardKeyword::Static);
         FlagSet static_member(declarator_static_member, is_static);
         if (is_static)
-            function_state.this_class = defining_class;
+            function_state.this_class = class_or_none(defining_class);
         if (member_of) {
             function_state.active = false;
             function_state.this_entity = 0;
-            function_state.this_class = member_of;
+            function_state.this_class = class_or_none(member_of);
             declarator_this = QualifiedType::make(
                 type_table.pointer_to(QualifiedType::make(
                     entity_table[member_of].type.unqualified(),

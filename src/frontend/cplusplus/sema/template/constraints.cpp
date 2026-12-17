@@ -1520,8 +1520,8 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     }
     /* [expr.prim.this]/2: this in a member's trailing requires-clause */
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-    ScopedValue<EntityIndex> around(function_state.this_class,
-                                    function_state.this_class);
+    ScopedValue<Optional<sema::Class>> around(function_state.this_class,
+                                              function_state.this_class);
     ScopedValue<EntityIndex> not_the_callers(function_state.this_entity,
                                              function_state.this_entity);
     const Entity member = entity_table[ft.entity];
@@ -1531,7 +1531,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         !entity_table[member.enclosing].details().lambda) {
         function_state.this_entity = 0;
         EntityIndex owner = member.enclosing;
-        function_state.this_class = owner;
+        function_state.this_class = class_or_none(owner);
         Qualifiers cv = type_table[member.type.unqualified()].function_cv |
                         member.member_cv;
         declarator_this =

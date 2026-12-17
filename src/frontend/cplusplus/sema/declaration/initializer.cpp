@@ -3004,7 +3004,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
         cv_none);
     entity_table[this_object_entity].automatic = true;
     function_state.this_entity = this_object_entity;
-    function_state.this_class = owner;
+    function_state.this_class = class_or_none(owner);
     current_scope = owner;
     uint32_t locations_before = source_location_uses;
     SemanticIndex nodes_before(semantics.size());

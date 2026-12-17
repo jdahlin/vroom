@@ -600,7 +600,8 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
            whose first parameter is const C& or C */
         if (Optional<sema::Class> c = defaulted_comparison_class(f)) {
             VTRY(signature, defaulted_comparison_signature(n, f, c.value()));
-            ScopedValue<EntityIndex> compared(defaulted_comparison, c.value());
+            ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
+                                                        c);
             last_declared = f;
             /* (inline only as declared: [dcl.fct.def.default]/5's
                definition outside the class is not implicitly inline) */

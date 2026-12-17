@@ -265,11 +265,11 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
             open_parameter_scope();
             /* [expr.prim.this]/2: this in a member's specifier */
             ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-            ScopedValue<EntityIndex> around(function_state.this_class,
-                                            function_state.this_class);
+            ScopedValue<Optional<sema::Class>> around(
+                function_state.this_class, function_state.this_class);
             if (entity_table[p.function].nonstatic_member &&
                 !function_state.active) {
-                function_state.this_class = c;
+                function_state.this_class = class_or_none(c);
                 declarator_this = QualifiedType::make(
                     type_table.pointer_to(
                         QualifiedType::make(entity_table[c].type.unqualified(),
@@ -602,13 +602,13 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
        the end of the function-definition", so also in a member's
        noexcept-specifier */
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-    ScopedValue<EntityIndex> around(function_state.this_class,
-                                    function_state.this_class);
+    ScopedValue<Optional<sema::Class>> around(function_state.this_class,
+                                              function_state.this_class);
     EntityIndex member_of = {};
     if (member && !function_state.active && !function_explicit_object)
         member_of = entity_of(declarator_member_class(current_declaration, {}));
     if (member_of) {
-        function_state.this_class = member_of;
+        function_state.this_class = class_or_none(member_of);
         declarator_this =
             QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                     entity_table[member_of].type.unqualified(),

@@ -2346,7 +2346,7 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
 Optional<sema::Class> SemanticAnalysis::current_class() const
 {
     if (!function_state.active || !function_state.function)
-        return class_or_none(function_state.this_class);
+        return function_state.this_class;
     /* [expr.prim.lambda.closure]/12: "The lambda-expression's
        compound-statement yields the function-body of the function call
        operator, but for purposes of name lookup, determining the type and
@@ -4871,7 +4871,8 @@ SemanticAnalysis::member_function_definition(sema::Class c,
         /* [class.compare.default]: the member operator== / operator<=>
            member_declarators declared */
         EntityIndex fn = last_declared;
-        ScopedValue<EntityIndex> compared(defaulted_comparison, c);
+        ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
+                                                    class_of(c));
         VTRY(br, analyse_function_body(definition, body));
         /* [class.spaceship]/3: a defaulted operator<=> implicitly declares a
            defaulted operator== if the class does not declare one */

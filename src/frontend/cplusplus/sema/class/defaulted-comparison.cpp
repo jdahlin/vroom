@@ -417,8 +417,8 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
 AnalysisResult SemanticAnalysis::defaulted_equality(
     TokenIndex at, const OwnedArray<uint32_t> &parameters, SemanticIndex &block)
 {
-    const sema::Class compared = class_of(defaulted_comparison);
-    ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
+    const sema::Class compared = defaulted_comparison.value();
+    ScopedValue<Optional<sema::Class>> clear_compared(defaulted_comparison, {});
     const Entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
     const sema::Class compared_class = compared;
