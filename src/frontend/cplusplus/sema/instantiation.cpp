@@ -2034,8 +2034,7 @@ bool SemanticAnalysis::explicit_instantiation_takes_verdict(
    member).  Whether its destructor became needed */
 bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
 {
-    while (type_table[type.unqualified()].kind == Type::Kind::Array)
-        type = type_table[type.unqualified()].operand;
+    type = element_type(type);
     const auto &object = type_table[type.unqualified()];
     if (object.kind != Type::Kind::ClassType)
         return false;

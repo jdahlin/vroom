@@ -963,8 +963,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     for (sema::Field field : cls->data_members())
         subobjects.append(field.type());
     for (QualifiedType t : subobjects) {
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
+        t = element_type(t);
         const struct Type record = type_table[t.unqualified()];
         if (record.kind == Type::Kind::LvalueReference ||
             record.kind == Type::Kind::RvalueReference)

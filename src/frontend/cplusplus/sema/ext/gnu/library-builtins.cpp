@@ -1148,8 +1148,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
                           "ext.clang");
     /* (so no object with a virtual table pointer to keep) */
     QualifiedType element = pointee;
-    while (type_table[element.unqualified()].kind == Type::Kind::Array)
-        element = type_table[element.unqualified()].operand;
+    element = element_type(element);
     const Type &held = type_table[element.unqualified()];
     /* clang's exception: the address of a variable that is the whole
        object (no reference, no pointer to what may be a base) */

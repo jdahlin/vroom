@@ -395,8 +395,7 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
         return false;
     for (EntityIndex member : members_of(x)) {
         QualifiedType t = entity_table[member].type;
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
+        t = element_type(t);
         Type::Kind k = type_table[t.unqualified()].kind;
         if (k != Type::Kind::Fundamental && k != Type::Kind::Pointer)
             return false;

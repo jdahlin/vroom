@@ -1034,8 +1034,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         } else {
             /* (an array is const as its elements are, new const T[n][2]) */
             QualifiedType element = type;
-            while (type_table[element.unqualified()].kind == Type::Kind::Array)
-                element = type_table[element.unqualified()].operand;
+            element = element_type(element);
             if (element.cv().has(cv_const) &&
                 !(c && const_default_constructible(class_of(c))))
                 return ill_formed(n,

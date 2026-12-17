@@ -319,8 +319,7 @@ bool SemanticAnalysis::reference_related(QualifiedType t1, QualifiedType t2,
    derived-to-base pointer conversion is the class rules') */
 Qualifiers SemanticAnalysis::qualifiers_of(QualifiedType t) const
 {
-    while (type_table[t.unqualified()].kind == Type::Kind::Array)
-        t = type_table[t.unqualified()].operand;
+    t = element_type(t);
     return t.cv();
 }
 
@@ -371,8 +370,7 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
     bool no_room = false;
     if (object.kind == Type::Kind::Array) {
         QualifiedType element = m.type;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
-            element = type_table[element.unqualified()].operand;
+        element = element_type(element);
         const struct Type &last = type_table[element.unqualified()];
         if (last.kind == Type::Kind::ClassType &&
             !entity_table[last.entity].defined &&
@@ -2706,8 +2704,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
            aggregate initialization occurs": a deleted or inaccessible one
            is ill-formed ([dcl.fct.def.delete]/2, [class.access]) */
         QualifiedType destroyed = element;
-        while (type_table[destroyed.unqualified()].kind == Type::Kind::Array)
-            destroyed = type_table[destroyed.unqualified()].operand;
+        destroyed = element_type(destroyed);
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
             const sema::Class sub =
                 class_of(type_table[destroyed.unqualified()].entity);
@@ -2796,8 +2793,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
         all = combined_constness(all, one.evaluation);
         elements.append(one.node);
         QualifiedType destroyed = element;
-        while (type_table[destroyed.unqualified()].kind == Type::Kind::Array)
-            destroyed = type_table[destroyed.unqualified()].operand;
+        destroyed = element_type(destroyed);
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
             const sema::Class sub =
                 class_of(type_table[destroyed.unqualified()].entity);
@@ -3064,8 +3060,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
    or in a subobject */
 bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
 {
-    while (type_table[type.unqualified()].kind == Type::Kind::Array)
-        type = type_table[type.unqualified()].operand;
+    type = element_type(type);
     const struct Type &t = type_table[type.unqualified()];
     if (t.kind != Type::Kind::ClassType ||
         entity_table[t.entity].kind != Entity::Kind::ClassType)

@@ -868,8 +868,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             return false;
         QualifiedType pointee = type_table[x.type.unqualified()].operand;
         QualifiedType element = pointee;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
-            element = type_table[element.unqualified()].operand;
+        element = element_type(element);
         const struct Type &last = type_table[element.unqualified()];
         /* [temp.inst]/2: a specialization is completed where its size is
            needed */

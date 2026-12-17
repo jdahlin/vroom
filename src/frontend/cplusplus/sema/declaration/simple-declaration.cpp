@@ -1274,8 +1274,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
                                                       EntityIndex variable)
 {
     QualifiedType element = type;
-    while (type_table[element.unqualified()].kind == Type::Kind::Array)
-        element = type_table[element.unqualified()].operand;
+    element = element_type(element);
     const Type::Kind kind = type_table[type.unqualified()].kind;
     const Type::Kind element_kind = type_table[element.unqualified()].kind;
     const bool object = !(element == type) ||
@@ -2875,8 +2874,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            operators: the evaluator has no rules for it, so whether it is a
            constant is not known */
         QualifiedType lanes = type;
-        while (type_table[lanes.unqualified()].kind == Type::Kind::Array)
-            lanes = type_table[lanes.unqualified()].operand;
+        lanes = element_type(lanes);
         if (is_vector_kind(type_table[lanes.unqualified()].kind) &&
             !evaluation_trace.not_constant_certain)
             return not_supported_because(declaration, "expr.const",

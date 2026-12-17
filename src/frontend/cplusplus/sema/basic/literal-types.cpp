@@ -125,8 +125,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
             continue;
         }
         QualifiedType t = field.type();
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
+        t = element_type(t);
         const struct Type &mk = type_table[t.unqualified()];
         if (mk.kind == Type::Kind::ClassType) {
             Constness k = subobject_class(mk.entity);
@@ -236,8 +235,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
         !tokens.files.behavior.has(LanguageFeature::ConstexprDestructors)) {
         for (EntityIndex member_index : cls->members()) {
             QualifiedType m = entity_table[member_index].type;
-            while (type_table[m.unqualified()].kind == Type::Kind::Array)
-                m = type_table[m.unqualified()].operand;
+            m = element_type(m);
             const struct Type &mk = type_table[m.unqualified()];
             if (mk.kind == Type::Kind::ClassType &&
                 destroys(class_of(mk.entity)))

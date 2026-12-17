@@ -46,8 +46,7 @@ bool SemanticAnalysis::structural_class(sema::Class c) const
 
 bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 {
-    while (type_table[t.unqualified()].kind == Type::Kind::Array)
-        t = type_table[t.unqualified()].operand;
+    t = element_type(t);
     if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
         return structural_class(class_of(type_table[t.unqualified()].entity));
     /* (a scalar type is structural: a floating member too, though a

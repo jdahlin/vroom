@@ -1183,8 +1183,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             const struct Type &t = type_table[m.type.unqualified()];
             if (m.kind == Entity::Kind::Variable && !m.nonstatic_member) {
                 QualifiedType u = m.type;
-                while (type_table[u.unqualified()].kind == Type::Kind::Array)
-                    u = type_table[u.unqualified()].operand;
+                u = element_type(u);
                 if (u.unqualified() == self)
                     return ill_formed(n,
                                       "a static data member of the class's "

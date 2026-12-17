@@ -196,8 +196,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
         break;
     case Transformation::RemoveAllExtents:
         type = t;
-        while (type_table[type.unqualified()].kind == Type::Kind::Array)
-            type = type_table[type.unqualified()].operand;
+        type = element_type(type);
         break;
     case Transformation::AddPointer:
         type = t;
@@ -299,8 +298,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        AddressSanitizer may pad a class's members (not followed) */
     if (which == static_cast<int>(UnaryTraitKind::IsBitwiseCloneable)) {
         QualifiedType e = t;
-        while (type_table[e.unqualified()].kind == Type::Kind::Array)
-            e = type_table[e.unqualified()].operand;
+        e = element_type(e);
         if (type_table[e.unqualified()].kind == Type::Kind::ClassType &&
             tokens.files.behavior.address_field_padding)
             return false;
@@ -649,8 +647,7 @@ bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
             return false;
     }
     QualifiedType e = t;
-    while (type_table[e.unqualified()].kind == Type::Kind::Array)
-        e = type_table[e.unqualified()].operand;
+    e = element_type(e);
     const struct Type &ek = type_table[e.unqualified()];
     if (ek.kind != Type::Kind::ClassType)
         return false;
@@ -695,8 +692,7 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     }
     const struct Type &outer = type_table[t.unqualified()];
     QualifiedType e = t;
-    while (type_table[e.unqualified()].kind == Type::Kind::Array)
-        e = type_table[e.unqualified()].operand;
+    e = element_type(e);
     const struct Type &ek = type_table[e.unqualified()];
     if (ek.kind != Type::Kind::ClassType ||
         entity_table[ek.entity].kind != Entity::Kind::ClassType)

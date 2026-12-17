@@ -698,9 +698,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                     /* (an array's cv-qualifiers are its elements',
                        [basic.type.qualifier]/3) */
                     QualifiedType referred = tr.operand;
-                    while (type_table[referred.unqualified()].kind ==
-                           Type::Kind::Array)
-                        referred = type_table[referred.unqualified()].operand;
+                    referred = element_type(referred);
                     if (tr.kind == Type::Kind::RvalueReference ||
                         (tr.kind == Type::Kind::LvalueReference &&
                          referred.cv().has(cv_const)))

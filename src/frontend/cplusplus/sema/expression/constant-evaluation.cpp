@@ -1576,8 +1576,7 @@ AnalysisResult SemanticAnalysis::evaluate_constant(SyntaxRef at,
 bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
 {
     QualifiedType object = type;
-    while (type_table[object.unqualified()].kind == Type::Kind::Array)
-        object = type_table[object.unqualified()].operand;
+    object = element_type(object);
     Optional<sema::Class> cls = as_class(object);
     if (!cls)
         return false;
@@ -1649,8 +1648,7 @@ EntityIndex SemanticAnalysis::element_destructor(QualifiedType type,
                                                  QualifiedType &element) const
 {
     element = type;
-    while (type_table[element.unqualified()].kind == Type::Kind::Array)
-        element = type_table[element.unqualified()].operand;
+    element = element_type(element);
     if (type_table[element.unqualified()].kind != Type::Kind::ClassType)
         return {};
     return entity_table[type_table[element.unqualified()].entity]
@@ -2583,8 +2581,7 @@ Constness SemanticAnalysis::complete_object_has_member(QualifiedType t,
                                                        sema::Class target) const
 {
     /* (an array's element: a complete object too) */
-    while (type_table[t.unqualified()].kind == Type::Kind::Array)
-        t = type_table[t.unqualified()].operand;
+    t = element_type(t);
     const struct Type &whole = type_table[t.unqualified()];
     if (whole.kind != Type::Kind::ClassType || !whole.entity)
         return CONST_UNKNOWN;
@@ -4424,9 +4421,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         frame_object(state, x.entity_a()) == no_frame_object) {
         const Entity &e = entity_table[x.entity_a()];
         QualifiedType et = e.type;
-        if (type_table[et.unqualified()].kind == Type::Kind::LvalueReference ||
-            type_table[et.unqualified()].kind == Type::Kind::RvalueReference)
-            et = type_table[et.unqualified()].operand;
+        et = referenced_type(et);
         if (e.kind == Entity::Kind::Variable && e.automatic && !e.constexpr_ &&
             !usable_referent(tokens.files.behavior, e) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
@@ -4906,10 +4901,7 @@ Constness SemanticAnalysis::downcast_static_base(
         [semantics[semantics[root].as<SemanticNode::Kind::Address>().operand()]
              .entity_a()];
     QualifiedType var_type = variable.type;
-    if (type_table[var_type.unqualified()].kind ==
-            Type::Kind::LvalueReference ||
-        type_table[var_type.unqualified()].kind == Type::Kind::RvalueReference)
-        var_type = type_table[var_type.unqualified()].operand;
+    var_type = referenced_type(var_type);
     const EntityIndex target = entity_table[base].enclosing;
     Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
     if (!dynamic || !to)
@@ -7219,11 +7211,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                             entity_table[state.objects[v.first].entity].type;
                     else
                         obj_type = state.objects[v.first].allocated_type;
-                    if (type_table[obj_type.unqualified()].kind ==
-                            Type::Kind::LvalueReference ||
-                        type_table[obj_type.unqualified()].kind ==
-                            Type::Kind::RvalueReference)
-                        obj_type = type_table[obj_type.unqualified()].operand;
+                    obj_type = referenced_type(obj_type);
                     if (similar(obj_type, to.operand))
                         return Constness::Constant;
                     return CONST_NOT_CONSTANT_RULE;
@@ -7480,11 +7468,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             else if (!(root & element_place) && state.objects[root].entity) {
                 const auto &ro = state.objects[root];
                 QualifiedType rt = entity_table[ro.entity].type;
-                if (type_table[rt.unqualified()].kind ==
-                        Type::Kind::LvalueReference ||
-                    type_table[rt.unqualified()].kind ==
-                        Type::Kind::RvalueReference)
-                    rt = type_table[rt.unqualified()].operand;
+                rt = referenced_type(rt);
                 if (type_table[rt.unqualified()].kind == Type::Kind::ClassType)
                     dyn_class = type_table[rt.unqualified()].entity;
             }
@@ -9739,11 +9723,7 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
             target = entity_table[o.part_key].type;
         else
             target = o.allocated_type;
-        if (type_table[target.unqualified()].kind ==
-                Type::Kind::LvalueReference ||
-            type_table[target.unqualified()].kind ==
-                Type::Kind::RvalueReference)
-            target = type_table[target.unqualified()].operand;
+        target = referenced_type(target);
         target_const = o.read_only || cv_of(type_table, target).has(cv_const);
     } else if (!state.potential && (where.first & element_place) &&
                !where.offset) {
@@ -11448,8 +11428,7 @@ bool SemanticAnalysis::zero_data(SemanticIndex node) const
 {
     const SemanticNode &n = semantics[node];
     QualifiedType t = n.type;
-    while (type_table[t.unqualified()].kind == Type::Kind::Array)
-        t = type_table[t.unqualified()].operand;
+    t = element_type(t);
     /* a dynamic class's vptr is no element of its list: lowering adds it */
     if (Optional<sema::Class> c = evaluated_class(t);
         c && entity_table[c.value()].details().dynamic)

@@ -392,8 +392,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
             return false;
         }
         QualifiedType t = m.type;
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
+        t = element_type(t);
         if (type_table[t.unqualified()].kind != Type::Kind::ClassType ||
             !const_default_constructible(
                 class_of(type_table[t.unqualified()].entity)))
@@ -993,8 +992,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            const-default-constructible class type or array thereof." */
         bool user_default = false;
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
-            element = type_table[element.unqualified()].operand;
+        element = element_type(element);
         if (type_table[element.unqualified()].kind == Type::Kind::ClassType)
             user_default = const_default_constructible(
                 class_of(type_table[element.unqualified()].entity));

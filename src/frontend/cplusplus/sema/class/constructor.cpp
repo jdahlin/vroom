@@ -2732,9 +2732,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                elements is zero-initialization (they are no classes) */
             if (record.kind == Type::Kind::Array && !written.braced_list()) {
                 QualifiedType element = type;
-                while (type_table[element.unqualified()].kind ==
-                       Type::Kind::Array)
-                    element = type_table[element.unqualified()].operand;
+                element = element_type(element);
                 if (!written || written.list ||
                     type_table[element.unqualified()].kind ==
                         Type::Kind::ClassType)
