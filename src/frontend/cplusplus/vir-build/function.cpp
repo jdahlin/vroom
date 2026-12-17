@@ -14088,7 +14088,7 @@ bool Emitter::flexible_member(EntityIndex member) const
     if (record(t).kind != Type::Kind::Array)
         return false;
     EntityIndex last;
-    for (EntityIndex k : a.members_of(m.enclosing))
+    for (EntityIndex k : a.members_of(a.class_of(m.enclosing)))
         if (!a.entity_table[k].base_subobject)
             last = k;
     if (last != member)

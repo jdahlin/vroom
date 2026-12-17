@@ -3147,7 +3147,7 @@ class SemanticAnalysis
     uint32_t nonvirtual_subobjects(sema::Class c, sema::Class base) const;
     uint32_t base_subobjects(sema::Class c, sema::Class base) const;
     /* ... of two entities a name or a type gave, 0 unless both are classes */
-    uint32_t base_subobjects(EntityIndex c, EntityIndex base) const;
+    uint32_t base_subobjects(sema::Class c, EntityIndex base) const;
     /* the direct non-virtual base of c on a non-virtual path to base */
     EntityIndex nonvirtual_step(sema::Class c, sema::Class base) const;
     /* the dynamic classes (entity::dynamic) and their virtual tables'
@@ -3217,7 +3217,7 @@ class SemanticAnalysis
     {
         return {class_members, x.first_member, x.first_member + x.member_count};
     }
-    MemberRun members_of(EntityIndex c) const
+    MemberRun members_of(sema::Class c) const
     {
         return members_of(entity_table[c]);
     }
@@ -3228,7 +3228,7 @@ class SemanticAnalysis
         const EntityDetails &d = x.details();
         return {class_bases, d.first_base, d.first_base + d.base_count};
     }
-    BaseRun bases_of(EntityIndex c) const
+    BaseRun bases_of(sema::Class c) const
     {
         return bases_of(entity_table[c]);
     }
@@ -3239,7 +3239,7 @@ class SemanticAnalysis
     {
         return {entity_table, x.details().first_constructor, EntityIndex{}};
     }
-    ConstructorChain constructors_of(EntityIndex c) const
+    ConstructorChain constructors_of(sema::Class c) const
     {
         return constructors_of(entity_table[c]);
     }
@@ -3389,11 +3389,11 @@ class SemanticAnalysis
     bool destructor_deleted_in(sema::Class c,
                                OwnedArray<sema::Class> &seen) const;
     /* ~X() as declared, or an implicit one that is called (0: neither) */
-    Optional<sema::Function> destructor_of(EntityIndex c) const;
+    Optional<sema::Function> destructor_of(sema::Class c) const;
     bool redeclares_destructor(sema::Class c, bool constrained) const;
     AnalysisResult select_destructor(sema::Class c, SyntaxRef n,
                                      EntityIndex prior, EntityIndex made);
-    bool destructor_inaccessible(EntityIndex c) const;
+    bool destructor_inaccessible(sema::Class c) const;
     bool temporary_destructor_unusable(sema::Class c) const;
     AnalysisResult temporary_destroyed(TokenIndex at,
                                        const ExpressionMeaning &m);
@@ -3799,7 +3799,7 @@ class SemanticAnalysis
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, sema::Class c);
     void apply_instantiation_visibility(EntityIndex e, GnuFlags visibility);
-    AnalysisResult explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
+    AnalysisResult explicitly_instantiate_class(SyntaxRef n, sema::Class c,
                                                 bool extern_, uint32_t prior,
                                                 GnuFlags visibility = {});
     AnalysisResult
@@ -5981,7 +5981,7 @@ class SemanticAnalysis
     AnalysisResult immediate_escalation(SyntaxRef n, const char *rule,
                                         const char *label);
     AnalysisResult
-    closure_conversion(EntityIndex c, EntityIndex call, SyntaxRef n,
+    closure_conversion(sema::Class c, EntityIndex call, SyntaxRef n,
                        Optional<EntityIndex &> out_conversion = {});
     AnalysisResult generic_closure_conversion(sema::Class c, QualifiedType to,
                                               SyntaxRef at,
@@ -9116,13 +9116,13 @@ class SemanticAnalysis
        lookup, its size); nothing for any other class */
     /* [temp.inst]/2: member class c of a specialization being defined,
        from its definition outside the class template */
-    void complete_member_class(EntityIndex c);
+    void complete_member_class(sema::Class c);
     /* require_complete for a type trait's operand */
-    void complete_for_trait(EntityIndex c);
+    void complete_for_trait(sema::Class c);
     /* [temp.class.spec.match]: the pattern of instantiation index chosen
        again, for a specialization declared since the class was named */
     AnalysisResult rematch_class_pattern(SyntaxRef at, uint32_t index);
-    void complete_instantiation(EntityIndex c);
+    void complete_instantiation(sema::Class c);
     /* [temp.inst]/2: "unless a class template specialization has been
        explicitly instantiated or explicitly specialized, the class template
        specialization is implicitly instantiated when the specialization is
@@ -11004,7 +11004,7 @@ class SemanticAnalysis
        own parameters: how many arguments (0: made from no partial
        specialization); and argument i, a type or a value of type `type`
        (false: neither) */
-    uint32_t partial_pattern_count(EntityIndex c) const;
+    uint32_t partial_pattern_count(sema::Class c) const;
     bool partial_pattern_argument(sema::Class c, uint32_t i,
                                   QualifiedType &type, bool &is_value,
                                   uint64_t &value) const;

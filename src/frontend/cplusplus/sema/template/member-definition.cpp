@@ -1382,7 +1382,7 @@ SemanticAnalysis::defined_special_member(EntityIndex specialization,
     EntityIndex d = entity_table[specialization].details().destructor;
     if (d && (declared_by(d, o.definition) || declared_by(d, o.declaration)))
         return function_or_none(d);
-    for (EntityIndex k : constructors_of(specialization))
+    for (EntityIndex k : constructors_of(class_of(specialization)))
         if (declared_by(k, o.definition) || declared_by(k, o.declaration))
             return function_or_none(k);
     return {};

@@ -84,7 +84,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
         if (own.kind == Type::Kind::ClassType) {
             arrow = false;
             if (own.entity != pointer.entity &&
-                !base_subobjects(own.entity, pointer.entity)) {
+                !base_subobjects(class_of(own.entity), pointer.entity)) {
                 /* (1.3, 1.7): any other class is dereferenced, (*t1).*f
                    (a std::unique_ptr) */
                 OwnedArray<SyntaxElement> operand_syntax;

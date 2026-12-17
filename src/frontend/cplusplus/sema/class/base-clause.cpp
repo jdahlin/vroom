@@ -265,7 +265,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
            entries to class_bases */
         /* ([temp.inst]/2: also a specialization whose instantiation was
            deferred to the end of the class it was named in) */
-        complete_for_trait(base);
+        complete_for_trait(class_of(base));
         /* (a member class declared with its specialization, deferred while
            an argument of that is being defined: a base requires it here,
            V8's struct SavedData : TemporaryRegisterScopeBase<Self>::SavedData)
@@ -494,7 +494,7 @@ uint32_t SemanticAnalysis::base_subobjects(sema::Class c,
     return count;
 }
 
-uint32_t SemanticAnalysis::base_subobjects(EntityIndex c,
+uint32_t SemanticAnalysis::base_subobjects(sema::Class c,
                                            EntityIndex base) const
 {
     Optional<sema::Class> derived = as_class(c), of = as_class(base);
@@ -992,7 +992,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[base].kind == Entity::Kind::ClassType &&
             entity_table[c].defined && entity_table[c].details().size &&
-            base.defined() && base.size() && !base_subobjects(c, base))
+            base.defined() && base.size() &&
+            !base_subobjects(class_of(c), base))
             return ill_formed_at_token(at,
                                        "the member named is a member of "
                                        "neither the class nor a base of it",
@@ -1459,7 +1460,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                 derived = true;
                 break;
             }
-            if (!derived && base_subobjects(enc, cur_class) > 0)
+            if (!derived && base_subobjects(class_of(enc), cur_class) > 0)
                 derived = true;
         }
         const auto walked_class = class_of(cur_class);

@@ -237,7 +237,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
            of its specialization is being defined (CRTP: llvm's
            PostOrderTraversalBase<D>::StackEntry in a SmallVector) is
            defined here */
-        complete_for_trait(c);
+        complete_for_trait(class_of(c));
         /* [temp.inst]/2: one that waits for the class being defined is
            required complete here (libc++'s allocator of a container's
            element) */

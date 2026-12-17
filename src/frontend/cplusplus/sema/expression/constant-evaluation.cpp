@@ -2478,7 +2478,7 @@ SemanticAnalysis::converted_member_class(EntityIndex target,
 {
     if (!target || target == member_class)
         return Constness::Constant;
-    uint32_t below = base_subobjects(target, member_class);
+    uint32_t below = base_subobjects(class_of(target), member_class);
     if (below > 1)
         return CONST_UNKNOWN;
     if (below || base_subobjects(member_class, target))
@@ -2590,7 +2590,7 @@ Constness SemanticAnalysis::complete_object_has_member(QualifiedType t,
         return CONST_UNKNOWN;
     if (whole.entity == target)
         return Constness::Constant;
-    uint32_t bases = base_subobjects(whole.entity, target);
+    uint32_t bases = base_subobjects(class_of(whole.entity), target);
     if (!bases)
         return CONST_NOT_CONSTANT_RULE;
     if (bases == 1 && empty_class(class_of(whole.entity)))
@@ -2631,7 +2631,7 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
                 type_table[entity_table[variable].type.unqualified()];
             if (k.kind == Type::Kind::ClassType &&
                 (k.entity == target ||
-                 base_subobjects(k.entity, target) == 1)) {
+                 base_subobjects(class_of(k.entity), target) == 1)) {
                 out = root;
                 return Constness::Constant;
             }
@@ -2648,12 +2648,14 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         const struct Type &k = type_table[pointer.operand.unqualified()];
         if (k.kind != Type::Kind::ClassType)
             return CONST_UNKNOWN;
-        if (k.entity != target && base_subobjects(k.entity, target) == 0) {
+        if (k.entity != target &&
+            base_subobjects(class_of(k.entity), target) == 0) {
             if (!state.potential)
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
         }
-        if (k.entity != target && base_subobjects(k.entity, target) != 1)
+        if (k.entity != target &&
+            base_subobjects(class_of(k.entity), target) != 1)
             return CONST_UNKNOWN;
         out = place;
         return Constness::Constant;
@@ -2664,7 +2666,7 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         const ConstantValue &k = place_value(state, at);
         return k.kind == ConstantValue::Kind::ClassObject &&
                (k.designator == target ||
-                base_subobjects(k.designator, target) == 1);
+                base_subobjects(class_of(k.designator), target) == 1);
     };
     if (unique(place) &&
         subobject_of_class(state, place, class_of(target), out))
@@ -2679,11 +2681,12 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         return Constness::Constant;
     if (whole != place &&
         place_value(state, whole).kind == ConstantValue::Kind::ClassObject &&
-        base_subobjects(place_value(state, whole).designator, target))
+        base_subobjects(class_of(place_value(state, whole).designator), target))
         return CONST_UNKNOWN;
     const ConstantValue &o = place_value(state, place);
     if (o.kind == ConstantValue::Kind::ClassObject && o.designator &&
-        o.designator != target && !base_subobjects(o.designator, target))
+        o.designator != target &&
+        !base_subobjects(class_of(o.designator), target))
         return CONST_NOT_CONSTANT_RULE;
     return CONST_UNKNOWN;
 }
@@ -6655,7 +6658,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         mb.nonstatic_member && ma.enclosing == mb.enclosing && !ma.bit_field &&
         !mb.bit_field && is_class_entity(ma.enclosing) &&
         !entity_table[ma.enclosing].union_) {
-        for (EntityIndex m : members_of(ma.enclosing)) {
+        for (EntityIndex m : members_of(class_of(ma.enclosing))) {
             if (m == EntityIndex(ka)) {
                 order = -1;
                 return Constness::Constant;
@@ -7533,7 +7536,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 v = make_root_ptr();
                 return Constness::Constant;
             }
-            if (public_to_root && base_subobjects(dyn_class, dst) == 1) {
+            if (public_to_root &&
+                base_subobjects(class_of(dyn_class), dst) == 1) {
                 EntityIndex base_member;
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
                     /* (bases_of: the members leave the empty ones out) */
@@ -11584,7 +11588,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         bool to_base = base_subobjects(owner, target) == 1;
         EntityIndex derived = owner, base = target;
         if (!to_base) {
-            if (base_subobjects(target, owner) != 1)
+            if (base_subobjects(class_of(target), owner) != 1)
                 return {};
             derived = target;
             base = owner;

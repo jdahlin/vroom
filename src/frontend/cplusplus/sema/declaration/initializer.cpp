@@ -3097,7 +3097,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
            closure type with the constructors' */
         EntityIndex initialized = {};
         if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-            for (EntityIndex k : members_of(owner)) {
+            for (EntityIndex k : members_of(class_of(owner))) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
                     initialized = k;

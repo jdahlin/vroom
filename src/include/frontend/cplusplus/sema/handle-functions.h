@@ -23,14 +23,14 @@ SemanticAnalysis::variable_or_none(EntityIndex e) const
     return variable_of(e);
 }
 inline Optional<sema::Function>
-SemanticAnalysis::destructor_of(EntityIndex c) const
+SemanticAnalysis::destructor_of(sema::Class c) const
 {
     const EntityDetails &d = entity_table[c].details();
     if (d.destructor)
         return function_or_none(d.destructor);
     return function_or_none(d.uncalled_destructor);
 }
-inline bool SemanticAnalysis::destructor_inaccessible(EntityIndex c) const
+inline bool SemanticAnalysis::destructor_inaccessible(sema::Class c) const
 {
     return destructor_of(c) &&
            !accessible(index_of(destructor_of(c)), class_or_none(c));

@@ -85,7 +85,7 @@ static bool inheritance_bases(const SemanticAnalysis &analysis, EntityIndex c,
         return false;
     int direct = 0;
     bool ok = true;
-    for (EntityIndex b : analysis.bases_of(c)) {
+    for (EntityIndex b : analysis.bases_of(analysis.class_of(c))) {
         direct++;
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
@@ -109,7 +109,7 @@ static bool has_empty_base(const SemanticAnalysis &analysis, EntityIndex c,
                            unsigned depth)
 {
     bool found = false;
-    for (EntityIndex b : analysis.bases_of(c)) {
+    for (EntityIndex b : analysis.bases_of(analysis.class_of(c))) {
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;

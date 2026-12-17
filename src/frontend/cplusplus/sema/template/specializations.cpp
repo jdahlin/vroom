@@ -603,7 +603,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        specialized here is replaced */
                     define_waiting_members(class_of(m.qualifier), m.id, true);
                     if (m.destructor) {
-                        match = index_of(destructor_of(m.qualifier));
+                        match = index_of(destructor_of(class_of(m.qualifier)));
                         if (match && !same_signature(match, type))
                             return ill_formed(
                                 n, "a destructor shall have no parameters",
@@ -930,8 +930,8 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
             TypeIndex type = 0;
             VTRY(q, elaborated_type_specifier(
                         ElaboratedTypeSpecifier(SyntaxRef(e)), type));
-            return explicitly_instantiate_class(n, type_table[type].entity,
-                                                extern_, 0);
+            return explicitly_instantiate_class(
+                n, class_of(type_table[type].entity), extern_, 0);
         }
         Optional<sema::Scope> qualifier;
         uint32_t expected = 1;
@@ -2636,11 +2636,11 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
  * instantiation declaration, not.
  */
 AnalysisResult
-SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
+SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
                                                bool extern_, uint32_t prior,
                                                GnuFlags visibility)
 {
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType)
+    if (!c.index() || entity_table[c].kind != Entity::Kind::ClassType)
         return not_supported_because(
             n, "temp.explicit",
             "an explicit instantiation of something that is not a class");

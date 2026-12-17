@@ -61,7 +61,8 @@ bool ItaniumMangler::expr_primary_of_variable(EntityIndex t, SyntaxElement name)
    parameters; nothing for a member of the primary template */
 bool ItaniumMangler::partial_pattern_args(EntityIndex specialization)
 {
-    uint32_t count = analysis.partial_pattern_count(specialization);
+    uint32_t count =
+        analysis.partial_pattern_count(analysis.class_of(specialization));
     if (!count)
         return true;
     /* (the class's level: T_, not a leveled parameter) */
@@ -109,7 +110,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (enc.candidate_at(i).pattern && enc.candidate_at(i).scope == written)
             seen = i;
-    if (analysis.partial_pattern_count(of)) {
+    if (analysis.partial_pattern_count(analysis.class_of(of))) {
         /* (with template-args: the template's name, the candidate it is
            anywhere) */
         if (!substitution(written)) {

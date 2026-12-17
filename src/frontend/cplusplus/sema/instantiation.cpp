@@ -1065,9 +1065,9 @@ AnalysisResult SemanticAnalysis::rematch_class_pattern(SyntaxRef at,
     return AnalysisResult::WellFormed;
 }
 
-void SemanticAnalysis::complete_instantiation(EntityIndex c)
+void SemanticAnalysis::complete_instantiation(sema::Class c)
 {
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType)
+    if (!c.index() || entity_table[c].kind != Entity::Kind::ClassType)
         return;
     const Entity &x = entity_table[c];
     if (x.defined || entity_table[c].details().size)
@@ -1280,9 +1280,9 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
  * std::atomic<M>), before the members defined outside are (V8's
  * SegmentedTable::FreelistHead).
  */
-void SemanticAnalysis::complete_member_class(EntityIndex c)
+void SemanticAnalysis::complete_member_class(sema::Class c)
 {
-    if (!c || entity_table[c].defined)
+    if (!c.index() || entity_table[c].defined)
         return;
     if (define_deferred_member_class(class_of(c), true))
         return;
@@ -1323,7 +1323,7 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
  * one deferred to the end of the class it was named in (an argument of it,
  * struct O { static_assert(!__is_base_of(B, up<O>)); };).
  */
-void SemanticAnalysis::complete_for_trait(EntityIndex c)
+void SemanticAnalysis::complete_for_trait(sema::Class c)
 {
     /* (in a partial specialization's arguments, matched or declared, a
        class named stays incomplete: not one a trait looks into, as a
@@ -1332,7 +1332,7 @@ void SemanticAnalysis::complete_for_trait(EntityIndex c)
        Union<...> named before union.h defines Union) */
     ScopedValue<uint32_t> looked_into(declaring_specializations, 0u);
     require_complete(c);
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    if (!c.index() || entity_table[c].kind != Entity::Kind::ClassType ||
         entity_table[c].defined || entity_table[c].details().size)
         return;
     if (!entity_table[c].instantiation) {
@@ -1357,7 +1357,7 @@ bool SemanticAnalysis::require_complete(EntityIndex c) const
 {
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return true;
-    lazy().complete_instantiation(c);
+    lazy().complete_instantiation(class_of(c));
     const Entity &x = entity_table[c];
     return entity_table[c].details().size || x.defined;
 }
@@ -1921,7 +1921,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                  explicitly_instantiated(d) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
-        for (EntityIndex constructor : constructors_of(scope))
+        for (EntityIndex constructor : constructors_of(class_of(scope)))
             if (entity_table[constructor].member_definition_needed ||
                 (explicit_definition &&
                  explicitly_instantiated(constructor) ==

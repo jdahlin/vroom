@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
  * own (the closure has no members), its parameters forwarded.
  */
 AnalysisResult
-SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
+SemanticAnalysis::closure_conversion(sema::Class c, EntityIndex call,
                                      SyntaxRef n,
                                      Optional<EntityIndex &> out_conversion)
 {

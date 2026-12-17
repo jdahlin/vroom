@@ -273,7 +273,7 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
             bool complete = cx.size() && entity_table[cy].details().size;
             if (cx == cy || (complete && base_subobjects(cx, cy)))
                 member_of[n] = cx;
-            else if (complete && base_subobjects(cy, cx))
+            else if (complete && base_subobjects(class_of(cy), cx))
                 member_of[n] = cy;
             else if (complete)
                 return Similarity::No;
@@ -389,9 +389,10 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                     at, "expr.type",
                     "member pointers to different or array member types");
             combined = true;
-        } else if (base_subobjects(x.entity, y.entity) || x.entity == y.entity)
+        } else if (base_subobjects(class_of(x.entity), y.entity) ||
+                   x.entity == y.entity)
             composite = a.type;
-        else if (base_subobjects(y.entity, x.entity))
+        else if (base_subobjects(class_of(y.entity), x.entity))
             composite = b.type;
         else if (entity_table[x.entity].details().size &&
                  entity_table[y.entity].details().size)

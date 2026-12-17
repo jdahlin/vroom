@@ -1534,7 +1534,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "a friend constructor or destructor with another name or with "
                 "cv-qualifiers");
         if (m.destructor) {
-            befriended = index_of(destructor_of(k));
+            befriended = index_of(destructor_of(class_of(k)));
         } else {
             /* a constructor: by its parameters (an exception specification
                is not part of the match, [except.spec]/5 checks it) */

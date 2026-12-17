@@ -552,15 +552,16 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             "a member pointer cast that also changes the member type or cv");
     require_complete(b);
     require_complete(d);
-    if (entity_table[d].details().size && base_subobjects(d, b) == 0 &&
-        entity_table[b].details().size && base_subobjects(b, d)) {
+    if (entity_table[d].details().size &&
+        base_subobjects(class_of(d), b) == 0 &&
+        entity_table[b].details().size && base_subobjects(class_of(b), d)) {
         /* [conv.mem]/2; [expr.cast]/4: "a pointer to member of an
            unambiguous non-virtual base class type may be explicitly
            converted to ... a pointer to member of a derived class type"
            even if the base class is inaccessible */
         if (kinds == CastKind::Static)
             return implicit_conversion(at, m, to, true);
-        if (base_subobjects(b, d) != 1 ||
+        if (base_subobjects(class_of(b), d) != 1 ||
             !nonvirtual_subobjects(class_of(b), class_of(d)))
             return ill_formed(at,
                               "if B is an ambiguous or virtual base class of "
@@ -577,11 +578,11 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             member_pointer_qualification(m, to);
         return r;
     }
-    if (!entity_table[d].details().size || !base_subobjects(d, b))
+    if (!entity_table[d].details().size || !base_subobjects(class_of(d), b))
         return not_supported_because(at, "expr.static.cast",
                                      "a member pointer cast between classes "
                                      "not related as derived and base");
-    if (base_subobjects(d, b) != 1 ||
+    if (base_subobjects(class_of(d), b) != 1 ||
         !nonvirtual_subobjects(class_of(d), class_of(b)))
         return ill_formed(at,
                           "if no valid standard conversion from \"pointer to "

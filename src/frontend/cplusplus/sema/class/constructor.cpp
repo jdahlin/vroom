@@ -2775,7 +2775,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
-                        for (EntityIndex cf : constructors_of(record.entity)) {
+                        for (EntityIndex cf :
+                             constructors_of(class_of(record.entity))) {
                             if (entity_table[cf].implicit)
                                 continue;
                             uint32_t np = signature(cf).parameter_count();
@@ -4892,7 +4893,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         /* [temp.inst]/15: a specialization's declaration whose
            noexcept-specifier is not instantiated yet (C++17 puts it in the
            type) is the one whose definition has the other */
-        for (EntityIndex k : constructors_of(c)) {
+        for (EntityIndex k : constructors_of(class_of(c))) {
             bool pending_spec =
                 entity_table[k].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown &&

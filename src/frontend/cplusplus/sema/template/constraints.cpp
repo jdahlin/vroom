@@ -1014,9 +1014,9 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     return r == AnalysisResult::WellFormed;
 }
 
-uint32_t SemanticAnalysis::partial_pattern_count(EntityIndex c) const
+uint32_t SemanticAnalysis::partial_pattern_count(sema::Class c) const
 {
-    if (!c || !entity_table[c].instantiation)
+    if (!c.index() || !entity_table[c].instantiation)
         return 0;
     const auto &made = instantiations[entity_table[c].instantiation];
     if (!made.pattern)

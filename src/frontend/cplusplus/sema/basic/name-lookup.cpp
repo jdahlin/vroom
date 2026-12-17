@@ -1569,7 +1569,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
            where its members are looked up */
         if (entity_table[e].kind == Entity::Kind::ClassType &&
             !incomplete_allowed) {
-            complete_instantiation(e);
+            complete_instantiation(class_of(e));
             /* (one that waits for the class being defined, named in its
                member-specification: its members are needed now, [impl.clang] clang
                instantiates it here) */

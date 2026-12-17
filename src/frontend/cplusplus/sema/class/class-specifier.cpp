@@ -351,7 +351,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     if (entity_table[c].union_ && variant_initialized(e))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (EntityIndex member : members_of(c))
+        for (EntityIndex member : members_of(class_of(c)))
             if (member != e && variant_initialized(member))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
@@ -4401,7 +4401,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            template specialization) */
         if (record.kind == Type::Kind::ClassType) {
             if (!define_deferred_member_class(class_of(record.entity), true))
-                complete_member_class(record.entity);
+                complete_member_class(class_of(record.entity));
         }
         uint64_t size = size_of_type(type);
         if (record.kind == Type::Kind::ClassType && !size &&

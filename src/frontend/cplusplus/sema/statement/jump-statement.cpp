@@ -198,7 +198,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     if (is_class_type(returns)) {
         EntityIndex record = type_table[returns.unqualified()].entity;
         if (is_class_entity(record) && require_complete(returns) &&
-            destructor_inaccessible(record))
+            destructor_inaccessible(class_of(record)))
             return ill_formed(n,
                               "the destructor for the returned object is "
                               "potentially invoked and it is private or "
@@ -413,7 +413,7 @@ bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
 {
     const EntityIndex c = type_table[result.unqualified()].entity;
     bool lvalue = false;
-    for (EntityIndex k : constructors_of(c)) {
+    for (EntityIndex k : constructors_of(class_of(c))) {
         const sema::FunctionType f = signature(k);
         if (!f.parameter_count())
             continue;

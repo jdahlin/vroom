@@ -143,7 +143,7 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
         /* an incomplete Derived (not one whose definition was refused):
            [meta.rel]/5 "Derived shall be a complete type" */
         auto incomplete = [&](EntityIndex e) {
-            complete_for_trait(e);
+            complete_for_trait(class_of(e));
             return !entity_table[e].defined && !entity_table[e].details().size;
         };
         bool either_union =
@@ -181,7 +181,7 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
         } else if (bk.entity == dk.entity) {
             value = !entity_table[bk.entity].union_;
         } else {
-            complete_for_trait(dk.entity);
+            complete_for_trait(class_of(dk.entity));
             if (!entity_table[dk.entity].details().size)
                 return not_supported_because(
                     n, "meta.rel",
@@ -366,7 +366,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
     EntityIndex c = {};
     if (is_class) {
         c = type_table[t.unqualified()].entity;
-        complete_for_trait(c);
+        complete_for_trait(class_of(c));
         if (!entity_table[c].details().size)
             return false;
     }

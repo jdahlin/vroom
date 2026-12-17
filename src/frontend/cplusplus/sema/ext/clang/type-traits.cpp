@@ -597,7 +597,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
-        Optional<sema::Function> d = destructor_of(t.entity);
+        Optional<sema::Function> d = destructor_of(class_of(t.entity));
         if (d && (entity_table[index_of(d)].deleted ||
                   entity_table[index_of(d)].access != Access::Public))
             return false;
@@ -652,7 +652,7 @@ bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
     const struct Type &ek = type_table[e.unqualified()];
     if (ek.kind != Type::Kind::ClassType)
         return false;
-    complete_for_trait(ek.entity);
+    complete_for_trait(class_of(ek.entity));
     const Entity &c = entity_table[ek.entity];
     if (c.defined || c.details().size)
         return false;
@@ -705,7 +705,7 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
        element class is not instantiated (clang's), unless T[N]'s
        destructibility asks for the element's */
     if (outer.kind != Type::Kind::Array || (destructible && outer.bound_known))
-        complete_for_trait(ek.entity);
+        complete_for_trait(class_of(ek.entity));
     const Entity &c = entity_table[ek.entity];
     if (outer.kind != Type::Kind::Array &&
         (c.defined || entity_table[ek.entity].details().size))
@@ -957,7 +957,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                               "__can_pass_in_regs of a type that is not an "
                               "unqualified class type",
                               "ext.clang");
-        complete_for_trait(k.entity);
+        complete_for_trait(class_of(k.entity));
         if (!entity_table[k.entity].defined &&
             !entity_table[k.entity].details().size)
             return ill_formed(n, "a type trait of an incomplete class",
