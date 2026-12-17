@@ -69,7 +69,7 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x);
 VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v);
 VPRIV int x64_keepsym(uint32_t t, int *tls);
 /* platform/linux/elf.cpp: a relocation record for fixup x */
-VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t P,
+VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t p,
                      uint32_t type, obj::ElfSym *a, uint32_t aid, int64_t add);
 VPRIV int x64_pcrel(uint32_t t);
 

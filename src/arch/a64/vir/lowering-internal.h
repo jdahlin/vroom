@@ -304,8 +304,8 @@ VPRIV int a64_vir_operand_float_register(A64VirContext *a64_vir_context,
                                          uint32_t k);
 VPRIV void a64_vir_register_spill(A64VirContext *l_context, uint8_t src,
                                   uint32_t s, int t);
-VPRIV void vl_edit(A64VirContext *l_a64_vir_context, const vir::Edit *x);
-VPRIV void a64_vir_edge_moves_emit(A64VirContext *l_value, uint32_t g);
+VPRIV void vl_edit(A64VirContext *context, const vir::Edit *x);
+VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g);
 VPRIV uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t);
 VPRIV bool a64_vir_block_is_skipped(A64VirContext *context2, uint32_t b);
 VPRIV uint32_t a64_vir_block_fallthrough(A64VirContext *context3);
