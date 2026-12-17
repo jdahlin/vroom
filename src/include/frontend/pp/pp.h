@@ -166,6 +166,22 @@ struct LaterMain {
         *search; /* the search path from here on, or NULL: the same */
 };
 bool main_enter(pp::Context *p, const pp::LaterMain &main);
+/*
+ * A prefix read once and shared by units on several threads (vbuild): P is
+ * opened with #include of it and LaterMain's placeholder, prefix_track()ed,
+ * read to the end and left as it is; each unit then opens its own, takes P's
+ * state with prefix_share() and goes on with main_enter().  P outlives them.
+ */
+void prefix_track(Context *p);
+void prefix_share(Context *unit, const Context *prefix);
+/* -fcxx-prefix-checked: what the prefix read is hidden until the unit
+   includes it */
+void prefix_hide(Context *p);
+bool prefix_hides(const Context *p);
+bool location_is_hidden(const Context *p, uint32_t loc);
+/* the first use of a hidden macro, "" if none */
+const char *prefix_hidden_macro(Context *p);
+unsigned counter_value(const Context *p);
 /* after main_enter's search path is gone: the unit's own options again */
 void options_restore(pp::Context *p, const pp::Opts *o);
 void pp_close(pp::Context *p);

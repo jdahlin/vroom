@@ -76,6 +76,8 @@ const char *cplusplus_prefix(const char *const *arguments, int count);
 /* whether a compile with these -fcxx- arguments parses the C preprocessor's
    tokens: all but -fcxx-dump= and -fpch-image, not yet moved to it */
 bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count);
+/* -fcxx-prefix-checked */
+bool cplusplus_prefix_checked(const char *const *arguments, int count);
 
 /* 0 if the translation unit compiled; 1 after an error, a diagnostic on
    errfd (also for a construct lowering has no rule for yet).  With
@@ -92,6 +94,10 @@ struct CplusplusPrefix;
 struct CplusplusPrefix *
 cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
                        const cc::Options *co);
+/* after a successful build: the prefix takes the job's preprocessor, which
+   the job no longer closes */
+void cplusplus_prefix_keep_context(struct CplusplusPrefix *prefix,
+                                   const pp::Opts *options);
 int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
                                   const struct CplusplusCompileOptions *o,
                                   pp::Context *p, const cc::Options *co);

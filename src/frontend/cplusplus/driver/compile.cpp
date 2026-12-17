@@ -538,6 +538,8 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
 {
     int status = finish_unit(f, here);
     const char *used = f.tokens->pp.hidden_use();
+    if (!*used && f.tokens->reads_c_preprocessor())
+        used = pp::prefix_hidden_macro(here.p);
     if (!status && used[0]) {
         dprintf(here.o->errfd,
                 "vcc: '%s' is declared only in headers this file does not "
@@ -612,6 +614,9 @@ static int analyse_translation_unit(
         answered = analysis.allocation_names_answered;
         analysis.note_prefix_end(tokens.made(), prefix_lazy);
         tokens.pp.hide_prefix_files();
+        if (tokens.reads_c_preprocessor() &&
+            tokens.files.behavior.prefix_checked)
+            pp::prefix_hide(p);
         if (getenv("VCC_FREEZE_TEST")) {
             tokens.freeze(true);
             analysis.type_table.freeze(true);
@@ -974,15 +979,22 @@ const char *cplusplus_prefix(const char *const *arguments, int count)
     return prefix;
 }
 
+bool cplusplus_prefix_checked(const char *const *arguments, int count)
+{
+    bool checked = false;
+
+    for (int i = 0; i < count; i++)
+        checked |= !strcmp(arguments[i], "-fcxx-prefix-checked");
+    return checked;
+}
+
 bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
 {
     /* an image keeps the front end's memory, not the C preprocessor's */
     bool reads = !port::image_zone_on && !port::image_zone_loaded;
 
     for (int i = 0; i < count; i++)
-        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) != 0 &&
-                 /* which names the prefix's files hide is the old one's */
-                 strcmp(arguments[i], "-fcxx-prefix-checked") != 0;
+        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) != 0;
     return reads;
 }
 
@@ -1026,6 +1038,8 @@ struct CplusplusPrefix {
     cplusplus::OwnedArray<Dependency> dependencies;
     cplusplus::OwnedArray<char> dependency_paths;
     pp::Context *context = {};
+    /* the builder's job left context open for the members */
+    bool owns_context = false;
 
     CplusplusPrefix(const CplusplusCompileOptions *o, const cc::Options *co)
         : behavior(cplusplus::compile_behavior(o, co)),
@@ -1106,7 +1120,12 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     for (const auto &embed_directory :
          common::vspan(o->embed_directories, o->embed_directory_count))
         (*built->options).embed_directories.append(embed_directory);
-    if (!(*built->pp).start(o->path)) {
+    /* the C preprocessor has been given P to read (driver/job.cpp) */
+    bool c_preprocessor =
+        cplusplus_reads_c_preprocessor(o->arguments, o->argument_count);
+    if (c_preprocessor)
+        (*built->tokens).read_c_preprocessor(*p);
+    else if (!(*built->pp).start(o->path)) {
         destroy(built);
         return {};
     }
@@ -1134,7 +1153,8 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     (*built->analysis).entity_table.freeze_details(true);
     /* a prefix that advances __COUNTER__ would start each member further on
        than its own includes do */
-    if ((*built->diagnostics).error_count || (*built->pp).counter) {
+    if ((*built->diagnostics).error_count || (*built->pp).counter ||
+        (c_preprocessor && pp::counter_value(p))) {
         destroy(built);
         return {};
     }
@@ -1211,6 +1231,13 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         OwnedObject<TokenStream> tokens_object(pp);
         TokenStream &tokens = *tokens_object;
         tokens.share_from(*prefix->tokens);
+        if (prefix->context &&
+            cplusplus_reads_c_preprocessor(o->arguments, o->argument_count)) {
+            pp::prefix_share(p, prefix->context);
+            tokens.share_c_preprocessor(*p);
+            if (files.behavior.prefix_checked)
+                pp::prefix_hide(p);
+        }
         OwnedObject<SyntaxTree> tree_object;
         SyntaxTree &tree = *tree_object;
         tree.share_from(*prefix->tree);
@@ -1262,10 +1289,26 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
     return status;
 }
 
+void cplusplus_prefix_keep_context(struct CplusplusPrefix *prefix,
+                                   const pp::Opts *options)
+{
+    /* (the job's options go with it: none of their strings is read again) */
+    static thread_local pp::Opts kept;
+    kept = *options;
+    kept.cxx_feature = {};
+    pp::options_restore(prefix->context, &kept);
+    prefix->owns_context = true;
+}
+
 void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix)
 {
     if (!prefix)
         return;
+    pp::Context *context = {};
+    if (prefix->owns_context)
+        context = prefix->context;
     prefix->~CplusplusPrefix();
     cplusplus::heap_free(prefix);
+    if (context)
+        pp::pp_close(context);
 }

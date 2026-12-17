@@ -543,6 +543,11 @@ void TokenStream::share_from(const TokenStream &base)
     floating_change_at.clone_from(base.floating_change_at);
     floating_change_to.clone_from(base.floating_change_to);
     floating_pragma_before = base.floating_pragma_before;
+    c_spellings.clone_from(base.c_spellings);
+    c_piece_end.clone_from(base.c_piece_end);
+    c_token_end.clone_from(base.c_token_end);
+    c_ahead = base.c_ahead;
+    c_has_ahead = base.c_has_ahead;
     kept.clone_from(base.kept);
     preprocessing_tokens.clone_from(base.preprocessing_tokens);
     named.clone_from(base.named);

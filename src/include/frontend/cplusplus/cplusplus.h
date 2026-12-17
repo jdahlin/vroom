@@ -889,6 +889,12 @@ class SourceFiles
         c_preprocessor = p;
         next_base = OWN_LOCATIONS;
     }
+    /* after share_from: p continues the prefix's preprocessor, the locations
+       of this class's own texts going on where they were */
+    void share_c_preprocessor(const pp::Context &p)
+    {
+        c_preprocessor = p;
+    }
     /* location as the C preprocessor names it */
     SourceLocation c_location(SourceLocation location) const;
 
