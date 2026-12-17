@@ -4039,7 +4039,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
         return AnalysisResult::WellFormed;
     /* a definition in the class's context, within the construction's */
     InstantiationContext context;
-    enter_instantiation(context, c.enclosing(), at);
+    enter_instantiation(context, scope_at(c.enclosing()), at);
     ScopedValue<EntityIndex> member_context(access_class, c);
     AnalysisResult r = define_defaulted_special_member(c, e, at);
     leave_instantiation(context);

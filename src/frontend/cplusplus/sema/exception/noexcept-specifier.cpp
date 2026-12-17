@@ -547,7 +547,7 @@ void SemanticAnalysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        const sema::VariableDeclaration e = new_variable(name, scope);
+        const sema::VariableDeclaration e = new_variable(name, scope_at(scope));
         e.declare_type(parameter.type);
         e.declare_automatic();
         if (parameter.pack_name) {
@@ -558,9 +558,9 @@ void SemanticAnalysis::open_parameter_scope(
         }
     }
     if (!pack_name && empty_pack)
-        make_bound_pack(scope, empty_pack, {});
+        make_bound_pack(scope_at(scope), empty_pack, {});
     if (pack_name && !entity_table.find(scope, pack_name))
-        make_bound_pack(scope, pack_name, {pack.data(), pack.size()});
+        make_bound_pack(scope_at(scope), pack_name, {pack.data(), pack.size()});
 }
 
 /*

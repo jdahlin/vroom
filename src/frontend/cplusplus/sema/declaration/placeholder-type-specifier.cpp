@@ -230,7 +230,7 @@ AnalysisResult SemanticAnalysis::deduced_type_supported(SyntaxRef at,
  * not decided here.
  */
 bool SemanticAnalysis::other_function_of_placeholder(EntityIndex prior,
-                                                     EntityIndex scope,
+                                                     sema::Scope scope,
                                                      QualifiedType type) const
 {
     const Entity &first = entity_table[prior];
@@ -382,7 +382,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         }
     }
     if (prior && (kind != Entity::Kind::Function ||
-                  !other_function_of_placeholder(prior, scope, type)))
+                  !other_function_of_placeholder(prior, scope_at(scope), type)))
         return not_supported_because(
             declaration, "dcl.spec.auto",
             "a placeholder redeclaration of an earlier name");
@@ -486,7 +486,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
         return placeholder_constraint(at, named_concept, replacement);
     }
     if (!invented_parameter) {
-        invented_parameter = new_typedef(0, 0);
+        invented_parameter = new_typedef(0, global_scope());
         entity_table[invented_parameter].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::TemplateParameter,
                                  invented_parameter),
@@ -1026,7 +1026,8 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                                              taken.instantiation, true);
             } else {
                 InstantiationContext context;
-                enter_instantiation(context, taken.scope, taken.declaration);
+                enter_instantiation(context, scope_at(taken.scope),
+                                    taken.declaration);
                 /* [temp.inst]/4: a member whose type is needed is used: what
                    its body breaks is an error ([temp.deduct]/8: not in the
                    immediate context of a substitution).  The outcome is kept on

@@ -126,7 +126,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                 "a qualified variable partial specialization with no "
                 "template-name");
         if (is_namespace(qualifier))
-            x = lookup_in_namespace(qualifier,
+            x = lookup_in_namespace(scope_at(qualifier),
                                     tokens.identifier(template_name.token()),
                                     LookupFilter::Any);
         else
@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(id, vt, scope, arguments);
+    r = template_id_arguments_in(id, vt, scope_at(scope), arguments);
     partial_arguments--;
     declaring_specializations--;
     if (r != AnalysisResult::WellFormed)
@@ -788,7 +788,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                                          "a qualified specialization name that "
                                          "is not a plain template-id");
         x = lookup_qualified(
-            outer, tokens.identifier(first_element(written.elements()).token()),
+            scope_at(outer),
+            tokens.identifier(first_element(written.elements()).token()),
             LookupFilter::Any);
         if (x.unknown)
             named = x.unknown_entity;
@@ -849,7 +850,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        ([namespace.memdef]/3, [temp.expl.spec]/2), or in a namespace
        enclosing it ([temp.class.spec]/5: any scope in which the primary
        may be defined; found through a using-directive) */
-    if (!declared_in_scope_of(function_templates[ct].entity, outer) &&
+    if (!declared_in_scope_of(function_templates[ct].entity, scope_at(outer)) &&
         !(is_namespace(outer) &&
           namespace_encloses(
               scope_at(outer),
@@ -880,7 +881,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(written, ct, scope, arguments);
+    r = template_id_arguments_in(written, ct, scope_at(scope), arguments);
     partial_arguments--;
     declaring_specializations--;
     if (r != AnalysisResult::WellFormed)
@@ -1255,7 +1256,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
             id = last_element(written.elements());
     }
     const sema::ScopeDeclaration scope =
-        new_block_scope(entity_table[s.entity].enclosing);
+        new_block_scope(scope_at(entity_table[s.entity].enclosing));
     for (uint32_t i = 0; i < s.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(s)[i], deduced[i]);
     SubstitutionMark mark = mark_substitution();

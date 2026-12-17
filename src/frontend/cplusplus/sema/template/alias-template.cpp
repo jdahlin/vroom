@@ -87,11 +87,11 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         }
     }
     FunctionTemplate record =
-        new_template(name, outer, n, index, first, parameters.size());
+        new_template(name, scope_at(outer), n, index, first, parameters.size());
     entity_table[record.entity].defined = true;
     record.definition = alias;
     record.is_alias = true;
-    hold_template_name(record, name, outer);
+    hold_template_name(record, name, scope_at(outer));
     return AnalysisResult::WellFormed;
 }
 

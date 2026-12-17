@@ -282,7 +282,7 @@ void SemanticAnalysis::set_typedef_alignment(EntityIndex declared,
                          alignment);
 }
 
-EntityIndex SemanticAnalysis::make_typedef_name(EntityIndex scope,
+EntityIndex SemanticAnalysis::make_typedef_name(sema::Scope scope,
                                                 uint32_t name,
                                                 QualifiedType type)
 {
@@ -743,7 +743,7 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
         uint32_t name = tokens.identifier(part.name.token());
         LookupResult r;
         if (qualified)
-            r = lookup_qualified(scope, name, LookupFilter::Scopes);
+            r = lookup_qualified(scope_at(scope), name, LookupFilter::Scopes);
         else
             r = lookup_unqualified(name, LookupFilter::Scopes);
         if (r.ambiguous || r.unknown || !r.entity)
@@ -989,7 +989,8 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                     tokens.identifier(last_element(sole.elements()).token());
                 EntityIndex held = {};
                 if (is_namespace(ns.entity))
-                    held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
+                    held = lookup_in_namespace(scope_at(ns.entity), nm,
+                                               LookupFilter::Any)
                                .unknown_entity;
                 else if (is_class_entity(ns.entity))
                     held = entity_table.find(ns.entity, nm);
@@ -1626,7 +1627,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (m.qualifier && has_default_arguments && !added_member_defaults) {
         /* what calls of the member have is not known */
         LookupResult found = lookup_qualified(
-            m.qualifier, tokens.identifier(m.id), LookupFilter::Any);
+            scope_at(m.qualifier), tokens.identifier(m.id), LookupFilter::Any);
         if (found.entity &&
             entity_table[found.entity].kind == Entity::Kind::Function) {
             OwnedArray<EntityIndex> set;

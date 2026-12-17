@@ -52,7 +52,7 @@ bool SemanticAnalysis::scalar_type(TypeIndex t) const
  */
 AnalysisResult
 SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
-                                       bool in_scope, EntityIndex scope,
+                                       bool in_scope, sema::Scope scope,
                                        TypeIndex &type, bool &found)
 {
     found = false;
@@ -92,7 +92,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
             "a destructor name after ~ that is not an identifier");
     TokenIndex t = written.token();
     uint32_t id = tokens.identifier(t);
-    if (in_scope && scope &&
+    if (in_scope && !scope.global() &&
         entity_table[scope].kind == Entity::Kind::ClassType &&
         entity_table[scope].name == id) {
         /* [class.pre]/2: the injected-class-name, the class's own name in
@@ -266,7 +266,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 if (last)
                     filter = LookupFilter::Types;
                 if (in_scope)
-                    x = lookup_qualified(scope, id, filter);
+                    x = lookup_qualified(scope_at(scope), id, filter);
                 else
                     x = lookup_unqualified(id, filter);
                 if (last && !x.entity && !x.ambiguous && !x.unknown) {
@@ -276,8 +276,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                        '~T' in namespace N) */
                     LookupResult space;
                     if (in_scope)
-                        space =
-                            lookup_qualified(scope, id, LookupFilter::Scopes);
+                        space = lookup_qualified(scope_at(scope), id,
+                                                 LookupFilter::Scopes);
                     else
                         space = lookup_unqualified(id, LookupFilter::Scopes);
                     if (space.entity && is_namespace(space.entity))
@@ -341,7 +341,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 qualifier = entity_table[scope].type.unqualified();
             }
         }
-        VTRY(r5, destructor_type_name(n, name, in_scope, scope, named, found));
+        VTRY(r5, destructor_type_name(n, name, in_scope, scope_at(scope), named,
+                                      found));
         if (!found || named != qualifier)
             return ill_formed(n,
                               "the second type-name of a destructor's "
@@ -379,12 +380,14 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         bool matches = false;
         bool ambiguous = false;
         if (c) {
-            VTRY(r4, destructor_type_name(n, name, true, c, named, found));
+            VTRY(r4, destructor_type_name(n, name, true, scope_at(c), named,
+                                          found));
             matches = found && named == object_type;
             ambiguous = found && !named;
         }
         if (!matches) {
-            VTRY(r3, destructor_type_name(n, name, false, 0, named, found));
+            VTRY(r3, destructor_type_name(n, name, false, global_scope(), named,
+                                          found));
             matches = found && named == object_type;
             ambiguous = ambiguous || (found && !named);
         }

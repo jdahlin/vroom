@@ -151,7 +151,7 @@ Entity::Kind SemanticAnalysis::value_argument_entity_kind(QualifiedType t) const
 /* the parameter's name in scope as its argument: [temp.arg.type]'s type,
    or [temp.arg.nontype]'s value, a prvalue ([temp.param]/8) that
    enumerator_value gives as an enumerator's */
-void SemanticAnalysis::bind_template_argument(EntityIndex scope,
+void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                                               EntityIndex parameter,
                                               const TemplateArgument &a)
 {
@@ -326,7 +326,7 @@ EntityIndex SemanticAnalysis::argument_scope(
             return argument_scopes[found - 1].scope;
         }
     }
-    const sema::ScopeDeclaration scope = new_block_scope(outer);
+    const sema::ScopeDeclaration scope = new_block_scope(scope_at(outer));
     for (uint32_t i = 0; i < count; i++) {
         EntityIndex parameter = template_parameter_entities[first + i];
         if (!forwarded.empty() && forwarded[i]) {
@@ -371,7 +371,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                 entity_table[bound].kind == Entity::Kind::DependentValue)
                 return bound;
         if (written.is_identifier())
-            return new_dependent_value(0, 0);
+            return new_dependent_value(0, global_scope());
     }
     QualifiedType type;
     if (!written.is_token())
@@ -406,7 +406,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                 return d;
         }
     }
-    EntityIndex e = new_dependent_value(0, 0);
+    EntityIndex e = new_dependent_value(0, global_scope());
     entity_table[e].type = type;
     /* (a literal has no node a type could keep: its token) */
     if (written.is_token())
@@ -2206,7 +2206,8 @@ AnalysisResult SemanticAnalysis::template_template_argument(
             return not_supported_because(
                 at, "temp.arg.template",
                 "a template template argument qualified by a non-namespace");
-        x = lookup_qualified(scope.entity, tokens.identifier(name.token()),
+        x = lookup_qualified(scope_at(scope.entity),
+                             tokens.identifier(name.token()),
                              LookupFilter::Any);
     } else {
         x = lookup_unqualified(tokens.identifier(name.token()),

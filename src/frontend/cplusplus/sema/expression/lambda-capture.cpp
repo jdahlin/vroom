@@ -407,7 +407,7 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
     /* a local entity of a function the lambda is not in: of a local
        class's member function's enclosing function */
     EntityIndex owner = enclosing_function(entity_table, e);
-    bool reachable = local_reachable(owner);
+    bool reachable = local_reachable(scope_at(owner));
     if (!reachable || (owner != function_state.function && !current_lambda()))
         return not_supported_because(
             n, "basic.def.odr",
@@ -542,8 +542,8 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
                                        "expr.prim.lambda.capture");
     }
     for (uint32_t k = 0; k < count; k++) {
-        EntityIndex v = make_automatic_variable(0, tokens.identifier(name),
-                                                QualifiedType());
+        EntityIndex v = make_automatic_variable(
+            global_scope(), tokens.identifier(name), QualifiedType());
         entity_table.add_declaration(v, n);
         QualifiedType type = placeholder_type(false);
         if (by_reference)
@@ -600,7 +600,7 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult SemanticAnalysis::bind_init_captures(EntityIndex scope)
+AnalysisResult SemanticAnalysis::bind_init_captures(sema::Scope scope)
 {
     Optional<LambdaContext &> l = current_lambda();
     for (size_t i = l->first_capture; i < lambda_captures.size(); i++) {
@@ -707,7 +707,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
         return AnalysisResult::WellFormed;
     }
     EntityIndex owner = enclosing_function(entity_table, e);
-    bool reachable = local_reachable(owner);
+    bool reachable = local_reachable(scope_at(owner));
     if (!reachable)
         /* of a function enclosing a local class whose member function
            the lambda is in */
@@ -746,7 +746,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
  * specialization's body (analysed from wherever it is called) has no
  * lambda on the stack for.
  */
-bool SemanticAnalysis::local_reachable(EntityIndex owner) const
+bool SemanticAnalysis::local_reachable(sema::Scope owner) const
 {
     EntityIndex f = function_state.function;
     for (unsigned guard = 0; f && guard < 64; guard++) {
@@ -1110,7 +1110,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                 if (captured)
                     continue;
                 EntityIndex owner = enclosing_function(entity_table, e);
-                bool reachable = local_reachable(owner);
+                bool reachable = local_reachable(scope_at(owner));
                 if (!reachable)
                     continue;
                 const struct Type kind = type_table[x.type.unqualified()];

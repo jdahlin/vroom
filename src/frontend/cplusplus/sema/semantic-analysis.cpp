@@ -188,7 +188,7 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
    namespace target: it is in target or encloses it (a namespace definition
    in it), or encloses a namespace a using-directive nominates, or it is in
    no namespace */
-bool SemanticAnalysis::unparsed_scope_reaches(EntityIndex scope,
+bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
                                               EntityIndex target) const
 {
     if (!is_namespace(scope) ||
@@ -206,7 +206,7 @@ bool SemanticAnalysis::unparsed_may_declare_visible(
 {
     EntityIndex here = enclosing_namespace(current_scope);
     auto visible = [&](EntityIndex scope) {
-        return unparsed_scope_reaches(scope, here) ||
+        return unparsed_scope_reaches(scope_at(scope), here) ||
                std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
                    return namespace_encloses(scope_at(scope), scope_at(s));
                });
@@ -228,7 +228,7 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
     if (!is_namespace(target))
         target = enclosing_namespace(scope_at(target));
     for (const UnparsedRange &u : unparsed_declarations) {
-        if (!unparsed_scope_reaches(u.scope, target) ||
+        if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
             continue;
         /* [namespace.memdef]/2: a declaration of an enclosing namespace
@@ -935,7 +935,8 @@ void SemanticAnalysis::begin_translation_unit()
                 cv_none);
             va_list = type_table.array_of(tag, 1);
         }
-        make_typedef_name(0, id, QualifiedType::make(va_list, cv_none));
+        make_typedef_name(global_scope(), id,
+                          QualifiedType::make(va_list, cv_none));
     }
     /* [impl.clang] __int128_t and __uint128_t, as the parser's names */
     static const struct {
@@ -947,7 +948,7 @@ void SemanticAnalysis::begin_translation_unit()
     for (const auto &t : int128_names) {
         uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
         make_typedef_name(
-            0, id,
+            global_scope(), id,
             QualifiedType::make(type_table.fundamental(t.type), cv_none));
     }
 }
@@ -1002,8 +1003,9 @@ void SemanticAnalysis::check_late_undeclared_calls()
             continue;
         bool found = false;
         for (uint32_t i = 0; i < c.space_count && !found; i++)
-            found = declared_in(late_undeclared_spaces[c.first_space + i],
-                                c.name, LookupFilter::Any) != EntityIndex{};
+            found =
+                declared_in(scope_at(late_undeclared_spaces[c.first_space + i]),
+                            c.name, LookupFilter::Any) != EntityIndex{};
         if (found)
             continue;
         (void)ill_formed_at_token(c.at, "use of an undeclared identifier",

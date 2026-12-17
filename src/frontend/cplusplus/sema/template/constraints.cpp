@@ -49,11 +49,11 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
     FunctionTemplate record =
-        new_template(name, outer, n, index, first, parameters.size());
+        new_template(name, scope_at(outer), n, index, first, parameters.size());
     entity_table[record.entity].defined = true;
     record.definition = definition;
     record.is_concept = true;
-    hold_template_name(record, name, outer);
+    hold_template_name(record, name, scope_at(outer));
     return AnalysisResult::WellFormed;
 }
 
@@ -93,7 +93,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
     if (any) {
         const FunctionTemplate c = function_templates[ct];
         const sema::ScopeDeclaration scope =
-            new_block_scope(entity_table[c.entity].enclosing);
+            new_block_scope(scope_at(entity_table[c.entity].enclosing));
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
             EntityIndex p = template_parameters_of(c)[i];
@@ -157,9 +157,9 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
         if (!ns.entity)
             return not_supported_because(
                 q, "temp.param", "a type-constraint with an unknown qualifier");
-        LookupResult found =
-            lookup_qualified(ns.entity, tokens.identifier(concept_name.token()),
-                             LookupFilter::Any);
+        LookupResult found = lookup_qualified(
+            scope_at(ns.entity), tokens.identifier(concept_name.token()),
+            LookupFilter::Any);
         if (!found.ambiguous) {
             if (found.entity)
                 named = found.entity;
@@ -388,7 +388,7 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
                                    {arguments.begin(), arguments.size()});
     const FunctionTemplate c = function_templates[ct];
     const sema::ScopeDeclaration scope =
-        new_block_scope(entity_table[c.entity].enclosing);
+        new_block_scope(scope_at(entity_table[c.entity].enclosing));
     for (uint32_t i = 0; i < c.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(c)[i],
                                arguments[i]);
@@ -457,7 +457,7 @@ bool SemanticAnalysis::mentions_invalid_parameter(SyntaxElement e)
  * template's, not this substitution's.
  */
 AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
-                                                      EntityIndex scope,
+                                                      sema::Scope scope,
                                                       TokenIndex horizon,
                                                       bool &satisfied)
 {
@@ -725,7 +725,7 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
     if (members)
         e = entity_table.find(members, tokens.identifier(i));
     if (!e)
-        e = constraint_name(entity_table[t].enclosing, i);
+        e = constraint_name(scope_at(entity_table[t].enclosing), i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return 0;
@@ -818,7 +818,7 @@ bool SemanticAnalysis::template_parameter_entity_is_pack(EntityIndex p) const
 }
 
 bool SemanticAnalysis::outer_parameter_clashes(EntityIndex t,
-                                               EntityIndex outer) const
+                                               sema::Scope outer) const
 {
     EntityIndex own =
         constraint_own_type_parameter(t, entity_table[outer].value);
@@ -873,7 +873,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                     stand = o;
             if (!stand.parameter) {
                 stand.parameter = pe;
-                stand.stand_in = new_typedef(0, 0);
+                stand.stand_in = new_typedef(0, global_scope());
                 entity_table[stand.stand_in].value = entity_table[pe].value;
                 stand.type = type_table.of_entity(Type::Kind::TemplateParameter,
                                                   stand.stand_in);
@@ -915,7 +915,8 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
         }
         if (!rebind_scope)
             rebind_scope = open_scope({}, true);
-        const sema::TypedefDeclaration shadow = new_typedef(name, rebind_scope);
+        const sema::TypedefDeclaration shadow =
+            new_typedef(name, scope_at(rebind_scope));
         shadow.declare_type(type);
         entity_table.bind(rebind_scope, name, shadow);
     }
@@ -1186,7 +1187,7 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
 
 /* what token i names, looked up from scope outward, the global namespace
    (0) last: the entity of the nearest scope that declares the name */
-EntityIndex SemanticAnalysis::constraint_name(EntityIndex scope,
+EntityIndex SemanticAnalysis::constraint_name(sema::Scope scope,
                                               TokenIndex i) const
 {
     uint32_t name = tokens.identifier(i);
@@ -1199,13 +1200,14 @@ EntityIndex SemanticAnalysis::constraint_name(EntityIndex scope,
     }
 }
 
-EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
+EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    uint32_t name) const
 {
     for (EntityIndex s = scope;; s = entity_table[s].enclosing) {
         EntityIndex e{};
         if (!s || entity_table[s].kind == Entity::Kind::NamespaceEntity)
-            e = lookup_in_namespace(s, name, LookupFilter::Scopes).entity;
+            e = lookup_in_namespace(scope_at(s), name, LookupFilter::Scopes)
+                    .entity;
         else
             e = entity_table.find(s, name);
         if (e || !s)
@@ -1213,11 +1215,11 @@ EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
     }
 }
 
-EntityIndex SemanticAnalysis::constraint_concept(EntityIndex scope,
+EntityIndex SemanticAnalysis::constraint_concept(sema::Scope scope,
                                                  TokenIndex i) const
 {
     EntityIndex e = constraint_name(scope, i);
-    if (!e && scope &&
+    if (!e && !scope.global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && concept_of(e))
@@ -1236,7 +1238,7 @@ EntityIndex SemanticAnalysis::constraint_member(EntityIndex ns,
     EntityIndex e = entity_table.find(ns, name);
     if (e)
         return e;
-    LookupResult x = lookup_qualified(ns, name, LookupFilter::Any);
+    LookupResult x = lookup_qualified(scope_at(ns), name, LookupFilter::Any);
     EntityIndex found = x.entity;
     if (!found)
         found = x.unknown_entity;
@@ -1245,11 +1247,11 @@ EntityIndex SemanticAnalysis::constraint_member(EntityIndex ns,
     return e;
 }
 
-EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
+EntityIndex SemanticAnalysis::constraint_class_template(sema::Scope scope,
                                                         TokenIndex i) const
 {
     EntityIndex e = constraint_name(scope, i);
-    if (!e && scope &&
+    if (!e && !scope.global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && class_template_of(e))
@@ -1262,11 +1264,11 @@ EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
     return 0;
 }
 
-Optional<sema::Class> SemanticAnalysis::constraint_class(EntityIndex scope,
+Optional<sema::Class> SemanticAnalysis::constraint_class(sema::Scope scope,
                                                          TokenIndex i) const
 {
     EntityIndex e = constraint_name(scope, i);
-    if (!e && scope &&
+    if (!e && !scope.global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && entity_table[e].kind == Entity::Kind::ClassType)
@@ -1372,14 +1374,15 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         EntityIndex named = 0;
         if (qualified) {
             LookupResult found = lookup_qualified(
-                lookup_scope, tokens.identifier(concept_name.token()),
+                scope_at(lookup_scope), tokens.identifier(concept_name.token()),
                 LookupFilter::Any);
             if (found.entity)
                 named = found.entity;
             else if (found.unknown_entity)
                 named = found.unknown_entity;
         } else {
-            named = constraint_concept(lookup_scope, concept_name.token());
+            named = constraint_concept(scope_at(lookup_scope),
+                                       concept_name.token());
         }
         TemplateRef ct = 0;
         if (named)
@@ -1432,7 +1435,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 arguments.append(make_pack({}));
             AnalysisResult r = AnalysisResult::WellFormed;
             if (rest != 1 || defaulted_tail)
-                r = template_id_arguments_in(x.constraint, ct, scope,
+                r = template_id_arguments_in(x.constraint, ct, scope_at(scope),
                                              arguments);
             if (r != AnalysisResult::WellFormed)
                 return r;
@@ -1504,7 +1507,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         substituting++;
         SubstitutionMark mark = mark_substitution();
         AnalysisResult pr = function_template_declarator(
-            ft.declarator, lead, member_of, scope, s, m, type);
+            ft.declarator, lead, member_of, scope_at(scope), s, m, type);
         substituting--;
         if (pr == AnalysisResult::WellFormed) {
             open_parameter_scope();
@@ -1540,8 +1543,9 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                                     cv & (cv_const | cv_volatile))),
                                 cv_none);
     }
-    AnalysisResult r = constraint_satisfied(
-        constraint, constraint_scope, ft.declaration.first_token(), satisfied);
+    AnalysisResult r =
+        constraint_satisfied(constraint, scope_at(constraint_scope),
+                             ft.declaration.first_token(), satisfied);
     constraints_in_progress.resize(constraints_in_progress.size() - 1);
     return r;
 }
@@ -1565,7 +1569,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
     satisfied = true;
     const struct FunctionTemplate ft = function_templates[function_template];
     const sema::ScopeDeclaration scope =
-        new_block_scope(entity_table[ft.entity].enclosing);
+        new_block_scope(scope_at(entity_table[ft.entity].enclosing));
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(ft)[i], values[i]);
     const struct Type function =

@@ -312,7 +312,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
                 break;
         }
     }
-    const sema::VariableDeclaration e = new_variable(symbol_name, c);
+    const sema::VariableDeclaration e = new_variable(symbol_name, scope_at(c));
     /* [impl.defects] const union { ... }; as a member: the members are
        taken as not const, so that only a program assigning one, ill-formed,
        is told apart (and an overload on a non-const reference to one) */
@@ -755,7 +755,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             scope = q.entity;
         } else {
             LookupResult found = lookup_in_namespace(
-                q.entity, tokens.identifier(head_name), LookupFilter::Types);
+                scope_at(q.entity), tokens.identifier(head_name),
+                LookupFilter::Types);
             /* [class.pre]/3: the class-head-name of a qualified class
                definition names a class the namespace declared before:
                none, or a typedef-name, is ill-formed */
@@ -900,7 +901,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         uint32_t member_name = tokens.identifier(head_name);
         EntityIndex member = entity_table.find(outer->index(), member_name);
         if (!member) {
-            member = declare_class(outer->index(), member_name, false);
+            member =
+                declare_class(scope_at(outer->index()), member_name, false);
             entity_table[member].access = declaration_access;
         }
         if (entity_table[member].kind == Entity::Kind::ClassType &&
@@ -934,7 +936,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         c = instantiations[InstantiationRef::from_number(specialization)]
                 .specialization;
         if (!c)
-            c = new_class(name, scope);
+            c = new_class(name, scope_at(scope));
         entity_table[c].linkage_of_name = Entity::Linkage::External;
         if (within_unnamed_namespace(scope_at(scope)))
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
@@ -963,13 +965,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 function_templates[TemplateRef::from_number(record.pattern)];
             for (auto [i, argument] : enumerate(template_arguments.run(
                      record.first_deduced, ps.parameter_count)))
-                bind_template_argument(c, template_parameters_of(ps)[i],
-                                       argument);
+                bind_template_argument(scope_at(c),
+                                       template_parameters_of(ps)[i], argument);
         } else {
             for (auto [i, argument] : enumerate(template_arguments.run(
                      record.first_argument, ft.parameter_count)))
-                bind_template_argument(c, template_parameters_of(ft)[i],
-                                       argument);
+                bind_template_argument(scope_at(c),
+                                       template_parameters_of(ft)[i], argument);
         }
     } else if (!unnamed) {
         id = head_name;
@@ -1024,7 +1026,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     } else if (unnamed) {
         /* [basic.link]/4: an unnamed class has no linkage until a typedef
            names it for linkage purposes (declare) */
-        c = new_class(0, scope);
+        c = new_class(0, scope_at(scope));
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
         /* [impl.clang] one that is a member of a class has the class's
@@ -1081,7 +1083,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                               "a union, and only to one",
                               "dcl.type.elab");
     } else {
-        c = new_class(name, scope);
+        c = new_class(name, scope_at(scope));
         /* [basic.link]/2.3: a local class's name has no linkage; a nested
            class's is its enclosing class's */
         /* [basic.link]/4: a named class of namespace scope has the
@@ -1869,8 +1871,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             type = dependent_written_type(n);
             return AnalysisResult::WellFormed;
         }
-        LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
-                                              LookupFilter::Types);
+        LookupResult found = lookup_qualified(
+            scope_at(q.entity), tokens.identifier(t), LookupFilter::Types);
         if (found.ambiguous)
             return ill_formed_at_token(t,
                                        "the use of a name is ill-formed if "
@@ -1965,7 +1967,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 uint32_t identifier = tokens.identifier(name.token());
                 LookupResult x;
                 if (qualified)
-                    x = lookup_qualified(scope, identifier, LookupFilter::Any);
+                    x = lookup_qualified(scope_at(scope), identifier,
+                                         LookupFilter::Any);
                 else
                     x = lookup_unqualified(identifier, LookupFilter::Any);
                 named = x.entity;
@@ -2072,8 +2075,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                a nested class Y may be declared in class X and later defined
                in the definition of class X or be later defined in a
                namespace scope enclosing the definition of class X." */
-            c = declare_class(scope_of(defining_class), name, is_union,
-                              n.first_token());
+            c = declare_class(scope_at(scope_of(defining_class)), name,
+                              is_union, n.first_token());
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
                 entity_table[scope_of(defining_class)].linkage_of_name;
@@ -2136,7 +2139,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 "a class declaration of a name bound to a non-class, "
                 "non-variable, non-function entity");
         } else {
-            c = declare_class(target, name, is_union, n.first_token());
+            c = declare_class(scope_at(target), name, is_union,
+                              n.first_token());
             type = entity_table[c].type.unqualified();
             return declared(c);
         }
@@ -2200,7 +2204,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                     n, "basic.lookup.elab",
                     "an undeclared elaborated class name bound by using or by "
                     "a declaration that was not analysed");
-            c = declare_class(target, name, is_union, n.first_token());
+            c = declare_class(scope_at(target), name, is_union,
+                              n.first_token());
             type = entity_table[c].type.unqualified();
             return declared(c);
         }
@@ -2248,7 +2253,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
  * defines it.  [basic.scope.hiding]/2: a variable or function of the name
  * declared in the scope hides it.
  */
-sema::Class SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
+sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
                                             bool is_union, TokenIndex class_key)
 {
     const sema::Class c = new_class(name, scope);
@@ -2258,7 +2263,8 @@ sema::Class SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
         entity_table[c].linkage_of_name = Entity::Linkage::External;
         if (within_unnamed_namespace(scope_at(scope)))
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
-    } else if (scope && entity_table[scope].kind == Entity::Kind::ClassType) {
+    } else if (!scope.global() &&
+               entity_table[scope].kind == Entity::Kind::ClassType) {
         entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
     entity_table[c].union_ = is_union;
@@ -2498,7 +2504,8 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
        class template belongs to the befriended entity */
     if (friend_head.name)
         for (const FriendRecord &f : friends)
-            if ((friend_names_class(f, friend_head.scope, friend_head.name) ||
+            if ((friend_names_class(f, scope_at(friend_head.scope),
+                                    friend_head.name) ||
                  friend_names(f, entity_table.find(friend_head.scope,
                                                    friend_head.name))) &&
                 as_member_of(f.granting))

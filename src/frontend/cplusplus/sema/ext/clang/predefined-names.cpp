@@ -1165,7 +1165,7 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
                     .entity;
             if (!scope || !is_namespace(scope))
                 return false;
-            found = lookup_qualified(scope, tokens.identifier(k + 2),
+            found = lookup_qualified(scope_at(scope), tokens.identifier(k + 2),
                                      LookupFilter::Any)
                         .entity;
             close = k + 3;

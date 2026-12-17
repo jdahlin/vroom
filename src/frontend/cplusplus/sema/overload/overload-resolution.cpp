@@ -548,7 +548,7 @@ bool SemanticAnalysis::declared_after_source_order(EntityIndex e) const
 }
 
 bool SemanticAnalysis::declared_past_horizon(EntityIndex e,
-                                             EntityIndex space) const
+                                             sema::Scope space) const
 {
     uint32_t d = entity_table[e].first_declaration;
     return entity_table[e].enclosing == space && d &&

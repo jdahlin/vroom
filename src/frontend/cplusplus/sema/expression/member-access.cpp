@@ -954,8 +954,9 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the
                enumerator e, E1 evaluated first (TLI.ReciprocalEstimate::
                Disabled) */
-            LookupResult found = lookup_qualified(
-                qscope.entity, tokens.identifier(name), LookupFilter::Any);
+            LookupResult found =
+                lookup_qualified(scope_at(qscope.entity),
+                                 tokens.identifier(name), LookupFilter::Any);
             if (!found.entity || found.ambiguous || found.unknown ||
                 entity_table[found.entity].kind != Entity::Kind::Enumerator)
                 return not_supported_because(n, "expr.ref",

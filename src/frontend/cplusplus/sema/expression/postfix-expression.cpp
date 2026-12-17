@@ -329,7 +329,8 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     EntityIndex info = typeid_class;
     if (!info && std_ && is_namespace(std_) && std_namespace(scope_at(std_))) {
         LookupResult found = lookup_in_namespace(
-            std_, tokens.pp.identifier("type_info", 9) + 1, LookupFilter::Any);
+            scope_at(std_), tokens.pp.identifier("type_info", 9) + 1,
+            LookupFilter::Any);
         if (found.ambiguous)
             return not_supported_because(
                 n, "namespace.qual", "an ambiguous lookup of std::type_info");
@@ -430,7 +431,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             if (qscope.global)
                 scope = {};
             LookupResult qf = lookup_qualified(
-                scope, tokens.identifier(head_parts.second.token()),
+                scope_at(scope), tokens.identifier(head_parts.second.token()),
                 LookupFilter::Any);
             if (!qf.entity && !qf.ambiguous)
                 deduced_ct = class_template_for_deduction(qf.unknown_entity);
@@ -484,8 +485,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             if (qscope.global)
                 scope = {};
             TokenIndex at = head_parts.second.token();
-            LookupResult found = lookup_qualified(scope, tokens.identifier(at),
-                                                  LookupFilter::Any);
+            LookupResult found = lookup_qualified(
+                scope_at(scope), tokens.identifier(at), LookupFilter::Any);
             EntityIndex e = found.entity;
             if (found.ambiguous || found.unknown)
                 e = {};
@@ -1653,7 +1654,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         RefQualifier saved_ref = function_ref;
         OwnedArray<ParameterMeaning> saved_params =
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
-        const sema::ScopeDeclaration param_scope = new_block_scope(outer_scope);
+        const sema::ScopeDeclaration param_scope =
+            new_block_scope(scope_at(outer_scope));
         for (EntityIndex parameter : template_parameters_of(ct_rec)) {
             EntityIndex pe = parameter;
             if (entity_table[pe].name)
@@ -1823,7 +1825,7 @@ SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
                     .into(scope) == AnalysisResult::WellFormed &&
             scope.entity && diagnostics.error_count == errors)
             x = lookup_qualified(
-                scope.entity,
+                scope_at(scope.entity),
                 tokens.identifier(last_element(named.elements()).token()),
                 LookupFilter::Any);
     }
@@ -2289,7 +2291,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 }
                 for (EntityIndex o = x.entity; o && !first_early;
                      o = entity_table[o].details().next_overload)
-                    if (!declared_past_horizon(o, x.found_in))
+                    if (!declared_past_horizon(o, scope_at(x.found_in)))
                         first_early = o;
             }
             if (!held.empty()) {
@@ -2575,7 +2577,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     if (hiding_late) {
         size_t kept = 0;
         for (EntityIndex e : set)
-            if (!declared_past_horizon(e, hides_late))
+            if (!declared_past_horizon(e, scope_at(hides_late)))
                 set[kept++] = e;
         set.resize(kept);
     }
@@ -2841,7 +2843,7 @@ AnalysisResult SemanticAnalysis::member_callee(
             VTRY(declared,
                  named_assignment_operators(class_of(scope.entity), callee));
         }
-        x = lookup_qualified(scope.entity, tokens.identifier(name),
+        x = lookup_qualified(scope_at(scope.entity), tokens.identifier(name),
                              LookupFilter::Any);
         named_in = scope.entity;
     } else {
@@ -2969,7 +2971,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
     LookupResult x;
     bool member = qualified && !is_namespace(scope.entity);
     if (qualified)
-        x = lookup_qualified(scope.entity, tokens.identifier(name),
+        x = lookup_qualified(scope_at(scope.entity), tokens.identifier(name),
                              LookupFilter::Any);
     else
         x = lookup_unqualified(tokens.identifier(name), LookupFilter::Any);

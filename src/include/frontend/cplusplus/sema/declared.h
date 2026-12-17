@@ -282,34 +282,34 @@ VCC_HANDLE_OF(DependentWritten, dependent_written,
 #undef VCC_HANDLE_OF
 
 inline sema::ClassDeclaration SemanticAnalysis::new_class(uint32_t name,
-                                                          EntityIndex scope)
+                                                          sema::Scope scope)
 {
     return {*this, entity_table.make(Entity::Kind::ClassType, name, scope)};
 }
 inline sema::StructuredBindingDeclaration
-SemanticAnalysis::new_structured_binding(uint32_t name, EntityIndex scope)
+SemanticAnalysis::new_structured_binding(uint32_t name, sema::Scope scope)
 {
     return {*this,
             entity_table.make(Entity::Kind::StructuredBinding, name, scope)};
 }
 inline sema::PackDeclaration SemanticAnalysis::new_pack(uint32_t name,
-                                                        EntityIndex scope)
+                                                        sema::Scope scope)
 {
     return {*this, entity_table.make(Entity::Kind::Pack, name, scope)};
 }
 inline sema::EnumerationDeclaration
-SemanticAnalysis::new_enumeration(uint32_t name, EntityIndex scope)
+SemanticAnalysis::new_enumeration(uint32_t name, sema::Scope scope)
 {
     return {*this, entity_table.make(Entity::Kind::Enumeration, name, scope)};
 }
 inline sema::DependentValueDeclaration
-SemanticAnalysis::new_dependent_value(uint32_t name, EntityIndex scope)
+SemanticAnalysis::new_dependent_value(uint32_t name, sema::Scope scope)
 {
     return {*this,
             entity_table.make(Entity::Kind::DependentValue, name, scope)};
 }
 inline sema::DependentWrittenDeclaration
-SemanticAnalysis::new_dependent_written(uint32_t name, EntityIndex scope)
+SemanticAnalysis::new_dependent_written(uint32_t name, sema::Scope scope)
 {
     return {*this,
             entity_table.make(Entity::Kind::DependentWritten, name, scope)};
@@ -358,28 +358,28 @@ SemanticAnalysis::new_specialization(const InstantiationRecord &record)
 }
 
 inline sema::FunctionDeclaration
-SemanticAnalysis::new_function(uint32_t name, EntityIndex scope)
+SemanticAnalysis::new_function(uint32_t name, sema::Scope scope)
 {
     return {*this, entity_table.make(Entity::Kind::Function, name, scope)};
 }
 inline sema::VariableDeclaration
-SemanticAnalysis::new_variable(uint32_t name, EntityIndex scope)
+SemanticAnalysis::new_variable(uint32_t name, sema::Scope scope)
 {
     return {*this, entity_table.make(Entity::Kind::Variable, name, scope)};
 }
 inline sema::TypedefDeclaration SemanticAnalysis::new_typedef(uint32_t name,
-                                                              EntityIndex scope)
+                                                              sema::Scope scope)
 {
     return {*this, entity_table.make(Entity::Kind::TypedefName, name, scope)};
 }
 inline sema::NamespaceDeclaration
-SemanticAnalysis::new_namespace(uint32_t name, EntityIndex scope)
+SemanticAnalysis::new_namespace(uint32_t name, sema::Scope scope)
 {
     return {*this,
             entity_table.make(Entity::Kind::NamespaceEntity, name, scope)};
 }
 inline sema::ScopeDeclaration
-SemanticAnalysis::new_block_scope(EntityIndex outer)
+SemanticAnalysis::new_block_scope(sema::Scope outer)
 {
     return {*this, entity_table.make(Entity::Kind::BlockScope, 0, outer)};
 }

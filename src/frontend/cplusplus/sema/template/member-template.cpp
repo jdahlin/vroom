@@ -145,8 +145,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     Specified s;
     DeclaratorMeaning m;
     QualifiedType type;
-    VTRY(r,
-         function_template_declarator(definition, lead, c, scope, s, m, type));
+    VTRY(r, function_template_declarator(definition, lead, c, scope_at(scope),
+                                         s, m, type));
     /* [dcl.fct]/6 (C++23): an explicit object parameter: no `this`, the
        object is the first argument (as a static member's list) */
     bool explicit_object = function_explicit_object;
@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             entity_table.set(copy, &EntityDetails::next_overload, 0);
             entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
             const sema::FunctionDeclaration shadow =
-                new_function(name, copy.enclosing);
+                new_function(name, scope_at(copy.enclosing));
             EntityIndex held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of,
@@ -290,7 +290,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                 entity_table.set(other, &EntityDetails::using_shadow_of,
                                  introduced);
                 const sema::FunctionDeclaration copied =
-                    new_function(name, other.enclosing);
+                    new_function(name, scope_at(other.enclosing));
                 entity_table[copied] = other;
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, copied);

@@ -939,8 +939,8 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
     const EntityIndex scope = entity_table[f].enclosing;
     disjunctions_expanded = 0;
     constraint_atoms_truncated = false;
-    constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
-    constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
+    constraint_atoms(first_element(cf.elements(1)), scope_at(scope), env, a, 0);
+    constraint_atoms(first_element(cg.elements(1)), scope_at(scope), env, b, 0);
     bool f_sub_g = atoms_subsume(a, b);
     bool g_sub_f = atoms_subsume(b, a);
     if (f_sub_g && !g_sub_f)
@@ -967,7 +967,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
     }
     auto add = [&](SyntaxElement constraint) {
         if (constraint)
-            constraint_atoms(constraint, scope, env, atoms, 0);
+            constraint_atoms(constraint, scope_at(scope), env, atoms, 0);
     };
     add(trailing_constraint(ft.declaration));
     if (!ft.implicit_guide || !ft.guide_constructor)
@@ -986,7 +986,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
    looked up as members, through inline namespaces), scope if unknown */
-EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
+EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    SyntaxElement q)
 {
     EntityIndex from = 0;
@@ -995,9 +995,10 @@ EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
             continue;
         EntityIndex named = 0;
         if (from)
-            named = lookup_qualified(from, tokens.identifier(x.token()),
-                                     LookupFilter::Any)
-                        .entity;
+            named =
+                lookup_qualified(scope_at(from), tokens.identifier(x.token()),
+                                 LookupFilter::Any)
+                    .entity;
         else
             named = constraint_name(scope, x.token());
         if (!named)
@@ -1009,7 +1010,7 @@ EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
     return from;
 }
 
-EntityIndex SemanticAnalysis::constraint_member_concept(EntityIndex scope,
+EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
                                                         TokenIndex i)
 {
     EntityIndex e = constraint_concept(scope, i);
@@ -1073,7 +1074,7 @@ bool SemanticAnalysis::atoms_subsume(const OwnedArray<uint64_t> &p,
  * disjunctive normal form (clause_end).
  */
 void SemanticAnalysis::constraint_atoms(
-    SyntaxElement e, EntityIndex scope,
+    SyntaxElement e, sema::Scope scope,
     const OwnedArray<ConstraintBinding> &env, OwnedArray<uint64_t> &atoms,
     unsigned depth)
 {
@@ -1117,7 +1118,8 @@ void SemanticAnalysis::constraint_atoms(
         SyntaxElement last = last_element(id.elements());
         if (id.size() == 2 &&
             first_element(id.elements()).is(SyntaxKind::NestedNameSpecifier)) {
-            from = constraint_qualifier(from, first_element(id.elements()));
+            from = constraint_qualifier(scope_at(from),
+                                        first_element(id.elements()));
         } else if (id.size() != 1) {
             break;
         }
@@ -1126,7 +1128,7 @@ void SemanticAnalysis::constraint_atoms(
     if (id.is(SyntaxKind::SimpleTemplateId) && id.size() >= 4 &&
         first_element(id.elements()).is_token() && depth < 32) {
         EntityIndex named = constraint_member_concept(
-            from, first_element(id.elements()).token());
+            scope_at(from), first_element(id.elements()).token());
         TemplateRef ct;
         if (named)
             ct = concept_of(named);
@@ -1192,7 +1194,8 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
                 composite_concept_arguments++;
     }
     constraint_atoms(first_element(c.definition.elements(3)),
-                     entity_table[c.entity].enclosing, env, atoms, depth);
+                     scope_at(entity_table[c.entity].enclosing), env, atoms,
+                     depth);
 }
 
 /* constraint_mapping of a concept's argument; a reference type is
@@ -1273,14 +1276,16 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         if (!q.is_token() && q.size() >= 2 &&
             first_element(q.elements()).is(SyntaxKind::NestedNameSpecifier)) {
             at = 1;
-            from = constraint_qualifier(from, first_element(q.elements()));
+            from = constraint_qualifier(scope_at(from),
+                                        first_element(q.elements()));
         }
         SyntaxElement name = q;
         if (!q.is_token())
             name = first_element(q.elements(at));
         TemplateRef ct;
         if (name.is_token()) {
-            EntityIndex named = constraint_member_concept(from, name.token());
+            EntityIndex named =
+                constraint_member_concept(scope_at(from), name.token());
             if (named)
                 ct = concept_of(named);
         }
@@ -1300,7 +1305,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         concept_atoms(ct, arguments, atoms, 0);
     }
     if (SyntaxElement head = head_constraint(ft.declaration))
-        constraint_atoms(head, scope, env, atoms, 0);
+        constraint_atoms(head, scope_at(scope), env, atoms, 0);
 }
 
 /* [temp.constr.order]: whether specialization s's constraints subsume t's

@@ -324,7 +324,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                 n, "temp.local",
                 "a template parameter with the variable template's name");
     FunctionTemplate record =
-        new_template(name, outer, n, index, first, parameters.size());
+        new_template(name, scope_at(outer), n, index, first, parameters.size());
     has_definition = has_definition || has_init;
     entity_table[record.entity].defined = has_definition;
     entity_table[record.entity].constexpr_ = s.constexpr_;
@@ -332,7 +332,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         record.definition = declaration;
     record.declarator = declaration;
     record.is_variable = true;
-    hold_template_name(record, name, outer);
+    hold_template_name(record, name, scope_at(outer));
     return AnalysisResult::WellFormed;
 }
 
@@ -585,7 +585,7 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
     if (pattern) {
         definition = function_templates[TemplateRef::from_number(pattern)];
         const sema::ScopeDeclaration bound =
-            new_block_scope(entity_table[ft.entity].enclosing);
+            new_block_scope(scope_at(entity_table[ft.entity].enclosing));
         for (uint32_t i = 0; i < definition.parameter_count; i++)
             bind_template_argument(bound, template_parameters_of(definition)[i],
                                    deduced[i]);
@@ -608,7 +608,7 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
         pattern = instantiations.at_index(index).pattern;
     EntityIndex scope = instantiations.at_index(index).scope;
     InstantiationContext context;
-    enter_instantiation(context, scope, definition.declaration);
+    enter_instantiation(context, scope_at(scope), definition.declaration);
     template_member_scope = scope;
     expanding = false;
     instantiating = 0;

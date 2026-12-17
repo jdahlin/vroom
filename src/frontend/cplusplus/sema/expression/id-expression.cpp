@@ -818,7 +818,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
         VTRY(declared, named_assignment_operators(class_of(c), n));
     }
-    LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
+    LookupResult found = lookup_qualified(scope_at(c), name, LookupFilter::Any);
     if (!is_namespace(c) && entity_table[c].kind == Entity::Kind::ClassType) {
         /* (0: another instantiation named one through its class here) */
         EntityIndex naming;
@@ -870,7 +870,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
            are one overload set: the call's candidates (call_function) */
         OwnedArray<EntityIndex> declared;
         LookupResult again = with_value(collected_names, declared, [&] {
-            return lookup_qualified(c, name, LookupFilter::Any);
+            return lookup_qualified(scope_at(c), name, LookupFilter::Any);
         });
         if (functions_of_several_namespaces(again, declared)) {
             for (size_t i = 1; i < declared.size(); i++)
@@ -996,8 +996,8 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         t = written.token();
     }
     if (is_namespace(scope.entity)) {
-        LookupResult x = lookup_qualified(scope.entity, tokens.identifier(t),
-                                          LookupFilter::Any);
+        LookupResult x = lookup_qualified(
+            scope_at(scope.entity), tokens.identifier(t), LookupFilter::Any);
         if (x.ambiguous)
             return ill_formed_at_token(t,
                                        "the use of a name is ill-formed if it "
@@ -1024,8 +1024,8 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         return not_supported_because(
             n, "expr.prim.id.qual",
             "a qualified template-id in a scope that is not a class");
-    LookupResult x =
-        lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
+    LookupResult x = lookup_qualified(scope_at(scope.entity),
+                                      tokens.identifier(t), LookupFilter::Any);
     EntityIndex held = 0;
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (TemplateRef vt = variable_template_of(x.unknown_entity))

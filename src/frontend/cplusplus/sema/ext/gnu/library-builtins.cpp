@@ -182,7 +182,7 @@ EntityIndex SemanticAnalysis::declare_builtin(
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
 {
-    const sema::FunctionDeclaration e = new_function(symbol, 0);
+    const sema::FunctionDeclaration e = new_function(symbol, global_scope());
     e.declare_type(QualifiedType::make(
         type_table.function(result, parameters, variadic, non_throwing),
         cv_none));

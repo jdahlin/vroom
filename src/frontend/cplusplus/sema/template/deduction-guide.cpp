@@ -123,8 +123,8 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
         }
     }
     FunctionTemplate record =
-        new_template(tokens.identifier(guide_parts_of(n).name), outer, t, index,
-                     first, parameters.size());
+        new_template(tokens.identifier(guide_parts_of(n).name), scope_at(outer),
+                     t, index, first, parameters.size());
     record.declarator = n;
     record.guide_of = ct;
     entity_table[record.entity].type = type;
@@ -165,8 +165,8 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
             if (index != function_templates.size())
                 index = function_templates.size();
             FunctionTemplate record =
-                new_template(tokens.identifier(guide_parts_of(n).name), outer,
-                             n, index, first, 0);
+                new_template(tokens.identifier(guide_parts_of(n).name),
+                             scope_at(outer), n, index, first, 0);
             record.declarator = n;
             record.guide_of = ct;
             entity_table[record.entity].type = type;
@@ -251,7 +251,7 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
  * alias-declarations and typedefs, analysed in the guide's scope.
  */
 void SemanticAnalysis::bind_guide_member_types(SyntaxRef definition,
-                                               EntityIndex scope)
+                                               sema::Scope scope)
 {
     for (SyntaxElement m :
          definition.class_specifier().member_specification().elements()) {
@@ -377,7 +377,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     function_parameters.clear();
-    bind_guide_member_types(c.definition, scope);
+    bind_guide_member_types(c.definition, scope_at(scope));
     VTRY(typed, function(ctor.parameters(), type));
     if (index != function_templates.size()) {
         index = function_templates.size();
@@ -388,8 +388,9 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
                 entity_table[e].template_record = TemplateRef::at(index);
         }
     }
-    FunctionTemplate record = new_template(class_name, outer, c.declaration,
-                                           index, first, parameters.size());
+    FunctionTemplate record =
+        new_template(class_name, scope_at(outer), c.declaration, index, first,
+                     parameters.size());
     record.declarator = ctor.parameters();
     record.guide_of = ct;
     record.implicit_guide = true;
@@ -495,8 +496,9 @@ bool SemanticAnalysis::guide_parameter_names_no_member(
             if (a.kind != Type::Kind::ClassType ||
                 !entity_table[a.entity].defined)
                 continue;
-            LookupResult found = lookup_qualified(
-                a.entity, tokens.identifier(t + 3), LookupFilter::Any);
+            LookupResult found =
+                lookup_qualified(scope_at(a.entity), tokens.identifier(t + 3),
+                                 LookupFilter::Any);
             if (!found.entity && !found.unknown_entity && !found.ambiguous)
                 return true;
         }

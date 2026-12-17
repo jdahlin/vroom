@@ -176,7 +176,8 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
     if (!std_ || !is_namespace(std_) || !std_namespace(scope_at(std_)))
         return AnalysisResult::WellFormed;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier(name, strlen(name)) + 1, LookupFilter::Any);
+        scope_at(std_), tokens.pp.identifier(name, strlen(name)) + 1,
+        LookupFilter::Any);
     /* a class template's name is held with no entity of its own
        (unknown_entity); a name of a declaration analysis did not follow
        is none (tuple_size_of looks for those) */

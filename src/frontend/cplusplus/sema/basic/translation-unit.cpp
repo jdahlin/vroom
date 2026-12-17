@@ -500,7 +500,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         }
         LookupResult found;
         if (!beside_template)
-            found = lookup_in_namespace(scope, name, LookupFilter::Any);
+            found =
+                lookup_in_namespace(scope_at(scope), name, LookupFilter::Any);
         if (beside_template) {
             prior = beside_template;
         } else if (found.ambiguous || found.unknown || !found.entity) {
@@ -721,7 +722,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "scope",
                                        "basic.scope.declarative");
         if (AnalysisResult conflict =
-                using_function_conflict(id, prior, scope, kind, type);
+                using_function_conflict(id, prior, scope_at(scope), kind, type);
             conflict != AnalysisResult::WellFormed)
             return conflict;
         bool join = kind == Entity::Kind::Function && is_namespace(scope) &&
@@ -1112,7 +1113,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             /* [namespace.memdef]/3: a function a friend declaration
                declared first, its name not bound: it is now one of the
                non-template functions of the name */
-            prior = declared_unbound(scope, name, type);
+            prior = declared_unbound(scope_at(scope), name, type);
             if (prior) {
                 TemplateNameFunction x;
                 x.name = held_name;
@@ -1138,7 +1139,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             /* [namespace.memdef]/3, [class.friend]/6: the definition (or
                redeclaration) in the namespace is of the function the friend
                declaration declared there; it now joins the name's set */
-            EntityIndex u = declared_unbound(scope, name, type);
+            EntityIndex u = declared_unbound(scope_at(scope), name, type);
             if (u) {
                 if (entity_table[prior].named_by_using ||
                     entity_table[u].details().next_overload)
@@ -1405,7 +1406,7 @@ AnalysisResult SemanticAnalysis::mismatched_exceptions(TokenIndex id)
  * instantiation: [impl.clang] clang does not diagnose those either.)
  */
 VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
-    TokenIndex id, EntityIndex prior, EntityIndex scope, Entity::Kind kind,
+    TokenIndex id, EntityIndex prior, sema::Scope scope, Entity::Kind kind,
     QualifiedType type)
 {
     if (kind != Entity::Kind::Function || instantiating ||
@@ -1617,7 +1618,7 @@ AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
 /* the function of type's parameters among those first names and those only
    blocks or friends have declared, that is the namespace space's */
 EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
-                                              EntityIndex space, uint32_t name,
+                                              sema::Scope space, uint32_t name,
                                               QualifiedType type,
                                               bool enable_if) const
 {
@@ -1776,11 +1777,12 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                still what a declaration of its signature would redeclare */
             target = visible.entity;
             if (kind == Entity::Kind::Function) {
-                target = linked_function(visible.entity, space, name, type,
-                                         enable_if);
+                target = linked_function(visible.entity, scope_at(space), name,
+                                         type, enable_if);
                 if (!target)
-                    target = linked_function(entity_table.find(space, name),
-                                             space, name, type, enable_if);
+                    target =
+                        linked_function(entity_table.find(space, name),
+                                        scope_at(space), name, type, enable_if);
             }
             overloading = !target;
         } else if (visible.found_in == space && has_linkage &&
@@ -1831,7 +1833,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             }
         if (!target && functions) {
             /* (a function of another signature is an overload) */
-            target = linked_function(member, space, name, type, enable_if);
+            target =
+                linked_function(member, scope_at(space), name, type, enable_if);
             overloading = !target;
         }
         /* the variable the block declares is the namespace's, declared

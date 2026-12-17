@@ -582,7 +582,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     uint32_t dependent_before = dependent_errors;
     uint32_t independent_before = independent_errors;
     uint32_t deleted_before = deleted_references;
-    enter_instantiation(context, instantiations.at_index(index).scope,
+    enter_instantiation(context, scope_at(instantiations.at_index(index).scope),
                         ft.declaration);
     expanding = false;
     instantiating = index + 1;
@@ -1011,7 +1011,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
            __desugars_to_v<__plus_tag, plus<void>, ...> before
            plus<void>'s explicit specialization, [temp.expl.spec]/7) */
         EntityIndex scope = entity_table[ft.entity].enclosing;
-        c = new_class(entity_table[ft.entity].name, scope);
+        c = new_class(entity_table[ft.entity].name, scope_at(scope));
         entity_table[c].linkage_of_name =
             entity_table[ft.entity].linkage_of_name;
         entity_table[c].type = QualifiedType::make(
@@ -1456,7 +1456,7 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     instantiations.at_index(index).defining = true;
     size_t unsupported_before = unsupported.size();
     InstantiationContext context;
-    enter_instantiation(context, entity_table[ft.entity].enclosing,
+    enter_instantiation(context, scope_at(entity_table[ft.entity].enclosing),
                         definition.declaration);
     declaration_access = Access::Public;
     instantiating = 0;
@@ -1657,7 +1657,7 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
             if (specialized == e)
                 return AnalysisResult::WellFormed;
         InstantiationContext context;
-        enter_instantiation(context, d.scope, d.declaration);
+        enter_instantiation(context, scope_at(d.scope), d.declaration);
         defining_class = class_or_none(d.defining_class);
         declaration_access = d.access;
         ScopedValue<uint32_t> record(class_instantiating,
@@ -1891,8 +1891,9 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         SyntaxElement member = first_element(nested.elements(2));
         if (!member.is_identifier())
             return true;
-        LookupResult found = lookup_qualified(
-            scope, tokens.identifier(member.token()), LookupFilter::Any);
+        LookupResult found =
+            lookup_qualified(scope_at(scope), tokens.identifier(member.token()),
+                             LookupFilter::Any);
         if (found.ambiguous || !found.entity ||
             entity_table[found.entity].kind != Entity::Kind::ClassType)
             return true;
@@ -2125,9 +2126,9 @@ bool SemanticAnalysis::emitted_functions_needed()
    declarations visible at the point of instantiation": an instantiation made
    at the prefix's end does not see the translation unit's, so what it
    searched is kept */
-void SemanticAnalysis::note_search(EntityIndex scope, uint32_t name) const
+void SemanticAnalysis::note_search(sema::Scope scope, uint32_t name) const
 {
-    uint64_t key = (uint64_t{scope.index()} << 32) | name;
+    uint64_t key = (uint64_t{scope.index().index()} << 32) | name;
     size_t low = 0, high = early_searched.size();
     while (low < high) {
         size_t mid = (low + high) / 2;
@@ -2200,7 +2201,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             if (b.c && b.implicit) {
                 postponed_bodies[i].c = {};
                 InstantiationContext context;
-                enter_instantiation(context, b.scope, b.declaration);
+                enter_instantiation(context, scope_at(b.scope), b.declaration);
                 (void)implicit_definitions(class_of(b.c), b.body);
                 leave_instantiation(context);
                 progress = true;
@@ -2212,7 +2213,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 postponed_bodies[i].c = {};
                 entity_table[b.function].member_body_deferred = false;
                 InstantiationContext context;
-                enter_instantiation(context, b.scope, b.declaration);
+                enter_instantiation(context, scope_at(b.scope), b.declaration);
                 ScopedValue<SourceOrder> ordinary(source_order,
                                                   source_order_here());
                 for (uint32_t k = 0; k < b.parameter_count; k++)
@@ -2257,7 +2258,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             if (b.function)
                 entity_table[b.function].member_body_deferred = false;
             InstantiationContext context;
-            enter_instantiation(context, b.scope, b.declaration);
+            enter_instantiation(context, scope_at(b.scope), b.declaration);
             /* [temp.explicit]/10: an explicit instantiation definition
                of the class instantiates the members defined at that
                point: one ill-formed for these arguments makes the
@@ -2349,7 +2350,7 @@ void SemanticAnalysis::bind_specialization_parameters(EntityIndex e,
     const InstantiationRecord x = instantiations.at_index(index);
     for (uint32_t i = 0; i < ft.parameter_count && i < x.argument_count; i++)
         bind_template_argument(
-            e, template_parameter_entities[ft.first_parameter + i],
+            scope_at(e), template_parameter_entities[ft.first_parameter + i],
             template_arguments[x.first_argument + i]);
 }
 
@@ -2392,7 +2393,8 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
             declaration, "temp.inst",
             "a member function template definition whose inline or constexpr "
             "differs from its declaration");
-    const sema::FunctionDeclaration e = new_function(t.name, t.enclosing);
+    const sema::FunctionDeclaration e =
+        new_function(t.name, scope_at(t.enclosing));
     e.declare_type(type);
     /* [temp.inst]/15: the specification its declarator's substitution
        gave */
@@ -2487,7 +2489,8 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
             declaration, "temp.inst",
             "a variable template definition declared extern or typedef, or "
             "differing in constexpr");
-    const sema::VariableDeclaration e = new_variable(t.name, t.enclosing);
+    const sema::VariableDeclaration e =
+        new_variable(t.name, scope_at(t.enclosing));
     e.declare_type(type);
     e.declare_linkage(t.linkage_of_name);
     if (s.static_ || type_without_external_linkage(type))
@@ -2676,7 +2679,7 @@ bool SemanticAnalysis::specialization_address(EntityIndex e, uint32_t i,
  * variable_instantiating) and anything else between the two.
  */
 void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
-                                           EntityIndex scope,
+                                           sema::Scope scope,
                                            SyntaxRef declaration)
 {
     c.scope = current_scope;

@@ -394,7 +394,7 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
             nested_name_specifier(id.qualifier()).into(scope) ==
                 AnalysisResult::WellFormed &&
             scope.entity)
-            member = lookup_qualified(scope.entity,
+            member = lookup_qualified(scope_at(scope.entity),
                                       tokens.identifier(id.name().token()),
                                       LookupFilter::Any);
         unsupported.resize(unsupported_before);
@@ -517,7 +517,8 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
         unsupported.resize(unsupported_before);
         if (r != AnalysisResult::WellFormed || !scope.entity)
             return 0;
-        named = lookup_qualified(scope.entity, tokens.identifier(name.token()),
+        named = lookup_qualified(scope_at(scope.entity),
+                                 tokens.identifier(name.token()),
                                  LookupFilter::Any);
     }
     EntityIndex e = named.unknown_entity;
@@ -1038,7 +1039,7 @@ void SemanticAnalysis::stand_in_packs(SyntaxRef n,
         if (!pack || pack_depends(pack))
             continue;
         if (!substituted_pack_type) {
-            const sema::TypedefDeclaration e = new_typedef(0, 0);
+            const sema::TypedefDeclaration e = new_typedef(0, global_scope());
             substituted_pack_type =
                 type_table.of_entity(Type::Kind::TemplateParameter, e);
         }
@@ -1310,7 +1311,7 @@ TypeIndex SemanticAnalysis::dependent_written_type(
         if (same)
             return entity_table[e].type.unqualified();
     }
-    EntityIndex e = new_dependent_written(0, 0);
+    EntityIndex e = new_dependent_written(0, global_scope());
     entity_table[e].value = n.index().index();
     entity_table[e].first_member = written_bindings.size();
     entity_table[e].member_count = bindings.size();

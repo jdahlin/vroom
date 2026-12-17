@@ -259,7 +259,7 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
         uint32_t name = tokens.identifier(names[i]);
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (i)
-            found = lookup_qualified(scope, name, LookupFilter::Any);
+            found = lookup_qualified(scope_at(scope), name, LookupFilter::Any);
         if (!found.entity || found.ambiguous || found.unknown)
             return false;
         scope = named_scope(found.entity);
@@ -300,7 +300,7 @@ bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
     if (!is_class_entity(c) && !is_namespace(c))
         return false;
     LookupResult found =
-        lookup_qualified(c, tokens.identifier(at), LookupFilter::Any);
+        lookup_qualified(scope_at(c), tokens.identifier(at), LookupFilter::Any);
     if (found.ambiguous)
         return false;
     out.at = at;

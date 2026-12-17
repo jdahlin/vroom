@@ -280,7 +280,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                     again.append(member_closure_captures[k.first_capture + i]);
                 return closure_object(l, again, m);
             }
-    const sema::Class c = new_class(0, scope);
+    const sema::Class c = new_class(0, scope_at(scope));
     entity_table.set(entity_table[c], &EntityDetails::closure_variable, member);
     entity_table.set(entity_table[c],
                      &EntityDetails::default_argument_parameter,

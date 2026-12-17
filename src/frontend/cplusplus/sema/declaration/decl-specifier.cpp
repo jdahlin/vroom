@@ -1267,8 +1267,8 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
         type = dependent_member_type(scope.dependent, tokens.identifier(t));
         return AnalysisResult::WellFormed;
     }
-    LookupResult found = lookup_qualified(scope.entity, tokens.identifier(t),
-                                          LookupFilter::Types);
+    LookupResult found = lookup_qualified(
+        scope_at(scope.entity), tokens.identifier(t), LookupFilter::Types);
     /* [class.member.lookup]/6 in a class */
     if (found.ambiguous && !is_namespace(scope.entity))
         return ambiguous_member_name(t);
@@ -1285,8 +1285,8 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
        analysis does not know may declare it */
     if (!e && !found.unknown && !found.unknown_entity &&
         !unparsed_may_declare_in(tokens.identifier(t), scope.entity)) {
-        LookupResult any = lookup_qualified(scope.entity, tokens.identifier(t),
-                                            LookupFilter::Any);
+        LookupResult any = lookup_qualified(
+            scope_at(scope.entity), tokens.identifier(t), LookupFilter::Any);
         if (!any.entity && !any.unknown && !any.unknown_entity &&
             !any.ambiguous)
             return ill_formed_at_token(t,
@@ -1326,8 +1326,9 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
     if (!e && allow_placeholder) {
         EntityIndex cand = found.unknown_entity;
         if (!cand) {
-            LookupResult any = lookup_qualified(
-                scope.entity, tokens.identifier(t), LookupFilter::Any);
+            LookupResult any =
+                lookup_qualified(scope_at(scope.entity), tokens.identifier(t),
+                                 LookupFilter::Any);
             if (!any.ambiguous) {
                 cand = any.entity;
                 if (!cand)
@@ -1397,8 +1398,8 @@ AnalysisResult SemanticAnalysis::named_member_type(
             (!defining_class || complete_class) &&
             !n.is(SyntaxKind::TypeRequirement) &&
             !unparsed_may_declare_in(tokens.identifier(t), naming)) {
-            LookupResult any = lookup_qualified(naming, tokens.identifier(t),
-                                                LookupFilter::Any);
+            LookupResult any = lookup_qualified(
+                scope_at(naming), tokens.identifier(t), LookupFilter::Any);
             if (!any.entity && !any.unknown && !any.ambiguous &&
                 !any.unknown_entity)
                 return ill_formed_at_token(
@@ -1498,7 +1499,7 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
                 "a base specifier that is no plain or qualified name");
         VTRY_VALUE(scope, nested_name_specifier(qualified.first));
         id = qualified.second.token();
-        found = lookup_qualified(scope.entity, tokens.identifier(id),
+        found = lookup_qualified(scope_at(scope.entity), tokens.identifier(id),
                                  LookupFilter::Types);
         /* [class.derived]/2, [class.base.init]/2: a name a defined class
            declares as no type denotes no class */
@@ -1507,8 +1508,9 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
             entity_table[scope.entity].kind == Entity::Kind::ClassType &&
             entity_table[scope.entity].defined &&
             !entity_table[scope.entity].held_by_template) {
-            LookupResult any = lookup_qualified(
-                scope.entity, tokens.identifier(id), LookupFilter::Any);
+            LookupResult any =
+                lookup_qualified(scope_at(scope.entity), tokens.identifier(id),
+                                 LookupFilter::Any);
             if (any.entity && !any.unknown && !any.ambiguous &&
                 (entity_table[any.entity].kind == Entity::Kind::Variable ||
                  entity_table[any.entity].kind == Entity::Kind::Function))

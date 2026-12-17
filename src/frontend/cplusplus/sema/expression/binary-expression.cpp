@@ -671,7 +671,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
     if (std_ && is_namespace(std_) && std_namespace(scope_at(std_))) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
         LookupResult found = lookup_qualified(
-            std_,
+            scope_at(std_),
             tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
             LookupFilter::Any);
         if (found.ambiguous)

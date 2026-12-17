@@ -859,7 +859,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             return not_supported_because(
                 n, "temp.mem.func",
                 "a member definition whose template-id is not resolved");
-        x = lookup_qualified(owner_cls, tokens.identifier(tname.token()),
+        x = lookup_qualified(scope_at(owner_cls),
+                             tokens.identifier(tname.token()),
                              LookupFilter::Any);
         named = x.unknown_entity;
         if (!named)
@@ -898,7 +899,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
        one the definition is in (found through a using-directive) */
     EntityIndex template_home =
         entity_table[function_templates[ct].entity].enclosing;
-    if (!declared_in_scope_of(function_templates[ct].entity, expected_scope) &&
+    if (!declared_in_scope_of(function_templates[ct].entity,
+                              scope_at(expected_scope)) &&
         !(is_namespace(expected_scope) && is_namespace(template_home) &&
           namespace_encloses(scope_at(expected_scope),
                              scope_at(template_home))))
@@ -931,7 +933,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(id, ct, scope, arguments);
+    r = template_id_arguments_in(id, ct, scope_at(scope), arguments);
     declaring_specializations--;
     partial_arguments--;
     if (r != AnalysisResult::WellFormed)
@@ -1423,7 +1425,7 @@ void SemanticAnalysis::record_renamed_parameters(
         if (d.definition == o.definition && d.member_of == x.specialization)
             return;
     const sema::ScopeDeclaration scope =
-        new_block_scope(entity_table[x.template_entity].enclosing);
+        new_block_scope(scope_at(entity_table[x.template_entity].enclosing));
     auto parameters =
         template_parameter_entities.run(o.first_parameter, of.parameter_count);
     auto arguments = template_arguments.run(first, of.parameter_count);
@@ -1577,7 +1579,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         while (scope_parent &&
                entity_table[scope_parent].kind == Entity::Kind::ClassType)
             scope_parent = entity_table[scope_parent].enclosing;
-    const sema::ScopeDeclaration scope = new_block_scope(scope_parent);
+    const sema::ScopeDeclaration scope =
+        new_block_scope(scope_at(scope_parent));
     /* [temp.local]/1, [basic.scope.temp]/1: the definition's own parameter
        names ([impl.clang] clang does not find the class's, if they differ) */
     uint32_t names = o.first_parameter;
@@ -1596,7 +1599,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             !entity_table[template_parameter_entities[of.first_parameter + i]]
                  .name &&
             !entity_table.find(x.specialization, mine))
-            bind_template_argument(x.specialization,
+            bind_template_argument(scope_at(x.specialization),
                                    template_parameter_entities[names + i],
                                    template_arguments[first + i]);
     }
@@ -1895,7 +1898,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     while (home && entity_table[home].kind == Entity::Kind::ClassType)
         home = entity_table[home].enclosing;
     InstantiationContext context;
-    enter_instantiation(context, home, o.declaration);
+    enter_instantiation(context, scope_at(home), o.declaration);
     uint32_t number = 0, first = 0;
     EntityIndex scope = 0;
     AnalysisResult r =
@@ -1911,7 +1914,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     if (r == AnalysisResult::WellFormed) {
         partial_arguments++;
         declaring_specializations++;
-        r = template_id_arguments_in(y_id, yt, scope, arguments);
+        r = template_id_arguments_in(y_id, yt, scope_at(scope), arguments);
         declaring_specializations--;
         partial_arguments--;
     }
@@ -2072,7 +2075,7 @@ void SemanticAnalysis::bind_renamed_parameters(const FunctionTemplate &f,
             x.argument_count != f.parameter_count || !x.scope)
             continue;
         for (uint32_t i = 0; i < x.argument_count; i++)
-            bind_template_argument(x.scope,
+            bind_template_argument(scope_at(x.scope),
                                    template_parameter_entities[first + i],
                                    template_arguments[x.first_argument + i]);
     }
@@ -2141,7 +2144,8 @@ AnalysisResult SemanticAnalysis::define_member_template(uint32_t member,
         Qualification nested{SyntaxRef(first_element(head_name.elements()))};
         if (c && nested.names == 2) {
             LookupResult found = lookup_qualified(
-                c, tokens.identifier(nested.inner.token()), LookupFilter::Any);
+                scope_at(c), tokens.identifier(nested.inner.token()),
+                LookupFilter::Any);
             if (found.ambiguous || !found.entity ||
                 entity_table[found.entity].kind != Entity::Kind::ClassType)
                 return member_definition_unsupported(o.declaration, recorded,
@@ -2157,8 +2161,9 @@ AnalysisResult SemanticAnalysis::define_member_template(uint32_t member,
     SyntaxRef nested = out_of_class_nested(o.definition);
     Qualification path(nested);
     if (c && path.names == 2 && path.inner.is_identifier()) {
-        LookupResult found = lookup_qualified(
-            c, tokens.identifier(path.inner.token()), LookupFilter::Any);
+        LookupResult found =
+            lookup_qualified(scope_at(c), tokens.identifier(path.inner.token()),
+                             LookupFilter::Any);
         if (found.ambiguous || !found.entity ||
             entity_table[found.entity].kind != Entity::Kind::ClassType)
             return member_definition_unsupported(o.declaration, recorded,
@@ -2190,7 +2195,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
     size_t refusals_before = unsupported.size();
     OwnedArray<SyntaxRef> parameters;
     InstantiationContext context;
-    enter_instantiation(context, c.enclosing(), declaration);
+    enter_instantiation(context, scope_at(c.enclosing()), declaration);
     /* [temp.class.spec]/6: the head of a definition where a class encloses
        c (A<T>::C::B<U*>), as define_member_template_of's */
     if (entity_table[current_scope].kind == Entity::Kind::ClassType)
@@ -2326,7 +2331,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     size_t refusals_before = unsupported.size();
     OwnedArray<SyntaxRef> parameters;
     InstantiationContext context;
-    enter_instantiation(context, c.enclosing(), declaration);
+    enter_instantiation(context, scope_at(c.enclosing()), declaration);
     /* [temp.mem]/1: the head of an out-of-class definition, also where a
        class encloses c (A::B::f) */
     template_member_scope = current_scope;
@@ -2376,13 +2381,13 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             EntityIndex pe =
                 template_parameter_entities[od.first_parameter + i];
             if (!entity_table.find(scope, entity_table[pe].name))
-                bind_template_argument(scope, pe,
+                bind_template_argument(scope_at(scope), pe,
                                        template_arguments[ofirst + i]);
         }
     }
     if (r == AnalysisResult::WellFormed)
-        r = function_template_declarator(definition, lead, c, scope, s, m,
-                                         type);
+        r = function_template_declarator(definition, lead, c, scope_at(scope),
+                                         s, m, type);
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     bool exceptions_specified = m.exceptions.written;

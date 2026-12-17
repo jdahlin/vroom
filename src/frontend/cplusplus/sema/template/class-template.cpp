@@ -155,8 +155,8 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                     entity_table[b.entity].kind != Entity::Kind::ClassType ||
                     !entity_table[b.entity].defined)
                     return false;
-                LookupResult in =
-                    lookup_qualified(b.entity, identifier, LookupFilter::Any);
+                LookupResult in = lookup_qualified(
+                    scope_at(b.entity), identifier, LookupFilter::Any);
                 if (in.entity || in.unknown || in.ambiguous)
                     return false;
             }
@@ -218,10 +218,10 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                          scope, first));
     /* [temp.res]/6: the members' constructs that depend on no template
        parameter, checked here */
-    class_template_definition_checks(n, specifier, name, outer, first,
+    class_template_definition_checks(n, specifier, name, scope_at(outer), first,
                                      parameters.size());
     if (specifier.is(SyntaxKind::ClassSpecifier))
-        template_member_elaborated_classes(specifier, outer, first,
+        template_member_elaborated_classes(specifier, scope_at(outer), first,
                                            parameters.size());
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             "an exception specification that needs itself through its own "
             "template");
     FunctionTemplate record =
-        new_template(name, outer, n, index, first, parameters.size());
+        new_template(name, scope_at(outer), n, index, first, parameters.size());
     EntityIndex t = record.entity;
     entity_table[t].defined = true;
     record.definition = specifier;
@@ -340,7 +340,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             if (other.name == held)
                 other.unusable = true;
     } else {
-        held = make_held_name(name, outer);
+        held = make_held_name(name, scope_at(outer));
         entity_table.bind(outer, name, held);
     }
     record.name = held;
@@ -586,10 +586,10 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             "argument, each subsequent template-parameter shall have one",
             "temp.param");
     FunctionTemplate record =
-        new_template(name, outer, n, index, first, parameters.size());
+        new_template(name, scope_at(outer), n, index, first, parameters.size());
     record.is_class = true;
     record.alignas_declared = alignment_declared;
-    hold_template_name(record, name, outer);
+    hold_template_name(record, name, scope_at(outer));
     return AnalysisResult::WellFormed;
 }
 
@@ -604,7 +604,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
  * and decl-specifier-seqs are read for it here.
  */
 void SemanticAnalysis::template_member_elaborated_classes(
-    SyntaxRef specifier, EntityIndex outer, uint32_t first,
+    SyntaxRef specifier, sema::Scope outer, uint32_t first,
     size_t parameter_count)
 {
     EntityIndex around = outer;
@@ -691,7 +691,8 @@ void SemanticAnalysis::template_member_elaborated_classes(
             LookupResult found = lookup_unqualified(name, LookupFilter::Types);
             if (found.entity || found.unknown || found.ambiguous)
                 continue;
-            declare_class(around, name, key == StandardKeyword::Union);
+            declare_class(scope_at(around), name,
+                          key == StandardKeyword::Union);
             continue;
         }
         for (SyntaxElement c : x.elements())

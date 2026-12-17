@@ -9630,7 +9630,8 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             const PostponedBody taken = b;
             b.c = {};
             InstantiationContext context;
-            enter_instantiation(context, taken.scope, taken.declaration);
+            enter_instantiation(context, scope_at(taken.scope),
+                                taken.declaration);
             (void)implicit_definitions(class_of(taken.c), taken.body);
             leave_instantiation(context);
             return;
@@ -9653,7 +9654,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
         if (taken.function)
             entity_table[taken.function].member_body_deferred = false;
         InstantiationContext context;
-        enter_instantiation(context, taken.scope, taken.declaration);
+        enter_instantiation(context, scope_at(taken.scope), taken.declaration);
         /* the outcome is kept on the member (defined, unsupported_body) */
         (void)instantiated_member_body(class_of(taken.c), taken.body);
         leave_instantiation(context);

@@ -40,7 +40,7 @@ static bool conversion_has_placeholder(SyntaxRef id)
  */
 AnalysisResult SemanticAnalysis::function_template_declarator(
     SyntaxRef definition, uint32_t lead, EntityIndex member_of,
-    EntityIndex scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
+    sema::Scope scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
 {
     bool specifiers = first_element(definition.elements(lead))
                           .is(SyntaxKind::DeclSpecifierSeq);
@@ -274,8 +274,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                                       "declaration",
                                       "temp.decls");
     }
-    VTRY(r,
-         function_template_declarator(definition, lead, 0, scope, s, m, type));
+    VTRY(r, function_template_declarator(definition, lead, 0, scope_at(scope),
+                                         s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
@@ -618,7 +618,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     FunctionTemplate record =
-        new_template(name, outer, n, index, first, parameters.size());
+        new_template(name, scope_at(outer), n, index, first, parameters.size());
     record.gnu_flags = attributes.gnu_flags;
     record.unanalysed_enable_if = enable_ifs_unanalysed != 0;
     record.enable_if = attributes.enable_if;
@@ -724,7 +724,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                        !entity_table.bound_by_using(outer, name))) &&
         !entity_table[prior].nonstatic_member) {
         overload_set(prior, functions);
-        prior = make_held_name(name, outer);
+        prior = make_held_name(name, scope_at(outer));
         entity_table.bind(outer, name, prior);
     }
     size_t before = entity_table.size();
@@ -734,7 +734,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        find it, over.match.oper) */
     EntityIndex held = entity_table.find(outer, name);
     if (!held) {
-        held = make_held_name(name, outer);
+        held = make_held_name(name, scope_at(outer));
         entity_table.bind(outer, name, held);
     }
     record.name = held;

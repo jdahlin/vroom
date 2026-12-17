@@ -1118,10 +1118,10 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     EntityIndex scope = entity_table[ft.entity].enclosing;
     if (ft.friend_class)
         scope = ft.friend_class;
-    record.scope = new_block_scope(scope);
+    record.scope = new_block_scope(scope_at(scope));
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
-        bind_template_argument(record.scope, parameter, arguments[i]);
+        bind_template_argument(scope_at(record.scope), parameter, arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
             EntityIndex old_p =
@@ -1130,7 +1130,8 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
             EntityIndex new_p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[old_p].name != entity_table[new_p].name)
-                bind_template_argument(record.scope, old_p, arguments[i]);
+                bind_template_argument(scope_at(record.scope), old_p,
+                                       arguments[i]);
         }
     }
     if (ft.outer_instantiation) {
@@ -1147,7 +1148,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
         }
         for (uint32_t i = 0; i < oof.parameter_count; i++)
             bind_template_argument(
-                record.scope,
+                scope_at(record.scope),
                 template_parameter_entities[ft.outer_first_parameter + i],
                 template_arguments[first + i]);
     }
@@ -1252,7 +1253,8 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
         home = m.namespace_qualifier;
         qualifier = home;
         LookupResult x = lookup_in_namespace(
-            home, tokens.identifier(named_id.first_token()), LookupFilter::Any);
+            scope_at(home), tokens.identifier(named_id.first_token()),
+            LookupFilter::Any);
         named = x.entity;
         if (!named)
             named = x.unknown_entity;
@@ -1321,7 +1323,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
     uint32_t name = tokens.identifier(first_element(id.elements()).token());
     LookupResult x;
     if (scope)
-        x = lookup_qualified(scope, name, LookupFilter::Any);
+        x = lookup_qualified(scope_at(scope), name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
     if (x.entity || !x.unknown_entity)
@@ -1377,7 +1379,7 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
     EntityIndex named = 0;
     if (qualifier) {
         if (is_namespace(qualifier))
-            x = lookup_in_namespace(qualifier,
+            x = lookup_in_namespace(scope_at(qualifier),
                                     tokens.identifier(id.first_token()),
                                     LookupFilter::Any);
         else
@@ -1405,7 +1407,7 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
     declaring_specializations++;
     AnalysisResult r{};
     if (qualifier)
-        r = template_id_arguments_in(id, vt, qualifier, arguments);
+        r = template_id_arguments_in(id, vt, scope_at(qualifier), arguments);
     else
         r = template_id_arguments(id, vt, arguments);
     declaring_specializations--;
@@ -2113,7 +2115,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
             return ill_formed_at_token(
                 m.id, "outside the template's enclosing namespaces", rule);
-        ft = function_template_of(lookup_in_namespace(owner_scope,
+        ft = function_template_of(lookup_in_namespace(scope_at(owner_scope),
                                                       tokens.identifier(m.id),
                                                       LookupFilter::Any)
                                       .unknown_entity);
@@ -2150,7 +2152,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
         if (!member_of) {
             LookupResult x;
             if (m.qualified_namespace)
-                x = lookup_in_namespace(owner_scope, tokens.identifier(m.id),
+                x = lookup_in_namespace(scope_at(owner_scope),
+                                        tokens.identifier(m.id),
                                         LookupFilter::Any);
             else
                 x = lookup_unqualified(tokens.identifier(m.id),

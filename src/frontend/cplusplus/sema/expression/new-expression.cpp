@@ -163,7 +163,8 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             n, "class.free",
             "an allocation function lookup in a class not yet fully analysed");
     if (c) {
-        LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
+        LookupResult found =
+            lookup_qualified(scope_at(c), name, LookupFilter::Any);
         if (templates && found.unknown && !found.ambiguous && !found.entity &&
             member_function_template_of(found.unknown_entity)) {
             /* only member function templates of the name: [class.free]/1,
@@ -212,7 +213,8 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             }
         }
     }
-    LookupResult found = lookup_in_namespace(0, name, LookupFilter::Any);
+    LookupResult found =
+        lookup_in_namespace(global_scope(), name, LookupFilter::Any);
     /* [basic.stc.dynamic.allocation]/1, [temp.over]/1: global allocation
        function templates (LLVM's operator new(size_t,
        BumpPtrAllocatorImpl<...> &)) beside the functions of the name: the
@@ -253,7 +255,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
  */
 AnalysisResult SemanticAnalysis::placement_deallocation(
     SyntaxRef n, EntityIndex allocation,
-    CheckedSpan<const ExpressionMeaning> placement, EntityIndex scope,
+    CheckedSpan<const ExpressionMeaning> placement, sema::Scope scope,
     bool array, EntityIndex &matched)
 {
     matched = EntityIndex();
@@ -972,10 +974,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
              1);
     EntityIndex placement_free;
     if (placement_form && !reserved)
-        VTRY_SET(r, placement_deallocation(n, function,
-                                           {placement_arguments.data(),
-                                            placement_arguments.size()},
-                                           scope, array, placement_free));
+        VTRY_SET(r,
+                 placement_deallocation(
+                     n, function,
+                     {placement_arguments.data(), placement_arguments.size()},
+                     scope_at(scope), array, placement_free));
     ExpressionMeaning call;
     VTRY_SET(r, call_function(n, at, function, arguments, call));
     if (reserved) {

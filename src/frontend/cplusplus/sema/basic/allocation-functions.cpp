@@ -82,7 +82,7 @@ void SemanticAnalysis::declare_implicit_allocation_function(
     bool allocation =
         kind == AllocationFunction::New || kind == AllocationFunction::NewArray;
     uint32_t name = allocation_function_name(kind);
-    const sema::FunctionDeclaration e = new_function(name, 0);
+    const sema::FunctionDeclaration e = new_function(name, global_scope());
     Entity &x = entity_table[e];
     /* [basic.stc.dynamic]/2: the deallocation functions are declared
        noexcept, part of their type since C++17 */
@@ -133,7 +133,8 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     if (!std_ || !is_namespace(std_) || !std_namespace(scope_at(std_)))
         return;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
+        scope_at(std_), tokens.pp.identifier("align_val_t", 11) + 1,
+        LookupFilter::Any);
     if (found.ambiguous || !found.entity ||
         entity_table[found.entity].kind != Entity::Kind::Enumeration)
         return;
@@ -174,7 +175,8 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
         return false;
     EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
+        scope_at(std_), tokens.pp.identifier("align_val_t", 11) + 1,
+        LookupFilter::Any);
     type = QualifiedType::make(entity_table[found.entity].type.unqualified(),
                                cv_none);
     return true;
@@ -501,7 +503,7 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     if (!std_ || !is_namespace(std_) || !std_namespace(scope_at(std_)))
         return false;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("destroying_delete_t", 19) + 1,
+        scope_at(std_), tokens.pp.identifier("destroying_delete_t", 19) + 1,
         LookupFilter::Any);
     return !found.ambiguous && found.entity && found.entity == c.entity;
 }

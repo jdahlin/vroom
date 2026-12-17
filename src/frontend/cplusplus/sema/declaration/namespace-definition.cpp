@@ -285,8 +285,9 @@ AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
             return not_supported_because(
                 at, "basic.lookup.udir",
                 "a namespace name qualified by something not a namespace");
-        found = lookup_in_namespace(scope.entity, tokens.identifier(name),
-                                    LookupFilter::Namespaces);
+        found =
+            lookup_in_namespace(scope_at(scope.entity), tokens.identifier(name),
+                                LookupFilter::Namespaces);
     } else {
         found = lookup_unqualified(tokens.identifier(name),
                                    LookupFilter::Namespaces);

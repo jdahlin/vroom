@@ -98,7 +98,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
         return AnalysisResult::WellFormed;
     }
     LookupResult found =
-        lookup_qualified(scope.entity, name, LookupFilter::Any);
+        lookup_qualified(scope_at(scope.entity), name, LookupFilter::Any);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "the use of a name is ill-formed if it "
@@ -108,7 +108,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                                    "namespace.qual");
     EntityIndex e = found.entity;
     if (!e && !found.unknown) {
-        VTRY(m, missing_member(t, scope.entity));
+        VTRY(m, missing_member(t, scope_at(scope.entity)));
     }
     return named_member_type(n, t, e, "temp.res", type, cv, false,
                              scope.entity);
@@ -117,8 +117,10 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
 /* [temp.deduct]/11: "Attempting to use a type in a nested-name-specifier
    of a qualified-id when that type does not contain the specified member"
    (a deduction failure): name t not found in class scope, substituting */
-AnalysisResult SemanticAnalysis::missing_member(TokenIndex t, EntityIndex scope)
+AnalysisResult SemanticAnalysis::missing_member(TokenIndex t,
+                                                sema::Scope scope_scope)
 {
+    EntityIndex scope = scope_scope;
     if (!substituting || !scope)
         return AnalysisResult::WellFormed;
     /* [basic.lookup.qual]/1: an enumeration may be named before ::, its

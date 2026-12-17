@@ -782,7 +782,7 @@ bool SemanticAnalysis::is_template_template_parameter(EntityIndex e) const
 AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
                                                           SyntaxRef parameter,
                                                           EntityIndex e,
-                                                          EntityIndex scope)
+                                                          sema::Scope scope)
 {
     TemplateParameterParts form;
     template_parameter_form(parameter, form);
@@ -829,7 +829,7 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
  * type, which an instantiation binds to a constant.
  */
 AnalysisResult SemanticAnalysis::declare_template_parameters(
-    SyntaxRef n, const OwnedArray<SyntaxRef> &parameters, EntityIndex scope,
+    SyntaxRef n, const OwnedArray<SyntaxRef> &parameters, sema::Scope scope,
     uint32_t &index, uint32_t reserved)
 {
     OwnedArray<uint32_t> template_templates;
@@ -1362,7 +1362,7 @@ bool SemanticAnalysis::template_id_name(SyntaxRef id, LookupResult &x,
     /* [basic.lookup.qual]: after a nested-name-specifier, in the scope it
        nominates */
     if (qualifier)
-        x = lookup_qualified(qualifier, name, LookupFilter::Any);
+        x = lookup_qualified(scope_at(qualifier), name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
     named = x.entity;
@@ -1528,10 +1528,11 @@ AnalysisResult SemanticAnalysis::template_parameter_scope(
     uint32_t reserved, uint32_t &index, EntityIndex &scope, uint32_t &first)
 {
     index = function_templates.size();
-    scope = new_block_scope(outer);
+    scope = new_block_scope(scope_at(outer));
     entity_table[scope].template_scope = true;
     first = template_parameter_entities.size();
-    return declare_template_parameters(n, parameters, scope, index, reserved);
+    return declare_template_parameters(n, parameters, scope_at(scope), index,
+                                       reserved);
 }
 
 /* whether a template-parameter without a default follows one with a
@@ -1556,7 +1557,7 @@ bool SemanticAnalysis::default_missing_after_one(
 /* template_id_arguments with the template-parameters of scope in scope;
    what they record for claims is dropped */
 AnalysisResult SemanticAnalysis::template_id_arguments_in(
-    SyntaxRef id, TemplateRef ct, EntityIndex scope,
+    SyntaxRef id, TemplateRef ct, sema::Scope scope,
     OwnedArray<TemplateArgument> &arguments)
 {
     size_t expressions_before = expressions.size();
@@ -1889,7 +1890,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
     uint32_t name = tokens.identifier(template_name.token());
     LookupResult x;
     if (qualified)
-        x = lookup_qualified(scope, name, LookupFilter::Any);
+        x = lookup_qualified(scope_at(scope), name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
     EntityIndex named = x.entity;
@@ -1926,7 +1927,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
                                    "name: C::C names the constructor of C",
                                    "class.qual");
     if (!named && qualified && !x.unknown) {
-        VTRY(m, missing_member(template_name.token(), scope));
+        VTRY(m, missing_member(template_name.token(), scope_at(scope)));
     }
     /* [class.access]/4: a member template named by a qualified template-id
        (A<short>::C::B<int*>) is access-checked like any member's name */
@@ -2718,7 +2719,7 @@ bool SemanticAnalysis::same_template_parameters(uint32_t first,
    template_parameter_entities[first .. + count); [basic.link]/4: a name of
    an unnamed namespace has internal linkage */
 SemanticAnalysis::FunctionTemplate
-SemanticAnalysis::new_template(uint32_t name, EntityIndex outer, SyntaxRef n,
+SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
                                uint32_t index, uint32_t first, uint32_t count)
 {
     /* the declaration's analysis may have instantiated templates, whose
@@ -2750,7 +2751,7 @@ SemanticAnalysis::new_template(uint32_t name, EntityIndex outer, SyntaxRef n,
 /* the template's name in outer, held by an entity of its own
    (held_by_template), and its record kept */
 void SemanticAnalysis::hold_template_name(FunctionTemplate &record,
-                                          uint32_t name, EntityIndex outer)
+                                          uint32_t name, sema::Scope outer)
 {
     EntityIndex held = entity_table.make(Entity::Kind::None, name, outer);
     entity_table[held].held_by_template = true;

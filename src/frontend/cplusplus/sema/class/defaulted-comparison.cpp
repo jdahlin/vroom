@@ -472,11 +472,11 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                 entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
             EntityIndex cat_e = 0;
             if (std_ns && is_namespace(std_ns))
-                cat_e =
-                    lookup_in_namespace(
-                        std_ns, tokens.pp.identifier(cname, strlen(cname)) + 1,
-                        LookupFilter::Types)
-                        .entity;
+                cat_e = lookup_in_namespace(
+                            scope_at(std_ns),
+                            tokens.pp.identifier(cname, strlen(cname)) + 1,
+                            LookupFilter::Types)
+                            .entity;
             if (!cat_e || entity_table[cat_e].kind != Entity::Kind::ClassType)
                 return not_supported_because(
                     current_declaration, "class.spaceship",

@@ -316,7 +316,7 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
 }
 
 EntityIndex
-SemanticAnalysis::make_bound_pack(EntityIndex scope, uint32_t name,
+SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
                                   CheckedSpan<const EntityIndex> elements)
 {
     auto count = elements.size();

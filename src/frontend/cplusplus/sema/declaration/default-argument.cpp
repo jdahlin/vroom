@@ -43,7 +43,7 @@ void SemanticAnalysis::block_defaults_open(EntityIndex f)
     entity_table[f].unknown_defaults = false;
 }
 
-void SemanticAnalysis::block_defaults_restore(EntityIndex scope)
+void SemanticAnalysis::block_defaults_restore(sema::Scope scope)
 {
     while (!block_default_saves.empty() &&
            block_default_saves[block_default_saves.size() - 1].scope == scope) {
@@ -179,7 +179,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         const ParameterMeaning &p = function_parameters[i];
         if (p.id && !p.pack_name) {
             uint32_t name = tokens.identifier(p.id);
-            EntityIndex e = make_automatic_variable(param_scope, name, p.type);
+            EntityIndex e =
+                make_automatic_variable(scope_at(param_scope), name, p.type);
             entity_table.bind(param_scope, name, e);
         }
         if (!p.default_argument)
@@ -577,7 +578,8 @@ bool SemanticAnalysis::callee_using_scope_of(SyntaxElement callee,
     if (!space.entity || !is_namespace(space.entity))
         return false;
     uint32_t name = tokens.identifier(last_element(callee.elements()).token());
-    LookupResult r = lookup_qualified(space.entity, name, LookupFilter::Any);
+    LookupResult r =
+        lookup_qualified(scope_at(space.entity), name, LookupFilter::Any);
     if (!r.entity || r.unknown || r.ambiguous)
         return false;
     scope = space.entity;

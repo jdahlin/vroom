@@ -251,7 +251,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     sema::PriorDeclaration prior;
     bool is_fixed = fixed != FundamentalType::None;
     if (name) {
-        prior = find_prior_declaration(scope, name);
+        prior = find_prior_declaration(scope_at(scope), name);
         if (prior.enumeration && (opaque || !prior.enumeration->defined())) {
             /* [dcl.enum]/3: "If an enum-head-name contains a
                nested-name-specifier ...  Otherwise, ... the enumeration
@@ -352,7 +352,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (redeclared)
         enumeration = redeclaration.value();
     else
-        enumeration = make_enumeration(name, scope, prior.hider);
+        enumeration = make_enumeration(name, scope_at(scope), prior.hider);
     type = enumeration.type().unqualified();
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
@@ -698,8 +698,8 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            name lookup "ignoring any non-type names" */
         VTRY_VALUE(q, nested_name_specifier(qualifier));
         TokenIndex t = identifier.token();
-        LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
-                                              LookupFilter::Types);
+        LookupResult found = lookup_qualified(
+            scope_at(q.entity), tokens.identifier(t), LookupFilter::Types);
         /* (/2: none in a complete class or a namespace is ill-formed too,
            clang's "no enum named 'Member' in 'B<int>'"; in an
            instantiation the member's failure is not the instantiation's

@@ -143,7 +143,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
     /* every specialization of the class template of that name: a
        specialization is a class of the template's scope with its name
        (friend_names) */
-    befriend_by_name(c, space, name);
+    befriend_by_name(c, scope_at(space), name);
     return AnalysisResult::WellFormed;
 }
 
@@ -247,7 +247,8 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
         /* [namespace.def]/6: a member of an inline namespace of the
            namespace is found by a qualified name of it
            (::nlohmann::json_pointer, declared in an inline namespace) */
-        LookupResult q = lookup_qualified(scope, name, LookupFilter::Any);
+        LookupResult q =
+            lookup_qualified(scope_at(scope), name, LookupFilter::Any);
         EntityIndex found = q.entity;
         if (!found)
             found = q.unknown_entity;
@@ -262,7 +263,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template naming "
                                      "no declared class template");
-    befriend_by_name(c, scope, name);
+    befriend_by_name(c, scope_at(scope), name);
     return AnalysisResult::WellFormed;
 }
 
@@ -391,7 +392,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
-    r = template_id_arguments_in(id, ct, scope, arguments);
+    r = template_id_arguments_in(id, ct, scope_at(scope), arguments);
     partial_arguments--;
     declaring_specializations--;
     if (r != AnalysisResult::WellFormed)
@@ -499,7 +500,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     EntityIndex outer = enclosing_namespace(scope_at(f.granting));
     if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
         outer = s;
-    const sema::ScopeDeclaration scope = new_block_scope(outer);
+    const sema::ScopeDeclaration scope = new_block_scope(scope_at(outer));
     for (uint32_t i = 0; i < f.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
     size_t issued = diagnostics.messages.size();
@@ -803,8 +804,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                     ScopedValue outer_ref(function_ref);
                     ScopedValue no_class(defining_class, {});
                     ScopedValue allowed(friend_allowed, true);
-                    dr = function_template_declarator(inner, lead, member_of,
-                                                      scope, s, m, type);
+                    dr = function_template_declarator(
+                        inner, lead, member_of, scope_at(scope), s, m, type);
                     cv = function_cv;
                     ref = function_ref;
                 }

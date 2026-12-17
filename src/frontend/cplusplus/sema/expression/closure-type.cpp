@@ -88,7 +88,8 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     static constexpr char invoke_spelling[] = "__invoke";
     uint32_t invoke_name =
         tokens.pp.identifier(invoke_spelling, sizeof invoke_spelling - 1) + 1;
-    const sema::FunctionDeclaration invoke = new_function(invoke_name, c);
+    const sema::FunctionDeclaration invoke =
+        new_function(invoke_name, scope_at(c));
     invoke.declare_type(function_type);
     invoke.declare_inline();
     invoke.define();
@@ -101,7 +102,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         LanguageFeature::ExceptionSpecificationInType);
     uint32_t conversion_name = conversion_function_name();
     const sema::FunctionDeclaration conversion =
-        new_function(conversion_name, c);
+        new_function(conversion_name, scope_at(c));
     conversion.declare_type(QualifiedType::make(
         type_table.function(pointer, {}, false, non_throwing), cv_none));
     conversion.declare_nonstatic_member(cv_const);

@@ -700,9 +700,10 @@ bool SemanticAnalysis::names_current_instantiation(
  * the rules that need to know every name of the class leave it out.
  */
 void SemanticAnalysis::class_template_definition_checks(
-    SyntaxRef n, SyntaxRef specifier, uint32_t name, EntityIndex outer,
+    SyntaxRef n, SyntaxRef specifier, uint32_t name, sema::Scope outer_scope,
     uint32_t first, uint32_t count)
 {
+    EntityIndex outer = outer_scope;
     if (instantiation_depth || substituting ||
         !specifier.is(SyntaxKind::ClassSpecifier) || !specifier.size() ||
         !n.is(SyntaxKind::TemplateDeclaration) || !n.size())
@@ -863,7 +864,7 @@ void SemanticAnalysis::class_template_definition_checks(
             if (bases && q.size() == 2 && qualifier.is_token() &&
                 tokens[qualifier.token()].kind == TokenKind::Identifier &&
                 tokens.identifier(qualifier.token()) == name &&
-                ambiguous_injected_base(outer, base_clause, members,
+                ambiguous_injected_base(scope_at(outer), base_clause, members,
                                         member_name, parameters))
                 (void)recovered_error_at(
                     member,
@@ -884,7 +885,7 @@ void SemanticAnalysis::class_template_definition_checks(
  * members declares it.
  */
 bool SemanticAnalysis::ambiguous_injected_base(
-    EntityIndex outer, SyntaxRef base_clause, SyntaxRef members, uint32_t name,
+    sema::Scope outer, SyntaxRef base_clause, SyntaxRef members, uint32_t name,
     const OwnedArray<uint32_t> &parameters)
 {
     auto is = [&](TokenIndex t, PreprocessingOpOrPunc op) {

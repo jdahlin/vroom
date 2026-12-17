@@ -313,8 +313,8 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
     VTRY_VALUE(refers_to, this->nested_name_specifier(nested_name_specifier));
     EntityIndex class_or_namespace = refers_to.entity;
 
-    LookupResult found =
-        lookup_qualified(class_or_namespace, identifier, LookupFilter::Types);
+    LookupResult found = lookup_qualified(scope_at(class_or_namespace),
+                                          identifier, LookupFilter::Types);
     if (found.unknown)
         return not_supported_because(
             nested_name_specifier, "dcl.enum",
@@ -331,7 +331,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
         found.found_in != entity_table[enumeration].enclosing;
     bool declared_directly =
         refers_to_enumeration && !introduced_by_using_declaration &&
-        declared_in_scope_of(enumeration, class_or_namespace);
+        declared_in_scope_of(enumeration, scope_at(class_or_namespace));
     if (!declared_directly)
         return ill_formed_at_token(
             at,
@@ -372,7 +372,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
  * hides the name hider, [basic.scope.hiding]/2), [basic.link]/4, /5: its
  * linkage is the scope's.
  */
-sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, EntityIndex scope,
+sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
                                               EntityIndex hider)
 {
     EntityIndex e = new_enumeration(name, scope);
@@ -406,7 +406,7 @@ sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, EntityIndex scope,
  * Type).
  */
 sema::PriorDeclaration
-SemanticAnalysis::find_prior_declaration(EntityIndex scope, uint32_t name)
+SemanticAnalysis::find_prior_declaration(sema::Scope scope, uint32_t name)
 {
     sema::PriorDeclaration found;
     EntityIndex prior = entity_table.find(scope, name);
@@ -505,7 +505,7 @@ AnalysisResult SemanticAnalysis::elaborated_enum_type(SyntaxRef n,
  * is not analysed.
  */
 AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
-                                                        EntityIndex scope)
+                                                        sema::Scope scope)
 {
     if (n.size() != 3 ||
         !first_element(n.elements(1)).is(SyntaxKind::ElaboratedEnumSpecifier))

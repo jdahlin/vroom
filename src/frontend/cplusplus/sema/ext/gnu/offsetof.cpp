@@ -134,8 +134,9 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             found.size() != 1) {
             /* [impl.clang] a data member of a virtual base: "invalid
                application of 'offsetof' to a field of a virtual base" */
-            LookupResult named = lookup_qualified(
-                record.entity, tokens.identifier(c.token()), LookupFilter::Any);
+            LookupResult named = lookup_qualified(scope_at(record.entity),
+                                                  tokens.identifier(c.token()),
+                                                  LookupFilter::Any);
             if (named.entity && !named.ambiguous && !named.unknown &&
                 entity_table[named.entity].kind == Entity::Kind::Variable &&
                 entity_table[named.entity].nonstatic_member &&

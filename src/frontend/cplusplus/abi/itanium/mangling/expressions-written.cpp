@@ -428,7 +428,8 @@ bool ItaniumMangler::written_argument_is_primary(SyntaxElement a) const
     if (analysis.constraint_parameter(encoding_template, a.token()))
         return false;
     EntityIndex named = analysis.constraint_name(
-        analysis.entity_table[encoding_template].enclosing, a.token());
+        analysis.scope_at(analysis.entity_table[encoding_template].enclosing),
+        a.token());
     if (!named)
         return false;
     const Entity &x = analysis.entity_table[named];
@@ -819,7 +820,8 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         /* (a function template's name; an alias or class template's
            names a type, a functional cast: not mangled yet) */
         EntityIndex named = analysis.constraint_name(
-            analysis.entity_table[encoding_template].enclosing,
+            analysis.scope_at(
+                analysis.entity_table[encoding_template].enclosing),
             template_id.name().token());
         /* (one only the scope of the alias template that wrote it sees, or a
            base class's: with no operands after it, not a cast) */
@@ -1305,7 +1307,8 @@ ItaniumMangler::Form ItaniumMangler::unresolved_name_as_written(
        t is a member of */
     if (!as_written && in_constraint() && names.size() == 1) {
         EntityIndex alias = analysis.constraint_name(
-            analysis.entity_table[t].enclosing, first.token());
+            analysis.scope_at(analysis.entity_table[t].enclosing),
+            first.token());
         as_written =
             alias &&
             analysis.entity_table[alias].kind == Entity::Kind::TypedefName &&
@@ -1392,7 +1395,8 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                 if (first_lookup) {
                     EntityIndex s =
                         analysis.entity_table[encoding_template].enclosing;
-                    next = analysis.constraint_qualifier(s, id);
+                    next =
+                        analysis.constraint_qualifier(analysis.scope_at(s), id);
                     /* (a name written where the template is not: in an alias
                        template's default argument the signature names,
                        v::as of std::__detail's __get_t; the one namespace
@@ -1765,7 +1769,8 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             return written_form(template_param_of_written(pe));
     if (expression.is_identifier()) {
         EntityIndex named = analysis.constraint_name(
-            analysis.entity_table[encoding_template].enclosing,
+            analysis.scope_at(
+                analysis.entity_table[encoding_template].enclosing),
             expression.token());
         if (named &&
             analysis.entity_table[named].kind == Entity::Kind::Enumerator)

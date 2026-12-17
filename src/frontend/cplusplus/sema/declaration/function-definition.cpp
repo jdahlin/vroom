@@ -393,7 +393,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         /* ([ext:gnu_restrict] a __restrict member function's this is a
            restrict pointer, X *__restrict) */
         EntityIndex t = make_automatic_variable(
-            parameters, 0,
+            scope_at(parameters), 0,
             QualifiedType::make(type_table.pointer_to(object),
                                 entity_table[f].member_cv & cv_restrict));
         entity_table[t].argument_bound =
@@ -413,12 +413,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                bound under its own name) */
             if (pack_name && pack_name != parameter.pack_name &&
                 !entity_table.find(parameters, pack_name)) {
-                make_bound_pack(parameters, pack_name,
+                make_bound_pack(scope_at(parameters), pack_name,
                                 {pack.data(), pack.size()});
                 pack.clear();
             }
             EntityIndex e = make_automatic_variable(
-                parameters, parameter.pack_name, parameter.type);
+                scope_at(parameters), parameter.pack_name, parameter.type);
             entity_table[e].argument_bound = true;
             entity_table.add_declaration(e, definition);
             parameter_entities.back() = e.index();
@@ -443,7 +443,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             continue;
         }
         EntityIndex e =
-            make_automatic_variable(parameters, name, parameter.type);
+            make_automatic_variable(scope_at(parameters), name, parameter.type);
         entity_table[e].argument_bound =
             parameter.argument_dependent && argument_bound_type(parameter.type);
         entity_table.add_declaration(e, definition);
@@ -454,14 +454,15 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         parameter_entities.back() = e.index();
     }
     if (current_lambda()) /* [expr.prim.lambda.capture]/6 */
-        result = worse(result, bind_init_captures(parameters));
+        result = worse(result, bind_init_captures(scope_at(parameters)));
     if (pack_name && !entity_table.find(parameters, pack_name))
-        make_bound_pack(parameters, pack_name, {pack.data(), pack.size()});
+        make_bound_pack(scope_at(parameters), pack_name,
+                        {pack.data(), pack.size()});
     /* (a pack of no parameters beside one of some: sizeof...(us) of
        `Ts &&...ts, Us &&...us` with Us empty) */
     if (function_empty_pack &&
         !entity_table.find(parameters, function_empty_pack))
-        make_bound_pack(parameters, function_empty_pack, {});
+        make_bound_pack(scope_at(parameters), function_empty_pack, {});
     /* [class.base.init]/2: "Lookup for an unqualified name in a
        mem-initializer-id ignores the constructor's function parameter
        scope" (the name is looked up in the class); the expressions are in
@@ -899,7 +900,7 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
         function_state.this_entity = synthesized_variable(s, this_type, true);
 }
 
-EntityIndex SemanticAnalysis::make_automatic_variable(EntityIndex scope,
+EntityIndex SemanticAnalysis::make_automatic_variable(sema::Scope scope,
                                                       uint32_t name,
                                                       QualifiedType type)
 {
@@ -914,7 +915,7 @@ EntityIndex SemanticAnalysis::synthesized_variable(SynthesizedFunction &s,
                                                    QualifiedType t,
                                                    bool parameter)
 {
-    EntityIndex v = make_automatic_variable(s.scope, 0, t);
+    EntityIndex v = make_automatic_variable(scope_at(s.scope), 0, t);
     if (parameter)
         s.parameters.append(v.index());
     return v;
