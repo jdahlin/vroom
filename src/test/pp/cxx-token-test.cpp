@@ -5,6 +5,9 @@
 
 #include "frontend/pp/cxx.h"
 
+namespace pp
+{
+
 /* each token as used (line:column) and as written */
 static int locations(pp::Opts o)
 {
@@ -82,6 +85,8 @@ static int spellings(pp::Opts o)
     return 0;
 }
 
+} // namespace pp
+
 int main()
 {
     static constexpr const char *source =
@@ -124,8 +129,8 @@ int main()
         fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
         return 1;
     }
-    int failed = locations(o);
+    int failed = pp::locations(o);
     if (failed)
         return failed;
-    return spellings(o);
+    return pp::spellings(o);
 }
