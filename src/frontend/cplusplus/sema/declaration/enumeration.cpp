@@ -542,7 +542,8 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
  * declared as constants, and can appear wherever constants are
  * required.").
  */
-AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t, EntityIndex e,
+AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t,
+                                                  sema::Enumerator e,
                                                   ExpressionMeaning &m)
 {
     const Entity &x = entity_table[e];

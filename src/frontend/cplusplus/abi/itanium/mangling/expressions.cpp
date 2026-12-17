@@ -200,7 +200,8 @@ bool ItaniumMangler::expr_primary_of_enumerator(EntityIndex e)
 {
     QualifiedType of = analysis.entity_table[e].type;
     uint64_t magnitude = 0;
-    bool negative = analysis.enumerator_value(e, magnitude);
+    bool negative =
+        analysis.enumerator_value(analysis.enumerator_of(e), magnitude);
     return expr_primary_value(of, negative, magnitude);
 }
 

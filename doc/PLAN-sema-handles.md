@@ -89,3 +89,17 @@ a single kind later changes only its callers.
 
 Each step: the local C++ suites (cxx-sema, diag, cxx-spec, cxx-unsupported,
 cxx-mangle, cxx-mangle-unit, cxx-run at -O0 and -O2) and CI with gcc 14.
+
+## H5 state (the tail, by what was received over the local suites)
+
+139 parameters are probed and still EntityIndex.  Done: the three of an
+enumerator (sema::Enumerator).  Left, each needing a decision:
+- only none (14): likely dead parameters; remove rather than type;
+- block scope or none (6), class/namespace/block scope (4): need a scope
+  handle that can be a block;
+- function or none (7) and classes (7) that the converter excluded because
+  their bodies test or reassign them: by hand;
+- fields (5): sema::Field, excluded for the same reason;
+- template argument kinds (dependent value, dependent written, template
+  template parameter): need handles of their own;
+- the rest take three or more kinds: stay sema::Declared candidates.

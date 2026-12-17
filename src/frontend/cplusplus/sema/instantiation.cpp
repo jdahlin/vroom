@@ -2524,7 +2524,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     return AnalysisResult::WellFormed;
 }
 
-bool SemanticAnalysis::enumerator_value(EntityIndex e,
+bool SemanticAnalysis::enumerator_value(sema::Enumerator e,
                                         uint64_t &magnitude) const
 {
     const Entity &x = entity_table[e];

@@ -381,7 +381,8 @@ bool SemanticAnalysis::no_own_member_templates(sema::Class c,
  * enumerator conflicts; a class or enumeration name is hidden by it.
  */
 AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
-                                                  TokenIndex t, EntityIndex e,
+                                                  TokenIndex t,
+                                                  sema::Enumerator e,
                                                   uint32_t name)
 {
     sema::Scope scope = current_scope;
@@ -884,7 +885,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
            either name an enumerator" (C++20: through its enumeration), the
            name introduced in the scope the declaration is in */
-        return using_enumerator(n, t, e, name);
+        return using_enumerator(n, t, enumerator_of(e), name);
     }
     /* [namespace.udecl]/8: an enumerator of a member enumeration is a
        class member, named outside a class definition */
@@ -906,7 +907,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
         VTRY(ext, recoverable_extension_used(
                       DiagnosticId::SemaUsingScopedEnumerator, t));
-        return using_enumerator(n, t, e, name);
+        return using_enumerator(n, t, enumerator_of(e), name);
     }
     if (!is_namespace(q.entity) && !names_class_member)
         /* an enumerator named through its enumeration (C++20) */
@@ -923,7 +924,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* (C++20: an enumerator, P1099R5's [namespace.udecl]/3) */
         if (is_namespace(q.entity) && kind == Entity::Kind::Enumerator &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-            return using_enumerator(n, t, e, name);
+            return using_enumerator(n, t, enumerator_of(e), name);
         if (is_namespace(q.entity) && kind == Entity::Kind::None)
             return not_supported_because(n, "namespace.udecl",
                                          "a held name in a class using");
@@ -1094,7 +1095,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            enumerator) */
         if (kind == Entity::Kind::Enumerator &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-            return using_enumerator(n, t, e, name);
+            return using_enumerator(n, t, enumerator_of(e), name);
         if (kind == Entity::Kind::None)
             return not_supported_because(
                 n, "namespace.udecl",

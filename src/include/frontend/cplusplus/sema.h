@@ -4814,7 +4814,7 @@ class SemanticAnalysis
     /* [namespace.udecl]/1: the enumerator e introduced by a using-declarator
        into the current scope */
     AnalysisResult using_enumerator(UsingDeclarator n, TokenIndex t,
-                                    EntityIndex e, uint32_t name);
+                                    sema::Enumerator e, uint32_t name);
     AnalysisResult using_join_chains(UsingDeclarator n, TokenIndex t,
                                      EntityIndex c, uint32_t name,
                                      sema::Function head, sema::Function e);
@@ -7687,7 +7687,7 @@ class SemanticAnalysis
     AnalysisResult elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                              TypeIndex &type);
     /* [dcl.enum]: an enumerator named by an id-expression */
-    AnalysisResult enumerator_value(TokenIndex t, EntityIndex e,
+    AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,
                                     ExpressionMeaning &m);
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
@@ -11136,7 +11136,7 @@ class SemanticAnalysis
        declaration, the non-type template-parameter it names (its position
        plus one in parameter) */
     /* an enumerator's value as magnitude; whether it is negative */
-    bool enumerator_value(EntityIndex e, uint64_t &magnitude) const;
+    bool enumerator_value(sema::Enumerator e, uint64_t &magnitude) const;
     bool specialization_value(sema::Declared e, uint32_t i, uint64_t &magnitude,
                               bool &negative, uint32_t &parameter,
                               uint32_t element = 0) const;

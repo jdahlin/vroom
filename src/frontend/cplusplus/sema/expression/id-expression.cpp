@@ -419,7 +419,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         record_use)
         used(t, e);
     if (entity_table[e].kind == Entity::Kind::Enumerator)
-        return enumerator_value(t, e, m);
+        return enumerator_value(t, enumerator_of(e), m);
     if (contains_placeholder(entity_table[e].type)) {
         VTRY(r, undeduced_use(t, function_or_variable_of(e)));
     }
@@ -815,7 +815,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         }
         used(t, e);
         m = ExpressionMeaning();
-        return enumerator_value(t, e, m);
+        return enumerator_value(t, enumerator_of(e), m);
     }
     if (t && t == overload_target_token) {
         if (is_namespace(c))
@@ -960,7 +960,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         VTRY(allowed,
              member_access_allowed(t, declared_of(e), class_or_none(c)));
         m = ExpressionMeaning();
-        return enumerator_value(t, e, m);
+        return enumerator_value(t, enumerator_of(e), m);
     }
     const Entity &x = entity_table[e];
     if (x.details().member_templates)
