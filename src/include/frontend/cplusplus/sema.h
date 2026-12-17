@@ -2881,6 +2881,8 @@ class SemanticAnalysis
     /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
     /* none for EntityIndex{} */
+    /* gives c up after an error: it is no longer declared() */
+    void abandon(sema::Class c);
     Optional<sema::Class> class_or_none(EntityIndex e) const;
     /* the scope c is, for a lookup; EntityIndex{}, no scope, for none */
     static EntityIndex scope_of(Optional<sema::Class> c);

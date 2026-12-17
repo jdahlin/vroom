@@ -988,9 +988,9 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         for (EntityIndex other : classes)
             if (other == c)
                 first_time = false;
-        if (first_time && entity_table[c].instantiation) {
+        if (first_time && c.instantiated()) {
             classes.append(c);
-            add_namespace(entity_table[c].enclosing);
+            add_namespace(c.enclosing());
             for (uint32_t i = 0; i < specialization_argument_count(c); i++) {
                 uint32_t pack = specialization_pack(c, i);
                 uint32_t first = 0, end = 1;
@@ -1051,7 +1051,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                 work.append(type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
-        EntityIndex outer = entity_table[c].enclosing;
+        EntityIndex outer = c.enclosing();
         if (outer && entity_table[outer].kind == Entity::Kind::ClassType) {
             bool seen = false;
             for (EntityIndex other : classes)

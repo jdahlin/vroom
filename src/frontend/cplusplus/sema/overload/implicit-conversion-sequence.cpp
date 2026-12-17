@@ -500,7 +500,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
             return s;
         bool ambiguous = false;
         require_complete(c2);
-        if (entity_table[c2].details().size && base_step(c2, c1, ambiguous)) {
+        if (c2.size() && base_step(c2, c1, ambiguous)) {
             /* /6: the sequence all the same; ill-formed once selected */
             s.ambiguous_base = ambiguous;
             s.identity = false;

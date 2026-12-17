@@ -91,6 +91,13 @@ bool SemanticAnalysis::names_local_class(SyntaxRef qualifier)
            !is_namespace(q.value().entity) && is_local_class(q.value().entity);
 }
 
+void SemanticAnalysis::abandon(sema::Class c)
+{
+    entity_table[c].kind = Entity::Kind::None;
+    note_held(c);
+    entity_table.set(entity_table[c], &EntityDetails::size, 0);
+}
+
 bool SemanticAnalysis::is_local_class(EntityIndex c) const
 {
     for (EntityIndex s = entity_table[c].enclosing; s;
@@ -970,9 +977,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         if (c && entity_table.bound_by_using(scope, name)) {
             if (entity_table[c].kind == Entity::Kind::ClassType &&
                 tokens.files.behavior.microsoft_extensions) {
-                entity_table[c].kind = Entity::Kind::None;
-                note_held(c);
-                entity_table.set(entity_table[c], &EntityDetails::size, 0);
+                abandon(class_of(c));
             }
             /* [namespace.udecl]/12, [basic.scope.declarative]/4: a second
                class or enumeration of the name, in standard C++ (clang's
@@ -1106,22 +1111,23 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                        "class.access.spec");
         entity_table[c].access = declaration_access;
     }
-    entity_table.add_declaration(c, current_declaration);
-    entity_table[c].gnu_flags |= gnu.gnu_flags;
+    const sema::Class cls = class_of(c);
+    entity_table.add_declaration(cls, current_declaration);
+    entity_table[cls].gnu_flags |= gnu.gnu_flags;
     if (gnu.abi_tag)
-        entity_table[c].abi_tag = gnu.abi_tag;
-    entity_table[c].defined = true;
+        entity_table[cls].abi_tag = gnu.abi_tag;
+    entity_table[cls].defined = true;
     /* [temp.friend]/4: member classes of a specialization befriended */
-    member_friends_of(c, false);
-    entity_table[c].final_ = is_final;
-    entity_table[c].union_ = key == StandardKeyword::Union;
+    member_friends_of(cls, false);
+    entity_table[cls].final_ = is_final;
+    entity_table[cls].union_ = key == StandardKeyword::Union;
     if (class_head_has_trivial_abi(head))
-        entity_table[c].trivial_abi_attribute = true;
-    entity_table.set(entity_table[c], &EntityDetails::class_key,
+        entity_table[cls].trivial_abi_attribute = true;
+    entity_table.set(entity_table[cls], &EntityDetails::class_key,
                      head_children[0].token());
-    entity_table[c].first_member = class_members.size();
-    entity_table[c].member_count = 0;
-    type = entity_table[c].type.unqualified();
+    entity_table[cls].first_member = class_members.size();
+    entity_table[cls].member_count = 0;
+    type = entity_table[cls].type.unqualified();
 
     /* [class.access]/3: "Members of a class defined with the keyword class
        are private by default.  Members of a class defined with the keywords
@@ -1130,7 +1136,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (key == StandardKeyword::Class)
         access = Access::Private;
     Access outer_access = declaration_access;
-    defining_class = class_or_none(c);
+    defining_class = class_or_none(cls);
     /* [temp.spec]/6: a member-specification is checked */
     FlagSet checked(explicit_declaration_names, false);
     /* the enclosing class's analysis goes on after this one: its state
@@ -1142,9 +1148,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         if (outer)
             make_members_contiguous(class_of(outer));
     };
-    entity_table.set(entity_table[c], &EntityDetails::first_base,
+    entity_table.set(entity_table[cls], &EntityDetails::first_base,
                      class_bases.size());
-    entity_table.set(entity_table[c], &EntityDetails::base_count, 0);
+    entity_table.set(entity_table[cls], &EntityDetails::base_count, 0);
     AnalysisResult result = AnalysisResult::WellFormed;
     if (has_bases) {
         /* [basic.lookup.unqual]/7: the names of a class defined outside its
@@ -1153,33 +1159,33 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* (not for a template's member class: [temp.dep]'s bases are not
            looked into here) */
         bool templated = specialization != 0;
-        for (EntityIndex k = entity_table[c].enclosing; k && !templated;
+        for (EntityIndex k = cls.enclosing(); k && !templated;
              k = entity_table[k].enclosing)
             templated = entity_table[k].instantiation != 0;
         if (head_qualifier && !templated)
-            bases_scope = entity_table[c].enclosing;
+            bases_scope = cls.enclosing();
         ScopedValue<EntityIndex> nominated(current_scope, bases_scope);
         require_complete_class++;
-        result = base_clause(class_of(c), head_children[next], key);
+        result = base_clause(cls, head_children[next], key);
         require_complete_class--;
     }
-    uint32_t declared_alignment = entity_table[c].details().forward_alignment;
-    entity_table.set(entity_table[c], &EntityDetails::requested_alignment,
+    uint32_t declared_alignment = entity_table[cls].details().forward_alignment;
+    entity_table.set(entity_table[cls], &EntityDetails::requested_alignment,
                      trailing_class_alignment);
-    entity_table.set(entity_table[c], &EntityDetails::max_field_alignment,
+    entity_table.set(entity_table[cls], &EntityDetails::max_field_alignment,
                      packing);
-    entity_table[c].gnu_flags |= trailing_class_flags;
+    entity_table[cls].gnu_flags |= trailing_class_flags;
     trailing_class_alignment = 0;
     trailing_class_flags = {};
-    if (gnu.aligned > entity_table[c].details().requested_alignment)
-        entity_table.set(entity_table[c], &EntityDetails::requested_alignment,
+    if (gnu.aligned > entity_table[cls].details().requested_alignment)
+        entity_table.set(entity_table[cls], &EntityDetails::requested_alignment,
                          static_cast<uint32_t>(gnu.aligned));
     for (SyntaxRef a : alignas_list) {
         uint64_t alignment = 0;
         if (result == AnalysisResult::WellFormed)
             result = alignment_specifier(a, alignment);
-        if (alignment > entity_table[c].details().requested_alignment)
-            entity_table.set(entity_table[c],
+        if (alignment > entity_table[cls].details().requested_alignment)
+            entity_table.set(entity_table[cls],
                              &EntityDetails::requested_alignment,
                              static_cast<uint32_t>(alignment));
     }
@@ -1187,7 +1193,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        alignment-specifier, every defining declaration of that entity shall
        specify an equivalent alignment" */
     if (result == AnalysisResult::WellFormed && declared_alignment &&
-        entity_table[c].details().requested_alignment != declared_alignment)
+        entity_table[cls].details().requested_alignment != declared_alignment)
         result = ill_formed(n,
                             "if any declaration of an entity has an "
                             "alignment-specifier, every defining declaration "
@@ -1196,9 +1202,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                             "dcl.align");
     if (result != AnalysisResult::WellFormed) {
         resume_outer();
-        entity_table[c].kind = Entity::Kind::None;
-        note_held(c);
-        entity_table.set(entity_table[c], &EntityDetails::size, 0);
+        abandon(cls);
         return result;
     }
     OwnedArray<SyntaxRef> bodies;
@@ -1216,7 +1220,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         ScopedValue members_first(defining_members_first, spec.first_token());
         ScopedValue members_end(defining_members_end, spec.end_token());
         ScopedValue in_bodies(defining_bodies, bodies);
-        ScopedValue bodies_class(defining_bodies_class, c);
+        ScopedValue bodies_class(defining_bodies_class, cls);
         size_t ill_formed_members_before =
             ill_formed_instantiated_members.size();
         for (auto member : spec.elements()) {
@@ -1246,9 +1250,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (member.is(SyntaxKind::Erroneous)) {
                 /* [impl.clang] a member whose syntax error was reported:
                    dropped, the class goes on without it (parsed_completely) */
-                entity_table[c].member_ill_formed = true;
-                if (analysing && !entity_table[c].instantiation &&
-                    !instantiation_depth)
+                entity_table[cls].member_ill_formed = true;
+                if (analysing && !cls.instantiated() && !instantiation_depth)
                     record_recovered_error();
                 else
                     result = worse(result, AnalysisResult::IllFormed);
@@ -1259,9 +1262,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                namespace scope, never in a member-specification ([impl.clang]
                a syntax error there) */
             if (!declaration && member.is(SyntaxKind::ExplicitInstantiation)) {
-                entity_table[c].member_ill_formed = true;
-                if (analysing && !entity_table[c].instantiation &&
-                    !instantiation_depth)
+                entity_table[cls].member_ill_formed = true;
+                if (analysing && !cls.instantiated() && !instantiation_depth)
                     result = worse(
                         result,
                         ill_formed(member,
@@ -1282,9 +1284,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                    "is no member-declaration"));
                 continue;
             }
-            if (entity_table[c].instantiation &&
-                nested_class_awaits(class_of(c), SyntaxRef(declaration),
-                                    access)) {
+            if (cls.instantiated() &&
+                nested_class_awaits(cls, SyntaxRef(declaration), access)) {
                 awaiting.append(AwaitingMemberClass{
                     .declaration = SyntaxRef(declaration), .access = access});
                 continue;
@@ -1293,7 +1294,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             size_t errors_before = diagnostics.error_count;
             size_t refusals_before = unsupported.size();
             AnalysisResult declared =
-                member_declaration(class_of(c), declaration, access, bodies);
+                member_declaration(cls, declaration, access, bodies);
             /* [temp.inst]/1: a member refused only for a name an earlier
                ill-formed member of the specialization would have declared
                (typename foo::bar after typedef typename T::foo foo failed)
@@ -1307,7 +1308,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (follow_on)
                 declared = AnalysisResult::IllFormed;
             if (diagnostics.error_count != errors_before)
-                entity_table[c].member_ill_formed = true;
+                entity_table[cls].member_ill_formed = true;
             /* [temp.inst]/3: a specialization's member class is declared, not
            defined, until its definition is needed: a nested class whose
            definition is ill-formed does not make the specialization so */
@@ -1321,32 +1322,31 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     declaration.size() == 2 &&
                     DeclarationTail(declaration, 0)
                         .second.is(PreprocessingOpOrPunc::Semicolon);
-            if (declared == AnalysisResult::IllFormed &&
-                entity_table[c].instantiation && !anonymous_member)
+            if (declared == AnalysisResult::IllFormed && cls.instantiated() &&
+                !anonymous_member)
                 for (EntityIndex e = before_member;
                      e.index() < entity_table.size(); e++)
-                    if (entity_table[e].enclosing == c &&
+                    if (entity_table[e].enclosing == cls &&
                         entity_table[e].kind == Entity::Kind::None)
                         declared = not_supported_because(
                             declaration, "temp.inst",
                             "an invalid nested class of a "
                             "class template specialization");
             if (declared == AnalysisResult::IllFormed)
-                entity_table[c].member_ill_formed = true;
+                entity_table[cls].member_ill_formed = true;
             if (declared == AnalysisResult::IllFormed && specialization &&
                 diagnostics.error_count != errors_before)
                 ill_formed_instantiated_members.append(
                     UnparsedRange{.first = declaration.first_token(),
                                   .end = declaration.end_token(),
-                                  .scope = c,
+                                  .scope = cls,
                                   .erroneous = true});
             /* [impl.clang] a member-declaration in error is an invalid
                member of a class clang goes on with: the class is
                completed and its uses analysed, its definition judged
                ill-formed at its end (recovered) */
-            if (declared == AnalysisResult::IllFormed &&
-                !entity_table[c].instantiation && !instantiation_depth &&
-                analysing) {
+            if (declared == AnalysisResult::IllFormed && !cls.instantiated() &&
+                !instantiation_depth && analysing) {
                 record_recovered_error();
                 declared = AnalysisResult::WellFormed;
             }
@@ -1361,37 +1361,37 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     /* [class.virtual]: its virtual table, which the layout's
        initialization needs ([abi:class-types] I) */
     if (result == AnalysisResult::WellFormed)
-        result = dynamic_class_record(class_of(c), n);
+        result = dynamic_class_record(cls, n);
     const char *layout_rule = "";
     if (tokens.files.behavior.microsoft_abi) {
-        layout_rule = microsoft_class_layout_apply(*this, c);
+        layout_rule = microsoft_class_layout_apply(*this, cls);
         /* [impl.msvc.layout] virtual bases (vbptr, vtordisp) are not
            modelled: the class keeps the Itanium layout, which the lowering's
            own vtables and base offsets follow; it is not cl.exe's, so such
            a class does not interoperate with MSVC-built code */
-        if (layout_rule[0] && entity_table[c].details().virtual_base_count)
-            layout_rule = itanium_class_layout(*this, c);
+        if (layout_rule[0] && cls.has_virtual_bases())
+            layout_rule = itanium_class_layout(*this, cls);
     } else
-        layout_rule = itanium_class_layout(*this, c);
+        layout_rule = itanium_class_layout(*this, cls);
     if (!layout_rule[0] && result == AnalysisResult::WellFormed)
-        dynamic_class_offsets(class_of(c));
+        dynamic_class_offsets(cls);
     resume_outer();
     if (layout_rule[0] && result == AnalysisResult::WellFormed)
         result = not_supported_because(n, layout_rule,
                                        "a class whose layout is not computed");
     if (result == AnalysisResult::WellFormed)
-        result = implicit_special_members(class_of(c), n);
+        result = implicit_special_members(cls, n);
     if (result == AnalysisResult::WellFormed && !awaiting.empty()) {
         /* [temp.inst]/3: the specialization is complete: the member classes
            that need it so are defined now, in its scope */
-        defining_class = class_or_none(c);
+        defining_class = class_or_none(cls);
         for (const AwaitingMemberClass &w : awaiting) {
             OwnedArray<SyntaxRef> nested_declaration_bodies;
             declaration_access = w.access;
             result =
-                worse(result, member_declaration(
-                                  class_of(c), MemberDeclaration(w.declaration),
-                                  w.access, nested_declaration_bodies));
+                worse(result,
+                      member_declaration(cls, MemberDeclaration(w.declaration),
+                                         w.access, nested_declaration_bodies));
         }
         defining_class = class_or_none(outer);
         declaration_access = outer_access;
@@ -1399,20 +1399,18 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             make_members_contiguous(class_of(outer));
     }
     if (result == AnalysisResult::WellFormed &&
-        entity_table[c].trivial_abi_attribute)
-        entity_table[c].trivial_abi = trivial_abi_applies(class_of(c));
+        entity_table[cls].trivial_abi_attribute)
+        entity_table[cls].trivial_abi = trivial_abi_applies(cls);
     if (result != AnalysisResult::WellFormed) {
         /* nothing is concluded about the class: its name finds nothing
            later declarations can use, and a type that names it (a typedef
            of it declared before) is neither complete nor incomplete */
-        entity_table[c].kind = Entity::Kind::None;
-        note_held(c);
-        entity_table.set(entity_table[c], &EntityDetails::size, 0);
+        abandon(cls);
         return result;
     }
     /* [temp.friend]/4: the members of a specialization that friend
        declarations of a dependent type's member name */
-    member_friends_of(c, true);
+    member_friends_of(cls, true);
     /* [temp.inst]/2: complete class template specializations that named c
        while c was being defined, now that c's layout is complete */
     {
@@ -1420,7 +1418,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         OwnedArray<DeferredClassInstantiation> ready;
         for (const DeferredClassInstantiation &d :
              deferred_class_instantiations) {
-            if (d.owner == c)
+            if (d.owner == cls)
                 ready.append(d);
             else
                 remaining.append(d);
@@ -1455,15 +1453,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
     EntityIndex enclosing_scope = current_scope;
-    const sema::Class cls2 = class_of(c);
-    const sema::Class cls = cls2;
     result = worse(result, member_default_arguments(cls));
     {
         /* (a static constexpr member function they call, whose body is
            among the class's, is defined on demand: abseil's
            noexcept(NoexceptCopyable())) */
         ScopedValue waiting(defining_bodies, bodies);
-        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, c);
+        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, cls);
         result = worse(result, member_noexcept_specifiers(cls));
     }
     current_declaration = outer_declaration;
@@ -1491,7 +1487,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        libc++'s valarray expression templates, otherwise) */
     auto queue_body_until_used = [&](EntityIndex owner, SyntaxRef body) {
         bool templated =
-            incomplete_argument || specialization || templated_class(c);
+            incomplete_argument || specialization || templated_class(cls);
         if (body.function_definition().function_body().deleted())
             return false;
         /* OPTIMIZATION: an inline member function of an ordinary class in
@@ -1504,7 +1500,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (body.function_definition().function_body().defaulted() ||
                 in_main_file(body.first_token()))
                 return false;
-            for (EntityIndex e = c; e; e = entity_table[e].enclosing)
+            for (EntityIndex e = cls; e; e = entity_table[e].enclosing)
                 if (entity_table[e].kind == Entity::Kind::Function)
                     return false;
             ordinary = true;
@@ -1551,7 +1547,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            at its closing } */
         for (SyntaxRef body : bodies)
             if (body)
-                nested_bodies.append(DeferredBody{.c = c, .body = body});
+                nested_bodies.append(DeferredBody{.c = cls, .body = body});
     } else if (postpone) {
         /* [temp.inst]/4: a member function's definition is instantiated
            where it is used; the class that named this specialization
@@ -1562,9 +1558,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            declared with a placeholder further down analyses that one first
            (deduce_member_body_now) */
         ScopedValue waiting(defining_bodies, bodies);
-        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, c);
+        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, cls);
         for (SyntaxRef body : bodies) {
-            if (!body || queue_body_until_used(c, body))
+            if (!body || queue_body_until_used(cls, body))
                 continue;
             bool placeholder = false;
             EntityIndex body_fn = 0;
@@ -1578,7 +1574,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    declared (A<A<T>> in A<A<A<T>>>) has its functions in
                    the range too, declared by the same syntax: not them.
                    A friend's function is no member of c */
-                if (member.enclosing == c) {
+                if (member.enclosing == cls) {
                     body_fn = f;
                     placeholder = member.placeholder_return;
                     break;
@@ -1595,7 +1591,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     if (other == taken)
                         other = {};
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(cls2, taken);
+                (void)instantiated_member_body(cls, taken);
                 current_declaration = outer_declaration;
                 continue;
             }
@@ -1614,7 +1610,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 body_fn = {};
             }
             postponed_bodies.append(
-                PostponedBody{.c = c,
+                PostponedBody{.c = cls,
                               .body = body,
                               .scope = postponed_scope,
                               .declaration = postponed_declaration,
@@ -1631,11 +1627,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         nested_bodies.resize(nested_start);
     } else {
         size_t nested_end = nested_bodies.size();
-        bool quiet = entity_table[c].instantiation != 0;
+        bool quiet = cls.instantiated();
         bodies_only_ill_formed = result == AnalysisResult::WellFormed;
         /* (a specialization's, as above) */
         ScopedValue waiting(defining_bodies, bodies);
-        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, c);
+        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, cls);
         /* [class.mem]/6: the bodies of the class and of its nested
            classes are analysed in the order they are written ([impl.clang]
            parses them at the outermost class's closing brace): a nested
@@ -1676,12 +1672,12 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    nested_bodies[next_nested].body.first_token() <
                        body.first_token())
                 nested_body(next_nested++);
-            if (queue_body_until_used(c, body))
+            if (queue_body_until_used(cls, body))
                 continue;
             if (quiet) {
                 queued = {};
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(cls2, body);
+                (void)instantiated_member_body(cls, body);
             } else
                 result = worse(result, member_function_body(cls, body));
             current_declaration = outer_declaration;
@@ -1698,7 +1694,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (result == AnalysisResult::WellFormed || bodies_only_ill_formed) {
         if (postpone) {
             PostponedBody b;
-            b.c = c;
+            b.c = cls;
             b.body = n;
             b.scope = postponed_scope;
             b.declaration = postponed_declaration;
@@ -1706,9 +1702,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             postponed_bodies.append(b);
         } else if (outer &&
                    entity_table[outer].kind == Entity::Kind::ClassType &&
-                   !entity_table[c].instantiation &&
-                   !entity_table[outer].instantiation && entity_table[c].name &&
-                   default_initializer_names_later_member(cls)) {
+                   !cls.instantiated() && !entity_table[outer].instantiation &&
+                   cls.name() && default_initializer_names_later_member(cls)) {
             /* [class.mem]/6: a default member initializer of a nested
                class is a complete-class context of the enclosing class:
                the constructors that use it are defined at its closing }
@@ -1718,7 +1713,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                other analyses ask for the constructors before (not an
                anonymous class, whose union members' names lookup does not
                see here, nor a specialization's) */
-            DeferredBody d{.c = c, .body = n};
+            DeferredBody d{.c = cls, .body = n};
             d.implicit = true;
             nested_bodies.append(d);
         } else {
@@ -1736,11 +1731,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     class_kept_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;
     if (class_kept_ill_formed)
-        classes_kept_ill_formed.append(c);
+        classes_kept_ill_formed.append(cls);
     if (result != AnalysisResult::WellFormed && !class_kept_ill_formed) {
-        entity_table[c].kind = Entity::Kind::None;
-        note_held(c);
-        entity_table.set(entity_table[c], &EntityDetails::size, 0);
+        abandon(cls);
     }
     return result;
 }
