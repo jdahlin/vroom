@@ -184,6 +184,49 @@ static int positions(pp::Opts o)
 }
 
 /* phase 7 of this preprocessor's tokens, by the front end */
+/* main_enter: the prefix read first, then definitions and the main file */
+static int entered_later(pp::Opts o)
+{
+    static constexpr const char *path = "cxx-token-test-main.cpp";
+    static constexpr const char *text = "int FROM_PREFIX later __INCLUDE_LEVEL__\n";
+    static constexpr const char *define = "#define later LATER\n";
+    static constexpr const char *expected = "int a ; int b LATER 0 ";
+    std::array<char, 256> out{};
+    size_t n = 0;
+    FILE *w = fopen(path, "w");
+
+    if (!w || fputs(text, w) < 0 || fclose(w))
+        return 2;
+    o.main_src = "";
+    o.main_len = 0;
+    o.predef = "#define FROM_PREFIX b\nint a;\n";
+    pp::Context *p = pp::pp_open(&o);
+    if (!p)
+        return 2;
+    for (int part = 0; part < 2; part++) {
+        for (;;) {
+            pp::CxxToken t;
+
+            pp::cxx_token_next(p, &t);
+            if (t.token.kind == lex::LexTokenEof)
+                break;
+            n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n,
+                                              "%.*s ",
+                                              static_cast<int>(t.token.len),
+                                              t.token.s));
+        }
+        if (!part && !pp::main_enter(p, path, define, strlen(define)))
+            return 2;
+    }
+    pp::pp_close(p);
+    remove(path);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
+        return 1;
+    }
+    return 0;
+}
+
 static int converted(pp::Opts o)
 {
     static constexpr const char *source =
@@ -318,6 +361,9 @@ int main()
     if (failed)
         return failed;
     failed = pp::positions(o);
+    if (failed)
+        return failed;
+    failed = pp::entered_later(o);
     if (failed)
         return failed;
     return pp::converted(o);

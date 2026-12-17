@@ -365,6 +365,7 @@ struct MacroDefineRecord;
 struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
+    uint32_t main_file_index; /* files[] of the main file (main_enter) */
     /* assembler mode or C++20: identifiers that are no macro have more to
        do (identifier_hooks_run); one test for C */
     bool identifier_hooks;

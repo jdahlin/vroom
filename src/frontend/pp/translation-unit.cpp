@@ -111,6 +111,45 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
     return f;
 }
 
+/* a buffer of the TU's own, lexed; its bytes immortal (interned identifiers
+   point into it) */
+static void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+                          const char *text, size_t n)
+{
+    char *src = static_cast<char *>(pp::shared_allocate(n + 129));
+    auto *tok = static_cast<lex::Token *>(common::arena_alloc(
+        &p->permanent_region, (n + 2) * sizeof(lex::Token)));
+    void *lex_scratch =
+        port::job_region_acquire(&pp::translation_unit_regions[7],
+                                 lex::scratch_size(n) + 4096, "pp.lexscratch");
+
+    memcpy(src, text, n);
+    memset(src + n, 0, 129);
+    f->path = name;
+    f->src = src;
+    f->size = static_cast<uint32_t>(n);
+    f->ntok = lex::tokenize(src, n, tok, lex_scratch);
+    f->tok = tok;
+    port::job_region_release(&pp::translation_unit_regions[7],
+                             VJOB_REGION_SCRATCH);
+    if (p->options->no_digraphs)
+        *f = *lex::file_without_digraphs(f);
+}
+
+/* the main file as the options read it: trigraphs, C89 comments, ... */
+static const lex::File *main_file_convert(const pp::Opts *o, const lex::File *f)
+{
+    if (o->trigraphs)
+        f = lex::file_trigraphs_replace(f, o->cxx != 0);
+    if (o->c89)
+        f = lex::file_c89_convert(f);
+    if (o->no_digraphs)
+        f = lex::file_without_digraphs(f);
+    if (pp::digit_separators(o))
+        f = lex::file_digit_separators_join(f);
+    return f;
+}
+
 pp::Context *pp_open(const pp::Opts *o)
 {
     auto *p = static_cast<pp::Context *>(port::job_region_acquire(
@@ -119,9 +158,6 @@ pp::Context *pp_open(const pp::Opts *o)
         sizeof(pp::Context), "pp"));
     const lex::File *mf;
     size_t n = strlen(o->predef);
-    char *src;
-    lex::Token *tok;
-    void *lex_scratch;
 
     common::intern_init();
     p->options = o;
@@ -188,15 +224,7 @@ pp::Context *pp_open(const pp::Opts *o)
     }
 
     if (o->main_src) {
-        mf = pp::stdin_file_lex(p, o);
-        if (o->trigraphs)
-            mf = lex::file_trigraphs_replace(mf, o->cxx != 0);
-        if (o->c89)
-            mf = lex::file_c89_convert(mf);
-        if (o->no_digraphs)
-            mf = lex::file_without_digraphs(mf);
-        if (pp::digit_separators(o))
-            mf = lex::file_digit_separators_join(mf);
+        mf = pp::main_file_convert(o, pp::stdin_file_lex(p, o));
     } else {
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);
@@ -268,27 +296,49 @@ pp::Context *pp_open(const pp::Opts *o)
     p->base_file_name_length = p->files[0].name_length;
 
     /* "<built-in>": the predefines, -D/-U and -include, on top of the main file */
-    src = static_cast<char *>(pp::shared_allocate(
-        n + 129)); /* interned identifiers point into it: immortal */
-    memcpy(src, o->predef, n);
-    memset(src + n, 0, 129);
-    tok = static_cast<lex::Token *>(common::arena_alloc(
-        &p->permanent_region, (n + 2) * sizeof(lex::Token)));
-    lex_scratch =
-        port::job_region_acquire(&pp::translation_unit_regions[7],
-                                 lex::scratch_size(n) + 4096, "pp.lexscratch");
-    p->builtin_file.path = "<built-in>";
-    p->builtin_file.src = src;
-    p->builtin_file.size = static_cast<uint32_t>(n);
-    p->builtin_file.ntok = lex::tokenize(src, n, tok, lex_scratch);
-    p->builtin_file.tok = tok;
-    port::job_region_release(&pp::translation_unit_regions[7],
-                             VJOB_REGION_SCRATCH);
-    if (o->no_digraphs)
-        p->builtin_file = *lex::file_without_digraphs(&p->builtin_file);
+    pp::text_file_lex(p, &p->builtin_file, "<built-in>", o->predef, n);
     pp::file_enter(p, &p->builtin_file, "<built-in>", -1);
     return p;
 }
+bool main_enter(pp::Context *p, const char *path, const char *definitions,
+                size_t length)
+{
+    const pp::Opts *o = p->options;
+    size_t n = strlen(path);
+    char *name =
+        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 16));
+    jmp_buf jb;
+
+    memcpy(name, path, n);
+    memset(name + n, 0, 16);
+    const lex::File *mf = pp::path_try(o, name, n);
+
+    if (!mf || p->context_depth != 1)
+        return false;
+    /* the placeholder goes; the file takes its place, included by nothing */
+    p->context_depth = 0;
+    p->file_context_count = 0;
+    p->fatal_jump = &jb;
+    if (setjmp(jb)) {
+        p->fatal_jump = nullptr;
+        return false;
+    }
+    pp::file_enter(p, mf, name, -1);
+    p->main_file_index = p->contexts[0].file_index;
+    p->base_file_name = p->files[p->main_file_index].name;
+    p->base_file_name_length = p->files[p->main_file_index].name_length;
+    if (length) {
+        auto *f = static_cast<lex::File *>(
+            common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
+
+        memset(f, 0, sizeof(*f));
+        pp::text_file_lex(p, f, "<command line>", definitions, length);
+        pp::file_enter(p, f, "<command line>", -1);
+    }
+    p->fatal_jump = nullptr;
+    return true;
+}
+
 int error_count(const pp::Context *p)
 {
     return p->error_count;

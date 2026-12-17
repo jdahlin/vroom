@@ -134,6 +134,11 @@ struct Context;
 
 /* NULL if the main file cannot be read or has a fatal error (reported) */
 pp::Context *pp_open(const pp::Opts *o);
+/* A main file that is not there yet (-fcxx-prefix=): open with main_src ""
+   and main_len 0, read to the end (what <built-in> and -include say), then
+   enter path, after the definitions (lines of #define, may be none). */
+bool main_enter(pp::Context *p, const char *path, const char *definitions,
+                size_t length);
 void pp_close(pp::Context *p);
 /* fatal errors (missing #include) longjmp here instead of exiting */
 void fatal_jump_set(pp::Context *p, jmp_buf *jb);

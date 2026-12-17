@@ -87,7 +87,7 @@ int location_is_in_main_file(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
-    return e && e->lex_file == p->files[0].lex_file &&
+    return e && e->lex_file == p->files[p->main_file_index].lex_file &&
            loc - e->location_base <= e->lex_file->size;
 }
 
