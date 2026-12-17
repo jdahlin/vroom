@@ -38,6 +38,57 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
     p->output_mode = mode;
 }
 
+/*
+ * C++20's `module` and `import` that start a directive ([cpp.pre]/1): the
+ * first token of a line, or right after an `export` that is, with what makes
+ * them one following on the line, and no object-like macro of that name
+ * ([cpp.module]/1).  t has just been read from the file on top; phase 4
+ * replaces it by a keyword ([cpp.module]/3, [cpp.import]/4), spelled here as
+ * [ext:clang] -E prints it.
+ */
+VNOINLINE void module_keyword_mark(pp::Context *p, pp::Ptok *t)
+{
+    static const char module_keyword[32] = "__preprocessed_module";
+    static const char import_keyword[32] = "__preprocessed_import";
+    const pp::PpContext *c = &p->contexts[p->context_depth - 1];
+
+    if (c->type != pp::PpContextFile || !c->index || c->index >= c->count)
+        return;
+    const lex::File *f = c->lex_file;
+    const lex::Token *v = &c->lexed_tokens[c->index - 1];
+    if (t->loc != c->location + v->off)
+        return;
+    bool is_import = pp::token_spelling_equals(f, v, "import");
+    if (!is_import && !pp::token_spelling_equals(f, v, "module"))
+        return;
+    bool starts_line = v->flags & lex::LexTokenFlagLineStart;
+    bool exported = c->index >= 2 &&
+                    (v[-1].flags & lex::LexTokenFlagLineStart) &&
+                    pp::token_spelling_equals(f, &v[-1], "export");
+    if (starts_line == exported)
+        return;
+    pp::MacroEntry m = pp::macro_table_get(p, v->id);
+    if (m && m.macro()->kind == pp::PpMacroObjectLike)
+        return;
+    const lex::Token *n = v + 1;
+    if (n->flags & lex::LexTokenFlagLineStart)
+        return;
+    bool follows = n->kind == lex::LexTokenIdentifier ||
+                   pp::token_spelling_equals(f, n, ":");
+    if (is_import)
+        follows |= n->kind == lex::LexTokenString ||
+                   pp::token_spelling_equals(f, n, "<");
+    else
+        follows |= pp::token_spelling_equals(f, n, ";");
+    if (!follows)
+        return;
+    if (is_import)
+        t->s = import_keyword;
+    else
+        t->s = module_keyword;
+    t->len = static_cast<uint32_t>(sizeof "__preprocessed_module" - 1);
+}
+
 static VNOINLINE void token_next_slow(pp::Context *p, pp::Ptok *t)
 {
     if (!p->output_mode) [[unlikely]]
@@ -83,6 +134,13 @@ void token_next(pp::Context *p, pp::Ptok *t)
                 pp::header_cache_token_record(p, t);
             return;
         }
+    }
+    if (c->type == pp::PpContextFile && c->index < c->count &&
+        pp::module_keyword_possible(p, c->lexed_tokens[c->index].kind,
+                                    c->lexed_tokens[c->index].len))
+        [[unlikely]] {
+        pp::token_next_slow(p, t);
+        return;
     }
     /* a plain token with nothing owed and no macro: inline, no frame (the rest are tail calls) */
     if (p->output_mode && !p->recording.on && c->index < c->count &&

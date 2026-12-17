@@ -544,6 +544,8 @@ struct IfValue {
 VPRIV void *address_space_reserve(size_t n);
 static inline int unsigned_format(char *b, unsigned long long v);
 /* next-token.c */
+VPRIV int token_spelling_equals(const lex::File *f, const lex::Token *v,
+                                const char *s);
 VPRIV void header_cache_mode_set(pp::Context *p, int mode);
 /* file.c */
 extern std::atomic<size_t> shared_region_used;
@@ -1105,6 +1107,16 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
     pp::token_expanded_next_slow(p, t, e);
 }
 
+VPRIV void module_keyword_mark(pp::Context *p, pp::Ptok *t);
+
+/* C++20 on: the six-character identifier may be `module` or `import` */
+static inline bool module_keyword_possible(const pp::Context *p, unsigned kind,
+                                           uint32_t length)
+{
+    return p->options->cxx >= 20 && p->options->cxx < 98 &&
+           kind == lex::LexTokenIdentifier && length == 6;
+}
+
 static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
                                                                  pp::Ptok *t)
 {
@@ -1113,6 +1125,8 @@ static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
         vregion_truncate(&p->temporary_region,
                          0); /* nothing above file level refers to tmp */
     pp::token_expanded_next(p, t);
+    if (pp::module_keyword_possible(p, t->kind, t->len)) [[unlikely]]
+        pp::module_keyword_mark(p, t);
 }
 
 static inline bool character_is_identifier(unsigned char c)
