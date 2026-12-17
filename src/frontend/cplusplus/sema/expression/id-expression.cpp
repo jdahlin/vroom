@@ -1194,8 +1194,8 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
         specified.resize(fixed);
         specified.append(rest);
     }
-    VTRY_SET(r, instantiate(n, function_templates[ft].entity, specified.data(),
-                            specified.size(), e));
+    VTRY_SET(r, instantiate(n, template_name_of(function_templates[ft].entity),
+                            specified.data(), specified.size(), e));
     used(t, e);
     return AnalysisResult::WellFormed;
 }

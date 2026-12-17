@@ -852,7 +852,9 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         EntityIndex chosen = 0;
         VTRY(made,
              instantiate(
-                 n, function_templates[candidates[0].template_index].entity,
+                 n,
+                 template_name_of(
+                     function_templates[candidates[0].template_index].entity),
                  all.data() + first[0], all.size() - first[0], chosen));
         size_t uses_before = name_uses.size();
         AnalysisResult named = named_entity(name, chosen, m);
@@ -860,8 +862,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         return named;
     }
     EntityIndex e = 0;
-    VTRY(r, instantiate(n, function_templates[ft].entity, specified.data(),
-                        specified.size(), e));
+    VTRY(r, instantiate(n, template_name_of(function_templates[ft].entity),
+                        specified.data(), specified.size(), e));
     size_t uses_before = name_uses.size();
     AnalysisResult named = named_entity(name, e, m);
     name_uses.resize(uses_before);

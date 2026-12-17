@@ -76,6 +76,14 @@ inline SyntaxRef Template::definition() const
 namespace cplusplus
 {
 
+VCC_HANDLE_OF(TemplateName, template_name,
+              x.kind == Entity::Kind::TemplateEntity)
+
+inline sema::Template sema::TemplateName::record() const
+{
+    return analysis->as_template(id).value();
+}
+
 inline Optional<sema::Template>
 SemanticAnalysis::as_template(EntityIndex e) const
 {

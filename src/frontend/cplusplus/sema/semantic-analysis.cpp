@@ -1042,7 +1042,7 @@ void SemanticAnalysis::end_translation_unit()
             use_ill_formed(u.node);
         }
     for (const UndefinedExplicitMember &u : undefined_explicit_members)
-        if (!member_definition_written(u.name, u.pattern)) {
+        if (!member_definition_written(u.name, template_name_of(u.pattern))) {
             const char *rule = "explicit instantiation of an undefined "
                                "member function";
             if (u.variable)

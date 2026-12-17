@@ -355,8 +355,9 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                and an error in its definition is the program's */
             const FunctionTemplate ft = function_templates[chosen_template];
             EntityIndex specialization;
-            VTRY_SET(r, instantiate(n, ft.entity, &all[chosen_arguments],
-                                    ft.parameter_count, specialization));
+            VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                                    &all[chosen_arguments], ft.parameter_count,
+                                    specialization));
             matched = specialization;
             return r;
         }
@@ -895,7 +896,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            definition is instantiated */
         const struct FunctionTemplate ft =
             function_templates[candidates[chosen].template_index];
-        VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
+        VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                                &all[first_arguments[chosen]],
                                 ft.parameter_count, function));
     }
     /* [expr.new]/27: "If the lookup finds a usual deallocation function and

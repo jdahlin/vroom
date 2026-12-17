@@ -716,8 +716,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (written.is(SyntaxKind::LambdaExpression))
         closures.keep(written.index());
     if (entity_table[p].kind == Entity::Kind::TemplateEntity)
-        return template_template_argument(at, p, written, out, template_index,
-                                          position, before);
+        return template_template_argument(at, template_name_of(p), written, out,
+                                          template_index, position, before);
     if (entity_table[p].kind == Entity::Kind::TypedefName) {
         if (written.is(SyntaxKind::QualifiedId)) {
             TypeIndex qt = 0;
@@ -2122,7 +2122,7 @@ AnalysisResult SemanticAnalysis::not_a_template_name(SyntaxRef at)
  * unsupported, not judged).
  */
 AnalysisResult SemanticAnalysis::template_template_argument(
-    SyntaxRef at, EntityIndex parameter, SyntaxElement written,
+    SyntaxRef at, sema::TemplateName parameter, SyntaxElement written,
     TemplateArgument &out, TemplateRef outer, uint32_t position,
     const TemplateArgument *before)
 {

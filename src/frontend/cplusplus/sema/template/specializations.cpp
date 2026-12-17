@@ -1782,7 +1782,8 @@ SemanticAnalysis::declared_template_matches(SyntaxRef at, TemplateRef candidate,
     substituting++;
     {
         DiagnosticsSuppressed hush(diagnostics);
-        r = instantiate(at, c.entity, values.data(), values.size(), e);
+        r = instantiate(at, template_name_of(c.entity), values.data(),
+                        values.size(), e);
     }
     substituting--;
     unevaluated--;
@@ -2430,7 +2431,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
         unevaluated++;
     {
         ScopedValue<bool> hard(explicitly_instantiating, !specialization);
-        r = instantiate(n, f.entity, values.data(), values.size(), e);
+        r = instantiate(n, template_name_of(f.entity), values.data(),
+                        values.size(), e);
     }
     if (specialization || extern_)
         unevaluated--;
@@ -3064,7 +3066,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
             EntityDetails::InstantiationKind::Specialization)
             return AnalysisResult::WellFormed;
         if (!entity_table[f].defined && pattern &&
-            !member_definition_written(m.id, pattern))
+            !member_definition_written(m.id, template_name_of(pattern)))
             undefined_explicit_members.append({.node = n,
                                                .name = m.id,
                                                .pattern = pattern,
@@ -3090,7 +3092,8 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
             EntityDetails::InstantiationKind::Specialization) {
         EntityIndex pattern =
             sole_member_pattern(f, class_of(m.qualifier), m.id);
-        if (pattern && !member_definition_written(m.id, pattern))
+        if (pattern &&
+            !member_definition_written(m.id, template_name_of(pattern)))
             undefined_explicit_members.append(
                 {.node = n, .name = m.id, .pattern = pattern});
         else
@@ -3118,7 +3121,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
    pattern outside its class so far is of a member named as the token name
    is */
 bool SemanticAnalysis::member_definition_written(TokenIndex name,
-                                                 EntityIndex pattern)
+                                                 sema::TemplateName pattern)
 {
     if (!name || tokens[name].kind != TokenKind::Identifier)
         return true;

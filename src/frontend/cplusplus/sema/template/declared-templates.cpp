@@ -783,7 +783,7 @@ bool SemanticAnalysis::is_template_template_parameter(sema::Declared e) const
    own parameters (in a scope of their own), never defined */
 AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
                                                           SyntaxRef parameter,
-                                                          EntityIndex e,
+                                                          sema::TemplateName e,
                                                           sema::Scope scope)
 {
     TemplateParameterParts form;
@@ -888,7 +888,8 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
             e = entity_table.make(Entity::Kind::TemplateEntity, name, scope);
             template_templates.append(static_cast<uint32_t>(i));
             set_template_parameter_entity(first + static_cast<uint32_t>(i), e);
-            VTRY(rr, template_template_record(n, node, e, scope));
+            VTRY(rr,
+                 template_template_record(n, node, template_name_of(e), scope));
         } else if (form.type) {
             e = new_typedef(name, scope);
             entity_table[e].type = QualifiedType::make(
@@ -1369,7 +1370,7 @@ bool SemanticAnalysis::template_id_name(SyntaxRef id, LookupResult &x,
    denotes ([temp.dep.type]/9), not instantiated; one per template and
    arguments */
 TypeIndex SemanticAnalysis::dependent_specialization(
-    EntityIndex t, const OwnedArray<TemplateArgument> &arguments)
+    sema::TemplateName t, const OwnedArray<TemplateArgument> &arguments)
 {
     if (uint32_t k = find_instantiation(t, arguments.data(), arguments.size()))
         return entity_table[instantiations[InstantiationRef::from_number(k)]
@@ -1981,8 +1982,8 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
            template parameter or any of the template arguments is a
            dependent type": a template's own declarator names it (not
            instantiated); one per template and arguments */
-        type =
-            dependent_specialization(function_templates[ct].entity, arguments);
+        type = dependent_specialization(
+            template_name_of(function_templates[ct].entity), arguments);
         return AnalysisResult::WellFormed;
     }
     /* [temp.names]/8: "When the template-name of a simple-template-id

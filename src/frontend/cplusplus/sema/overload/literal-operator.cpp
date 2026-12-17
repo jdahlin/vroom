@@ -398,7 +398,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             }
             TemplateArgument pack = make_pack({chars.data(), chars.size()});
             VTRY(ir,
-                 instantiate(current_declaration, function_templates[ft].entity,
+                 instantiate(current_declaration,
+                             template_name_of(function_templates[ft].entity),
                              &pack, 1, chosen));
         } else {
             return not_supported_because(

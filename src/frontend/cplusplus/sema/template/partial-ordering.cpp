@@ -116,7 +116,8 @@ bool SemanticAnalysis::pointer_to_non_deduced(QualifiedType t) const
 /* [temp.deduct.partial]/12: whether type t may name template tt (a
    template template parameter), as a specialization's template or as a
    template argument; true where this does not look inside */
-bool SemanticAnalysis::may_name_template(QualifiedType t, EntityIndex tt) const
+bool SemanticAnalysis::may_name_template(QualifiedType t,
+                                         sema::TemplateName tt) const
 {
     const struct Type &r = type_table[t.unqualified()];
     switch (r.kind) {
@@ -543,7 +544,8 @@ bool SemanticAnalysis::function_type_at_least_as_specialized(
  * is replaced by the type referred to", /7 "Remove any top-level
  * cv-qualifiers", and /9 for two references identical after that.
  */
-int SemanticAnalysis::conversion_template_order(EntityIndex t1, EntityIndex t2)
+int SemanticAnalysis::conversion_template_order(sema::TemplateName t1,
+                                                sema::TemplateName t2)
 {
     const FunctionTemplate ft1 =
         function_templates[entity_table[t1].template_record];
@@ -713,7 +715,7 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                 if (x == f)
                     other = g;
                 for (uint32_t k = 0; k < d.parameter_count; k++)
-                    if (may_name_template(types_of[k], pe) &&
+                    if (may_name_template(types_of[k], template_name_of(pe)) &&
                         (f_reversed || g_reversed ||
                          (!template_parameter_alone(other, k) &&
                           !template_specialization_parameter(other, k))))
@@ -724,7 +726,8 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                 if (whole_type && !non_deduced(d.operand) &&
                     !member_of_unknown_specialization(d.operand))
                     template_used =
-                        template_used || may_name_template(d.operand, pe);
+                        template_used ||
+                        may_name_template(d.operand, template_name_of(pe));
                 if (template_used)
                     unknown = true;
             } else if (dependent_types && !form.type && form.pack)

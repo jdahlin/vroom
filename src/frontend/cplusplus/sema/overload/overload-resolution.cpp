@@ -1028,8 +1028,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             return !made_x && !x.template_index;
         if (made_x && made_y)
             return conversion_template_order(
-                       instantiations[made_x].template_entity,
-                       instantiations[made_y].template_entity) > 0;
+                       template_name_of(instantiations[made_x].template_entity),
+                       template_name_of(
+                           instantiations[made_y].template_entity)) > 0;
         /* (2.4) "F1 is not a function template specialization and F2 is a
            function template specialization"; (2.5) "F1 and F2 are
            function template specializations, and the function template

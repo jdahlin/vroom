@@ -1143,8 +1143,8 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     return true;
 }
 
-bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
-                                            TokenIndex end)
+bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
+                                            TokenIndex first, TokenIndex end)
 {
     OwnedArray<PreferredName> found_names;
     for (TokenIndex i = first; i + 2 < end; i++) {

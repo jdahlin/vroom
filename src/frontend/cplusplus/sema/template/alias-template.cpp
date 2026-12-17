@@ -391,7 +391,8 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                           entity_table[x.template_entity].kind !=
                               Entity::Kind::TemplateEntity &&
                           !same_non_type)) {
-                    type = dependent_specialization(ft.entity, arguments);
+                    type = dependent_specialization(template_name_of(ft.entity),
+                                                    arguments);
                     return AnalysisResult::WellFormed;
                 }
                 whole = x.template_entity;
@@ -476,7 +477,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
            [impl.clang] clang mangles; where it is not formed here, the
            template-id alone */
         unsupported.resize(refusals_before);
-        type = dependent_specialization(ft.entity, arguments);
+        type = dependent_specialization(template_name_of(ft.entity), arguments);
         if (r == AnalysisResult::WellFormed && !t.cv())
             entity_table.set(entity_table[type_table[type].entity],
                              &EntityDetails::alias_expansion, t);
@@ -533,7 +534,8 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
         if (dependent_arguments(arguments)) {
             /* the template-id itself, dependent: substituted again with
                each instantiation, where a failure is the deduction's */
-            type = dependent_specialization(ft.entity, arguments);
+            type = dependent_specialization(template_name_of(ft.entity),
+                                            arguments);
             /* (the type it denotes, which [impl.clang] clang mangles) */
             entity_table.set(entity_table[type_table[type].entity],
                              &EntityDetails::alias_expansion,

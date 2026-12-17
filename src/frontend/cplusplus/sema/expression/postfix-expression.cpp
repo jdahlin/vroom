@@ -3331,7 +3331,8 @@ AnalysisResult SemanticAnalysis::template_candidates(
             ScopedValue<bool> collecting(collecting_candidates,
                                          !target_function);
             unevaluated++;
-            r = instantiate(n, ft.entity, d.data(), d.size(), e);
+            r = instantiate(n, template_name_of(ft.entity), d.data(), d.size(),
+                            e);
             unevaluated--;
         }
         if (r == AnalysisResult::WellFormed && !failed && target_function &&
@@ -3790,7 +3791,8 @@ AnalysisResult SemanticAnalysis::template_call(
         }
         const struct FunctionTemplate ft =
             function_templates[candidates[chosen].template_index];
-        VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
+        VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                                &all[first_arguments[chosen]],
                                 ft.parameter_count, specialization));
     } else {
         /* [temp.deduct]/8: in an immediate context, a deduction that fails
@@ -3881,9 +3883,10 @@ AnalysisResult SemanticAnalysis::template_call(
             substituting++;
             failed_stage = 0;
             enable_if_failed = false;
-            AnalysisResult signature =
-                instantiate(n, function_templates[function_template].entity,
-                            &deduced[0], deduced.size(), specialization);
+            AnalysisResult signature = instantiate(
+                n,
+                template_name_of(function_templates[function_template].entity),
+                &deduced[0], deduced.size(), specialization);
             substituting--;
             if (signature != AnalysisResult::WellFormed)
                 undo_substitution(only);
@@ -3896,8 +3899,11 @@ AnalysisResult SemanticAnalysis::template_call(
                                   "no viable function",
                                   "over.match.viable");
         }
-        VTRY_SET(r, instantiate(n, function_templates[function_template].entity,
-                                &deduced[0], deduced.size(), specialization));
+        VTRY_SET(r,
+                 instantiate(n,
+                             template_name_of(
+                                 function_templates[function_template].entity),
+                             &deduced[0], deduced.size(), specialization));
         /* the only template of the name, its definition deleted
            (std::ranges::swap's poison pill) */
         if (substituting && specialization &&

@@ -370,7 +370,8 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         own_arguments.append(a);
     }
     QualifiedType type = QualifiedType::make(
-        dependent_specialization(c.entity, own_arguments), cv_none);
+        dependent_specialization(template_name_of(c.entity), own_arguments),
+        cv_none);
     current_scope = scope;
     defining_class = {};
     function_cv = cv_none;

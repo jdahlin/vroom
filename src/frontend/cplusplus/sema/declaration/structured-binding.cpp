@@ -453,8 +453,9 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     const FunctionTemplate ft =
         function_templates[candidates[chosen].template_index];
     EntityIndex specialization = 0;
-    VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
-                            ft.parameter_count, specialization));
+    VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                            &all[first_arguments[chosen]], ft.parameter_count,
+                            specialization));
     return call_function(n, at, function_of(specialization), arguments, m);
 }
 

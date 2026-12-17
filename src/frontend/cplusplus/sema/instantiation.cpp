@@ -44,7 +44,7 @@ namespace cplusplus
  * are looked up again (lookup_horizon).
  */
 AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
-                                             EntityIndex template_entity,
+                                             sema::TemplateName template_entity,
                                              const TemplateArgument *arguments,
                                              uint32_t count,
                                              EntityIndex &specialization)
@@ -2576,7 +2576,8 @@ bool SemanticAnalysis::specialization_dependent_value(sema::Declared e,
            entity_table[a.template_entity].kind == Entity::Kind::DependentValue;
 }
 
-bool SemanticAnalysis::dependent_parameter_type(EntityIndex t, uint32_t i,
+bool SemanticAnalysis::dependent_parameter_type(sema::TemplateName t,
+                                                uint32_t i,
                                                 QualifiedType &type) const
 {
     for (uint32_t k = template_record(t).number(); k;
@@ -2601,7 +2602,7 @@ bool SemanticAnalysis::dependent_parameter_type(EntityIndex t, uint32_t i,
     return false;
 }
 
-SyntaxRef SemanticAnalysis::parameter_type_constraint(EntityIndex t,
+SyntaxRef SemanticAnalysis::parameter_type_constraint(sema::TemplateName t,
                                                       uint32_t i) const
 {
     for (uint32_t k = template_record(t).number(); k;

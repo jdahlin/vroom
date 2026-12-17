@@ -649,8 +649,8 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 continue;
             }
             AnalysisResult r =
-                instantiate(current_declaration, ft.entity, values.data(),
-                            ft.parameter_count, spec);
+                instantiate(current_declaration, template_name_of(ft.entity),
+                            values.data(), ft.parameter_count, spec);
             unevaluated--;
             substituting--;
             if (r == AnalysisResult::IllFormed && undo_substitution(mark))

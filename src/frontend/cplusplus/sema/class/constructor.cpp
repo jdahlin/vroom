@@ -2129,7 +2129,7 @@ AnalysisResult SemanticAnalysis::construct(
         size_t end = deduced.size();
         if (k + 1 < first_arguments.size())
             end = first_arguments[k + 1];
-        VTRY(r, instantiate(at, function_templates[g].entity,
+        VTRY(r, instantiate(at, template_name_of(function_templates[g].entity),
                             deduced.data() + first_arguments[k],
                             static_cast<uint32_t>(end - first_arguments[k]),
                             chosen));

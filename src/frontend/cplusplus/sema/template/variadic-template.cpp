@@ -191,7 +191,8 @@ bool SemanticAnalysis::template_parameter_is_pack(uint32_t i) const
 }
 
 SemanticAnalysis::TemplateParameterFormKind
-SemanticAnalysis::template_parameter_kind(EntityIndex t, uint32_t i, bool &pack,
+SemanticAnalysis::template_parameter_kind(sema::TemplateName t, uint32_t i,
+                                          bool &pack,
                                           QualifiedType &value_type) const
 {
     uint32_t index =
@@ -208,7 +209,8 @@ SemanticAnalysis::template_parameter_kind(EntityIndex t, uint32_t i, bool &pack,
 }
 
 bool SemanticAnalysis::template_argument_declaration(
-    EntityIndex t, uint32_t i, EntityIndex named, EntityIndex &declared) const
+    sema::TemplateName t, uint32_t i, sema::TemplateName named,
+    EntityIndex &declared) const
 {
     declared = 0;
     EntityIndex parameter = template_parameter_entities
@@ -225,8 +227,8 @@ bool SemanticAnalysis::template_argument_declaration(
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         QualifiedType value_type;
-        TemplateParameterFormKind kind =
-            template_parameter_kind(parameter, k, pack, value_type);
+        TemplateParameterFormKind kind = template_parameter_kind(
+            template_name_of(parameter), k, pack, value_type);
         types_only = types_only && kind == TemplateParameterFormKind::Type;
         if (!same || k >= template_parameter_count(named))
             continue;

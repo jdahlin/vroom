@@ -2741,6 +2741,7 @@ struct MemberTail {
 #include "frontend/cplusplus/sema/scope-type.h"
 #include "frontend/cplusplus/sema/class-type.h"
 #include "frontend/cplusplus/sema/function-type.h"
+#include "frontend/cplusplus/sema/template-name-type.h"
 #include "frontend/cplusplus/sema/variable-type.h"
 #include "frontend/cplusplus/sema/field-type.h"
 #include "frontend/cplusplus/sema/compound-type.h"
@@ -2908,6 +2909,8 @@ class SemanticAnalysis
     Optional<sema::Function> as_function(EntityIndex e) const;
     /* e, which is known to be an entity (checked), of whatever kind */
     sema::Declared declared_of(EntityIndex e) const;
+    Optional<sema::TemplateName> as_template_name(EntityIndex e) const;
+    sema::TemplateName template_name_of(EntityIndex e) const;
     sema::Function function_of(EntityIndex e) const;
     Optional<sema::Variable> as_variable(EntityIndex e) const;
     sema::Variable variable_of(EntityIndex e) const;
@@ -4966,7 +4969,7 @@ class SemanticAnalysis
         TypeIndex type = 0;
     };
     OwnedArray<OuterParameter> outer_parameters;
-    bool outer_parameter_clashes(EntityIndex t, sema::Scope outer) const;
+    bool outer_parameter_clashes(sema::TemplateName t, sema::Scope outer) const;
 
   private:
     void collect_written_calls(SyntaxElement x, uint32_t element,
@@ -9327,7 +9330,7 @@ class SemanticAnalysis
     AnalysisResult changed_signedness(SyntaxRef n, QualifiedType t,
                                       bool to_signed, QualifiedType &type);
     TypeIndex
-    dependent_specialization(EntityIndex t,
+    dependent_specialization(sema::TemplateName t,
                              const OwnedArray<TemplateArgument> &arguments);
     AnalysisResult
     alias_template_specialization(SyntaxRef id, TemplateRef at,
@@ -9604,7 +9607,8 @@ class SemanticAnalysis
        have ([temp.local]/6) */
     bool is_template_template_parameter(sema::Declared e) const;
     AnalysisResult template_template_record(SyntaxRef n, SyntaxRef parameter,
-                                            EntityIndex e, sema::Scope scope);
+                                            sema::TemplateName e,
+                                            sema::Scope scope);
     AnalysisResult declare_template_parameters(
         SyntaxRef n, const OwnedArray<SyntaxRef> &parameters, sema::Scope scope,
         uint32_t &index, uint32_t reserved);
@@ -9681,7 +9685,7 @@ class SemanticAnalysis
        parameter */
     AnalysisResult not_a_template_name(SyntaxRef at);
     AnalysisResult
-    template_template_argument(SyntaxRef at, EntityIndex parameter,
+    template_template_argument(SyntaxRef at, sema::TemplateName parameter,
                                SyntaxElement written, TemplateArgument &out,
                                TemplateRef outer, uint32_t position,
                                const TemplateArgument *before);
@@ -10197,7 +10201,7 @@ class SemanticAnalysis
        ([temp.deduct.partial]/3.1): 1 when f is more specialized than g,
        -1 when g is more than f, 0 when neither; unknown set when analysis
        cannot tell */
-    int conversion_template_order(EntityIndex t1, EntityIndex t2);
+    int conversion_template_order(sema::TemplateName t1, sema::TemplateName t2);
     /* [temp.deduct.partial]/3: the types that determine the ordering: a
        call's parameter types (/3.1), or the whole function type (/3.3, a
        declaration naming a specialization) */
@@ -10286,7 +10290,7 @@ class SemanticAnalysis
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
        arguments */
-    bool may_name_template(QualifiedType t, EntityIndex tt) const;
+    bool may_name_template(QualifiedType t, sema::TemplateName tt) const;
     bool orderable(QualifiedType t, bool packs,
                    Optional<bool &> pack_argument = {},
                    Optional<unsigned &> value_kinds = {}) const;
@@ -10421,7 +10425,7 @@ class SemanticAnalysis
                                   uint32_t count);
     /* [temp.inst]/1: the specialization of the template for the
        arguments, instantiated (or found, if it already was) */
-    AnalysisResult instantiate(SyntaxRef at, EntityIndex template_entity,
+    AnalysisResult instantiate(SyntaxRef at, sema::TemplateName template_entity,
                                const TemplateArgument *arguments,
                                uint32_t count, EntityIndex &specialization);
     /* [temp.deduct]/1: "When a function template specialization is
@@ -10538,7 +10542,7 @@ class SemanticAnalysis
                                               sema::Class specialization);
     EntityIndex member_definition_owner(const TemplateMemberDefinition &o,
                                         sema::Class specialization);
-    bool member_definition_written(TokenIndex name, EntityIndex pattern);
+    bool member_definition_written(TokenIndex name, sema::TemplateName pattern);
     EntityIndex sole_member_pattern(EntityIndex f, sema::Class c,
                                     TokenIndex name);
     uint32_t member_definition_lookup_id(const TemplateMemberDefinition &o,
@@ -10770,8 +10774,8 @@ class SemanticAnalysis
     /* [abi:mangle.requires-clause]: the requires-clause of the function
        template t's template-head (none: no bits), its template parameter
        and the concept a token of it names (0: neither) */
-    SyntaxElement template_trailing_constraint(EntityIndex t) const;
-    SyntaxElement template_constraint(EntityIndex t) const;
+    SyntaxElement template_trailing_constraint(sema::TemplateName t) const;
+    SyntaxElement template_constraint(sema::TemplateName t) const;
     /* [expr.prim.lambda]/1: a generic lambda's requires-clause's
        constraint-expression (none: no bits); trailing: whether it follows
        the lambda-declarator's parameters */
@@ -10816,7 +10820,8 @@ class SemanticAnalysis
     OwnedArray<PreferredName> preferred_names;
     /* (true when there is one and each names a typedef of a specialization
        of t; none is kept otherwise) */
-    bool note_preferred_names(EntityIndex t, TokenIndex first, TokenIndex end);
+    bool note_preferred_names(sema::TemplateName t, TokenIndex first,
+                              TokenIndex end);
     /* the number of class specialization c's template arguments clang
        prints: the trailing ones equal to their defaults left out */
     uint32_t shown_template_arguments(sema::Class c);
@@ -10878,24 +10883,24 @@ class SemanticAnalysis
        template one, and whether it is a pack */
     enum class TemplateParameterFormKind { Type, Value, Template };
     TemplateParameterFormKind
-    template_parameter_kind(EntityIndex t, uint32_t i, bool &pack,
+    template_parameter_kind(sema::TemplateName t, uint32_t i, bool &pack,
                             QualifiedType &value_type) const;
     /* template t's own parameter token i names, or that of a class
        template t is a member of (from the innermost out) */
-    EntityIndex constraint_parameter(EntityIndex t, TokenIndex i) const;
+    EntityIndex constraint_parameter(sema::TemplateName t, TokenIndex i) const;
     /* whether parameter p is one of t's own (not of an enclosing class
        template's) */
-    EntityIndex constraint_alias_parameter(EntityIndex t, TokenIndex i,
+    EntityIndex constraint_alias_parameter(sema::TemplateName t, TokenIndex i,
                                            EntityIndex members = {}) const;
-    EntityIndex constraint_own_type_parameter(EntityIndex t,
+    EntityIndex constraint_own_type_parameter(sema::TemplateName t,
                                               uint64_t position) const;
-    EntityIndex constraint_own_value_parameter(EntityIndex t,
+    EntityIndex constraint_own_value_parameter(sema::TemplateName t,
                                                uint64_t position) const;
     /* the type-id of a member alias-declaration of class members named by
        token i (using B = maybe_const<C, V>;), none for another name */
     SyntaxElement constraint_member_alias_type_id(EntityIndex members,
                                                   TokenIndex i) const;
-    bool constraint_parameter_is_own(EntityIndex t, EntityIndex p) const;
+    bool constraint_parameter_is_own(sema::TemplateName t, EntityIndex p) const;
     /* whether template parameter entity p is a pack (the mangler's
        candidates of one position: a pack and a non-pack differ) */
     bool template_parameter_pack(EntityIndex p) const
@@ -10908,8 +10913,8 @@ class SemanticAnalysis
        template t): declared that parameter, whose parameters (types only)
        the decl lists, or 0 when they agree.  False when it has no rule for
        it */
-    bool template_argument_declaration(EntityIndex t, uint32_t i,
-                                       EntityIndex named,
+    bool template_argument_declaration(sema::TemplateName t, uint32_t i,
+                                       sema::TemplateName named,
                                        EntityIndex &declared) const;
     /* a local parameter of a requires-expression, as the mangler names it:
        its name and declared cv-qualifiers */
@@ -10919,7 +10924,7 @@ class SemanticAnalysis
     };
     /* the type a type-id written in t's requires-clause names, analysed in
        t's template-parameter scope (what [abi:mangle.template-args] spells) */
-    bool constraint_type(EntityIndex t, SyntaxElement written,
+    bool constraint_type(sema::TemplateName t, SyntaxElement written,
                          QualifiedType &type) const;
     /* the type of member_class's member alias that token i names, in the
        terms of the parameters of the partial specialization member_class
@@ -10927,18 +10932,18 @@ class SemanticAnalysis
        false when it is no such alias */
     bool constraint_partial_member_alias(EntityIndex member_class, TokenIndex i,
                                          QualifiedType &type) const;
-    void constraint_rebind(EntityIndex t, SyntaxElement written, unsigned depth,
-                           EntityIndex &rebind_scope);
-    bool constraint_type_in(EntityIndex t, SyntaxElement written,
+    void constraint_rebind(sema::TemplateName t, SyntaxElement written,
+                           unsigned depth, EntityIndex &rebind_scope);
+    bool constraint_type_in(sema::TemplateName t, SyntaxElement written,
                             QualifiedType &type);
     bool constraint_requirement_parameters_in(
-        EntityIndex t, SyntaxElement list, QualifiedType &function_type,
+        sema::TemplateName t, SyntaxElement list, QualifiedType &function_type,
         OwnedArray<RequirementParameter> &names);
     /* the local parameters of a requires-expression written in t's
        requires-clause ([expr.prim.req]/3): the function type of their
        types, and each of them */
     bool constraint_requirement_parameters(
-        EntityIndex t, SyntaxElement list, QualifiedType &function_type,
+        sema::TemplateName t, SyntaxElement list, QualifiedType &function_type,
         OwnedArray<RequirementParameter> &names) const;
     /* what token i names, looked up from scope outward (0: none) */
     EntityIndex constraint_name(sema::Scope scope, TokenIndex i) const;
@@ -10969,7 +10974,8 @@ class SemanticAnalysis
     }
     /* [abi:mangle.function-param]: the position plus one of function
        template t's parameter named by token i (0: none) */
-    uint32_t function_parameter_position(EntityIndex t, TokenIndex i) const;
+    uint32_t function_parameter_position(sema::TemplateName t,
+                                         TokenIndex i) const;
     /* [ext:gnu_library_builtins] whether the name is spelled __builtin_...:
        [lex.name]/3 reserves it to the implementation, so a scope with
        names analysis did not follow does not hide the builtin */
@@ -11149,11 +11155,11 @@ class SemanticAnalysis
        non-type one of a dependent type (template <class T, T v>): that
        type, which [abi:mangle.template-arg] mangles after Tn before the
        argument */
-    bool dependent_parameter_type(EntityIndex t, uint32_t i,
+    bool dependent_parameter_type(sema::TemplateName t, uint32_t i,
                                   QualifiedType &type) const;
     /* the type-constraint ([temp.param]/1) of the function template t's
        template-parameter at i, a type-parameter, or 0 */
-    SyntaxRef parameter_type_constraint(EntityIndex t, uint32_t i) const;
+    SyntaxRef parameter_type_constraint(sema::TemplateName t, uint32_t i) const;
     /* whether the argument is a template ([temp.arg.template]/1): the
        class template, or in a template's own declaration the template
        template-parameter it names (also its position plus one in

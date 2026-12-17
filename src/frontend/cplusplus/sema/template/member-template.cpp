@@ -845,7 +845,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated (a candidate's declaration only was) */
         const struct FunctionTemplate ft = function_templates[k.template_index];
-        VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
+        VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                                &all[first_arguments[chosen]],
                                 ft.parameter_count, f));
     }
     /* [dcl.spec.auto]/12: its return type is needed by the call */

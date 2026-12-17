@@ -243,9 +243,9 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             if (candidates[best].template_index) {
                 const FunctionTemplate ft =
                     function_templates[candidates[best].template_index];
-                VTRY_SET(r,
-                         instantiate(n, ft.entity, &all[first_arguments[best]],
-                                     ft.parameter_count, selected));
+                VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                                        &all[first_arguments[best]],
+                                        ft.parameter_count, selected));
             }
             f = ExpressionMeaning();
             overloaded_callee = at;

@@ -43,7 +43,8 @@ ItaniumMangler::requires_expression_of_written(SyntaxElement expression)
     if (written.parameters()) {
         QualifiedType signature;
         if (!analysis.constraint_requirement_parameters(
-                encoding_template, written.parameters(), signature, parameters))
+                analysis.template_name_of(encoding_template),
+                written.parameters(), signature, parameters))
             return Form::Failed;
         enc.write(Terminal::RQRequiresParameters);
         if (!bare_function_type(signature))
@@ -177,8 +178,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (decltype_)
         operand = decltype_.operand();
     if (operand && (requirement_parameters ||
-                    (operand.is_token() && analysis.function_parameter_position(
-                                               t, operand.token())))) {
+                    (operand.is_token() &&
+                     analysis.function_parameter_position(
+                         analysis.template_name_of(t), operand.token())))) {
         if (expansion)
             enc.write(Terminal::DpPackExpansion);
         if (operand.is_token() || member_access_any(operand))
@@ -252,8 +254,10 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         return template_param_of_constraint(t, pe);
     };
     if (a.is_token()) {
-        EntityIndex own_pe = analysis.constraint_parameter(t, a.token());
-        if (own_pe && analysis.constraint_parameter_is_own(t, own_pe))
+        EntityIndex own_pe = analysis.constraint_parameter(
+            analysis.template_name_of(t), a.token());
+        if (own_pe && analysis.constraint_parameter_is_own(
+                          analysis.template_name_of(t), own_pe))
             return emit_param(own_pe);
     }
     TokenIndex alone{};
@@ -275,10 +279,11 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         enc.write(Terminal::EEnd);
         return true;
     }
-    EntityIndex pe = analysis.constraint_parameter(t, a.token());
+    EntityIndex pe =
+        analysis.constraint_parameter(analysis.template_name_of(t), a.token());
     if (!pe)
-        pe = analysis.constraint_alias_parameter(t, a.token(),
-                                                 constraint_members);
+        pe = analysis.constraint_alias_parameter(analysis.template_name_of(t),
+                                                 a.token(), constraint_members);
     if (pe)
         return emit_param(pe);
     /* a fundamental type keyword (int, long, char, ...) */
@@ -329,7 +334,8 @@ bool ItaniumMangler::constraint_written_type(EntityIndex t,
                                              SyntaxElement written)
 {
     QualifiedType argument;
-    if (!analysis.constraint_type(t, written, argument))
+    if (!analysis.constraint_type(analysis.template_name_of(t), written,
+                                  argument))
         return false;
     EntityIndex level_of = 0;
     if (constraint_level(t))
@@ -429,7 +435,8 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
 {
     const Entities &table = analysis.entity_table;
     uint64_t level = constraint_level(t);
-    if (!level || !analysis.constraint_parameter_is_own(t, parameter)) {
+    if (!level || !analysis.constraint_parameter_is_own(
+                      analysis.template_name_of(t), parameter)) {
         /* [abi:mangling-compression] a template template-parameter named
            as an argument is a candidate, the one its specializations'
            <template-template-param> adds */
@@ -450,7 +457,8 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
         /* [impl.clang] a candidate apart from the own parameter's T_ when
            only one of the two is a pack */
         if (level &&
-            analysis.outer_parameter_clashes(t, analysis.scope_at(parameter))) {
+            analysis.outer_parameter_clashes(analysis.template_name_of(t),
+                                             analysis.scope_at(parameter))) {
             if (!substitution(parameter)) {
                 template_param(table[parameter].value);
                 add_candidate(parameter);

@@ -156,7 +156,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
            (V8's OrderedHashTable<..>::Shrink<HandleType>: clang's objects
            named another symbol than vcc's) */
         if (leveled_template && constraint_level(leveled_template) &&
-            analysis.constraint_parameter_is_own(leveled_template, t2)) {
+            analysis.constraint_parameter_is_own(
+                analysis.template_name_of(leveled_template), t2)) {
             if (!template_param_of_constraint(leveled_template, t2))
                 return false;
             Candidate y;
@@ -378,7 +379,8 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter &&
         leveled_template) {
         EntityIndex own = analysis.constraint_own_type_parameter(
-            leveled_template, analysis.entity_table[r.entity].value);
+            analysis.template_name_of(leveled_template),
+            analysis.entity_table[r.entity].value);
         if (!own)
             return refuse("a template parameter in a constraint's type");
         return template_param_of_constraint(leveled_template, own);

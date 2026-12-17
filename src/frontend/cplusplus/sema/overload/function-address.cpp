@@ -514,9 +514,9 @@ AnalysisResult SemanticAnalysis::select_for_target(
             AnalysisResult inst = AnalysisResult::WellFormed;
             {
                 DiagnosticsSuppressedIf hush(diagnostics, true);
-                inst = instantiate(at, function_templates[t].entity,
-                                   arguments.data(), arguments.size(),
-                                   specialization);
+                inst = instantiate(
+                    at, template_name_of(function_templates[t].entity),
+                    arguments.data(), arguments.size(), specialization);
             }
             unsupported.resize(unsupported_before);
             if (inst == AnalysisResult::IllFormed)
@@ -542,9 +542,9 @@ AnalysisResult SemanticAnalysis::select_for_target(
             AnalysisResult inst = AnalysisResult::WellFormed;
             {
                 DiagnosticsSuppressedIf hush(diagnostics, true);
-                inst = instantiate(at, function_templates[t].entity,
-                                   arguments.data(), arguments.size(),
-                                   specialization);
+                inst = instantiate(
+                    at, template_name_of(function_templates[t].entity),
+                    arguments.data(), arguments.size(), specialization);
             }
             unsupported.resize(unsupported_before);
             if (inst != AnalysisResult::WellFormed || !specialization)
@@ -703,8 +703,9 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
     uint32_t begin = first[0];
     uint32_t count = all.size() - begin;
     EntityIndex chosen = 0;
-    VTRY_SET(parts, instantiate(id, function_templates[g].entity,
-                                all.data() + begin, count, chosen));
+    VTRY_SET(parts,
+             instantiate(id, template_name_of(function_templates[g].entity),
+                         all.data() + begin, count, chosen));
     overload_target_token = at;
     overload_target_choice = chosen;
     uses_before = name_uses.size();
@@ -899,7 +900,9 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
                                    "type of the target",
                                    "over.over");
     if (template_index) {
-        VTRY_SET(r, instantiate(at, function_templates[template_index].entity,
+        VTRY_SET(r, instantiate(at,
+                                template_name_of(
+                                    function_templates[template_index].entity),
                                 deduced.data(), deduced.size(), chosen));
     }
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an

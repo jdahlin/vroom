@@ -426,7 +426,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                     entity_table.find(outer, tokens.identifier(name_at)))
                 if (TemplateRef ct = class_template_of(held))
                     preferred_names_valid = note_preferred_names(
-                        function_templates[ct].entity,
+                        template_name_of(function_templates[ct].entity),
                         first_element(elaborated.elements()).token() + 1,
                         name_at);
     }

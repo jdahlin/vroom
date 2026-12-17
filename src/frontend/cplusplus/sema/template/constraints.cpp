@@ -687,7 +687,7 @@ TemplateRef SemanticAnalysis::template_record(EntityIndex t) const
     return TemplateRef::from_number(templates_by_entity.first(t));
 }
 
-SyntaxElement SemanticAnalysis::template_constraint(EntityIndex t) const
+SyntaxElement SemanticAnalysis::template_constraint(sema::TemplateName t) const
 {
     TemplateRef ft = template_record(t);
     if (!ft)
@@ -696,7 +696,7 @@ SyntaxElement SemanticAnalysis::template_constraint(EntityIndex t) const
 }
 
 SyntaxElement
-SemanticAnalysis::template_trailing_constraint(EntityIndex t) const
+SemanticAnalysis::template_trailing_constraint(sema::TemplateName t) const
 {
     TemplateRef ft = template_record(t);
     if (!ft)
@@ -704,7 +704,7 @@ SemanticAnalysis::template_trailing_constraint(EntityIndex t) const
     return trailing_constraint(function_templates[ft].declaration);
 }
 
-bool SemanticAnalysis::constraint_parameter_is_own(EntityIndex t,
+bool SemanticAnalysis::constraint_parameter_is_own(sema::TemplateName t,
                                                    EntityIndex p) const
 {
     TemplateRef ft = template_record(t);
@@ -721,7 +721,7 @@ bool SemanticAnalysis::constraint_parameter_is_own(EntityIndex t,
    declared as alone (using element_type = T;): clang mangles the
    parameter (0: another) */
 EntityIndex
-SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
+SemanticAnalysis::constraint_alias_parameter(sema::TemplateName t, TokenIndex i,
                                              EntityIndex members) const
 {
     /* (a member of a class template's specialization: the alias is one of
@@ -751,7 +751,7 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
 
 /* function template t's own type parameter at position (0: none) */
 EntityIndex
-SemanticAnalysis::constraint_own_type_parameter(EntityIndex t,
+SemanticAnalysis::constraint_own_type_parameter(sema::TemplateName t,
                                                 uint64_t position) const
 {
     TemplateRef ft = template_record(t);
@@ -770,7 +770,7 @@ SemanticAnalysis::constraint_own_type_parameter(EntityIndex t,
 
 /* function template t's own non-type parameter at position (0: none) */
 EntityIndex
-SemanticAnalysis::constraint_own_value_parameter(EntityIndex t,
+SemanticAnalysis::constraint_own_value_parameter(sema::TemplateName t,
                                                  uint64_t position) const
 {
     TemplateRef ft = template_record(t);
@@ -822,7 +822,7 @@ bool SemanticAnalysis::template_parameter_entity_is_pack(EntityIndex p) const
     return last && template_parameter_is_pack(last - 1);
 }
 
-bool SemanticAnalysis::outer_parameter_clashes(EntityIndex t,
+bool SemanticAnalysis::outer_parameter_clashes(sema::TemplateName t,
                                                sema::Scope outer) const
 {
     EntityIndex own =
@@ -835,7 +835,8 @@ bool SemanticAnalysis::outer_parameter_clashes(EntityIndex t,
 
 /* (the mangler holds the analysis const; this analysis leaves nothing
    behind: the records it adds are dropped) */
-bool SemanticAnalysis::constraint_type(EntityIndex t, SyntaxElement written,
+bool SemanticAnalysis::constraint_type(sema::TemplateName t,
+                                       SyntaxElement written,
                                        QualifiedType &type) const
 {
     return lazy().constraint_type_in(t, written, type);
@@ -849,8 +850,8 @@ bool SemanticAnalysis::constraint_type(EntityIndex t, SyntaxElement written,
  * with those (using init_type = typename Traits<P>::init_type;), which is
  * what is mangled ([impl.clang]).
  */
-void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
-                                         unsigned depth,
+void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
+                                         SyntaxElement written, unsigned depth,
                                          EntityIndex &rebind_scope)
 {
     for (TokenIndex k = written.first_token(); k < written.end_token(); k++) {
@@ -927,7 +928,8 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
     }
 }
 
-bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
+bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
+                                          SyntaxElement written,
                                           QualifiedType &type)
 {
     TemplateRef ft = template_record(t);
@@ -1095,7 +1097,7 @@ bool SemanticAnalysis::constraint_partial_member_alias(
 }
 
 bool SemanticAnalysis::constraint_requirement_parameters(
-    EntityIndex t, SyntaxElement list, QualifiedType &function_type,
+    sema::TemplateName t, SyntaxElement list, QualifiedType &function_type,
     OwnedArray<RequirementParameter> &names) const
 {
     return lazy().constraint_requirement_parameters_in(t, list, function_type,
@@ -1103,7 +1105,7 @@ bool SemanticAnalysis::constraint_requirement_parameters(
 }
 
 bool SemanticAnalysis::constraint_requirement_parameters_in(
-    EntityIndex t, SyntaxElement list, QualifiedType &function_type,
+    sema::TemplateName t, SyntaxElement list, QualifiedType &function_type,
     OwnedArray<RequirementParameter> &names)
 {
     TemplateRef ft = template_record(t);
@@ -1136,7 +1138,7 @@ bool SemanticAnalysis::constraint_requirement_parameters_in(
     return r == AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
+EntityIndex SemanticAnalysis::constraint_parameter(sema::TemplateName t,
                                                    TokenIndex i) const
 {
     uint32_t name = tokens.identifier(i);
@@ -1175,7 +1177,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
 
 /* the function parameter of function template t's declarator whose name
    token i spells: its position plus one (0: none) */
-uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
+uint32_t SemanticAnalysis::function_parameter_position(sema::TemplateName t,
                                                        TokenIndex i) const
 {
     TemplateRef ft = template_record(t);
