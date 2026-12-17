@@ -562,6 +562,7 @@ void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
     m->physical_line = physical_line;
     m->line = line;
     m->name = nullptr;
+    m->system = pp::LineMarkSystem::None;
     if (name) {
         m->name = pp::string_copy(p, name, strlen(name));
         m->name_length = static_cast<uint32_t>(strlen(name));

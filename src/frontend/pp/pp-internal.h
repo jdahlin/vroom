@@ -344,11 +344,15 @@ struct Recording {
     size_t spelling_bytes;
 };
 
+enum class LineMarkSystem : uint8_t { None, System, User };
 struct LineMark {                 /* #line / GNU line markers */
     uint32_t file, offset;        /* in fent fe, from byte offset off on */
     uint32_t physical_line, line; /* physical line pline is line */
     const char *name;             /* presumed file name, or NULL */
     uint32_t name_length;
+    /* a line marker with a file name: its lines are a system header's (flag 3)
+       or not; None: as before it (#line) */
+    pp::LineMarkSystem system;
 };
 
 struct DiagnosticNode {

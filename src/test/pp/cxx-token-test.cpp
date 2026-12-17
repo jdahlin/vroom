@@ -141,10 +141,14 @@ static int positions(pp::Opts o)
     static constexpr const char *source = "a\n"
                                           "#line 40 \"other.h\"\n"
                                           "  b\n"
-                                          "# 7 \"sys.h\"\n"
-                                          "c\n";
+                                          "# 7 \"sys.h\" 3\n"
+                                          "c\n"
+                                          "#line 30\n"
+                                          "d\n"
+                                          "# 9 \"u.c\" 2\n"
+                                          "e\n";
     static constexpr const char *expected =
-        "a cxx-token-test.cpp:1:1 0 b other.h:40:3 0 c sys.h:7:1 0 ";
+        "a cxx-token-test.cpp:1:1 0 b other.h:40:3 0 c sys.h:7:1 1 d sys.h:30:1 1 e u.c:9:1 0 ";
     o.main_src = source;
     o.main_len = strlen(source);
     pp::Context *p = pp::pp_open(&o);

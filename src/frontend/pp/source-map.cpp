@@ -68,7 +68,19 @@ int location_is_in_system_header(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
-    return e && loc - e->location_base <= e->lex_file->size && e->is_system;
+    if (!e || loc - e->location_base > e->lex_file->size)
+        return 0;
+    /* the last line marker before loc says, if one does; backwards, as the
+       one in effect is mostly the latest */
+    auto file = static_cast<uint32_t>(e - p->files);
+    for (uint32_t i = p->line_mark_count; i-- > 0;) {
+        const pp::LineMark *m = &p->line_marks[i];
+
+        if (m->file == file && m->system != pp::LineMarkSystem::None &&
+            m->offset <= loc - e->location_base)
+            return m->system == pp::LineMarkSystem::System;
+    }
+    return e->is_system;
 }
 
 int location_is_in_main_file(const pp::Context *p, uint32_t loc)

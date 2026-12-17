@@ -483,6 +483,22 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     return 1;
 }
 
+/* the flags after a line marker's file name ([GNU cpp manual 9]): 3 is a
+   system header's lines */
+static pp::LineMarkSystem line_marker_flags_read(pp::Context *p)
+{
+    pp::LineMarkSystem system = pp::LineMarkSystem::User;
+    pp::Ptok x{};
+
+    for (;;) {
+        pp::token_raw_next(p, &x);
+        if (x.kind == lex::LexTokenEof)
+            return system;
+        if (x.len == 1 && x.s[0] == '3')
+            system = pp::LineMarkSystem::System;
+    }
+}
+
 /* #line N ["file"] (macro-expanded) or # N "file" flags (GNU line marker) */
 static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
                                uint32_t e, bool expand_line, uint32_t loc)
@@ -521,6 +537,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
     m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
+    m->system = pp::LineMarkSystem::None;
     if (f.kind == lex::LexTokenString) {
         char *tmp = VALLOCA(char, f.len + 1), *w;
         size_t l;
@@ -544,6 +561,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
             p->in_directive--;
             if (x.kind != lex::LexTokenEof)
                 pp::directive_extra_tokens_location(p, x.loc, "line", 4);
+        } else {
+            m->system = pp::line_marker_flags_read(p);
         }
     }
     pp::context_pop_to(p, d);
