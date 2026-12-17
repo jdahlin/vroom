@@ -136,9 +136,17 @@ struct Context;
 pp::Context *pp_open(const pp::Opts *o);
 /* A main file that is not there yet (-fcxx-prefix=): open with main_src ""
    and main_len 0, read to the end (what <built-in> and -include say), then
-   enter path, after the definitions (lines of #define, may be none). */
-bool main_enter(pp::Context *p, const char *path, const char *definitions,
-                size_t length);
+   main_enter */
+struct LaterMain {
+    const char *path;
+    const char *text; /* the file's bytes (standard input), or NULL */
+    size_t text_length;
+    const char *definitions; /* lines of #define and #undef, run first */
+    size_t definitions_length;
+    const pp::Opts
+        *search; /* the search path from here on, or NULL: the same */
+};
+bool main_enter(pp::Context *p, const pp::LaterMain &main);
 void pp_close(pp::Context *p);
 /* fatal errors (missing #include) longjmp here instead of exiting */
 void fatal_jump_set(pp::Context *p, jmp_buf *jb);

@@ -300,20 +300,45 @@ pp::Context *pp_open(const pp::Opts *o)
     pp::file_enter(p, &p->builtin_file, "<built-in>", -1);
     return p;
 }
-bool main_enter(pp::Context *p, const char *path, const char *definitions,
-                size_t length)
+/* the #include search path changes (a unit after a prefix) */
+static void search_path_set(pp::Context *p, const pp::Opts *o)
 {
+    p->options = o;
+    p->search_path_signatures = static_cast<uint32_t *>(common::arena_alloc(
+        &p->permanent_region,
+        (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
+    if (!pp::header_cache_signatures_get(o, &p->options_signature,
+                                         p->search_path_signatures))
+        p->options_signature = PP_HEADER_CACHE_NONE;
+}
+
+bool main_enter(pp::Context *p, const pp::LaterMain &main)
+{
+    if (p->context_depth != 1)
+        return false;
+    if (main.search)
+        pp::search_path_set(p, main.search);
+
     const pp::Opts *o = p->options;
-    size_t n = strlen(path);
+    size_t n = strlen(main.path);
     char *name =
         static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 16));
+    const lex::File *mf = nullptr;
     jmp_buf jb;
 
-    memcpy(name, path, n);
+    memcpy(name, main.path, n);
     memset(name + n, 0, 16);
-    const lex::File *mf = pp::path_try(o, name, n);
+    if (main.text) {
+        auto *f = static_cast<lex::File *>(
+            common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
 
-    if (!mf || p->context_depth != 1)
+        memset(f, 0, sizeof(*f));
+        pp::text_file_lex(p, f, name, main.text, main.text_length);
+        mf = pp::main_file_convert(o, f);
+    } else {
+        mf = pp::path_try(o, name, n);
+    }
+    if (!mf)
         return false;
     /* the placeholder goes; the file takes its place, included by nothing */
     p->context_depth = 0;
@@ -327,12 +352,13 @@ bool main_enter(pp::Context *p, const char *path, const char *definitions,
     p->main_file_index = p->contexts[0].file_index;
     p->base_file_name = p->files[p->main_file_index].name;
     p->base_file_name_length = p->files[p->main_file_index].name_length;
-    if (length) {
+    if (main.definitions_length) {
         auto *f = static_cast<lex::File *>(
             common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
 
         memset(f, 0, sizeof(*f));
-        pp::text_file_lex(p, f, "<command line>", definitions, length);
+        pp::text_file_lex(p, f, "<command line>", main.definitions,
+                          main.definitions_length);
         pp::file_enter(p, f, "<command line>", -1);
     }
     p->fatal_jump = nullptr;

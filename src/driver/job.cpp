@@ -200,6 +200,21 @@ static void job_pp_options_finish(driver::Job *job,
         driver::buffer_append(&job->predefines, job->include_text.data,
                               job->include_text.length);
     job->pp_options.imacros = job->include_macros_text.length != 0;
+    /* -fcxx-prefix=P: the C preprocessor reads P as an -include and pauses
+       before the main file (main_enter) */
+    bool prefix_read = false;
+    if (job->cxx && cplusplus_reads_c_preprocessor(job->cxx_arguments,
+                                                   job->cxx_argument_count)) {
+        const char *prefix =
+            cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
+
+        prefix_read = *prefix != 0;
+        if (prefix_read) {
+            driver::buffer_append_string(&job->predefines, "#include \"");
+            driver::buffer_append_string(&job->predefines, prefix);
+            driver::buffer_append_string(&job->predefines, "\"\n");
+        }
+    }
     driver::buffer_append(&job->predefines, "", 1);
     job->pp_options.predef = job->predefines.data;
     /* (a named pipe's bytes are in stdin_src too; it keeps its name, so a
@@ -211,6 +226,10 @@ static void job_pp_options_finish(driver::Job *job,
     }
     job->pp_options.main_src = job->stdin_src,
     job->pp_options.main_len = job->stdin_len;
+    if (prefix_read) {
+        job->pp_options.main_src = "";
+        job->pp_options.main_len = 0;
+    }
     if (job->cxx && job->syntax_only &&
         !cplusplus_reads_c_preprocessor(job->cxx_arguments,
                                         job->cxx_argument_count)) {

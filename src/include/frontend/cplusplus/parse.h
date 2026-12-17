@@ -50,6 +50,10 @@ class TokenStream
     TokenStream &operator=(const TokenStream &) = delete;
     /* the tokens come from the C preprocessor; before the first one is
        asked for */
+    bool reads_c_preprocessor() const
+    {
+        return static_cast<bool>(c_source);
+    }
     void read_c_preprocessor(pp::Context &p)
     {
         c_source = p;

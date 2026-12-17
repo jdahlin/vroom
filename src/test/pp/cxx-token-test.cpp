@@ -215,7 +215,12 @@ static int entered_later(pp::Opts o)
                                               static_cast<int>(t.token.len),
                                               t.token.s));
         }
-        if (!part && !pp::main_enter(p, path, define, strlen(define)))
+        if (!part && !pp::main_enter(p, {.path = path,
+                                        .text = nullptr,
+                                        .text_length = 0,
+                                        .definitions = define,
+                                        .definitions_length = strlen(define),
+                                        .search = nullptr}))
             return 2;
     }
     pp::pp_close(p);

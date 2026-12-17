@@ -74,6 +74,12 @@ void TokenStream::resume()
         kept.resize(kept.size() - 1);
     }
     tokens.truncate(tokens.size() - 1);
+    if (c_source) {
+        /* the end's spelling goes with it: the next token is in its place */
+        c_token_end.resize(c_token_end.size() - 1);
+        c_piece_end.resize(c_token_end.back());
+        c_spellings.resize(c_piece_end.back());
+    }
     if (!expansion_runs.empty() &&
         expansion_runs.back().first.index() == tokens.size())
         expansion_runs.resize(expansion_runs.size() - 1);

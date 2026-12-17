@@ -66,8 +66,10 @@ struct CplusplusCompileOptions {
     void *probe_context;
 };
 
+/* -fcxx-prefix='s file, or "" */
+const char *cplusplus_prefix(const char *const *arguments, int count);
 /* whether a compile with these -fcxx- arguments parses the C preprocessor's
-   tokens: all but -fcxx-dump= and -fcxx-prefix=, not yet moved to it */
+   tokens: all but -fcxx-dump= and -fpch-image, not yet moved to it */
 bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count);
 
 /* 0 if the translation unit compiled; 1 after an error, a diagnostic on
