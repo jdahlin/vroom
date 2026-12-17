@@ -183,6 +183,87 @@ static int positions(pp::Opts o)
     return 0;
 }
 
+/* phase 7 of this preprocessor's tokens, by the front end */
+static int converted(pp::Opts o)
+{
+    static constexpr const char *source =
+        "int x\\u00e9 <=> and <: 42 'a' \"b\" L\"c\" \"d\"_w true\n";
+    static constexpr const char *expected =
+        "keyword identifier:x\xc3\xa9 <=> && [ 42 97 s2 "
+        "ud 1 ";
+    o.main_src = source;
+    o.main_len = strlen(source);
+    pp::Context *p = pp::pp_open(&o);
+    if (!p)
+        return 2;
+    cplusplus::ImplementationDefinedBehavior behavior;
+    cplusplus::DiagnosticOptions options;
+    cplusplus::OwnedObject<cplusplus::DiagnosticConsumer> diagnostics(options);
+    cplusplus::OwnedObject<cplusplus::SourceFiles> files(behavior,
+                                                         *diagnostics);
+    cplusplus::SourceFiles &sources = *files;
+    cplusplus::OwnedArray<pp::CxxToken> tokens;
+    pp::temporary_hold(p, 1);
+    for (;;) {
+        pp::CxxToken t{};
+        pp::cxx_token_next(p, &t);
+        if (t.token.kind == lex::LexTokenEof)
+            break;
+        tokens.append(t);
+    }
+    std::array<char, 512> out{};
+    size_t n = 0;
+    for (size_t i = 0; i < tokens.size();) {
+        size_t count = 1;
+        /* "b" L"c": [lex.phases]/1.6 */
+        if (tokens[i].token.kind == lex::LexTokenString && i == 7)
+            count = 2;
+        cplusplus::Token t = sources.convert(&tokens[i], count);
+        i += count;
+        const char *s = "?";
+        size_t length = 1;
+        unsigned value = 0;
+        if (t.kind == cplusplus::TokenKind::Keyword) {
+            if (t.literal == cplusplus::LiteralKind::BooleanLiteral)
+                value = 1;
+            s = "keyword";
+            if (value)
+                s = "1";
+            length = strlen(s);
+        } else if (t.kind == cplusplus::TokenKind::Identifier) {
+            s = sources.identifiers.spelling(t.identifier - 1, &length);
+            n += static_cast<size_t>(
+                snprintf(out.data() + n, out.size() - n, "identifier:"));
+        } else if (t.kind == cplusplus::TokenKind::OperatorOrPunctuator) {
+            s = cplusplus::preprocessing_op_or_punc_spelling(t.op_or_punc);
+            length = strlen(s);
+        } else if (t.literal == cplusplus::LiteralKind::StringLiteral) {
+            n += static_cast<size_t>(snprintf(
+                out.data() + n, out.size() - n, "s%u ",
+                static_cast<unsigned>(sources.value_of(t).string_length)));
+            continue;
+        } else if (t.literal == cplusplus::LiteralKind::UserDefinedLiteral) {
+            s = "ud";
+            length = 2;
+        } else {
+            n += static_cast<size_t>(snprintf(
+                out.data() + n, out.size() - n, "%u ",
+                static_cast<unsigned>(sources.value_of(t).value)));
+            continue;
+        }
+        n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n,
+                                          "%.*s ", static_cast<int>(length),
+                                          s));
+    }
+    pp::temporary_hold(p, 0);
+    pp::pp_close(p);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
+        return 1;
+    }
+    return 0;
+}
+
 } // namespace pp
 
 int main()
@@ -236,5 +317,8 @@ int main()
     failed = pp::pragmas(o);
     if (failed)
         return failed;
-    return pp::positions(o);
+    failed = pp::positions(o);
+    if (failed)
+        return failed;
+    return pp::converted(o);
 }

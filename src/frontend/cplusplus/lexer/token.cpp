@@ -17,6 +17,7 @@
  * literals) are not done yet: a character or string literal keeps no value.
  */
 #include "../cplusplus-internal.h"
+#include "frontend/pp/cxx.h"
 
 namespace cplusplus
 {
@@ -37,6 +38,28 @@ LiteralValue &Lexer::own_value(Token &out)
 
 Token Lexer::convert(const PreprocessingToken &pp)
 {
+    return convert_from(pp, {.pieces = &pp, .c_first = {}});
+}
+
+void Lexer::spelled(const SpellingSource &source, size_t k,
+                    common::Buffer *out) const
+{
+    if (!source.c_first) {
+        spelling(source.pieces[k], out);
+        return;
+    }
+    const pp::CxxToken &c = (&*source.c_first)[k];
+    OwnedArray<char> room;
+    size_t length = 0;
+
+    room.resize(c.token.len);
+    const char *s = pp::cxx_token_spell(&c, room.data(), &length);
+    common::buffer_append(out, s, length);
+}
+
+Token Lexer::convert_from(const PreprocessingToken &pp,
+                          const SpellingSource &source)
+{
     Token out;
     out.take(pp);
     OwnedBuffer spelling_buffer;
@@ -54,7 +77,7 @@ Token Lexer::convert(const PreprocessingToken &pp)
                 k = keyword_by_identifier[id] - 2;
         }
         if (k == -2) {
-            spelling(pp, spelling_buffer.get());
+            spelled(source, 0, spelling_buffer.get());
             k = lookup_keyword(behavior, spelling_buffer.data(),
                                spelling_buffer.size());
             if (pp.identifier)
@@ -102,7 +125,7 @@ Token Lexer::convert(const PreprocessingToken &pp)
         break;
     }
     case PreprocessingTokenKind::PpNumber:
-        spelling(pp, spelling_buffer.get());
+        spelled(source, 0, spelling_buffer.get());
         out.kind = TokenKind::Literal;
         /* [lex.ppnumber]/2: the pp-number becomes an integer-literal or a
            floating-point-literal, or a user-defined-integer-literal or
@@ -120,7 +143,7 @@ Token Lexer::convert(const PreprocessingToken &pp)
             convert_integer_literal(a, out);
         break;
     case PreprocessingTokenKind::CharacterLiteral:
-        spelling(pp, spelling_buffer.get());
+        spelled(source, 0, spelling_buffer.get());
         out.kind = TokenKind::Literal;
         convert_character_literal(spelling_buffer.data(),
                                   spelling_buffer.size(), out);
@@ -129,12 +152,12 @@ Token Lexer::convert(const PreprocessingToken &pp)
     case PreprocessingTokenKind::UserDefinedStringLiteral:
         /* a string literal on its own: a concatenation of one */
         /* (assigned, not returned: one return keeps out in place) */
-        out = convert_string_literals(&pp, 1);
+        out = concatenate(source, 1);
         break;
     case PreprocessingTokenKind::UserDefinedCharacterLiteral:
         /* [lex.ext]/6: the character-literal before the ud-suffix has its
            value as any other, which the literal operator receives */
-        spelling(pp, spelling_buffer.get());
+        spelled(source, 0, spelling_buffer.get());
         out.kind = TokenKind::Literal;
         {
             size_t close = spelling_buffer.size();

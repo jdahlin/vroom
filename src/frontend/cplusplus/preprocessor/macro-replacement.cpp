@@ -168,16 +168,10 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
 /* [lex.charset]/2: a universal-character-name designates the character
    whose code point it gives, so ü and the character itself spell one
    identifier: the table keys on its UTF-8 */
-uint32_t Preprocessor::identifier(const PreprocessingToken &t)
+uint32_t IdentifierTable::intern_written(const char *s, size_t n)
 {
-    if (t.identifier)
-        return t.identifier - 1;
-    spelling_buffer.clear();
-    files.spelling(t, spelling_buffer.get());
-    const char *s = spelling_buffer.data();
-    size_t n = spelling_buffer.size();
     if (!memchr(s, '\\', n))
-        return identifier(s, n);
+        return intern(s, n);
     OwnedBuffer canonical;
     for (size_t i = 0; i < n;) {
         uint32_t c = 0;
@@ -188,7 +182,21 @@ uint32_t Preprocessor::identifier(const PreprocessingToken &t)
         } else
             common::buffer_append(canonical.get(), s + i++, 1);
     }
-    return identifier(canonical.data(), canonical.size());
+    return intern(canonical.data(), canonical.size());
+}
+
+uint32_t Preprocessor::identifier(const PreprocessingToken &t)
+{
+    if (t.identifier)
+        return t.identifier - 1;
+    spelling_buffer.clear();
+    files.spelling(t, spelling_buffer.get());
+    uint32_t id = files.identifiers.intern_written(spelling_buffer.data(),
+                                                   spelling_buffer.size());
+
+    while (identifiers.size() <= id)
+        identifiers.append({.macro = -1, .poisoned = false});
+    return id;
 }
 
 /* [impl.clang] an identifier as clang prints one in a message: 'name' */

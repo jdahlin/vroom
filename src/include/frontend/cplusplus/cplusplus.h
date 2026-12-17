@@ -40,6 +40,7 @@ struct FileStat;
 namespace pp
 {
 struct Context;
+struct CxxToken;
 } // namespace pp
 
 namespace cplusplus
@@ -686,6 +687,13 @@ struct RoundedLiterals {
 };
 
 /* [lex.phases]/1.3: decomposes a source file into preprocessing tokens */
+/* where the converter reads the spellings of the preprocessing tokens it
+   was handed: this front end's files, or the C preprocessor's tokens */
+struct SpellingSource {
+    const PreprocessingToken *pieces = {};
+    Optional<const pp::CxxToken &> c_first; /* the one pieces[0] stands for */
+};
+
 class Lexer
 {
   public:
@@ -719,6 +727,10 @@ class Lexer
     RoundedLiterals *rounded_literals = {};
     /* [lex.phases]/1.7: "Each preprocessing token is converted into a token" */
     Token convert(const PreprocessingToken &pp);
+    /* the same for the C preprocessor's tokens: count string literals (or
+       one token of another kind), their identifiers numbered in table */
+    Token convert(const pp::CxxToken *pieces, size_t count,
+                  IdentifierTable &table);
     /* convert's keyword answer by identifier number (preprocessing_token::
        identifier): the keyword's index plus two, 1 for none, 0 not yet
        asked */
@@ -732,6 +744,14 @@ class Lexer
     Token convert_string_literals(const PreprocessingToken *pieces,
                                   size_t count);
 
+  private:
+    Token convert_from(const PreprocessingToken &pp,
+                       const SpellingSource &source);
+    Token concatenate(const SpellingSource &source, size_t count);
+    void spelled(const SpellingSource &source, size_t k,
+                 common::Buffer *out) const;
+
+  public:
     const SourceFile &file;
     const ImplementationDefinedBehavior &behavior;
     DiagnosticConsumer &diagnostics;
@@ -950,6 +970,11 @@ class SourceFiles
     Token convert(const PreprocessingToken &token);
     Token convert_string_literals(const PreprocessingToken *pieces,
                                   size_t count);
+    /* ... of the C preprocessor's tokens */
+    Token convert(const pp::CxxToken *pieces, size_t count)
+    {
+        return conversion.lex.convert(pieces, count, identifiers);
+    }
     const Lexer &phase7() const
     {
         return conversion.lex;

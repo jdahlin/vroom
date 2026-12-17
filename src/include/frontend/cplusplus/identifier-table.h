@@ -26,6 +26,9 @@ class IdentifierTable
   public:
     /* the number of the identifier spelled s[0, n), a new one if not seen */
     uint32_t intern(const char *s, size_t n);
+    /* ... of an identifier as written: a universal-character-name names its
+       character ([lex.name]) */
+    uint32_t intern_written(const char *s, size_t n);
     /* its spelling, NUL terminated; good until the next intern */
     const char *spelling(uint32_t id, size_t *n) const
     {
