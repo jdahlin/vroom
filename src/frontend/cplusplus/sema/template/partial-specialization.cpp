@@ -97,13 +97,14 @@ bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
 }
 
 AnalysisResult SemanticAnalysis::variable_partial_specialization(
-    SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
+    SyntaxRef n, SyntaxRef declaration, SyntaxRef id,
+    Optional<sema::Scope> qualifier)
 {
     sema::Scope outer = current_scope;
     /* [basic.lookup.qual]/3: what follows the qualified-id is looked up in
        the template's namespace */
     if (qualifier)
-        outer = scope_at(qualifier);
+        outer = qualifier.value();
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a partial specialization's packs are deduced,
        wherever they are */
@@ -125,13 +126,13 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                 n, "temp.class.spec",
                 "a qualified variable partial specialization with no "
                 "template-name");
-        if (is_namespace(qualifier))
-            x = lookup_in_namespace(scope_at(qualifier),
+        if (is_namespace(qualifier.value()))
+            x = lookup_in_namespace(qualifier.value(),
                                     tokens.identifier(template_name.token()),
                                     LookupFilter::Any);
         else
             x.entity = entity_table.find(
-                qualifier, tokens.identifier(template_name.token()));
+                qualifier.value(), tokens.identifier(template_name.token()));
         named = x.entity;
         if (!named)
             named = x.unknown_entity;

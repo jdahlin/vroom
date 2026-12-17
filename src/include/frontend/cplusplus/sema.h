@@ -2959,6 +2959,13 @@ class SemanticAnalysis
     {
         return {*this, e};
     }
+    /* the scope e is, none for no entity */
+    Optional<sema::Scope> optional_scope(EntityIndex e) const
+    {
+        if (!e)
+            return {};
+        return scope_at(e);
+    }
     /* [namespace.std]: namespace std, where it has been declared */
     Optional<sema::Scope> std_scope() const;
     sema::Scope global_scope() const
@@ -3792,10 +3799,10 @@ class SemanticAnalysis
     AnalysisResult explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
                                                 bool extern_, uint32_t prior,
                                                 GnuFlags visibility = {});
-    AnalysisResult class_explicit_instantiation(SyntaxRef n, SyntaxRef id,
-                                                bool extern_,
-                                                EntityIndex qualifier = 0,
-                                                GnuFlags visibility = {});
+    AnalysisResult
+    class_explicit_instantiation(SyntaxRef n, SyntaxRef id, bool extern_,
+                                 Optional<sema::Scope> qualifier = {},
+                                 GnuFlags visibility = {});
     AnalysisResult member_explicit_instantiation(SyntaxRef n,
                                                  SyntaxRef declaration,
                                                  uint32_t lead, bool extern_,
@@ -5813,8 +5820,9 @@ class SemanticAnalysis
     }
     /* the class whose non-static member function the declarator analysed
        now declares (qualifier: its declarator-id's), else none */
-    Optional<sema::Class> declarator_member_class(SyntaxRef declaration,
-                                                  EntityIndex qualifier) const;
+    Optional<sema::Class>
+    declarator_member_class(SyntaxRef declaration,
+                            Optional<sema::Scope> qualifier) const;
     OwnedArray<CaptureRecord> generic_closure_captures;
     /* [expr.prim.lambda.capture]/7: the entities and this a generic
        lambda's body names that its capture-default captures */
@@ -9221,7 +9229,7 @@ class SemanticAnalysis
     TemplateRef template_of_form(EntityIndex e,
                                  bool FunctionTemplate::*form) const;
     bool template_id_name(SyntaxRef id, LookupResult &x, EntityIndex &named,
-                          EntityIndex qualifier = 0) const;
+                          Optional<sema::Scope> qualifier = {}) const;
     /* [temp.alias]/1: an alias template defined at namespace scope */
     AnalysisResult alias_template_definition(SyntaxRef n,
                                              AliasDeclaration alias);
@@ -9311,22 +9319,22 @@ class SemanticAnalysis
        that declaration as the cause; WellFormed otherwise */
     AnalysisResult held_specialization_name(SyntaxRef n, SyntaxRef declarator,
                                             const char *rule);
-    SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
-                                                   EntityIndex &qualifier,
-                                                   bool references = false,
-                                                   bool instantiation = false);
+    SyntaxRef qualified_variable_specialization_id(
+        SyntaxRef d, Optional<sema::Scope> &qualifier, bool references = false,
+        bool instantiation = false);
     /* the last qualified_variable_specialization_id found a variable
        template whose namespace the current scope does not enclose */
     bool variable_specialization_misplaced = false;
     /* a partial specialization equivalent to another: the template not
        used */
     uint32_t equivalent_partial_specializations(uint32_t added);
-    AnalysisResult variable_partial_specialization(SyntaxRef n,
-                                                   SyntaxRef declaration,
-                                                   SyntaxRef id,
-                                                   EntityIndex qualifier);
+    AnalysisResult
+    variable_partial_specialization(SyntaxRef n, SyntaxRef declaration,
+                                    SyntaxRef id,
+                                    Optional<sema::Scope> qualifier);
     AnalysisResult variable_specialization(SyntaxRef n, SyntaxRef inner,
-                                           SyntaxRef id, EntityIndex qualifier);
+                                           SyntaxRef id,
+                                           Optional<sema::Scope> qualifier);
     /* [temp.concept]: a concept-definition; the concept the held name e
        is, plus one; [temp.names]/8: a concept-id's value */
     AnalysisResult concept_definition(SyntaxRef n,
@@ -9353,10 +9361,10 @@ class SemanticAnalysis
     AnalysisResult variable_template_id(SyntaxRef n, ExpressionMeaning &m);
     /* [temp.explicit]/1: template T name<args>; for a variable template */
     bool member_variable_template_defined(TemplateRef vt) const;
-    AnalysisResult variable_explicit_instantiation(SyntaxRef n, SyntaxRef d,
-                                                   uint32_t lead, SyntaxRef id,
-                                                   bool extern_,
-                                                   EntityIndex qualifier = {});
+    AnalysisResult
+    variable_explicit_instantiation(SyntaxRef n, SyntaxRef d, uint32_t lead,
+                                    SyntaxRef id, bool extern_,
+                                    Optional<sema::Scope> qualifier = {});
     AnalysisResult variable_template_id_of(SyntaxRef n, TemplateRef vt,
                                            ExpressionMeaning &m);
     AnalysisResult function_template_id_value(SyntaxRef n, TemplateRef ft,

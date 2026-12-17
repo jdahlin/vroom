@@ -1643,8 +1643,9 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
            the class's instantiation declared */
         if (SyntaxRef partial = out_of_class_partial_member(o.definition)) {
             auto templates_before = function_templates.size();
-            r = variable_partial_specialization(o.inner, o.definition, partial,
-                                                x.specialization);
+            r = variable_partial_specialization(
+                o.inner, o.definition, partial,
+                optional_scope(x.specialization));
             /* [impl.clang] a specialization of the class instantiated before
                the definition does not get a partial specialization its class
                did not declare (clang's FIXME on PR17294: "not picking up
@@ -1875,7 +1876,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     SyntaxRef y_id = path.names[level];
     LookupResult found;
     EntityIndex held = 0;
-    if (!template_id_name(y_id, found, held, c))
+    if (!template_id_name(y_id, found, held, optional_scope(c)))
         return member_definition_unsupported(o.declaration, recorded,
                                              refusals_before);
     TemplateRef yt = class_template_of(held);

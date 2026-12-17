@@ -398,10 +398,10 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
                 t, "temp.pre",
                 "an attributed declaration of a variable specialization");
         if (SyntaxRef id = variable_specialization_id(s))
-            return variable_partial_specialization(t, s, id, 0);
+            return variable_partial_specialization(t, s, id, {});
         /* [dcl.meaning]/1: the same named by a qualified template-id,
            template<class T> constexpr bool N::v<T*> = true; */
-        EntityIndex qualifier = 0;
+        Optional<sema::Scope> qualifier;
         if (SyntaxRef id = qualified_variable_specialization_id(s, qualifier))
             return variable_partial_specialization(t, s, id, qualifier);
         /* [temp.static]/1: a static data member of a class template,
@@ -417,8 +417,8 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     if (s.size() == 3 && !lead &&
         plain.first.is(SyntaxKind::DeclSpecifierSeq)) {
         if (SyntaxRef id = variable_specialization_id(s))
-            return variable_partial_specialization(t, s, id, 0);
-        EntityIndex qualifier = 0;
+            return variable_partial_specialization(t, s, id, {});
+        Optional<sema::Scope> qualifier;
         if (SyntaxRef id = qualified_variable_specialization_id(s, qualifier))
             return variable_partial_specialization(t, s, id, qualifier);
         /* [temp.class.spec]/6: in a namespace that does not enclose the
@@ -1347,7 +1347,7 @@ SemanticAnalysis::template_of_form(EntityIndex e,
    form */
 bool SemanticAnalysis::template_id_name(SyntaxRef id, LookupResult &x,
                                         EntityIndex &named,
-                                        EntityIndex qualifier) const
+                                        Optional<sema::Scope> qualifier) const
 {
     SyntaxElement template_name = id.simple_template_id().template_name();
     if (!template_name)
@@ -1356,7 +1356,7 @@ bool SemanticAnalysis::template_id_name(SyntaxRef id, LookupResult &x,
     /* [basic.lookup.qual]: after a nested-name-specifier, in the scope it
        nominates */
     if (qualifier)
-        x = lookup_qualified(scope_at(qualifier), name, LookupFilter::Any);
+        x = lookup_qualified(qualifier.value(), name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
     named = x.entity;

@@ -1148,11 +1148,9 @@ static bool declares_with(SyntaxRef declaration, StandardKeyword keyword)
 
 Optional<sema::Class>
 SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
-                                          EntityIndex qualifier) const
+                                          Optional<sema::Scope> qualifier) const
 {
-    EntityIndex c = qualifier;
-    if (!c)
-        c = current_scope;
+    EntityIndex c = qualifier.value_or(current_scope);
     while (c && entity_table[c].kind != Entity::Kind::ClassType &&
            !is_namespace(c))
         c = entity_table[c].enclosing;
@@ -1276,8 +1274,8 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         /* (a specialization's declarator is analysed again wherever it is
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
-            member_of =
-                scope_of(declarator_member_class(declaration, m.qualifier));
+            member_of = scope_of(declarator_member_class(
+                declaration, optional_scope(m.qualifier)));
         bool is_static = !member_of && defining_class &&
                          declares_with(declaration, StandardKeyword::Static);
         FlagSet static_member(declarator_static_member, is_static);
