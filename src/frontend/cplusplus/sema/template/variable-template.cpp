@@ -472,15 +472,15 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
     TemplateRef vt = variable_template_of(declared_or_none(index_of(named)));
     if (!vt && !x.ambiguous) {
         TemplateRef ft =
-            function_template_of(declared_or_none(x.unknown_entity));
+            function_template_of(declared_or_none(index_of(x.unknown_entity)));
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
         EntityIndex of = {};
         if (!ft && x.unknown_entity)
-            of = entity_table[x.unknown_entity].enclosing;
+            of = entity_table[index_of(x.unknown_entity)].enclosing;
         if (of && entity_table[of].kind == Entity::Kind::ClassType) {
-            TemplateRef found =
-                function_template_of(declared_or_none(x.unknown_entity), true);
+            TemplateRef found = function_template_of(
+                declared_or_none(index_of(x.unknown_entity)), true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
                 ft = found;

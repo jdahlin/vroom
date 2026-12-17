@@ -91,10 +91,11 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     }
     if (found.unknown) {
         /* function templates of the name, and the functions beside them */
-        if (!function_template_of(declared_or_none(found.unknown_entity)))
+        if (!function_template_of(
+                declared_or_none(index_of(found.unknown_entity))))
             return false;
-        function_template_overloads(declared_or_none(found.unknown_entity),
-                                    out.templates);
+        function_template_overloads(
+            declared_or_none(index_of(found.unknown_entity)), out.templates);
         /* [namespace.memdef]/3: a friend template declared in a class is
            not found by an unqualified lookup (no argument-dependent lookup
            in an address) */
@@ -103,17 +104,19 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
             if (!function_templates[t].friend_declaration)
                 visible.append(t);
         out.templates = static_cast<OwnedArray<TemplateRef> &&>(visible);
-        inline_set_functions(declared_of(found.unknown_entity), out.functions);
+        inline_set_functions(declared_of(index_of(found.unknown_entity)),
+                             out.functions);
         if (found.entity)
-            overload_set(function_or_none(found.entity), out.functions);
+            overload_set(function_or_none(index_of(found.entity)),
+                         out.functions);
         return true;
     }
     if (!found.entity)
         return false;
-    const Entity &first = entity_table[found.entity];
+    const Entity &first = entity_table[index_of(found.entity)];
     if (first.kind != Entity::Kind::Function || !first.details().next_overload)
         return false;
-    overload_set(function_or_none(found.entity), out.functions);
+    overload_set(function_or_none(index_of(found.entity)), out.functions);
     return true;
 }
 
@@ -264,7 +267,7 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
             found = lookup_qualified(scope, name, LookupFilter::Any);
         if (!found.entity || found.ambiguous || found.unknown)
             return false;
-        scope = scope_at(named_scope(declared_of(found.entity)));
+        scope = scope_at(named_scope(declared_of(index_of(found.entity))));
         if (!is_class_entity(scope) && !scope.namespace_scope(*this))
             return false;
     }
@@ -295,7 +298,8 @@ bool SemanticAnalysis::qualified_function_set(TokenIndex qualifier,
     if (!scope.entity || scope.ambiguous || scope.unknown)
         return false;
     return scoped_function_set(
-        declared_or_none(named_scope(declared_of(scope.entity))), at, out);
+        declared_or_none(named_scope(declared_of(index_of(scope.entity)))), at,
+        out);
 }
 
 bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
@@ -311,24 +315,27 @@ bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
         return false;
     out.at = at;
     if (found.unknown) {
-        if (!function_template_of(declared_or_none(found.unknown_entity)) &&
-            !member_function_template_of(found.unknown_entity))
+        if (!function_template_of(
+                declared_or_none(index_of(found.unknown_entity))) &&
+            !member_function_template_of(index_of(found.unknown_entity)))
             return false;
-        function_template_overloads(declared_or_none(found.unknown_entity),
-                                    out.templates);
-        inline_set_functions(declared_of(found.unknown_entity), out.functions);
+        function_template_overloads(
+            declared_or_none(index_of(found.unknown_entity)), out.templates);
+        inline_set_functions(declared_of(index_of(found.unknown_entity)),
+                             out.functions);
         if (found.entity)
-            overload_set(function_or_none(found.entity), out.functions);
+            overload_set(function_or_none(index_of(found.entity)),
+                         out.functions);
         return !out.templates.empty() || !out.functions.empty();
     }
     if (!found.entity)
         return false;
-    const Entity &first = entity_table[found.entity];
+    const Entity &first = entity_table[index_of(found.entity)];
     if (first.kind != Entity::Kind::Function)
         return false;
     if (!first.details().next_overload && !first.details().member_templates)
         return false;
-    overload_set(function_or_none(found.entity), out.functions);
+    overload_set(function_or_none(index_of(found.entity)), out.functions);
     if (first.details().member_templates)
         function_template_overloads(
             declared_or_none(first.details().member_templates), out.templates);

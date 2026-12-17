@@ -158,7 +158,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     const NameUse *uses = name_uses.data();
     if (use < use_count)
         for (EntityIndex e : set)
-            if (uses[use].entity == e) {
+            if (index_of(uses[use].entity) == e) {
                 name_uses[use].entity = {};
                 break;
             }
@@ -334,7 +334,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
        resolution." */
     VTRY_SET(r, deleted_use(callee_at, function_of(c)));
     if (use < name_uses.size() && !name_uses[use].entity)
-        name_uses[use].entity = c;
+        name_uses[use].entity = declared_or_none(c);
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
     const bool bound = callee().kind == SemanticNode::Kind::BoundMemberFunction;
@@ -363,7 +363,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     });
     if (static_with_object ||
         (!bound && !(implicit_this && !static_with_object)))
-        f.entity = c;
+        f.entity = declared_or_none(c);
     if (size_t i = latest_expression(named); i < expressions.size()) {
         ExpressionMeaning &meaning = expressions[i].meaning;
         meaning.node = f.node;
@@ -372,7 +372,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         if (bound && !x.nonstatic_member)
             meaning.category = ValueCategory::Lvalue;
         if (!bound && !(implicit_this && !static_with_object))
-            meaning.entity = c;
+            meaning.entity = declared_or_none(c);
     }
     f.type = x.type;
     return AnalysisResult::WellFormed;

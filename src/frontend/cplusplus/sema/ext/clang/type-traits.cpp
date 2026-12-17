@@ -1251,9 +1251,9 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
                 "a single name");
         LookupResult x =
             lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-        EntityIndex e = x.entity;
+        EntityIndex e = index_of(x.entity);
         if (!e)
-            e = x.unknown_entity;
+            e = index_of(x.unknown_entity);
         TemplateRef t = class_template_of(declared_or_none(e));
         if (!t)
             t = alias_template_of(declared_or_none(e));
@@ -1459,9 +1459,9 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
                                      "argument not written as a single name");
     LookupResult x =
         lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-    EntityIndex b = x.entity;
+    EntityIndex b = index_of(x.entity);
     if (!b)
-        b = x.unknown_entity;
+        b = index_of(x.unknown_entity);
     TemplateRef t = class_template_of(declared_or_none(b));
     if (!t)
         t = alias_template_of(declared_or_none(b));
@@ -1492,9 +1492,9 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
             tokens[first_token(n)].kind == TokenKind::Identifier) {
             LookupResult named = lookup_unqualified(
                 tokens.identifier(first_token(n)), LookupFilter::Any);
-            length = named.entity;
+            length = index_of(named.entity);
             if (!length && !named.ambiguous)
-                length = named.unknown_entity;
+                length = index_of(named.unknown_entity);
         }
         OwnedArray<WrittenBinding> parts;
         if (!function_templates[t].is_parameter &&

@@ -190,9 +190,9 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
         return not_supported_because(
             n, "namespace.qual",
             "an ambiguous std name for the tuple-like protocol");
-    EntityIndex held = found.entity;
+    EntityIndex held = index_of(found.entity);
     if (found.unknown)
-        held = found.unknown_entity;
+        held = index_of(found.unknown_entity);
     if (held)
         template_index = class_template_of(declared_or_none(held));
     return AnalysisResult::WellFormed;
@@ -905,8 +905,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(
         VTRY(captured,
              captured_entity(t, variable_or_binding_of(b), m, deferred, plain));
         if (!plain) {
-            m.entity = 0;
-            m.binding = b;
+            m.entity = {};
+            m.binding = declared_or_none(b);
             return AnalysisResult::WellFormed;
         }
     }
@@ -926,8 +926,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(
     }
     if (r != AnalysisResult::WellFormed)
         return r;
-    m.entity = 0;
-    m.binding = b;
+    m.entity = {};
+    m.binding = declared_or_none(b);
     return AnalysisResult::WellFormed;
 }
 

@@ -69,8 +69,8 @@ EntityIndex SemanticAnalysis::named_parameter_object(SyntaxElement written,
     }
     if (end != first + 1 || tokens[first].kind != TokenKind::Identifier)
         return {};
-    EntityIndex e =
-        lookup_unqualified(tokens.identifier(first), LookupFilter::Any).entity;
+    EntityIndex e = index_of(
+        lookup_unqualified(tokens.identifier(first), LookupFilter::Any).entity);
     if (e && entity_table[e].details().template_parameter_object &&
         entity_table[e].type.unqualified() == type.unqualified())
         return e;

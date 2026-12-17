@@ -648,8 +648,9 @@ VNOINLINE AnalysisResult SemanticAnalysis::explicit_object_body(
         if (found.ambiguous)
             continue;
         if (tokens.identifier(t) == own_name || found.unknown ||
-            (found.entity && (entity_table[found.entity].nonstatic_member ||
-                              entity_table[found.entity].explicit_object)))
+            (found.entity &&
+             (entity_table[index_of(found.entity)].nonstatic_member ||
+              entity_table[index_of(found.entity)].explicit_object)))
             return not_supported_because(
                 n, "class.mfct.non.static",
                 "a member of the class named without an object expression in "
@@ -747,8 +748,9 @@ AnalysisResult SemanticAnalysis::member_template_call(
             early.append(e);
         }
     for (const ExpressionMeaning &e : early)
-        if (e.entity && entity_table[e.entity].kind == Entity::Kind::Function &&
-            entity_table[e.entity].details().next_overload)
+        if (e.entity &&
+            entity_table[index_of(e.entity)].kind == Entity::Kind::Function &&
+            entity_table[index_of(e.entity)].details().next_overload)
             return not_supported_because(n, "temp.deduct.call",
                                          "an overloaded function as an "
                                          "argument to a member template call");

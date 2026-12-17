@@ -680,7 +680,7 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         m = ExpressionMeaning();
         m.category = ValueCategory::Lvalue;
         m.type = e.type;
-        m.entity = variable;
+        m.entity = declared_or_none(variable);
         m.evaluation = Constness::Unknown;
         const struct Type record = type_table[e.type.unqualified()];
         if (record.kind == Type::Kind::LvalueReference ||

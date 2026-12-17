@@ -110,9 +110,9 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "whose declarations do not declare the "
                                    "same entity is ill-formed",
                                    "namespace.udir");
-    EntityIndex e = found.entity;
+    EntityIndex e = index_of(found.entity);
     if (!e && found.unknown_entity) {
-        const Entity &ue = entity_table[found.unknown_entity];
+        const Entity &ue = entity_table[index_of(found.unknown_entity)];
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             type_table[ue.type.unqualified()].kind ==
                 Type::Kind::PointerToMember) {
@@ -138,14 +138,16 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         }
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             address_parameter_type(ue.type))
-            return address_parameter(t, declared_of(found.unknown_entity), m);
+            return address_parameter(
+                t, declared_of(index_of(found.unknown_entity)), m);
     }
     /* [temp.names]/1, [temp.variable]: a variable template's name is no
        expression without its template arguments (clang's "use of variable
        template ... requires template arguments") */
     if (!e && found.unknown_entity && !found.ambiguous &&
-        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
-        names_variable_template(found.unknown_entity) &&
+        entity_table[index_of(found.unknown_entity)].kind ==
+            Entity::Kind::None &&
+        names_variable_template(index_of(found.unknown_entity)) &&
         !(tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
           preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
               PreprocessingOpOrPunc::Less))
@@ -159,8 +161,9 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        overloaded function cannot be cast", "reference to overloaded
        function could not be resolved" */
     if (!e && found.unknown_entity && !found.ambiguous &&
-        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
-        names_function_template(found.unknown_entity) &&
+        entity_table[index_of(found.unknown_entity)].kind ==
+            Entity::Kind::None &&
+        names_function_template(index_of(found.unknown_entity)) &&
         t != overloaded_callee && !instantiation_depth &&
         /* ((f)(17): a parenthesized callee) */
         !(t &&
@@ -257,7 +260,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        this->name, which [expr.ref]/6.3.2 allows only before a call */
     if (!e && !callee && found.unknown && found.unknown_entity &&
         nonstatic_member_templates_alone(
-            declared_or_none(found.unknown_entity)))
+            declared_or_none(index_of(found.unknown_entity))))
         return ill_formed_at_token(t,
                                    "a non-static member function named by a "
                                    "class member access can be used only as "
@@ -270,11 +273,11 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
     if (!e && found.unknown && found.unknown_entity && has_this_object()) {
         bool property = false;
         for (const MsPropertyAccessors &a : ms_properties)
-            property = property || a.property == found.unknown_entity;
+            property = property || a.property == index_of(found.unknown_entity);
         if (property) {
             VTRY(r, this_object(t, m));
             return property_use(SyntaxElement::from_token(t),
-                                declared_of(found.unknown_entity), m);
+                                declared_of(index_of(found.unknown_entity)), m);
         }
     }
     if (!e) {
@@ -341,11 +344,11 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     if (reference)
         m.type = record.operand;
     m.category = ValueCategory::Lvalue;
-    m.entity = e;
+    m.entity = declared_or_none(e);
     m.evaluation = Constness::Constant;
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     if (reference) {
-        m.entity = 0;
+        m.entity = {};
         m.evaluation = Constness::Unknown;
         return AnalysisResult::WellFormed;
     }
@@ -534,7 +537,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     if (x.kind == Entity::Kind::Variable && !block_types.empty() && t &&
         !is_operator(tokens[t - 1], PreprocessingOpOrPunc::ColonColon))
         m.type = block_type_of(variable_of(e));
-    m.entity = e;
+    m.entity = declared_or_none(e);
     /* the address of an object or function with static storage duration
        is a constant ([expr.const]/11) */
     m.evaluation = Constness::Constant;
@@ -691,7 +694,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
            "reference to T", the type is adjusted to T prior to any further
            analysis." */
         m.type = record.operand;
-        m.entity = 0;
+        m.entity = {};
         /* [expr.const]/5.12: a reference is usable only with "a preceding
            initialization": not modelled */
         m.evaluation = Constness::Unknown;
@@ -896,24 +899,26 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         is_operator(tokens[n.first_token() - 1],
                     PreprocessingOpOrPunc::Ampersand))
         for (const MsPropertyAccessors &a : ms_properties)
-            if (a.property == found.unknown_entity)
+            if (a.property == index_of(found.unknown_entity))
                 return ill_formed(n, "the address of a property is requested",
                                   "ext.gnu");
     /* ... else C::p in a member function of C or a class derived from it:
        this->C::p ([impl.clang], property_use) */
     if (found.unknown && found.unknown_entity && has_this_object())
         for (const MsPropertyAccessors &a : ms_properties)
-            if (a.property == found.unknown_entity) {
+            if (a.property == index_of(found.unknown_entity)) {
                 VTRY(r, this_object(n.first_token(), m));
-                return property_use(n, declared_of(found.unknown_entity), m);
+                return property_use(
+                    n, declared_of(index_of(found.unknown_entity)), m);
             }
     /* [temp.names]/1, [temp.variable]: a variable template's name is no
        expression without its template arguments (in a requirement or a
        constraint a substitution failure: libstdc++'s
        _S_has_simple_extra_args || _S_has_simple_extra_args<_Args...>) */
     if (found.unknown && found.unknown_entity && !found.ambiguous &&
-        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
-        names_variable_template(found.unknown_entity))
+        entity_table[index_of(found.unknown_entity)].kind ==
+            Entity::Kind::None &&
+        names_variable_template(index_of(found.unknown_entity)))
         return ill_formed(n,
                           "a variable template is named with its template "
                           "arguments",
@@ -921,7 +926,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");
-    EntityIndex e = found.entity;
+    EntityIndex e = index_of(found.entity);
     if (is_namespace(declared_or_none(c))) {
         /* [namespace.qual]/3: "if S(X, m) is the empty set, the program is
            ill-formed"; a name not found may be one a declaration analysis
@@ -1017,17 +1022,17 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                                        "be chosen from those found in the "
                                        "namespaces",
                                        "namespace.qual");
-        EntityIndex named = x.entity;
+        EntityIndex named = index_of(x.entity);
         if (!named)
-            named = x.unknown_entity;
+            named = index_of(x.unknown_entity);
         if (TemplateRef ct = concept_of(declared_or_none(named)))
             return concept_id(id, ct, m);
         if (TemplateRef vt = variable_template_of(declared_or_none(named)))
             return variable_template_id_of(id, vt, m);
         /* [namespace.qual] N::f<A>: a function template's specialization,
            as f<A> (function_template_id_value) */
-        if (TemplateRef ft =
-                function_template_of(declared_or_none(x.unknown_entity)))
+        if (TemplateRef ft = function_template_of(
+                declared_or_none(index_of(x.unknown_entity))))
             return function_template_id_value(n, ft, m);
         return not_supported_because(
             n, "expr.prim.id.qual",
@@ -1041,14 +1046,14 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
     EntityIndex held = {};
     if (x.unknown && !x.entity && !x.ambiguous) {
-        if (TemplateRef vt =
-                variable_template_of(declared_or_none(x.unknown_entity)))
+        if (TemplateRef vt = variable_template_of(
+                declared_or_none(index_of(x.unknown_entity))))
             return variable_template_id_of(id, vt, m);
-        if (member_function_template_of(x.unknown_entity))
-            held = x.unknown_entity;
+        if (member_function_template_of(index_of(x.unknown_entity)))
+            held = index_of(x.unknown_entity);
     } else if (x.entity && !x.ambiguous &&
-               entity_table[x.entity].details().member_templates)
-        held = member_templates_of(declared_or_none(x.entity));
+               entity_table[index_of(x.entity)].details().member_templates)
+        held = member_templates_of(declared_or_none(index_of(x.entity)));
     OwnedArray<TemplateRef> group;
     if (held)
         function_template_overloads(declared_or_none(held), group);
@@ -1325,7 +1330,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
            "reference to T", the type is adjusted to T prior to any further
            analysis." */
         m.type = record.operand;
-        m.entity = 0;
+        m.entity = {};
         m.evaluation = Constness::Unknown;
     }
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());

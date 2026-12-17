@@ -334,7 +334,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         if (found.ambiguous)
             return not_supported_because(
                 n, "namespace.qual", "an ambiguous lookup of std::type_info");
-        info = found.entity;
+        info = index_of(found.entity);
     }
     /* [ext.ms] MSVC's <typeinfo> declares class type_info globally too,
        which clang takes under -fms-compatibility */
@@ -355,7 +355,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     m = ExpressionMeaning();
     m.type = entity_table[object].type;
     m.category = ValueCategory::Lvalue;
-    m.entity = object;
+    m.entity = declared_or_none(object);
     m.evaluation = Constness::Constant;
     m.node = expression_node(SemanticNode::Kind::Entity, m, n.first_token(),
                              object.index());
@@ -435,7 +435,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 LookupFilter::Any);
             if (!qf.entity && !qf.ambiguous)
                 deduced_ct = class_template_for_deduction(
-                    declared_or_none(qf.unknown_entity));
+                    declared_or_none(index_of(qf.unknown_entity)));
         }
     }
     if ((parenthesized || braced) && !deduced_ct &&
@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             TokenIndex at = head_parts.second.token();
             LookupResult found = lookup_qualified(scope, tokens.identifier(at),
                                                   LookupFilter::Any);
-            EntityIndex e = found.entity;
+            EntityIndex e = index_of(found.entity);
             if (found.ambiguous || found.unknown)
                 e = {};
             bool type = false;
@@ -654,7 +654,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             LookupResult x = lookup_unqualified(tokens.identifier(head.token()),
                                                 LookupFilter::Any);
             ct = class_template_for_deduction(
-                declared_or_none(x.unknown_entity));
+                declared_or_none(index_of(x.unknown_entity)));
         }
         if (ct && n.size() <= 4) {
             Optional<sema::Declared> deduced;
@@ -700,9 +700,9 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             template_name.is_identifier()) {
             LookupResult x = lookup_unqualified(
                 tokens.identifier(template_name.token()), LookupFilter::Any);
-            EntityIndex found = x.entity;
+            EntityIndex found = index_of(x.entity);
             if (!found)
-                found = x.unknown_entity;
+                found = index_of(x.unknown_entity);
             if (class_template_of(declared_or_none(found))) {
                 TypeIndex t = {};
                 VTRY(r, template_type(head, {}, false, t));
@@ -1403,7 +1403,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             continue;
         }
         VTRY(r, passed_expression(a, e));
-        if (e.entity && entity_table[e.entity].kind == Entity::Kind::Function)
+        if (e.entity &&
+            entity_table[index_of(e.entity)].kind == Entity::Kind::Function)
             return not_supported_because(
                 n, "over.match.class.deduct",
                 "class template argument deduction from a function argument");
@@ -1423,7 +1424,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             /* only a function parameter: another argument may be a
                template's, whose explicit instantiation is analysed after
                its point of instantiation ([temp.point]) */
-            EntityIndex named = arguments[0].entity;
+            EntityIndex named = index_of(arguments[0].entity);
             /* (or a prvalue, whose class is made where it is) */
             /* (not in a function template or a specialization, whose
                arguments may be dependent) */
@@ -1842,8 +1843,8 @@ SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
     }
     name_uses.resize(uses_before);
     if (!x.entity || x.ambiguous || x.unknown || x.unknown_entity ||
-        entity_table[x.entity].kind != Entity::Kind::Function ||
-        !entity_table[x.entity].details().next_overload)
+        entity_table[index_of(x.entity)].kind != Entity::Kind::Function ||
+        !entity_table[index_of(x.entity)].details().next_overload)
         return {};
     /* [ext:gnu_attributes] (a function with a pass_object_size parameter
        has no address, so it is no candidate: not followed yet) */
@@ -1865,7 +1866,7 @@ SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
         }
         return false;
     };
-    for (EntityIndex o : overloads_of(x.entity))
+    for (EntityIndex o : overloads_of(index_of(x.entity)))
         if (entity_table[o].held_by_template ||
             function_template_of(declared_or_none(o)) ||
             object_size_parameter(o))
@@ -1933,9 +1934,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     /* (and (f)(17), f's function templates: PR10273) */
     if (within != callee && within.is_token() && within.is_identifier() &&
         function_template_of(declared_or_none(
-            lookup_unqualified(tokens.identifier(within.token()),
-                               LookupFilter::Any)
-                .unknown_entity)))
+            index_of(lookup_unqualified(tokens.identifier(within.token()),
+                                        LookupFilter::Any)
+                         .unknown_entity))))
         parenthesized_template_id = true;
     if (within.is(SyntaxKind::QualifiedId) || parenthesized_template_id)
         callee = within;
@@ -2181,7 +2182,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         bool dependent =
             several || (!x.ambiguous && !x.unknown && !builtin_spelled(name));
         if (x.entity) {
-            const Entity &fx = entity_table[x.entity];
+            const Entity &fx = entity_table[index_of(x.entity)];
             dependent = fx.kind == Entity::Kind::Function &&
                         is_namespace(declared_or_none(fx.enclosing)) &&
                         (is_namespace(declared_or_none(x.found_in)) ||
@@ -2200,7 +2201,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             }
             OwnedArray<EntityIndex> set;
             if (x.entity)
-                set.append(x.entity);
+                set.append(index_of(x.entity));
             if (several)
                 for (EntityIndex d : declared)
                     set.append(d);
@@ -2260,7 +2261,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             }
             OwnedArray<EntityIndex> set;
             if (x.entity)
-                set.append(x.entity);
+                set.append(index_of(x.entity));
             if (several)
                 for (EntityIndex d : declared)
                     set.append(d);
@@ -2309,7 +2310,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     hides_late = x.found_in;
                     hiding_late = true;
                 }
-                for (EntityIndex o = x.entity; o && !first_early;
+                for (EntityIndex o = index_of(x.entity); o && !first_early;
                      o = entity_table[o].details().next_overload)
                     if (!declared_past_horizon(function_of(o), x.found_in))
                         first_early = o;
@@ -2329,9 +2330,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     ResolvingCall scope(resolving_calls);
                     /* [basic.lookup.argdep]/3: what unqualified lookup
                        found stays a candidate beside them */
-                    if (x.entity &&
-                        entity_table[x.entity].kind == Entity::Kind::Function)
-                        using_directive_functions.append(x.entity);
+                    if (x.entity && entity_table[index_of(x.entity)].kind ==
+                                        Entity::Kind::Function)
+                        using_directive_functions.append(index_of(x.entity));
                     if (several)
                         for (EntityIndex d : declared)
                             using_directive_functions.append(d);
@@ -2436,8 +2437,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         if (!overloaded_callee && within != callee && within.is_identifier()) {
             LookupResult named = lookup_unqualified(
                 tokens.identifier(within.token()), LookupFilter::Any);
-            if (named.entity &&
-                entity_table[named.entity].kind == Entity::Kind::Function)
+            if (named.entity && entity_table[index_of(named.entity)].kind ==
+                                    Entity::Kind::Function)
                 overloaded_callee = within.token();
         }
         ScopedValue has_arguments(callee_has_arguments, !arguments.empty());
@@ -2472,9 +2473,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         return r;
     /* [ext:clang_builtin_functions] __builtin_invoke is the call of its
        first argument with the others (builtin-invoke.cpp) */
-    if (f.entity && entity_table[f.entity].details().gnu_builtin_row &&
-        gnu_builtin_at(entity_table[f.entity].details().gnu_builtin_row).form ==
-            BuiltinForm::Invoke) {
+    if (f.entity &&
+        entity_table[index_of(f.entity)].details().gnu_builtin_row &&
+        gnu_builtin_at(
+            entity_table[index_of(f.entity)].details().gnu_builtin_row)
+                .form == BuiltinForm::Invoke) {
         OwnedArray<ExpressionMeaning> ops;
         if (early.size() == arguments.size()) {
             for (const ExpressionMeaning &e : early)
@@ -2490,7 +2493,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 ops.append(e);
             }
         }
-        return builtin_invoke(n, function_of(f.entity), arguments, ops, m);
+        return builtin_invoke(n, function_of(index_of(f.entity)), arguments,
+                              ops, m);
     }
     if (type_table[f.type.unqualified()].kind == Type::Kind::ClassType) {
         /* [over.call]/1: "where the postfix-expression is of class type,
@@ -2587,8 +2591,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     EntityIndex named = member;
     if (!named && f.node &&
         semantics[f.node].kind == SemanticNode::Kind::Entity && f.entity &&
-        entity_table[f.entity].kind == Entity::Kind::Function)
-        named = f.entity;
+        entity_table[index_of(f.entity)].kind == Entity::Kind::Function)
+        named = index_of(f.entity);
     OwnedArray<EntityIndex> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
        conversion function to its type (member_access) */
@@ -2731,7 +2735,7 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
     named_callee.type = entity_table[set[0]].type;
     named_callee.category = ValueCategory::Lvalue;
     named_callee.evaluation = Constness::Constant;
-    named_callee.entity = set[0];
+    named_callee.entity = declared_or_none(set[0]);
     named_callee.node =
         expression_node(SemanticNode::Kind::Entity, named_callee,
                         semantics[f.node].at, set[0].index());
@@ -2740,7 +2744,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
         ResolvingCall scope(resolving_calls);
         VTRY(r, resolve_call(n, syntax, all, set, {}, f));
     }
-    ScopedValue<EntityIndex> callee_scope(explicit_object_callee, f.entity);
+    ScopedValue<EntityIndex> callee_scope(explicit_object_callee,
+                                          index_of(f.entity));
     return call_with(n, f, f.type, {}, {}, syntax, all, m);
 }
 
@@ -2773,8 +2778,8 @@ AnalysisResult SemanticAnalysis::template_callee(
         LookupResult x =
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         if (!x.entity)
-            function_template =
-                function_template_of(declared_or_none(x.unknown_entity));
+            function_template = function_template_of(
+                declared_or_none(index_of(x.unknown_entity)));
         return AnalysisResult::WellFormed;
     }
     if (callee.is_token()) {
@@ -2784,7 +2789,7 @@ AnalysisResult SemanticAnalysis::template_callee(
         LookupResult x =
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         function_template =
-            function_template_of(declared_or_none(x.unknown_entity));
+            function_template_of(declared_or_none(index_of(x.unknown_entity)));
         return AnalysisResult::WellFormed;
     }
     /* (the uses a callee that is no template's records are recorded
@@ -2881,11 +2886,11 @@ AnalysisResult SemanticAnalysis::member_callee(
         x = lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
     }
     if (x.unknown && !x.entity && !x.ambiguous &&
-        member_function_template_of(x.unknown_entity))
-        held = declared_or_none(x.unknown_entity);
+        member_function_template_of(index_of(x.unknown_entity)))
+        held = declared_or_none(index_of(x.unknown_entity));
     else if (x.entity && !x.ambiguous &&
-             entity_table[x.entity].details().member_templates)
-        held = declared_or_none(x.entity);
+             entity_table[index_of(x.entity)].details().member_templates)
+        held = declared_or_none(index_of(x.entity));
     if (!held) {
         named_in = {};
         name_uses.resize(uses_before);
@@ -3006,15 +3011,15 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
                              LookupFilter::Any);
     else
         x = lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
-    function_template =
-        function_template_of(declared_or_none(x.unknown_entity), member);
+    function_template = function_template_of(
+        declared_or_none(index_of(x.unknown_entity)), member);
     /* a static member template of the enclosing class named without its
        class (Highway's &CallClosure<Closure>) */
     if (!qualified && !function_template && x.unknown_entity) {
-        EntityIndex of = entity_table[x.unknown_entity].enclosing;
+        EntityIndex of = entity_table[index_of(x.unknown_entity)].enclosing;
         if (of && entity_table[of].kind == Entity::Kind::ClassType) {
-            TemplateRef found =
-                function_template_of(declared_or_none(x.unknown_entity), true);
+            TemplateRef found = function_template_of(
+                declared_or_none(index_of(x.unknown_entity)), true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
                 function_template = found;
@@ -3051,13 +3056,13 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
            (LLVM's CastTo<T>(x), a function object): an ordinary postfix
            call of the template-id's value */
         if (x.unknown_entity && !x.entity && !x.ambiguous &&
-            variable_template_of(declared_or_none(x.unknown_entity)))
+            variable_template_of(declared_or_none(index_of(x.unknown_entity))))
             return AnalysisResult::WellFormed;
         /* a template-id of no function template analysis knows: what it
            was before */
         if (!written.empty() || !qualified) {
             AnalysisResult refused = not_supported(id, "temp.names");
-            template_name_detail(name, x, declared_or_none(x.entity));
+            template_name_detail(name, x, declared_or_none(index_of(x.entity)));
             return refused;
         }
         return AnalysisResult::WellFormed;
@@ -3571,8 +3576,8 @@ AnalysisResult SemanticAnalysis::template_call(
                      a.is(SyntaxKind::QualifiedId, SyntaxKind::UnqualifiedId,
                           SyntaxKind::UnaryExpression);
         if (names && e.entity &&
-            entity_table[e.entity].kind == Entity::Kind::Function &&
-            entity_table[e.entity].details().next_overload) {
+            entity_table[index_of(e.entity)].kind == Entity::Kind::Function &&
+            entity_table[index_of(e.entity)].details().next_overload) {
             name_uses.resize(uses_before);
             return not_supported_because(
                 n, "temp.deduct.call", "an overloaded function as an argument");
@@ -4075,8 +4080,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        ill-formed." */
     EntityIndex called = index_of(member);
     if (!called && f.entity &&
-        entity_table[f.entity].kind == Entity::Kind::Function)
-        called = f.entity;
+        entity_table[index_of(f.entity)].kind == Entity::Kind::Function)
+        called = index_of(f.entity);
     /* a static member function named by an object expression (p->f(x)):
        the comma node of the object and the function's name carries it, with
        its default arguments */
@@ -4368,7 +4373,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         named.type = function_type;
         named.category = ValueCategory::Lvalue;
         named.evaluation = Constness::Constant;
-        named.entity = index_of(member);
+        named.entity = declared_or_none(index_of(member));
         callee = expression_node(SemanticNode::Kind::Entity, named,
                                  n.first_token(), index_of(member));
     }

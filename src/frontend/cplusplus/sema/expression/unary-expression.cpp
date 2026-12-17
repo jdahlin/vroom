@@ -439,7 +439,7 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
            reference type, a template's own) is not */
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (found.entity && !own_pack_parameter(name)) {
-            const Entity &x = entity_table[found.entity];
+            const Entity &x = entity_table[index_of(found.entity)];
             bool no_pack = x.kind == Entity::Kind::ClassType ||
                            x.kind == Entity::Kind::Enumeration ||
                            x.kind == Entity::Kind::Enumerator ||
@@ -652,7 +652,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
                     kind = IncrementKind::PostDecrement;
             }
             m.evaluation = Constness::NotConstant;
-            m.entity = EntityIndex{};
+            m.entity = {};
             m.node = expression_node(SemanticNode::Kind::Increment, m, at,
                                      m.node, 0, static_cast<uint8_t>(kind));
             return AnalysisResult::WellFormed;
@@ -743,7 +743,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         m.evaluation = Constness::NotConstant;
     else if (m.evaluation != Constness::NotConstant)
         m.evaluation = Constness::Unknown;
-    m.entity = 0;
+    m.entity = {};
     IncrementKind kind = IncrementKind::PreIncrement;
     if (decrement)
         kind = IncrementKind::PreDecrement;
@@ -1032,7 +1032,7 @@ void SemanticAnalysis::address_of_glvalue(TokenIndex at, ExpressionMeaning &m)
     m.category = ValueCategory::Prvalue;
     if (m.evaluation == Constness::Constant)
         m.evaluation = Constness::Unknown;
-    m.entity = 0;
+    m.entity = {};
     m.string_literal = 0;
     m.node = expression_node(SemanticNode::Kind::Address, m, at, m.node);
 }

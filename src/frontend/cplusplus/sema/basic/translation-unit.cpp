@@ -555,7 +555,7 @@ AnalysisResult SemanticAnalysis::declare(
                     "unambiguously");
             }
         } else {
-            prior = found.entity;
+            prior = index_of(found.entity);
             sema::Scope in = scope_at(entity_table[prior].enclosing);
             if (entity_table.find(found.found_in, name) != prior ||
                 found.found_in != in)
@@ -1769,7 +1769,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             declaration, "basic.link",
             "a block extern whose name lookup is unknown or ambiguous");
     if (visible.entity) {
-        const Entity &x = entity_table[visible.entity];
+        const Entity &x = entity_table[index_of(visible.entity)];
         bool has_linkage = (x.kind == Entity::Kind::Function ||
                             x.kind == Entity::Kind::Variable) &&
                            is_namespace(declared_or_none(x.enclosing));
@@ -1787,10 +1787,11 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                scope's functions: [basic.scope.block]/2.  [basic.link]/6:
                one of the namespace's that the block's overloads hide is
                still what a declaration of its signature would redeclare */
-            target = visible.entity;
+            target = index_of(visible.entity);
             if (kind == Entity::Kind::Function) {
-                target = linked_function(function_or_none(visible.entity),
-                                         space, name, type, enable_if);
+                target =
+                    linked_function(function_or_none(index_of(visible.entity)),
+                                    space, name, type, enable_if);
                 if (!target)
                     target = linked_function(
                         function_or_none(entity_table.find(space, name)), space,

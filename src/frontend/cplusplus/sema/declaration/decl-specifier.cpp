@@ -396,10 +396,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                              t < first_element(c.elements()).end_token(); t++) {
                             if (tokens[t].kind != TokenKind::Identifier)
                                 continue;
-                            EntityIndex named_parameter =
+                            EntityIndex named_parameter = index_of(
                                 lookup_unqualified(tokens.identifier(t),
                                                    LookupFilter::Any)
-                                    .entity;
+                                    .entity);
                             if (!named_parameter)
                                 continue;
                             const struct Type &pt =
@@ -523,9 +523,12 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             LookupResult found =
                 lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
             if (reanalysing_member_declarator && found.entity &&
-                entity_table[found.entity].kind != Entity::Kind::ClassType &&
-                entity_table[found.entity].kind != Entity::Kind::Enumeration &&
-                entity_table[found.entity].kind != Entity::Kind::TypedefName)
+                entity_table[index_of(found.entity)].kind !=
+                    Entity::Kind::ClassType &&
+                entity_table[index_of(found.entity)].kind !=
+                    Entity::Kind::Enumeration &&
+                entity_table[index_of(found.entity)].kind !=
+                    Entity::Kind::TypedefName)
                 found = lookup_unqualified(tokens.identifier(t),
                                            LookupFilter::Types);
             if (found.ambiguous)
@@ -535,7 +538,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     "declarations do not declare the same entity is "
                     "ill-formed",
                     "namespace.udir");
-            EntityIndex e = found.entity;
+            EntityIndex e = index_of(found.entity);
             /* [class.access.base]/5: a member of a base class found in
                the scope of class N (an injected-class-name, [class.pre]/2,
                a public member of its class) is named in N */
@@ -563,7 +566,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             if (!e || entity_table[e].kind != Entity::Kind::TypedefName) {
                 EntityIndex cand = e;
                 if (!cand)
-                    cand = found.unknown_entity;
+                    cand = index_of(found.unknown_entity);
                 if (allow_placeholder && cand &&
                     class_template_for_deduction(declared_or_none(cand))) {
                     if (named || !k.first)
@@ -1285,7 +1288,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                                    "be chosen from those found in the "
                                    "namespaces",
                                    "namespace.qual");
-    EntityIndex e = found.entity;
+    EntityIndex e = index_of(found.entity);
     /* [basic.lookup.qual]/1: a qualified name that lookup in the nominated
        namespace or class does not find is ill-formed, unless a declaration
        analysis does not know may declare it */
@@ -1322,7 +1325,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
        template 'ns::B' requires template arguments") */
     /* (not before ( or {: a functional cast's placeholder, [dcl.type.class.deduct]/2) */
     if (!e && !allow_placeholder && found.unknown_entity &&
-        class_template_of(declared_or_none(found.unknown_entity)) &&
+        class_template_of(declared_or_none(index_of(found.unknown_entity))) &&
         !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftParenthesis) &&
         !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftBrace) &&
         type_argument_expected(t))
@@ -1331,14 +1334,14 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                                    "without its template arguments",
                                    "temp.names");
     if (!e && allow_placeholder) {
-        EntityIndex cand = found.unknown_entity;
+        EntityIndex cand = index_of(found.unknown_entity);
         if (!cand) {
             LookupResult any = lookup_qualified(
                 scope.entity, tokens.identifier(t), LookupFilter::Any);
             if (!any.ambiguous) {
-                cand = any.entity;
+                cand = index_of(any.entity);
                 if (!cand)
-                    cand = any.unknown_entity;
+                    cand = index_of(any.unknown_entity);
             }
         }
         if (cand && class_template_for_deduction(declared_or_none(cand)))
@@ -1462,7 +1465,7 @@ AnalysisResult
 SemanticAnalysis::base_member_type_access(TokenIndex t, sema::Declared e,
                                           const LookupResult &found)
 {
-    sema::Scope naming = scope_at(found.naming_class);
+    sema::Scope naming = scope_at(index_of(found.naming_class));
     Optional<sema::Scope> declared = optional_scope(found.found_in);
     Access access = entity_table[e].access;
     bool ambiguous = false;
@@ -1526,8 +1529,10 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
             LookupResult any = lookup_qualified(
                 scope.entity, tokens.identifier(id), LookupFilter::Any);
             if (any.entity && !any.unknown && !any.ambiguous &&
-                (entity_table[any.entity].kind == Entity::Kind::Variable ||
-                 entity_table[any.entity].kind == Entity::Kind::Function))
+                (entity_table[index_of(any.entity)].kind ==
+                     Entity::Kind::Variable ||
+                 entity_table[index_of(any.entity)].kind ==
+                     Entity::Kind::Function))
                 return ill_formed_at_token(id,
                                            "a class-or-decltype shall "
                                            "denote a class type",
@@ -1540,7 +1545,7 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
                                    "whose declarations do not declare the "
                                    "same entity is ill-formed",
                                    "namespace.udir");
-    EntityIndex e = found.entity;
+    EntityIndex e = index_of(found.entity);
     if (!e)
         return not_supported_because(at, "basic.lookup.qual",
                                      "a base class name that is not found");
@@ -1633,9 +1638,9 @@ bool SemanticAnalysis::type_argument_expected(TokenIndex t) const
         return false;
     LookupResult found =
         lookup_unqualified(tokens.identifier(k - 1), LookupFilter::Any);
-    EntityIndex e = found.entity;
+    EntityIndex e = index_of(found.entity);
     if (!e)
-        e = found.unknown_entity;
+        e = index_of(found.unknown_entity);
     TemplateRef r = class_template_of(declared_or_none(e));
     if (!r)
         r = alias_template_of(declared_or_none(e));

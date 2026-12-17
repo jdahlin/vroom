@@ -124,7 +124,7 @@ SemanticAnalysis::unknown_name_subclause(const LookupResult &r,
 {
     if (!r.unknown_entity && r.unknown_because[0])
         return r.unknown_because;
-    return unknown_name_subclause(declared_or_none(r.unknown_entity),
+    return unknown_name_subclause(declared_or_none(index_of(r.unknown_entity)),
                                   otherwise);
 }
 
@@ -317,9 +317,10 @@ void SemanticAnalysis::found_also(LookupResult &r, sema::Declared e,
                    k == Entity::Kind::ClassType ||
                    k == Entity::Kind::Enumeration;
         };
-        if (names_type(r.entity) && names_type(e) &&
-            entity_table[r.entity].type == entity_table[e].type) {
-            if (entity_table[r.entity].kind == Entity::Kind::TypedefName &&
+        if (names_type(index_of(r.entity)) && names_type(e) &&
+            entity_table[index_of(r.entity)].type == entity_table[e].type) {
+            if (entity_table[index_of(r.entity)].kind ==
+                    Entity::Kind::TypedefName &&
                 entity_table[e].kind != Entity::Kind::TypedefName) {
                 r.entity = e;
                 r.found_in = scope_at(in);
@@ -332,7 +333,7 @@ void SemanticAnalysis::found_also(LookupResult &r, sema::Declared e,
        same entity and do not declare functions or function templates, the use
        of the name is ill-formed".  Functions of two namespaces are an overload
        set */
-    if (entity_table[r.entity].kind == Entity::Kind::Function &&
+    if (entity_table[index_of(r.entity)].kind == Entity::Kind::Function &&
         entity_table[e].kind == Entity::Kind::Function)
         mark_unknown(r, "namespace.udir");
     else
@@ -403,7 +404,7 @@ bool SemanticAnalysis::declaration_visible(
     }
     return std::any_of(redeclarations.begin(), redeclarations.end(),
                        [&](const Redeclaration &again) {
-                           return again.entity == e &&
+                           return index_of(again.entity) == e &&
                                   !tokens.pp.hidden(again.location);
                        });
 }
@@ -551,7 +552,7 @@ SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
     LookupResult r = with_value(querying, querying + 1, [&] {
         return unqualified_found(name, filter);
     });
-    note_visibility(declared_or_none(r.entity), name,
+    note_visibility(declared_or_none(index_of(r.entity)), name,
                     declared_or_none(current_scope));
     return r;
 }
@@ -563,7 +564,8 @@ SemanticAnalysis::lookup_qualified(sema::Scope scope, uint32_t name,
     LookupResult r = with_value(querying, querying + 1, [&] {
         return qualified_found(scope, name, filter);
     });
-    note_visibility(declared_or_none(r.entity), name, declared_or_none(scope));
+    note_visibility(declared_or_none(index_of(r.entity)), name,
+                    declared_or_none(scope));
     return r;
 }
 
@@ -804,7 +806,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             if (ambiguous && !unknown &&
                 proven_member_ambiguity(class_of(s), name, filter)) {
                 r.ambiguous = true;
-                r.naming_class = s;
+                r.naming_class = declared_or_none(s);
             } else if (ambiguous)
                 mark_unknown(r, "class.member.lookup");
             else if (e) {
@@ -819,7 +821,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 if (entity_table.find(in, name) == e)
                     e = declared_in(scope_at(in), name, filter);
                 if (e && !r.entity)
-                    r.naming_class = s;
+                    r.naming_class = declared_or_none(s);
                 if (e)
                     found_also(r, declared_of(e), declared_or_none(in));
             }
@@ -847,7 +849,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     if (lookup_horizon && r.entity &&
         is_namespace(declared_or_none(r.found_in))) {
         bool late = false, early = false, functions = true;
-        for (EntityIndex overload : overloads_of(r.entity)) {
+        for (EntityIndex overload : overloads_of(index_of(r.entity))) {
             uint32_t d = entity_table[overload].first_declaration;
             if (d &&
                 entity_table.declaration(d).node.first_token() > lookup_horizon)
@@ -866,12 +868,12 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
            would find instead) */
         bool outer = declared_around(r.found_in, name);
         if (late && !early && !functions &&
-            entity_table[r.entity].kind == Entity::Kind::ClassType &&
+            entity_table[index_of(r.entity)].kind == Entity::Kind::ClassType &&
             named_by_elaborated_specifier(name, lookup_horizon))
             late = false;
         if (late && !early && functions && !outer && !r.unknown &&
             !r.ambiguous) {
-            r.entity = 0;
+            r.entity = {};
             r.found_in = scope_at(0);
             horizon_hidden++;
         } else if (late) {
@@ -886,16 +888,16 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     }
     /* a pack named outside a pack expansion's pattern: ill-formed
        ([temp.variadic]/7) unless it is one analysis has no rules for */
-    if (r.entity && entity_table[r.entity].kind == Entity::Kind::Pack)
+    if (r.entity && entity_table[index_of(r.entity)].kind == Entity::Kind::Pack)
         mark_unknown(r, "temp.variadic");
     if (dependent_base_passed && !r.entity && !r.unknown && !r.ambiguous)
         mark_unknown(r, "temp.dep");
     if (r.unknown || r.ambiguous)
-        r.entity = 0;
+        r.entity = {};
     /* [temp.dep]: a template argument's name, or a member of the current
        instantiation found from its scope ([temp.dep.type]/1) */
     if (r.entity &&
-        (entity_table[r.entity].argument_bound ||
+        (entity_table[index_of(r.entity)].argument_bound ||
          (entity_table[r.found_in].kind == Entity::Kind::ClassType &&
           entity_table[r.found_in].instantiation))) {
         argument_named = true;
@@ -907,7 +909,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
 /* [basic.lookup.unqual]/1 for the callers that want one entity or none */
 EntityIndex SemanticAnalysis::lookup(uint32_t name) const
 {
-    return lookup_unqualified(name, LookupFilter::Any).entity;
+    return index_of(lookup_unqualified(name, LookupFilter::Any).entity);
 }
 
 /*
@@ -994,7 +996,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
         }
     }
     if (r.unknown || r.ambiguous)
-        r.entity = 0;
+        r.entity = {};
     return r;
 }
 
@@ -1050,7 +1052,7 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
             class_member_lookup(scope_class, name, ambiguous, filter);
         if (ambiguous && proven_member_ambiguity(scope_class, name, filter)) {
             r.ambiguous = true;
-            r.naming_class = scope;
+            r.naming_class = declared_or_none(scope);
             return r;
         }
         if (ambiguous) {
@@ -1082,7 +1084,7 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
             if (e) {
                 found_also(r, declared_of(e),
                            declared_or_none(entity_table[e].enclosing));
-                r.naming_class = scope;
+                r.naming_class = declared_or_none(scope);
                 return r;
             }
         }
@@ -1099,7 +1101,7 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
             found_also(r, declared_of(e), declared_or_none(scope));
     }
     if (r.unknown || r.ambiguous)
-        r.entity = 0;
+        r.entity = {};
     return r;
 }
 
@@ -1704,7 +1706,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             name_lookup_detail(t, r);
             return refused;
         }
-        EntityIndex e = r.entity;
+        EntityIndex e = index_of(r.entity);
         /* (the name found, a typedef-name's as written) */
         used(t, e);
         if (entity_table[e].kind == Entity::Kind::TypedefName) {
@@ -1838,8 +1840,10 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         /* [class.access]/4: access applies to the name used, so a
            typedef-name's (a template parameter's too), not that of the
            class it denotes */
-        if (entity_table[r.entity].kind != Entity::Kind::NamespaceEntity) {
-            VTRY(allowed, member_access_allowed(t, declared_of(r.entity)));
+        if (entity_table[index_of(r.entity)].kind !=
+            Entity::Kind::NamespaceEntity) {
+            VTRY(allowed,
+                 member_access_allowed(t, declared_of(index_of(r.entity))));
         }
         VTRY(defined, define_member_enumeration(declared_of(e)));
         scope.entity = scope_at(e);

@@ -244,10 +244,11 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 found = LookupResult{};
             EntityIndex templates = {};
             if (found.unknown && !found.ambiguous && !found.entity &&
-                member_function_template_of(found.unknown_entity))
-                templates = found.unknown_entity;
+                member_function_template_of(index_of(found.unknown_entity)))
+                templates = index_of(found.unknown_entity);
             else if (found.entity && !found.ambiguous)
-                templates = member_templates_of(declared_or_none(found.entity));
+                templates = member_templates_of(
+                    declared_or_none(index_of(found.entity)));
             /* [over.match.funcs]/4 (C++23): the member functions with an
                explicit object parameter take every operand as an
                argument, as non-member candidates do */
@@ -263,7 +264,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         implicit_members = true;
                 }
             }
-            for (EntityIndex overload : overloads_of(found.entity)) {
+            for (EntityIndex overload : overloads_of(index_of(found.entity))) {
                 if (entity_table[overload].explicit_object)
                     explicit_members = true;
                 else
@@ -310,16 +311,17 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         members.append(x.function);
             }
             if (found.entity) {
-                if (entity_table[found.entity].kind != Entity::Kind::Function ||
-                    (!entity_table[found.entity].nonstatic_member &&
-                     !entity_table[found.entity].explicit_object &&
+                if (entity_table[index_of(found.entity)].kind !=
+                        Entity::Kind::Function ||
+                    (!entity_table[index_of(found.entity)].nonstatic_member &&
+                     !entity_table[index_of(found.entity)].explicit_object &&
                      op != PreprocessingOpOrPunc::LeftParenthesis &&
                      op != PreprocessingOpOrPunc::LeftBracket))
                     return not_supported_because(
                         n, "over.match.oper",
                         "a member operator name that is not a usable member "
                         "function");
-                overload_set(function_or_none(found.entity), members);
+                overload_set(function_or_none(index_of(found.entity)), members);
                 if (op == PreprocessingOpOrPunc::Equal)
                     remove_hidden_assignments(c, members);
             }
@@ -357,15 +359,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            specializations deduced from the operands are candidates too */
         OwnedArray<EntityIndex> held_names;
         if (found.unknown && !found.ambiguous &&
-            function_template_of(declared_or_none(found.unknown_entity)))
-            held_names.append(found.unknown_entity);
+            function_template_of(
+                declared_or_none(index_of(found.unknown_entity))))
+            held_names.append(index_of(found.unknown_entity));
         else if ((found.unknown && !several) || found.ambiguous) {
             AnalysisResult refused = not_supported_because(
                 n, "over.match.oper",
                 "an operator whose non-member lookup is unknown or ambiguous");
             if (found.unknown_entity)
                 last_unsupported_held_by(
-                    declared_or_none(found.unknown_entity));
+                    declared_or_none(index_of(found.unknown_entity)));
             return refused;
         }
         OwnedArray<EntityIndex> set;
@@ -378,7 +381,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     set.append(d);
             }
         } else if (found.entity) {
-            const Entity &x = entity_table[found.entity];
+            const Entity &x = entity_table[index_of(found.entity)];
             /* (a block-scope using-declaration of the namespace's
                operator, which keeps argument-dependent lookup
                ([basic.lookup.argdep]/3: only a block-scope function
@@ -395,7 +398,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     n, "over.match.oper",
                     "a non-member operator name that is not a namespace-scope "
                     "function");
-            set.append(found.entity);
+            set.append(index_of(found.entity));
         }
         /* [namespace.udir]/6: an operator function template of a nominated
            namespace and functions of the scope the directive appears in
@@ -419,10 +422,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                template-id: the function templates' parameter types are
                not looked at, only the template-arguments' */
             if (e.entity &&
-                entity_table[e.entity].kind == Entity::Kind::Function &&
-                entity_table[e.entity].instantiation) {
+                entity_table[index_of(e.entity)].kind ==
+                    Entity::Kind::Function &&
+                entity_table[index_of(e.entity)].instantiation) {
                 const InstantiationRecord &q =
-                    instantiations[entity_table[e.entity].instantiation];
+                    instantiations[entity_table[index_of(e.entity)]
+                                       .instantiation];
                 for (const auto &argument :
                      template_arguments.run(q.first_argument, q.argument_count))
                     if (argument.kind == TemplateArgument::KindT::Type)
@@ -838,7 +843,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     callee.type = x.type;
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
-    callee.entity = index_of(f);
+    callee.entity = declared_or_none(index_of(f));
     SemanticIndex object = {};
     EntityIndex member = {};
     if (c.member) {

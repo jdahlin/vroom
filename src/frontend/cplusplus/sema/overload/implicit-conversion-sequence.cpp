@@ -812,7 +812,7 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
         EntityIndex in = found.found_in;
         /* (member function templates' name is an entity held in its class) */
         if (found.unknown_entity)
-            in = entity_table[found.unknown_entity].enclosing;
+            in = entity_table[index_of(found.unknown_entity)].enclosing;
         if (in != owner && is_class_entity(in))
             owner = in;
     }

@@ -420,9 +420,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             tokens[template_name.token()].kind == TokenKind::Identifier) {
             LookupResult x = lookup_unqualified(
                 tokens.identifier(template_name.token()), LookupFilter::Any);
-            Optional<sema::Scope> named_template = optional_scope(x.entity);
+            Optional<sema::Scope> named_template =
+                optional_scope(index_of(x.entity));
             if (!named_template)
-                named_template = optional_scope(x.unknown_entity);
+                named_template = optional_scope(index_of(x.unknown_entity));
             if (alias_template_of(declared_or_none(index_of(named_template)))) {
                 declaring_specializations--;
                 return ill_formed(n,
@@ -510,9 +511,9 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
         /* /11: "a prior declaration is looked up without considering
            scopes that are outside the innermost enclosing non-class
            scope" (friend class X; in a local class is a local X, not ::X) */
-        found.entity = 0;
+        found.entity = {};
     if (found.entity) {
-        const Entity &x = entity_table[found.entity];
+        const Entity &x = entity_table[index_of(found.entity)];
         /* [dcl.type.elab]/2: "If the identifier ... resolves to a
            typedef-name ..., the elaborated-type-specifier is ill-formed";
            a template-name is no class-name either */
@@ -547,8 +548,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            ([class.pre]/2), whichever namespace the base is of */
         for (sema::Scope k = c; k.class_scope(*this); k = k.parent(*this)) {
             bool ambiguous = false;
-            if (class_member_lookup(class_of(k), name, ambiguous) ==
-                    found.entity &&
+            if (EntityIndex(class_member_lookup(
+                    class_of(k), name, ambiguous)) == index_of(found.entity) &&
                 !ambiguous)
                 considered = true;
         }
@@ -556,13 +557,13 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             /* [dcl.type.elab]/3: "the union class-key shall be used to
                refer to a union, and either the class or struct class-key
                shall be used to refer to a non-union class" */
-            if (entity_table[found.entity].union_ !=
+            if (entity_table[index_of(found.entity)].union_ !=
                 (key == StandardKeyword::Union))
                 return ill_formed(type,
                                   "the class-key of an elaborated-type-"
                                   "specifier agrees in kind with the class",
                                   "dcl.type.elab");
-            befriend(c, declared_of(found.entity));
+            befriend(c, declared_of(index_of(found.entity)));
             return AnalysisResult::WellFormed;
         }
         /* [dcl.type.elab]/3: a class-key naming an enumeration does not
@@ -1303,9 +1304,9 @@ AnalysisResult SemanticAnalysis::local_friend_function(
                                      "lookup is unknown or ambiguous");
     EntityIndex befriended = {};
     if (found.entity && !found.found_in.namespace_scope(*this) &&
-        entity_table[found.entity].kind == Entity::Kind::Function)
-        befriended =
-            index_of(overload_with_parameters(declared_of(found.entity), type));
+        entity_table[index_of(found.entity)].kind == Entity::Kind::Function)
+        befriended = index_of(overload_with_parameters(
+            declared_of(index_of(found.entity)), type));
     if (!befriended)
         return ill_formed_at_token(m.id,
                                    "a friend function declared in a local "
@@ -1717,7 +1718,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
     /* [temp.over]/1: a name the namespace's function templates hold (LLVM's
        llvm::operator<< beside its templates): the friend is the
        namespace's non-template function of its type */
-    EntityIndex held = found.unknown_entity;
+    EntityIndex held = index_of(found.unknown_entity);
     if (found.unknown && !found.ambiguous && held &&
         entity_table[held].kind == Entity::Kind::None &&
         entity_table[held].held_by_template &&
@@ -1743,7 +1744,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                                    "refer to a previously declared member "
                                    "of the namespace",
                                    "dcl.meaning");
-    EntityIndex prior = found.entity;
+    EntityIndex prior = index_of(found.entity);
     sema::Scope in = scope_at(entity_table[prior].enclosing);
     /* [dcl.link]/7: the extern "C" functions of one name in two
        namespaces are one function, whichever declared it first */

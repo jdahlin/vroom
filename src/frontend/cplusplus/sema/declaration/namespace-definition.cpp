@@ -164,11 +164,11 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                 lookup_in_namespace(scope, x.name, LookupFilter::Any);
             prior = entity_table.find(scope, x.name);
             const Optional<sema::Namespace> reached =
-                as_namespace(found.entity);
+                as_namespace(index_of(found.entity));
             if (!prior && reached && reached->name(*this) == x.name &&
                 reached->enclosing(*this).in_inline_namespace_set_of(*this,
                                                                      scope))
-                prior = found.entity;
+                prior = index_of(found.entity);
         } else {
             for (const UsingDirectiveRecord &u : using_directives)
                 if (u.scope == scope && !entity_table[u.nominated].name &&
@@ -301,11 +301,12 @@ AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
                                    "namespace.udir");
     /* one not found may be a namespace a declaration analysis has no
        rules for declares */
-    const Optional<sema::Namespace> denoted = as_namespace(found.entity);
+    const Optional<sema::Namespace> denoted =
+        as_namespace(index_of(found.entity));
     if (!denoted)
         return not_supported_because(at, "basic.lookup.udir",
                                      "a name that finds no namespace");
-    used(name, found.entity);
+    used(name, index_of(found.entity));
     n = denoted.value();
     return AnalysisResult::WellFormed;
 }

@@ -92,7 +92,8 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     sema::Scope outer = current_scope;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
-    TemplateRef ct = class_template_of(declared_or_none(x.unknown_entity));
+    TemplateRef ct =
+        class_template_of(declared_or_none(index_of(x.unknown_entity)));
     /* a template-name of a class template, which the guide's simple-template-id
        names too ([temp.deduct.guide]/3) */
     if (!ct || function_templates[ct].is_alias)
@@ -149,7 +150,8 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
     AnalysisResult r = AnalysisResult::WellFormed;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
-    TemplateRef ct = class_template_of(declared_or_none(x.unknown_entity));
+    TemplateRef ct =
+        class_template_of(declared_or_none(index_of(x.unknown_entity)));
     if (ct && !function_templates[ct].is_alias) {
         OwnedArray<SyntaxRef> parameters;
         uint32_t index = 0, first = 0;

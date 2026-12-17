@@ -299,13 +299,15 @@ AnalysisResult SemanticAnalysis::assignment_of(
     /* [except.spec]/5 of C++14: to a variable that is a pointer to
        function */
     if (r == AnalysisResult::WellFormed && op == PreprocessingOpOrPunc::Equal &&
-        left.entity && entity_table[left.entity].kind == Entity::Kind::Variable)
+        left.entity &&
+        entity_table[index_of(left.entity)].kind == Entity::Kind::Variable)
         VTRY_SET(r, pointer_exceptions_superset(
-                        n, entity_table[left.entity].exceptions, right.node));
+                        n, entity_table[index_of(left.entity)].exceptions,
+                        right.node));
     SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = {};
     m.beyond_integral_constant = true;
     const NodeOperands computed = {.computation = computation};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, at, assigned,
@@ -429,7 +431,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = {};
     m.beyond_integral_constant = true;
     const NodeOperands computed = {.computation = left.type};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, n.first_token(),

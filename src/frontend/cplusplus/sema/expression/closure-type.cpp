@@ -180,11 +180,11 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
         ExpressionMeaning a;
         a.type = t;
         a.category = ValueCategory::Lvalue;
-        a.entity = p;
+        a.entity = declared_or_none(p);
         if (record.kind == Type::Kind::LvalueReference ||
             record.kind == Type::Kind::RvalueReference) {
             a.type = record.operand;
-            a.entity = 0;
+            a.entity = {};
         }
         if ((record.kind == Type::Kind::RvalueReference &&
              type_table[record.operand.unqualified()].kind !=
@@ -212,7 +212,7 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
     ExpressionMeaning o;
     o.type = entity_table[c].type;
     o.category = ValueCategory::Lvalue;
-    o.entity = object;
+    o.entity = declared_or_none(object);
     o.evaluation = Constness::NotConstant;
     o.node = expression_node(SemanticNode::Kind::Entity, o, at, object.index());
     o.type = QualifiedType::make(
@@ -220,7 +220,7 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
             entity_table[c].type.unqualified(), entity_table[call].member_cv)),
         cv_none);
     o.category = ValueCategory::Prvalue;
-    o.entity = 0;
+    o.entity = {};
     o.node = expression_node(SemanticNode::Kind::Address, o, at, o.node);
     ExpressionMeaning callee;
     callee.type = function_type;
@@ -387,7 +387,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
     callee.type = entity_table[conversion].type;
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
-    callee.entity = conversion;
+    callee.entity = declared_or_none(conversion);
     SemanticIndex callee_node = expression_node(
         SemanticNode::Kind::Entity, callee, tok, conversion.index());
     m = ExpressionMeaning();

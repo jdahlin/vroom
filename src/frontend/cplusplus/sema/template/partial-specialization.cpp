@@ -131,11 +131,11 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                                     tokens.identifier(template_name.token()),
                                     LookupFilter::Any);
         else
-            x.entity = entity_table.find(
-                qualifier.value(), tokens.identifier(template_name.token()));
-        named = declared_or_none(x.entity);
+            x.entity = declared_or_none(entity_table.find(
+                qualifier.value(), tokens.identifier(template_name.token())));
+        named = declared_or_none(index_of(x.entity));
         if (!named)
-            named = declared_or_none(x.unknown_entity);
+            named = declared_or_none(index_of(x.unknown_entity));
         if (x.ambiguous)
             return not_supported_because(
                 n, "temp.class.spec",
@@ -797,9 +797,9 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             outer, tokens.identifier(first_element(written.elements()).token()),
             LookupFilter::Any);
         if (x.unknown)
-            named = declared_or_none(x.unknown_entity);
+            named = declared_or_none(index_of(x.unknown_entity));
         else
-            named = declared_or_none(x.entity);
+            named = declared_or_none(index_of(x.entity));
     } else if (!template_id_name(written, x, named)) {
         return not_supported_because(
             n, rule,

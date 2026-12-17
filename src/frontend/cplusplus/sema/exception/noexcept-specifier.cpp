@@ -95,7 +95,7 @@ bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        if (found.entity == scope_of(defining_class))
+        if (index_of(found.entity) == scope_of(defining_class))
             return true;
     }
     return false;
@@ -454,10 +454,10 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
                 continue;
             return true;
         }
-        uint32_t d = entity_table[found.entity].first_declaration;
+        uint32_t d = entity_table[index_of(found.entity)].first_declaration;
         /* a type alias declared before: no later member of the name
            can overload it ([class.mem]/6 sees the same alias) */
-        Entity::Kind kind = entity_table[found.entity].kind;
+        Entity::Kind kind = entity_table[index_of(found.entity)].kind;
         /* ... nor can a data member declared before */
         if (d &&
             (kind == Entity::Kind::TypedefName ||

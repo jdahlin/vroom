@@ -1162,18 +1162,20 @@ bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
             return false;
         if (k + 3 < end && spelled_token(*this, k + 1, "::") &&
             tokens[k + 2].kind == TokenKind::Identifier) {
-            EntityIndex scope =
+            EntityIndex scope = index_of(
                 lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
-                    .entity;
+                    .entity);
             if (!scope || !is_namespace(declared_or_none(scope)))
                 return false;
-            found = lookup_qualified(scope_at(scope), tokens.identifier(k + 2),
-                                     LookupFilter::Any)
-                        .entity;
+            found = index_of(lookup_qualified(scope_at(scope),
+                                              tokens.identifier(k + 2),
+                                              LookupFilter::Any)
+                                 .entity);
             close = k + 3;
         } else {
-            found = lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
-                        .entity;
+            found = index_of(
+                lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
+                    .entity);
             close = k + 1;
         }
         if (close >= end || !spelled_token(*this, close, ")"))

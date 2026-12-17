@@ -1917,9 +1917,9 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         LookupResult found = lookup_qualified(
             scope, tokens.identifier(member.token()), LookupFilter::Any);
         if (found.ambiguous || !found.entity ||
-            entities[found.entity].kind != Entity::Kind::ClassType)
+            entities[index_of(found.entity)].kind != Entity::Kind::ClassType)
             return true;
-        scope = scope_at(found.entity);
+        scope = scope_at(index_of(found.entity));
     }
     /* (a virtual function is needed by the vtable, [temp.inst]/11, unless
        pure: [basic.def.odr]/7, only a call by qualified name odr-uses one;

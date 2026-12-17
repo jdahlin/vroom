@@ -682,7 +682,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
             return not_supported_because(
                 n, "namespace.qual",
                 "an ambiguous lookup of a comparison category type in std");
-        category = found.entity;
+        category = index_of(found.entity);
     }
     require_complete(declared_or_none(category));
     if (!category || entity_table[category].kind != Entity::Kind::ClassType ||
@@ -1271,7 +1271,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         converted.type = wanted;
         converted.evaluation = Constness::NotConstant;
         converted.value = 0;
-        converted.entity = 0;
+        converted.entity = {};
         converted.zero_literal = false;
         converted.bit_field_width = 0;
     }
@@ -1494,7 +1494,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
             operand->category = ValueCategory::Prvalue;
             operand->evaluation = Constness::NotConstant;
             operand->value = 0;
-            operand->entity = 0;
+            operand->entity = {};
             operand->bit_field_width = 0;
         }
     }
@@ -1645,7 +1645,7 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
         if (so_far == Constness::NotConstant ||
             m.evaluation != Constness::NotConstant)
             m.evaluation = so_far;
-        m.entity = 0;
+        m.entity = {};
     }
     m.beyond_integral_constant = true;
     m.zero_literal = false;

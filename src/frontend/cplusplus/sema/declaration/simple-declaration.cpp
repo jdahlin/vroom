@@ -751,7 +751,7 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
             r = lookup_unqualified(name, LookupFilter::Scopes);
         if (r.ambiguous || r.unknown || !r.entity)
             return {};
-        EntityIndex e = r.entity;
+        EntityIndex e = index_of(r.entity);
         if (entity_table[e].kind == Entity::Kind::TypedefName) {
             const struct Type &named =
                 type_table[entity_table[e].type.unqualified()];
@@ -810,7 +810,7 @@ SemanticAnalysis::declarator_template_qualifier(SyntaxRef declaration) const
         LookupResult r = lookup_unqualified(name, LookupFilter::Scopes);
         named.scope = current_scope;
         if (!r.ambiguous && !r.unknown && r.entity)
-            named.scope = entity_table[r.entity].enclosing;
+            named.scope = entity_table[index_of(r.entity)].enclosing;
         named.name = name;
         break;
     }
@@ -981,7 +981,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
             LookupResult found = lookup_unqualified(
                 tokens.identifier(sole.token()), LookupFilter::Any);
             ct = class_template_for_deduction(
-                declared_or_none(found.unknown_entity));
+                declared_or_none(index_of(found.unknown_entity)));
         } else if (sole.is(SyntaxKind::SimpleTypeSpecifier) &&
                    sole.size() == 2 &&
                    first_element(sole.elements())
@@ -994,8 +994,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                     tokens.identifier(last_element(sole.elements()).token());
                 EntityIndex held = {};
                 if (is_namespace(declared_or_none(ns.entity)))
-                    held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
-                               .unknown_entity;
+                    held = index_of(
+                        lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
+                            .unknown_entity);
                 else if (is_class_entity(ns.entity))
                     held = entity_table.find(ns.entity, nm);
                 ct = class_template_for_deduction(declared_or_none(held));
@@ -1635,10 +1636,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* what calls of the member have is not known */
         LookupResult found = lookup_qualified(
             m.qualifier, tokens.identifier(m.id), LookupFilter::Any);
-        if (found.entity &&
-            entity_table[found.entity].kind == Entity::Kind::Function) {
+        if (found.entity && entity_table[index_of(found.entity)].kind ==
+                                Entity::Kind::Function) {
             OwnedArray<EntityIndex> set;
-            overload_set(function_or_none(found.entity), set);
+            overload_set(function_or_none(index_of(found.entity)), set);
             for (EntityIndex f : set)
                 entity_table[f].unknown_defaults = true;
         }

@@ -166,10 +166,10 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         LookupResult found =
             lookup_qualified(scope_at(index_of(c)), name, LookupFilter::Any);
         if (templates && found.unknown && !found.ambiguous && !found.entity &&
-            member_function_template_of(found.unknown_entity)) {
+            member_function_template_of(index_of(found.unknown_entity))) {
             /* only member function templates of the name: [class.free]/1,
                candidates by deduction ([expr.new]/21) */
-            templates.value() = found.unknown_entity;
+            templates.value() = index_of(found.unknown_entity);
             in_class = true;
             return AnalysisResult::WellFormed;
         }
@@ -185,21 +185,24 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                 n, "class.free",
                 "an ambiguous or unknown member allocation function name");
         if (found.entity) {
-            if (entity_table[found.entity].kind != Entity::Kind::Function)
+            if (entity_table[index_of(found.entity)].kind !=
+                Entity::Kind::Function)
                 return not_supported_because(
                     n, "class.free",
                     "a member allocation function name that is not a function");
-            if (entity_table[found.entity].details().member_templates) {
+            if (entity_table[index_of(found.entity)]
+                    .details()
+                    .member_templates) {
                 /* [class.free]/1: its member function templates are
                    candidates too ([expr.new]/21), by deduction from the
                    arguments of the new-expression; not for a delete, where
                    a template is never a usual deallocation function
                    ([basic.stc.dynamic.deallocation]/3) */
                 if (templates)
-                    templates.value() =
-                        member_templates_of(declared_or_none(found.entity));
+                    templates.value() = member_templates_of(
+                        declared_or_none(index_of(found.entity)));
             }
-            overload_set(function_or_none(found.entity), set);
+            overload_set(function_or_none(index_of(found.entity)), set);
             /* [impl.clang] one whose declaration was in error takes no
                part: when none is left, the global ones are looked up */
             size_t kept = 0;
@@ -223,10 +226,11 @@ AnalysisResult SemanticAnalysis::allocation_functions(
        the arguments candidates too; a lookup that takes no templates (a
        deallocation's) has the functions alone */
     if (found.unknown && !found.ambiguous &&
-        function_template_of(declared_or_none(found.unknown_entity))) {
-        inline_set_functions(declared_of(found.unknown_entity), set);
+        function_template_of(
+            declared_or_none(index_of(found.unknown_entity)))) {
+        inline_set_functions(declared_of(index_of(found.unknown_entity)), set);
         if (templates)
-            templates.value() = found.unknown_entity;
+            templates.value() = index_of(found.unknown_entity);
         if (set.empty() && !templates)
             return not_supported_because(
                 n, "basic.stc.dynamic",
@@ -234,11 +238,11 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         return AnalysisResult::WellFormed;
     }
     if (found.ambiguous || found.unknown || !found.entity ||
-        entity_table[found.entity].kind != Entity::Kind::Function)
+        entity_table[index_of(found.entity)].kind != Entity::Kind::Function)
         return not_supported_because(
             n, "basic.stc.dynamic",
             "no usable global allocation or deallocation function found");
-    overload_set(function_or_none(found.entity), set);
+    overload_set(function_or_none(index_of(found.entity)), set);
     return AnalysisResult::WellFormed;
 }
 

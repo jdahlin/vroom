@@ -164,9 +164,9 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
                              LookupFilter::Any);
         if (!found.ambiguous) {
             if (found.entity)
-                named = found.entity;
+                named = index_of(found.entity);
             else if (found.unknown && found.unknown_entity)
-                named = found.unknown_entity;
+                named = index_of(found.unknown_entity);
         }
     } else {
         named = constraint_concept(current_scope, concept_name.token());
@@ -442,8 +442,8 @@ bool SemanticAnalysis::mentions_invalid_parameter(SyntaxElement e)
     for (TokenIndex t = first_token(e); t < end; t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
-        EntityIndex found =
-            lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity;
+        EntityIndex found = index_of(
+            lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity);
         for (EntityIndex p : invalid_parameters)
             if (found == p)
                 return true;
@@ -873,7 +873,8 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
                    type_table[entity_table[pe].type.unqualified()].kind !=
                        Type::Kind::TemplateParameter))
             continue;
-        EntityIndex bound = lookup_unqualified(name, LookupFilter::Any).entity;
+        EntityIndex bound =
+            index_of(lookup_unqualified(name, LookupFilter::Any).entity);
         if (!bound || entity_table[bound].kind != Entity::Kind::TypedefName)
             continue;
         QualifiedType type;
@@ -1220,7 +1221,8 @@ EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
     for (sema::Scope s = scope;; s = s.parent(*this)) {
         EntityIndex e{};
         if (s.global() || entity_table[s].kind == Entity::Kind::NamespaceEntity)
-            e = lookup_in_namespace(s, name, LookupFilter::Scopes).entity;
+            e = index_of(
+                lookup_in_namespace(s, name, LookupFilter::Scopes).entity);
         else
             e = entity_table.find(s, name);
         if (e || s.global())
@@ -1252,9 +1254,9 @@ EntityIndex SemanticAnalysis::constraint_member(sema::Scope ns,
     if (e)
         return e;
     LookupResult x = lookup_qualified(scope_at(ns), name, LookupFilter::Any);
-    EntityIndex found = x.entity;
+    EntityIndex found = index_of(x.entity);
     if (!found)
-        found = x.unknown_entity;
+        found = index_of(x.unknown_entity);
     if (found)
         e = entity_table.find(entity_table[found].enclosing, name);
     return e;
@@ -1389,9 +1391,9 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 lookup_scope, tokens.identifier(concept_name.token()),
                 LookupFilter::Any);
             if (found.entity)
-                named = found.entity;
+                named = index_of(found.entity);
             else if (found.unknown_entity)
-                named = found.unknown_entity;
+                named = index_of(found.unknown_entity);
         } else {
             named = constraint_concept(lookup_scope, concept_name.token());
         }

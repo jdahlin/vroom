@@ -1398,6 +1398,13 @@ struct Entity {
     }
 };
 
+} // namespace cplusplus
+
+#include "frontend/cplusplus/sema/declared-type.h"
+
+namespace cplusplus
+{
+
 /* its copies share their details (entity_details_pointer); its bytes move */
 template <> inline constexpr bool relocatable_record<Entity> = true;
 
@@ -2016,7 +2023,7 @@ struct DeclaredName {
     /* the declaration of the translation unit it is in
        (analysed_declaration::node), and the entity it declared */
     SyntaxRef outermost = 0;
-    EntityIndex entity = 0;
+    Optional<sema::Declared> entity;
     TokenIndex id = 0;
     Entity::Kind kind = Entity::Kind::None;
     QualifiedType type;
@@ -2204,10 +2211,10 @@ struct ExpressionMeaning {
     /* a string-literal, perhaps parenthesized ([dcl.init.string]) */
     TokenIndex string_literal = 0;
     /* an id-expression, perhaps parenthesized: the variable or function */
-    EntityIndex entity = 0;
+    Optional<sema::Declared> entity;
     /* an id-expression naming a structured binding: the binding (decltype
        of it is the referenced type, [dcl.type.decltype]/1.1) */
-    EntityIndex binding = 0;
+    Optional<sema::Declared> binding;
     /* a floating-point operand or a comma operator inside: not an integral
        constant expression before C++11 (C++03 [expr.const]/1) */
     bool beyond_integral_constant = false;
@@ -3648,14 +3655,14 @@ class SemanticAnalysis
        check */
     struct NameUse {
         TokenIndex at = 0;
-        EntityIndex entity = 0;
+        Optional<sema::Declared> entity;
         SyntaxRef declaration = 0;
     };
     OwnedArray<NameUse> name_uses;
     /* [temp.expl.spec] the name in an explicit specialization's
        definition, which is where the entity it replaces is then declared */
     struct SpecializationName {
-        EntityIndex entity;
+        Optional<sema::Declared> entity;
         TokenIndex id;
     };
     OwnedArray<SpecializationName> specialization_names;
@@ -4327,7 +4334,7 @@ class SemanticAnalysis
     struct LookupResult {
         /* the entity the name denotes, 0 if there is none or more than
            one */
-        EntityIndex entity = 0;
+        Optional<sema::Declared> entity;
         /* the scope the name was found bound in: a using-declaration's,
            not the scope of the entity it names */
         sema::Scope found_in;
@@ -4343,7 +4350,7 @@ class SemanticAnalysis
         bool ambiguous = false;
         /* unknown: the first name found that analysis kept with no entity
            (kind none) */
-        EntityIndex unknown_entity = 0;
+        Optional<sema::Declared> unknown_entity;
         /* unknown with no entity: the subclause whose rules would tell
            (an unknown scope's refused declaration, [temp.dep], ...) */
         const char *unknown_because = "";
@@ -4361,7 +4368,7 @@ class SemanticAnalysis
            it (its naming class), 0 for a namespace or block scope; last,
            in the padding after the flags, so that the struct stays 32
            bytes (it is on the stack in each nested instantiation) */
-        EntityIndex naming_class;
+        Optional<sema::Declared> naming_class;
     };
     /* the subclause an unsupported use of the name found as r (not
        known, kind none) waits for: [temp.names] for a template's name,
@@ -4424,7 +4431,7 @@ class SemanticAnalysis
     /* the declarations of a class that declare it again (class C;), which
        its chain does not keep: note_visibility counts them */
     struct Redeclaration {
-        EntityIndex entity;
+        Optional<sema::Declared> entity;
         SourceLocation location = 0;
     };
     OwnedArray<Redeclaration> redeclarations;
@@ -4570,7 +4577,7 @@ class SemanticAnalysis
     {
         NameUse u;
         u.at = at;
-        u.entity = e;
+        u.entity = declared_or_none(e);
         u.declaration = current_declaration;
         note_use_of(at);
         name_uses.append(u);

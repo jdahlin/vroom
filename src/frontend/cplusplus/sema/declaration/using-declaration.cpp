@@ -481,9 +481,11 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
                        entity_table[q.entity].kind == Entity::Kind::ClassType;
         if (found.entity && !q.entity.global() &&
             is_namespace(declared_or_none(q.entity)) &&
-            (entity_table[found.entity].kind == Entity::Kind::ClassType ||
-             entity_table[found.entity].kind == Entity::Kind::Enumeration))
-            imported = found.entity;
+            (entity_table[index_of(found.entity)].kind ==
+                 Entity::Kind::ClassType ||
+             entity_table[index_of(found.entity)].kind ==
+                 Entity::Kind::Enumeration))
+            imported = index_of(found.entity);
     }
     VTRY(r, typename_type(n, type, cv));
     if (!type)
@@ -615,18 +617,20 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        ([impl.clang] "dependent using declaration resolved to type without
        'typename'") */
     if (instantiation_depth && found.entity && !found.ambiguous &&
-        (entity_table[found.entity].kind == Entity::Kind::TypedefName ||
-         entity_table[found.entity].kind == Entity::Kind::ClassType ||
-         entity_table[found.entity].kind == Entity::Kind::Enumeration)) {
+        (entity_table[index_of(found.entity)].kind ==
+             Entity::Kind::TypedefName ||
+         entity_table[index_of(found.entity)].kind == Entity::Kind::ClassType ||
+         entity_table[index_of(found.entity)].kind ==
+             Entity::Kind::Enumeration)) {
         SyntaxRef qualifier = n.nested_name_specifier();
         bool bound = false;
         for (TokenIndex u = qualifier.first_token(); u < qualifier.end_token();
              u++) {
             if (tokens[u].kind != TokenKind::Identifier)
                 continue;
-            EntityIndex e =
+            EntityIndex e = index_of(
                 lookup_unqualified(tokens.identifier(u), LookupFilter::Any)
-                    .entity;
+                    .entity);
             bound = bound || (e && entity_table[e].argument_bound);
         }
         if (bound)
@@ -643,7 +647,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        bound here, or its templates and functions join the set the name
        already denotes here (/11: declarations of the set added later are
        not, which copies of its records give) */
-    EntityIndex held = found.unknown_entity;
+    EntityIndex held = index_of(found.unknown_entity);
     /* [namespace.udecl]/1: a class, alias or variable template's name (held
        by its entity as a function template's is) is a synonym for it
        here: the same entity bound in this scope */
@@ -875,7 +879,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         return ill_formed(n,
                           "a using-declaration of an ambiguous or unfound name",
                           "namespace.udecl");
-    EntityIndex e = found.entity;
+    EntityIndex e = index_of(found.entity);
     Entity::Kind kind = entity_table[e].kind;
     bool names_class_member =
         !is_namespace(declared_or_none(q.entity)) &&

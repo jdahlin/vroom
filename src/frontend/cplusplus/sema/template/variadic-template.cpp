@@ -816,10 +816,10 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
             (lhs.evaluation == Constness::NotConstant ||
              rhs.evaluation != Constness::NotConstant)) {
             out.evaluation = lhs.evaluation;
-            out.entity = 0;
+            out.entity = {};
         }
         if (lhs.evaluation != Constness::Constant)
-            out.entity = 0;
+            out.entity = {};
         out.beyond_integral_constant = true;
         out.zero_literal = false;
         out.string_literal = 0;

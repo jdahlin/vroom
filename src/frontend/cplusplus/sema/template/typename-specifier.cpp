@@ -106,7 +106,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                                    "be chosen from those found in the "
                                    "namespaces",
                                    "namespace.qual");
-    EntityIndex e = found.entity;
+    EntityIndex e = index_of(found.entity);
     if (!e && !found.unknown) {
         VTRY(m, missing_member(t, scope.entity));
     }

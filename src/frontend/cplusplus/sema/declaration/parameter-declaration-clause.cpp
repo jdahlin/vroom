@@ -1372,7 +1372,7 @@ bool SemanticAnalysis::substituted_void(SyntaxRef n)
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        EntityIndex e = found.entity;
+        EntityIndex e = index_of(found.entity);
         if (!e)
             continue;
         if (entity_table[e].argument_bound)

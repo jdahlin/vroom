@@ -556,7 +556,7 @@ AnalysisResult SemanticAnalysis::lambda_default_arguments(
                 lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
             if (!found.entity)
                 continue;
-            const Entity &x = entity_table[found.entity];
+            const Entity &x = entity_table[index_of(found.entity)];
             /* [expr.const]: an immediate invocation in it is checked
                where it is used, which analysis does not follow */
             if (x.immediate)

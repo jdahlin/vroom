@@ -773,8 +773,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     f.name == tokens.identifier(head_name))
                     invisible = true;
             if (definite && !invisible &&
-                (!found.entity ||
-                 entity_table[found.entity].kind == Entity::Kind::TypedefName))
+                (!found.entity || entity_table[index_of(found.entity)].kind ==
+                                      Entity::Kind::TypedefName))
                 return ill_formed_at_token(head_name,
                                            "the class-head-name of a "
                                            "qualified class definition shall "
@@ -804,13 +804,17 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                as the class it names, from a namespace enclosing it */
             sema::Scope nominated = scope_at(q.entity);
             if (found.entity &&
-                entity_table[found.entity].kind == Entity::Kind::ClassType &&
-                entity_table[found.entity].enclosing != found.found_in &&
-                !entity_table[found.entity].defined &&
+                entity_table[index_of(found.entity)].kind ==
+                    Entity::Kind::ClassType &&
+                entity_table[index_of(found.entity)].enclosing !=
+                    found.found_in &&
+                !entity_table[index_of(found.entity)].defined &&
                 entity_table.bound_by_using(q.entity,
                                             tokens.identifier(head_name)) &&
-                current_scope.encloses(*this, declaring_scope(found.entity)))
-                nominated = found.found_in = declaring_scope(found.entity);
+                current_scope.encloses(*this,
+                                       declaring_scope(index_of(found.entity))))
+                nominated = found.found_in =
+                    declaring_scope(index_of(found.entity));
             if (friend_introduced && current_scope.encloses(*this, q.entity)) {
                 scope = q.entity;
             } else {
@@ -827,9 +831,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                                "enclosing its declaration",
                                                "class.pre");
                 if (!found.entity ||
-                    entity_table[found.entity].kind !=
+                    entity_table[index_of(found.entity)].kind !=
                         Entity::Kind::ClassType ||
-                    entity_table[found.entity].enclosing != found.found_in)
+                    entity_table[index_of(found.entity)].enclosing !=
+                        found.found_in)
                     return not_supported_because(
                         n, "class.pre",
                         "a qualified class definition "
@@ -866,9 +871,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                         "class.pre");
                 } else if (!directly ||
                            !current_scope.encloses(*this, found.found_in)) {
-                    entity_table[found.entity].kind = Entity::Kind::None;
-                    note_held(declared_of(found.entity));
-                    entity_table.set(entity_table[found.entity],
+                    entity_table[index_of(found.entity)].kind =
+                        Entity::Kind::None;
+                    note_held(declared_of(index_of(found.entity)));
+                    entity_table.set(entity_table[index_of(found.entity)],
                                      &EntityDetails::size, 0);
                     return not_supported_because(n, "class.pre",
                                                  "a qualified class definition "
@@ -1819,8 +1825,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     }
     bool trivial_abi = attribute && names_trivial_abi(attribute);
     auto declared = [&](EntityIndex k) -> AnalysisResult {
-        redeclarations.append(
-            {.entity = k, .location = tokens[n.first_token()].location});
+        redeclarations.append({.entity = declared_or_none(k),
+                               .location = tokens[n.first_token()].location});
         if (forward_alignment) {
             /* [dcl.align]/6: after the definition, only the alignment it
                specified */
@@ -1884,7 +1890,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                        "declaration to be chosen from those "
                                        "found in the namespaces",
                                        "namespace.qual");
-        EntityIndex c = found.entity;
+        EntityIndex c = index_of(found.entity);
         /* one not found may be declared by a declaration analysis has no
            rules for */
         /* [class.qual]/2: the injected-class-name of the nominated class
@@ -1974,9 +1980,9 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                     x = lookup_qualified(scope, identifier, LookupFilter::Any);
                 else
                     x = lookup_unqualified(identifier, LookupFilter::Any);
-                named = x.entity;
+                named = index_of(x.entity);
                 if (!named)
-                    named = x.unknown_entity;
+                    named = index_of(x.unknown_entity);
             }
             if (!named)
                 return not_supported_because(
@@ -2181,16 +2187,18 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 all = lookup_unqualified(name, LookupFilter::Types);
             }
             if (all.entity && !all.unknown && !all.ambiguous &&
-                entity_table[all.entity].kind == Entity::Kind::ClassType &&
-                declarable && entity_table[all.entity].enclosing == target &&
-                declaring_token(declared_of(all.entity)) >= horizon)
+                entity_table[index_of(all.entity)].kind ==
+                    Entity::Kind::ClassType &&
+                declarable &&
+                entity_table[index_of(all.entity)].enclosing == target &&
+                declaring_token(declared_of(index_of(all.entity))) >= horizon)
                 found = all;
         }
         if (found.unknown)
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "an elaborated class name whose lookup is unknown");
-        c = found.entity;
+        c = index_of(found.entity);
         if (!c) {
             if (!declarable)
                 return not_supported_because(

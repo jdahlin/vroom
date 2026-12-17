@@ -562,7 +562,7 @@ bool SemanticAnalysis::callee_using_scope_of(
         if (!r.entity || r.unknown || r.ambiguous)
             return false;
         scope = declared_or_none(r.found_in);
-        found = declared_or_none(r.entity);
+        found = declared_or_none(index_of(r.entity));
         return entity_table.bound_by_using(r.found_in, name);
     }
     if (!callee.is(SyntaxKind::QualifiedId) || callee.size() != 2 ||
@@ -575,16 +575,17 @@ bool SemanticAnalysis::callee_using_scope_of(
     LookupResult space = lookup_unqualified(
         tokens.identifier(first_element(qual.elements()).token()),
         LookupFilter::Any);
-    if (!space.entity || !is_namespace(declared_or_none(space.entity)))
+    if (!space.entity ||
+        !is_namespace(declared_or_none(index_of(space.entity))))
         return false;
     uint32_t name = tokens.identifier(last_element(callee.elements()).token());
-    LookupResult r =
-        lookup_qualified(scope_at(space.entity), name, LookupFilter::Any);
+    LookupResult r = lookup_qualified(scope_at(index_of(space.entity)), name,
+                                      LookupFilter::Any);
     if (!r.entity || r.unknown || r.ambiguous)
         return false;
-    scope = declared_or_none(space.entity);
-    found = declared_or_none(r.entity);
-    return entity_table.bound_by_using(space.entity, name);
+    scope = declared_or_none(index_of(space.entity));
+    found = declared_or_none(index_of(r.entity));
+    return entity_table.bound_by_using(index_of(space.entity), name);
 }
 
 /* whether f is among the functions the callee's own lookup found */

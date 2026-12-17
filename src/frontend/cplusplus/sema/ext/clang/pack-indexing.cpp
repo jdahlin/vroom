@@ -112,11 +112,11 @@ AnalysisResult SemanticAnalysis::pack_index_type(SyntaxRef n,
     LookupResult found =
         lookup_unqualified(tokens.identifier(name), LookupFilter::Types);
     if (!found.entity ||
-        entity_table[found.entity].kind != Entity::Kind::TypedefName)
+        entity_table[index_of(found.entity)].kind != Entity::Kind::TypedefName)
         return not_supported_because(
             n, "ext.clang",
             "a pack-index-specifier whose element is not an analysed type");
-    QualifiedType t = entity_table[found.entity].type;
+    QualifiedType t = entity_table[index_of(found.entity)].type;
     type = QualifiedType::make(t.unqualified(), cv_none);
     cv |= t.cv();
     return AnalysisResult::WellFormed;
@@ -130,7 +130,7 @@ bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n,
     LookupResult found =
         lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
     if (found.entity &&
-        is_template_template_parameter(declared_of(found.entity)))
+        is_template_template_parameter(declared_of(index_of(found.entity))))
         return true;
     /* (in an instantiation the pack is bound: its element's kind) */
     if (dependent)
@@ -156,7 +156,7 @@ AnalysisResult SemanticAnalysis::pack_index_expression(SyntaxRef n,
         tokens.identifier(first_element(n.elements()).token()),
         LookupFilter::Any);
     if (found.entity &&
-        entity_table[found.entity].kind == Entity::Kind::TypedefName)
+        entity_table[index_of(found.entity)].kind == Entity::Kind::TypedefName)
         return not_supported_because(
             n, "expr.type.conv",
             "a pack-index-specifier as the type of a conversion");

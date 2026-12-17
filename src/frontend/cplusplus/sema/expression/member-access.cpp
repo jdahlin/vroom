@@ -111,7 +111,7 @@ AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
     m = ExpressionMeaning();
     m.category = ValueCategory::Lvalue;
     m.type = entity_table[e].type;
-    m.entity = e;
+    m.entity = declared_or_none(e);
     m.evaluation = Constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     AnalysisResult r = operand_value(current_declaration, m);
@@ -145,7 +145,7 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
     m.type = type_table[m.type.unqualified()].operand;
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = {};
     m.node = expression_node(SemanticNode::Kind::Indirection, m, t, m.node);
     return AnalysisResult::WellFormed;
 }
@@ -189,7 +189,7 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
                                 Optional<sema::Class> written_class)
 {
     /* E1.E2 names no structured binding, whatever E1 does */
-    m.binding = 0;
+    m.binding = {};
     EntityIndex object_class = type_table[m.type.unqualified()].entity;
     EntityIndex through =
         entity_table[entity_table[e].enclosing].details().anonymous_object;
@@ -425,12 +425,12 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
         bool enumerator_through_object =
             x.kind == Entity::Kind::Enumerator &&
             tokens.files.behavior.microsoft_compatibility && m.entity &&
-            entity_table[m.entity].kind == Entity::Kind::Variable;
+            entity_table[index_of(m.entity)].kind == Entity::Kind::Variable;
         if (object_evaluation != Constness::Constant &&
             result.evaluation != Constness::NotConstant &&
             !enumerator_through_object)
             result.evaluation = Constness::Unknown;
-        result.entity = 0;
+        result.entity = {};
         result.node = expression_node(SemanticNode::Kind::Comma, result, at,
                                       object, result.node);
         m = result;
@@ -541,7 +541,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                 m.type = entity_table[static_fn].type;
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = Constness::Constant;
-                m.entity = static_fn;
+                m.entity = declared_or_none(static_fn);
                 m.node = expression_node(SemanticNode::Kind::Entity, m, at,
                                          static_fn.index());
                 return AnalysisResult::WellFormed;
@@ -964,12 +964,13 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             LookupResult found = lookup_qualified(
                 qscope.entity, tokens.identifier(name), LookupFilter::Any);
             if (!found.entity || found.ambiguous || found.unknown ||
-                entity_table[found.entity].kind != Entity::Kind::Enumerator)
+                entity_table[index_of(found.entity)].kind !=
+                    Entity::Kind::Enumerator)
                 return not_supported_because(n, "expr.ref",
                                              "a name in an enumeration that "
                                              "is no enumerator");
             return member_access(member.first_token(),
-                                 declared_of(found.entity), m);
+                                 declared_of(index_of(found.entity)), m);
         }
         /* [expr.ref]/4 (E2 names a member of E1's class or of one of
            its bases): E1.::m or E1.N::m, N a namespace, names none */
@@ -1445,7 +1446,8 @@ Optional<sema::Function> SemanticAnalysis::property_accessor(sema::Class c,
 {
     if (!name)
         return {};
-    EntityIndex f = lookup_qualified(c, name, LookupFilter::Any).entity;
+    EntityIndex f =
+        index_of(lookup_qualified(c, name, LookupFilter::Any).entity);
     if (!f || entity_table[f].kind != Entity::Kind::Function ||
         entity_table[f].details().next_overload ||
         entity_table[f].template_record)

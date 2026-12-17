@@ -153,11 +153,13 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                 LookupResult b = lookup_unqualified(tokens.identifier(t),
                                                     LookupFilter::Types);
                 if (b.unknown || b.ambiguous || !b.entity ||
-                    entity_table[b.entity].kind != Entity::Kind::ClassType ||
-                    !entity_table[b.entity].defined)
+                    entity_table[index_of(b.entity)].kind !=
+                        Entity::Kind::ClassType ||
+                    !entity_table[index_of(b.entity)].defined)
                     return false;
-                LookupResult in = lookup_qualified(
-                    scope_at(b.entity), identifier, LookupFilter::Any);
+                LookupResult in =
+                    lookup_qualified(scope_at(index_of(b.entity)), identifier,
+                                     LookupFilter::Any);
                 if (in.entity || in.unknown || in.ambiguous)
                     return false;
             }
@@ -191,7 +193,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             LookupResult found =
                 lookup_unqualified(leading, LookupFilter::Scopes);
             if (found.entity && !found.unknown && !found.ambiguous &&
-                is_namespace(declared_or_none(found.entity)))
+                is_namespace(declared_or_none(index_of(found.entity))))
                 return ill_formed_at_token(
                     t,
                     "in a using-declaration used as a member-declaration, "

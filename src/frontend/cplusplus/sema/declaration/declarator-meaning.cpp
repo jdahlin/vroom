@@ -341,9 +341,9 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
         return {};
     LookupResult x =
         lookup_unqualified(tokens.identifier(e.token()), LookupFilter::Any);
-    EntityIndex named = x.entity;
+    EntityIndex named = index_of(x.entity);
     if (!named)
-        named = x.unknown_entity;
+        named = index_of(x.unknown_entity);
     if (named && entity_table[named].kind == Entity::Kind::None &&
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
@@ -478,9 +478,9 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
         return 0;
     LookupResult x = lookup_unqualified(tokens.identifier(operand.token()),
                                         LookupFilter::Any);
-    EntityIndex named = x.entity;
+    EntityIndex named = index_of(x.entity);
     if (!named)
-        named = x.unknown_entity;
+        named = index_of(x.unknown_entity);
     if (!named || !entity_table[named].template_record ||
         entity_table[named].held_by_template)
         return 0;
@@ -591,19 +591,23 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
            using it: that type, its template parameters by their positions,
            as the other declaration's are, [temp.over.link]/5) */
         if (x.entity &&
-            entity_table[x.entity].kind == Entity::Kind::TypedefName &&
-            depends_on_template_parameter(entity_table[x.entity].type))
-            if (uint32_t bound = type_structure(entity_table[x.entity].type))
+            entity_table[index_of(x.entity)].kind ==
+                Entity::Kind::TypedefName &&
+            depends_on_template_parameter(
+                entity_table[index_of(x.entity)].type))
+            if (uint32_t bound =
+                    type_structure(entity_table[index_of(x.entity)].type))
                 return bound;
-        if (x.entity && !entity_table[x.entity].instantiation &&
-            !entity_table[x.entity].template_record)
-            return expression_node_make(TagEntity, 0, x.entity.index(), 0);
+        if (x.entity && !entity_table[index_of(x.entity)].instantiation &&
+            !entity_table[index_of(x.entity)].template_record)
+            return expression_node_make(TagEntity, 0,
+                                        index_of(x.entity).index(), 0);
         /* (a template's own type parameter, T::v: by its position, as a
            non-type parameter's, [temp.over.link]/6) */
-        if (x.entity && entity_table[x.entity].template_record &&
-            !entity_table[x.entity].held_by_template) {
+        if (x.entity && entity_table[index_of(x.entity)].template_record &&
+            !entity_table[index_of(x.entity)].held_by_template) {
             const struct Type &of =
-                type_table[entity_table[x.entity].type.unqualified()];
+                type_table[entity_table[index_of(x.entity)].type.unqualified()];
             if (of.kind == Type::Kind::TemplateParameter)
                 return expression_node_make(
                     TagTypeParameter, entity_table[of.entity].value, 0, 0);
@@ -611,9 +615,9 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
         /* (a member of a class template's instantiation, to<N> of
            variant<int, char>, and its pack: another one in each) */
         uint64_t instantiated = 0;
-        EntityIndex named = x.entity;
+        EntityIndex named = index_of(x.entity);
         if (!named)
-            named = x.unknown_entity;
+            named = index_of(x.unknown_entity);
         if (named && is_class_entity(entity_table[named].enclosing) &&
             entity_table[entity_table[named].enclosing].instantiation)
             instantiated = entity_table[named].enclosing.index();
@@ -1613,7 +1617,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                it starts, T1<C2:N1> var;, whose names and template-arguments
                are used, [dcl.type.simple]/1) */
             if (found.entity && !found.unknown && !found.ambiguous) {
-                Entity::Kind kind = entity_table[found.entity].kind;
+                Entity::Kind kind = entity_table[index_of(found.entity)].kind;
                 if (kind == Entity::Kind::ClassType ||
                     kind == Entity::Kind::Enumeration ||
                     kind == Entity::Kind::TypedefName)
@@ -1622,8 +1626,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             /* (a class template's name is bound to the name its definition
                holds for it, which class_template_of resolves) */
             if (!found.entity && !found.ambiguous && found.unknown_entity &&
-                entity_table[found.unknown_entity].held_by_template &&
-                class_template_of(declared_or_none(found.unknown_entity)))
+                entity_table[index_of(found.unknown_entity)].held_by_template &&
+                class_template_of(
+                    declared_or_none(index_of(found.unknown_entity))))
                 type_specifier_end = after_name;
         }
         for (TokenIndex t = start; t < declaration.end_token(); t++) {

@@ -136,11 +136,11 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
         std_.value(), tokens.pp.identifier("align_val_t", 11) + 1,
         LookupFilter::Any);
     if (found.ambiguous || !found.entity ||
-        entity_table[found.entity].kind != Entity::Kind::Enumeration)
+        entity_table[index_of(found.entity)].kind != Entity::Kind::Enumeration)
         return;
     aligned_allocation_declared = true;
     QualifiedType align = QualifiedType::make(
-        entity_table[found.entity].type.unqualified(), cv_none);
+        entity_table[index_of(found.entity)].type.unqualified(), cv_none);
     QualifiedType size = QualifiedType::make(
         type_table.fundamental(size_fundamental_type()), cv_none);
     QualifiedType v = QualifiedType::make(
@@ -177,8 +177,8 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
     LookupResult found = lookup_in_namespace(
         std_.value(), tokens.pp.identifier("align_val_t", 11) + 1,
         LookupFilter::Any);
-    type = QualifiedType::make(entity_table[found.entity].type.unqualified(),
-                               cv_none);
+    type = QualifiedType::make(
+        entity_table[index_of(found.entity)].type.unqualified(), cv_none);
     return true;
 }
 
@@ -507,7 +507,8 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     LookupResult found = lookup_in_namespace(
         std_.value(), tokens.pp.identifier("destroying_delete_t", 19) + 1,
         LookupFilter::Any);
-    return !found.ambiguous && found.entity && found.entity == c.entity;
+    return !found.ambiguous && found.entity &&
+           index_of(found.entity) == c.entity;
 }
 
 /*

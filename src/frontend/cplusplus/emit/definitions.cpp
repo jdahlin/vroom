@@ -1495,16 +1495,17 @@ bool CEmitter::translation_unit()
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity)
             continue;
-        const Entity &x = analysis.entity_table[d.entity];
+        const Entity &x = analysis.entity_table[analysis.index_of(d.entity)];
         if (x.kind != Entity::Kind::Function &&
             x.kind != Entity::Kind::Variable)
             continue;
-        if (x.automatic || enclosing_function(d.entity))
+        if (x.automatic || enclosing_function(analysis.index_of(d.entity)))
             continue;
         /* with a prefix: a prefix's declaration with no
            definition gets its symbol where it is used, not in every
            translation unit */
-        if (d.entity.index() < analysis.prefix_entities && analysis.prefix_lazy)
+        if (analysis.index_of(d.entity).index() < analysis.prefix_entities &&
+            analysis.prefix_lazy)
             continue;
         if (x.enclosing &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::None)
@@ -1545,7 +1546,8 @@ bool CEmitter::translation_unit()
         if (!x.defined || x.instantiation) {
             OwnedBuffer probe;
             analysis.number_closures = false;
-            bool mangled = abi().symbol(d.entity, probe.get(), 0);
+            bool mangled =
+                abi().symbol(analysis.index_of(d.entity), probe.get(), 0);
             analysis.number_closures = true;
             if (!mangled)
                 continue;
@@ -1558,7 +1560,7 @@ bool CEmitter::translation_unit()
             names_unanalysed_class(x.type))
             continue;
         declaring_symbols = true;
-        bool made = symbol(d.entity, {});
+        bool made = symbol(analysis.index_of(d.entity), {});
         declaring_symbols = false;
         if (!made)
             return false;
@@ -1573,16 +1575,16 @@ bool CEmitter::translation_unit()
         const DeclaredName &d = analysis.declared_names[i];
         if (!d.entity || d.kind != Entity::Kind::Variable)
             continue;
-        const Entity &x = analysis.entity_table[d.entity];
+        const Entity &x = analysis.entity_table[analysis.index_of(d.entity)];
         /* (an instantiated or inline one's initialization is unordered
            or partially ordered, [basic.start.dynamic]/1: kept where it
            was) */
         if (!x.definition || x.instantiation || x.inline_ ||
             node(x.definition).at < d.id)
             continue;
-        while (defining_name.size() <= d.entity.index())
+        while (defining_name.size() <= analysis.index_of(d.entity).index())
             defining_name.append(UINT32_MAX);
-        defining_name[d.entity] = i;
+        defining_name[analysis.index_of(d.entity)] = i;
     }
     /* the thread wrappers a function built without a C body asks for,
        made before any function */
@@ -1611,14 +1613,14 @@ bool CEmitter::translation_unit()
         const DeclaredName &d = analysis.declared_names[i];
         if (!d.entity)
             continue;
-        if (d.entity.index() < defining_name.size() &&
-            defining_name[d.entity] != UINT32_MAX &&
-            defining_name[d.entity] != i)
+        if (analysis.index_of(d.entity).index() < defining_name.size() &&
+            defining_name[analysis.index_of(d.entity)] != UINT32_MAX &&
+            defining_name[analysis.index_of(d.entity)] != i)
             continue;
-        const Entity &x = analysis.entity_table[d.entity];
+        const Entity &x = analysis.entity_table[analysis.index_of(d.entity)];
         /* a deleted function has no code ([dcl.fct.def.delete]) */
-        if (!x.defined || x.automatic || enclosing_function(d.entity) ||
-            x.deleted)
+        if (!x.defined || x.automatic ||
+            enclosing_function(analysis.index_of(d.entity)) || x.deleted)
             continue;
         if (x.enclosing &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::None)
@@ -1626,19 +1628,20 @@ bool CEmitter::translation_unit()
         /* [temp.explicit]/11: an explicit instantiation declaration's
            specialization is defined in another translation unit (clang
            emits none, not even an inline one) */
-        if (analysis.explicitly_instantiated(analysis.declared_of(d.entity)) ==
+        if (analysis.explicitly_instantiated(
+                analysis.declared_of(analysis.index_of(d.entity))) ==
             EntityDetails::InstantiationKind::Declaration)
             continue;
-        while (done.size() <= d.entity.index())
+        while (done.size() <= analysis.index_of(d.entity).index())
             done.append(0);
-        if (done[d.entity])
+        if (done[analysis.index_of(d.entity)])
             continue;
-        done[d.entity] = 1;
+        done[analysis.index_of(d.entity)] = 1;
         if (x.kind == Entity::Kind::Function) {
-            if (!function_definition_or_drop(d.entity))
+            if (!function_definition_or_drop(analysis.index_of(d.entity)))
                 return false;
         } else if (x.kind == Entity::Kind::Variable) {
-            if (!variable_definition(d.entity))
+            if (!variable_definition(analysis.index_of(d.entity)))
                 return false;
         }
     }

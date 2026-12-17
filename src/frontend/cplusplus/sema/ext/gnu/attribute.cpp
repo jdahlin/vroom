@@ -1219,9 +1219,9 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
     LookupResult found = lookup_unqualified(tokens.identifier(argument.token()),
                                             LookupFilter::Any);
     if (!found.entity || found.unknown || found.ambiguous ||
-        entity_table[found.entity].kind != Entity::Kind::Function ||
-        (entity_table[found.entity].enclosing &&
-         entity_table[entity_table[found.entity].enclosing].kind ==
+        entity_table[index_of(found.entity)].kind != Entity::Kind::Function ||
+        (entity_table[index_of(found.entity)].enclosing &&
+         entity_table[entity_table[index_of(found.entity)].enclosing].kind ==
              Entity::Kind::ClassType))
         /* (a member function needs an object: not GCC's cleanup) */
         return not_supported_because(
@@ -1229,11 +1229,11 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
             "a cleanup attribute naming something that is not a usable "
             "non-member function");
     OwnedArray<EntityIndex> set;
-    overload_set(function_or_none(found.entity), set);
+    overload_set(function_or_none(index_of(found.entity)), set);
     if (set.size() != 1)
         return not_supported_because(
             at, "ext.gnu", "a cleanup attribute naming an overloaded function");
-    g.gnu_cleanup = found.entity;
+    g.gnu_cleanup = index_of(found.entity);
     g.gnu_flags |= GnuFlag::Cleanup;
     return AnalysisResult::WellFormed;
 }
@@ -1469,18 +1469,18 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
         bool enumeration = record.kind == Type::Kind::Enumeration;
         uint32_t position = 0;
         for (uint32_t i = 0; i < condition_parameter_count && m.entity; i++)
-            if (index_of(
-                    diagnose_if_parameters[condition_first_parameter + i]) ==
+            if (diagnose_if_parameters[condition_first_parameter + i] ==
                 m.entity)
                 position = i + 1;
         if (position) {
             term.kind = EnableIfTerm::Kind::Parameter;
             term.value = position;
-        } else if (m.entity &&
-                   (entity_table[m.entity].kind == Entity::Kind::Variable ||
-                    entity_table[m.entity].kind == Entity::Kind::Function)) {
+        } else if (m.entity && (entity_table[index_of(m.entity)].kind ==
+                                    Entity::Kind::Variable ||
+                                entity_table[index_of(m.entity)].kind ==
+                                    Entity::Kind::Function)) {
             term.kind = EnableIfTerm::Kind::External;
-            term.entity = m.entity;
+            term.entity = index_of(m.entity);
         } else if (m.category == ValueCategory::Prvalue &&
                    m.evaluation == Constness::Constant &&
                    (integral || enumeration)) {

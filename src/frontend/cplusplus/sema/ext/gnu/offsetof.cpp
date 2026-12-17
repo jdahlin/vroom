@@ -138,10 +138,12 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                                                   tokens.identifier(c.token()),
                                                   LookupFilter::Any);
             if (named.entity && !named.ambiguous && !named.unknown &&
-                entity_table[named.entity].kind == Entity::Kind::Variable &&
-                entity_table[named.entity].nonstatic_member &&
-                virtual_base_of(class_of(record.entity),
-                                class_of(entity_table[named.entity].enclosing)))
+                entity_table[index_of(named.entity)].kind ==
+                    Entity::Kind::Variable &&
+                entity_table[index_of(named.entity)].nonstatic_member &&
+                virtual_base_of(
+                    class_of(record.entity),
+                    class_of(entity_table[index_of(named.entity)].enclosing)))
                 return ill_formed(n, "offsetof of a field of a virtual base",
                                   "ext.gnu");
             return not_supported_because(

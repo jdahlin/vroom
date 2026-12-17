@@ -451,8 +451,10 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
             LookupResult named = lookup_unqualified(
                 tokens.identifier(only_name.token()), LookupFilter::Any);
             if (named.entity &&
-                entity_table[named.entity].kind == Entity::Kind::TypedefName &&
-                type_table[entity_table[named.entity].type.unqualified()]
+                entity_table[index_of(named.entity)].kind ==
+                    Entity::Kind::TypedefName &&
+                type_table[entity_table[index_of(named.entity)]
+                               .type.unqualified()]
                         .kind == Type::Kind::Function)
                 return function_template_definition(t, s);
         }
@@ -1377,9 +1379,9 @@ bool SemanticAnalysis::template_id_name(SyntaxRef id, LookupResult &x,
         x = lookup_qualified(qualifier.value(), name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
-    named = declared_or_none(x.entity);
+    named = declared_or_none(index_of(x.entity));
     if (!named)
-        named = declared_or_none(x.unknown_entity);
+        named = declared_or_none(index_of(x.unknown_entity));
     return true;
 }
 
@@ -1908,9 +1910,9 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
         x = lookup_qualified(scope, name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
-    EntityIndex named = x.entity;
+    EntityIndex named = index_of(x.entity);
     if (!named)
-        named = x.unknown_entity;
+        named = index_of(x.unknown_entity);
     bool injected = qualified && !in_destructor_name && named &&
                     !scope.global() && !is_namespace(declared_or_none(scope)) &&
                     entity_table[scope].kind == Entity::Kind::ClassType &&
@@ -2050,9 +2052,9 @@ TemplateRef SemanticAnalysis::bound_template_template_of(SyntaxRef id) const
     if (!bound_templates_by_name.first(name))
         return 0;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
-    EntityIndex named = x.entity;
+    EntityIndex named = index_of(x.entity);
     if (!named)
-        named = x.unknown_entity;
+        named = index_of(x.unknown_entity);
     if (!named)
         return 0;
     /* the latest of them whose parameter has defaults and is declared by
@@ -2282,9 +2284,10 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                 EntityIndex bound_pattern = {};
                 if (end == first + 1 &&
                     tokens[first].kind == TokenKind::Identifier)
-                    bound_pattern = lookup_unqualified(tokens.identifier(first),
-                                                       LookupFilter::Any)
-                                        .entity;
+                    bound_pattern =
+                        index_of(lookup_unqualified(tokens.identifier(first),
+                                                    LookupFilter::Any)
+                                     .entity);
                 if (bound_pattern &&
                     entity_table[bound_pattern].kind ==
                         Entity::Kind::DependentWritten &&

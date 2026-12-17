@@ -354,7 +354,7 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
         }
         LookupResult found =
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
-        EntityIndex e = found.entity;
+        EntityIndex e = index_of(found.entity);
         if (found.ambiguous || found.unknown || !e ||
             entity_table[e].kind == Entity::Kind::None)
             return not_supported_because(
@@ -1044,14 +1044,14 @@ AnalysisResult SemanticAnalysis::implicit_captures(
             if (skip)
                 continue;
             LookupResult found = lookup_unqualified(name, LookupFilter::Any);
-            EntityIndex e = found.entity;
+            EntityIndex e = index_of(found.entity);
             /* a non-static member function template, named alone or with
                template arguments (GetArg<Ops, ops.value>()): the class holds
                it as the name's unknown entity */
             bool member_template = false;
             if (!e && !found.ambiguous && found.unknown_entity) {
                 TemplateRef mt = function_template_of(
-                    declared_or_none(found.unknown_entity), true);
+                    declared_or_none(index_of(found.unknown_entity)), true);
                 member_template =
                     mt && entity_table[function_templates[mt].entity]
                               .nonstatic_member;

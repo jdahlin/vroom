@@ -366,10 +366,10 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
         /* an alias template's parameter bound to such an argument: that
            argument */
         if (written.is_identifier())
-            if (EntityIndex bound =
+            if (EntityIndex bound = index_of(
                     lookup_unqualified(tokens.identifier(written.token()),
                                        LookupFilter::Any)
-                        .entity;
+                        .entity);
                 bound &&
                 entity_table[bound].kind == Entity::Kind::DependentValue)
                 return bound;
@@ -473,11 +473,11 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
 {
     LookupResult x =
         lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-    EntityIndex e = x.entity;
+    EntityIndex e = index_of(x.entity);
     /* (a template's own non-type parameter is the entity an unfollowed
        lookup found) */
     if (!e)
-        e = x.unknown_entity;
+        e = index_of(x.unknown_entity);
     if (!e)
         e = index_of(find_pack(tokens.identifier(t)));
     if (!e)
@@ -742,7 +742,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         if (written.is_token() && written.is_identifier()) {
             LookupResult named = lookup_unqualified(
                 tokens.identifier(written.token()), LookupFilter::Any);
-            EntityIndex t = named.entity;
+            EntityIndex t = index_of(named.entity);
             if (t && !named.ambiguous &&
                 (entity_table[t].kind == Entity::Kind::ClassType ||
                  entity_table[t].kind == Entity::Kind::Enumeration ||
@@ -857,9 +857,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 tokens[first].kind == TokenKind::Identifier) {
                 LookupResult x = lookup_unqualified(tokens.identifier(first),
                                                     LookupFilter::Any);
-                EntityIndex named = x.entity;
+                EntityIndex named = index_of(x.entity);
                 if (!named)
-                    named = x.unknown_entity;
+                    named = index_of(x.unknown_entity);
                 names_parameter =
                     named && entity_table[named].kind == Entity::Kind::None &&
                     entity_table[named].template_record;
@@ -936,9 +936,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (end == first + 1 && tokens[first].kind == TokenKind::Identifier) {
         LookupResult x =
             lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-        EntityIndex named = x.entity;
+        EntityIndex named = index_of(x.entity);
         if (!named)
-            named = x.unknown_entity;
+            named = index_of(x.unknown_entity);
         if (named && entity_table[named].kind == Entity::Kind::None &&
             entity_table[named].template_record &&
             !entity_table[named].held_by_template) {
@@ -1582,7 +1582,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         result = expression(operand, m);
     if (result != AnalysisResult::WellFormed)
         return result;
-    EntityIndex e = m.entity;
+    EntityIndex e = index_of(m.entity);
     if (!e && !reference && written.is(SyntaxKind::CastExpression)) {
         /* [conv.ptr]/1, [expr.static.cast]: (T)nullptr of the parameter's
            type is its null pointer value */
@@ -1912,10 +1912,10 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     bool written_address =
         prefixed && prefixed.op().is(PreprocessingOpOrPunc::Ampersand);
     if (!written_address && m.entity &&
-        entity_table[m.entity].kind == Entity::Kind::Variable &&
-        entity_table[m.entity].constexpr_ &&
-        entity_table[m.entity].definition) {
-        value_node = entity_table[m.entity].definition;
+        entity_table[index_of(m.entity)].kind == Entity::Kind::Variable &&
+        entity_table[index_of(m.entity)].constexpr_ &&
+        entity_table[index_of(m.entity)].definition) {
+        value_node = entity_table[index_of(m.entity)].definition;
         bool null = false;
         while (value_node &&
                semantics[value_node].kind == SemanticNode::Kind::Conversion) {
@@ -2229,9 +2229,9 @@ AnalysisResult SemanticAnalysis::template_template_argument(
         x = lookup_unqualified(tokens.identifier(name.token()),
                                LookupFilter::Any);
     }
-    EntityIndex named = x.entity;
+    EntityIndex named = index_of(x.entity);
     if (!named)
-        named = x.unknown_entity;
+        named = index_of(x.unknown_entity);
     /* (an injected-class-name names its class template here,
        [temp.local]/1) */
     TemplateRef a = class_template_of(declared_or_none(named));

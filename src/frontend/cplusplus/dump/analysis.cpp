@@ -198,7 +198,7 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
            clang (void () __attribute__((noreturn))), which the types here
            do not say */
         if (d.entity &&
-            (analysis.entity_table[d.entity].gnu_flags &
+            (analysis.entity_table[analysis.index_of(d.entity)].gnu_flags &
              (GnuFlag::Noreturn | GnuFlag::Nothrow | GnuFlag::PassObjectSize)))
             continue;
         const SyntaxNode &node = tree[d.declaration];
@@ -321,7 +321,8 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
             continue;
         /* a noreturn function's type (write_declaration_claims) */
         if (x.meaning.entity &&
-            (analysis.entity_table[x.meaning.entity].gnu_flags &
+            (analysis.entity_table[analysis.index_of(x.meaning.entity)]
+                 .gnu_flags &
              (GnuFlag::Noreturn | GnuFlag::Nothrow | GnuFlag::PassObjectSize)))
             continue;
         claim.clear();
@@ -384,7 +385,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity)
             continue;
-        const Entity &e = analysis.entity_table[d.entity];
+        const Entity &e = analysis.entity_table[analysis.index_of(d.entity)];
         if (e.kind != Entity::Kind::Function &&
             e.kind != Entity::Kind::Variable)
             continue;
@@ -396,19 +397,19 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
                 well_formed = a.result == AnalysisResult::WellFormed;
         bool again = false;
         for (EntityIndex s : seen)
-            if (s == d.entity)
+            if (s == analysis.index_of(d.entity))
                 again = true;
         if (!well_formed || again)
             continue;
-        seen.append(d.entity);
+        seen.append(analysis.index_of(d.entity));
         symbol.clear();
         bool encoded = false;
         if (microsoft)
-            encoded =
-                microsoft_symbol_name(analysis, tokens, d.entity, symbol.get());
+            encoded = microsoft_symbol_name(
+                analysis, tokens, analysis.index_of(d.entity), symbol.get());
         else
-            encoded = itanium_symbol_name(analysis, tokens.pp, d.entity,
-                                          symbol.get());
+            encoded = itanium_symbol_name(
+                analysis, tokens.pp, analysis.index_of(d.entity), symbol.get());
         if (!encoded) {
             /* (and where the name is declared) */
             common::buffer_string_append(out, "unsupported");
@@ -433,7 +434,8 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             defined = "inline";
         /* [temp.explicit]/10 and /11: emitted, or not here */
         EntityDetails::InstantiationKind explicit_ =
-            analysis.explicitly_instantiated(analysis.declared_of(d.entity));
+            analysis.explicitly_instantiated(
+                analysis.declared_of(analysis.index_of(d.entity)));
         if (e.defined &&
             explicit_ == EntityDetails::InstantiationKind::Definition)
             defined = "defined";
@@ -508,12 +510,13 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
        analysis records no declared_name for (a member's, in its class)
        leaves the entity's claims out rather than naming a later one */
     for (const DeclaredName &d : analysis.declared_names) {
-        if (!d.entity || !d.id || first[d.entity])
+        if (!d.entity || !d.id || first[analysis.index_of(d.entity)])
             continue;
-        uint32_t f = analysis.entity_table[d.entity].first_declaration;
+        uint32_t f = analysis.entity_table[analysis.index_of(d.entity)]
+                         .first_declaration;
         if (f && analysis.entity_table.declaration(f).node != d.declaration)
             continue;
-        first[d.entity] = d.id;
+        first[analysis.index_of(d.entity)] = d.id;
     }
     /* a function in several target_version versions: a use names its
        resolver, which clang's AST has as the default version's
@@ -522,9 +525,10 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
         first[f] = TokenIndex{};
     OwnedBuffer spelling;
     for (const SemanticAnalysis::NameUse &u : analysis.name_uses) {
-        if (!u.entity || u.entity.index() >= analysis.entity_table.size())
+        if (!u.entity ||
+            analysis.index_of(u.entity).index() >= analysis.entity_table.size())
             continue;
-        TokenIndex declared_at = first[u.entity];
+        TokenIndex declared_at = first[analysis.index_of(u.entity)];
         /* (a use before the specialization names the template's) */
         for (const auto &n : analysis.specialization_names)
             if (n.entity == u.entity && n.id <= u.at)
@@ -533,7 +537,7 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
             tokens.expansion(declared_at))
             continue;
         const char *kind = "other";
-        switch (analysis.entity_table[u.entity].kind) {
+        switch (analysis.entity_table[analysis.index_of(u.entity)].kind) {
         case Entity::Kind::Variable:
             kind = "variable";
             break;

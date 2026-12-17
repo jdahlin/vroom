@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
         return not_supported_because(
             nested_name_specifier, "dcl.enum",
             "a qualified enum-head-name whose lookup is not concluded");
-    sema::Scope enumeration = scope_at(found.entity);
+    sema::Scope enumeration = scope_at(index_of(found.entity));
     bool refers_to_enumeration = as_enumeration(enumeration).has_value();
 
     /* "previously declared directly in the class or namespace ..., or in

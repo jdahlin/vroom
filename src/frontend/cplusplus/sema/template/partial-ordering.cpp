@@ -999,10 +999,10 @@ EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
             continue;
         EntityIndex named = {};
         if (from)
-            named = lookup_qualified(scope_at(index_of(from)),
-                                     tokens.identifier(x.token()),
-                                     LookupFilter::Any)
-                        .entity;
+            named = index_of(lookup_qualified(scope_at(index_of(from)),
+                                              tokens.identifier(x.token()),
+                                              LookupFilter::Any)
+                                 .entity);
         else
             named = constraint_name(scope, x.token());
         if (!named)
@@ -1019,8 +1019,9 @@ EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
 {
     EntityIndex e = constraint_concept(scope, i);
     if (!e)
-        e = lookup_qualified(scope, tokens.identifier(i), LookupFilter::Any)
-                .entity;
+        e = index_of(
+            lookup_qualified(scope, tokens.identifier(i), LookupFilter::Any)
+                .entity);
     /* declared in an inline namespace of scope ([namespace.def]/4) */
     if (!e || !concept_of(declared_or_none(e)))
         e = constraint_member(scope, i);

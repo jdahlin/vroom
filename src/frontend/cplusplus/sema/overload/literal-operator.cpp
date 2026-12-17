@@ -240,16 +240,17 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                         "invocation is ill-formed",
                         "over.match.best");
         found = LookupResult();
-        found.entity = set[0];
+        found.entity = declared_or_none(set[0]);
     }
     EntityIndex held_templates = {};
     if (found.unknown) {
-        if (!function_template_of(declared_or_none(found.unknown_entity)))
+        if (!function_template_of(
+                declared_or_none(index_of(found.unknown_entity))))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
                 "declaration");
-        held_templates = found.unknown_entity;
+        held_templates = index_of(found.unknown_entity);
     }
     /* [ext:gnu_complex] clang reads 2il with no operator""il as the
        imaginary constant */
@@ -264,13 +265,14 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                    "literal operator shall not be empty",
                                    "lex.ext");
     if (found.entity && !several) {
-        if (entity_table[found.entity].kind != Entity::Kind::Function ||
-            !is_namespace(
-                declared_or_none(entity_table[found.entity].enclosing)))
+        if (entity_table[index_of(found.entity)].kind !=
+                Entity::Kind::Function ||
+            !is_namespace(declared_or_none(
+                entity_table[index_of(found.entity)].enclosing)))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a literal operator that is not a namespace-scope function");
-        overload_set(function_or_none(found.entity), set);
+        overload_set(function_or_none(index_of(found.entity)), set);
     }
     OwnedArray<ExpressionMeaning> arguments;
     Optional<sema::Declared> chosen;

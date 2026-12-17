@@ -3076,7 +3076,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         ExpressionMeaning named;
                         named.type = e.type;
                         named.category = ValueCategory::Lvalue;
-                        named.entity = entity_node.entity();
+                        named.entity = declared_or_none(entity_node.entity());
                         SemanticIndex name =
                             expression_node(SemanticNode::Kind::Entity, named,
                                             x.at, entity_node.entity().index());
@@ -3542,7 +3542,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 ExpressionMeaning named;
                 named.type = entity_table[root_entity].type;
                 named.category = ValueCategory::Lvalue;
-                named.entity = root_entity;
+                named.entity = declared_or_none(root_entity);
                 SemanticIndex named_tree =
                     expression_node(SemanticNode::Kind::Entity, named, x.at,
                                     root_entity.index());
@@ -4759,9 +4759,10 @@ Constness SemanticAnalysis::base_subobject_place(
             ExpressionMeaning named;
             named.type = variable.type;
             named.category = ValueCategory::Lvalue;
-            named.entity = state.objects[place].entity;
-            SemanticIndex node = expression_node(
-                SemanticNode::Kind::Entity, named, at, named.entity.index());
+            named.entity = declared_or_none(state.objects[place].entity);
+            SemanticIndex node =
+                expression_node(SemanticNode::Kind::Entity, named, at,
+                                index_of(named.entity).index());
             ExpressionMeaning address;
             address.type = QualifiedType::make(
                 type_table.pointer_to(variable.type), cv_none);
@@ -10661,7 +10662,7 @@ bool SemanticAnalysis::ordering_values_evaluated(sema::Class category,
             continue;
         if (!found.entity || found.ambiguous)
             return false;
-        const Entity &e = entity_table[found.entity];
+        const Entity &e = entity_table[index_of(found.entity)];
         if (e.kind != Entity::Kind::Variable || !e.constexpr_ || !e.definition)
             return false;
         ConstantEvaluation state;
@@ -11105,7 +11106,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         ExpressionMeaning em;
         em.type = x.type;
         em.category = ValueCategory::Lvalue;
-        em.entity = e;
+        em.entity = declared_or_none(e);
         return expression_node(SemanticNode::Kind::Entity, em, at, e.index());
     };
     SemanticIndex base_node = {};
@@ -11172,7 +11173,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             ExpressionMeaning fm;
             fm.type = named.type;
             fm.category = ValueCategory::Lvalue;
-            fm.entity = o.entity;
+            fm.entity = declared_or_none(o.entity);
             SemanticIndex function = expression_node(SemanticNode::Kind::Entity,
                                                      fm, at, o.entity.index());
             ExpressionMeaning pm = m;
@@ -11364,7 +11365,7 @@ SemanticIndex SemanticAnalysis::static_subobject_tree(
         ExpressionMeaning em;
         em.type = x.type;
         em.category = ValueCategory::Lvalue;
-        em.entity = named;
+        em.entity = declared_or_none(named);
         SemanticIndex variable =
             expression_node(SemanticNode::Kind::Entity, em, at, named.index());
         /* whether the value has the part sought, asked before any node is

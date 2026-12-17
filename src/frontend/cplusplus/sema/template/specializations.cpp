@@ -725,7 +725,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 return extraneous_template_header(n);
             if (v && !declares_only &&
                 entity_table[v].kind == Entity::Kind::Variable)
-                specialization_names.append({.entity = v, .id = member_name});
+                specialization_names.append(
+                    {.entity = declared_or_none(v), .id = member_name});
             /* [class.static.data]/3: a const member initialized in the
                class takes no other initializer */
             if (record && !declares_only && !lead &&
@@ -842,9 +843,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             n, "temp.expl.spec",
             "a specialization definition that declares a different entity");
     for (size_t k = declared_names.size(); k-- > 0;)
-        if (declared_names[k].entity == e && declared_names[k].id) {
+        if (index_of(declared_names[k].entity) == e && declared_names[k].id) {
             specialization_names.append(
-                {.entity = e, .id = declared_names[k].id});
+                {.entity = declared_or_none(e), .id = declared_names[k].id});
             break;
         }
     entity_table[e].defined = true;
@@ -1272,9 +1273,9 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
         qualifier = home;
         LookupResult x = lookup_in_namespace(
             home, tokens.identifier(named_id.first_token()), LookupFilter::Any);
-        named = x.entity;
+        named = index_of(x.entity);
         if (!named)
-            named = x.unknown_entity;
+            named = index_of(x.unknown_entity);
         if (x.ambiguous)
             named = {};
     } else if (!m.qualifier.global() &&
@@ -1351,10 +1352,10 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
        encloses the template's (clang's "not in a namespace enclosing") */
     bool specialization = !strcmp(rule, "temp.expl.spec");
     if (!scope.global() && is_namespace(declared_or_none(scope)) &&
-        names_variable_template(x.unknown_entity) &&
+        names_variable_template(index_of(x.unknown_entity)) &&
         (specialization ||
          tokens.files.behavior.has(LanguageFeature::RvalueReferences))) {
-        EntityIndex s = entity_table[x.unknown_entity].enclosing;
+        EntityIndex s = entity_table[index_of(x.unknown_entity)].enclosing;
         while (s && s != current_scope)
             s = entity_table[s].enclosing;
         if (s != current_scope)
@@ -1368,8 +1369,8 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
        function's names a variable template's specialization: a name that
        only function templates have names none ([impl.clang] "no variable
        template matches specialization") */
-    if (names_function_template(x.unknown_entity) &&
-        !names_variable_template(x.unknown_entity))
+    if (names_function_template(index_of(x.unknown_entity)) &&
+        !names_variable_template(index_of(x.unknown_entity)))
         return ill_formed(n,
                           "a variable's template-id names no variable "
                           "template",
@@ -1398,11 +1399,11 @@ AnalysisResult SemanticAnalysis::variable_specialization(
                                     tokens.identifier(id.first_token()),
                                     LookupFilter::Any);
         else
-            x.entity = entity_table.find(qualifier.value(),
-                                         tokens.identifier(id.first_token()));
-        named = declared_or_none(x.entity);
+            x.entity = declared_or_none(entity_table.find(
+                qualifier.value(), tokens.identifier(id.first_token())));
+        named = declared_or_none(index_of(x.entity));
         if (!named)
-            named = declared_or_none(x.unknown_entity);
+            named = declared_or_none(index_of(x.unknown_entity));
     } else {
         template_id_name(id, x, named);
     }
@@ -2136,17 +2137,17 @@ AnalysisResult SemanticAnalysis::named_specialization(
             return ill_formed_at_token(
                 m.id, "outside the template's enclosing namespaces", rule);
         ft = function_template_of(declared_or_none(
-            lookup_in_namespace(owner_scope, tokens.identifier(m.id),
-                                LookupFilter::Any)
-                .unknown_entity));
+            index_of(lookup_in_namespace(owner_scope, tokens.identifier(m.id),
+                                         LookupFilter::Any)
+                         .unknown_entity)));
     } else {
         SyntaxElement callee = SyntaxElement::from_token(m.id);
         if (m.template_id)
             callee = m.template_id;
         else
-            ft = function_template_of(declared_or_none(
+            ft = function_template_of(declared_or_none(index_of(
                 lookup_unqualified(tokens.identifier(m.id), LookupFilter::Any)
-                    .unknown_entity));
+                    .unknown_entity)));
         if (m.template_id) {
             size_t before = name_uses.size();
             r = template_callee_parts(callee, name, ft, values, qualified);
@@ -2187,8 +2188,9 @@ AnalysisResult SemanticAnalysis::named_specialization(
                or only functions that are no template, names none */
             bool plain_functions =
                 x.entity && !x.unknown_entity &&
-                entity_table[x.entity].kind == Entity::Kind::Function &&
-                !entity_table[x.entity].held_by_template;
+                entity_table[index_of(x.entity)].kind ==
+                    Entity::Kind::Function &&
+                !entity_table[index_of(x.entity)].held_by_template;
             bool nothing = !x.entity && !x.unknown_entity;
             if (!x.unknown && !x.ambiguous && !m.template_id &&
                 (plain_functions || nothing))
@@ -2514,7 +2516,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         entity_table[index_of(e)].last_declaration = 0;
         entity_table.add_declaration(index_of(e), declaration);
         for (DeclaredName &x : declared_names)
-            if (x.entity == index_of(e)) {
+            if (index_of(x.entity) == index_of(e)) {
                 x.declaration = declaration;
                 x.outermost = n;
                 x.id = m.id;

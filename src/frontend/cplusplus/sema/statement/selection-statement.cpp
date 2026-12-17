@@ -174,7 +174,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             value.node = semantics[m.node]
                              .as<SemanticNode::Kind::ConditionDeclaration>()
                              .condition();
-            value.entity = 0;
+            value.entity = {};
             value.evaluation = Constness::Unknown;
         }
         if (c == AnalysisResult::WellFormed)
@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             v.kind == ConstantValue::Kind::Integer) {
             ExpressionMeaning value = m;
             value.node = condition_value;
-            value.entity = 0;
+            value.entity = {};
             value.value = static_cast<uint64_t>(v.integer);
             value.evaluation = Constness::Constant;
             const SemanticIndex folded = expression_node(

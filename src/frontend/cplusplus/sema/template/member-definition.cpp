@@ -698,8 +698,9 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             LookupResult first_part = lookup_unqualified(
                 tokens.identifier(path.outer.token()), LookupFilter::Any);
             if (first_part.entity &&
-                entity_table[first_part.entity].kind == Entity::Kind::ClassType)
-                head_access = first_part.entity;
+                entity_table[index_of(first_part.entity)].kind ==
+                    Entity::Kind::ClassType)
+                head_access = index_of(first_part.entity);
         }
     }
     AnalysisResult r = AnalysisResult::WellFormed;
@@ -848,9 +849,10 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             LookupResult q = lookup_unqualified(
                 tokens.identifier(path.outer.token()), LookupFilter::Any);
             if (q.entity &&
-                (entity_table[q.entity].kind == Entity::Kind::ClassType ||
-                 is_namespace(declared_or_none(q.entity))))
-                owner_cls = q.entity;
+                (entity_table[index_of(q.entity)].kind ==
+                     Entity::Kind::ClassType ||
+                 is_namespace(declared_or_none(index_of(q.entity)))))
+                owner_cls = index_of(q.entity);
         }
     }
     if (owner_cls) {
@@ -862,9 +864,9 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         x = lookup_qualified(scope_at(owner_cls),
                              tokens.identifier(tname.token()),
                              LookupFilter::Any);
-        named = declared_or_none(x.unknown_entity);
+        named = declared_or_none(index_of(x.unknown_entity));
         if (!named)
-            named = declared_or_none(x.entity);
+            named = declared_or_none(index_of(x.entity));
         if (x.ambiguous || !named)
             return not_supported_because(
                 n, "temp.mem.func",
@@ -2161,10 +2163,11 @@ AnalysisResult SemanticAnalysis::define_member_template(uint32_t member,
                 scope_at(c), tokens.identifier(nested.inner.token()),
                 LookupFilter::Any);
             if (found.ambiguous || !found.entity ||
-                entity_table[found.entity].kind != Entity::Kind::ClassType)
+                entity_table[index_of(found.entity)].kind !=
+                    Entity::Kind::ClassType)
                 return member_definition_unsupported(o.declaration, recorded,
                                                      unsupported.size());
-            c = found.entity;
+            c = index_of(found.entity);
         }
         return define_member_class_template_of(class_of(c), o.declaration,
                                                o.inner, o.definition, recorded);
@@ -2179,10 +2182,11 @@ AnalysisResult SemanticAnalysis::define_member_template(uint32_t member,
             lookup_qualified(scope_at(c), tokens.identifier(path.inner.token()),
                              LookupFilter::Any);
         if (found.ambiguous || !found.entity ||
-            entity_table[found.entity].kind != Entity::Kind::ClassType)
+            entity_table[index_of(found.entity)].kind !=
+                Entity::Kind::ClassType)
             return member_definition_unsupported(o.declaration, recorded,
                                                  unsupported.size());
-        c = found.entity;
+        c = index_of(found.entity);
         /* [temp.inst]/2: a member class of a class template specialization is
            not instantiated until needed; defer its out-of-class member
            template definitions until the member class itself is defined. */

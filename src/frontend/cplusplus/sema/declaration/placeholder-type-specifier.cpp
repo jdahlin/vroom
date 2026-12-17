@@ -957,7 +957,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
                          declared);
     entity_table[f].type = function_returning(entity_table[f].type, deduced);
     for (DeclaredName &d : this->declared_names)
-        if (d.entity == f)
+        if (index_of(d.entity) == f)
             d.type = entity_table[f].type;
     return AnalysisResult::WellFormed;
 }

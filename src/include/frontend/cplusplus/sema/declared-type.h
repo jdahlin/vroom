@@ -54,6 +54,34 @@ class TypedefDeclaration;
 class TypeTransformation;
 class Variable;
 class VariableDeclaration;
+class Declared;
+
+} // namespace cplusplus::sema
+
+namespace cplusplus
+{
+/* a handle of no entity holds index 0; a Scope does not: 0 is the global
+   namespace */
+template <> inline constexpr bool zero_is_none<sema::Declared> = true;
+template <> inline constexpr bool zero_is_none<sema::Enumeration> = true;
+template <> inline constexpr bool zero_is_none<sema::Enumerator> = true;
+template <> inline constexpr bool zero_is_none<sema::Field> = true;
+template <> inline constexpr bool zero_is_none<sema::Function> = true;
+template <> inline constexpr bool zero_is_none<sema::Namespace> = true;
+template <> inline constexpr bool zero_is_none<sema::Pack> = true;
+template <> inline constexpr bool zero_is_none<sema::Specialization> = true;
+template <> inline constexpr bool zero_is_none<sema::StructuredBinding> = true;
+template <> inline constexpr bool zero_is_none<sema::Typedef> = true;
+template <> inline constexpr bool zero_is_none<sema::TypeTransformation> = true;
+template <> inline constexpr bool zero_is_none<sema::Variable> = true;
+template <> inline constexpr bool zero_is_none<sema::Class> = true;
+template <> inline constexpr bool zero_is_none<sema::DependentMember> = true;
+template <> inline constexpr bool zero_is_none<sema::DependentValue> = true;
+template <> inline constexpr bool zero_is_none<sema::DependentWritten> = true;
+} // namespace cplusplus
+
+namespace cplusplus::sema
+{
 
 /* what every handle is: one entity of the analysis's table */
 /* how a handle is made from its entity's index */
