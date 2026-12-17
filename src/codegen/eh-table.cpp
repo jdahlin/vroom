@@ -3,11 +3,23 @@
  * direct emitters and VIR's lowerings (doc/PLAN-vir-eh.md E3).  A call site's action says which catch
  * types its landing pad can handle: the chain of the handlers of the try blocks around the call,
  * innermost first, ending at the first catch (...), and a final filter 0 record when a cleanup runs on
- * the way and no catch (...) ends the chain.  [except.handle], Itanium C++ ABI 2.5.3 "Exception
- * Handling"; the encodings are GCC's (DW_EH_PE_pcrel|sdata4, the types indirect).
+ * the way and no catch (...) ends the chain.  [except.handle].
+ *
+ * Itanium C++ ABI: Exception Handling, https://itanium-cxx-abi.github.io/cxx-abi/abi-eh.html
+ *   (the personality routine's contract; it leaves the LSDA's layout to the implementation).
+ * The layout is GCC's, and the names here are those of its reader, libsupc++'s
+ *   https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=libstdc%2B%2B-v3/libsupc%2B%2B/eh_personality.cc
+ *   header: the LPStart encoding (DW_EH_PE_omit: landing pads from the function's start), the
+ *     ttype_encoding and TType's offset, the call_site_encoding and the call-site table's length;
+ *   call-site record: cs_start, cs_len, cs_lp, cs_action;
+ *   action record: ar_filter, ar_disp;
+ *   the type table (catch types, before TType) and the exception specification table (after it).
+ * The background: HP aC++ "Exception Handling Tables" 7.3 to 7.7,
+ *   https://itanium-cxx-abi.github.io/cxx-abi/exceptions.pdf
  */
 #include <array>
 #include "codegen-internal.h"
+#include "common/dwarf.h"
 #include "vir/vir.h"
 #include "common/span.h"
 namespace codegen
@@ -30,8 +42,8 @@ VPRIV uint32_t codegen_eh_type_index(CodegenContext *e, CodegenEhLsda *l,
     return l->type_count;
 }
 
-/* a filter's list in the exception specification table: its action field, -(1 + offset) as one sleb128
-   byte */
+/* a filter's list in the exception specification table: the action record's ar_filter,
+   -(1 + offset), as one sleb128 byte */
 static uint32_t codegen_eh_filter(CodegenContext *e, CodegenEhLsda *l,
                                   const CodegenEhChain *k)
 {
@@ -133,14 +145,15 @@ VPRIV uint32_t codegen_eh_action(CodegenContext *e, CodegenEhLsda *l,
     *o = *k;
     o->offset = static_cast<uint16_t>(l->action_size);
     for (uint32_t i = 0; i < records; i++) {
-        uint32_t f = 0;
+        uint32_t ar_filter = 0;
 
         if (i < k->count && k->types[i] == CODEGEN_EH_FILTER)
-            f = codegen::codegen_eh_filter(e, l, k);
+            ar_filter = codegen::codegen_eh_filter(e, l, k);
         else if (i < k->count)
-            f = codegen_eh_type_index(e, l, k->types[i]);
+            ar_filter = codegen_eh_type_index(e, l, k->types[i]);
         l->actions[l->action_size++] =
-            static_cast<uint8_t>(f); /* sleb128, below 64 */
+            static_cast<uint8_t>(ar_filter); /* sleb128, below 64 */
+        /* ar_disp: from its own place to the next record */
         if (i + 1 < records) {
             l->actions[l->action_size++] = 1;
         } else {
@@ -150,23 +163,33 @@ VPRIV uint32_t codegen_eh_action(CodegenContext *e, CodegenEhLsda *l,
     return o->offset + 1u;
 }
 
+/* the LSDA's header: the LPStart encoding, the ttype_encoding and (with a type table) TType's
+   offset, the call_site_encoding and the call-site table's length */
 VPRIV void codegen_eh_table_begin(common::Tbuf *b, const CodegenEhLsda *l,
                                   uint32_t id)
 {
+    constexpr unsigned lpstart_encoding = dwarf::DW_EH_PE_omit;
+    constexpr unsigned ttype_encoding = dwarf::DW_EH_PE_indirect |
+                                        dwarf::DW_EH_PE_pcrel |
+                                        dwarf::DW_EH_PE_sdata4;
+    constexpr unsigned call_site_encoding = dwarf::DW_EH_PE_uleb128;
+
     common::vtext_string_append(b, "\t.p2align\t2\n");
     if (l->type_count || l->spec_size)
         common::vtext_format_append(
             b,
-            ".Lvcclsda%u:\n\t.byte\t255\n\t.byte\t155\n\t.uleb128 "
-            ".Lvccttb%u-.Lvccttr%u\n.Lvccttr%u:\n\t.byte\t1\n\t.uleb128 "
+            ".Lvcclsda%u:\n\t.byte\t%u\n\t.byte\t%u\n\t.uleb128 "
+            ".Lvccttb%u-.Lvccttr%u\n.Lvccttr%u:\n\t.byte\t%u\n\t.uleb128 "
             ".Lvcccse%u-.Lvcccsb%u\n.Lvcccsb%u:\n",
-            id, id, id, id, id, id, id);
+            id, lpstart_encoding, ttype_encoding, id, id, id,
+            call_site_encoding, id, id, id);
     else
         common::vtext_format_append(
             b,
-            ".Lvcclsda%u:\n\t.byte\t255\n\t.byte\t255\n\t.byte\t1\n\t.uleb128 "
-            ".Lvcccse%u-.Lvcccsb%u\n.Lvcccsb%u:\n",
-            id, id, id, id);
+            ".Lvcclsda%u:\n\t.byte\t%u\n\t.byte\t%u\n\t.byte\t%u\n"
+            "\t.uleb128 .Lvcccse%u-.Lvcccsb%u\n.Lvcccsb%u:\n",
+            id, lpstart_encoding, unsigned{dwarf::DW_EH_PE_omit},
+            call_site_encoding, id, id, id);
 }
 
 VPRIV void codegen_eh_table_end(common::Tbuf *b, cc::Context *c,

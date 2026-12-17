@@ -1,7 +1,11 @@
-/* Writing .eh_frame_hdr (lld's EhFrameHeader::write). */
+/* Writing .eh_frame_hdr (lld's EhFrameHeader::write).  Its fields: version, eh_frame_ptr_enc,
+   fde_count_enc, table_enc, eh_frame_ptr, fde_count and the binary search table of (initial
+   location, FDE address): Linux Standard Base Core, "The .eh_frame_hdr section",
+   https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/ehframechpt.html */
 
 #include <algorithm>
 #include "ld-internal.h"
+#include "common/dwarf.h"
 #include "common/span.h"
 
 namespace ld
@@ -43,10 +47,11 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
 
         if (!k)
             ehva = ctx->script.sections.v[fo].address;
-        t[n].pc = fva + 8 +
-                  static_cast<uint64_t>(
-                      static_cast<int64_t>(static_cast<int32_t>(ld::u32_load(
-                          b + 8)))); /* pc_begin: pcrel sdata4 (vcc, clang) */
+        t[n].pc =
+            fva + 8 +
+            static_cast<uint64_t>(
+                static_cast<int64_t>(static_cast<int32_t>(ld::u32_load(
+                    b + 8)))); /* initial_location: pcrel sdata4 (vcc, clang) */
         t[n].fde = fva;
         n++;
     }
@@ -72,10 +77,11 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
         if (!m || entry.pc != t[m - 1].pc) {
             t[m++] = entry;
         }
-    h[0] = 1;
-    h[1] = 0x1b; /* DW_EH_PE_pcrel | sdata4 */
-    h[2] = 0x03; /* udata4 */
-    h[3] = 0x3b; /* DW_EH_PE_datarel | sdata4 */
+    h[0] = 1; /* version */
+    /* eh_frame_ptr_enc, fde_count_enc, table_enc */
+    h[1] = dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4;
+    h[2] = dwarf::DW_EH_PE_udata4;
+    h[3] = dwarf::DW_EH_PE_datarel | dwarf::DW_EH_PE_sdata4;
     ld::u32_store(h + 4, static_cast<uint32_t>(ehva - (hva + 4)));
     ld::u32_store(h + 8, m);
     for (uint32_t k = 0; k < m; k++) {

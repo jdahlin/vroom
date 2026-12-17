@@ -50,7 +50,10 @@ static uint32_t x64_eh_site_action(CodegenContext *e, uint32_t node)
     memset(&k, 0, sizeof k);
     if (W->eh_vir)
         return W->eh_action[node];
-    if (node == UINT32_MAX) { /* (the terminate pad: catch (...)) */
+    if (node == UINT32_MAX) { /* (the terminate pad: catch (...)) .
+   Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
+   landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
+   the layout and names: codegen/eh-table.cpp */
         k.types[k.count++] = 0;
         k.closed = true;
     } else
@@ -64,17 +67,17 @@ VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
     WalkState *W = e->walk_state;
     cc::Context *c = e->compile_context;
     uint32_t f = W->function_symbol;
-    auto *action = static_cast<uint32_t *>(
+    auto *cs_action = static_cast<uint32_t *>(
         calloc(2 * static_cast<size_t>(W->eh_nsites) + 1, sizeof(uint32_t)));
-    uint32_t *pads = nullptr;
-    if (action) {
-        pads = action + W->eh_nsites;
+    uint32_t *landing_pads = nullptr;
+    if (cs_action) {
+        landing_pads = cs_action + W->eh_nsites;
     } else {
-        pads = nullptr;
+        landing_pads = nullptr;
     }
     bool term = W->eh_term && W->eh_seen && W->eh_seen[W->eh_term];
 
-    if (!action)
+    if (!cs_action)
         common::out_of_memory();
 
     for (uint32_t k = 0; k < W->eh_nsites; k++) {
@@ -89,11 +92,11 @@ VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
             pad = 0, m = 0;
         if (pad && !W->eh_seen[pad])
             pad = 0;
-        pads[k] = pad;
+        landing_pads[k] = pad;
         if (pad) {
-            action[k] = x64_eh_site_action(e, m);
+            cs_action[k] = x64_eh_site_action(e, m);
         } else {
-            action[k] = 0;
+            cs_action[k] = 0;
         }
     }
     codegen_eh_table_begin(b, &W->eh_lsda, f);
@@ -135,17 +138,17 @@ VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
         common::vtext_format_append(
             b, "\n\t.uleb128 .Lvcceh%u_%u-.Lvcceh%u_%u\n", f,
             W->eh_sites[k].end, f, W->eh_sites[k].begin);
-        if (pads[k]) {
+        if (landing_pads[k]) {
             common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
-                                        pads[k]);
+                                        landing_pads[k]);
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else
             common::vtext_string_append(b, "\t.byte\t0\n");
-        common::vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
+        common::vtext_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
     }
     gap(0);
     codegen_eh_table_end(b, c, &W->eh_lsda, f);
-    free(action);
+    free(cs_action);
 }
 } // namespace codegen

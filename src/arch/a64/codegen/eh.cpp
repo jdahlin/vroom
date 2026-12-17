@@ -33,7 +33,7 @@ VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
         if (e->eh_nodes[k].pad == label)
             return k;
     if (e->eh_node_count + 1 >= e->eh_node_capacity)
-        codegen_fatal_report(e, 0, "too many landing pads");
+        codegen_fatal_report(e, 0, "too many landing landing_pads");
     uint32_t k = ++e->eh_node_count;
 
     e->eh_nodes[k] = VCC_LITERAL(struct CodegenEhNode, .symbol = 0, .parent = 0,
@@ -95,15 +95,18 @@ VPRIV bool a64_eh_wanted(const CodegenContext *e)
     return any;
 }
 
-/* the function's exception table, after its code: .cfi_lsda named it */
+/* the function's exception table, after its code: .cfi_lsda named it .
+   Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
+   landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
+   the layout and names: codegen/eh-table.cpp */
 VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
     bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
-    auto *action = static_cast<uint32_t *>(
+    auto *cs_action = static_cast<uint32_t *>(
              calloc(e->eh_site_count + 1, sizeof(uint32_t))),
-         *pads = static_cast<uint32_t *>(
+         *landing_pads = static_cast<uint32_t *>(
              calloc(e->eh_site_count + 1, sizeof(uint32_t)));
 
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
@@ -121,11 +124,11 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
             pad = e->eh_nodes[t->node].pad;
         if (pad && !seen[pad])
             pad = 0;
-        pads[k] = pad;
+        landing_pads[k] = pad;
         if (!pad)
             continue;
         if (!in_pad && e->eh_nodes[t->node].vir) {
-            action[k] = e->eh_nodes[t->node].action;
+            cs_action[k] = e->eh_nodes[t->node].action;
             continue;
         }
         if (in_pad) {
@@ -134,7 +137,7 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
         } else
             for (uint32_t m = t->node; m; m = e->eh_nodes[m].parent)
                 codegen_eh_chain_node(&chain, c, e->eh_nodes[m].symbol);
-        action[k] = codegen_eh_action(e, &e->eh_lsda, &chain);
+        cs_action[k] = codegen_eh_action(e, &e->eh_lsda, &chain);
     }
     common::vtext_string_append(
         b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
@@ -179,19 +182,19 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
         common::vtext_char_append(b, '-');
         a64_print_label(b, s, t->begin);
         common::vtext_char_append(b, '\n');
-        if (pads[k]) {
+        if (landing_pads[k]) {
             common::vtext_string_append(b, "\t.uleb128 ");
-            a64_print_label(b, s, pads[k]);
+            a64_print_label(b, s, landing_pads[k]);
             common::vtext_char_append(b, '-');
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else
             common::vtext_string_append(b, "\t.byte\t0\n");
-        common::vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
+        common::vtext_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
     }
     gap(0);
     codegen_eh_table_end(b, c, &e->eh_lsda, s);
     common::vtext_string_append(b, "\t.popsection\n");
-    free(seen), free(action), free(pads);
+    free(seen), free(cs_action), free(landing_pads);
 }
 } // namespace codegen
