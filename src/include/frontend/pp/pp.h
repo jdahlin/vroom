@@ -128,6 +128,7 @@ struct Opts {
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-use-enum-class): bits of one field
 enum CxxDialect : unsigned {
     CxxDialectGnu = 1,
     CxxDialectMicrosoft = 2,
@@ -173,7 +174,7 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main);
  * state with prefix_share() and goes on with main_enter().  P outlives them.
  */
 void prefix_track(Context *p);
-void prefix_share(Context *unit, const Context *prefix);
+void prefix_share(Context *p, const Context *from);
 /* -fcxx-prefix-checked: what the prefix read is hidden until the unit
    includes it */
 void prefix_hide(Context *p);

@@ -350,6 +350,9 @@ static const auto builtins_not_had = std::to_array<const char *const>({
     "__builtin_is_implicit_lifetime",
     "__builtin_is_within_lifetime",
     "__builtin_lt_synthesizes_from_spaceship",
+    "__builtin_ms_va_copy",
+    "__builtin_ms_va_end",
+    "__builtin_ms_va_start",
     "__builtin_operator_delete",
     "__builtin_operator_new",
     "__is_trivially_equality_comparable",
@@ -396,6 +399,9 @@ static bool builtin_is_implemented(const char *name, size_t length)
 static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
                                   const char *name, size_t length)
 {
+    /* folded by the front end itself ([meta.const.eval]), not an evaluator */
+    if (length == 31 && !memcmp(name, "__builtin_is_constant_evaluated", 31))
+        return true;
     int claim = vfold_claim(name, length, 1);
     if (claim >= 0)
         return claim != 0;
