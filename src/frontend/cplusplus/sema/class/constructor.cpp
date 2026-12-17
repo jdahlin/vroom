@@ -235,7 +235,8 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     if (inner.is(SyntaxKind::MemberDeclaration)) {
         SyntaxRef only = sole_decl_specifier(inner);
         if (only && only.is(SyntaxKind::ClassSpecifier)) {
-            EntityIndex saved = current_scope, saved_class = defining_class;
+            EntityIndex saved = current_scope,
+                        saved_class = scope_of(defining_class);
             current_scope = c;
             defining_class = {};
             AnalysisResult r = class_template_definition(n, only);
@@ -3817,7 +3818,7 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
                                                   TokenIndex at,
                                                   sema::Class base)
 {
-    EntityIndex c = defining_class;
+    EntityIndex c = scope_of(defining_class);
     EntityIndex b = {};
     for (EntityIndex k : bases_of(c)) {
         if (entity_table[k].type.unqualified() ==
@@ -4818,7 +4819,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     function_ref = RefQualifier::None;
     function_parameters.clear();
     /* [class.access]/6, as init_declarators */
-    EntityIndex context = declarator_access_class(n);
+    EntityIndex context = scope_of(declarator_access_class(n));
     if (!context)
         context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, context);

@@ -851,7 +851,8 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                 entity_table[arg.entity].kind != Entity::Kind::ClassType ||
                 entity_table[arg.entity].details().size)
                 continue;
-            bool self = defining_class && arg.entity == defining_class;
+            bool self =
+                defining_class && arg.entity == scope_of(defining_class);
             /* a specialization that is itself waiting for the class being
                defined (an iterator of it, named in its member-specification)
                is incomplete for as long as that class is */
@@ -859,7 +860,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                 for (const DeferredClassInstantiation &d :
                      deferred_class_instantiations)
                     self |= d.specialization == arg.entity &&
-                            d.owner == defining_class;
+                            d.owner == scope_of(defining_class);
             incomplete_argument |= self || member_return_type;
             defining_argument |= self;
         }
@@ -933,11 +934,11 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                  deferred_class_instantiations)
                 deferred |= d.index == k;
             if (!deferred)
-                deferred_class_instantiations.append(
-                    DeferredClassInstantiation{.owner = defining_class,
-                                               .at = at,
-                                               .index = k,
-                                               .specialization = c});
+                deferred_class_instantiations.append(DeferredClassInstantiation{
+                    .owner = scope_of(defining_class),
+                    .at = at,
+                    .index = k,
+                    .specialization = c});
         }
         /* named again where no complete type is needed: the use that needs
            it defines it (complete_instantiation) */
@@ -1027,7 +1028,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
         }
         if (defining_argument && defined_by && !declaring_specializations)
             deferred_class_instantiations.append(
-                DeferredClassInstantiation{.owner = defining_class,
+                DeferredClassInstantiation{.owner = scope_of(defining_class),
                                            .at = at,
                                            .index = index,
                                            .specialization = c});
@@ -1555,8 +1556,8 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
     }
     EntityIndex holder = {};
     if (!now)
-        holder = member_class_definition(
-            o, instantiations.at_index(index).specialization, class_name);
+        holder = scope_of(member_class_definition(
+            o, instantiations.at_index(index).specialization, class_name));
     if (holder) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */
@@ -2683,7 +2684,7 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
                                            SyntaxRef declaration)
 {
     c.scope = current_scope;
-    c.defining_class = defining_class;
+    c.defining_class = scope_of(defining_class);
     c.explicit_declaration_names = explicit_declaration_names;
     c.last_declared = last_declared;
     c.member_scope = template_member_scope;

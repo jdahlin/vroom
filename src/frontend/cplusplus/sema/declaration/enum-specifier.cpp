@@ -85,7 +85,7 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
             scoped = true;
         EntityIndex scope = current_scope;
         if (defining_class)
-            scope = defining_class;
+            scope = scope_of(defining_class);
         if (!scoped)
             note_unknown_scope(scope);
     }
@@ -240,7 +240,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        unscoped enumerators are declared there too */
     EntityIndex scope = current_scope;
     if (defining_class)
-        scope = defining_class;
+        scope = scope_of(defining_class);
     /* [dcl.enum]/4: a qualified enum-head-name redeclares an enumeration
        declared before; the redeclaration is in that enumeration's scope */
     if (qualifier) {
@@ -341,7 +341,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
        the member's access) */
-    if (redeclared && defining_class && scope == defining_class &&
+    if (redeclared && defining_class && scope == scope_of(defining_class) &&
         redeclaration->access() != declaration_access)
         return ill_formed_at_token(name_at,
                                    "the access of a member's redeclaration "
@@ -364,12 +364,12 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     /* [temp.inst]/3: a scoped member enumeration of a class template's
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
-        scope == defining_class &&
+        scope == scope_of(defining_class) &&
         implicitly_instantiated_class(class_of(scope))) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
         d.scope = current_scope;
-        d.defining_class = defining_class;
+        d.defining_class = scope_of(defining_class);
         d.specifier = n;
         d.declaration = current_declaration;
         d.class_instantiating = class_instantiating;

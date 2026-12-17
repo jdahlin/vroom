@@ -1754,7 +1754,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             return instantiate_class(n, ct, values.data(), values.size(), c);
         }
         current_scope = saved_scope;
-        defining_class = class_or_none(saved_class);
+        defining_class = saved_class;
         function_cv = saved_cv;
         function_ref = saved_ref;
         function_parameters =
@@ -2023,7 +2023,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         VTRY_SET(r, member_callee(callee, held, named_in, written, written_at));
         if (held) {
             bool ambiguous = false;
-            EntityIndex from = current_class();
+            EntityIndex from = scope_of(current_class());
             /* [class.access.base]/5: only a qualified name has a naming
                class of its own; an unqualified one is named where the
                lookup found it, as before */
@@ -2584,7 +2584,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         entity_table[set[0]].explicit_object && has_this_object()) {
         /* [over.call.func]/3: an unqualified call in a member function:
            the implied object argument is (*this) */
-        EntityIndex from = current_class();
+        EntityIndex from = scope_of(current_class());
         const sema::Class in = class_of(entity_table[set[0]].enclosing);
         bool ambiguous = false;
         if (from && (in == from || base_step(from, in, ambiguous)) &&

@@ -267,10 +267,10 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     if (defining_class && inner &&
         inner.is(SyntaxKind::MemberDeclaration,
                  SyntaxKind::TemplateDeclaration))
-        member_of = defining_class;
+        member_of = scope_of(defining_class);
     bool in_class = member_of != EntityIndex{};
-    ScopedValue<Optional<sema::Class>> member_specialization(
-        defining_class, class_or_none(defining_class));
+    ScopedValue<Optional<sema::Class>> member_specialization(defining_class,
+                                                             defining_class);
     ScopedValue<EntityIndex> member_scope(current_scope, current_scope);
 
     if (inner && (inner.is(SyntaxKind::SimpleDeclaration) || in_class)) {
@@ -1394,7 +1394,7 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
        or an enclosing namespace") */
     if (vt && defining_class && !qualifier &&
         entity_table[function_templates[vt].entity].enclosing !=
-            defining_class &&
+            scope_of(defining_class) &&
         is_class_entity(entity_table[function_templates[vt].entity].enclosing))
         return ill_formed(n,
                           "a member variable template's specialization "
@@ -2065,7 +2065,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        member templates are the class's own */
     EntityIndex member_of = m.qualifier;
     if (!member_of && specialization && !friend_of && defining_class)
-        member_of = defining_class;
+        member_of = scope_of(defining_class);
     /* [class.ctor]/1: a declarator-id that is the class's name declares a
        constructor, whose templates have no name to find */
     bool constructor = !friend_of && member_of && !m.destructor &&
@@ -2136,8 +2136,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
            of a member template the class itself declares; a name the
            class has no member of (an enclosing class's, a base's) names
            none (clang: "no function template matches") */
-        if (member_of && !m.qualifier && member_of == defining_class &&
-            !constructor &&
+        if (member_of && !m.qualifier &&
+            member_of == scope_of(defining_class) && !constructor &&
             !entity_table.find(member_of, tokens.identifier(m.id)))
             return ill_formed_at_token(
                 m.id,

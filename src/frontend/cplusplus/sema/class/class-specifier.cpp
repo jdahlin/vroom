@@ -121,7 +121,7 @@ AnalysisResult SemanticAnalysis::class_specifier(ClassSpecifier n,
        another class */
     EntityIndex held_in = current_scope;
     if (defining_class)
-        held_in = defining_class;
+        held_in = scope_of(defining_class);
     for (auto c : head.elements(1)) {
         if (!c.is_identifier())
             continue;
@@ -664,7 +664,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        called a local class."  Their members are analysed as a class of
        namespace scope's, but member functions (which would need a
        <nested-name> or <local-name> symbol) not yet */
-    EntityIndex outer = defining_class;
+    EntityIndex outer = scope_of(defining_class);
     EntityIndex scope = current_scope;
     if (outer)
         scope = outer;
@@ -2031,7 +2031,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
            entity_table[target].template_scope)
         target = entity_table[target].enclosing;
     if (is_namespace(target) && defining_class) {
-        target = defining_class;
+        target = scope_of(defining_class);
         while (!is_namespace(target) &&
                entity_table[target].kind == Entity::Kind::ClassType)
             target = entity_table[target].enclosing;
@@ -2068,7 +2068,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     if (sole && defining_class) {
         /* [class.nest]: a nested class declared; one declared before in
            the class is named again */
-        EntityIndex e4 = entity_table.find(defining_class, name);
+        EntityIndex e4 = entity_table.find(scope_of(defining_class), name);
         if (e4 && entity_table[e4].details().hidden_type)
             e4 = entity_table[e4].details().hidden_type;
         if (!e4) {
@@ -2076,15 +2076,16 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                a nested class Y may be declared in class X and later defined
                in the definition of class X or be later defined in a
                namespace scope enclosing the definition of class X." */
-            c = declare_class(defining_class, name, is_union, n.first_token());
+            c = declare_class(scope_of(defining_class), name, is_union,
+                              n.first_token());
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
-                entity_table[defining_class].linkage_of_name;
+                entity_table[scope_of(defining_class)].linkage_of_name;
             type = entity_table[c].type.unqualified();
             return declared(c);
         }
         if (entity_table[e4].kind != Entity::Kind::ClassType ||
-            entity_table[e4].enclosing != defining_class)
+            entity_table[e4].enclosing != scope_of(defining_class))
             return not_supported_because(
                 n, "class.nest",
                 "a nested class declaration of a name bound to something else");
@@ -2417,7 +2418,8 @@ bool SemanticAnalysis::accessible(EntityIndex member,
          entity_table[naming].instantiation) ||
         (object_class && entity_table[object_class].instantiation))
         argument_named = true;
-    for (EntityIndex k = current_class(); k; k = entity_table[k].enclosing) {
+    for (EntityIndex k = scope_of(current_class()); k;
+         k = entity_table[k].enclosing) {
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
             break;
@@ -2525,7 +2527,7 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
         }
     /* (a default argument is checked in its function's declaration:
        [class.access]/8, a friend function's has the friend's access) */
-    EntityIndex starts[5] = {0, defining_class, 0, access_class,
+    EntityIndex starts[5] = {0, scope_of(defining_class), 0, access_class,
                              default_argument_function};
     if (function_state.active)
         starts[0] = function_state.function;
@@ -2579,7 +2581,7 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
             (object_class != r.c &&
              !base_step(object_class, class_of(r.c), ambiguous)))
             continue;
-        EntityIndex here = current_class();
+        EntityIndex here = scope_of(current_class());
         if (r.access == Access::Public ||
             (here &&
              (here == r.c || base_step(here, class_of(r.c), ambiguous))))
@@ -2733,8 +2735,8 @@ bool SemanticAnalysis::accessible_through(EntityIndex member,
         in_friend_of(class_of(object_class)) ||
         friend_of_using_class(object_class, x.enclosing, x.name))
         return true;
-    std::array<EntityIndex, 4> starts = {EntityIndex{}, defining_class,
-                                         EntityIndex{}, access_class};
+    std::array<EntityIndex, 4> starts = {
+        EntityIndex{}, scope_of(defining_class), EntityIndex{}, access_class};
     if (function_state.active)
         starts[0] = function_state.function;
     if (!is_namespace(current_scope))
@@ -2760,7 +2762,7 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
         return false;
     if (in_friend_of(naming))
         return true;
-    EntityIndex starts[4] = {{}, defining_class, {}, access_class};
+    EntityIndex starts[4] = {{}, scope_of(defining_class), {}, access_class};
     if (function_state.active)
         starts[0] = function_state.function;
     if (!is_namespace(current_scope))

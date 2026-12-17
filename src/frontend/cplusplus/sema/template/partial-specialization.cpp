@@ -1219,7 +1219,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
            now (a use while a class is instantiated): lookup_unqualified
            would start in that class and not reach the namespace the
            template is in, and no partial specialization would match */
-        EntityIndex class_kept = defining_class;
+        EntityIndex class_kept = scope_of(defining_class);
         if (is_namespace(entity_table[s.entity].enclosing))
             class_kept = 0;
         ScopedValue<Optional<sema::Class>> not_in_class(

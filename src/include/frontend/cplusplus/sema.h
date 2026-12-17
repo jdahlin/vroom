@@ -2882,6 +2882,8 @@ class SemanticAnalysis
     sema::Class class_of(EntityIndex e) const;
     /* none for EntityIndex{} */
     Optional<sema::Class> class_or_none(EntityIndex e) const;
+    /* the scope c is, for a lookup; EntityIndex{}, no scope, for none */
+    static EntityIndex scope_of(Optional<sema::Class> c);
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */

@@ -855,7 +855,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     if (dynamic_exceptions &&
         !(may_qualify &&
           tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-          defining_class && entity_table[defining_class].instantiation)) {
+          defining_class &&
+          entity_table[scope_of(defining_class)].instantiation)) {
         /* [diff.cpp14.except]/1: removed from C++17; clang's error,
            -Wno-dynamic-exception-spec turns it off, and keeps the
            function; an error of the template's definition, whatever the
@@ -887,7 +888,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
               !strcmp(unsupported[unsupported_before].subclause,
                       "basic.lookup.unqual")) ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)) &&
-            defining_class && entity_table[defining_class].instantiation;
+            defining_class &&
+            entity_table[scope_of(defining_class)].instantiation;
         if (lazy) {
             undo_substitution(listed_mark);
             unsupported.resize(unsupported_before);
@@ -911,7 +913,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             }
         } else if (listed == AnalysisResult::Unsupported && may_qualify &&
                    defining_class &&
-                   !entity_table[defining_class].instantiation) {
+                   !entity_table[scope_of(defining_class)].instantiation) {
             /* [class.mem]/6: a member's exception specification is a
                complete-class context: a type declared later in the class
                is not found here yet; the specification is analysed at the
@@ -959,10 +961,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [temp.inst]/15's specification, which is not instantiated yet: one
        that needs itself without end is not accepted for that */
     if (exceptions && may_qualify && defining_class &&
-        entity_table[defining_class].instantiation && !guide &&
+        entity_table[scope_of(defining_class)].instantiation && !guide &&
         noexcept_needs_itself(exceptions.first_token() - 1,
                               exceptions.end_token(),
-                              entity_table[defining_class].name))
+                              entity_table[scope_of(defining_class)].name))
         return not_supported_because(
             exceptions, "temp.inst",
             "an exception specification that needs itself through its own "
@@ -979,7 +981,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            needs is never analysed, libstdc++'s unique_ptr<void>::operator*
            with noexcept(noexcept(*declval<void *>())) */
         if (may_qualify && defining_class &&
-            entity_table[defining_class].instantiation)
+            entity_table[scope_of(defining_class)].instantiation)
             tentative = true;
         SubstitutionMark noexcept_mark = mark_substitution();
         size_t unsupported_before = unsupported.size();
@@ -1023,7 +1025,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* ([impl.clang] a member function so declared is kept: the class
            may lack it here) */
         if (defines_function(parameters) && defining_class)
-            classes_kept_ill_formed.append(defining_class);
+            classes_kept_ill_formed.append(scope_of(defining_class));
         if (defines_function(parameters))
             return ill_formed(parameters,
                               "the return type of a function definition "

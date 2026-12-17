@@ -43,15 +43,16 @@ AnalysisResult SemanticAnalysis::this_pointer(TokenIndex t,
 bool SemanticAnalysis::this_outside_local_class() const
 {
     EntityIndex e = function_state.this_entity;
-    if (!e || !defining_class || entity_table[defining_class].details().lambda)
+    if (!e || !defining_class ||
+        entity_table[scope_of(defining_class)].details().lambda)
         return false;
     const struct Type &pointee =
         type_table[type_table[entity_table[e].type.unqualified()]
                        .operand.unqualified()];
     if (pointee.kind != Type::Kind::ClassType ||
-        pointee.entity == defining_class)
+        pointee.entity == scope_of(defining_class))
         return false;
-    for (EntityIndex s = entity_table[defining_class].enclosing; s;
+    for (EntityIndex s = entity_table[scope_of(defining_class)].enclosing; s;
          s = entity_table[s].enclosing) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
@@ -486,9 +487,9 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         }
         member_of = entity_table[object].enclosing;
     }
-    EntityIndex cls = current_class();
+    EntityIndex cls = scope_of(current_class());
     if (!cls)
-        cls = defining_class;
+        cls = scope_of(defining_class);
     bool of_current = cls && (member_of == cls ||
                               base_step(cls, class_of(member_of), ambiguous));
     ExpressionMeaning object;
@@ -1020,9 +1021,9 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
        ([expr.prim.this]/2) the members declared so far are found */
     bool declarator_of_class =
         !entity_table[c].details().size && entity_table[c].defined &&
-        in_declarator_with_this() && c == function_state.this_class;
+        in_declarator_with_this() && c == scope_of(function_state.this_class);
     bool in_definition = false;
-    for (EntityIndex d = defining_class; d && !in_definition;
+    for (EntityIndex d = scope_of(defining_class); d && !in_definition;
          d = entity_table[d].enclosing)
         if (d == c)
             in_definition = true;

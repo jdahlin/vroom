@@ -451,13 +451,13 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
          (first == template_member_scope &&
           is_namespace(entity_table[first].enclosing))) &&
         defining_class)
-        first = defining_class;
+        first = scope_of(defining_class);
     /* (a member class template's specialization, defined in its
        enclosing class's scope: the specialization's first) */
-    for (EntityIndex s = defining_class; s && !is_namespace(first);
+    for (EntityIndex s = scope_of(defining_class); s && !is_namespace(first);
          s = entity_table[s].enclosing)
         if (entity_table[s].enclosing == first) {
-            first = defining_class;
+            first = scope_of(defining_class);
             break;
         }
     bool from_alias = false;
@@ -1432,7 +1432,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             const Entity &x = entity_table[st.entity];
             if (!incomplete_allowed &&
                 !entity_table[st.entity].details().size &&
-                st.entity != defining_class && !x.defined) {
+                st.entity != scope_of(defining_class) && !x.defined) {
                 /* a specialization of a class template that has no
                    definition for it (no primary definition, no matching
                    partial specialization) is incomplete: a name looked up
@@ -1574,7 +1574,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             require_complete(e);
         if (entity_table[e].kind == Entity::Kind::ClassType &&
             !entity_table[e].details().size && entity_table[e].instantiation &&
-            e != defining_class && !entity_table[e].defined) {
+            e != scope_of(defining_class) && !entity_table[e].defined) {
             uint32_t k = entity_table[e].instantiation.index();
             EntityIndex t_ent = instantiations.at_index(k).template_entity;
             TemplateRef ct = entity_table[t_ent].template_record;
@@ -1621,13 +1621,13 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             /* [basic.lookup.qual]/1 with [class.qual]: the class's members
                are looked up, so it is complete or being defined */
             if (!incomplete_allowed && !entity_table[e].details().size &&
-                e != defining_class && !x.defined) {
+                e != scope_of(defining_class) && !x.defined) {
                 /* [temp.deduct]/8: in a substitution, a member of a class
                    that is no specialization and has no definition is a
                    failure of deduction (a partial specialization's
                    enable_if_t<T::k> where T is only declared) */
                 bool open = false;
-                for (EntityIndex c = defining_class; c;
+                for (EntityIndex c = scope_of(defining_class); c;
                      c = entity_table[c].enclosing)
                     if (c == e)
                         open = true;

@@ -1953,7 +1953,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         if (flexible)
             count = 0;
     } else {
-        c_entity = evaluated_class(t);
+        c_entity = scope_of(evaluated_class(t));
         if (!c_entity)
             return CONST_UNKNOWN;
         const Entity &c = entity_table[c_entity];
@@ -9498,7 +9498,7 @@ void SemanticAnalysis::postponed_body_candidates(EntityIndex f, size_t from,
     if (entity_table[entity_table[f].enclosing].kind !=
             Entity::Kind::ClassType &&
         declared_defaulted(f))
-        owner = defaulted_comparison_class(f);
+        owner = scope_of(defaulted_comparison_class(f));
     EntityIndex keys[4] = {f, entity_table[f].enclosing, owner, {}};
     for (size_t k = 0; k < 4; k++) {
         if (k == 1 && keys[1] == keys[0])
@@ -9527,7 +9527,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
                      entity_table[of].instantiation;
     /* (a class's: a function of a namespace the class is in is no member
        of a class being defined) */
-    for (EntityIndex d = defining_class;
+    for (EntityIndex d = scope_of(defining_class);
          d && !on_demand && is_class_entity(entity_table[f].enclosing);
          d = entity_table[d].enclosing)
         if (d == entity_table[f].enclosing)
@@ -9624,7 +9624,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             EntityIndex owner = entity_table[f].enclosing;
             if (entity_table[owner].kind != Entity::Kind::ClassType &&
                 declared_defaulted(f))
-                owner = defaulted_comparison_class(f);
+                owner = scope_of(defaulted_comparison_class(f));
             if (b.c != owner ||
                 !(entity_table[f].implicit || declared_defaulted(f)))
                 continue;
@@ -9643,7 +9643,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             continue;
         }
         bool still_defining = false;
-        for (EntityIndex d = defining_class; d && !on_demand;
+        for (EntityIndex d = scope_of(defining_class); d && !on_demand;
              d = entity_table[d].enclosing)
             if (d == b.c)
                 still_defining = true;
@@ -10228,7 +10228,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         if (!body && !state.potential && !entity_table[f].definition &&
             !entity_table[f].details().held_because[0] &&
             is_class_entity(entity_table[f].enclosing)) {
-            for (EntityIndex d = defining_class; d;
+            for (EntityIndex d = scope_of(defining_class); d;
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)
                     return CONST_NOT_CONSTANT_NOTE(
@@ -10512,7 +10512,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                             ctor_class)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::undefined_function);
-                    for (EntityIndex d = defining_class; d;
+                    for (EntityIndex d = scope_of(defining_class); d;
                          d = entity_table[d].enclosing)
                         if (d == ctor_class)
                             return CONST_NOT_CONSTANT_NOTE(

@@ -383,7 +383,8 @@ sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, EntityIndex scope,
         if (within_unnamed_namespace(scope))
             x.linkage_of_name = Entity::Linkage::Internal;
     } else if (defining_class) {
-        x.linkage_of_name = entity_table[defining_class].linkage_of_name;
+        x.linkage_of_name =
+            entity_table[scope_of(defining_class)].linkage_of_name;
     }
     x.type = QualifiedType::make(
         type_table.of_entity(Type::Kind::Enumeration, e), cv_none);

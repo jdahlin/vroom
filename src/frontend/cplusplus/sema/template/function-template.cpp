@@ -249,7 +249,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     EntityIndex scope = 0;
     EntityIndex lookup_outer = outer;
     if (defining_class)
-        lookup_outer = defining_class;
+        lookup_outer = scope_of(defining_class);
     VTRY(declared, template_parameter_scope(n, parameters, lookup_outer, 0,
                                             index, scope, first));
     Specified s;

@@ -1038,8 +1038,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
         }
         step = nonvirtual_step(derived, to);
         if (check_access && entity_table[step].access != Access::Public &&
-            access_enclosing_class() != c && !in_friend_of(derived)) {
-            EntityIndex cur = access_enclosing_class();
+            scope_of(access_enclosing_class()) != c && !in_friend_of(derived)) {
+            EntityIndex cur = scope_of(access_enclosing_class());
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
                same access rights as any other member. */
@@ -1459,7 +1459,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                     bool friend_of_derived) -> bool {
         bool inside = in_friend_of(class_of(cur_class));
         bool derived = inside || friend_of_derived;
-        for (EntityIndex enc = access_enclosing_class(); enc;
+        for (EntityIndex enc = scope_of(access_enclosing_class()); enc;
              enc = entity_table[enc].enclosing) {
             if (entity_table[enc].kind != Entity::Kind::ClassType)
                 continue;

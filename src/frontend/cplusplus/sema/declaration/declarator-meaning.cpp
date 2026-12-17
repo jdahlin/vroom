@@ -1937,7 +1937,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
            a template's parameters make a scope that is_block_scope takes
            for a block's: neither is judged) */
         if (function_state.active ||
-            (defining_class && scope.entity != defining_class &&
+            (defining_class && scope.entity != scope_of(defining_class) &&
              !tokens.files.behavior.microsoft_extensions))
             return ill_formed(nested,
                               "a qualified declarator at block or class scope",
@@ -1945,7 +1945,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
         /* [dcl.meaning]/1: a member declaration qualified by its own class
            is clang's "extra qualification on member", an error outside
            Microsoft mode [impl.clang] */
-        if (defining_class && scope.entity == defining_class &&
+        if (defining_class && scope.entity == scope_of(defining_class) &&
             !function_state.active &&
             !tokens.files.behavior.microsoft_extensions) {
             if (friend_declarator)
@@ -1962,7 +1962,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
         /* [ext:microsoft_declspec] in Microsoft mode the qualification is
            extra (clang: -Wmicrosoft-extra-qualification): the member is
            declared as if unqualified */
-        if (defining_class && scope.entity == defining_class &&
+        if (defining_class && scope.entity == scope_of(defining_class) &&
             !friend_declarator)
             return AnalysisResult::WellFormed;
         return not_supported_because(
@@ -1974,20 +1974,21 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
        ([impl.clang] which clang still searches after the namespace's
        scopes, friend_lookup_class) */
     if (is_namespace(scope.entity) && friend_declarator && defining_class)
-        friend_lookup_class = defining_class;
+        friend_lookup_class = scope_of(defining_class);
     /* C++03 [class.friend]/2 named "functions ... of other classes": a
        friend member function of the class being defined is ill-formed
        before C++11, which allows it (CWG372; [impl.clang] "friends cannot
        be members of the declaring class" in C++98 only) */
-    if (friend_declarator && defining_class && scope.entity == defining_class &&
+    if (friend_declarator && defining_class &&
+        scope.entity == scope_of(defining_class) &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus11)
         return ill_formed(nested,
                           "a friend function of a class is no member of "
                           "that class before C++11",
                           "class.friend");
     /* (from C++11 it is the member the class declared before it) */
-    bool own_member_friend =
-        friend_declarator && defining_class && scope.entity == defining_class;
+    bool own_member_friend = friend_declarator && defining_class &&
+                             scope.entity == scope_of(defining_class);
     defining_class = {};
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
@@ -2443,7 +2444,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                member's, else the class being defined, = default's) */
             EntityIndex owner = special_member_class;
             if (!owner)
-                owner = defining_class;
+                owner = scope_of(defining_class);
             VTRY(r, destructor_template_id(class_id, class_of(owner)));
             head = SyntaxRef(class_id).simple_template_id().template_name();
         }

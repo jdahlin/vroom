@@ -209,7 +209,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     LambdaContext l;
     l.at = n;
     l.enclosing_function = function_state.function;
-    l.enclosing_class = function_state.this_class;
+    l.enclosing_class = scope_of(function_state.this_class);
     /* the type of this where the lambda-expression is: in an enclosing
        lambda's body, the one it captured (a copy of *this is that
        lambda's member, const unless it is mutable) */
@@ -265,7 +265,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     } else if (defining_class && !current_lambda() && !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
            (e.g. a static data member's initializer) is in the class's scope */
-        scope = defining_class;
+        scope = scope_of(defining_class);
     }
     /* the key of the closures kept: the member's, or a deduction's */
     EntityIndex kept_key = member;
@@ -451,7 +451,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     LambdaContext l;
     l.at = n;
     l.enclosing_function = function_state.function;
-    l.enclosing_class = function_state.this_class;
+    l.enclosing_class = scope_of(function_state.this_class);
     l.default_capture = CaptureDefault::Copy;
     if (function_state.this_entity)
         l.enclosing_this = entity_table[function_state.this_entity].type;

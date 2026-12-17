@@ -1,5 +1,5 @@
 cxx_friend_member_template_unqualified.cpp:5:3: error: the rules of [temp.mem] are not implemented yet: a member template that is no function or member declaration, or not in a class within a namespace
     5 |   template<class T> template<class U> friend void f();
-      |   ^ refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:270 (member_template_declaration)
-cxx_friend_member_template_unqualified.cpp:5:3: note: refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:270 (member_template_declaration)
+      |   ^ refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:271 (member_template_declaration)
+cxx_friend_member_template_unqualified.cpp:5:3: note: refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:271 (member_template_declaration)
 1 error generated.

@@ -343,8 +343,9 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
        arguments of a class nested in a class being defined wait for the
        enclosing class's closing } */
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == Entity::Kind::ClassType &&
-        entity_table[c].enclosing == defining_class)
+        entity_table[scope_of(defining_class)].kind ==
+            Entity::Kind::ClassType &&
+        entity_table[c].enclosing == scope_of(defining_class))
         return AnalysisResult::WellFormed;
     /* (an argument's analysis may complete a specialization, which defers
        its own and drains them here again: the entries are copied, claimed

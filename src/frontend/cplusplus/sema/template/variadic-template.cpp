@@ -337,14 +337,14 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
     /* (as lookup_unqualified: a member-specification's names first) */
     EntityIndex start = current_scope;
     if (is_namespace(start) && defining_class)
-        start = defining_class;
+        start = scope_of(defining_class);
     /* (a member class template's specialization, defined in its enclosing
        class's scope: the specialization's own scope holds its parameters'
        packs, as lookup_unqualified) */
-    for (EntityIndex s = defining_class; s && !is_namespace(start);
+    for (EntityIndex s = scope_of(defining_class); s && !is_namespace(start);
          s = entity_table[s].enclosing)
         if (entity_table[s].enclosing == start) {
-            start = defining_class;
+            start = scope_of(defining_class);
             break;
         }
     for (EntityIndex s = start;; s = entity_table[s].enclosing) {

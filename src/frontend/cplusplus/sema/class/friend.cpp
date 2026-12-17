@@ -156,7 +156,8 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
 {
     if (unrelated_access_context)
         return false;
-    std::array<EntityIndex, 4> starts = {0, defining_class, 0, access_class};
+    std::array<EntityIndex, 4> starts = {0, scope_of(defining_class), 0,
+                                         access_class};
     if (function_state.active)
         starts[0] = function_state.function;
     if (!is_namespace(current_scope))
@@ -1432,7 +1433,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
     /* [class.friend]/11, [namespace.memdef]/3: an unqualified name is not
        looked up in the class: its own member of the name is passed over */
     EntityIndex scope = current_scope;
-    EntityIndex in_class = defining_class;
+    EntityIndex in_class = scope_of(defining_class);
     SyntaxElement id = DeclaratorParts::of_declaration(n).id;
     SyntaxElement name;
     if (id.is(SyntaxKind::SimpleTemplateId))

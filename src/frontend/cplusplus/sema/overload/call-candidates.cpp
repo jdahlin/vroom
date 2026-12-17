@@ -216,7 +216,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     SemanticIndex implicit_this = {};
     if (!object && semantics[f.node].kind == SemanticNode::Kind::Entity &&
         has_this_object()) {
-        EntityIndex from = current_class();
+        EntityIndex from = scope_of(current_class());
         for (EntityIndex e : set) {
             EntityIndex in = entity_table[e].enclosing;
             bool ambiguous = false;
@@ -321,7 +321,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
                                 .accessed_through());
     EntityIndex access_class_of = object_class;
     if (!access_class_of)
-        access_class_of = using_naming_class(callee_at);
+        access_class_of = scope_of(using_naming_class(callee_at));
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
     VTRY(allowed, member_access_allowed(n.first_token(), c, access_class_of));
