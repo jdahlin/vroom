@@ -1016,8 +1016,8 @@ static void prefix_dependency(void *prefix, const char *path, bool system)
     size_t length = strlen(path) + 1;
     size_t at = built->dependency_paths.size();
     memcpy(built->dependency_paths.extend(length), path, length);
-    built->dependencies.append({.device = static_cast<uint64_t>(st.st_dev),
-                                .inode = static_cast<uint64_t>(st.st_ino),
+    built->dependencies.append({.device = st.st_dev,
+                                .inode = st.st_ino,
                                 .path = at,
                                 .system = system});
     compile_dependency(built->context, path, system);
