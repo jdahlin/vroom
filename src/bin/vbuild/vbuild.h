@@ -259,9 +259,6 @@ bool expand_response_files(const std::vector<std::string> &in,
                            const std::string &dir = std::string(),
                            int depth = 0);
 
-// `vbuild --prefix-server` (server.cpp).
-int prefix_server(int argc, char **argv);
-
 // Builds targets; returns the exit status.
 int build(State &state, BuildLog &log, const std::vector<Node *> &targets,
           const Options &opts);

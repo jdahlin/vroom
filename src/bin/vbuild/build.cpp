@@ -1115,7 +1115,6 @@ struct Builder {
         port::task_budget_set(jobs);
         JobSlot::limit(jobs);
         Runner runner;
-        int64_t t0 = now_ms();
         auto by_priority = [](Edge *a, Edge *b) {
             return a->path_weight < b->path_weight;
         };
@@ -1123,7 +1122,6 @@ struct Builder {
         int64_t peak_job_rss = 0;
         std::string peak_job;
         bool stop = false;
-        int64_t cpu_total = 0;
 
         for (;;) {
             // decide the ready edges: clean ones finish at once
@@ -1212,7 +1210,6 @@ struct Builder {
                 e->pool->running--;
             finished++;
             ran_any = true;
-            cpu_total += f.cpu_ms;
             if (f.peak_rss_kb > peak_job_rss) {
                 peak_job_rss = f.peak_rss_kb;
                 peak_job = e->outputs[0]->path;
@@ -1261,12 +1258,6 @@ struct Builder {
             std::printf("vbuild: no work to do.\n");
             return 0;
         }
-        if (getenv("VBUILD_SUMMARY"))
-            std::fprintf(stderr,
-                         "vbuild: %d edges in %.2f s, cpu %.2f s, largest job "
-                         "%lld MB (%s)\n",
-                         started, (now_ms() - t0) / 1000.0, cpu_total / 1000.0,
-                         (long long)(peak_job_rss / 1024), peak_job.c_str());
         return 0;
     }
 };
