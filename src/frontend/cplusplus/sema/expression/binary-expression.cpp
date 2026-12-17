@@ -668,7 +668,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
     }
     EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     EntityIndex category = 0;
-    if (std_ && is_namespace(std_) && std_namespace(scope_at(std_))) {
+    if (std_ && is_namespace(std_) && scope_at(std_).std_namespace()) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
         LookupResult found = lookup_qualified(
             scope_at(std_),

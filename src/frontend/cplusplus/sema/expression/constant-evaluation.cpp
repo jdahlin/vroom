@@ -8969,7 +8969,7 @@ SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
     if (!found)
         return {};
     const sema::Scope scope = declaring_scope(f).outside_inline_namespaces();
-    if (!std_namespace(scope))
+    if (!scope.std_namespace())
         return {};
     return semantics.nodes(
         x.as<SemanticNode::Kind::Call>().arguments_first())[0];
@@ -9475,7 +9475,7 @@ void SemanticAnalysis::postponed_body_candidates(EntityIndex f, size_t from,
     EntityIndex owner = {};
     if (entity_table[entity_table[f].enclosing].kind !=
             Entity::Kind::ClassType &&
-        declared_defaulted(f))
+        function_of(f).defaulted_as_declared())
         owner = scope_of(defaulted_comparison_class(f));
     EntityIndex keys[4] = {f, entity_table[f].enclosing, owner, {}};
     for (size_t k = 0; k < 4; k++) {
@@ -9601,10 +9601,10 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
                it, not of the namespace it is in) */
             EntityIndex owner = entity_table[f].enclosing;
             if (entity_table[owner].kind != Entity::Kind::ClassType &&
-                declared_defaulted(f))
+                function_of(f).defaulted_as_declared())
                 owner = scope_of(defaulted_comparison_class(f));
-            if (b.c != owner ||
-                !(entity_table[f].implicit || declared_defaulted(f)))
+            if (b.c != owner || !(entity_table[f].implicit ||
+                                  function_of(f).defaulted_as_declared()))
                 continue;
             const PostponedBody taken = b;
             b.c = {};
@@ -9658,7 +9658,7 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                                   .innermost_namespace()
                                   .outside_inline_namespaces();
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 &&
-        !std_namespace(scope))
+        !scope.std_namespace())
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
     if (!where.count)
         return CONST_NOT_CONSTANT_RULE;
@@ -10014,7 +10014,7 @@ Constness SemanticAnalysis::evaluate_invocation(
        template's specialization has its body made when it is used: now,
        before it is read (the analysis moves the entities) */
     if (!entity_table[f].definition && entity_table[f].operator_function &&
-        declared_defaulted(f))
+        function_of(f).defaulted_as_declared())
         analyse_postponed_body(f);
     /* [class.dtor]/7, [class.copy.ctor]/12: an implicitly declared special
        member of a class template's specialization is defined when it is
@@ -10072,7 +10072,8 @@ Constness SemanticAnalysis::evaluate_invocation(
         /* [class.compare.default]/3: a defaulted comparison of a class
            template's specialization, whose body waits for its use, is
            constexpr if it is constexpr-compatible, not decided yet */
-        if (!e.definition && e.operator_function && declared_defaulted(f) &&
+        if (!e.definition && e.operator_function &&
+            function_of(f).defaulted_as_declared() &&
             (e.name == operator_name(PreprocessingOpOrPunc::EqualEqual) ||
              e.name == operator_name(PreprocessingOpOrPunc::Spaceship)))
             return CONST_UNKNOWN;

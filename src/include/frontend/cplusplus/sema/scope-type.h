@@ -42,6 +42,10 @@ class Scope : public Declared
     bool encloses(Scope inner) const;
     /* [basic.link]/4 */
     bool within_unnamed_namespace() const;
+    /* [namespace.std]/1: namespace std of the global namespace */
+    bool std_namespace() const;
+    /* [namespace.def]/7: scope or an element of its inline namespace set */
+    bool in_inline_namespace_set_of(Scope scope) const;
 
   protected:
     using Declared::Declared;

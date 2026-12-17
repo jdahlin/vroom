@@ -1,5 +1,0 @@
-cxx-covariant-empty-base-overlap.cpp:7:5: error: the rules of [class.virtual] are not implemented yet: a covariant return of the class itself to a base without virtual functions
-    7 |     D *f() override { return this; }
-      |     ^ refused by vcc's frontend/cplusplus/sema/class/virtual-function.cpp:907 (dynamic_class_record)
-cxx-covariant-empty-base-overlap.cpp:7:5: note: refused by vcc's frontend/cplusplus/sema/class/virtual-function.cpp:907 (dynamic_class_record)
-1 error generated.

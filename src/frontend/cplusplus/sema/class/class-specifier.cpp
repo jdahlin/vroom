@@ -4252,7 +4252,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             EntityIndex around = c.enclosing();
             while (around && entity_table[around].inline_)
                 around = entity_table[around].enclosing;
-            if (std_namespace(scope_at(around)))
+            if (scope_at(around).std_namespace())
                 entity_table[e].immediate = false;
         }
         entity_table[e].defined = definition;

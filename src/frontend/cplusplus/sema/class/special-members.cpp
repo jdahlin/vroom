@@ -40,12 +40,13 @@ bool SemanticAnalysis::is_special_member(sema::Class c, EntityIndex f,
         return move_assignment_operator(f, c);
     case ImplicitMember::DefaultConstructor:
         return !entity_table[f].details().inherited_constructor &&
-               signature(f).parameter_count() == trailing_default_arguments(f);
+               signature(f).parameter_count() ==
+                   function_of(f).trailing_default_arguments();
     case ImplicitMember::CopyConstructor:
     case ImplicitMember::MoveConstructor:
         return !entity_table[f].details().inherited_constructor &&
                copy_or_move_constructor(c, f) &&
-               first_parameter_rvalue_reference(f) ==
+               function_of(f).first_parameter_rvalue_reference() ==
                    (kind == ImplicitMember::MoveConstructor);
     case ImplicitMember::Destructor:
         break;
@@ -162,7 +163,7 @@ bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
     bool provided = false;
     for (EntityIndex f : operators)
         if (!entity_table[f].implicit)
-            provided |= !declared_deleted(f);
+            provided |= !function_of(f).deleted_as_declared();
     return provided;
 }
 

@@ -1460,7 +1460,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of a constructor with no specification "
                         "written, before C++N");
-                } else if (!declared_non_throwing(built.constructor())) {
+                } else if (!function_of(built.constructor())
+                                .non_throwing_as_declared()) {
                     throwing = true;
                     break;
                 }

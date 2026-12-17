@@ -46,12 +46,13 @@ bool SemanticAnalysis::copy_reads_nothing(sema::Class c,
 
 /* whether member function f is declared = default in its class
    ([dcl.fct.def.default]/5: not user-provided on its first declaration) */
-bool SemanticAnalysis::declared_defaulted(EntityIndex f) const
+bool sema::Function::defaulted_as_declared() const
 {
-    uint32_t d = entity_table[f].first_declaration;
+    uint32_t d = analysis->entity_table[id].first_declaration;
     if (!d)
         return false;
-    auto definition = entity_table.declaration(d).node.function_definition();
+    auto definition =
+        analysis->entity_table.declaration(d).node.function_definition();
     return definition && definition.function_body().defaulted();
 }
 
@@ -76,8 +77,9 @@ bool SemanticAnalysis::class_trivially_copyable(sema::Class c) const
 bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
 {
     EntityIndex d = c.destructor();
-    if (d && (entity_table[d].virtual_ ||
-              (!entity_table[d].implicit && !declared_deleted(d))))
+    if (d &&
+        (entity_table[d].virtual_ ||
+         (!entity_table[d].implicit && !function_of(d).deleted_as_declared())))
         return false;
     OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
@@ -274,7 +276,7 @@ bool SemanticAnalysis::gnu_member_trait(int which, sema::Class c, bool &answer)
             !x.trivial)
             throws |= implicit_constructor_throws(f, known);
         else if (!x.trivial)
-            throws |= !declared_non_throwing(f) ||
+            throws |= !function_of(f).non_throwing_as_declared() ||
                       /* (clang's HasNoThrowConstructor asks for no
                          parameters) */
                       (kind == ImplicitMember::DefaultConstructor &&
@@ -933,7 +935,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     if (!selected_equality(c, chosen))
         return false;
     if (!chosen || entity_table[chosen].kind != Entity::Kind::Function ||
-        declared_deleted(chosen))
+        function_of(chosen).deleted_as_declared())
         return true;
     bool defaulted = false;
     for (uint32_t d = entity_table[chosen].first_declaration; d;

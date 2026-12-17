@@ -166,7 +166,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             const Optional<sema::Namespace> reached =
                 as_namespace(found.entity);
             if (!prior && reached && reached->name() == x.name &&
-                in_inline_namespace_set(reached.value(), scope))
+                reached->enclosing().in_inline_namespace_set_of(scope))
                 prior = found.entity;
         } else {
             for (const UsingDirectiveRecord &u : using_directives)
@@ -221,14 +221,13 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     return AnalysisResult::WellFormed;
 }
 
-/* [namespace.def]/7: whether member is a member of scope's inline namespace
-   set, reached from it through inline namespaces alone */
-bool SemanticAnalysis::in_inline_namespace_set(sema::Namespace member,
-                                               sema::Scope scope) const
+/* [namespace.def]/7: whether this is scope or an element of its inline
+   namespace set, reached from it through inline namespaces alone */
+bool sema::Scope::in_inline_namespace_set_of(Scope scope) const
 {
-    EntityIndex at = member.enclosing();
-    while (at != scope && at && entity_table[at].inline_)
-        at = entity_table[at].enclosing;
+    Scope at = *this;
+    while (at != scope && at.inline_namespace())
+        at = at.parent();
     return at == scope;
 }
 
@@ -438,11 +437,10 @@ void SemanticAnalysis::declaration_seq_in(SyntaxRef container)
 }
 
 /* [namespace.std]/1: "the namespace std" of the global namespace */
-bool SemanticAnalysis::std_namespace(sema::Scope scope) const
+bool sema::Scope::std_namespace() const
 {
-    const Entity &n = entity_table[scope];
-    return !scope.global() && n.kind == Entity::Kind::NamespaceEntity &&
-           !n.enclosing && named(scope, "std");
+    return !global() && namespace_scope() && parent().global() &&
+           analysis->named(id, "std");
 }
 
 bool SemanticAnalysis::named(EntityIndex e, const char *text) const

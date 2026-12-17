@@ -1,3 +1,4 @@
+/* cxx-unsupported: dump */
 struct E {};
 struct P {
     [[no_unique_address]] E e;

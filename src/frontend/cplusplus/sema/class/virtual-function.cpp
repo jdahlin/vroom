@@ -312,7 +312,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
                     declaration, "class.virtual",
                     "a covariant return whose class has an overridden "
                     "function's twice");
-            if (declared_deleted(g))
+            if (function_of(g).deleted_as_declared())
                 overrides_deleted = true;
             else
                 overrides_live = true;
@@ -334,7 +334,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
     if ((entity_table[e].operator_function &&
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
-         declared_defaulted(e)) ||
+         function_of(e).defaulted_as_declared()) ||
         c.is_union())
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
@@ -535,7 +535,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
            definition.  Likewise, a function that does not have a deleted
            definition shall not override a function with a deleted
            definition."  ([impl.clang] the class is complete all the same) */
-        bool own_deleted = declared_deleted(e);
+        bool own_deleted = function_of(e).deleted_as_declared();
         if (declaration.is(SyntaxKind::FunctionDefinition) &&
             declaration.function_definition().function_body().deleted())
             own_deleted = true;
@@ -788,7 +788,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         EntityIndex own = c.destructor();
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
-        if (own && !entity_table[own].implicit && !declared_defaulted(own))
+        if (own && !entity_table[own].implicit &&
+            !function_of(own).defaulted_as_declared())
             continue;
         if (own && !entity_table[own].implicit)
             return not_supported_because(

@@ -82,7 +82,7 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
 AnalysisResult SemanticAnalysis::deleted_use(TokenIndex at, EntityIndex f)
 {
     VTRY(u, unavailable_use(at, f));
-    if (!declared_deleted(f))
+    if (!as_function(f) || !function_of(f).deleted_as_declared())
         return AnalysisResult::WellFormed;
     /* /2 */
     deleted_references++;

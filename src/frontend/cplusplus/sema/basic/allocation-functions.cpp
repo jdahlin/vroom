@@ -130,7 +130,7 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
         !tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         return;
     EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !std_namespace(scope_at(std_)))
+    if (!std_ || !is_namespace(std_) || !scope_at(std_).std_namespace())
         return;
     LookupResult found = lookup_in_namespace(
         scope_at(std_), tokens.pp.identifier("align_val_t", 11) + 1,
@@ -244,7 +244,7 @@ bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
         uint32_t wanted =
             tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1;
         return entity_table[k.entity].name == wanted &&
-               std_namespace(declaring_scope(k.entity));
+               declaring_scope(k.entity).std_namespace();
     };
     TypeIndex first = size;
     if (deallocation)
@@ -500,7 +500,7 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     if (c.kind != Type::Kind::ClassType)
         return false;
     EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !std_namespace(scope_at(std_)))
+    if (!std_ || !is_namespace(std_) || !scope_at(std_).std_namespace())
         return false;
     LookupResult found = lookup_in_namespace(
         scope_at(std_), tokens.pp.identifier("destroying_delete_t", 19) + 1,
@@ -513,18 +513,19 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
  * ::operator new(std::size_t, void *) (or the array form's), declared in
  * the global namespace; clang's isReservedGlobalPlacementOperator.
  */
-bool SemanticAnalysis::reserved_placement(EntityIndex f) const
+bool sema::Function::reserved_placement() const
 {
-    const Entity &x = entity_table[f];
+    const Entity &x = analysis->entity_table[id];
     if (x.enclosing || x.kind != Entity::Kind::Function)
         return false;
-    const struct Type &function = type_table[x.type.unqualified()];
+    const struct Type &function = analysis->type_table[x.type.unqualified()];
     if (function.parameter_count != 2)
         return false;
-    QualifiedType second = type_table.parameters(x.type.unqualified())[1];
-    const struct Type &pointer = type_table[second.unqualified()];
+    QualifiedType second =
+        analysis->type_table.parameters(x.type.unqualified())[1];
+    const struct Type &pointer = analysis->type_table[second.unqualified()];
     return pointer.kind == Type::Kind::Pointer && !second.cv() &&
-           fundamental_of(pointer.operand) == FundamentalType::Void &&
+           analysis->fundamental_of(pointer.operand) == FundamentalType::Void &&
            !pointer.operand.cv();
 }
 

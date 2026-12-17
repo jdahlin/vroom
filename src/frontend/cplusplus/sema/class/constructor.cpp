@@ -881,15 +881,16 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
  * (member_default_arguments), after its implicit special members are
  * declared: until then the parameters that have one, as written.
  */
-uint32_t SemanticAnalysis::trailing_default_arguments(EntityIndex k) const
+uint32_t sema::Function::trailing_default_arguments() const
 {
-    uint32_t known = entity_table[k].details().default_arguments;
-    for (const PendingDefaultArguments &p : pending_defaults) {
-        if (p.function != k)
+    uint32_t known = analysis->entity_table[id].details().default_arguments;
+    for (const SemanticAnalysis::PendingDefaultArguments &p :
+         analysis->pending_defaults) {
+        if (p.function != id)
             continue;
         uint32_t trailing = 0;
         for (const auto &default_parameter :
-             member_default_parameters.run(p.first, p.count)) {
+             analysis->member_default_parameters.run(p.first, p.count)) {
             if (default_parameter.default_argument)
                 trailing++;
             else
@@ -910,7 +911,7 @@ bool SemanticAnalysis::copy_or_move_constructor(sema::Class c,
     const sema::FunctionType f = signature(k);
     if (!f.parameter_count() ||
         (f.parameter_count() > 1 &&
-         trailing_default_arguments(k) < f.parameter_count() - 1))
+         function_of(k).trailing_default_arguments() < f.parameter_count() - 1))
         return false;
     const struct Type &p =
         type_table[signature(k).parameters()[0].unqualified()];
@@ -921,14 +922,16 @@ bool SemanticAnalysis::copy_or_move_constructor(sema::Class c,
 
 /* whether function k's first parameter is an rvalue reference (a move
    constructor's, of the copy_or_move_constructor ones) */
-bool SemanticAnalysis::first_parameter_rvalue_reference(EntityIndex k) const
+bool sema::Function::first_parameter_rvalue_reference() const
 {
-    const sema::FunctionType f = signature(k);
+    const sema::FunctionType f = analysis->signature(id);
     if (!f.parameter_count())
         return false;
-    return type_table[type_table
-                          .parameters(entity_table[k].type.unqualified())[0]
-                          .unqualified()]
+    return analysis
+               ->type_table[analysis->type_table
+                                .parameters(analysis->entity_table[id]
+                                                .type.unqualified())[0]
+                                .unqualified()]
                .kind == Type::Kind::RvalueReference;
 }
 
@@ -3158,8 +3161,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            union's deleted default constructor is not called (libc++'s
            __tree_node, union { __node_value_type __value_; }) */
         EntityIndex own = function_state.function;
-        bool user_provided =
-            own && !entity_table[own].implicit && !declared_defaulted(own);
+        bool user_provided = own && !entity_table[own].implicit &&
+                             !function_of(own).defaulted_as_declared();
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].kind == Entity::Kind::ClassType &&
             !(user_provided &&
@@ -3752,7 +3755,8 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
             /* ([ext:clang_type_traits] X(...) = delete, or one with default
                arguments, is never trivial) */
             (entity_table[f].implicit ||
-             (declared_deleted(f) && !trailing_default_arguments(f) &&
+             (function_of(f).deleted_as_declared() &&
+              !function_of(f).trailing_default_arguments() &&
               !signature(f).variadic()));
         if (judges)
             judge_member(c, f, kind);
@@ -4928,7 +4932,8 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
                                                         EntityIndex k)
 {
     const sema::FunctionType f = signature(k);
-    bool was_default = trailing_default_arguments(k) == f.parameter_count();
+    bool was_default =
+        function_of(k).trailing_default_arguments() == f.parameter_count();
     bool was_copy = copy_or_move_constructor(c, k);
     uint32_t first_before = entity_table[k].details().first_default;
     uint32_t count_before = entity_table[k].details().default_arguments;
@@ -4944,7 +4949,7 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
         return r;
     }
     if ((!was_default &&
-         trailing_default_arguments(k) == f.parameter_count()) ||
+         function_of(k).trailing_default_arguments() == f.parameter_count()) ||
         (!was_copy && copy_or_move_constructor(c, k))) {
         /* (the constructor stays what the class declared: [impl.clang]
            its copies are the implicit copy constructor's) */

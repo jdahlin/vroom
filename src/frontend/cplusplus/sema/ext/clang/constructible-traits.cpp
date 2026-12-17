@@ -24,12 +24,12 @@
 namespace cplusplus
 {
 
-bool SemanticAnalysis::declared_non_throwing(EntityIndex f) const
+bool sema::Function::non_throwing_as_declared() const
 {
-    const Entity &x = entity_table[f];
-    if (tokens.files.behavior.has(
+    const Entity &x = analysis->entity_table[id];
+    if (analysis->tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType))
-        return type_table[x.type.unqualified()].non_throwing;
+        return analysis->type_table[x.type.unqualified()].non_throwing;
     return x.exceptions.allows == ExceptionSpecification::Allowance::None;
 }
 
@@ -61,7 +61,7 @@ bool SemanticAnalysis::array_from_array(
 bool SemanticAnalysis::class_destructible(sema::Class c, bool &throws) const
 {
     EntityIndex f = destructor_of(c);
-    throws |= f && !declared_non_throwing(f);
+    throws |= f && !function_of(f).non_throwing_as_declared();
     return !temporary_destructor_unusable(c);
 }
 
@@ -93,12 +93,12 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
     const bool copies = !x.details().inherited_constructor &&
                         type_table[x.type.unqualified()].parameter_count != 0;
     if (x.exceptions.written || copies)
-        return !declared_non_throwing(f);
+        return !function_of(f).non_throwing_as_declared();
     /* [except.spec]/8: an inheriting constructor invokes the inherited one
        and default-initializes the other subobjects */
     EntityIndex from;
     if (EntityIndex inherited = x.details().inherited_constructor) {
-        bool throws = !declared_non_throwing(inherited);
+        bool throws = !function_of(inherited).non_throwing_as_declared();
         if (entity_table[inherited].implicit)
             throws = implicit_constructor_throws(inherited, known);
         if (throws || !known)

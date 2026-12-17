@@ -666,16 +666,6 @@ SemanticAnalysis::constructor_with_parameters(sema::Class c,
     return 0;
 }
 
-/* [namespace.def]/8: space is scope or an element of its inline namespace
-   set */
-bool SemanticAnalysis::in_inline_namespace_set(EntityIndex space,
-                                               EntityIndex scope) const
-{
-    while (space && space != scope && entity_table[space].inline_)
-        space = entity_table[space].enclosing;
-    return space == scope;
-}
-
 EntityIndex SemanticAnalysis::function_beside_template(EntityIndex name,
                                                        QualifiedType type,
                                                        EntityIndex scope) const
@@ -683,8 +673,8 @@ EntityIndex SemanticAnalysis::function_beside_template(EntityIndex name,
     for (const TemplateNameFunction &x : template_name_functions)
         if (x.name == name && same_signature(x.function, type) &&
             (scope == any_scope ||
-             in_inline_namespace_set(entity_table[x.function].enclosing,
-                                     scope)))
+             scope_at(entity_table[x.function].enclosing)
+                 .in_inline_namespace_set_of(scope_at(scope))))
             return x.function;
     return 0;
 }
@@ -1808,7 +1798,9 @@ EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
            of a V8 TU's analysis) */
         friends_by_function.update(
             friend_definitions,
-            [](const FriendDefinition &d) { return d.function; });
+            [](const SemanticAnalysis::FriendDefinition &d) {
+                return d.function;
+            });
         /* (withdraw_friend_equality clears a record the chain keeps) */
         for (uint32_t i = friends_by_function.first(s); i;
              i = friends_by_function.after(i))
@@ -1828,22 +1820,22 @@ bool SemanticAnalysis::defined_again_by_friend(EntityIndex f, SyntaxRef n,
 {
     friends_by_function.update(
         friend_definitions,
-        [](const FriendDefinition &d) { return d.function; });
+        [](const SemanticAnalysis::FriendDefinition &d) { return d.function; });
     for (uint32_t i = friends_by_function.first(f); i;
          i = friends_by_function.after(i)) {
-        const FriendDefinition &d = friend_definitions[i - 1];
+        const SemanticAnalysis::FriendDefinition &d = friend_definitions[i - 1];
         if (d.function == f && d.definition == n && d.granting != c)
             return true;
     }
     return false;
 }
 
-bool SemanticAnalysis::defined_by_friend(EntityIndex f) const
+bool sema::Function::defined_by_friend() const
 {
-    friends_by_function.update(
-        friend_definitions,
-        [](const FriendDefinition &d) { return d.function; });
-    return friends_by_function.first(f) != 0;
+    analysis->friends_by_function.update(
+        analysis->friend_definitions,
+        [](const SemanticAnalysis::FriendDefinition &d) { return d.function; });
+    return analysis->friends_by_function.first(id) != 0;
 }
 
 /* the function a friend definition n in class c defines (a class
@@ -1852,7 +1844,7 @@ bool SemanticAnalysis::defined_by_friend(EntityIndex f) const
 EntityIndex SemanticAnalysis::friend_defined_by(SyntaxRef n,
                                                 sema::Class c) const
 {
-    for (const FriendDefinition &d : friend_definitions)
+    for (const SemanticAnalysis::FriendDefinition &d : friend_definitions)
         if (d.definition == n && d.granting == c)
             return d.function;
     return 0;
@@ -1898,7 +1890,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
         return 0;
     /* (declared with the friend declaration, in the complete-class context
        of the outermost class too) */
-    for (const FriendDefinition &d : friend_definitions)
+    for (const SemanticAnalysis::FriendDefinition &d : friend_definitions)
         if (d.definition == definition && d.granting == c && d.function != f)
             return d.function;
     uint32_t eq_name = operator_name(PreprocessingOpOrPunc::EqualEqual);

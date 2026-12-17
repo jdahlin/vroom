@@ -2827,6 +2827,8 @@ class SemanticAnalysis
     /* the per-subclause analyses read the rest of the analysis (as clang's
        SemaBase classes read Sema) */
     friend class sema::Enum;
+    friend class sema::Scope;
+    friend class sema::Function;
     friend class sema::Class;
     friend struct sema::SubobjectSteps;
     friend struct sema::DataMemberSteps;
@@ -2948,8 +2950,6 @@ class SemanticAnalysis
     Optional<sema::ArrayType> as_array_type(QualifiedType t) const;
     Optional<sema::MemberPointerType>
     as_member_pointer_type(QualifiedType t) const;
-    bool in_inline_namespace_set(sema::Namespace member,
-                                 sema::Scope scope) const;
     sema::Namespace declare_namespace(uint32_t name, sema::Scope scope,
                                       bool is_inline);
     void nominate(sema::Scope scope, sema::Namespace nominated, TokenIndex at);
@@ -3181,16 +3181,11 @@ class SemanticAnalysis
        other type */
     Optional<sema::Class> element_class(QualifiedType t) const;
     /* whether entity k is a class (not a union or an enumeration) */
-    /* [namespace.std]: whether scope is ::std, the namespace std of the
-       global namespace */
-    bool std_namespace(sema::Scope scope) const;
     SemanticIndex std_identity_argument(SemanticIndex node) const;
     bool constant_p_call(SemanticIndex node) const;
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
     bool has_user_constructor_template(sema::Class c) const;
-    /* member function f's first declaration is defaulted ([dcl.fct.def.default]) */
-    bool declared_defaulted(EntityIndex f) const;
     /* class c has a constructor entity or a constructor template */
     bool has_constructors(sema::Class c) const;
     /* whether entity e has a name and it is spelled text */
@@ -3284,7 +3279,6 @@ class SemanticAnalysis
     bool trivial_for_calls(sema::Class c) const;
     bool passable_through_ellipsis(sema::Class c) const;
     bool copy_or_move_available(sema::Class c) const;
-    bool first_parameter_rvalue_reference(EntityIndex k) const;
     bool trivial_abi_applies(sema::Class c) const;
     bool passes_by_dropped_trivial_abi(sema::Class c) const;
     /* sema::Class::empty of a class; an undefined base, whose error is
@@ -3394,7 +3388,6 @@ class SemanticAnalysis
     bool trivial_special_members(sema::Class c) const;
     Optional<sema::Class> class_or_reference_to(QualifiedType t) const;
     bool copy_or_move_constructor(sema::Class c, EntityIndex k) const;
-    uint32_t trailing_default_arguments(EntityIndex k) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
     bool template_beside_deleted_copy(sema::Class c) const;
@@ -4527,7 +4520,6 @@ class SemanticAnalysis
     /* class c's constructor with type's parameters, 0 if none */
     EntityIndex constructor_with_parameters(sema::Class c,
                                             QualifiedType type) const;
-    bool in_inline_namespace_set(EntityIndex space, EntityIndex scope) const;
     /* the non-template function with type's parameters of the name that
        function templates hold ([temp.over]/1), 0 if none */
     EntityIndex function_beside_template(EntityIndex name, QualifiedType type,
@@ -6116,9 +6108,6 @@ class SemanticAnalysis
     AnalysisResult constructible_types(SyntaxRef n, QualifiedType t,
                                        CheckedSpan<const QualifiedType> types,
                                        ConstructionTrait asked, bool &value);
-    /* whether the function f is declared not to throw: its type's
-       specification from C++17, its own before ([except.spec]) */
-    bool declared_non_throwing(EntityIndex f) const;
     bool class_destructible(sema::Class c, bool &throws) const;
     bool default_initializer_pending(sema::Class c) const;
     bool same_or_derived_class(const ExpressionMeaning &a, sema::Class c);
@@ -8026,9 +8015,6 @@ class SemanticAnalysis
     AnalysisResult
     define_defaulted_special_member(sema::Class c, EntityIndex f, SyntaxRef n,
                                     bool after_declaration = false);
-    /* [class.copy.assign]: the implicitly-declared copy and move assignment
-       operators that are not trivial (class/implicit-assignment.cpp) */
-    bool declared_deleted(EntityIndex f) const;
     EntityIndex declare_assignment(sema::Class c, ImplicitMember kind,
                                    Qualifiers source_cv);
     bool implicit_is_bytewise(sema::Class c, bool constructs) const;
@@ -11053,9 +11039,6 @@ class SemanticAnalysis
             return 0;
         return a.count + 1;
     }
-    /* whether function f is defined by a friend declaration in a class
-       ([class.friend]/6) */
-    bool defined_by_friend(EntityIndex f) const;
     /* [ext:gnu_labels_as_values] the functions that take a label's address */
     OwnedArray<EntityIndex> label_address_functions;
     bool takes_label_address(EntityIndex f) const
@@ -11733,9 +11716,6 @@ class SemanticAnalysis
                                     const SemanticIndex *arguments,
                                     size_t count);
     AnalysisResult deleted_use(TokenIndex at, EntityIndex f);
-    /* [new.delete.placement]/1: f is a global allocation function
-       taking (std::size_t, void *), the reserved placement form */
-    bool reserved_placement(EntityIndex f) const;
     AnalysisResult explicit_object_call(
         SyntaxRef n, ExpressionMeaning &f, SemanticIndex object,
         const OwnedArray<EntityIndex> &set,

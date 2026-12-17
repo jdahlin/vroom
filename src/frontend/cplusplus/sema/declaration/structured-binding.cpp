@@ -173,7 +173,7 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
 {
     template_index = 0;
     EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !std_namespace(scope_at(std_)))
+    if (!std_ || !is_namespace(std_) || !scope_at(std_).std_namespace())
         return AnalysisResult::WellFormed;
     LookupResult found = lookup_in_namespace(
         scope_at(std_), tokens.pp.identifier(name, strlen(name)) + 1,

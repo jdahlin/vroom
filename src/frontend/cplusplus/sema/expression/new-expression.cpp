@@ -938,12 +938,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 }
         }
     }
-    bool reserved = reserved_placement(function) && !array;
+    bool reserved = function_of(function).reserved_placement() && !array;
     /* [abi:array-cookies]: "No cookie is required if the new operator being
        used is ::operator new[](size_t, void*)": the size requested is the
        elements' alone (clang's DeclaratorChunk::getFunction places its
        parameters in the Declarator's InlineParams) */
-    if (array && cookie && reserved_placement(function)) {
+    if (array && cookie && function_of(function).reserved_placement()) {
         if (semantics[requested.node].kind == SemanticNode::Kind::ArraySize)
             requested.node =
                 semantics.with(requested.node, [&](SemanticNode &changed) {

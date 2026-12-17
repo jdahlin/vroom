@@ -35,6 +35,17 @@ class Function : public Declared
     /* [class.conv.ctor]: explicit */
     bool explicit_function() const;
     bool defaulted() const;
+    /* also by a declaration not yet analysed, = delete or = default */
+    bool deleted_as_declared() const;
+    bool defaulted_as_declared() const;
+    bool non_throwing_as_declared() const;
+    /* [class.copy.ctor]: the first parameter is an rvalue reference */
+    bool first_parameter_rvalue_reference() const;
+    uint32_t trailing_default_arguments() const;
+    /* [new.delete.placement]: the global placement operator new */
+    bool reserved_placement() const;
+    /* [class.friend]/6 */
+    bool defined_by_friend() const;
 
   private:
   protected:

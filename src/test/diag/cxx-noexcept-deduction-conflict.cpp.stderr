@@ -1,5 +1,0 @@
-cxx-noexcept-deduction-conflict.cpp:4:14: error: the rules of [temp.deduct.call] are not implemented yet: a call argument that does not deduce against its parameter
-    4 | int result = f(throwing, nonthrowing);
-      |              ^ refused by vcc's frontend/cplusplus/sema/template/argument-deduction.cpp:1944 (deduce_from_call)
-cxx-noexcept-deduction-conflict.cpp:4:14: note: refused by vcc's frontend/cplusplus/sema/template/argument-deduction.cpp:1944 (deduce_from_call)
-1 error generated.
