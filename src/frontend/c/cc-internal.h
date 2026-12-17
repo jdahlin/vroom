@@ -1027,7 +1027,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t);
 CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
                                   const cc::Declarator *d);
 CC_PRIVATE void
-lazy_body_replayed(common::VspanRange<const cc::LazyFunction> L);
+lazy_body_replayed(common::VspanRange<const cc::LazyFunction> list);
 CC_PRIVATE void lazy_body_closure(cc::Context *c);
 /* func.c */
 CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,

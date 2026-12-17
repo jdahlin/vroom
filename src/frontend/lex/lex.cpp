@@ -1470,8 +1470,8 @@ fast:
 #if defined(__x86_64__)
         uint64_t rs = s_value, re = b_value & ~((w_value << 1) | 1);
 #else
-        uint64_t rs = vbits_reverse_u64(S);
-        uint64_t re = vbits_reverse_u64(B & ~((W << 1) | 1));
+        uint64_t rs = vbits_reverse_u64(s_value);
+        uint64_t re = vbits_reverse_u64(b_value & ~((w_value << 1) | 1));
 #endif
         unsigned pend = fl;
         lex::Token *const t0 = t;
