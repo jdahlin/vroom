@@ -1267,15 +1267,15 @@ void SemanticAnalysis::inline_set_functions(EntityIndex held,
                 add(x.function);
     };
     add_held(held);
-    EntityIndex scope = entity_table[held].enclosing;
-    if (!is_namespace(scope))
+    sema::Scope scope = scope_at(entity_table[held].enclosing);
+    if (!scope.namespace_scope())
         return;
     /* [namespace.def]/7: "Members of an inline namespace can be used in
        most respects as though they were members of the enclosing
        namespace": the namespace that is no inline one, then its inline
        namespaces and theirs (as function_template_overloads takes their
        templates) */
-    scope = scope_at(scope).outside_inline_namespaces();
+    scope = scope_at(scope.outside_inline_namespaces());
     OwnedArray<EntityIndex> set;
     set.append(scope);
     for (size_t i = 0; i < set.size(); i++) {
