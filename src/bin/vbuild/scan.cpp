@@ -199,6 +199,10 @@ const Scanner::File &Scanner::read(const std::string &path)
         if (d == "if" || d == "ifdef" || d == "ifndef" || d == "elif" ||
             d == "elifdef" || d == "elifndef")
             identifiers_of(line, at, &f.tested, nullptr);
+        if (d == "pragma") {
+            size_t word = at;
+            f.once = f.once || word_at(line, &word) == "once";
+        }
         if (d == "ifndef" && directives == 1) {
             tested = word_at(line, &at);
         } else if (d == "define" || d == "undef") {

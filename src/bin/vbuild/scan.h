@@ -28,6 +28,13 @@ class Scanner
     // The headers source reaches by literal includes, each where its text
     // first includes it, the source itself left out.
     std::vector<std::string> in_order(const std::string &source);
+    // whether path is written to be included once: an include guard or
+    // #pragma once
+    bool guarded(const std::string &path)
+    {
+        const File &f = read(path);
+        return f.once || !f.guard.empty();
+    }
     // the identifiers of the files
     std::unordered_set<std::string>
     identifiers(const std::set<std::string> &files);
@@ -76,6 +83,7 @@ class Scanner
         std::unordered_set<std::string> code, calls, tested;
         uint64_t text = 0, directives = 0; // hashes
         std::string guard; // #ifndef NAME and #define NAME first
+        bool once = false; // #pragma once
     };
     const File &read(const std::string &path);
     // resolve_on_disk, each question asked once: every source walks much the

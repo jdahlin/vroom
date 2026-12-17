@@ -35,6 +35,8 @@ namespace
 const size_t kShared = 10;
 // headers dropped from a prefix before giving it up
 const int kDrops = 60;
+// the failing tries before each header is compiled alone
+const int kTries = 4;
 
 bool ends_with(const std::string &s, const char *suffix)
 {
@@ -200,6 +202,29 @@ void drop_unfit(PrefixGroup &g, int jobs)
     g.headers.resize(kept);
 }
 
+// The header of the prefix the first error is in: the first of its lines,
+// the include chain ("In file included from P:N:") before the error's own,
+// that names one of them; headers.size() if none does.
+size_t header_in_error(const std::vector<std::string> &headers,
+                       const std::string &errors)
+{
+    std::istringstream lines(errors);
+    std::string line;
+    while (std::getline(lines, line)) {
+        size_t at = line.find(" from ");
+        std::string path = line;
+        if (at != std::string::npos && line.find("error:") == std::string::npos)
+            path = line.substr(at + 6);
+        path = absolute(path.substr(0, path.find(':')));
+        for (size_t i = 0; i < headers.size() && !path.empty(); i++)
+            if (headers[i] == path)
+                return i;
+        if (line.find("error:") != std::string::npos)
+            break;
+    }
+    return headers.size();
+}
+
 // Headers that do not compile after the ones before them are left out: the
 // one the first error names, else the first whose addition fails.
 bool make_prefix(PrefixGroup &g, int jobs)
@@ -210,23 +235,30 @@ bool make_prefix(PrefixGroup &g, int jobs)
     std::string found = g.header + ".found";
     if (unchanged_since(g.header, found))
         return true;
-    drop_unfit(g, jobs);
-    if (g.headers.empty())
-        return false;
-    // what is left fails only in company
+    // Nearly every header fits, so the whole prefix is tried as it is, a few
+    // headers that fail are dropped by name, and only when that does not
+    // find the way is each header compiled alone (as many compiles as
+    // headers)
+    bool checked_alone = false;
     for (int drops = 0; drops <= kDrops; drops++) {
+        if (drops == kTries && !checked_alone) {
+            checked_alone = true;
+            drop_unfit(g, jobs);
+            if (g.headers.empty())
+                return false;
+        }
         write_prefix(g.header, g.headers, g.headers.size());
         if (compiles(g, absolute(g.header), g.header, &errors)) {
             std::ofstream(found, std::ios::binary) << g.headers.size() << "\n";
             return true;
         }
-        size_t bad = g.headers.size();
-        std::string first;
-        if (errors.find("error:") != std::string::npos)
-            first = absolute(errors.substr(0, errors.find(':')));
-        for (size_t i = 0; i < g.headers.size(); i++)
-            if (g.headers[i] == first)
-                bad = i;
+        size_t bad = header_in_error(g.headers, errors);
+        // no header named: the check of each alone is cheaper than looking
+        // for it by halves
+        if (bad == g.headers.size() && !checked_alone) {
+            drops = kTries - 1;
+            continue;
+        }
         if (bad == g.headers.size()) {
             size_t low = 0, high = g.headers.size();
             while (high - low > 1) {
@@ -309,8 +341,10 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
             }
         }
         std::vector<std::pair<double, std::string>> order;
+        // (a header with no guard is included for what stands before it:
+        // the prefix cannot give that)
         for (const auto &h : seen)
-            if (h.second.first >= kShared)
+            if (h.second.first >= kShared && scan.guarded(h.first))
                 order.emplace_back(
                     double(h.second.second) / double(h.second.first), h.first);
         if (order.empty())
@@ -456,7 +490,11 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     std::vector<size_t> may;
     for (size_t i = 0; i < g.members.size(); i++) {
         uint64_t now = scan.fingerprint(g.members[i].source);
-        if (now && verified.get(g.members[i].object) == now &&
+        // VBUILD_COLD_PREFIX (an experiment): a compile that has never run
+        // alone takes the prefix too; one that fails with it still runs its
+        // own command
+        const char *cold = std::getenv("VBUILD_COLD_PREFIX");
+        if (now && (cold || verified.get(g.members[i].object) == now) &&
             verified.get("!" + g.members[i].object) != now)
             may.push_back(i);
         else
