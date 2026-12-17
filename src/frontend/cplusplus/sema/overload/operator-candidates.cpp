@@ -861,6 +861,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         object = address.node;
         member = f;
+        note_chosen(f);
         if (!x.nonstatic_member) {
             /* [over.match.funcs]/4: a static member function: the object
                expression is evaluated and discarded */
@@ -874,6 +875,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     } else {
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
+        note_chosen(f);
         callee.node =
             expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
     }

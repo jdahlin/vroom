@@ -418,10 +418,11 @@ bool SemanticAnalysis::declaration_visible(EntityIndex e) const
             !tokens.pp.hidden(tokens[tree[node.index()].first_token].location))
             return true;
     }
-    for (const Redeclaration &again : redeclarations)
-        if (again.entity == e && !tokens.pp.hidden(again.location))
-            return true;
-    return false;
+    return std::any_of(redeclarations.begin(), redeclarations.end(),
+                       [&](const Redeclaration &again) {
+                           return again.entity == e &&
+                                  !tokens.pp.hidden(again.location);
+                       });
 }
 
 /* what is analysed now is in a header the unit does not include (an inline
@@ -460,7 +461,12 @@ void SemanticAnalysis::note_visibility(EntityIndex found, uint32_t name) const
             return;
     size_t length = 0;
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
-    if ((length >= 8 && !memcmp(spelling, "operator", 8)) || in_hidden_code())
+    /* an operator's name, not an identifier that begins like one */
+    bool operator_name =
+        length > 8 && !memcmp(spelling, "operator", 8) && spelling[8] != '_' &&
+        !(spelling[8] >= '0' && spelling[8] <= '9') &&
+        !((spelling[8] | 32) >= 'a' && (spelling[8] | 32) <= 'z');
+    if (operator_name || in_hidden_code())
         return;
     tokens.pp.note_hidden_use(spelling, length);
 }

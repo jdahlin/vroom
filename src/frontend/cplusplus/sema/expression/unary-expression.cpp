@@ -135,7 +135,9 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return b.pointer_width / 8;
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
-        return size_of_type(record.operand);
+        /* (the referenced type need not be complete here) */
+        return with_value(querying, querying + 1,
+                          [&] { return size_of_type(record.operand); });
     case Type::Kind::Atomic:
         return atomic_layout(record.operand, false);
     case Type::Kind::Complex:
@@ -254,6 +256,8 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         return vector_layout(record, true);
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
+        return with_value(querying, querying + 1,
+                          [&] { return alignment_of_type(record.operand); });
     case Type::Kind::Array:
         return alignment_of_type(record.operand);
     case Type::Kind::ClassType:

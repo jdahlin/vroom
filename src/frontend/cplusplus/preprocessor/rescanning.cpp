@@ -130,14 +130,15 @@ bool Preprocessor::peek_left_parenthesis()
  */
 bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
 {
-    note_macro_use(index);
     const MacroDefinition m = macros[static_cast<size_t>(index)];
     if (m.being_replaced) {
         name.not_replaceable = true;
         return false;
     }
-    if (m.dynamic != DynamicMacro::None)
+    if (m.dynamic != DynamicMacro::None) {
+        note_macro_use(index);
         return replace_dynamic(name, m);
+    }
 
     OwnedArray<PreprocessingToken> result;
     trailing_space = false;
@@ -160,6 +161,8 @@ bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
         }
         substitute(name, m, arguments, argument_tokens, result);
     }
+    /* (a function-like macro's name without a ( is no use of it) */
+    note_macro_use(index);
     macros[static_cast<size_t>(index)].used = true;
     finish_replacement(name, result);
     push_tokens(result.data(), result.size(), index, false);

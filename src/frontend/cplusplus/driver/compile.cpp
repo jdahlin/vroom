@@ -544,7 +544,7 @@ static void save_image(const UnitFrame &f, const DumpRequest &request,
     port::image_root_set(0, z);
     port::image_capture_executable();
     if (int e = port::image_write(path, port::image_binary_id()))
-        fprintf(stderr, "vcc: image %s: %s\n", path, strerror(e));
+        dprintf(2, "vcc: image %s: %s\n", path, strerror(e));
 }
 
 /* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
@@ -974,6 +974,10 @@ struct CplusplusPrefix {
     cplusplus::OwnedObject<cplusplus::OwnedArray<cplusplus::NodeIndex>>
         prefix_nodes;
     uint32_t answered = UINT32_MAX;
+    /* the files the prefix read, for each member's depfile: a system flag,
+       then the path and its NUL */
+    cplusplus::OwnedArray<char> dependencies;
+    pp::Context *context = nullptr;
 
     CplusplusPrefix(const CplusplusCompileOptions *o, const cc::Options *co)
         : behavior(cplusplus::compile_behavior(o, co)),
@@ -995,6 +999,20 @@ struct CplusplusPrefix {
     CplusplusPrefix(const CplusplusPrefix &) = delete;
     CplusplusPrefix &operator=(const CplusplusPrefix &) = delete;
 };
+
+namespace cplusplus
+{
+static void prefix_dependency(void *prefix, const char *path, bool system)
+{
+    auto *built = static_cast<::CplusplusPrefix *>(prefix);
+    size_t length = strlen(path) + 1;
+    char *entry = built->dependencies.extend(length + 1);
+    entry[0] = system;
+    memcpy(entry + 1, path, length);
+    compile_dependency(built->context, path, system);
+}
+
+} // namespace cplusplus
 
 struct CplusplusPrefix *
 cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
@@ -1021,12 +1039,13 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     (*built->files).file_options.preprocessed_input =
         o->preprocessed_input != 0;
     (*built->options).predefined_macros = false;
+    built->context = p;
     (*built->options).dependency =
         cplusplus::PreprocessorHook<const char *, bool>{
-            .call = cplusplus::compile_dependency, .context = p};
+            .call = cplusplus::prefix_dependency, .context = built};
     cplusplus::compile_predefines(o, *built->options);
     cplusplus::OwnedBuffer line;
-    common::buffer_format_append(line.get(), "#include \"%s\"\n", prefix);
+    cplusplus::print(line.get(), "#include \"", prefix, "\"\n");
     memcpy((*built->options).command_line.extend(line.size()), line.data(),
            line.size());
     (*built->options).stop_before_main = true;
@@ -1130,6 +1149,12 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
     pp.share_from(*prefix->pp);
+    for (size_t i = 0; i < prefix->dependencies.size();
+         i += strlen(prefix->dependencies.data() + i + 1) + 2)
+        compile_dependency(p, prefix->dependencies.data() + i + 1,
+                           prefix->dependencies.data()[i]);
+    /* the prefix's #pragma diagnostic state, and what it warned of */
+    diagnostics.share_from(*prefix->diagnostics);
     Optional<cc::Context &> lowered;
     {
         OwnedObject<TokenStream> tokens_object(pp);
@@ -1171,6 +1196,8 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
     }
     if (!pass_codegen_and_emit(lowered))
         status = 1;
+    for (const DiagnosticMessage &m : (*prefix->diagnostics).messages)
+        diagnostics.render(m, messages.get());
     for (const DiagnosticMessage &m : diagnostics.messages)
         diagnostics.render(m, messages.get());
     if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||

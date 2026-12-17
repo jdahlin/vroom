@@ -414,6 +414,12 @@ class DiagnosticConsumer
     {
         mappings_version++;
     }
+    void share_from(const DiagnosticConsumer &base)
+    {
+        mappings.clone_from(base.mappings);
+        mapping_pushes.clone_from(base.mapping_pushes);
+        mappings_version++;
+    }
     void push_mappings();
     bool pop_mappings();
     /* the messages from the first count on taken back, as if never

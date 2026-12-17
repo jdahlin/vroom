@@ -9429,8 +9429,9 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         is_vector_kind(record(source_type).kind)) {
         Wide to_w = wide_kind(record(t).operand);
         Wide from_w = wide_kind(record(source_type).operand);
+        /* (a bool vector is a bit a lane: not this byte-wise store) */
         if ((from_w == Wide::Half || from_w == Wide::Bfloat) &&
-            scalar_of(record(t).operand, to)) {
+            !bool_vector(t) && scalar_of(record(t).operand, to)) {
             Address source;
             if (!materialize(operand, source))
                 return false;

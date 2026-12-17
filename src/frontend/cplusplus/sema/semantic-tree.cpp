@@ -112,6 +112,12 @@ void SemanticAnalysis::mark_needed(EntityIndex function)
 
 void SemanticAnalysis::default_argument_used(SemanticIndex node)
 {
+    /* -fcxx-prefix-checked: the declaration that gave it is one the file
+       includes */
+    if (node && tokens.pp.hides() && !instantiation_depth && !finishing &&
+        !querying && !in_hidden_code() &&
+        tokens.pp.hidden(tokens[semantics[node].at].location))
+        tokens.pp.note_hidden_use("a default argument", 18);
     /* [basic.def.odr]/4: a call in an unevaluated operand odr-uses nothing
        its default arguments name */
     if (unevaluated) {
