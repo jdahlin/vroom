@@ -12,7 +12,6 @@ claims SemaCXX/recovery-expr-type.cpp -std=gnu++17: the declaration at 19:7: `ar
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++20: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 layout CXX/expr/expr.const/p2-0x.cpp -std=c++11 -pedantic: 503: layout of `NewDelete::T`: sizeof, dsize, align (1, 1, 1), clang (4, 4, 4)
 lookup CXX/dcl.dcl/dcl.attr/dcl.attr.noreturn/p1.cpp -std=c++11: 50:3: `test_type` finds the function declared at 38:17, clang the one at 37:27
-lower SemaCXX/PR38913.cpp -std=gnu++17: v++ -c defines ['_Z1bv'] clang -O0 does not, not ['_Z1bB4BTAGv']
 lower SemaCXX/paren-list-init-expr.cpp -std=c++20: v++ -c defines [] clang -O0 does not, not ['_Z7CallNewILb1EEvv']
 lower SemaCXX/pr30559.cpp -std=c++11: v++ -c defines [] clang -O0 does not, not ['_Z1fI1BLi0EEvv']
 lower SemaCXX/undefined-internal.cpp -Wbind-to-temporary-copy -std=c++98: v++ -c defines [] clang -O0 does not, not ['_ZN15cxx11_odr_rules12_GLOBAL__N_11AC2Ev']
@@ -27,7 +26,6 @@ lower SemaCXX/warn-unused-filescoped.cpp -Wunused -Wunused-template -Wunused-mem
 lower SemaTemplate/GH161657.cpp -std=c++20: v++ -c defines ['_ZZ3foovENK3$_0clEv'] clang -O0 does not, not ['_ZNK1SIiE3$_0clEv']
 lower src/test/cxx/sema/gram/expr.const-immediate-nontrivial-ctor.cpp -std=c++20: v++ -c defines ['_ZN1SD2Ev'] clang -O0 does not, not []
 lower src/test/cxx/sema/gram/expr.constant.cpp -std=c++20: v++ -c defines ['_ZL5mixed', '__cxx_global_var_init.4'] clang -O0 does not, not []
-symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1bv is not a symbol clang -O0 defines
 symbols SemaCXX/attr-exclude_from_explicit_instantiation.explicit_instantiation.cpp -std=gnu++17: _ZN3FooIiE18static_data_memberE is not a symbol clang -O0 defines
 types SemaCXX/enable_if.cpp -std=c++2a: 597:14-597:15: `h` is no lvalue `int &()`, clang lvalue `float &()`
 types SemaCXX/lambda-invalid-capture.cpp -std=gnu++17: 18:17-18:26: `sizeof ( q )` is not the constant 100ULL, clang 1

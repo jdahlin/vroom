@@ -300,6 +300,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         record.declaration = n;
         record.definition = specifier;
         record.first_parameter = first;
+        VTRY(tagged, class_head_abi_tag(specifier, record.abi_tag));
         entity_table[d.entity].defined = true;
         entity_table.add_declaration(d.entity, n);
         return AnalysisResult::WellFormed;
@@ -330,6 +331,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     entity_table[t].defined = true;
     record.definition = specifier;
     record.is_class = true;
+    VTRY(tagged, class_head_abi_tag(specifier, record.abi_tag));
     /* the name, held: one bound already declares something else too (a
        class, another template's forward declaration) */
     EntityIndex held = entity_table.find(outer, name);
@@ -400,6 +402,43 @@ AnalysisResult SemanticAnalysis::redeclared_template_defaults(
             return not_supported_because(n, "temp.param",
                                          "merged defaults with a parameter "
                                          "lacking one after a defaulted one");
+    return AnalysisResult::WellFormed;
+}
+
+TokenIndex SemanticAnalysis::template_abi_tag(EntityIndex e) const
+{
+    const Entity &x = entity_table[e];
+    if (x.kind != Entity::Kind::ClassType || !x.instantiation)
+        return TokenIndex{};
+    EntityIndex t = instantiations[x.instantiation].template_entity;
+    if (!t || !entity_table[t].template_record)
+        return TokenIndex{};
+    return function_templates[entity_table[t].template_record].abi_tag;
+}
+
+/* [abi:mangle.abi-tag] the abi_tag of a class template's definition, which
+   names its specializations, those never completed too */
+AnalysisResult SemanticAnalysis::class_head_abi_tag(SyntaxRef specifier,
+                                                    TokenIndex &tag)
+{
+    if (!specifier.is(SyntaxKind::ClassSpecifier))
+        return AnalysisResult::WellFormed;
+    auto head = specifier.class_specifier().class_head();
+    if (!head)
+        return AnalysisResult::WellFormed;
+    GnuAttributeSet gnu;
+    for (auto c : head.elements()) {
+        if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
+            VTRY(r, gnu_attribute_specifier(c, gnu));
+        } else if (c.is(SyntaxKind::AttributeSpecifierSeq)) {
+            for (auto each : c.elements())
+                if (each.is(SyntaxKind::GnuAttributeSpecifier)) {
+                    VTRY(r, gnu_attribute_specifier(each, gnu));
+                }
+        }
+    }
+    if (gnu.abi_tag)
+        tag = gnu.abi_tag;
     return AnalysisResult::WellFormed;
 }
 

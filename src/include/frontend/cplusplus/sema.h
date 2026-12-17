@@ -3697,6 +3697,8 @@ class SemanticAnalysis
         return syntax_parser;
     }
     /* a token's spelling, as written (an entity's abi_tag, its section) */
+    /* a class specialization: its template definition's abi_tag */
+    TokenIndex template_abi_tag(EntityIndex e) const;
     size_t token_spelling(TokenIndex i, common::Buffer *out) const
     {
         return tokens.spelling(i, out);
@@ -10215,6 +10217,7 @@ class SemanticAnalysis
                                  OwnedArray<TemplateArgument> &arguments);
     /* [temp.class]: a class template declared without a definition
        (template<class T> struct S;) */
+    AnalysisResult class_head_abi_tag(SyntaxRef specifier, TokenIndex &tag);
     AnalysisResult class_template_declaration(SyntaxRef n,
                                               SyntaxRef elaborated);
     /* [temp.arg.template]/3: whether an argument template's parameters
