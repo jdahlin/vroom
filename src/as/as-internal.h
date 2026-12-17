@@ -116,7 +116,8 @@ struct VariableItem {
 };
 
 struct FrameDescription {
-    uint32_t start, end, first_instruction, instruction_count, return_register;
+    uint32_t start, end, first_instruction, instruction_count,
+        return_address_register;
     uint8_t is_simple, is_signal, uses_b_key;
     /* .cfi_personality, .cfi_lsda: the personality routine and the language-specific data (C++ exceptions) */
     uint8_t has_personality, has_lsda, personality_encoding, lsda_encoding;
