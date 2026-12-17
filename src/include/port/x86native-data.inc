@@ -582,7 +582,7 @@ static X86Features x86_native_name_features(const port::X86NativeIo *io, unsigne
   // Darwin lazily saves the AVX512 context on first use: trust that the OS will
   // save the AVX512 context if we use AVX512 instructions, even the bit is not
   // set right now.
-  bool HasAVX512Save = true;
+  bool has_avx512_save = true;
 #else
   // AVX512 requires additional context to be saved by the OS.
   bool has_avx512_save = has_avx && ((eax & 0xe0) == 0xe0);
@@ -703,7 +703,7 @@ static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATU
   // Darwin lazily saves the AVX512 context on first use: trust that the OS will
   // save the AVX512 context if we use AVX512 instructions, even the bit is not
   // set right now.
-  bool HasAVX512Save = true;
+  bool has_avx512_save = true;
 #else
   // AVX512 requires additional context to be saved by the OS.
   bool has_avx512_save = has_avxsave && ((eax & 0xe0) == 0xe0);
