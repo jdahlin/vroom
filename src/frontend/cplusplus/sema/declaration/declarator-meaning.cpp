@@ -2632,12 +2632,18 @@ void SemanticAnalysis::implicitly_non_throwing(DeclaratorMeaning &m,
     const struct Type &f = type_table[type.unqualified()];
     bool deallocation = m.allocation == AllocationFunction::Delete ||
                         m.allocation == AllocationFunction::DeleteArray;
+    /* [ext:microsoft] __va_start is the compiler's own: non-throwing */
+    bool builtin =
+        tokens.files.behavior.microsoft_compatibility && m.has_id &&
+        tokens[m.id].kind == TokenKind::Identifier &&
+        tokens.identifier(m.id) == tokens.pp.identifier("__va_start", 10) + 1;
     if (f.kind == Type::Kind::Function &&
         m.exceptions.allows == ExceptionSpecification::Allowance::Implicit &&
-        (deallocation || m.destructor || m.gnu_flags.has(GnuFlag::Nothrow)))
+        (deallocation || m.destructor || builtin ||
+         m.gnu_flags.has(GnuFlag::Nothrow)))
         m.exceptions.allows = ExceptionSpecification::Allowance::None;
     if (f.kind == Type::Kind::Function && !f.non_throwing &&
-        !m.exceptions.written && (deallocation || m.destructor) &&
+        !m.exceptions.written && (deallocation || m.destructor || builtin) &&
         tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType)) {
         OwnedArray<QualifiedType> parameters;
