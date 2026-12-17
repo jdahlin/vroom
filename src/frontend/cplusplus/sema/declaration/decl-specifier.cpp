@@ -568,7 +568,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                         k.first = t;
                     if (named)
                         k.alone++;
-                    named = class_placeholder_type(cand).unqualified();
+                    named =
+                        class_placeholder_type(declared_of(cand)).unqualified();
                     named_at = t;
                     continue;
                 }
@@ -1373,7 +1374,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
         return ill_formed_at_token(t, "the qualified name does not name a type",
                                    citation);
     if (allow_placeholder && e && class_template_for_deduction(e)) {
-        type = class_placeholder_type(e).unqualified();
+        type = class_placeholder_type(declared_of(e)).unqualified();
         return AnalysisResult::WellFormed;
     }
     if (!e || (entity_table[e].kind != Entity::Kind::ClassType &&

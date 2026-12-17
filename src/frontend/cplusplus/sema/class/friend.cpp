@@ -626,7 +626,7 @@ static bool microsoft_friend_redeclares(const SemanticAnalysis &analysis,
    friend": the function of the overload set starting at first whose
    parameter-type-list is type's, 0 if none */
 Optional<sema::Function>
-SemanticAnalysis::overload_with_parameters(EntityIndex first,
+SemanticAnalysis::overload_with_parameters(sema::Declared first,
                                            QualifiedType type) const
 {
     for (EntityIndex o = first;
@@ -1000,7 +1000,8 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
        using-declaration brought to the namespace conflicts with it */
     if (using_bound && !templates_held && !entity_table[space].unknown_names &&
         prior && entity_table[prior].kind == Entity::Kind::Function) {
-        EntityIndex same = index_of(overload_with_parameters(prior, type));
+        EntityIndex same =
+            index_of(overload_with_parameters(declared_of(prior), type));
         if (same && entity_table[same].enclosing != space)
             return ill_formed_at_token(m.id,
                                        "a friend function conflicts with the "
@@ -1052,7 +1053,8 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                                          "already bound to a non-function");
         }
         if (!befriended)
-            befriended = index_of(overload_with_parameters(prior, type));
+            befriended =
+                index_of(overload_with_parameters(declared_of(prior), type));
     }
     if (!befriended)
         befriended = declared_unbound(scope_at(space), name, type);
@@ -1289,7 +1291,8 @@ AnalysisResult SemanticAnalysis::local_friend_function(
     EntityIndex befriended = {};
     if (found.entity && !found.found_in.namespace_scope() &&
         entity_table[found.entity].kind == Entity::Kind::Function)
-        befriended = index_of(overload_with_parameters(found.entity, type));
+        befriended =
+            index_of(overload_with_parameters(declared_of(found.entity), type));
     if (!befriended)
         return ill_formed_at_token(m.id,
                                    "a friend function declared in a local "
@@ -1772,7 +1775,8 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
             return not_supported_because(n, "dcl.meaning",
                                          "a qualified friend naming a member "
                                          "of a non-inline nested namespace");
-    EntityIndex befriended = index_of(overload_with_parameters(prior, type));
+    EntityIndex befriended =
+        index_of(overload_with_parameters(declared_of(prior), type));
     if (!befriended)
         return ill_formed_at_token(m.id,
                                    "a qualified friend declaration shall "
@@ -1931,7 +1935,7 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
     /* a == of these parameters the program declares is the one used */
     if (EntityIndex prior = entity_table.find(space, eq_name))
         if (entity_table[prior].kind == Entity::Kind::Function &&
-            overload_with_parameters(prior, eq_type))
+            overload_with_parameters(declared_of(prior), eq_type))
             return {};
     const sema::FunctionDeclaration eq = new_function(eq_name, space);
     Entity &made = entity_table[eq];

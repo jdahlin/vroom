@@ -394,7 +394,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
  * with exactly one parameter of type X, X&, const X&, volatile X&, or const
  * volatile X&."
  */
-bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
+bool SemanticAnalysis::copy_assignment_operator(sema::Declared f,
                                                 sema::Class c) const
 {
     const Entity &x = entity_table[f];

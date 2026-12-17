@@ -660,7 +660,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::explicit_object_body(
  * explicit object parameter ([dcl.fct]/6, C++23); a mixed set is
  * reported as 2 (not analysed).
  */
-uint32_t SemanticAnalysis::explicit_object_members(EntityIndex held)
+uint32_t SemanticAnalysis::explicit_object_members(sema::Declared held)
 {
     bool explicit_object = false, implicit_object = false;
     OwnedArray<TemplateRef> group;
@@ -715,7 +715,8 @@ AnalysisResult SemanticAnalysis::explicit_member_template_call(
 }
 
 AnalysisResult SemanticAnalysis::member_template_call(
-    SyntaxRef n, EntityIndex held, Optional<const ExpressionMeaning &> object,
+    SyntaxRef n, sema::Declared held,
+    Optional<const ExpressionMeaning &> object,
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early,
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at,

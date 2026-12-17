@@ -108,3 +108,4 @@ enumerator (sema::Enumerator).  Left, each needing a decision:
   13 whose bodies test for none or reassign are left.
 - scopes: the parameters that name a scope (0 is the global namespace)
   take sema::Scope; those where 0 means none are left.
+- held entity or some kind, never "no entity": sema::Declared.

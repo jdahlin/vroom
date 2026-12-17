@@ -2067,9 +2067,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             /* [class.access.base]/5: named in the class the callee's
                nested-name-specifier names (a using-declaration there
                gave the member its access) */
-            return member_template_call(n, held, implied, arguments, early,
-                                        as_written, written_at, m,
-                                        class_or_none(qualified_in));
+            return member_template_call(
+                n, declared_of(held), implied, arguments, early, as_written,
+                written_at, m, class_or_none(qualified_in));
         }
         adl_template_found = false;
         {
@@ -2449,8 +2449,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         Optional<const OwnedArray<SyntaxElement> &> as_written;
         if (written_at)
             as_written = written;
-        return member_template_call(n, held, object, arguments, early,
-                                    as_written, written_at, m,
+        return member_template_call(n, declared_of(held), object, arguments,
+                                    early, as_written, written_at, m,
                                     class_or_none(through));
     }
     if (r != AnalysisResult::WellFormed)

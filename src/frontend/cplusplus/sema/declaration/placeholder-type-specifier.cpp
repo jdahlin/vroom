@@ -38,9 +38,9 @@ QualifiedType SemanticAnalysis::placeholder_type(bool decltype_auto,
 
 /* (the two low bits 3, which no auto has: the template-name above them) */
 QualifiedType
-SemanticAnalysis::class_placeholder_type(EntityIndex named_template)
+SemanticAnalysis::class_placeholder_type(sema::Declared named_template)
 {
-    uint32_t which = named_template.index() << 2 | 3;
+    uint32_t which = EntityIndex(named_template).index() << 2 | 3;
     return QualifiedType::make(
         type_table.of_entity(Type::Kind::Placeholder, EntityIndex{which}),
         cv_none);
@@ -229,7 +229,7 @@ AnalysisResult SemanticAnalysis::deduced_type_supported(SyntaxRef at,
  * [temp.over]/1).  Anything else, or a function of the same parameters, is
  * not decided here.
  */
-bool SemanticAnalysis::other_function_of_placeholder(EntityIndex prior,
+bool SemanticAnalysis::other_function_of_placeholder(sema::Declared prior,
                                                      sema::Scope scope,
                                                      QualifiedType type) const
 {
@@ -383,8 +383,9 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
             return AnalysisResult::WellFormed;
         }
     }
-    if (prior && (kind != Entity::Kind::Function ||
-                  !other_function_of_placeholder(prior, scope, type)))
+    if (prior &&
+        (kind != Entity::Kind::Function ||
+         !other_function_of_placeholder(declared_of(prior), scope, type)))
         return not_supported_because(
             declaration, "dcl.spec.auto",
             "a placeholder redeclaration of an earlier name");

@@ -30,7 +30,7 @@ void SemanticAnalysis::every_constructor(sema::Class c,
    member of that kind: a default constructor ([class.default.ctor]/1), a
    copy or move constructor ([class.copy.ctor]/1, /2) or assignment operator
    ([class.copy.assign]/1, /3).  An inherited constructor is none */
-bool SemanticAnalysis::is_special_member(sema::Class c, EntityIndex f,
+bool SemanticAnalysis::is_special_member(sema::Class c, sema::Declared f,
                                          ImplicitMember kind) const
 {
     switch (kind) {
@@ -69,7 +69,7 @@ void SemanticAnalysis::declared_special_members(
         every_constructor(c, declared);
     }
     for (EntityIndex f : declared)
-        if (is_special_member(c, f, kind))
+        if (is_special_member(c, declared_of(f), kind))
             out.append(f);
 }
 

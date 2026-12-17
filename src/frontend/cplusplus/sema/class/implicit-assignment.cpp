@@ -38,7 +38,7 @@ namespace cplusplus
 
 /* whether f is a move assignment operator X& operator=(X&&) of class c
    ([class.copy.assign]/3), without default arguments */
-bool SemanticAnalysis::move_assignment_operator(EntityIndex f,
+bool SemanticAnalysis::move_assignment_operator(sema::Declared f,
                                                 sema::Class c) const
 {
     const Entity &x = entity_table[f];
@@ -259,7 +259,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
         if (!entity_table[f].implicit && !function_of(f).deleted_as_declared())
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
-        if (move_assignment_operator(f, c))
+        if (move_assignment_operator(declared_of(f), c))
             kind = ImplicitMember::MoveAssignment;
         judge_member(c, function_of(f), kind);
         yield_if_ignored(function_of(f), declared);

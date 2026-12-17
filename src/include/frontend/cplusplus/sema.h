@@ -4575,7 +4575,7 @@ class SemanticAnalysis
                                   ExceptionSpecification exceptions,
                                   bool constexpr_specified,
                                   bool inline_specified);
-    Optional<sema::Function> overload_with_parameters(EntityIndex first,
+    Optional<sema::Function> overload_with_parameters(sema::Declared first,
                                                       QualifiedType type) const;
     AnalysisResult befriend_function(sema::Class c, SyntaxRef n,
                                      sema::Function f, const Specified &s,
@@ -5412,7 +5412,7 @@ class SemanticAnalysis
                                                    QualifiedType &type,
                                                    bool &placeholder);
     /* [over.load]/3: no function of the name has TYPE's parameters */
-    bool other_function_of_placeholder(EntityIndex prior, sema::Scope scope,
+    bool other_function_of_placeholder(sema::Declared prior, sema::Scope scope,
                                        QualifiedType type) const;
     /* [dcl.spec.auto]/1: the placeholder type of auto or decltype(auto),
        of type-constraint C auto when named_concept is the position plus
@@ -5424,7 +5424,7 @@ class SemanticAnalysis
        its type-constraint's concept, 0 for none) */
     /* [dcl.type.class.deduct]/1: the placeholder for a deduced class type
        that the template-name named_template is */
-    QualifiedType class_placeholder_type(EntityIndex named_template);
+    QualifiedType class_placeholder_type(sema::Declared named_template);
     /* the template-name a placeholder for a deduced class type in t (t
        itself, no declarator over it) is; 0 for another type */
     EntityIndex placeholder_class_template(QualifiedType t) const;
@@ -7733,7 +7733,7 @@ class SemanticAnalysis
     AnalysisResult explicit_object_body(SyntaxRef n, sema::Class c,
                                         SyntaxElement body, bool members,
                                         uint32_t own_name);
-    uint32_t explicit_object_members(EntityIndex held);
+    uint32_t explicit_object_members(sema::Declared held);
     AnalysisResult explicit_member_template_call(
         SyntaxRef n, sema::Declared held, const ExpressionMeaning &object,
         const OwnedArray<SyntaxElement> &arguments,
@@ -7741,7 +7741,7 @@ class SemanticAnalysis
         Optional<const OwnedArray<SyntaxElement> &> written,
         SyntaxRef written_at, ExpressionMeaning &m, EntityIndex through);
     AnalysisResult
-    member_template_call(SyntaxRef n, EntityIndex held,
+    member_template_call(SyntaxRef n, sema::Declared held,
                          Optional<const ExpressionMeaning &> object,
                          const OwnedArray<SyntaxElement> &arguments,
                          OwnedArray<ExpressionMeaning> &early,
@@ -8119,7 +8119,7 @@ class SemanticAnalysis
     bool exceptions_unasked = false;
     void judge_member(sema::Class c, sema::Function f, ImplicitMember kind);
     void every_constructor(sema::Class c, OwnedArray<EntityIndex> &out) const;
-    bool is_special_member(sema::Class c, EntityIndex f,
+    bool is_special_member(sema::Class c, sema::Declared f,
                            ImplicitMember kind) const;
     bool user_declared_destructor(sema::Class c) const;
     bool bytewise_member(sema::Class c, ImplicitMember kind) const;
@@ -12124,10 +12124,10 @@ class SemanticAnalysis
        refused operator's detail names */
     TokenIndex operators_held_at = 0;
     /* [class.copy.assign]/1: f is a copy assignment operator of class c */
-    bool copy_assignment_operator(EntityIndex f, sema::Class c) const;
+    bool copy_assignment_operator(sema::Declared f, sema::Class c) const;
     /* [class.copy.assign]/3: f is a move assignment operator of class c
        (class/implicit-assignment.cpp) */
-    bool move_assignment_operator(EntityIndex f, sema::Class c) const;
+    bool move_assignment_operator(sema::Declared f, sema::Class c) const;
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */
     /* the name of the literal operator of the literal suffix identifier
        suffix, as an identifier number */

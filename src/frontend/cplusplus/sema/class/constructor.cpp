@@ -3753,13 +3753,15 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
                      EntityIndex());
     for (EntityIndex f : declared) {
         ImplicitMember kind = ImplicitMember::CopyConstructor;
-        if (is_special_member(c, f, ImplicitMember::DefaultConstructor))
+        if (is_special_member(c, declared_of(f),
+                              ImplicitMember::DefaultConstructor))
             kind = ImplicitMember::DefaultConstructor;
-        else if (is_special_member(c, f, ImplicitMember::MoveConstructor))
+        else if (is_special_member(c, declared_of(f),
+                                   ImplicitMember::MoveConstructor))
             kind = ImplicitMember::MoveConstructor;
         const bool judges =
             !entity_table[f].constraint_unsatisfied &&
-            is_special_member(c, f, kind) &&
+            is_special_member(c, declared_of(f), kind) &&
             /* ([ext:clang_type_traits] X(...) = delete, or one with default
                arguments, is never trivial) */
             (entity_table[f].implicit ||
