@@ -66,6 +66,11 @@ struct CplusplusCompileOptions {
     void *probe_context;
 };
 
+/* the C preprocessor's __has_* queries of a C++ unit answered as the front
+   end has them: -std=gnu++NN and the -f options among its arguments */
+void cplusplus_feature_checks(pp::Opts *o, bool gnu,
+                              const char *const *arguments, int count);
+
 /* -fcxx-prefix='s file, or "" */
 const char *cplusplus_prefix(const char *const *arguments, int count);
 /* whether a compile with these -fcxx- arguments parses the C preprocessor's

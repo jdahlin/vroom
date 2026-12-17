@@ -14,4 +14,12 @@ static bool relocatable(void) { return __is_trivially_relocatable(int); }
 static bool relocatable(void) { return true; }
 #endif
 
+/* names only C++ asks, which the C preprocessor's C tables did not have */
+#if !__has_attribute(gnu_inline) || !__has_attribute(__guarded_by__)
+#error "an attribute the front end has is not claimed"
+#endif
+#if !__has_cpp_attribute(gnu::gnu_inline)
+#error "a scoped attribute the front end has is not claimed"
+#endif
+
 int main(void) { return !(equality() && relocatable()); }

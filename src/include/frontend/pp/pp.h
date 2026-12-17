@@ -82,6 +82,11 @@ struct Opts {
     int no_header_cache;
     int ms_pragma; /* C++ for MSVC: __pragma(...) is an operator */
     int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
+    /* C++: the front end's answer to the feature query QUERY ("__has_builtin",
+       ...) of OPERAND, and what of the dialect it depends on (CxxDialect) */
+    long long (*cxx_feature)(const Opts *o, const char *query,
+                             const char *operand);
+    unsigned cxx_dialect;
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
     int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
@@ -121,6 +126,13 @@ struct Opts {
     unsigned predef_cmdl, predef_incl; /* ... and its -imacros/-include part */
     int imacros;
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
+};
+
+enum CxxDialect : unsigned {
+    CxxDialectGnu = 1,
+    CxxDialectMicrosoft = 2,
+    CxxDialectChar8 = 4,   /* -fchar8_t */
+    CxxDialectNoChar8 = 8, /* -fno-char8_t */
 };
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */

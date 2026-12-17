@@ -212,6 +212,9 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.no_header_cache =
         c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {
+        cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
+                                 job->cxx_arguments, job->cxx_argument_count);
+
         const char *prefix =
             cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
 
