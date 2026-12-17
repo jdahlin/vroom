@@ -443,7 +443,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             declaration, "ext.clang",
             "a target_version declaration of a form without rules");
     uint32_t name = tokens.identifier(id);
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     EntityIndex prior = 0;
     bool qualified = qualified_declarator;
     if (qualified) {
@@ -455,14 +455,14 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "a typedef declarator cannot be "
                                        "qualified",
                                        "dcl.meaning");
-        scope = qualified_scope;
+        scope = scope_at(qualified_scope);
         /* [namespace.memdef]/2: "Members of a named namespace can also be
            defined outside that namespace by explicit qualification of the
            name being defined, provided that the entity being defined was
            already declared in the namespace and the definition appears
            after the point of declaration in a namespace that encloses the
            declaration's namespace." */
-        if (!current_scope.encloses(scope_at(scope)))
+        if (!current_scope.encloses(scope))
             return ill_formed_at_token(id,
                                        "a member of a namespace defined "
                                        "outside it shall be defined in a "
@@ -499,8 +499,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         }
         LookupResult found;
         if (!beside_template)
-            found =
-                lookup_in_namespace(scope_at(scope), name, LookupFilter::Any);
+            found = lookup_in_namespace(scope, name, LookupFilter::Any);
         if (beside_template) {
             prior = beside_template;
         } else if (found.ambiguous || found.unknown || !found.entity) {
@@ -562,15 +561,15 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     declaration, "dcl.meaning",
                     "a qualified redeclaration through a "
                     "using declaration or directive");
-            for (EntityIndex y = in; y != scope; y = entity_table[y].enclosing)
-                if (!y || !entity_table[y].inline_)
+            for (sema::Scope y = scope_at(in); y != scope; y = y.parent())
+                if (y.global() || !entity_table[y].inline_)
                     return ill_formed_at_token(
                         id,
                         "the nested-name-specifier of a declarator-id shall "
                         "nominate the namespace the declared name is a "
                         "member of (not one of a nested namespace)",
                         "dcl.meaning");
-            scope = in;
+            scope = scope_at(in);
         }
     } else {
         prior = entity_table.find(scope, name);
@@ -606,7 +605,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            declared with the same name as a variable in global scope, unless
            both declarations denote the same entity" (a global variable of
            C language linkage is the variable this one redeclares) */
-        if (c_language && scope && is_namespace(scope) &&
+        if (c_language && !scope.global() && is_namespace(scope) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             if (EntityIndex g = entity_table.find(0, name))
                 if (entity_table[g].kind == Entity::Kind::Variable &&
@@ -721,7 +720,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "scope",
                                        "basic.scope.declarative");
         if (AnalysisResult conflict =
-                using_function_conflict(id, prior, scope_at(scope), kind, type);
+                using_function_conflict(id, prior, scope, kind, type);
             conflict != AnalysisResult::WellFormed)
             return conflict;
         bool join = kind == Entity::Kind::Function && is_namespace(scope) &&
@@ -751,7 +750,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            void f(int); using M::f; makes it) */
         /* (a block's function declaration redeclaring the function its
            using-declaration introduced: declare_in_block_with_linkage) */
-        if (!join && kind == Entity::Kind::Function && !is_namespace(scope) &&
+        if (!join && kind == Entity::Kind::Function &&
+            !scope.namespace_scope() &&
             entity_table[scope].kind != Entity::Kind::ClassType && !qualified &&
             entity_table[prior].kind == Entity::Kind::Function &&
             is_namespace(entity_table[prior].enclosing) &&
@@ -820,7 +820,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         prior = 0;
     }
     declaration_hides = hides;
-    bool block = !is_namespace(scope);
+    bool block = !scope.namespace_scope();
     if (block) {
         /* [dcl.inline]/4: "The inline specifier shall not appear on a block
            scope declaration" */
@@ -1072,7 +1072,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        internal linkage above and that is the name of a variable; or a
        function; ... has its linkage determined as follows: if the enclosing
        namespace has internal linkage, the name has internal linkage" */
-    bool in_unnamed = scope_at(scope).within_unnamed_namespace();
+    bool in_unnamed = scope.within_unnamed_namespace();
     /* [dcl.link]/1 [impl.clang]: a name of C language linkage keeps its
        external linkage there, its symbol the name */
     if (in_unnamed && implied == Entity::Linkage::External && !c_language)
@@ -1111,7 +1111,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             /* [namespace.memdef]/3: a function a friend declaration
                declared first, its name not bound: it is now one of the
                non-template functions of the name */
-            prior = declared_unbound(scope_at(scope), name, type);
+            prior = declared_unbound(scope, name, type);
             if (prior) {
                 TemplateNameFunction x;
                 x.name = held_name;
@@ -1137,7 +1137,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             /* [namespace.memdef]/3, [class.friend]/6: the definition (or
                redeclaration) in the namespace is of the function the friend
                declaration declared there; it now joins the name's set */
-            EntityIndex u = declared_unbound(scope_at(scope), name, type);
+            EntityIndex u = declared_unbound(scope, name, type);
             if (u) {
                 if (entity_table[prior].named_by_using ||
                     entity_table[u].details().next_overload)
@@ -1993,7 +1993,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
                                                EntityIndex &declared_entity)
 {
     uint32_t name = tokens.identifier(id);
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     EntityIndex prior = entity_table.find(scope, name);
     /* the class or enumeration of the block the name hides (declare) */
     EntityIndex hides = declaration_hides;

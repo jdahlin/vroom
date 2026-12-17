@@ -921,8 +921,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
             "requires-clauses both after the template head and the declarator");
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY(r, template_parameter_scope(n, parameters, scope_at(c), 0, index,
-                                     scope, first));
+    VTRY(r, template_parameter_scope(n, parameters, c, 0, index, scope, first));
     /* the template's declarator, in the template-parameters' scope; what
        it records for claims is the template's, which clang has none of */
     size_t expressions_before = expressions.size();

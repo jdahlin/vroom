@@ -403,7 +403,7 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
     }
     sema::Namespace nominated;
     VTRY(r, named_namespace(n, qualifier, name, nominated));
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     uint32_t alias_name = tokens.identifier(alias);
     EntityIndex prior = entity_table.find(scope, alias_name);
     if (prior) {

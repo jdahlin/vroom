@@ -2937,7 +2937,7 @@ AnalysisResult SemanticAnalysis::omitted_element_checks(SyntaxRef list,
    complete-class context of its class) */
 TokenIndex SemanticAnalysis::member_initializer_horizon(sema::Class cls) const
 {
-    for (EntityIndex c = cls; c; c = entity_table[c].enclosing)
+    for (sema::Scope c = cls; !c.global(); c = c.parent())
         if (entity_table[c].instantiation)
             return lookup_horizon;
     return {};

@@ -99,11 +99,11 @@ bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
 AnalysisResult SemanticAnalysis::variable_partial_specialization(
     SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     /* [basic.lookup.qual]/3: what follows the qualified-id is looked up in
        the template's namespace */
     if (qualifier)
-        outer = qualifier;
+        outer = scope_at(qualifier);
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a partial specialization's packs are deduced,
        wherever they are */
@@ -171,8 +171,8 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                                      "no parameters or elsewhere");
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), 0,
-                                         index, scope, first));
+    VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
+                                         first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
@@ -698,13 +698,13 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        simple-template-id of the partial specialization" (as an explicit
        specialization's, [temp.spec]/6; accessible()) */
     FlagSet exempt(explicit_declaration_names, true);
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     /* [temp.class.spec]/5: a partial specialization of a member class
        template is declared in the member's class (member_template_declaration
        leaves defining_class clear); an explicit one too ([temp.expl.spec]/2,
        CWG727: explicit_specialization leaves it clear) */
     bool member = entity_table[outer].kind == Entity::Kind::ClassType;
-    if ((!is_namespace(outer) && !member) || defining_class)
+    if ((!outer.namespace_scope() && !member) || defining_class)
         return not_supported_because(
             n, rule, "a class specialization in this scope or inside a class");
     /* [temp.expl.spec]/17: a member class of a class template
@@ -777,7 +777,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                               "a specialization shall be declared in a "
                               "namespace enclosing the specialized template's",
                               "temp.expl.spec");
-        outer = ns.entity;
+        outer = scope_at(ns.entity);
         qualified_head = true;
     }
     LookupResult x;
@@ -788,8 +788,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                                          "a qualified specialization name that "
                                          "is not a plain template-id");
         x = lookup_qualified(
-            scope_at(outer),
-            tokens.identifier(first_element(written.elements()).token()),
+            outer, tokens.identifier(first_element(written.elements()).token()),
             LookupFilter::Any);
         if (x.unknown)
             named = x.unknown_entity;
@@ -850,9 +849,9 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        ([namespace.memdef]/3, [temp.expl.spec]/2), or in a namespace
        enclosing it ([temp.class.spec]/5: any scope in which the primary
        may be defined; found through a using-directive) */
-    if (!declared_in_scope_of(function_templates[ct].entity, scope_at(outer)) &&
-        !(is_namespace(outer) && scope_at(outer).encloses(declaring_scope(
-                                     function_templates[ct].entity)))) {
+    if (!declared_in_scope_of(function_templates[ct].entity, outer) &&
+        !(is_namespace(outer) &&
+          outer.encloses(declaring_scope(function_templates[ct].entity)))) {
         /* [temp.class.spec]/6, [temp.expl.spec]/2: a member class
            template's specialization in another class, where the primary
            may not be defined (clang: "... not in class 'A' or an
@@ -871,8 +870,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     const FunctionTemplate primary = function_templates[ct];
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY(r, template_parameter_scope(n, parameters, scope_at(outer), 0, index,
-                                     scope, first));
+    VTRY(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
+                                     first));
     /* the arguments, in the parameters' scope; what they record for
        claims is the template's */
     OwnedArray<TemplateArgument> arguments;

@@ -241,7 +241,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 first = part.name;
             parts++;
         }
-        EntityIndex scope = 0;
+        sema::Scope scope;
         bool in_scope = specifier.global();
         TypeIndex qualifier = 0;
         bool names = true;
@@ -264,7 +264,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 if (last)
                     filter = LookupFilter::Types;
                 if (in_scope)
-                    x = lookup_qualified(scope_at(scope), id, filter);
+                    x = lookup_qualified(scope, id, filter);
                 else
                     x = lookup_unqualified(id, filter);
                 if (last && !x.entity && !x.ambiguous && !x.unknown) {
@@ -274,8 +274,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                        '~T' in namespace N) */
                     LookupResult space;
                     if (in_scope)
-                        space = lookup_qualified(scope_at(scope), id,
-                                                 LookupFilter::Scopes);
+                        space =
+                            lookup_qualified(scope, id, LookupFilter::Scopes);
                     else
                         space = lookup_unqualified(id, LookupFilter::Scopes);
                     if (space.entity && is_namespace(space.entity))
@@ -312,7 +312,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                         n, "basic.lookup.qual",
                         "a name before :: ~ that is neither a namespace nor a "
                         "class");
-                scope = next;
+                scope = scope_at(next);
                 in_scope = true;
             }
         } else {
@@ -325,8 +325,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             VTRY_VALUE(nominated, analysed);
             if (nominated.scalar) {
                 qualifier = nominated.scalar;
-                scope = nominated.entity;
-                in_scope = scope || nominated.global;
+                scope = scope_at(nominated.entity);
+                in_scope = !scope.global() || nominated.global;
             } else {
                 if (!nominated.entity || entity_table[nominated.entity].kind !=
                                              Entity::Kind::ClassType)
@@ -334,13 +334,12 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                         n, "basic.lookup.qual",
                         "a nested-name-specifier before ~ that does not name "
                         "a class");
-                scope = nominated.entity;
+                scope = scope_at(nominated.entity);
                 in_scope = true;
                 qualifier = entity_table[scope].type.unqualified();
             }
         }
-        VTRY(r5, destructor_type_name(n, name, in_scope, scope_at(scope), named,
-                                      found));
+        VTRY(r5, destructor_type_name(n, name, in_scope, scope, named, found));
         if (!found || named != qualifier)
             return ill_formed(n,
                               "the second type-name of a destructor's "

@@ -2232,8 +2232,8 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
     }
     uint32_t number = 0, first = 0;
     sema::Scope scope;
-    r = template_parameter_scope(inner, parameters, scope_at(c), name, number,
-                                 scope, first);
+    r = template_parameter_scope(inner, parameters, c, name, number, scope,
+                                 first);
     leave_instantiation(context);
     EntityIndex held = entity_table.find(c, name);
     TemplateRef declared = class_template_of(held);
@@ -2353,8 +2353,8 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     DeclaratorMeaning m;
     QualifiedType type;
     uint32_t lead = leading_gnu_attributes(definition);
-    AnalysisResult r = template_parameter_scope(inner, parameters, scope_at(c),
-                                                0, number, scope, first);
+    AnalysisResult r =
+        template_parameter_scope(inner, parameters, c, 0, number, scope, first);
     /* (the parameters' scope stands for the namespace of the qualified
        declarator-id, as define_template_member's) */
     template_member_scope = scope;

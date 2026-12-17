@@ -591,16 +591,12 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
         return false;
     uint32_t id = tokens.identifier(first);
     bool templated = false;
-    for (EntityIndex k = c.enclosing();
-         k && entity_table[k].kind == Entity::Kind::ClassType;
-         k = entity_table[k].enclosing)
+    for (sema::Scope k = c.enclosing(); k.class_scope(); k = k.parent())
         if (entity_table[k].instantiation)
             templated = true;
     if (!templated)
         return false;
-    for (EntityIndex k = c.enclosing();
-         k && entity_table[k].kind == Entity::Kind::ClassType;
-         k = entity_table[k].enclosing) {
+    for (sema::Scope k = c.enclosing(); k.class_scope(); k = k.parent()) {
         EntityIndex e = entity_table.find(k, id);
         if (e && (e == k || (entity_table[e].kind == Entity::Kind::ClassType &&
                              entity_table[e].enclosing == k)))

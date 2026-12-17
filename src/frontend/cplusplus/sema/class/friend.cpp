@@ -163,8 +163,8 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)
-        for (EntityIndex here = start; !is_namespace(here);
-             here = entity_table[here].enclosing)
+        for (sema::Scope here = scope_at(start); !here.namespace_scope();
+             here = here.parent())
             if (grants(k, here))
                 return true;
     return false;
@@ -539,9 +539,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             considered = true;
         /* ... a base's injected-class-name is a member of those classes
            ([class.pre]/2), whichever namespace the base is of */
-        for (EntityIndex k = c;
-             k && entity_table[k].kind == Entity::Kind::ClassType;
-             k = entity_table[k].enclosing) {
+        for (sema::Scope k = c; k.class_scope(); k = k.parent()) {
             bool ambiguous = false;
             if (class_member_lookup(class_of(k), name, ambiguous) ==
                     found.entity &&
@@ -673,7 +671,7 @@ EntityIndex SemanticAnalysis::function_beside_template(EntityIndex name,
     for (const TemplateNameFunction &x : template_name_functions)
         if (x.name == name && same_signature(x.function, type) &&
             (scope == any_scope ||
-             scope_at(entity_table[x.function].enclosing)
+             declaring_scope(x.function)
                  .in_inline_namespace_set_of(scope_at(scope))))
             return x.function;
     return 0;
@@ -1097,8 +1095,8 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
            declaration of a name no enclosing scope declares) */
         bool microsoft_unjudged = false;
         if (tokens.files.behavior.microsoft_compatibility) {
-            for (EntityIndex outer = entity_table[space].enclosing; outer;
-                 outer = entity_table[outer].enclosing)
+            for (sema::Scope outer = declaring_scope(space); !outer.global();
+                 outer = outer.parent())
                 if (microsoft_friend_redeclares(*this, outer, name, type))
                     microsoft_unjudged = true;
             if (space &&
@@ -1172,7 +1170,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     const OwnedArray<ParameterMeaning> &defaulted)
 {
     bool templated = false;
-    for (EntityIndex k = c; !is_namespace(k); k = entity_table[k].enclosing)
+    for (sema::Scope k = c; !k.namespace_scope(); k = k.parent())
         if (entity_table[k].instantiation)
             templated = true;
     if (!templated)
@@ -1757,8 +1755,8 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
             n, "class.friend",
             "a qualified friend naming a non-function, such as a template or a "
             "name brought by using");
-    for (EntityIndex y = in; y != scope; y = entity_table[y].enclosing)
-        if (!y || !entity_table[y].inline_)
+    for (sema::Scope y = scope_at(in); y != scope; y = y.parent())
+        if (y.global() || !entity_table[y].inline_)
             return not_supported_because(n, "dcl.meaning",
                                          "a qualified friend naming a member "
                                          "of a non-inline nested namespace");

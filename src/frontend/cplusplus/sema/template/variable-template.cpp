@@ -31,7 +31,7 @@ AnalysisResult
 SemanticAnalysis::variable_template_definition(SyntaxRef n,
                                                SyntaxRef declaration)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
     uint32_t skip = attributes_without_effect_before(declaration);
@@ -59,8 +59,8 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
        are checked against it below) */
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), 0,
-                                         index, scope, first));
+    VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
+                                         first));
     if (default_missing_after_one(parameters))
         return not_supported_because(n, "temp.param",
                                      "a variable template parameter with no "
@@ -324,7 +324,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                 n, "temp.local",
                 "a template parameter with the variable template's name");
     FunctionTemplate record =
-        new_template(name, scope_at(outer), n, index, first, parameters.size());
+        new_template(name, outer, n, index, first, parameters.size());
     has_definition = has_definition || has_init;
     entity_table[record.entity].defined = has_definition;
     entity_table[record.entity].constexpr_ = s.constexpr_;
@@ -332,7 +332,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         record.definition = declaration;
     record.declarator = declaration;
     record.is_variable = true;
-    hold_template_name(record, name, scope_at(outer));
+    hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
 }
 

@@ -51,8 +51,9 @@ bool SemanticAnalysis::this_outside_local_class() const
     if (pointee.kind != Type::Kind::ClassType ||
         pointee.entity == scope_of(defining_class))
         return false;
-    for (EntityIndex s = entity_table[scope_of(defining_class)].enclosing; s;
-         s = entity_table[s].enclosing) {
+    for (sema::Scope s =
+             scope_at(entity_table[scope_of(defining_class)].enclosing);
+         !s.global(); s = s.parent()) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
         if (s == pointee.entity)
@@ -1185,7 +1186,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
 bool SemanticAnalysis::lexically_enclosed_in(sema::Class inner,
                                              sema::Class outer) const
 {
-    for (EntityIndex c = inner.enclosing(); c; c = entity_table[c].enclosing)
+    for (sema::Scope c = inner.enclosing(); !c.global(); c = c.parent())
         if (c == outer)
             return true;
     return false;

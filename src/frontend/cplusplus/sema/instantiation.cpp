@@ -1174,11 +1174,10 @@ bool SemanticAnalysis::argument_being_defined(sema::Class specialization) const
 bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
                                                      sema::Class c) const
 {
-    EntityIndex outer = c.enclosing();
-    while (outer && entity_table[outer].kind == Entity::Kind::ClassType &&
-           !entity_table[outer].instantiation)
-        outer = entity_table[outer].enclosing;
-    if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
+    sema::Scope outer = c.enclosing();
+    while (outer.class_scope() && !entity_table[outer].instantiation)
+        outer = outer.parent();
+    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
         return false;
     uint32_t name = c.name();
     auto punctuator = [&](TokenIndex t, PreprocessingOpOrPunc a,
@@ -1286,15 +1285,14 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
         return;
     if (define_deferred_member_class(class_of(c), true))
         return;
-    EntityIndex outer = entity_table[c].enclosing;
-    if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
+    sema::Scope outer = declaring_scope(c);
+    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
         return;
     /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
        X<T>::Y::W::Z) */
-    while (outer && entity_table[outer].kind == Entity::Kind::ClassType &&
-           !entity_table[outer].instantiation)
-        outer = entity_table[outer].enclosing;
-    if (!outer || entity_table[outer].kind != Entity::Kind::ClassType ||
+    while (outer.class_scope() && !entity_table[outer].instantiation)
+        outer = outer.parent();
+    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
         return;
     uint32_t index = entity_table[outer].instantiation.index();

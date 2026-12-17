@@ -107,8 +107,8 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
     /* [namespace.memdef]/3: the lookup for an earlier declaration considers
        the enclosing classes, up to the innermost enclosing namespace: a
        member class template of c or of a class around it is the friend */
-    for (EntityIndex k = c; entity_table[k].kind == Entity::Kind::ClassType;
-         k = entity_table[k].enclosing)
+    for (sema::Scope k = c; entity_table[k].kind == Entity::Kind::ClassType;
+         k = k.parent())
         if (EntityIndex member = entity_table.find(k, name))
             if (class_template_of(member)) {
                 befriend_template(
@@ -120,8 +120,8 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
     if (tokens.files.behavior.microsoft_extensions)
-        for (EntityIndex outer = entity_table[space].enclosing; outer;
-             outer = entity_table[outer].enclosing)
+        for (sema::Scope outer = declaring_scope(space); !outer.global();
+             outer = outer.parent())
             if (entity_table.find(outer, name))
                 microsoft_outer = true;
     if (tokens.files.behavior.microsoft_extensions &&
@@ -614,7 +614,7 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
     sema::Class c, TemplateDeclaration n) const
 {
     OwnedArray<uint32_t> names;
-    for (EntityIndex k = c; !is_namespace(k); k = entity_table[k].enclosing) {
+    for (sema::Scope k = c; !k.namespace_scope(); k = k.parent()) {
         uint32_t i = entity_table[k].instantiation.number();
         if (!i || entity_table[k].kind != Entity::Kind::ClassType)
             continue;
@@ -651,8 +651,7 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
             /* a member of the templated class (T variable; using Alias =
                T;): [temp.dep.expr]/3, [temp.dep.type]/7 make it
                dependent on the enclosing parameters */
-            for (EntityIndex k = c; !is_namespace(k);
-                 k = entity_table[k].enclosing)
+            for (sema::Scope k = c; !k.namespace_scope(); k = k.parent())
                 if (entity_table[k].kind == Entity::Kind::ClassType &&
                     entity_table.find(k, id))
                     return true;

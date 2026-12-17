@@ -139,8 +139,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             n, "temp.mem", "a member template definition of an unhandled form");
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY(declared, template_parameter_scope(n, parameters, scope_at(c), 0,
-                                            index, scope, first));
+    VTRY(declared,
+         template_parameter_scope(n, parameters, c, 0, index, scope, first));
     /* the declarator, in the template-parameters' scope (whose enclosing
        scope is the class, [basic.scope.class]) */
     Specified s;

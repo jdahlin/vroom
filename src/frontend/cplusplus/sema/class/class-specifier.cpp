@@ -100,9 +100,9 @@ void SemanticAnalysis::abandon(sema::Class c)
 
 bool SemanticAnalysis::is_local_class(EntityIndex c) const
 {
-    for (EntityIndex s = entity_table[c].enclosing; s;
-         s = entity_table[s].enclosing)
-        if (!is_namespace(s) && entity_table[s].kind != Entity::Kind::ClassType)
+    for (sema::Scope s = declaring_scope(c); !s.global(); s = s.parent())
+        if (!s.namespace_scope() &&
+            entity_table[s].kind != Entity::Kind::ClassType)
             return true;
     return false;
 }
@@ -672,9 +672,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        namespace scope's, but member functions (which would need a
        <nested-name> or <local-name> symbol) not yet */
     const Optional<sema::Class> outer = defining_class;
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     if (outer)
-        scope = outer->index();
+        scope = scope_at(outer->index());
     if (head_qualifier && !class_instantiating) {
         /* [class.pre]/3: "If a class-head-name contains a
            nested-name-specifier, the class-specifier shall refer to a
@@ -752,7 +752,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     "a nested class definition qualified by a class that "
                     "cannot take it");
             }
-            scope = q.entity;
+            scope = scope_at(q.entity);
         } else {
             LookupResult found = lookup_in_namespace(
                 scope_at(q.entity), tokens.identifier(head_name),
@@ -813,7 +813,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 nominated = found.found_in = declaring_scope(found.entity);
             if (friend_introduced &&
                 current_scope.encloses(scope_at(q.entity))) {
-                scope = q.entity;
+                scope = scope_at(q.entity);
             } else {
                 /* [class.pre]/3: in a namespace that does not enclose the
                    nominated one, whatever its lookup found (a class a
@@ -876,7 +876,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                                  "in a namespace that may not "
                                                  "define it");
                 }
-                scope = found.found_in;
+                scope = scope_at(found.found_in);
             }
         }
     }
@@ -932,9 +932,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         c = instantiations[InstantiationRef::from_number(specialization)]
                 .specialization;
         if (!c)
-            c = new_class(name, scope_at(scope));
+            c = new_class(name, scope);
         entity_table[c].linkage_of_name = Entity::Linkage::External;
-        if (scope_at(scope).within_unnamed_namespace())
+        if (scope.within_unnamed_namespace())
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
@@ -1022,14 +1022,14 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     } else if (unnamed) {
         /* [basic.link]/4: an unnamed class has no linkage until a typedef
            names it for linkage purposes (declare) */
-        c = new_class(0, scope_at(scope));
+        c = new_class(0, scope);
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
         /* [impl.clang] one that is a member of a class has the class's
            linkage all the same: its Ut _ name is the same in every
            translation unit, and a specialization with it as an argument
            is the template's (func<foo::Ut_> linkonce_odr) */
-        if (scope && entity_table[scope].kind == Entity::Kind::ClassType)
+        if (scope.class_scope())
             entity_table[c].linkage_of_name =
                 entity_table[scope].linkage_of_name;
     } else if (c) {
@@ -1079,12 +1079,12 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                               "a union, and only to one",
                               "dcl.type.elab");
     } else {
-        c = new_class(name, scope_at(scope));
+        c = new_class(name, scope);
         /* [basic.link]/2.3: a local class's name has no linkage; a nested
            class's is its enclosing class's */
         /* [basic.link]/4: a named class of namespace scope has the
            linkage of its namespace */
-        if (is_namespace(scope) && scope_at(scope).within_unnamed_namespace())
+        if (is_namespace(scope) && scope.within_unnamed_namespace())
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
         else if (is_namespace(scope))
             entity_table[c].linkage_of_name = Entity::Linkage::External;
@@ -1160,8 +1160,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* (not for a template's member class: [temp.dep]'s bases are not
            looked into here) */
         bool templated = specialization != 0;
-        for (EntityIndex k = cls.enclosing(); k && !templated;
-             k = entity_table[k].enclosing)
+        for (sema::Scope k = cls.enclosing(); !k.global() && !templated;
+             k = k.parent())
             templated = entity_table[k].instantiation != 0;
         if (head_qualifier && !templated)
             bases_scope = cls.enclosing();
@@ -1502,7 +1502,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (body.function_definition().function_body().defaulted() ||
                 in_main_file(body.first_token()))
                 return false;
-            for (EntityIndex e = cls; e; e = entity_table[e].enclosing)
+            for (sema::Scope e = cls; !e.global(); e = e.parent())
                 if (entity_table[e].kind == Entity::Kind::Function)
                     return false;
             ordinary = true;
@@ -2530,8 +2530,8 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts) {
-        for (EntityIndex here = start; !is_namespace(here);
-             here = entity_table[here].enclosing) {
+        for (sema::Scope here = scope_at(start); !here.namespace_scope();
+             here = here.parent()) {
             /* [class.access]/1: a friend of the class (or, for a
                protected member, of a class derived from it) */
             if (friend_naming(here, as_member_of))
@@ -2739,8 +2739,8 @@ bool SemanticAnalysis::accessible_through(
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)
-        for (EntityIndex here = start; !is_namespace(here);
-             here = entity_table[here].enclosing)
+        for (sema::Scope here = scope_at(start); !here.namespace_scope();
+             here = here.parent())
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 ((object_class && here == object_class->index()) ||
                  base_step(object_class->index(), class_of(here), ambiguous)))
@@ -2765,8 +2765,8 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)
-        for (EntityIndex here = start; !is_namespace(here);
-             here = entity_table[here].enclosing) {
+        for (sema::Scope here = scope_at(start); !here.namespace_scope();
+             here = here.parent()) {
             if (entity_table[here].kind != Entity::Kind::ClassType)
                 continue;
             if (here == naming)

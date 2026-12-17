@@ -109,7 +109,7 @@ bool SemanticAnalysis::missing_template_headers(SyntaxElement n)
         member_templates_of(f) || entity_table[f].held_by_template)
         return false;
     unsigned needed = 0;
-    for (EntityIndex k = c; is_class_entity(k); k = entity_table[k].enclosing) {
+    for (sema::Scope k = scope_at(c); is_class_entity(k); k = k.parent()) {
         if (!entity_table[k].instantiation || explicitly_specialized_class(k))
             continue;
         if (entity_table[k].details().explicitly_instantiated ==
@@ -1296,7 +1296,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
     SyntaxRef id = declarator;
     if (id.is(SyntaxKind::InitDeclarator) && id.size() == 2)
         id = first_element(id.elements());
-    EntityIndex scope = {};
+    sema::Scope scope;
     if (auto q = id.qualified_id()) {
         if (q.size() != 2 || !q.nested_name_specifier())
             return AnalysisResult::WellFormed;
@@ -1308,10 +1308,10 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
         if (qr != AnalysisResult::WellFormed)
             return AnalysisResult::WellFormed;
         if (m.qualified_namespace)
-            scope = m.namespace_qualifier;
+            scope = scope_at(m.namespace_qualifier);
         else
-            scope = m.qualifier;
-        if (!scope)
+            scope = scope_at(m.qualifier);
+        if (scope.global())
             return AnalysisResult::WellFormed;
         id = first_element(q.elements(1));
     }
@@ -1320,8 +1320,8 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
         return AnalysisResult::WellFormed;
     uint32_t name = tokens.identifier(first_element(id.elements()).token());
     LookupResult x;
-    if (scope)
-        x = lookup_qualified(scope_at(scope), name, LookupFilter::Any);
+    if (!scope.global())
+        x = lookup_qualified(scope, name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
     if (x.entity || !x.unknown_entity)
@@ -1331,7 +1331,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
        instantiation, by a qualified name is declared in a namespace that
        encloses the template's (clang's "not in a namespace enclosing") */
     bool specialization = !strcmp(rule, "temp.expl.spec");
-    if (scope && is_namespace(scope) &&
+    if (!scope.global() && is_namespace(scope) &&
         names_variable_template(x.unknown_entity) &&
         (specialization ||
          tokens.files.behavior.has(LanguageFeature::RvalueReferences))) {
@@ -2641,7 +2641,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
         return not_supported_because(
             n, "temp.explicit",
             "an explicit instantiation of something that is not a class");
-    EntityIndex outer = entity_table[c].enclosing;
+    sema::Scope outer = declaring_scope(c);
     bool member_class = !entity_table[c].instantiation;
     if (member_class) {
         /* (a member class of a class template's specialization) */
@@ -2652,10 +2652,9 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
            specialization": a class of a namespace, of a plain class or of
            an explicit specialization is no templated class (clang:
            "explicit instantiation of non-templated type") */
-        bool templated_outer =
-            outer && entity_table[outer].kind == Entity::Kind::ClassType &&
-            entity_table[outer].instantiation &&
-            !is_explicit_specialization(outer);
+        bool templated_outer = outer.class_scope() &&
+                               entity_table[outer].instantiation &&
+                               !is_explicit_specialization(outer);
         /* (each enclosing class plain or an explicit specialization) */
         bool plain_outer = true;
         for (EntityIndex k = outer;
@@ -2663,7 +2662,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
              k = entity_table[k].enclosing)
             if (entity_table[k].instantiation && !is_explicit_specialization(k))
                 plain_outer = false;
-        if (outer && !is_namespace(outer) &&
+        if (!outer.global() && !outer.namespace_scope() &&
             entity_table[outer].kind != Entity::Kind::ClassType)
             plain_outer = false;
         if (!templated_outer && plain_outer)
@@ -2978,9 +2977,9 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     /* [temp.explicit]: "shall appear in an enclosing namespace of its
        template" (a qualified name's) */
     bool enclosed = false;
-    for (EntityIndex in = c.enclosing;; in = entity_table[in].enclosing) {
+    for (sema::Scope in = scope_at(c.enclosing);; in = in.parent()) {
         enclosed = enclosed || in == current_scope;
-        if (!in)
+        if (in.global())
             break;
     }
     if (c.kind != Entity::Kind::ClassType || !c.instantiation ||
@@ -3338,9 +3337,8 @@ SemanticAnalysis::class_explicitly_instantiated(const Entity &x) const
        specializations are implicit ones */
     if (x.instantiation)
         return EntityDetails::InstantiationKind::None;
-    for (EntityIndex c = x.enclosing;
-         c && entity_table[c].kind == Entity::Kind::ClassType;
-         c = entity_table[c].enclosing) {
+    for (sema::Scope c = scope_at(x.enclosing); c.class_scope();
+         c = c.parent()) {
         /* /10 names the members instantiated from the template: an
            explicitly specialized member class (LLVM's
            InnerAnalysisManagerProxy<...>::Result) is not one, its inline

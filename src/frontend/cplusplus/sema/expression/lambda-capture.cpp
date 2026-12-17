@@ -169,7 +169,7 @@ QualifiedType SemanticAnalysis::enclosing_capture_type(EntityIndex e,
             break;
         }
         bool declared_inside = false;
-        for (EntityIndex s = owner; s; s = entity_table[s].enclosing)
+        for (sema::Scope s = scope_at(owner); !s.global(); s = s.parent())
             if (s == l.closure)
                 declared_inside = true;
         if (declared_inside)
@@ -758,10 +758,10 @@ bool SemanticAnalysis::local_reachable(sema::Scope owner) const
         EntityIndex c = entity_table[f].enclosing;
         while (c && entity_table[c].kind != Entity::Kind::ClassType)
             c = entity_table[c].enclosing;
-        EntityIndex outer = 0;
+        sema::Scope outer;
         for (const GenericClosure &g : generic_closures)
             if (g.closure == c)
-                outer = g.enclosing_function;
+                outer = scope_at(g.enclosing_function);
         f = outer;
     }
     return false;

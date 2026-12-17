@@ -355,13 +355,13 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     if (k.kind != Type::Kind::ClassType)
         return 0;
     const sema::Class c = class_of(k.entity);
-    EntityIndex scope = c.enclosing();
+    sema::Scope scope = c.enclosing();
     uint32_t std_name = tokens.pp.identifier("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
-    while (scope && is_namespace(scope) && entity_table[scope].name &&
+    while (!scope.global() && is_namespace(scope) && entity_table[scope].name &&
            entity_table[scope].name != std_name)
-        scope = entity_table[scope].enclosing;
-    if (!scope || !is_namespace(scope))
+        scope = scope.parent();
+    if (scope.global() || !scope.namespace_scope())
         return 0;
     uint32_t n = c.name();
     if (n == tokens.pp.identifier("strong_ordering", 15) + 1)

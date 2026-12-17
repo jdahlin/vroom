@@ -936,11 +936,11 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
         return 0;
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
-    const EntityIndex scope = entity_table[f].enclosing;
+    const sema::Scope scope = declaring_scope(f);
     disjunctions_expanded = 0;
     constraint_atoms_truncated = false;
-    constraint_atoms(first_element(cf.elements(1)), scope_at(scope), env, a, 0);
-    constraint_atoms(first_element(cg.elements(1)), scope_at(scope), env, b, 0);
+    constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
+    constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
     bool f_sub_g = atoms_subsume(a, b);
     bool g_sub_f = atoms_subsume(b, a);
     if (f_sub_g && !g_sub_f)

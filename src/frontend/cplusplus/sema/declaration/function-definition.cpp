@@ -631,9 +631,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        instantiated with it ([temp.inst]/3): [impl.clang] clang does not check /6's
        "no argument values" on it either */
     bool instantiated_member = false;
-    for (EntityIndex c = entity_table[f].enclosing;
-         c && entity_table[c].kind == Entity::Kind::ClassType;
-         c = entity_table[c].enclosing)
+    for (sema::Scope c = declaring_scope(f); c.class_scope(); c = c.parent())
         if (entity_table[c].instantiation)
             instantiated_member = true;
     if (instantiated_member)

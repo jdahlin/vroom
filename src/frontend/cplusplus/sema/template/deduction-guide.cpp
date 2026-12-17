@@ -347,12 +347,11 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     if (!abbreviated_clause(SyntaxElement(ctor.parameters()), parameters))
         return AnalysisResult::Unsupported;
     bool abbreviated = parameters.size() != written;
-    EntityIndex outer = entity_table[c.entity].enclosing;
+    sema::Scope outer = declaring_scope(c.entity);
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY(declared,
-         template_parameter_scope(c.declaration, parameters, scope_at(outer), 0,
-                                  index, scope, first));
+    VTRY(declared, template_parameter_scope(c.declaration, parameters, outer, 0,
+                                            index, scope, first));
     /* the return type: the class template with its own parameters */
     OwnedArray<TemplateArgument> own_arguments;
     for (auto [i, parameter] :
@@ -388,9 +387,8 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
                 entity_table[e].template_record = TemplateRef::at(index);
         }
     }
-    FunctionTemplate record =
-        new_template(class_name, scope_at(outer), c.declaration, index, first,
-                     parameters.size());
+    FunctionTemplate record = new_template(class_name, outer, c.declaration,
+                                           index, first, parameters.size());
     record.declarator = ctor.parameters();
     record.guide_of = ct;
     record.implicit_guide = true;
@@ -400,7 +398,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     record.guide_of_template =
         mem.is(SyntaxKind::TemplateDeclaration) || abbreviated;
     entity_table[record.entity].type = type;
-    if (!is_namespace(outer))
+    if (!outer.namespace_scope())
         entity_table[record.entity].inline_ = true;
     new_template(record);
     return AnalysisResult::WellFormed;

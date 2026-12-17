@@ -90,8 +90,7 @@ EntityIndex ItaniumMangler::constraint_callee(SyntaxElement callee) const
     if (!in_constraint() || requirement_parameters || !callee.is_identifier())
         return 0;
     EntityIndex called = analysis.constraint_name(
-        analysis.scope_at(analysis.entity_table[encoding_template].enclosing),
-        callee.token());
+        analysis.declaring_scope(encoding_template), callee.token());
     if (!called)
         return 0;
     const Entity &x = analysis.entity_table[called];
@@ -142,9 +141,8 @@ bool ItaniumMangler::constraint_namespace(EntityIndex t,
             return false;
         EntityIndex next = 0;
         if (!scope)
-            next = analysis.constraint_name(
-                analysis.scope_at(analysis.entity_table[t].enclosing),
-                name.token());
+            next = analysis.constraint_name(analysis.declaring_scope(t),
+                                            name.token());
         else
             next = analysis.constraint_member(scope, name.token());
         if (!next ||
@@ -293,11 +291,11 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     /* [abi:mangle.template-arg] an unqualified class template name as a
        template-template argument (e.g. FunctionRef): its <name> */
     if (EntityIndex ct = analysis.constraint_class_template(
-            analysis.scope_at(analysis.entity_table[t].enclosing), a.token()))
+            analysis.declaring_scope(t), a.token()))
         return name(ct);
     /* a class of the template's scope */
-    if (Optional<sema::Class> k = analysis.constraint_class(
-            analysis.scope_at(analysis.entity_table[t].enclosing), a.token()))
+    if (Optional<sema::Class> k =
+            analysis.constraint_class(analysis.declaring_scope(t), a.token()))
         return type(analysis.entity_table[k.value()].type);
     /* a member alias of a class template's: the type it names in the
        template's parameters */
@@ -377,9 +375,8 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
             return false;
         found = analysis.constraint_member(scope, named.concept_name().token());
     } else {
-        found = analysis.constraint_name(
-            analysis.scope_at(analysis.entity_table[t].enclosing),
-            named.concept_name().token());
+        found = analysis.constraint_name(analysis.declaring_scope(t),
+                                         named.concept_name().token());
     }
     if (!found)
         return false;

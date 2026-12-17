@@ -428,8 +428,7 @@ bool ItaniumMangler::written_argument_is_primary(SyntaxElement a) const
     if (analysis.constraint_parameter(encoding_template, a.token()))
         return false;
     EntityIndex named = analysis.constraint_name(
-        analysis.scope_at(analysis.entity_table[encoding_template].enclosing),
-        a.token());
+        analysis.declaring_scope(encoding_template), a.token());
     if (!named)
         return false;
     const Entity &x = analysis.entity_table[named];
@@ -820,8 +819,7 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         /* (a function template's name; an alias or class template's
            names a type, a functional cast: not mangled yet) */
         EntityIndex named = analysis.constraint_name(
-            analysis.scope_at(
-                analysis.entity_table[encoding_template].enclosing),
+            analysis.declaring_scope(encoding_template),
             template_id.name().token());
         /* (one only the scope of the alias template that wrote it sees, or a
            base class's: with no operands after it, not a cast) */
@@ -1307,8 +1305,7 @@ ItaniumMangler::Form ItaniumMangler::unresolved_name_as_written(
        t is a member of */
     if (!as_written && in_constraint() && names.size() == 1) {
         EntityIndex alias = analysis.constraint_name(
-            analysis.scope_at(analysis.entity_table[t].enclosing),
-            first.token());
+            analysis.declaring_scope(t), first.token());
         as_written =
             alias &&
             analysis.entity_table[alias].kind == Entity::Kind::TypedefName &&
@@ -1769,9 +1766,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             return written_form(template_param_of_written(pe));
     if (expression.is_identifier()) {
         EntityIndex named = analysis.constraint_name(
-            analysis.scope_at(
-                analysis.entity_table[encoding_template].enclosing),
-            expression.token());
+            analysis.declaring_scope(encoding_template), expression.token());
         if (named &&
             analysis.entity_table[named].kind == Entity::Kind::Enumerator)
             return written_form(expr_primary_of_enumerator(named));

@@ -46,8 +46,8 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
             "a concept whose name is already declared in the scope");
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), name,
-                                         index, scope, first));
+    VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
+                                         scope, first));
     FunctionTemplate record =
         new_template(name, outer, n, index, first, parameters.size());
     entity_table[record.entity].defined = true;
@@ -1192,9 +1192,9 @@ EntityIndex SemanticAnalysis::constraint_name(sema::Scope scope,
     uint32_t name = tokens.identifier(i);
     if (!name)
         return 0;
-    for (EntityIndex s = scope;; s = entity_table[s].enclosing) {
+    for (sema::Scope s = scope;; s = s.parent()) {
         EntityIndex e = entity_table.find(s, name);
-        if (e || !s)
+        if (e || s.global())
             return e;
     }
 }
@@ -1202,14 +1202,13 @@ EntityIndex SemanticAnalysis::constraint_name(sema::Scope scope,
 EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    uint32_t name) const
 {
-    for (EntityIndex s = scope;; s = entity_table[s].enclosing) {
+    for (sema::Scope s = scope;; s = s.parent()) {
         EntityIndex e{};
-        if (!s || entity_table[s].kind == Entity::Kind::NamespaceEntity)
-            e = lookup_in_namespace(scope_at(s), name, LookupFilter::Scopes)
-                    .entity;
+        if (s.global() || entity_table[s].kind == Entity::Kind::NamespaceEntity)
+            e = lookup_in_namespace(s, name, LookupFilter::Scopes).entity;
         else
             e = entity_table.find(s, name);
-        if (e || !s)
+        if (e || s.global())
             return e;
     }
 }

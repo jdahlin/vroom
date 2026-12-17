@@ -731,7 +731,7 @@ SemanticAnalysis::declarator_access_class(SyntaxRef declaration) const
 Optional<sema::Class>
 SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
 {
-    EntityIndex scope = {};
+    sema::Scope scope;
     bool qualified = false;
     if (nested.global())
         qualified = true;
@@ -743,7 +743,7 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
         uint32_t name = tokens.identifier(part.name.token());
         LookupResult r;
         if (qualified)
-            r = lookup_qualified(scope_at(scope), name, LookupFilter::Scopes);
+            r = lookup_qualified(scope, name, LookupFilter::Scopes);
         else
             r = lookup_unqualified(name, LookupFilter::Scopes);
         if (r.ambiguous || r.unknown || !r.entity)
@@ -759,10 +759,10 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
         if (entity_table[e].kind != Entity::Kind::ClassType &&
             entity_table[e].kind != Entity::Kind::NamespaceEntity)
             return {};
-        scope = e;
+        scope = scope_at(e);
         qualified = true;
     }
-    if (!scope || entity_table[scope].kind != Entity::Kind::ClassType)
+    if (scope.global() || entity_table[scope].kind != Entity::Kind::ClassType)
         return {};
     return class_or_none(scope);
 }

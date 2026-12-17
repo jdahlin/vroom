@@ -195,7 +195,7 @@ bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
-                           return scope_at(scope).encloses(u.nominated);
+                           return scope.encloses(u.nominated);
                        });
 }
 

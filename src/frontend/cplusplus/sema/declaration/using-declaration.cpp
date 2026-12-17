@@ -383,9 +383,9 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
                                                   TokenIndex t, EntityIndex e,
                                                   uint32_t name)
 {
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     if (defining_class)
-        scope = scope_of(defining_class);
+        scope = scope_at(scope_of(defining_class));
     EntityIndex prior = entity_table.find(scope, name);
     if (prior && prior != e && entity_table[prior].enclosing == scope) {
         Entity::Kind kind = entity_table[prior].kind;
@@ -714,9 +714,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         ((!defining_class && is_namespace(q.entity) &&
           function_template_of(held)) ||
          class_base_template_using)) {
-        EntityIndex scope = current_scope;
+        sema::Scope scope = current_scope;
         if (defining_class)
-            scope = scope_of(defining_class);
+            scope = scope_at(scope_of(defining_class));
         EntityIndex prior = entity_table.find(scope, name);
         if (!prior) {
             /* [namespace.udecl]/19: the base's member function templates
@@ -1108,7 +1108,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                    "a using-declaration shall not name a "
                                    "namespace",
                                    "namespace.udecl");
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     EntityIndex prior = entity_table.find(scope, name);
     if (kind == Entity::Kind::Function) {
         entity_table[e].named_by_using = true;
@@ -1196,7 +1196,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     /* [basic.scope.hiding]/2: a variable or function a using-declaration
        names hides the class or enumeration the name has in the block: kept
        for the lookups that ignore non-type names */
-    if (!is_namespace(scope) &&
+    if (!scope.namespace_scope() &&
         entity_table[scope].kind != Entity::Kind::ClassType &&
         (prior_kind == Entity::Kind::ClassType ||
          prior_kind == Entity::Kind::Enumeration) &&

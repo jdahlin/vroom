@@ -1024,8 +1024,8 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                 work.append(type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
-        EntityIndex outer = c.enclosing();
-        if (outer && entity_table[outer].kind == Entity::Kind::ClassType) {
+        sema::Scope outer = c.enclosing();
+        if (outer.class_scope()) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)
@@ -1043,8 +1043,8 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         add_namespace(entity_table[e].enclosing);
         /* "and, if it is a class member, the member's class": its hidden
            friends are found (/4.3) */
-        EntityIndex outer = entity_table[e].enclosing;
-        if (outer && entity_table[outer].kind == Entity::Kind::ClassType) {
+        sema::Scope outer = declaring_scope(e);
+        if (outer.class_scope()) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)

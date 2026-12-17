@@ -1039,7 +1039,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
     EntityIndex f = c.function;
     if (c.template_index)
         f = function_templates[c.template_index].entity;
-    EntityIndex scope = entity_table[f].enclosing;
+    sema::Scope scope = declaring_scope(f);
     if (c.member) {
         const struct Type *o = &type_table[first_operand.unqualified()];
         if (o->kind == Type::Kind::LvalueReference ||
@@ -1047,10 +1047,10 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
             o = &type_table[o->operand.unqualified()];
         if (o->kind != Type::Kind::ClassType)
             return true;
-        scope = o->entity;
+        scope = scope_at(o->entity);
     } else {
-        while (scope && !is_namespace(scope))
-            scope = entity_table[scope].enclosing;
+        while (!scope.global() && !scope.namespace_scope())
+            scope = scope.parent();
     }
     EntityIndex g = entity_table.find(
         scope, operator_name(PreprocessingOpOrPunc::ExclamationEqual));

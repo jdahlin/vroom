@@ -347,7 +347,7 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
             start = scope_of(defining_class);
             break;
         }
-    for (EntityIndex s = start;; s = entity_table[s].enclosing) {
+    for (sema::Scope s = scope_at(start);; s = s.parent()) {
         EntityIndex e = entity_table.find(s, name);
         if (e) {
             if (entity_table[e].kind != Entity::Kind::Pack)
@@ -356,7 +356,7 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
                 argument_named = true;
             return e;
         }
-        if (!s)
+        if (s.global())
             return 0;
     }
 }

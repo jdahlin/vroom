@@ -22,7 +22,7 @@ namespace cplusplus
 AnalysisResult
 SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t name = tokens.identifier(alias.identifier().token());
@@ -49,8 +49,8 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
     }
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    VTRY_SET(r, template_parameter_scope(n, parameters, scope_at(outer), name,
-                                         index, scope, first));
+    VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
+                                         scope, first));
     /* [temp.param]/14's rule is a class template's: a default after which
        one is missing is left to clang */
     if (default_missing_after_one(parameters))
@@ -87,11 +87,11 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         }
     }
     FunctionTemplate record =
-        new_template(name, scope_at(outer), n, index, first, parameters.size());
+        new_template(name, outer, n, index, first, parameters.size());
     entity_table[record.entity].defined = true;
     record.definition = alias;
     record.is_alias = true;
-    hold_template_name(record, name, scope_at(outer));
+    hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
 }
 

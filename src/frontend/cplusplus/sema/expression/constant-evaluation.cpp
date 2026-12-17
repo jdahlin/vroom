@@ -2548,10 +2548,11 @@ bool SemanticAnalysis::captured_reference_outside(
    [expr.const]/5.1 does not count as a use of `this` */
 bool SemanticAnalysis::closure_this(const Entity &e) const
 {
-    EntityIndex scope = e.enclosing;
-    while (scope && entity_table[scope].kind != Entity::Kind::ClassType)
-        scope = entity_table[scope].enclosing;
-    return scope && entity_table[scope].details().lambda;
+    sema::Scope scope = scope_at(e.enclosing);
+    while (!scope.global() &&
+           entity_table[scope].kind != Entity::Kind::ClassType)
+        scope = scope.parent();
+    return !scope.global() && entity_table[scope].details().lambda;
 }
 
 /* the complete object the pointer p points into or past, as a key: an
@@ -2912,8 +2913,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                     if (t.kind != Type::Kind::ClassType &&
                         t.kind != Type::Kind::Enumeration)
                         continue;
-                    for (EntityIndex c2 = entity_table[t.entity].enclosing; c2;
-                         c2 = entity_table[c2].enclosing)
+                    for (sema::Scope c2 = declaring_scope(t.entity);
+                         !c2.global(); c2 = c2.parent())
                         if (entity_table[c2].kind == Entity::Kind::ClassType &&
                             !entity_table[c2].name &&
                             !entity_table[c2].details().lambda &&

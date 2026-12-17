@@ -1208,8 +1208,7 @@ void SemanticAnalysis::function_template_overloads(
     EntityIndex base_ns = 0;
     uint32_t held_id = entity_table[held].name;
     if (in_ns)
-        base_ns =
-            scope_at(entity_table[held].enclosing).outside_inline_namespaces();
+        base_ns = declaring_scope(held).outside_inline_namespaces();
     auto usable = [&](uint32_t i) {
         const FunctionTemplate &f =
             function_templates[TemplateRef::from_number(i)];
@@ -1232,8 +1231,7 @@ void SemanticAnalysis::function_template_overloads(
             EntityIndex fn =
                 function_templates[TemplateRef::from_number(i)].name;
             if (usable(i) && fn && is_namespace(entity_table[fn].enclosing) &&
-                scope_at(entity_table[fn].enclosing)
-                        .outside_inline_namespaces() == base_ns)
+                declaring_scope(fn).outside_inline_namespaces() == base_ns)
                 out.append(TemplateRef::from_number(i));
         }
     }
@@ -1267,7 +1265,7 @@ void SemanticAnalysis::inline_set_functions(EntityIndex held,
                 add(x.function);
     };
     add_held(held);
-    sema::Scope scope = scope_at(entity_table[held].enclosing);
+    sema::Scope scope = declaring_scope(held);
     if (!scope.namespace_scope())
         return;
     /* [namespace.def]/7: "Members of an inline namespace can be used in
