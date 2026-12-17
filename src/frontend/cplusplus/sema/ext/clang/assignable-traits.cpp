@@ -195,9 +195,8 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             /* before C++17 a class prvalue is copied or moved: not
                followed for a class that cannot be */
             if (!u_reference)
-                for (EntityIndex k : constructors_of(uc))
-                    if (entity_table[k].deleted &&
-                        copy_or_move_constructor(uc, k))
+                for (sema::Function ctor : uc.constructors())
+                    if (ctor.deleted() && copy_or_move_constructor(uc, ctor))
                         return not_supported_because(
                             n, "dcl.init.ref",
                             "a reference-temporary trait of a class with a "

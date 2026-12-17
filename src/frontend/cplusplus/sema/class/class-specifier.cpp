@@ -4794,9 +4794,9 @@ SemanticAnalysis::member_function_definition(sema::Class c,
             if (last_declared && !declared_by(last_declared, definition))
                 return AnalysisResult::WellFormed;
         } else {
-            for (EntityIndex k : constructors_of(c))
-                if (declared_by(k, definition))
-                    last_declared = k;
+            for (sema::Function ctor : c.constructors())
+                if (declared_by(ctor, definition))
+                    last_declared = ctor;
         }
         if (!last_declared)
             return not_supported_because(

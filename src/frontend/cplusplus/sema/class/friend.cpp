@@ -660,9 +660,9 @@ EntityIndex
 SemanticAnalysis::constructor_with_parameters(sema::Class c,
                                               QualifiedType type) const
 {
-    for (EntityIndex k : constructors_of(c))
-        if (same_signature(k, type))
-            return k;
+    for (sema::Function ctor : c.constructors())
+        if (same_signature(ctor, type))
+            return ctor;
     return 0;
 }
 

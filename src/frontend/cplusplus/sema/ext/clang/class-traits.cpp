@@ -311,8 +311,8 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
 {
     answer = false;
     const Entity &x = entity_table[c];
-    for (EntityIndex k : constructors_of(c))
-        if (!entity_table[k].implicit)
+    for (sema::Function ctor : c.constructors())
+        if (!ctor.implicit())
             return true;
     for (EntityIndex member : members_of(x)) {
         const Entity &m = entity_table[member];
@@ -1439,9 +1439,9 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
     sema::Class cls = c;
     if (cls.dynamic())
         return false;
-    for (EntityIndex k : cls.constructors())
-        if (!entity_table[k].implicit && !entity_table[k].deleted &&
-            copy_or_move_constructor(c, k))
+    for (sema::Function ctor : cls.constructors())
+        if (!ctor.implicit() && !ctor.deleted() &&
+            copy_or_move_constructor(c, ctor))
             return false;
     EntityIndex destructor = cls.destructor();
     if (destructor && !entity_table[destructor].implicit &&
@@ -1718,9 +1718,8 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
     }
     if (cls->destructor() && !entity_table[cls->destructor()].implicit)
         return false;
-    for (EntityIndex k : cls->constructors())
-        if (!entity_table[k].implicit &&
-            copy_or_move_constructor(cls.value(), k))
+    for (sema::Function ctor : cls->constructors())
+        if (!ctor.implicit() && copy_or_move_constructor(cls.value(), ctor))
             return false;
     /* (a constructor template changes nothing: the class has no
        user-declared copy or move constructor, so its implicit move

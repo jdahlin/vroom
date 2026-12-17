@@ -54,9 +54,17 @@ inline EntityIndex Class::destructor() const
 {
     return entity().details().destructor;
 }
-inline ConstructorChain Class::constructors() const
+inline Function ConstructorSteps::value(const Source &s, Position at)
 {
-    return analysis->constructors_of(entity());
+    return {s, at};
+}
+inline EntityIndex ConstructorSteps::step(const Source &s, Position at)
+{
+    return s.entity_table[at].details().next_constructor;
+}
+inline Constructors Class::constructors() const
+{
+    return {*analysis, entity().details().first_constructor, EntityIndex{}};
 }
 inline const Entity &Base::entity() const
 {

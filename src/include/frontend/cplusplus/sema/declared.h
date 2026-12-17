@@ -240,6 +240,18 @@ inline bool Field::has_default_initializer() const
 {
     return static_cast<bool>(entity().details().default_initializer);
 }
+inline bool Function::implicit() const
+{
+    return entity().implicit;
+}
+inline bool Function::constexpr_function() const
+{
+    return entity().constexpr_;
+}
+inline bool Function::explicit_function() const
+{
+    return entity().explicit_;
+}
 inline bool Field::bit_field() const
 {
     return entity().bit_field;

@@ -96,14 +96,14 @@ bool SemanticAnalysis::converting_constructor_candidates(
     if (entity_table[c].kind != Entity::Kind::ClassType ||
         entity_table[c].details().constructor_template)
         return false;
-    for (EntityIndex k : constructors_of(c)) {
-        if (entity_table[k].explicit_ ||
-            entity_table[k].constraint_unsatisfied ||
-            ignored_by_overload_resolution(k))
+    for (sema::Function ctor : c.constructors()) {
+        if (ctor.explicit_function() ||
+            entity_table[ctor].constraint_unsatisfied ||
+            ignored_by_overload_resolution(ctor))
             continue;
         OverloadCandidate one;
-        one.function = k;
-        one.type = entity_table[k].type;
+        one.function = ctor;
+        one.type = ctor.type();
         candidates.append(one);
     }
     return !entity_table[c].details().constructor_templates ||

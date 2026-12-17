@@ -42,6 +42,14 @@ struct FilteredPosition {
     }
 };
 /* those of Class::data_members: class_members but the base subobjects */
+/* a class's constructor chain */
+struct ConstructorSteps {
+    using Source = SemanticAnalysis;
+    using Position = EntityIndex;
+    static Function value(const Source &s, Position at);
+    static Position step(const Source &s, Position at);
+};
+
 struct DataMemberSteps {
     using Source = SemanticAnalysis;
     using Position = FilteredPosition;
@@ -119,6 +127,7 @@ using VirtualBases = EntityRange<VirtualBaseSteps>;
 
 using DirectSubobjects = EntityRange<SubobjectSteps>;
 using DataMembers = EntityRange<DataMemberSteps>;
+using Constructors = EntityRange<ConstructorSteps>;
 using BaseClasses = EntityRange<BaseClassSteps>;
 
 /*
@@ -161,7 +170,7 @@ class Class : public Declared
     bool aggregate() const;
     /* none while it has none declared, implicitly or not */
     EntityIndex destructor() const;
-    ConstructorChain constructors() const;
+    Constructors constructors() const;
 
     /* [class.prop]/2: no non-static data member but bit-fields of size zero,
        no virtual function or base, every base empty; not a union */

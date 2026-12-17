@@ -177,8 +177,8 @@ bool SemanticAnalysis::virtual_table_needed(sema::Class c) const
     if (entity_table[c].details().explicitly_instantiated ==
         EntityDetails::InstantiationKind::Definition)
         return true;
-    for (EntityIndex k : constructors_of(c)) {
-        const Entity &x = entity_table[k];
+    for (sema::Function ctor : c.constructors()) {
+        const Entity &x = entity_table[ctor];
         if (x.member_definition_needed && (x.defined || x.implicit))
             return true;
     }

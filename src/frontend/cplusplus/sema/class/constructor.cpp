@@ -1260,13 +1260,13 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                                            "is of type cv X",
                                            "class.copy.ctor");
         }
-        for (EntityIndex k : constructors_of(c))
-            if (entity_table[k].type == type && !trailing_requires &&
-                !entity_table[k].trailing_requires &&
-                !entity_table[k].constraint_unsatisfied &&
+        for (sema::Function ctor : c.constructors())
+            if (ctor.type() == type && !trailing_requires &&
+                !entity_table[ctor].trailing_requires &&
+                !entity_table[ctor].constraint_unsatisfied &&
                 /* [ext:gnu_attributes] [impl.clang] a constructor with
                    clang's enable_if is another than one without */
-                entity_table[k].gnu_flags.has(GnuFlag::EnableIf) ==
+                entity_table[ctor].gnu_flags.has(GnuFlag::EnableIf) ==
                     m.gnu_flags.has(GnuFlag::EnableIf))
                 /* [class.mem]/5, [over.load] */
                 return ill_formed_at_token(m.id,
@@ -3902,36 +3902,35 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                     new_template(copy);
                 }
         }
-        for (EntityIndex k : constructors_of(base_class)) {
-            const struct Type base_type =
-                type_table[entity_table[k].type.unqualified()];
-            if (copy_or_move_constructor(base_class, k) ||
+        for (sema::Function ctor : base_class.constructors()) {
+            const struct Type base_type = type_table[ctor.type().unqualified()];
+            if (copy_or_move_constructor(base_class, ctor) ||
                 (!base_type.parameter_count && !user_declared))
                 continue;
             OwnedArray<QualifiedType> parameters;
             for (uint32_t i = 0; i < base_type.parameter_count; i++) {
-                parameters.append(type_table.parameters(
-                    entity_table[k].type.unqualified())[i]);
+                parameters.append(
+                    type_table.parameters(ctor.type().unqualified())[i]);
             }
             /* hidden by a constructor of c with the signature */
             bool hidden = false;
-            for (EntityIndex q : constructors_of(c)) {
+            for (sema::Function own_ctor : c.constructors()) {
                 const struct Type &own =
-                    type_table[entity_table[q].type.unqualified()];
+                    type_table[own_ctor.type().unqualified()];
                 if (own.parameter_count != base_type.parameter_count ||
                     own.variadic != base_type.variadic)
                     continue;
                 bool same = true;
                 for (uint32_t i = 0; i < own.parameter_count; i++)
-                    if (type_table
-                            .parameters(entity_table[q].type.unqualified())[i]
+                    if (type_table.parameters(own_ctor.type().unqualified())[i]
                             .unqualified() != parameters[i].unqualified())
                         same = false;
                 /* [namespace.udecl]/15: hidden by one of c's own; one
                    inherited from another base stays beside it, and a call
                    that chooses between them is ambiguous
                    ([over.match.best]/3) */
-                if (same && !entity_table[q].details().inherited_constructor)
+                if (same &&
+                    !entity_table[own_ctor].details().inherited_constructor)
                     hidden = true;
             }
             if (hidden)
@@ -3949,24 +3948,24 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
             e.declare_nonstatic_member();
             e.declare_special_member(Entity::SpecialMember::Constructor);
             e.define_implicitly();
-            entity_table.set(f, &EntityDetails::inherited_constructor, k);
+            entity_table.set(f, &EntityDetails::inherited_constructor, ctor);
             e.declare_linkage(c.linkage_of_name());
-            e.declare_explicit(entity_table[k].explicit_);
-            e.declare_deleted(entity_table[k].deleted || others_deleted);
-            e.declare_access(entity_table[k].access);
+            e.declare_explicit(ctor.explicit_function());
+            e.declare_deleted(ctor.deleted() || others_deleted);
+            e.declare_access(ctor.access());
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
-            f.unknown_defaults = entity_table[k].unknown_defaults;
+            f.unknown_defaults = entity_table[ctor].unknown_defaults;
             entity_table.set(f, &EntityDetails::first_default,
-                             entity_table[k].details().first_default);
+                             entity_table[ctor].details().first_default);
             entity_table.set(f, &EntityDetails::default_arguments,
-                             entity_table[k].details().default_arguments);
+                             entity_table[ctor].details().default_arguments);
             /* (a nested class's base may be a member class whose
                defaults wait for the enclosing class's end) */
             if (!is_namespace(c.enclosing())) {
                 InheritedDefaults later;
                 later.inherited = e;
-                later.base = k;
+                later.base = ctor;
                 inherited_defaults.append(later);
             }
             append_constructor(c, e, false);
@@ -4358,9 +4357,9 @@ AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
                                                       SyntaxRef n)
 {
     OwnedArray<EntityIndex> implicit;
-    for (EntityIndex k : constructors_of(c))
-        if (entity_table[k].implicit && !entity_table[k].deleted)
-            implicit.append(k);
+    for (sema::Function ctor : c.constructors())
+        if (ctor.implicit() && !ctor.deleted())
+            implicit.append(ctor);
     if (c.destructor() && entity_table[c.destructor()].implicit)
         implicit.append(c.destructor());
     for (EntityIndex f : implicit) {

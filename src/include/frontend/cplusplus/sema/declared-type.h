@@ -60,6 +60,8 @@ class Declared
 
 /* [dcl.fct]: a function, a member function or a specialization of a
    function template */
+struct ConstructorSteps;
+
 class Function : public Declared
 {
   public:
@@ -75,6 +77,12 @@ class Function : public Declared
     bool destructor() const;
     /* [dcl.fct.def.delete], [dcl.fct.def.default] */
     bool deleted() const;
+    /* [class.mem.general]: declared by the implementation, not written */
+    bool implicit() const;
+    /* [dcl.constexpr] */
+    bool constexpr_function() const;
+    /* [class.conv.ctor]: explicit */
+    bool explicit_function() const;
     bool defaulted() const;
 
   private:
@@ -82,6 +90,7 @@ class Function : public Declared
     using Declared::Declared;
 
   private:
+    friend struct ConstructorSteps;
     friend class cplusplus::SemanticAnalysis;
 };
 

@@ -19,8 +19,8 @@ namespace cplusplus
 void SemanticAnalysis::every_constructor(sema::Class c,
                                          OwnedArray<EntityIndex> &out) const
 {
-    for (EntityIndex f : constructors_of(c))
-        out.append(f);
+    for (sema::Function ctor : c.constructors())
+        out.append(ctor);
     for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
          f; f = entity_table[f].details().next_constructor)
         out.append(f);

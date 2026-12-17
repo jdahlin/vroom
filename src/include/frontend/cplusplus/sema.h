@@ -2903,6 +2903,7 @@ class SemanticAnalysis
     struct InstantiationRecord;
 
   public:
+    friend struct sema::ConstructorSteps;
     friend class sema::Template;
     friend class sema::Specialization;
     Optional<sema::Template> as_template(EntityIndex e) const;

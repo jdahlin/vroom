@@ -96,13 +96,12 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
         if (entity_table[k].details().constructor_templates)
             return Constness::Unknown;
         bool declared = false;
-        for (EntityIndex f : y->constructors()) {
-            if (entity_table[f].implicit)
+        for (sema::Function ctor : y->constructors()) {
+            if (ctor.implicit())
                 continue;
             declared = true;
-            if (!type_table[entity_table[f].type.unqualified()]
-                     .parameter_count) {
-                if (entity_table[f].constexpr_)
+            if (!type_table[ctor.type().unqualified()].parameter_count) {
+                if (ctor.constexpr_function())
                     return Constness::Constant;
                 return Constness::NotConstant;
             }
@@ -176,11 +175,11 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
            a constexpr constructor's requirements ([class.default.ctor]/4,
            [class.copy.ctor]/12), which analysis does not check */
         Constness constructor = Constness::Unknown;
-        for (EntityIndex k : cls->constructors())
-            if (!entity_table[k].implicit)
+        for (sema::Function ctor : cls->constructors())
+            if (!ctor.implicit())
                 constructor = Constness::NotConstant;
-        for (EntityIndex k : cls->constructors())
-            if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
+        for (sema::Function ctor : cls->constructors())
+            if (ctor.constexpr_function() && !copy_or_move_constructor(c, ctor))
                 constructor = Constness::Constant;
         /* no constructor declared: the implicit default constructor,
            constexpr when it would satisfy a constexpr constructor's
@@ -192,8 +191,8 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
             constructor = Constness::Constant;
         bool declared =
             x.details().constructor_templates || x.inherits_constructors;
-        for (EntityIndex k : cls->constructors())
-            if (!entity_table[k].implicit)
+        for (sema::Function ctor : cls->constructors())
+            if (!ctor.implicit())
                 declared = true;
         if (!declared && constructor != Constness::Constant)
             constructor = implicit_default_constexpr(c);
@@ -201,9 +200,9 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
-        for (EntityIndex k : cls->constructors())
-            if (declared && entity_table[k].implicit &&
-                !copy_or_move_constructor(c, k) &&
+        for (sema::Function ctor : cls->constructors())
+            if (declared && ctor.implicit() &&
+                !copy_or_move_constructor(c, ctor) &&
                 constructor == Constness::NotConstant)
                 constructor = Constness::Unknown;
         /* "or constructor template", never a copy or move one: one not

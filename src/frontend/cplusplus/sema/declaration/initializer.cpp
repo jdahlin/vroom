@@ -2040,8 +2040,8 @@ bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
     if (named(c, "initializer_list") && std_namespace(scope_at(c.enclosing())))
         return true;
     bool initializer_list_constructor = false;
-    for (EntityIndex k : constructors_of(c)) {
-        const Entity &x = entity_table[k];
+    for (sema::Function ctor : c.constructors()) {
+        const Entity &x = entity_table[ctor];
         if (x.deleted)
             continue;
         const struct Type &ft = type_table[x.type.unqualified()];
@@ -2277,15 +2277,16 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
     /* [over.match.list]/1.1: first phase: initializer-list constructors */
     OwnedArray<EntityIndex> ilist_ctors;
     OwnedArray<QualifiedType> ilist_types;
-    for (EntityIndex k : constructors_of(c)) {
-        const struct Type &f = type_table[entity_table[k].type.unqualified()];
+    for (sema::Function ctor : c.constructors()) {
+        const struct Type &f = type_table[ctor.type().unqualified()];
         if (!f.parameter_count)
             continue;
         if (f.parameter_count > 1 &&
-            entity_table[k].details().default_arguments < f.parameter_count - 1)
+            entity_table[ctor].details().default_arguments <
+                f.parameter_count - 1)
             continue;
         QualifiedType first =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
+            type_table.parameters(ctor.type().unqualified())[0];
         const struct Type &p = type_table[first.unqualified()];
         if (p.kind == Type::Kind::LvalueReference ||
             p.kind == Type::Kind::RvalueReference)
@@ -2294,7 +2295,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         if (p0.kind == Type::Kind::ClassType && p0.entity != c &&
             named(p0.entity, "initializer_list") &&
             std_namespace(declaring_scope(p0.entity))) {
-            ilist_ctors.append(k);
+            ilist_ctors.append(ctor);
             ilist_types.append(
                 QualifiedType::make(first.unqualified(), cv_none));
         }
@@ -2840,9 +2841,9 @@ AnalysisResult SemanticAnalysis::empty_base_element(
        default constructor ill-forms */
     if (omitted &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-        for (EntityIndex k : constructors_of(base))
-            if (entity_table[k].deleted &&
-                !type_table[entity_table[k].type.unqualified()].parameter_count)
+        for (sema::Function ctor : base.constructors())
+            if (ctor.deleted() &&
+                !type_table[ctor.type().unqualified()].parameter_count)
                 return ill_formed_at_token(list.end_token() - 1,
                                            "call to deleted constructor of an "
                                            "omitted base",
