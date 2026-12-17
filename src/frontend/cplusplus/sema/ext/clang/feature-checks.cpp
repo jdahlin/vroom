@@ -340,19 +340,10 @@ int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
 
 /* builtins clang has and this front end does not, which libc++ tests
    with __has_builtin and has a fallback for: the answer is 0, so that
-   libc++ takes the fallback (src/scripts/cxx-libcxx-builtins.py lists them) */
+   libc++ takes the fallback (src/scripts/cxx-libcxx-builtins.py lists them);
+   the C preprocessor answers from the same list */
 static const auto builtins_not_had = std::to_array<const char *const>({
-    "__array_extent",
-    "__builtin_invoke_r",
-    "__builtin_clear_padding",
-    "__builtin_coro_noop",
-    "__builtin_is_implicit_lifetime",
-    "__builtin_is_within_lifetime",
-    "__builtin_lt_synthesizes_from_spaceship",
-    "__builtin_operator_delete",
-    "__builtin_operator_new",
-    "__is_trivially_equality_comparable",
-    "__is_trivially_relocatable",
+#include "frontend/pp/cxx-builtins-not-had.inc"
 });
 
 bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,

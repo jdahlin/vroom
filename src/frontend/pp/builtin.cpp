@@ -238,6 +238,20 @@ static bool convention_not_had(const pp::Context *p, const char *name)
     return p->options->target == pp::PpWin64;
 }
 
+/* clang's builtins the C++ front end does not have */
+static bool cxx_builtin_not_had(const char *name)
+{
+    static constexpr auto names = std::to_array<const char *>({
+#include "frontend/pp/cxx-builtins-not-had.inc"
+    });
+
+    bool found = false;
+
+    for (const char *n : names)
+        found |= !strcmp(n, name);
+    return found;
+}
+
 static int feature_query_answer(pp::Context *p, int b, const char *name,
                                 uint32_t loc)
 {
@@ -275,6 +289,9 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         (!strcmp(name, "clang::musttail") || !strcmp(name, "musttail")))
         return p->options->target == pp::PpLinuxX8664 &&
                (b == pp::PpBuiltinHasAttribute || name[0] == 'c');
+    if (p->options->cxx && b == pp::PpBuiltinHasBuiltin &&
+        pp::cxx_builtin_not_had(name))
+        return 0;
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
     if (b == pp::PpBuiltinHasConstexprBuiltin) {
