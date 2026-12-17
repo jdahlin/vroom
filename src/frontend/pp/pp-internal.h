@@ -135,6 +135,7 @@ enum {
     PpBuiltinIncludeLevel,
     PpBuiltinFltEvalMethod,
     PpBuiltinPragma,
+    PpBuiltinMicrosoftPragma,
     PpBuiltinHasAttribute,
     PpBuiltinHasBuiltin,
     PpBuiltinHasFeature,

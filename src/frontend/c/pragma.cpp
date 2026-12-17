@@ -1,5 +1,4 @@
 /* vcc front end: #pragma pack, weak, visibility and ms_struct */
-#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -65,14 +64,15 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
             char *x = nullptr;
             if (v >= 0)
                 return;
-            std::array<char, 32> digits{};
+            char *digits = VALLOCA(char, len[i] + 1);
             size_t used = 0;
 
-            for (int k = 0; k < len[i] && used < digits.size() - 1; k++)
+            for (int k = 0; k < len[i]; k++)
                 if (it[i][k] != '\'') /* a C23 digit separator */
                     digits[used++] = it[i][k];
-            v = strtol(digits.data(), &x, 0);
-            if (x != digits.data() + used ||
+            digits[used] = 0;
+            v = strtol(digits, &x, 0);
+            if (x != digits + used ||
                 (v && (v < 0 || v > 16 ||
                        !std::has_single_bit(static_cast<unsigned long>(v)))))
                 return;

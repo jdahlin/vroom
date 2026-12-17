@@ -980,7 +980,9 @@ bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
     bool reads = !port::image_zone_on && !port::image_zone_loaded;
 
     for (int i = 0; i < count; i++)
-        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) != 0;
+        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) != 0 &&
+                 /* which names the prefix's files hide is the old one's */
+                 strcmp(arguments[i], "-fcxx-prefix-checked") != 0;
     return reads;
 }
 

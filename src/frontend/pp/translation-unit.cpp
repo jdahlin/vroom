@@ -38,6 +38,7 @@ static const struct {
     {.n = "__FILE_NAME__", .b = pp::PpBuiltinFileName},
     {.n = "__INCLUDE_LEVEL__", .b = pp::PpBuiltinIncludeLevel},
     {.n = "_Pragma", .b = pp::PpBuiltinPragma},
+    {.n = "__pragma", .b = pp::PpBuiltinMicrosoftPragma},
     {.n = "__FLT_EVAL_METHOD__", .b = pp::PpBuiltinFltEvalMethod},
     {.n = "__has_attribute", .b = pp::PpBuiltinHasAttribute},
     {.n = "__has_builtin", .b = pp::PpBuiltinHasBuiltin},
@@ -191,7 +192,8 @@ pp::Context *pp_open(const pp::Opts *o)
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
-                                         p->search_path_signatures))
+                                         p->search_path_signatures) ||
+        o->no_header_cache)
         p->options_signature = PP_HEADER_CACHE_NONE;
     p->scratch_tokens = static_cast<pp::Ptok *>(port::job_region_acquire(
         &pp::translation_unit_regions[4],
@@ -219,7 +221,9 @@ pp::Context *pp_open(const pp::Opts *o)
             } else {
                 selected = pp::PpBuiltinHasCppAttribute;
             }
-            if (pp::builtin_macro_names[i].b != selected)
+            if (pp::builtin_macro_names[i].b != selected &&
+                (pp::builtin_macro_names[i].b != pp::PpBuiltinMicrosoftPragma ||
+                 o->ms_pragma))
                 pp::macro_table_set(p, pp::builtin_macros[i]->name,
                                     pp::builtin_macros[i]);
         }
@@ -303,15 +307,35 @@ pp::Context *pp_open(const pp::Opts *o)
     return p;
 }
 /* the #include search path changes (a unit after a prefix) */
-static void search_path_set(pp::Context *p, const pp::Opts *o)
+static void search_path_set(pp::Context *p, const pp::Opts *from)
 {
+    /* the unit's options with from's search path and warnings: from may be a
+       command line only partly resolved (cxx_delta) */
+    auto *o = static_cast<pp::Opts *>(
+        common::arena_alloc(&p->permanent_region, sizeof(pp::Opts)));
+
+    *o = *p->options;
+    o->dirs = from->dirs, o->ndirs = from->ndirs, o->nquote = from->nquote;
+    o->nsys1 = from->nsys1, o->xc0 = from->xc0, o->xc1 = from->xc1;
+    o->edirs = from->edirs, o->nedirs = from->nedirs;
+    o->fwdirs = from->fwdirs, o->nfwdirs = from->nfwdirs;
+    o->wargs = from->wargs, o->nwargs = from->nwargs;
+    o->cwd = from->cwd;
     p->options = o;
+    p->warning_cache_options = nullptr;
     p->search_path_signatures = static_cast<uint32_t *>(common::arena_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
-                                         p->search_path_signatures))
+                                         p->search_path_signatures) ||
+        o->no_header_cache)
         p->options_signature = PP_HEADER_CACHE_NONE;
+}
+
+void options_restore(pp::Context *p, const pp::Opts *o)
+{
+    p->options = o;
+    p->warning_cache_options = nullptr;
 }
 
 bool main_enter(pp::Context *p, const pp::LaterMain &main)
@@ -345,9 +369,11 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
     /* the placeholder goes; the file takes its place, included by nothing */
     p->context_depth = 0;
     p->file_context_count = 0;
+    jmp_buf *outer = p->fatal_jump; /* the driver's */
+
     p->fatal_jump = &jb;
     if (setjmp(jb)) {
-        p->fatal_jump = nullptr;
+        p->fatal_jump = outer;
         return false;
     }
     pp::file_enter(p, mf, name, -1);
@@ -363,7 +389,7 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
                           main.definitions_length);
         pp::file_enter(p, f, "<command line>", -1);
     }
-    p->fatal_jump = nullptr;
+    p->fatal_jump = outer;
     return true;
 }
 

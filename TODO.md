@@ -1642,3 +1642,4 @@ Each is validated by a test in `src/test/diag` or `src/test/pp` against clang.
 - `module`/`import` marks after a macro of that name, or an empty macro.
 - `x ## __VA_OPT__(.) ## y` with an empty `x` keeps a space (also on main).
 - A test that an assembler error quotes no source line.
+- `#pragma/**/push_macro` and a spliced `pragma` keyword are not recognized.

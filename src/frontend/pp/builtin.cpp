@@ -284,7 +284,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
             return answer;
     }
     if (p->options->cxx && (p->options->target == pp::PpLinuxX8664 ||
-                            p->options->target == pp::PpLinuxAarch64)) {
+                            p->options->target == pp::PpLinuxAarch64 ||
+                            p->options->target == pp::PpWin64)) {
         /* C++: clang++'s answers for what libc++, json and doctest ask (gen-cxxpredef.py) */
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static constexpr auto col = common::indexed_table<int, 27>(
@@ -549,6 +550,53 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             }
         }
         if (pp::pragma_run(p, d, dn, t->loc, t, 0)) {
+            t->flags = lex::LexTokenFlagLineStart;
+            return 1;
+        }
+        return 0;
+    }
+    case pp::PpBuiltinMicrosoftPragma: {
+        /* [ext:microsoft_pragma_operator] __pragma(tokens): a #pragma's */
+        std::array<char, 8192> text{"pragma "};
+        size_t n = 7;
+        unsigned depth = 0;
+        pp::Ptok r{};
+
+        if (p->argument_preexpansion)
+            return 1; /* runs when the result is rescanned */
+        pp::token_expanded_next(p, &r);
+        if (r.kind != lex::LexTokenLeftParen) {
+            PP_ERROR(p, t->loc, "expected '(' after '__pragma'");
+            return 1;
+        }
+        for (;;) {
+            pp::token_raw_next(p, &r);
+            if (r.kind == lex::LexTokenEof) {
+                PP_ERROR(p, t->loc, "unterminated __pragma");
+                return 1;
+            }
+            if (r.kind == lex::LexTokenLeftParen)
+                depth++;
+            else if (r.kind == lex::LexTokenRightParen && !depth--)
+                break;
+            char *tmp = VALLOCA(char, r.len + 1);
+            size_t l = 0;
+            const char *sp = pp::token_spell(&r, tmp, &l);
+
+            if (n + l + 1 >= text.size()) {
+                PP_ERROR(p, t->loc, "__pragma is too long");
+                return 1;
+            }
+            if (n > 7 && (r.flags & lex::LexTokenFlagSpaceBefore))
+                text[n++] = ' ';
+            memcpy(text.data() + n, sp, l);
+            n += l;
+        }
+        char *d = static_cast<char *>(
+            common::arena_alloc(&p->temporary_region, n + 16));
+
+        memcpy(d, text.data(), n);
+        if (pp::pragma_run(p, d, n, t->loc, t, 0)) {
             t->flags = lex::LexTokenFlagLineStart;
             return 1;
         }

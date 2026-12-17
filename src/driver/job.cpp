@@ -209,6 +209,8 @@ static void job_pp_options_finish(driver::Job *job,
         job->cxx && !env->cxx_prefix && !env->cxx_prefix_out &&
         cplusplus_reads_c_preprocessor(job->cxx_arguments,
                                        job->cxx_argument_count);
+    job->pp_options.no_header_cache =
+        c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {
         const char *prefix =
             cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
@@ -478,6 +480,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     } else {
         failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     }
+    pp::options_restore(p, &job->pp_options);
     driver::cxx_delta_release(&boundary);
     return failed;
 #else

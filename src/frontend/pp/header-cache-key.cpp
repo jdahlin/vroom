@@ -80,12 +80,12 @@ VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
         } else                                                                 \
             ok = false;                                                        \
     } while (0)
-    n += static_cast<size_t>(
-             snprintf(b, 64, "%d %d %d %d %d %d %d %d %d", o->nfwdirs,
-                      o->unsigned_char, o->asm_mode, o->target, o->nwargs,
-                      o->error_limit, o->trigraphs, o->no_digraphs,
-                      o->deps * 8 + o->c89 * 4 + o->c23 * 2 +
-                          o->fatal_continue + (o->cxx != 0) * 16)) +
+    n += static_cast<size_t>(snprintf(b, 64, "%d %d %d %d %d %d %d %d %d",
+                                      o->nfwdirs, o->unsigned_char, o->asm_mode,
+                                      o->target, o->nwargs, o->error_limit,
+                                      o->trigraphs, o->no_digraphs,
+                                      o->deps * 8 + o->c89 * 4 + o->c23 * 2 +
+                                          o->fatal_continue + o->cxx * 64)) +
          1;
     for (int i = 0; i < o->nwargs;
          i++) /* -W/-Werror decide which replayed diagnostics are errors */

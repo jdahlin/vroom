@@ -161,8 +161,10 @@ static VNOINLINE VCOLD void cxx_import_report(pp::Context *p)
         return;
     memcpy(written.data(), name, length);
     if (!pp::include_find(p, pp::file_context_current(p), written.data(),
-                          length, angled, false, &directory, &path, &answer))
+                          length, angled, false, &directory, &path, &answer)) {
+        PP_ERROR(p, n->loc, "'%s' file not found", written.data());
         return;
+    }
     PP_ERROR(p, n->loc,
              "header file %c%s%c (aka '%s') cannot be imported because it is "
              "not known to be a header unit",

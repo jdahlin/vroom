@@ -77,6 +77,10 @@ struct Opts {
     int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
     int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
+    /* a front end reads the tokens: a replayed header's lose which of them
+       touch ([lex.pptoken]'s .* and <::) */
+    int no_header_cache;
+    int ms_pragma; /* C++ for MSVC: __pragma(...) is an operator */
     int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
@@ -150,6 +154,8 @@ struct LaterMain {
         *search; /* the search path from here on, or NULL: the same */
 };
 bool main_enter(pp::Context *p, const pp::LaterMain &main);
+/* after main_enter's search path is gone: the unit's own options again */
+void options_restore(pp::Context *p, const pp::Opts *o);
 void pp_close(pp::Context *p);
 /* fatal errors (missing #include) longjmp here instead of exiting */
 void fatal_jump_set(pp::Context *p, jmp_buf *jb);

@@ -205,7 +205,7 @@ static int entered_later(pp::Opts o)
         return 2;
     for (int part = 0; part < 2; part++) {
         for (;;) {
-            pp::CxxToken t;
+            pp::CxxToken t{};
 
             pp::cxx_token_next(p, &t);
             if (t.token.kind == lex::LexTokenEof)
