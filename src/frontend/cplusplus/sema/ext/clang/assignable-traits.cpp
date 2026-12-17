@@ -208,9 +208,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             for (EntityIndex overload :
                  overloads_of(own_conversion_functions(uc))) {
                 if (which != 2 && entity_table[overload].explicit_) {
-                    QualifiedType ret =
-                        type_table[entity_table[overload].type.unqualified()]
-                            .operand;
+                    QualifiedType ret = signature(overload).result();
                     const struct Type &rr = type_table[ret.unqualified()];
                     if (rr.kind == Type::Kind::LvalueReference ||
                         rr.kind == Type::Kind::RvalueReference)

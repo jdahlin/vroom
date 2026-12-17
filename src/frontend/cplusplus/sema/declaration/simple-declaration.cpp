@@ -1383,8 +1383,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
         bool written = false;
         for (EntityIndex k : constructors_of(record.value()))
             if (!entity_table[k].implicit &&
-                type_table[entity_table[k].type.unqualified()]
-                        .parameter_count ==
+                signature(k).parameter_count() ==
                     entity_table[k].details().default_arguments)
                 written = true;
         if (constexpr_variable && entity_table[e].automatic && !written &&

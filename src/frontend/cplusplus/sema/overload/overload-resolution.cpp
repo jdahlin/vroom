@@ -1116,7 +1116,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         if (x.function && y.function &&
             !entity_table[x.function].gnu_flags.has(GnuFlag::Overloadable) &&
             entity_table[y.function].gnu_flags.has(GnuFlag::Overloadable) &&
-            type_table[entity_table[x.function].type.unqualified()].variadic)
+            signature(x.function).variadic())
             return true;
         /* (2.6) "F1 is a constructor for a class D, F2 is a constructor
            for a base class B of D, and for all arguments the corresponding
@@ -1148,16 +1148,12 @@ AnalysisResult SemanticAnalysis::best_viable_function(
              (y.template_index &&
               derived_from(class_of(entity_table[x.function].enclosing),
                            class_of(entity_table[y.function].enclosing))))) {
-            CheckedSpan<const QualifiedType> p1 = type_table.parameters(
-                entity_table[x.function].type.unqualified());
-            CheckedSpan<const QualifiedType> p2 = type_table.parameters(
-                entity_table[y.function].type.unqualified());
-            size_t count1 =
-                type_table[entity_table[x.function].type.unqualified()]
-                    .parameter_count;
-            size_t count2 =
-                type_table[entity_table[y.function].type.unqualified()]
-                    .parameter_count;
+            CheckedSpan<const QualifiedType> p1 =
+                signature(x.function).parameters();
+            CheckedSpan<const QualifiedType> p2 =
+                signature(y.function).parameters();
+            size_t count1 = signature(x.function).parameter_count();
+            size_t count2 = signature(y.function).parameter_count();
             bool same = true;
             for (size_t i = 0; i < n && same; i++)
                 if (i >= count1 || i >= count2 ||
@@ -1276,25 +1272,23 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         /* the specializations take the same parameter types, so every
            argument's conversion sequence is the same: nothing else in
            [over.match.best]/2 can separate them */
-        const Type &tx =
-            type_table[entity_table[x.function].type.unqualified()];
-        const Type &ty =
-            type_table[entity_table[y.function].type.unqualified()];
+        const sema::FunctionType tx = signature(x.function);
+        const sema::FunctionType ty = signature(y.function);
         /* ([temp.func.order]/3.1: a parameter the call has no argument for
            takes no part, its default argument or pack element aside) */
         size_t given = n - (x.member && y.member);
-        if (tx.parameter_count != ty.parameter_count &&
-            (tx.parameter_count < given || ty.parameter_count < given ||
-             tx.variadic || ty.variadic))
+        if (tx.parameter_count() != ty.parameter_count() &&
+            (tx.parameter_count() < given || ty.parameter_count() < given ||
+             tx.variadic() || ty.variadic()))
             return false;
-        uint32_t compared = tx.parameter_count;
-        common::keep_min(compared, ty.parameter_count);
+        uint32_t compared = tx.parameter_count();
+        common::keep_min(compared, ty.parameter_count());
         if (compared > given)
             compared = static_cast<uint32_t>(given);
         CheckedSpan<const QualifiedType> px =
-            type_table.parameters(entity_table[x.function].type.unqualified());
+            signature(x.function).parameters();
         CheckedSpan<const QualifiedType> py =
-            type_table.parameters(entity_table[y.function].type.unqualified());
+            signature(y.function).parameters();
         if (!substituting || order_unknown) {
             for (uint32_t k = 0; k < compared; k++)
                 if (px[k] != py[k])

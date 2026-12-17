@@ -36,6 +36,7 @@ class FunctionType : public Compound
     FunctionType() = default;
     QualifiedType result() const;
     CheckedSpan<const QualifiedType> parameters() const;
+    uint32_t parameter_count() const;
     bool variadic() const;
     /* [except.spec]: part of the type */
     bool non_throwing() const;

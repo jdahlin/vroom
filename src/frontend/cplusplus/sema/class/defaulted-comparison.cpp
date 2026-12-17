@@ -48,8 +48,7 @@ bool SemanticAnalysis::defaulted_equality_declared(sema::Class c, uint32_t name,
 
 void SemanticAnalysis::note_defaulted_equality(sema::Class c, EntityIndex f)
 {
-    CheckedSpan<const QualifiedType> parameters =
-        type_table.parameters(entity_table[f].type.unqualified());
+    CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
     /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
        member that is not public counts */
     if (parameters.empty() || (entity_table[f].nonstatic_member &&
@@ -384,8 +383,7 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Noexcept)
             return false;
-    QualifiedType returned =
-        type_table[entity_table[last_declared].type.unqualified()].operand;
+    QualifiedType returned = signature(last_declared).result();
     if (!(returned == placeholder_type(false)) &&
         fundamental_of(returned) != FundamentalType::Bool &&
         !comparison_category(returned))
@@ -457,8 +455,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     bool equal_any = false, equal_deleted = false, equal_known = true;
     bool equality_constant = true;
     if (three_way) {
-        category =
-            type_table[entity_table[last_declared].type.unqualified()].operand;
+        category = signature(last_declared).result();
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
             for (EntityIndex mem : members_of(x)) {

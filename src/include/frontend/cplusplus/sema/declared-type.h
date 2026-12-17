@@ -61,6 +61,7 @@ class Declared
 /* [dcl.fct]: a function, a member function or a specialization of a
    function template */
 struct ConstructorSteps;
+class FunctionType;
 
 class Function : public Declared
 {
@@ -79,6 +80,8 @@ class Function : public Declared
     bool deleted() const;
     /* [class.mem.general]: declared by the implementation, not written */
     bool implicit() const;
+    /* [dcl.fct]: its type, for the parameters and the result */
+    FunctionType signature() const;
     /* [dcl.constexpr] */
     bool constexpr_function() const;
     /* [class.conv.ctor]: explicit */

@@ -5713,8 +5713,7 @@ Constness SemanticAnalysis::evaluate_array_pointer(ConstantEvaluation &state,
             if (!static_member && !ref_var)
                 array_type = entity_table[owner].type;
             else if (ref_var)
-                array_type =
-                    type_table[entity_table[owner].type.unqualified()].operand;
+                array_type = signature(owner).result();
             const struct Type &t = type_table[array_type.unqualified()];
             if (t.kind == Type::Kind::Array && !t.bound_known) {
                 v = ConstantValue();
@@ -10318,8 +10317,7 @@ Constness SemanticAnalysis::evaluate_invocation(
            destroyed when the function returns (the order of the
            parameters' destruction is reverse of their making) */
         QualifiedType destroyed;
-        QualifiedType declared =
-            type_table.parameters(entity_table[f].type.unqualified())[i];
+        QualifiedType declared = signature(f).parameters()[i];
         if (element_destructor(declared, destroyed))
             add_destroyed(state, declared);
     }

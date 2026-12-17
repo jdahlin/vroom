@@ -1037,8 +1037,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                 leave_instantiation(context);
             }
         }
-        return !contains_placeholder(
-            type_table[entity_table[e].type.unqualified()].operand);
+        return !contains_placeholder(signature(e).result());
     }
     return false;
 }

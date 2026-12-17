@@ -851,8 +851,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
     }
     /* [dcl.spec.auto]/12: its return type is needed by the call */
     if (entity_table[f].kind == Entity::Kind::Function &&
-        contains_placeholder(
-            type_table[entity_table[f].type.unqualified()].operand))
+        contains_placeholder(signature(f).result()))
         deduce_member_body_now(f);
     if (!entity_table[f].nonstatic_member) {
         EntityIndex callee;

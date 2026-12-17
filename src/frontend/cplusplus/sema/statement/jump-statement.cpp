@@ -414,11 +414,10 @@ bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
     const EntityIndex c = type_table[result.unqualified()].entity;
     bool lvalue = false;
     for (EntityIndex k : constructors_of(c)) {
-        const struct Type &f = type_table[entity_table[k].type.unqualified()];
-        if (!f.parameter_count)
+        const sema::FunctionType f = signature(k);
+        if (!f.parameter_count())
             continue;
-        QualifiedType first =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
+        QualifiedType first = signature(k).parameters()[0];
         const struct Type &p = type_table[first.unqualified()];
         if (p.kind == Type::Kind::RvalueReference &&
             (p.operand.unqualified() == from.unqualified() ||

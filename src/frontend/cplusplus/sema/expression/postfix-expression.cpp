@@ -1081,8 +1081,7 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
             type_table[entity_table[g.entity].type.unqualified()];
         if (f.kind != Type::Kind::Function || f.parameter_count != 1)
             continue;
-        QualifiedType p =
-            type_table.parameters(entity_table[g.entity].type.unqualified())[0];
+        QualifiedType p = signature(g.entity).parameters()[0];
         const struct Type *k = &type_table[p.unqualified()];
         /* a pack of one (tuple(T...) given one argument) is its element */
         if (k->kind == Type::Kind::PackExpansion) {

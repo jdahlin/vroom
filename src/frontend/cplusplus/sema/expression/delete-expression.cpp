@@ -204,11 +204,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
                                          in_class));
         for (EntityIndex f : set) {
-            const struct Type &ft =
-                type_table[entity_table[f].type.unqualified()];
-            if (in_class && ft.parameter_count == 2 &&
-                destroying_delete_tag(type_table.parameters(
-                    entity_table[f].type.unqualified())[1]))
+            const sema::FunctionType ft = signature(f);
+            if (in_class && ft.parameter_count() == 2 &&
+                destroying_delete_tag(signature(f).parameters()[1]))
                 destroying = f;
         }
         if (destroying && entity_table[destroying].enclosing != c)
@@ -226,8 +224,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     }
     if (destroying) {
         ExpressionMeaning tag;
-        tag.type = type_table.parameters(
-            entity_table[destroying].type.unqualified())[1];
+        tag.type = signature(destroying).parameters()[1];
         tag.category = ValueCategory::Prvalue;
         tag.evaluation = Constness::NotConstant;
         tag.node = expression_node(SemanticNode::Kind::Zero, tag, at);
@@ -448,11 +445,10 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
        ([basic.stc.dynamic.deallocation]/2): not followed */
     bool all_void_first = true;
     for (EntityIndex f : set) {
-        const struct Type &ft = type_table[entity_table[f].type.unqualified()];
-        CheckedSpan<const QualifiedType> parameters =
-            type_table.parameters(entity_table[f].type.unqualified());
+        const sema::FunctionType ft = signature(f);
+        CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
         bool void_pointer = false;
-        if (ft.parameter_count && parameters[0].unqualified() &&
+        if (ft.parameter_count() && parameters[0].unqualified() &&
             type_table[parameters[0].unqualified()].kind ==
                 Type::Kind::Pointer) {
             const struct Type &pointee =
@@ -477,11 +473,10 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
         other = false;
         bool any = false;
         for (EntityIndex f : set) {
-            const struct Type &ft =
-                type_table[entity_table[f].type.unqualified()];
+            const sema::FunctionType ft = signature(f);
             CheckedSpan<const QualifiedType> parameters =
-                type_table.parameters(entity_table[f].type.unqualified());
-            uint32_t count = ft.parameter_count;
+                signature(f).parameters();
+            uint32_t count = ft.parameter_count();
             bool has_align =
                 have_align && count >= 2 && parameters[count - 1] == align_type;
             bool preferred = has_align == how.has(Deallocation::OverAligned);
@@ -492,7 +487,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
             any = true;
             if (has_align)
                 count--;
-            if (ft.variadic)
+            if (ft.variadic())
                 other = true;
             else if (count == 1)
                 unsized = f;

@@ -308,8 +308,7 @@ bool SemanticAnalysis::has_conversion_functions(sema::Class c) const
 ExpressionMeaning
 SemanticAnalysis::conversion_function_result(EntityIndex f) const
 {
-    QualifiedType result =
-        type_table[entity_table[f].type.unqualified()].operand;
+    QualifiedType result = signature(f).result();
     ExpressionMeaning value;
     value.type = result;
     value.category = ValueCategory::Prvalue;
@@ -416,12 +415,10 @@ bool SemanticAnalysis::visible_conversion_functions(
         for (EntityIndex f : inherited) {
             /* the declared type: operator int and operator int& convert to
                different types, though both give an int */
-            TypeIndex to = type_table[entity_table[f].type.unqualified()]
-                               .operand.unqualified();
+            TypeIndex to = signature(f).result().unqualified();
             bool hidden = false;
             for (size_t k = first; k < own_end && !hidden; k++)
-                hidden = type_table[entity_table[out[k]].type.unqualified()]
-                             .operand.unqualified() == to;
+                hidden = signature(out[k]).result().unqualified() == to;
             for (size_t k = own_end; k < out.size() && !hidden; k++)
                 hidden = out[k] == f;
             if (!hidden)
@@ -528,8 +525,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
             if (implicit_only && conversion_template_explicit(g))
                 continue;
             const FunctionTemplate ft = function_templates[g];
-            QualifiedType ret =
-                type_table[entity_table[ft.entity].type.unqualified()].operand;
+            QualifiedType ret = signature(ft.entity).result();
             /* /2: "If P is a reference type, the type referred to by P is
                used in place of P"; /3: "If A is not a reference type: ...
                If P is a cv-qualified type, the top-level cv-qualifiers of

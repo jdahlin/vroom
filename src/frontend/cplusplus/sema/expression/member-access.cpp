@@ -47,8 +47,7 @@ bool SemanticAnalysis::this_outside_local_class() const
         entity_table[scope_of(defining_class)].details().lambda)
         return false;
     const struct Type &pointee =
-        type_table[type_table[entity_table[e].type.unqualified()]
-                       .operand.unqualified()];
+        type_table[signature(e).result().unqualified()];
     if (pointee.kind != Type::Kind::ClassType ||
         pointee.entity == scope_of(defining_class))
         return false;
@@ -386,8 +385,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* (an overload set's: the call deduces the function it chooses) */
         for (EntityIndex fn = e; fn && !next_overload;
              fn = entity_table[fn].details().next_overload)
-            if (contains_placeholder(
-                    type_table[entity_table[fn].type.unqualified()].operand))
+            if (contains_placeholder(signature(fn).result()))
                 deduce_member_body_now(fn);
         ExpressionMeaning result;
         result.type = entity_table[e].type;
@@ -1061,8 +1059,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             !visible_conversion_functions(cls, visible, visible_templates) ||
             !visible_templates.empty();
         for (EntityIndex v : visible)
-            if (type_table[entity_table[v].type.unqualified()].operand ==
-                conversion_target)
+            if (signature(v).result() == conversion_target)
                 named = true;
         /* ([impl.clang] a class kept with an ill-formed member function may
            lack that member, which clang keeps) */
@@ -1076,8 +1073,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                               "that type",
                               "class.conv.fct");
         if (unknown || ambiguous || !f ||
-            type_table[entity_table[f].type.unqualified()].operand !=
-                conversion_target)
+            signature(f).result() != conversion_target)
             return not_supported_because(n, "expr.ref",
                                          "a conversion function name with no "
                                          "single exactly matching function");

@@ -905,11 +905,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        function (std::size_t, std::size_t). */
     if (in_class && placement && !entity_table[function].implicit &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
-        const struct Type &at_type =
-            type_table[entity_table[function].type.unqualified()];
-        auto allocation_parameters =
-            type_table.parameters(entity_table[function].type.unqualified());
-        if (!at_type.variadic && at_type.parameter_count == 2 &&
+        const sema::FunctionType at_type = signature(function);
+        auto allocation_parameters = signature(function).parameters();
+        if (!at_type.variadic() && at_type.parameter_count() == 2 &&
             allocation_parameters[1] == size_type) {
             AllocationFunction free_kind = AllocationFunction::Delete;
             if (array)
@@ -922,16 +920,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                (void*, std::size_t) one is the placement form (clang) */
             bool unsized_usual = false;
             for (EntityIndex f : deallocations)
-                if (type_table[entity_table[f].type.unqualified()]
-                        .parameter_count == 1)
+                if (signature(f).parameter_count() == 1)
                     unsized_usual = true;
             if (in_class_delete && !unsized_usual)
                 for (EntityIndex f : deallocations) {
-                    const struct Type &ft =
-                        type_table[entity_table[f].type.unqualified()];
-                    auto parameters = type_table.parameters(
-                        entity_table[f].type.unqualified());
-                    if (!ft.variadic && ft.parameter_count == 2 &&
+                    const sema::FunctionType ft = signature(f);
+                    auto parameters = signature(f).parameters();
+                    if (!ft.variadic() && ft.parameter_count() == 2 &&
                         parameters[1] == size_type)
                         return ill_formed(
                             n,
@@ -969,9 +964,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        (clang) */
     bool placement_form =
         placement ||
-        (!over_aligned &&
-         type_table[entity_table[function].type.unqualified()].parameter_count >
-             1);
+        (!over_aligned && signature(function).parameter_count() > 1);
     EntityIndex placement_free;
     if (placement_form && !reserved)
         VTRY_SET(r, placement_deallocation(n, function,
@@ -1296,8 +1289,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             passed.size() == allocation_call.as<SemanticNode::Kind::Call>()
                                  .arguments_count() &&
             !passed.empty() &&
-            type_table[entity_table[placement_free].type.unqualified()]
-                    .parameter_count == passed.size();
+            signature(placement_free).parameter_count() == passed.size();
     }
     if (releasable) {
         ExpressionMeaning freed;

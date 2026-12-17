@@ -907,14 +907,13 @@ uint32_t SemanticAnalysis::trailing_default_arguments(EntityIndex k) const
 bool SemanticAnalysis::copy_or_move_constructor(sema::Class c,
                                                 EntityIndex k) const
 {
-    const struct Type &f = type_table[entity_table[k].type.unqualified()];
-    if (!f.parameter_count ||
-        (f.parameter_count > 1 &&
-         trailing_default_arguments(k) < f.parameter_count - 1))
+    const sema::FunctionType f = signature(k);
+    if (!f.parameter_count() ||
+        (f.parameter_count() > 1 &&
+         trailing_default_arguments(k) < f.parameter_count() - 1))
         return false;
     const struct Type &p =
-        type_table[type_table.parameters(entity_table[k].type.unqualified())[0]
-                       .unqualified()];
+        type_table[signature(k).parameters()[0].unqualified()];
     return (p.kind == Type::Kind::LvalueReference ||
             p.kind == Type::Kind::RvalueReference) &&
            p.operand.unqualified() == entity_table[c].type.unqualified();
@@ -924,8 +923,8 @@ bool SemanticAnalysis::copy_or_move_constructor(sema::Class c,
    constructor's, of the copy_or_move_constructor ones) */
 bool SemanticAnalysis::first_parameter_rvalue_reference(EntityIndex k) const
 {
-    const struct Type &f = type_table[entity_table[k].type.unqualified()];
-    if (!f.parameter_count)
+    const sema::FunctionType f = signature(k);
+    if (!f.parameter_count())
         return false;
     return type_table[type_table
                           .parameters(entity_table[k].type.unqualified())[0]
@@ -2010,10 +2009,9 @@ AnalysisResult SemanticAnalysis::construct(
            reference-related to D." */
         EntityIndex inherited = entity_table[k].details().inherited_constructor;
         if (inherited && arguments.size() == 1 &&
-            type_table[entity_table[k].type.unqualified()].parameter_count) {
-            const struct Type &p = type_table
-                [type_table.parameters(entity_table[k].type.unqualified())[0]
-                     .unqualified()];
+            signature(k).parameter_count()) {
+            const struct Type &p =
+                type_table[signature(k).parameters()[0].unqualified()];
             if (p.kind == Type::Kind::LvalueReference ||
                 p.kind == Type::Kind::RvalueReference) {
                 const struct Type &o = type_table[p.operand.unqualified()];
@@ -2195,8 +2193,7 @@ AnalysisResult SemanticAnalysis::construct(
         return AnalysisResult::WellFormed;
     }
     size_t n = arguments.size();
-    CheckedSpan<const QualifiedType> p =
-        type_table.parameters(entity_table[chosen].type.unqualified());
+    CheckedSpan<const QualifiedType> p = signature(chosen).parameters();
     OwnedArray<SemanticIndex> nodes;
     for (size_t i = 0; i < n; i++) {
         /* [over.match.ctor]: each parameter copy-initialized from its
@@ -2238,8 +2235,7 @@ AnalysisResult SemanticAnalysis::construct(
         nodes.append(one.node);
     }
     /* [dcl.fct.default]/1: the default arguments of the parameters left */
-    size_t count =
-        type_table[entity_table[chosen].type.unqualified()].parameter_count;
+    size_t count = signature(chosen).parameter_count();
     for (size_t i = n; i < count; i++) {
         const Entity &k = entity_table[chosen];
         bool unknown_here =
@@ -2779,9 +2775,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         for (EntityIndex cf : constructors_of(record.entity)) {
                             if (entity_table[cf].implicit)
                                 continue;
-                            uint32_t np =
-                                type_table[entity_table[cf].type.unqualified()]
-                                    .parameter_count;
+                            uint32_t np = signature(cf).parameter_count();
                             if (np == 1) {
                                 use_list = false;
                                 break;
@@ -3760,7 +3754,7 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
                arguments, is never trivial) */
             (entity_table[f].implicit ||
              (declared_deleted(f) && !trailing_default_arguments(f) &&
-              !type_table[entity_table[f].type.unqualified()].variadic));
+              !signature(f).variadic()));
         if (judges)
             judge_member(c, f, kind);
         yield_if_ignored(f, declared);
@@ -3907,8 +3901,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                 continue;
             OwnedArray<QualifiedType> parameters;
             for (uint32_t i = 0; i < base_type.parameter_count; i++) {
-                parameters.append(
-                    type_table.parameters(ctor.type().unqualified())[i]);
+                parameters.append(ctor.signature().parameters()[i]);
             }
             /* hidden by a constructor of c with the signature */
             bool hidden = false;
@@ -3920,8 +3913,8 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                     continue;
                 bool same = true;
                 for (uint32_t i = 0; i < own.parameter_count; i++)
-                    if (type_table.parameters(own_ctor.type().unqualified())[i]
-                            .unqualified() != parameters[i].unqualified())
+                    if (own_ctor.signature().parameters()[i].unqualified() !=
+                        parameters[i].unqualified())
                         same = false;
                 /* [namespace.udecl]/15: hidden by one of c's own; one
                    inherited from another base stays beside it, and a call
@@ -4261,19 +4254,15 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_none)),
                             cv_none));
-    const struct Type &ft = type_table[entity_table[f].type.unqualified()];
+    const sema::FunctionType ft = signature(f);
     EntityIndex source = {};
     OwnedArray<EntityIndex> forwarded;
     if (entity_table[f].details().inherited_constructor) {
-        for (uint32_t i = 0; i < ft.parameter_count; i++)
-            forwarded.append(synthesized_variable(
-                sf,
-                type_table.parameters(entity_table[f].type.unqualified())[i],
-                true));
-    } else if (ft.parameter_count)
-        source = synthesized_variable(
-            sf, type_table.parameters(entity_table[f].type.unqualified())[0],
-            true);
+        for (uint32_t i = 0; i < ft.parameter_count(); i++)
+            forwarded.append(
+                synthesized_variable(sf, signature(f).parameters()[i], true));
+    } else if (ft.parameter_count())
+        source = synthesized_variable(sf, signature(f).parameters()[0], true);
     AnalysisResult r = AnalysisResult::WellFormed;
     member_initializer_failed = false;
     SemanticIndex members = {}, destructions = {};
@@ -4394,7 +4383,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
             continue;
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
-        from.type = type_table[entity_table[source].type.unqualified()].operand;
+        from.type = signature(source).result();
         from.evaluation = Constness::NotConstant;
         from.node = expression_node(SemanticNode::Kind::Entity, from, at,
                                     source.index());
@@ -4637,7 +4626,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         EntityIndex f = last_declared;
         const sema::Class c = class_of(entity_table[f].enclosing);
         /* [dcl.fct.def.default]/2: of the implicit declaration's type */
-        if (type_table[entity_table[f].type.unqualified()].variadic)
+        if (signature(f).variadic())
             return ill_formed(definition,
                               "an explicitly-defaulted function cannot be "
                               "variadic",
@@ -4939,8 +4928,8 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
                                                         sema::Class c,
                                                         EntityIndex k)
 {
-    const struct Type &f = type_table[entity_table[k].type.unqualified()];
-    bool was_default = trailing_default_arguments(k) == f.parameter_count;
+    const sema::FunctionType f = signature(k);
+    bool was_default = trailing_default_arguments(k) == f.parameter_count();
     bool was_copy = copy_or_move_constructor(c, k);
     uint32_t first_before = entity_table[k].details().first_default;
     uint32_t count_before = entity_table[k].details().default_arguments;
@@ -4955,7 +4944,8 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
         entity_table[k].unknown_defaults = true;
         return r;
     }
-    if ((!was_default && trailing_default_arguments(k) == f.parameter_count) ||
+    if ((!was_default &&
+         trailing_default_arguments(k) == f.parameter_count()) ||
         (!was_copy && copy_or_move_constructor(c, k))) {
         /* (the constructor stays what the class declared: [impl.clang]
            its copies are the implicit copy constructor's) */

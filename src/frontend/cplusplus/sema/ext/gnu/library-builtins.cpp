@@ -670,8 +670,7 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
         function_state.function &&
         type_table[entity_table[function_state.function].type.unqualified()]
                 .kind == Type::Kind::Function &&
-        !type_table[entity_table[function_state.function].type.unqualified()]
-             .variadic)
+        !signature(function_state.function).variadic())
         return ill_formed(n, "'va_start' used in function with fixed args",
                           "ext.gnu");
     size_t lists = 1;

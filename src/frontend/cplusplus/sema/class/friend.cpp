@@ -1529,7 +1529,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         for (EntityIndex o :
              overloads_of(own_conversion_functions(class_of(k))))
             if (entity_table[o].kind == Entity::Kind::Function &&
-                type_table[entity_table[o].type.unqualified()].operand == to &&
+                signature(o).result() == to &&
                 entity_table[o].has_qualifiers(function_cv, function_ref))
                 befriended = o;
     } else if (special) {
@@ -1565,9 +1565,8 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         /* [over.load]/2: "Function declarations that differ only in the
            return type ... cannot be overloaded": the member of these
            parameters with another return type is no match */
-        if (befriended &&
-            !(type_table[entity_table[befriended].type.unqualified()].operand ==
-              type_table[type.unqualified()].operand))
+        if (befriended && !(signature(befriended).result() ==
+                            type_table[type.unqualified()].operand))
             return not_supported_because(
                 n, "class.friend",
                 "a friend member function whose return type differs from the "

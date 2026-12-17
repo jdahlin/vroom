@@ -175,9 +175,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                 n, "stmt.ranged",
                 "a begin or end member that is no plain function");
         for (EntityIndex overload : overloads_of(e))
-            if (contains_placeholder(
-                    type_table[entity_table[overload].type.unqualified()]
-                        .operand))
+            if (contains_placeholder(signature(overload).result()))
                 deduce_member_body_now(overload);
         overloaded_callee = at;
         r = member_access(at, e, f);

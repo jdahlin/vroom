@@ -185,12 +185,10 @@ AnalysisResult SemanticAnalysis::resolve_call(
             continue;
         bool has_scalar_parameter = false;
         for (EntityIndex e : set) {
-            const struct Type &ft =
-                type_table[entity_table[e].type.unqualified()];
-            if (i >= ft.parameter_count)
+            const sema::FunctionType ft = signature(e);
+            if (i >= ft.parameter_count())
                 continue;
-            QualifiedType parameter =
-                type_table.parameters(entity_table[e].type.unqualified())[i];
+            QualifiedType parameter = signature(e).parameters()[i];
             Type::Kind k = type_table[parameter.unqualified()].kind;
             has_scalar_parameter |=
                 k == Type::Kind::Pointer || k == Type::Kind::Enumeration ||
@@ -265,8 +263,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&
-        contains_placeholder(
-            type_table[entity_table[c].type.unqualified()].operand))
+        contains_placeholder(signature(c).result()))
         deduce_member_body_now(c);
     /* [class.mfct.non-static]/1: with
        no object and no this, a non-static member function chosen is

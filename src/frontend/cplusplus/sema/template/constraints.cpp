@@ -1573,8 +1573,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
     if (function.kind != Type::Kind::Function)
         return AnalysisResult::WellFormed;
     for (uint32_t i = 0; i < function.parameter_count && satisfied; i++) {
-        QualifiedType p = type_table.parameters(
-            entity_table[ft.entity].type.unqualified())[i];
+        QualifiedType p = signature(ft.entity).parameters()[i];
         Type::Kind kind = type_table[p.unqualified()].kind;
         if (kind == Type::Kind::LvalueReference ||
             kind == Type::Kind::RvalueReference)

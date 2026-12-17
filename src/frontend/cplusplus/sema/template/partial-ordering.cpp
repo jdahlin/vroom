@@ -549,8 +549,8 @@ int SemanticAnalysis::conversion_template_order(EntityIndex t1, EntityIndex t2)
         function_templates[entity_table[t1].template_record];
     const FunctionTemplate ft2 =
         function_templates[entity_table[t2].template_record];
-    QualifiedType o1 = type_table[entity_table[t1].type.unqualified()].operand;
-    QualifiedType o2 = type_table[entity_table[t2].type.unqualified()].operand;
+    QualifiedType o1 = signature(t1).result();
+    QualifiedType o2 = signature(t2).result();
     Qualifiers cv1 = cv_none, cv2 = cv_none;
     QualifiedType r1 = transformed(type_table, o1, cv1);
     QualifiedType r2 = transformed(type_table, o2, cv2);

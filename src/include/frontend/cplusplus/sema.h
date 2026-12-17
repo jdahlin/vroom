@@ -2961,6 +2961,11 @@ class SemanticAnalysis
     {
         return scope_at(entity_table[e].enclosing);
     }
+    /* the function type of e, a function */
+    sema::FunctionType signature(EntityIndex e) const
+    {
+        return {*this, entity_table[e].type.unqualified()};
+    }
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */

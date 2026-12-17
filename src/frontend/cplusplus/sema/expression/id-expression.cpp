@@ -1339,7 +1339,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
                                      "in a class with conversion templates");
     EntityIndex found;
     for (EntityIndex f : functions) {
-        if (type_table[entity_table[f].type.unqualified()].operand != target)
+        if (signature(f).result() != target)
             continue;
         if (found)
             return not_supported_because(n, "class.conv.fct",

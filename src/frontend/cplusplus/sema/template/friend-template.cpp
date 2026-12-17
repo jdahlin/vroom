@@ -599,8 +599,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
          o = entity_table[o].details().next_overload)
         if (same_signature(o, type) &&
             entity_table[o].has_qualifiers(cv, ref) &&
-            type_table[entity_table[o].type.unqualified()].operand ==
-                type_table[type.unqualified()].operand)
+            signature(o).result() == type_table[type.unqualified()].operand)
             member = o;
     return member;
 }

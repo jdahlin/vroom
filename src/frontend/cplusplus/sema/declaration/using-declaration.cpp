@@ -333,7 +333,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
             "a using of a conversion function that is not known");
     bool named = false;
     for (EntityIndex f : functions) {
-        if (type_table[entity_table[f].type.unqualified()].operand != type)
+        if (signature(f).result() != type)
             continue;
         if (!accessible(f, class_or_none(c)))
             return ill_formed(

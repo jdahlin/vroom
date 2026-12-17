@@ -40,8 +40,7 @@ bool SemanticAnalysis::is_special_member(sema::Class c, EntityIndex f,
         return move_assignment_operator(f, c);
     case ImplicitMember::DefaultConstructor:
         return !entity_table[f].details().inherited_constructor &&
-               type_table[entity_table[f].type.unqualified()].parameter_count ==
-                   trailing_default_arguments(f);
+               signature(f).parameter_count() == trailing_default_arguments(f);
     case ImplicitMember::CopyConstructor:
     case ImplicitMember::MoveConstructor:
         return !entity_table[f].details().inherited_constructor &&
@@ -213,8 +212,7 @@ bool SemanticAnalysis::copies_from_const(sema::Class c,
     special_members(c, kind, members);
     bool takes_const = false;
     for (EntityIndex f : members) {
-        QualifiedType p =
-            type_table.parameters(entity_table[f].type.unqualified())[0];
+        QualifiedType p = signature(f).parameters()[0];
         const struct Type &r = type_table[p.unqualified()];
         takes_const |= r.kind != Type::Kind::LvalueReference ||
                        r.operand.cv().has(cv_const);

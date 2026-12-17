@@ -350,7 +350,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
     const Entity &x = entity_table[c];
     for (EntityIndex k : constructors_of(x))
         if (!entity_table[k].implicit &&
-            type_table[entity_table[k].type.unqualified()].parameter_count ==
+            signature(k).parameter_count() ==
                 entity_table[k].details().default_arguments)
             return true;
     /* a constructor template callable without arguments, its parameters

@@ -524,8 +524,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     continue;
                 /* [over.oper]: nor is one of another arity (the binary
                    operator& of a flag enumeration for a unary &) viable */
-                if (type_table[entity_table[e].type.unqualified()]
-                        .parameter_count != count + extra)
+                if (signature(e).parameter_count() != count + extra)
                     continue;
                 uint32_t d = entity_table[e].first_declaration;
                 if (entity_table[e].enclosing != found.found_in || !d ||
@@ -545,8 +544,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     bool exact = !any_class;
                     {
                         CheckedSpan<const QualifiedType> params =
-                            type_table.parameters(
-                                entity_table[e].type.unqualified());
+                            signature(e).parameters();
                         for (size_t k = 0; k < count && exact; k++)
                             if (k >= params.size() ||
                                 params[k].unqualified() !=
@@ -1058,7 +1056,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
         scope, operator_name(PreprocessingOpOrPunc::ExclamationEqual));
     if (!g)
         return true;
-    const struct Type &fp = type_table[entity_table[f].type.unqualified()];
+    const sema::FunctionType fp = signature(f);
     if (c.template_index) {
         const FunctionTemplate &own = function_templates[c.template_index];
         /* (the templates g, or one it shadows, holds: not
@@ -1087,13 +1085,11 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
         if (named.name == g)
             functions.append(named.function);
     for (EntityIndex other : functions) {
-        const struct Type &gp =
-            type_table[entity_table[other].type.unqualified()];
+        const sema::FunctionType gp = signature(other);
         if (entity_table[other].kind == Entity::Kind::Function &&
             same_parameters(type_table, entity_table[f].type.unqualified(),
                             entity_table[other].type.unqualified()) &&
-            fp.function_cv == gp.function_cv &&
-            fp.function_ref == gp.function_ref)
+            fp.cv() == gp.cv() && fp.ref() == gp.ref())
             return false;
     }
     return true;

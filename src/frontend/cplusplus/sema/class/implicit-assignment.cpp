@@ -382,9 +382,8 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
         QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_none)),
                             cv_none);
-    QualifiedType declared = QualifiedType::make(
-        type_table[entity_table[f].type.unqualified()].operand.unqualified(),
-        cv_none);
+    QualifiedType declared =
+        QualifiedType::make(signature(f).result().unqualified(), cv_none);
     if (!(declared == returns))
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -394,8 +393,7 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
     ImplicitMember kind = ImplicitMember::CopyAssignment;
     if (move_assignment_operator(f, c))
         kind = ImplicitMember::MoveAssignment;
-    QualifiedType parameter =
-        type_table.parameters(entity_table[f].type.unqualified())[0];
+    QualifiedType parameter = signature(f).parameters()[0];
     if (judge_special_member(c, kind,
                              type_table[parameter.unqualified()].operand.cv())
             .deleted)
@@ -420,8 +418,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
     begin_synthesized(
         sf, f, returns,
         QualifiedType::make(type_table.pointer_to(self), cv_none));
-    QualifiedType parameter =
-        type_table.parameters(entity_table[f].type.unqualified())[0];
+    QualifiedType parameter = signature(f).parameters()[0];
     EntityIndex source = synthesized_variable(sf, parameter, true);
     /* ([impl.clang] before C++11 the subobjects are copied, as
        choose_special_member has it) */

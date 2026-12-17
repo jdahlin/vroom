@@ -273,11 +273,9 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     EntityIndex chosen = 0;
     auto with_parameter = [&](FundamentalType p) {
         for (EntityIndex f : set) {
-            const struct Type &ft =
-                type_table[entity_table[f].type.unqualified()];
-            if (ft.parameter_count == 1 &&
-                fundamental_of(type_table.parameters(
-                    entity_table[f].type.unqualified())[0]) == p)
+            const sema::FunctionType ft = signature(f);
+            if (ft.parameter_count() == 1 &&
+                fundamental_of(signature(f).parameters()[0]) == p)
                 return f;
         }
         return EntityIndex{};
@@ -317,12 +315,10 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
            form operator "" X("n")" */
         EntityIndex raw = {};
         for (EntityIndex f : set) {
-            const struct Type &ft =
-                type_table[entity_table[f].type.unqualified()];
-            if (ft.parameter_count != 1)
+            const sema::FunctionType ft = signature(f);
+            if (ft.parameter_count() != 1)
                 continue;
-            const QualifiedType p0 =
-                type_table.parameters(entity_table[f].type.unqualified())[0];
+            const QualifiedType p0 = signature(f).parameters()[0];
             const struct Type &pr = type_table[p0.unqualified()];
             if (pr.kind == Type::Kind::Pointer && pr.operand.cv() == cv_const &&
                 fundamental_of(pr.operand) == FundamentalType::Char)

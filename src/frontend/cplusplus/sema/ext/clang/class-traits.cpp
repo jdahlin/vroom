@@ -556,8 +556,8 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                      operator_name(PreprocessingOpOrPunc::EqualEqual)))) {
                 if (entity_table[overload].kind != Entity::Kind::Function)
                     return false;
-                for (QualifiedType parameter : type_table.parameters(
-                         entity_table[overload].type.unqualified())) {
+                for (QualifiedType parameter :
+                     signature(overload).parameters()) {
                     QualifiedType p = referenced_type(parameter);
                     if (p.unqualified() == t.unqualified())
                         answer = false;
@@ -945,8 +945,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     }
     if (!defaulted)
         return true;
-    auto parameters =
-        type_table.parameters(entity_table[chosen].type.unqualified());
+    auto parameters = signature(chosen).parameters();
     if (parameters.empty())
         return false;
     QualifiedType p = parameters[parameters.size() - 1];

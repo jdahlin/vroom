@@ -312,7 +312,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
                                      "a generic lambda's call operator not "
                                      "matching the pointer's parameters");
     CheckedSpan<const QualifiedType> pat_params =
-        type_table.parameters(entity_table[f.entity].type.unqualified());
+        signature(f.entity).parameters();
     CheckedSpan<const QualifiedType> to_params =
         type_table.parameters(to_ptr.operand.unqualified());
     OwnedArray<TemplateArgument> values;
@@ -342,8 +342,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
                           "an instantiated lambda call operator "
                           "with another type than the target",
                           "expr.prim.lambda.closure");
-    CheckedSpan<const QualifiedType> inst_params =
-        type_table.parameters(entity_table[call].type.unqualified());
+    CheckedSpan<const QualifiedType> inst_params = signature(call).parameters();
     for (uint32_t i = 0; i < inst_fn.parameter_count; i++)
         if (!(inst_params[i] == to_params[i]))
             return not_supported_because(at, "expr.prim.lambda.closure",

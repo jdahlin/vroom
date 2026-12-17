@@ -34,14 +34,14 @@ VNOINLINE bool SemanticAnalysis::overrides_but_for_object(EntityIndex e,
 {
     const Entity &gx = entity_table[g];
     const struct Type &gt = type_table[gx.type.unqualified()];
-    const struct Type &et = type_table[entity_table[e].type.unqualified()];
+    const sema::FunctionType et = signature(e);
     bool same = gx.name == entity_table[e].name &&
                 gx.special == Entity::SpecialMember::None &&
-                gt.parameter_count + 1 == et.parameter_count &&
-                gt.variadic == et.variadic;
+                gt.parameter_count + 1 == et.parameter_count() &&
+                gt.variadic == et.variadic();
     for (uint32_t p = 0; same && p < gt.parameter_count; p++)
         same = type_table.parameters(gx.type.unqualified())[p] ==
-               type_table.parameters(entity_table[e].type.unqualified())[p + 1];
+               signature(e).parameters()[p + 1];
     return same;
 }
 
@@ -61,8 +61,7 @@ bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
     if (gx.conversion_function != entity_table[e].conversion_function)
         return false;
     if (gx.conversion_function &&
-        type_table[gx.type.unqualified()].operand !=
-            type_table[entity_table[e].type.unqualified()].operand)
+        type_table[gx.type.unqualified()].operand != signature(e).result())
         return false;
     return gx.name == entity_table[e].name &&
            gx.same_qualifiers(entity_table[e]) &&
@@ -78,8 +77,7 @@ bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
 bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
     sema::Class c, EntityIndex e) const
 {
-    CheckedSpan<const QualifiedType> p =
-        type_table.parameters(entity_table[e].type.unqualified());
+    CheckedSpan<const QualifiedType> p = signature(e).parameters();
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;

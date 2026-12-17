@@ -370,10 +370,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
        specialization whose return type is not deduced yet instantiates
        its definition there, in an unevaluated operand too */
     bool deducing =
-        !candidate &&
-        contains_placeholder(
-            type_table[entity_table[specialization].type.unqualified()]
-                .operand);
+        !candidate && contains_placeholder(signature(specialization).result());
     if (needed && x.pending && !quiet_member_bodies)
         x.quiet = false;
     /* [impl.clang] a constexpr specialization queued when its template had
@@ -1947,9 +1944,9 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
             entity_table[overload].kind == Entity::Kind::Function &&
             type_table[entity_table[overload].type.unqualified()].kind ==
                 Type::Kind::Function &&
-            !type_table[entity_table[overload].type.unqualified()].variadic &&
-            type_table[entity_table[overload].type.unqualified()]
-                    .parameter_count != static_cast<uint32_t>(written))
+            !signature(overload).variadic() &&
+            signature(overload).parameter_count() !=
+                static_cast<uint32_t>(written))
             continue;
         if (entity_table[overload].member_definition_needed ||
             (entity_table[overload].virtual_ && !entity_table[overload].pure &&

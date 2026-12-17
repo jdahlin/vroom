@@ -208,8 +208,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                                   "the keyword this shall not be used in a "
                                   "default argument of a member function",
                                   "dcl.fct.default");
-        QualifiedType type =
-            type_table.parameters(entity_table[f].type.unqualified())[i];
+        QualifiedType type = signature(f).parameters()[i];
         InitializedValue value;
         /* [ext:clang_source_location] the call's place is the value of a
            builtin that names it */
@@ -226,9 +225,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             static_cast<EntityIndex>(entity_table.size() & 0xffffffffu));
         ScopedValue<uint32_t> position(
             default_argument_from_end,
-            static_cast<uint32_t>(
-                type_table[entity_table[f].type.unqualified()].parameter_count -
-                i));
+            static_cast<uint32_t>(signature(f).parameter_count() - i));
         ScopedValue<unsigned> recording(default_argument_unevaluated,
                                         unevaluated);
         ScopedValue<unsigned> recording_substitution(

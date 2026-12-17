@@ -1021,8 +1021,8 @@ AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
     EntityIndex failed;
     bool known_move = false;
     for (EntityIndex k : constructors_of(x)) {
-        const struct Type &f = type_table[entity_table[k].type.unqualified()];
-        if (!f.parameter_count)
+        const sema::FunctionType f = signature(k);
+        if (!f.parameter_count())
             continue;
         const struct Type &p =
             type_table[type_table
@@ -1032,7 +1032,7 @@ AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
              p.kind != Type::Kind::RvalueReference) ||
             p.operand.unqualified() != x.type.unqualified())
             continue;
-        if (entity_table[k].unknown_defaults && f.parameter_count > 1 &&
+        if (entity_table[k].unknown_defaults && f.parameter_count() > 1 &&
             entity_table[k].details().unknown_defaults_from == 1 &&
             !entity_table[k].details().unknown_defaults_through) {
             failed = k;
@@ -2283,8 +2283,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             entity_table[ctor].details().default_arguments <
                 f.parameter_count - 1)
             continue;
-        QualifiedType first =
-            type_table.parameters(ctor.type().unqualified())[0];
+        QualifiedType first = ctor.signature().parameters()[0];
         const struct Type &p = type_table[first.unqualified()];
         if (p.kind == Type::Kind::LvalueReference ||
             p.kind == Type::Kind::RvalueReference)
@@ -2466,9 +2465,8 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             "chosen, the initialization is ill-formed",
             "over.match.list");
     CheckedSpan<const QualifiedType> parameters =
-        type_table.parameters(entity_table[chosen].type.unqualified());
-    uint32_t count =
-        type_table[entity_table[chosen].type.unqualified()].parameter_count;
+        signature(chosen).parameters();
+    uint32_t count = signature(chosen).parameter_count();
     for (size_t i = 0; i < before.size() && i < count; i++) {
         if (clauses[i].is(SyntaxKind::BracedInitList))
             continue;
@@ -3174,8 +3172,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         for (EntityIndex k =
                  entity_table[of_element.entity].details().first_constructor;
              k; k = entity_table[k].details().next_constructor)
-            if (type_table[entity_table[k].type.unqualified()]
-                    .parameter_count ==
+            if (signature(k).parameter_count() ==
                 entity_table[k].details().default_arguments)
                 backed = false;
         if (backed)

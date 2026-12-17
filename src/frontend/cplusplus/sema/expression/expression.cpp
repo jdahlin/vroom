@@ -377,8 +377,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
         size_t named = 0;
         EntityIndex exact;
         for (EntityIndex g : functions)
-            if (type_table[entity_table[g].type.unqualified()].operand ==
-                target) {
+            if (signature(g).result() == target) {
                 named++;
                 exact = g;
             }
@@ -393,8 +392,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
                               "function to its type, and the class has none",
                               "class.conv.fct");
     }
-    if (unknown || ambiguous || !f ||
-        type_table[entity_table[f].type.unqualified()].operand != target)
+    if (unknown || ambiguous || !f || signature(f).result() != target)
         return not_supported_because(e, "class.conv.fct",
                                      "a conversion function name with no "
                                      "single exactly matching function");

@@ -328,8 +328,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             definition, "class.mem",
             "the body of a member of a class whose definition was not "
             "analysed");
-    QualifiedType returns =
-        type_table[entity_table[f].type.unqualified()].operand;
+    QualifiedType returns = signature(f).result();
     function_state.active = true;
     function_state.returns = returns;
     function_state.returns_argument_dependent = argument_named;
