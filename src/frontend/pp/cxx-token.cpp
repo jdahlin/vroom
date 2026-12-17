@@ -147,6 +147,21 @@ const char *cxx_token_spell(const pp::CxxToken *t, char *buf, size_t *len)
     return buf;
 }
 
+const char *cxx_pragma_text(const pp::CxxToken *t, size_t *len)
+{
+    const pp::Ptok *k = &t->token;
+
+    if (k->kind != pp::PpTokenKindDirectiveLine || k->len < 6 ||
+        memcmp(k->s, "pragma", 6))
+        return nullptr;
+    size_t i = 6;
+
+    while (i < k->len && (k->s[i] == ' ' || k->s[i] == '\t'))
+        i++;
+    *len = k->len - i;
+    return k->s + i;
+}
+
 uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t)
 {
     auto s = std::bit_cast<uintptr_t>(t->token.s);

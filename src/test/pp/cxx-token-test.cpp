@@ -85,6 +85,55 @@ static int spellings(pp::Opts o)
     return 0;
 }
 
+/* pragmas where they stand, with their lines */
+static int pragmas(pp::Opts o)
+{
+    static constexpr const char *source =
+        "#pragma pack(push, 1)\n"
+        "#pragma GCC target(\"avx2\")\n"
+        "#define P(x) _Pragma(#x)\n"
+        "a P(pack(pop)) b\n"
+        "#pragma STDC FENV_ROUND FE_UPWARD\n"
+        "#pragma clang fp contract(off)\n";
+    static constexpr const char *expected =
+        "1[pack(push, 1)] 2[GCC target(\"avx2\")] a 4[pack(pop)] b "
+        "5[STDC FENV_ROUND FE_UPWARD] 6[clang fp contract(off)] ";
+    o.main_src = source;
+    o.main_len = strlen(source);
+    pp::Context *p = pp::pp_open(&o);
+    if (!p)
+        return 2;
+    std::array<char, 512> out{};
+    size_t n = 0;
+    for (;;) {
+        pp::CxxToken t{};
+        pp::cxx_token_next(p, &t);
+        if (t.token.kind == lex::LexTokenEof)
+            break;
+        size_t length = 0;
+        const char *text = pp::cxx_pragma_text(&t, &length);
+        if (!text) {
+            n += static_cast<size_t>(
+                snprintf(out.data() + n, out.size() - n, "%.*s ",
+                         static_cast<int>(t.token.len), t.token.s));
+            continue;
+        }
+        const char *name = nullptr;
+        uint32_t name_length = 0, line = 0, column = 0;
+        pp::location_describe(p, t.token.loc, &name, &name_length, &line,
+                              &column);
+        n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n,
+                                          "%u[%.*s] ", line,
+                                          static_cast<int>(length), text));
+    }
+    pp::pp_close(p);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
+        return 1;
+    }
+    return 0;
+}
+
 } // namespace pp
 
 int main()
@@ -132,5 +181,8 @@ int main()
     int failed = pp::locations(o);
     if (failed)
         return failed;
-    return pp::spellings(o);
+    failed = pp::spellings(o);
+    if (failed)
+        return failed;
+    return pp::pragmas(o);
 }

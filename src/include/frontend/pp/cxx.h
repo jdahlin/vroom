@@ -45,6 +45,15 @@ uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t);
  */
 const char *cxx_token_spell(const pp::CxxToken *t, char *buf, size_t *len);
 
+/*
+ * A pragma the preprocessor does not run itself comes through
+ * cxx_token_next as a token where it stands, also one from _Pragma: the
+ * text after "#pragma" and its white space ([cpp.pragma]), macros
+ * unexpanded, len bytes; null if t is another token.  Good until the next
+ * token is asked for.  What it means is the front end's to keep.
+ */
+const char *cxx_pragma_text(const pp::CxxToken *t, size_t *len);
+
 } // namespace pp
 
 #endif
