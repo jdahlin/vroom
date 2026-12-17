@@ -10455,8 +10455,8 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
     if (try_pads.size() == t.first_pad && !t.reached) {
         /* [impl.clang] their std::type_info objects are emitted all the
            same */
-        if (a.entity_table[r.function].linkage_of_name ==
-            Entity::Linkage::External)
+        if (r.unit.has_rtti() && a.entity_table[r.function].linkage_of_name ==
+                                     Entity::Linkage::External)
             keep_handler_typeinfo(handlers);
         tries.resize(tries.size() - 1);
         return true;

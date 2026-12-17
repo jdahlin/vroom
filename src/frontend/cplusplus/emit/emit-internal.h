@@ -296,6 +296,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     codegen::SymbolIndex symbol_of(EntityIndex e) override;
     void keep_symbol(codegen::SymbolIndex s) override;
+    bool has_rtti() const override
+    {
+        return rtti;
+    }
     codegen::SymbolIndex vcall_thunk_of(EntityIndex f) override;
     uint32_t location_of(TokenIndex at) override;
     uint32_t variable_of(EntityIndex e) override;

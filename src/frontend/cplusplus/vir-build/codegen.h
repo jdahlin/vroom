@@ -171,6 +171,8 @@ class UnitServices
     virtual SymbolIndex symbol_of(EntityIndex e) = 0;
     /* a symbol the object holds though no code is left referring to it */
     virtual void keep_symbol(SymbolIndex s) = 0;
+    /* whether std::type_info objects are made (not -fno-rtti) */
+    virtual bool has_rtti() const = 0;
     /* [msvc.member-pointers] the function a pointer to virtual member
        function f holds: the call through f's virtual table slot, defined
        here as a weak function; 0 if none */
