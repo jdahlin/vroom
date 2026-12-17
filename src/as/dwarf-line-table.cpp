@@ -57,6 +57,7 @@ static int dwarf_number_parse(as::Context *a, const char **pp, const char *e,
     return 0;
 }
 
+/* DWARF5 6.2.4: the header's include directories */
 static uint32_t dwarf_directory_find_from(as::Context *a, as::Text d,
                                           uint32_t from)
 {
@@ -88,7 +89,8 @@ static uint32_t dwarf_directory_find(as::Context *a, as::Text d)
     return as::dwarf_directory_find_from(a, d, 0);
 }
 
-/* .file N ["dir"] "name" [md5 0x...] */
+/* .file N ["dir"] "name" [md5 0x...]
+   DWARF5 6.2.4: an entry of the header's file_names (the .file directive) */
 VPRIV int directive_file(as::Context *a, const char *p, const char *e)
 {
     uint64_t n;
@@ -252,7 +254,10 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-/* .loc file line [col] [basic_block|prologue_end|epilogue_begin|is_stmt N|isa N|discriminator N|view V] */
+/* .loc file line [col] [basic_block|prologue_end|epilogue_begin|is_stmt N|isa
+   N|discriminator N|view V]
+   DWARF5 6.2.2: the state machine registers .loc sets (line, column, is_stmt, isa,
+   discriminator, ...) */
 VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
 {
     uint64_t fi, ln, col = 0;
@@ -318,7 +323,8 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-/* the pending .loc becomes a row at the current position */
+/* the pending .loc becomes a row at the current position
+   DWARF5 6.2.2: a row of the line number table */
 static as::DwarfRow *dwarf_line_row_new(as::Context *a)
 {
     if (a->dwarf_row_count == a->dwarf_row_capacity) {
@@ -338,6 +344,7 @@ static as::DwarfRow *dwarf_line_row_new(as::Context *a)
     return &a->dwarf_rows[a->dwarf_row_count++];
 }
 
+/* DWARF5 6.2.5: append a row at the current address */
 VPRIV void dwarf_line_row_append(as::Context *a)
 {
     a->dwarf_row_is_pending = 0;
@@ -354,6 +361,7 @@ static constexpr int line_base = -5;
 static constexpr int line_range = 14;
 static constexpr int opcode_base = 13;
 
+/* DWARF5 6.2.5: the line number program's instructions */
 static void dwarf_line_address_advance_encode(as::ByteSpan *b,
                                               int64_t line_increment,
                                               uint64_t address_advance,
@@ -408,6 +416,7 @@ static void dwarf_line_address_advance_encode(as::ByteSpan *b,
         b->p[b->n++] = static_cast<uint8_t>(opcode);
 }
 
+/* DWARF5 7.5.5: an offset into .debug_line_str (DW_FORM_line_strp) */
 static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
 {
     /* .debug_line_str: deduplicated, in order of first use */
@@ -431,6 +440,7 @@ static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
     return off;
 }
 
+/* DWARF5 6.2.4, the header, then 6.2.5, one sequence per section ending in DW_LNE_end_sequence */
 VPRIV void dwarf_line_program_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
@@ -595,7 +605,8 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
 program:;
     auto header_length = static_cast<uint32_t>(b.n - header_length_at - 4);
     memcpy(b.p + header_length_at, &header_length, 4);
-    /* sequences: one per section, in order of first row */
+    /* 6.2.5: the program; sequences: one per section, in order of first row.  A register is
+       set only when it changes; discriminator returns to 0 after every row (6.2.5.1) */
     as::fragment_offsets_cache(o);
     auto *afix = static_cast<uint32_t *>(as::region_alloc(
         &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_row_count + 1)));
@@ -1008,7 +1019,8 @@ VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
     l->offset++;
 }
 
-/* a label: its DW_TAG_label (MC drops a leading '_' of the name), at the source's own line */
+/* a label: its DW_TAG_label (MC drops a leading '_' of the name), at the source's own line
+   DWARF5 3.6: DW_TAG_label */
 VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
 {
     if (!as::gen_dwarf_enabled(a) || (n >= 2 && s[0] == '.' && s[1] == 'L') ||

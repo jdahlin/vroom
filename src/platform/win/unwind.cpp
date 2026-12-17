@@ -53,6 +53,8 @@ int coff_seh_open(obj::ElfObj *o)
     return coff_seh_frame(o) != nullptr;
 }
 
+/* Microsoft x64 exception handling, "struct RUNTIME_FUNCTION": .seh_proc starts a
+   function's entry */
 const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym, uint32_t label)
 {
     obj::CoffState *c = obj::coff_state(o);
@@ -71,6 +73,7 @@ const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym, uint32_t label)
     return nullptr;
 }
 
+/* "struct UNWIND_CODE": one prolog operation */
 static void coff_unwind_code_add(obj::ElfObj *o, obj::CoffSehFrame *f, int op,
                                  uint32_t label, unsigned reg, uint64_t offset)
 {
@@ -82,6 +85,7 @@ static void coff_unwind_code_add(obj::ElfObj *o, obj::CoffSehFrame *f, int op,
     f->CountOfCodes++;
 }
 
+/* UWOP_PUSH_NONVOL: push a nonvolatile integer register; OpInfo is the register */
 const char *coff_seh_push_reg(obj::ElfObj *o, uint32_t label, unsigned reg)
 {
     obj::CoffSehFrame *f = coff_seh_frame(o);
@@ -91,6 +95,7 @@ const char *coff_seh_push_reg(obj::ElfObj *o, uint32_t label, unsigned reg)
     return nullptr;
 }
 
+/* UWOP_ALLOC_SMALL (8 to 128 bytes) or UWOP_ALLOC_LARGE */
 const char *coff_seh_alloc(obj::ElfObj *o, uint32_t label, uint64_t size)
 {
     obj::CoffSehFrame *f = coff_seh_frame(o);
@@ -110,6 +115,7 @@ const char *coff_seh_alloc(obj::ElfObj *o, uint32_t label, uint64_t size)
     return nullptr;
 }
 
+/* UWOP_SET_FPREG: FrameRegister = RSP + 16 * FrameOffset (FrameOffset at most 15) */
 const char *coff_seh_set_frame(obj::ElfObj *o, uint32_t label, unsigned reg,
                                uint64_t offset)
 {
@@ -127,6 +133,7 @@ const char *coff_seh_set_frame(obj::ElfObj *o, uint32_t label, unsigned reg,
     return nullptr;
 }
 
+/* UWOP_SAVE_NONVOL, or UWOP_SAVE_NONVOL_FAR past 512K - 8 */
 const char *coff_seh_save_reg(obj::ElfObj *o, uint32_t label, unsigned reg,
                               uint64_t offset)
 {
@@ -145,6 +152,7 @@ const char *coff_seh_save_reg(obj::ElfObj *o, uint32_t label, unsigned reg,
     return nullptr;
 }
 
+/* UWOP_SAVE_XMM128, or UWOP_SAVE_XMM128_FAR past 1M - 16 */
 const char *coff_seh_save_xmm(obj::ElfObj *o, uint32_t label, unsigned reg,
                               uint64_t offset)
 {
@@ -163,6 +171,7 @@ const char *coff_seh_save_xmm(obj::ElfObj *o, uint32_t label, unsigned reg,
     return nullptr;
 }
 
+/* UWOP_PUSH_MACHFRAME: OpInfo 1 when an error code was pushed */
 const char *coff_seh_push_frame(obj::ElfObj *o, uint32_t label, int code)
 {
     obj::CoffSehFrame *f = coff_seh_frame(o);
@@ -180,6 +189,7 @@ const char *coff_seh_push_frame(obj::ElfObj *o, uint32_t label, int code)
     return nullptr;
 }
 
+/* "struct UNWIND_INFO": SizeOfProlog ends here */
 const char *coff_seh_end_prologue(obj::ElfObj *o, uint32_t label)
 {
     obj::CoffSehFrame *f = coff_seh_frame(o);
@@ -230,6 +240,7 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
     return nullptr;
 }
 
+/* UNW_FLAG_EHANDLER, UNW_FLAG_UHANDLER and the handler's address */
 const char *coff_seh_handler(obj::ElfObj *o, uint32_t handler_sym, int unwind,
                              int except)
 {
@@ -314,6 +325,7 @@ static void coff_seh_rva(obj::ElfObj *o, uint32_t frag, uint32_t sym)
                    VCC_LITERAL(obj::ElfVal, sym, 0, 0));
 }
 
+/* "Unwind operation code": the number of 16-bit slots each operation takes */
 static unsigned coff_unwind_code_slots(const obj::CoffSehCode *k)
 {
     switch (k->UnwindOp) {
@@ -334,7 +346,8 @@ static unsigned coff_unwind_code_slots(const obj::CoffSehCode *k)
     }
 }
 
-/* MC's EmitUnwindInfo: once per frame */
+/* MC's EmitUnwindInfo: once per frame
+   "struct UNWIND_INFO", written to .xdata */
 static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
 {
     if (f->UnwindData)
@@ -457,6 +470,7 @@ const char *coff_seh_end(obj::ElfObj *o, uint32_t label, uint32_t *section)
     return nullptr;
 }
 
+/* "struct RUNTIME_FUNCTION": the .pdata entries, image-relative */
 VPRIV void coff_pdata_write(obj::ElfObj *o)
 {
     obj::CoffState *c = o->coff;

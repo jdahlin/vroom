@@ -127,7 +127,8 @@ static bool debug_chunk_is_function(const cc::Context *c,
                cc::AstSymbolFunction;
 }
 
-/* "NAME, the label after function s's last instruction */
+/* "NAME, the label after function s's last instruction
+   DWARF5 2.17.2: the address a range ends at */
 static void debug_function_end_append(const cc::Context *c, common::Tbuf *b,
                                       uint32_t s)
 {
@@ -138,6 +139,7 @@ static void debug_function_end_append(const cc::Context *c, common::Tbuf *b,
     common::vtext_format_append(b, "%s%u", end, s);
 }
 
+/* DWARF5 2.17: the address a DW_AT_low_pc or a range starts at */
 VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
                                  uint32_t s)
 {
@@ -148,7 +150,8 @@ VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
     common::vtext_format_append(b, "%s%u", begin, s);
 }
 
-/* an entry of tag, with children or not */
+/* an entry of tag, with children or not
+   DWARF5 2.1: a debugging information entry: its tag and whether it has children (7.5.2) */
 static DebugDie debug_die_new(int tag, bool children)
 {
     DebugDie d = {};
@@ -158,6 +161,7 @@ static DebugDie debug_die_new(int tag, bool children)
     return d;
 }
 
+/* DWARF5 2.2: an attribute of an entry, with its form (7.5.4) */
 static DebugAttribute *debug_die_add(DebugDie *d, int attribute, int form)
 {
     DebugAttribute *a = &d->attributes[d->count++];
@@ -173,7 +177,8 @@ static void debug_die_number(DebugDie *d, int attribute, int form,
     debug_die_add(d, attribute, form)->number = value;
 }
 
-/* a name of length bytes (the intern table's strings end at their length) */
+/* a name of length bytes (the intern table's strings end at their length)
+   DWARF5 7.5.5, class string: DW_FORM_string, inline and null-terminated */
 static void debug_die_text(DebugDie *d, int attribute, const char *text,
                            size_t length)
 {
@@ -190,7 +195,9 @@ static void debug_die_identifier(DebugDie *d, uint32_t name)
                        common::intern_ents[name].len);
 }
 
-/* DWARF5 7.5.3: the abbreviation code of d's shape (code 1 is the compile unit's) */
+/* DWARF5 7.5.3: the abbreviation code of d's shape (code 1 is the compile unit's)
+   DWARF5 7.5.3: an abbreviation declaration is (code, tag, children, (attribute, form)*);
+   entries of one shape share it */
 static uint32_t debug_abbreviation_declaration_find(DebugWriter *w,
                                                     const DebugDie *d)
 {
@@ -211,6 +218,8 @@ static uint32_t debug_abbreviation_declaration_find(DebugWriter *w,
     return w->shape_count + 1;
 }
 
+/* DWARF5 7.5.2: an entry is its abbreviation code (uleb128), then the values in the
+   declaration's order, each encoded by its form (7.5.5) */
 static void debug_die_write(DebugWriter *w, const DebugDie *d)
 {
     common::Tbuf *b = w->b;
@@ -380,13 +389,15 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
     }
 }
 
+/* DWARF5 2.3: a null entry (abbreviation code 0) ends a chain of siblings */
 static void debug_children_end(DebugWriter *w)
 {
     common::vtext_string_append(w->b, "\t.byte\t0\n");
 }
 
 /* opens the namespace entries of scope ("a::b", an unnamed one "?"; 0: none), returning how many
-   to close after the entry inside them */
+   to close after the entry inside them
+   DWARF5 3.2.2: DW_TAG_namespace entries; an unnamed one has no DW_AT_name */
 static uint32_t debug_namespace_open(DebugWriter *w, uint32_t scope)
 {
     const char *p = nullptr;
@@ -476,7 +487,8 @@ static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
                             VCC_LITERAL(DebugType, t, tdef, cc::AstDebugPlain));
 }
 
-/* DW_AT_type of a declaration: its type, or for a C++ reference (a pointer to C) a reference */
+/* DW_AT_type of a declaration: its type, or for a C++ reference (a pointer to C) a reference
+   DWARF5 2.7, 5.3: DW_AT_type; a reference type is a type modifier entry */
 static void debug_die_declared(DebugWriter *w, DebugDie *d,
                                cc::AstQualifiedType t, uint32_t tdef, int kind)
 {
@@ -516,6 +528,7 @@ static void debug_die_type(DebugWriter *w, DebugDie *d, cc::AstQualifiedType t,
         debug_die_number(d, dwarf::DW_AT_type, dwarf::DW_FORM_ref4, label);
 }
 
+/* DWARF5 5.1: DW_TAG_base_type with DW_AT_name, DW_AT_encoding (7.8), DW_AT_byte_size */
 static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     struct BaseType {
@@ -578,7 +591,8 @@ static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
 }
 
 /* _Complex T, C's struct { T re, im; }: a base type, DW_ATE_complex_float (an integer element:
-   clang's DW_ATE_lo_user) */
+   clang's DW_ATE_lo_user)
+   DWARF5 5.1, table 5.1: a complex type as one base type (DW_ATE_complex_float) */
 static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     const cc::Context *c = w->c;
@@ -596,7 +610,8 @@ static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
 }
 
 /* the declaration in its class of the member s defined in this unit: a member function (its object
-   parameter artificial) or a static data member */
+   parameter artificial) or a static data member
+   DWARF5 5.7.7, 5.7.8: a member function's or static data member's declaration in its class */
 static void debug_member_write(DebugWriter *w, uint32_t s)
 {
     cc::Context *c = w->c;
@@ -671,6 +686,8 @@ static void debug_member_note(DebugWriter *w, uint32_t s,
     debug_type_label(w, debug_class, 0);
 }
 
+/* DWARF5 5.7.1: DW_TAG_structure_type and DW_TAG_union_type; 5.7.3 inheritance, 5.7.6 data
+   members (DW_AT_data_member_location, DW_AT_data_bit_offset) */
 static void debug_structure_or_union_type_write(DebugWriter *w,
                                                 cc::AstQualifiedType t)
 {
@@ -681,6 +698,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
 
     if (r->flags & cc::AstRecordFlagUnion)
         kind = dwarf::DW_TAG_union_type;
+    /* 5.7.1: DW_AT_name, DW_AT_byte_size; an incomplete type has DW_AT_declaration (2.13.1) */
     DebugDie d = debug_die_new(kind, complete);
 
     if (r->debug_name)
@@ -696,6 +714,8 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     debug_die_write(w, &d);
     if (!complete)
         return;
+    /* 5.7.6 members and 5.7.3 bases: DW_AT_data_member_location in bytes, a bit field's
+       DW_AT_bit_size and DW_AT_data_bit_offset */
     for (const auto &entry : r->fields_range()) {
         const cc::Field *f = &entry;
 
@@ -727,6 +747,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
         }
         debug_die_write(w, &m);
     }
+    /* 5.7.3: a virtual base: DW_AT_virtuality (2.10), its location an expression */
     for (uint32_t i = 0; i < r->debug_virtual_base_count; i++) {
         const uint32_t *pair = &c->lists[r->debug_virtual_bases + 2 * i];
         DebugDie v = debug_die_new(dwarf::DW_TAG_inheritance, false);
@@ -754,6 +775,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     debug_children_end(w);
 }
 
+/* DWARF5 5.9: DW_TAG_enumeration_type with its DW_TAG_enumerator children */
 static void debug_enumeration_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Context *c = w->c;
@@ -790,6 +812,7 @@ static void debug_enumeration_type_write(DebugWriter *w, cc::AstQualifiedType t)
     debug_children_end(w);
 }
 
+/* DWARF5 5.5: DW_TAG_array_type, a DW_TAG_subrange_type (5.13) child per dimension */
 static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Context *c = w->c;
@@ -813,6 +836,7 @@ static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
     debug_children_end(w);
 }
 
+/* DWARF5 5.10: DW_TAG_subroutine_type, its parameters and DW_TAG_unspecified_parameters */
 static void debug_subroutine_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Context *c = w->c;
@@ -837,7 +861,9 @@ static void debug_subroutine_type_write(DebugWriter *w, cc::AstQualifiedType t)
     debug_children_end(w);
 }
 
-/* a pointer's, a qualified type's or a typedef's entry: tag over the type under it */
+/* a pointer's, a qualified type's or a typedef's entry: tag over the type under it
+   DWARF5 5.3 (pointer, reference, const, volatile, restrict, atomic) and 5.4 (typedef):
+   one entry over the type under it */
 static void debug_type_modifier_write(DebugWriter *w, int kind,
                                       cc::AstQualifiedType under, uint32_t name,
                                       uint64_t size)
@@ -852,6 +878,7 @@ static void debug_type_modifier_write(DebugWriter *w, int kind,
     debug_die_write(w, &d);
 }
 
+/* DWARF5 chapter 5: the entry for a type, by its kind */
 static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
                              uint32_t tdef)
 {
@@ -911,7 +938,8 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     }
 }
 
-/* DW_AT_location of s, of static or thread storage; none for a thread's on arm64, as clang */
+/* DW_AT_location of s, of static or thread storage; none for a thread's on arm64, as clang
+   DWARF5 4.1: DW_AT_location of static storage: DW_OP_addr, or a thread-local address (2.5.1) */
 static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
 {
     cc::Context *c = w->c;
@@ -922,7 +950,8 @@ static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
         debug_die_number(d, dwarf::DW_AT_location, DebugFormThread, s);
 }
 
-/* a C object of file scope with storage here: where it is */
+/* a C object of file scope with storage here: where it is
+   DWARF5 4.1: DW_TAG_variable of a file-scope object */
 static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
 {
     cc::Context *c = w->c;
@@ -980,6 +1009,7 @@ static void debug_types_write(DebugWriter *w)
     }
 }
 
+/* DWARF5 7.5.3: .debug_abbrev: each declaration ends with a (0, 0) pair, the table with code 0 */
 static void debug_abbrev_section_write(const DebugWriter *w, common::Tbuf *b)
 {
     for (uint32_t i = 0; i < w->shape_count; i++) {
@@ -1025,7 +1055,8 @@ static void debug_abbrev_section_write(const DebugWriter *w, common::Tbuf *b)
 namespace
 {
 /* D5d: the location list of variable s in function's frame, if it has ranges (its number,
-   else UINT32_MAX) */
+   else UINT32_MAX)
+   DWARF5 2.6.2: a variable whose location changes takes a location list */
 uint32_t debug_loclist_add(DebugWriter *w, uint32_t function,
                            const CodegenDebugFrame *frame, uint32_t s)
 {
@@ -1059,7 +1090,8 @@ uint32_t debug_loclist_add(DebugWriter *w, uint32_t function,
 } // namespace
 
 /* a parameter or variable: its name, type and, where known, place in the frame (above -O0:
-   its location list, function's) */
+   its location list, function's)
+   DWARF5 4.1: DW_TAG_variable or DW_TAG_formal_parameter (3.3.4) */
 static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
                                const CodegenDebugLocal *l, uint32_t function,
                                const CodegenDebugFrame *frame)
@@ -1072,6 +1104,8 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
     debug_die_declared(w, &d, debug_type_of(w->c, s),
                        debug_typedef_of(w->c, y.typedef_symbol, y.type),
                        a->debug_kind);
+    /* 4.1: DW_AT_location: a location list (2.6.2), or one location description (2.6.1)
+       relative to the frame base (DW_OP_fbreg) or a register (DW_OP_bregN) */
     if (l && !l->is_placed) {
         uint32_t list = debug_loclist_add(w, function, frame, s);
 
@@ -1145,6 +1179,7 @@ static uint32_t debug_statics_first(const DebugWriter *w, uint32_t function)
     return low;
 }
 
+/* DWARF5 4.1: a function's static local, an entry inside its subprogram */
 static void debug_static_write(DebugWriter *w, uint32_t s)
 {
     cc::Context *c = w->c;
@@ -1223,6 +1258,7 @@ static void debug_inlined_subroutines_write(DebugWriter *w, uint32_t function,
                                             const CodegenDebugFrame *frame,
                                             uint32_t block);
 
+/* DWARF5 3.5: DW_TAG_lexical_block */
 static void debug_lexical_block_write(DebugWriter *w, uint32_t function,
                                       const CodegenDebugFrame *frame,
                                       const DebugTree *t, uint32_t scope,
@@ -1308,7 +1344,9 @@ static uint32_t debug_inline_block(const CodegenDebugFrame *frame,
 }
 
 /* the inlined calls in call `node` of function (0: in the function itself,
-   those of block `block`), each a DW_TAG_inlined_subroutine over its rows */
+   those of block `block`), each a DW_TAG_inlined_subroutine over its rows
+   DWARF5 3.3.8.2: a concrete inlined instance, DW_TAG_inlined_subroutine with
+   DW_AT_call_file, DW_AT_call_line, DW_AT_call_column */
 static void debug_inlined_subroutines_write(DebugWriter *w, uint32_t function,
                                             const codegen::DebugInlineTree *t,
                                             uint32_t node,
@@ -1375,7 +1413,9 @@ static void debug_inlined_subroutines_write(DebugWriter *w, uint32_t function,
     }
 }
 
-/* the entry an inlined copy of function refers to: its names, inlined */
+/* the entry an inlined copy of function refers to: its names, inlined
+   DWARF5 3.3.8.1: the abstract instance root, DW_AT_inline; instances refer to it by
+   DW_AT_abstract_origin */
 static void debug_abstract_instance_write(DebugWriter *w, uint32_t function)
 {
     cc::Context *c = w->c;
@@ -1545,6 +1585,8 @@ static void debug_rnglists_write(const DebugWriter *w, common::Tbuf *b)
     }
 }
 
+/* DWARF5 3.3: DW_TAG_subprogram with DW_AT_low_pc, DW_AT_high_pc, DW_AT_frame_base, its
+   parameters, variables and blocks */
 static void debug_subprogram_write(DebugWriter *w, uint32_t function,
                                    int version, const CodegenDebugFrame *frame,
                                    const codegen::DebugInlineTree *inlines)
@@ -1566,12 +1608,16 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
         parameters || variadic || (frame && frame->count) || has_statics ||
             (inlines && codegen::debug_inline_has_children(inlines, 0)));
 
+    /* 3.3.1: DW_TAG_subprogram; children when it has parameters (3.3.4), variables, blocks or
+       inlined calls */
     /* (a class's member: declared in it, which this definition completes) */
     bool member = a->debug_class &&
                   (c->types.tags[T(c, a->debug_class)->aux].flags &
                    cc::AstRecordFlagComplete) &&
                   !debug_is_structor(c, function);
 
+    /* 2.13.2: a definition completing a declaration refers to it by DW_AT_specification;
+       otherwise DW_AT_name, DW_AT_linkage_name (2.22) */
     if (member) {
         debug_member_note(w, function, a->debug_class);
         debug_die_number(&d, dwarf::DW_AT_specification, DebugFormMember,
@@ -1591,6 +1637,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
                            common::intern_ents[y.name_id].s,
                            common::intern_ents[y.name_id].len);
     }
+    /* 2.17.2: a contiguous range; DWARF 4 and later write DW_AT_high_pc as a length */
     debug_die_number(&d, dwarf::DW_AT_low_pc, dwarf::DW_FORM_addr, function);
     if (version >= 4)
         debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormLength, function);
@@ -1599,6 +1646,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
     if (!member)
         debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag,
                          y.storage != cc::AstStorageStatic);
+    /* 3.3.2: DW_AT_type, the return type; 3.3.1: DW_AT_prototyped */
     if (!member) {
         cc::AstQualifiedType result = type->base;
 
@@ -1609,6 +1657,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
             debug_die_number(&d, dwarf::DW_AT_prototyped, dwarf::DW_FORM_flag,
                              1);
     }
+    /* 3.3.5: DW_AT_frame_base, what DW_OP_fbreg is relative to (2.5.1.2) */
     if (frame && frame->frame_register != CODEGEN_DEBUG_NO_FRAME_BASE)
         debug_die_number(&d, dwarf::DW_AT_frame_base, DebugFormFrameRegister,
                          frame->frame_register);
@@ -1619,6 +1668,8 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
     uint32_t depth = debug_namespace_open(w, scope);
 
     debug_die_write(w, &d);
+    /* 3.3.4: the children: the formal parameters in order, then (variadic)
+       DW_TAG_unspecified_parameters, blocks (3.5), inlined calls (3.3.8.2) */
     for (uint32_t i = 0; i < parameters; i++) {
         uint32_t p = y.parameter(c, i);
         const CodegenDebugLocal *l = nullptr;
@@ -1651,6 +1702,8 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
     debug_namespace_close(w, depth);
 }
 
+/* DWARF5 7.5.1.1: the unit header (unit_length, version, unit_type, address_size,
+   debug_abbrev_offset), then the DW_TAG_compile_unit entry (3.1.1) */
 VPRIV void codegen_debug_compile_unit_append(
     cc::Context *c, common::Tbuf *tail, const CodegenChunk *chunks,
     uint32_t chunk_count, CodegenDebugFrame *const *frames,
@@ -1739,7 +1792,9 @@ VPRIV void codegen_debug_compile_unit_append(
     else
         common::vtext_format_append(tail, "\t.%s\t.Ldbg_abbrev\n\t.byte\t8\n",
                                     offset);
-    /* debuggers demangle by it */
+    /* DW_TAG_compile_unit's attributes in the abbreviation's order (3.1.1): DW_AT_producer,
+       DW_AT_language (debuggers demangle by it), DW_AT_name, DW_AT_stmt_list, DW_AT_comp_dir,
+       DW_AT_low_pc, then DW_AT_high_pc or DW_AT_ranges */
     int language = dwarf::DW_LANG_C11;
 
     if (c->describe_location)

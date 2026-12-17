@@ -25,6 +25,7 @@
 namespace codegen
 {
 
+/* the type table: a positive ar_filter is a 1-based index back from TType */
 VPRIV uint32_t codegen_eh_ttype_index(CodegenContext *e, CodegenEhLsda *l,
                                       uint32_t symbol)
 {
@@ -43,7 +44,9 @@ VPRIV uint32_t codegen_eh_ttype_index(CodegenContext *e, CodegenEhLsda *l,
 }
 
 /* a filter's list in the exception specification table: the action record's ar_filter,
-   -(1 + offset), as one sleb128 byte */
+   -(1 + offset), as one sleb128 byte
+   the exception specification table: a negative ar_filter is -(1 + offset) after TType;
+   each list is uleb128 indices ended by 0 */
 static uint32_t codegen_eh_exception_spec_add(CodegenContext *e,
                                               CodegenEhLsda *l,
                                               const CodegenEhChain *k)
@@ -115,6 +118,8 @@ VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Context *c,
     }
 }
 
+/* the action table: records of (ar_filter, ar_disp), both sleb128; cs_action is 1 + the
+   offset of the first, 0: cleanup only (HP "Exception Handling Tables" 7.3.3) */
 VPRIV uint32_t codegen_eh_action_record(CodegenContext *e, CodegenEhLsda *l,
                                         const CodegenEhChain *k)
 {
@@ -193,6 +198,8 @@ VPRIV void codegen_lsda_header_append(common::Tbuf *b, const CodegenEhLsda *l,
             call_site_encoding, id, id, id);
 }
 
+/* the action table, the type table (its entries last first) and the exception
+   specification table (HP 7.6, 7.7) */
 VPRIV void codegen_lsda_tables_append(common::Tbuf *b, cc::Context *c,
                                       const CodegenEhLsda *l, uint32_t id)
 {

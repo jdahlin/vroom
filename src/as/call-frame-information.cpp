@@ -48,7 +48,8 @@ enum {
 };
 
 /* a DWARF register: x0-x30/w0-w30, sp/wsp, fp, lr, v/b/h/s/d/q 0-31 (64+), or a number */
-/* x86-64's DWARF register numbers (the SysV psABI's) */
+/* x86-64's DWARF register numbers (the SysV psABI's)
+   DWARF register numbers: x86-64 psABI, figure "DWARF Register Number Mapping" */
 static int cfi_register_x64_parse(const char *s, size_t n)
 {
     static std::array<const char *const, 17> nm = {
@@ -72,6 +73,7 @@ static int cfi_register_x64_parse(const char *s, size_t n)
     return -1;
 }
 
+/* DWARF register numbers: x86-64 psABI; arm64: aadwarf64 4.1 */
 static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
                               uint32_t *r)
 {
@@ -172,6 +174,7 @@ static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
     return c;
 }
 
+/* the .cfi_ directives: https://sourceware.org/binutils/docs/as/CFI-directives.html */
 VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
                         const char *e)
 {
@@ -369,7 +372,9 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
 }
 
 /* .eh_frame as MC's FrameEmitterImpl writes it: per FDE, its CIE first when
- * it is new; entries padded to 4 with DW_CFA_nop */
+ * it is new; entries padded to 4 with DW_CFA_nop
+   DWARF5 6.4.1 (CIE and FDE), 6.4.2 (instructions: 6.4.2.1 row creation, 6.4.2.2 CFA,
+   6.4.2.3 register rules, 6.4.2.4 row state) */
 VPRIV void eh_frame_emit(as::Context *a)
 {
     obj::ElfObj *o = a->object;
