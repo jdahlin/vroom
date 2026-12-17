@@ -61532,6 +61532,8 @@ B	1,1,1
 @	src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	-std=c++20
 msv_A<char>	1,1,1
 msv_A<long>	1,1,1
+@	src/test/cxx/sema/gram/temp.variadic-extension-still-declares.cpp	-std=c++98 -pedantic-errors
+A<int>	1,1,1
 @	src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	-std=c++20
 S	1,0,1
 @	src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	-std=c++20

@@ -154126,6 +154126,7 @@
 6:61	6:34
 7:31	4:35
 8:31	4:35
+@	src/test/cxx/sema/gram/temp.variadic-extension-still-declares.cpp	-std=c++98 -pedantic-errors
 @	src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	-std=c++20
 @	src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	-std=c++20
 3:35	3:18
