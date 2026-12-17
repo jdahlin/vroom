@@ -240,6 +240,12 @@ bool condition_word(const Preprocessor &p, const PreprocessingToken &t,
 {
     if (!is_identifier(t))
         return false;
+    /* OPTIMIZATION: a file's identifier has its spelling interned */
+    if (t.identifier) {
+        size_t n = 0;
+        const char *name = p.identifier_spelling(t.identifier - 1, &n);
+        return n == strlen(word) && !memcmp(name, word, n);
+    }
     OwnedBuffer s;
     p.files.spelling(t, s.get());
     return s.size() == strlen(word) && !memcmp(s.data(), word, s.size());
@@ -972,6 +978,8 @@ void Preprocessor::skip_group()
 {
     unsigned depth = 0;
     for (;;) {
+        if (!inclusions.back().has_lookahead)
+            inclusions.back().file->lex.skip_plain_lines();
         PreprocessingToken t;
         {
             DiagnosticsSuppressed quiet(diagnostics);

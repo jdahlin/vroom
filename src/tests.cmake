@@ -17,6 +17,10 @@ foreach(flag -c -S)
   add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
   set_tests_properties(driver-preprocess-only${flag} PROPERTIES PASS_REGULAR_EXPRESSION "not c 7" LABELS fast)
 endforeach()
+# the C++ front end's skipping of false groups
+add_test(NAME driver-preprocess-cxx-skip COMMAND ${OUT}/v++ -x c++ -std=c++20 -fsyntax-only -fcxx-dump=preprocessed ${SRC}/test/driver/preprocess-cxx-skip.cpp)
+set_tests_properties(driver-preprocess-cxx-skip PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+  "^int reached;\nint taken;\nint after;\n$")
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
 add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
 set_tests_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")

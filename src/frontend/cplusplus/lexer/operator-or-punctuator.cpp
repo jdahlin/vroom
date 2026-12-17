@@ -136,6 +136,11 @@ uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
         op_or_punc_by_first_character.starting_with[t.character];
     if (!candidates.count)
         return 0;
+    /* OPTIMIZATION: ( ) , ; and the like, the only spelling that starts so */
+    if (candidates.length[0] == 1 && t.extent == 1) {
+        *op = static_cast<PreprocessingOpOrPunc>(candidates.row[0]);
+        return at + 1;
+    }
 
     /* the characters a candidate could need, and where each ends; after <:
        the exception of [lex.pptoken]/3.2 looks at two more */

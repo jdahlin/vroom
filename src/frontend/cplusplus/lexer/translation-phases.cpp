@@ -67,8 +67,7 @@ uint32_t end_of_line_length(const unsigned char *p)
  * read are issued, so the lexer calls it with false while it looks ahead and
  * with true once for each character it consumes.
  */
-static Lexer::TranslationCharacter translate(const Lexer &l, uint32_t at,
-                                             bool issue)
+Lexer::TranslationCharacter translate(const Lexer &l, uint32_t at, bool issue)
 {
     const unsigned char *p = l.file.physical_characters;
     uint32_t start = at;
@@ -133,22 +132,6 @@ void Lexer::diagnose_ignored_trigraph(uint32_t at)
     if (!behavior.trigraphs && p[at] == '?' && p[at + 1] == '?' &&
         trigraph_replacement(p[at + 2]))
         diagnostics.issue(DiagnosticId::TrigraphIgnored, at);
-}
-
-Lexer::TranslationCharacter Lexer::peek(uint32_t at) const
-{
-    unsigned char c = file.physical_characters[at];
-    if (c != '\\' && c != '?' && at < file.size)
-        return {.character = c, .extent = 1};
-    return translate(*this, at, false);
-}
-
-Lexer::TranslationCharacter Lexer::read(uint32_t at)
-{
-    unsigned char c = file.physical_characters[at];
-    if (c != '\\' && c != '?' && at < file.size)
-        return {.character = c, .extent = 1};
-    return translate(*this, at, diagnostics.suppressed == 0);
 }
 
 /*

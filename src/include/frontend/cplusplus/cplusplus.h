@@ -687,6 +687,9 @@ class Lexer
        can continue past it (a splice, a block comment, a raw string
        literal, a trigraph), and says whether it did */
     bool skip_rest_of_plain_line();
+    /* in a skipped group, at a line's end: passes the lines that cannot be
+       or hide a directive */
+    void skip_plain_lines();
     /* lexing again from at, at the start of a line (a piece of scratch
        space, source_files::scratch_text) */
     void restart(uint32_t at);

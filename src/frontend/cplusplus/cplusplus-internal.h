@@ -29,6 +29,28 @@ struct Lexer::TranslationCharacter {
     uint32_t extent;
 };
 
+/* phases 1 and 2 at a position that holds a backslash or a '?', or past the
+   end (lexer/translation-phases.cpp) */
+VPRIV Lexer::TranslationCharacter translate(const Lexer &l, uint32_t at,
+                                            bool issue);
+
+/* OPTIMIZATION: inline, as the lexer reads every character through these */
+inline Lexer::TranslationCharacter Lexer::peek(uint32_t at) const
+{
+    unsigned char c = file.physical_characters[at];
+    if (c != '\\' && c != '?' && at < file.size)
+        return {.character = c, .extent = 1};
+    return translate(*this, at, false);
+}
+
+inline Lexer::TranslationCharacter Lexer::read(uint32_t at)
+{
+    unsigned char c = file.physical_characters[at];
+    if (c != '\\' && c != '?' && at < file.size)
+        return {.character = c, .extent = 1};
+    return translate(*this, at, diagnostics.suppressed == 0);
+}
+
 /* RAII: the lexer looks ahead without issuing diagnostics */
 struct DiagnosticsSuppressed {
     DiagnosticConsumer &consumer;

@@ -25,6 +25,7 @@
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "simd-search.h"
 
 namespace cplusplus
 {
@@ -128,25 +129,65 @@ static PreprocessingTokenKind quoted_literal_kind(unsigned char quote)
     return PreprocessingTokenKind::CharacterLiteral;
 }
 
+/* the new-line (or the file's end) that ends the line at `at`, or UINT32_MAX
+   when something on the line may carry it on: a splice, a block comment, a
+   raw string literal, a trigraph */
+static uint32_t plain_line_end(const SourceFile &file, uint32_t at)
+{
+    const unsigned char *p = file.physical_characters;
+    for (;;) {
+        at = lex_search(LexStop::PlainLine, p, at);
+        if (at >= file.size)
+            return file.size;
+        unsigned char c = p[at];
+        if (c == '\n' || c == '\r')
+            return at;
+        if (c == '\\' || (c == '/' && p[at + 1] == '*') ||
+            (c == '"' && at > 0 && p[at - 1] == 'R') ||
+            (c == '?' && p[at + 1] == '?'))
+            return UINT32_MAX;
+        at++;
+    }
+}
+
 bool Lexer::skip_rest_of_plain_line()
 {
     if (options.retain_white_space || options.retain_comments)
         return false;
-    const unsigned char *p = file.physical_characters;
-    uint32_t i = position;
-    for (; i < file.size; i++) {
-        unsigned char c = p[i];
-        if (c == '\n' || c == '\r')
-            break;
-        if (c == '\\' || (c == '/' && i + 1 < file.size && p[i + 1] == '*') ||
-            (c == '"' && i > 0 && p[i - 1] == 'R') ||
-            (c == '?' && i + 1 < file.size && p[i + 1] == '?'))
-            return false;
-    }
-    position = i;
+    uint32_t end = plain_line_end(file, position);
+    if (end == UINT32_MAX)
+        return false;
+    position = end;
     previous_end = UINT32_MAX;
     previous_identifier = false;
     return true;
+}
+
+void Lexer::skip_plain_lines()
+{
+    if (options.retain_white_space || options.retain_comments)
+        return;
+    const unsigned char *p = file.physical_characters;
+    for (;;) {
+        /* the next line that has something on it */
+        uint32_t at = position;
+        bool new_line = false;
+        while (p[at] == '\n' || p[at] == '\r' || p[at] == ' ' ||
+               p[at] == '\t') {
+            new_line |= p[at] == '\n' || p[at] == '\r';
+            at++;
+        }
+        /* a '#' or '%:' may start a directive; a '/' a comment before one */
+        if (!new_line || at >= file.size || p[at] == '#' || p[at] == '%' ||
+            (p[at] == '/' && p[at + 1] != '/'))
+            return;
+        uint32_t end = plain_line_end(file, at);
+        if (end == UINT32_MAX)
+            return;
+        position = end;
+        previous_end = UINT32_MAX;
+        previous_identifier = false;
+    }
 }
 
 /*
@@ -177,6 +218,19 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
         position = 3;
 
     for (;;) {
+        /* OPTIMIZATION: the white space phases 1 and 2 leave as written */
+        while (!options.retain_white_space) {
+            unsigned char w = p[position];
+            if (w == ' ' || w == '\t') {
+                after_white_space = true;
+            } else if (w == '\n' || w == '\r') {
+                at_start_of_line = true;
+                after_white_space = false;
+            } else {
+                break;
+            }
+            position++;
+        }
         uint32_t start = position;
         TranslationCharacter t = peek(start);
         token = PreprocessingToken();

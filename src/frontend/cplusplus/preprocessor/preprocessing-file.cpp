@@ -74,8 +74,10 @@ DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
         {.name = "else", .kind = DirectiveKind::Else},
         {.name = "endif", .kind = DirectiveKind::Endif},
     };
+    /* OPTIMIZATION: the first letter before the whole name */
     for (const auto &d : names)
-        if (strlen(d.name) == n && !memcmp(d.name, s, n))
+        if (n && d.name[0] == s[0] && strlen(d.name) == n &&
+            !memcmp(d.name, s, n))
             return d.kind;
     /* [cpp.pre]/2: conditionally-supported-directives, the extensions'
        (ext/) */
@@ -450,6 +452,10 @@ PreprocessingToken Preprocessor::directive_token(bool header_name_permitted)
 
 void Preprocessor::skip_rest_of_directive()
 {
+    /* OPTIMIZATION: nothing is diagnosed, so a plain tail is not lexed */
+    Inclusion &in = inclusions.back();
+    if (diagnostics.suppressed && !in.has_lookahead)
+        in.file->lex.skip_rest_of_plain_line();
     while (!is_end(directive_token()))
         ;
 }

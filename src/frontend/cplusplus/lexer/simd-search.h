@@ -54,6 +54,8 @@ enum class LexStop : uint8_t {
     LineEnd,      /* \n \r NUL */
     Identifier,   /* anything but A-Z a-z 0-9 _ */
     Blank,        /* anything but a space or a horizontal tab */
+    PlainLine,    /* \n \r \ / " ? NUL: a skipped line's end, or what may
+                      carry it on to the next line */
 };
 
 inline bool lex_stops_at(LexStop kind, unsigned char c)
@@ -70,6 +72,9 @@ inline bool lex_stops_at(LexStop kind, unsigned char c)
                  (c >= '0' && c <= '9') || c == '_');
     case LexStop::Blank:
         return c != ' ' && c != '\t';
+    case LexStop::PlainLine:
+        return c == '\n' || c == '\r' || c == '\\' || c == '/' || c == '"' ||
+               c == '?' || !c;
     }
     return true;
 }
@@ -121,6 +126,14 @@ inline uint8x16_t lex_neon_stops(LexStop kind, uint8x16_t v)
     case LexStop::Blank:
         return vmvnq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8(' ')),
                                  vceqq_u8(v, vdupq_n_u8('\t'))));
+    case LexStop::PlainLine:
+        return vorrq_u8(vorrq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8('\n')),
+                                          vceqq_u8(v, vdupq_n_u8('\r'))),
+                                 vorrq_u8(vceqq_u8(v, vdupq_n_u8('\\')),
+                                          vceqq_u8(v, vdupq_n_u8('/')))),
+                        vorrq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8('"')),
+                                          vceqq_u8(v, vdupq_n_u8('?'))),
+                                 vceqzq_u8(v)));
     }
     return vdupq_n_u8(0xff);
 }
@@ -158,6 +171,9 @@ inline uint64_t lex_avx512_stops(LexStop kind, __m512i v)
     }
     case LexStop::Blank:
         return ~(eq(' ') | eq('\t'));
+    case LexStop::PlainLine:
+        return eq('\n') | eq('\r') | eq('\\') | eq('/') | eq('"') | eq('?') |
+               eq(0);
     }
     return ~uint64_t{0};
 }
@@ -229,6 +245,12 @@ inline uint32_t lex_x86_stops(LexStop kind, LexVector v)
     case LexStop::Blank:
         return ~LEX_MASK(
             LEX_OR(LEX_EQ(v, LEX_SET1(' ')), LEX_EQ(v, LEX_SET1('\t'))));
+    case LexStop::PlainLine:
+        return LEX_MASK(LEX_OR(
+            LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('\n')), LEX_EQ(v, LEX_SET1('\r'))),
+                   LEX_OR(LEX_EQ(v, LEX_SET1('\\')), LEX_EQ(v, LEX_SET1('/')))),
+            LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('"')), LEX_EQ(v, LEX_SET1('?'))),
+                   LEX_EQ(v, zero))));
     }
     return ~uint32_t{0};
 }
