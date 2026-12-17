@@ -110,6 +110,10 @@ CheckOptions:
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.FunctionCase: lower_case
   readability-identifier-naming.MethodCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.PrivateMemberCase: lower_case
+  readability-identifier-naming.MemberIgnoredRegexp: '^_.*|.*_$'
+  readability-identifier-naming.PrivateMemberIgnoredRegexp: '^_.*|.*_$'
 # The rules clang-tidy has no check for, as clang-query matchers
 # (clang-tidy --experimental-custom-checks, which vtest check lint passes).
 CustomChecks:

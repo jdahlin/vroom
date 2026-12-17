@@ -92,7 +92,7 @@ bool archive_member_next(common::ArchiveCursor *cursor,
     *member = VCC_LITERAL(
         common::ArchiveMember, .header = h, .header_offset = cursor->offset,
         .kind = common::VarchiveMemberFile,
-        .NameKind = common::VarchiveNameShort,
+        .name_kind = common::VarchiveNameShort,
         .header_valid = h[58] == '`' && h[59] == '\n',
         .stored_size = common::archive_field_number(h + 48, 10), );
     if (h[0] == '/' && h[1] == '/' && h[2] == ' ')
@@ -100,9 +100,9 @@ bool archive_member_next(common::ArchiveCursor *cursor,
     else if (h[0] == '/' && (h[1] == ' ' || !memcmp(h, "/SYM64/", 7)))
         member->kind = common::VarchiveMemberSymbolTable;
     else if (h[0] == '/' && h[1] >= '0' && h[1] <= '9')
-        member->NameKind = common::VarchiveNameLong;
+        member->name_kind = common::VarchiveNameLong;
     else if (!memcmp(h, "#1/", 3)) {
-        member->NameKind = common::VarchiveNameBsd;
+        member->name_kind = common::VarchiveNameBsd;
         cursor->bsd = true;
     }
     member->has_data =
@@ -119,7 +119,7 @@ bool archive_member_next(common::ArchiveCursor *cursor,
             cursor->long_names_size = member->size;
         }
     } else if (member->kind == common::VarchiveMemberFile) {
-        switch (member->NameKind) {
+        switch (member->name_kind) {
         case common::VarchiveNameShort: {
             size_t n = 0;
 

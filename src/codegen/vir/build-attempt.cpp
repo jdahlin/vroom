@@ -303,8 +303,8 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     codegen::debug_prebuilt_locals(e, s);
     /* (location 0: the function's own, the prologue's) */
     for (auto &l : common::vspan(V->f.locations, V->f.location_count))
-        if (!l.SourceLocation)
-            l.SourceLocation = SymbolInfo::of(c, s, false).location;
+        if (!l.source_location)
+            l.source_location = SymbolInfo::of(c, s, false).location;
     V->failure_reason = nullptr;
     V->failure_detail[0] = 0;
     V->slot_count = 0;

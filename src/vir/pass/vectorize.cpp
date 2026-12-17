@@ -323,7 +323,7 @@ uint32_t location_of(const vir::Function *f, uint32_t v)
     }
     if (!lo)
         return 0;
-    return f->locations[lo - 1].SourceLocation;
+    return f->locations[lo - 1].source_location;
 }
 
 /* the predecessors of b (vir::cfg_build) */

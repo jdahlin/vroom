@@ -343,7 +343,7 @@ int source_locations()
     t.f.location_count = 0;
     for (uint32_t i = 0; i < 4; i++)
         t.f.locations[t.f.location_count++] = {.first = param0 + i,
-                                               .SourceLocation = 10 * (i + 1)};
+                                               .source_location = 10 * (i + 1)};
     vir::Editor ed(&t.f);
 
     ed.block_restart(0);
@@ -368,7 +368,7 @@ int source_locations()
                t.f.locations[run + 1].first <= t.at(0, i))
             run++;
         t.check(t.f.location_count &&
-                    t.f.locations[run].SourceLocation == want[i],
+                    t.f.locations[run].source_location == want[i],
                 "a source location");
     }
     return t.failures;

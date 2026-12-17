@@ -1560,8 +1560,8 @@ struct Trx {
     bool check, bad;
     int64_t ds, dt, dn, dl, di, df, dr,
         da; /* own records: CC_COMPLEX_BINARY start - A start */
-    uint32_t baseB;
-    char *heapB;
+    uint32_t base_b;
+    char *heap_b;
 };
 
 static int64_t wfind(const Drent *e, int k, uint32_t a)
@@ -1633,7 +1633,7 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
             if (x->check) {
                 return v;
             }
-            return x->baseB + (v - e->base);
+            return x->base_b + (v - e->base);
         }
         x->bad = true;
         return 0;
@@ -3519,8 +3519,8 @@ static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
              .df = static_cast<int64_t>(c->nfpool) - e->f0,
              .dr = static_cast<int64_t>(c->nstr) - e->r0,
              .da = static_cast<int64_t>(c->nattr) - e->a0,
-             .baseB = baseB,
-             .heapB = nullptr};
+             .base_b = baseB,
+             .heap_b = nullptr};
     uint32_t ty0 = c->types.nty, lb = baseB - e->base;
     Fd f[24];
     int n = 0;
@@ -3583,14 +3583,14 @@ static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
         cc::Tag *to = &c->types.tags[c->types.ntag];
 
         if (e->nheap) {
-            x.heapB = static_cast<char *>(cc::heap_allocate(c, e->nheap + 16));
-            x.heapB = reinterpret_cast<char *>(
-                (reinterpret_cast<uintptr_t>(x.heapB) + 15) &
+            x.heap_b = static_cast<char *>(cc::heap_allocate(c, e->nheap + 16));
+            x.heap_b = reinterpret_cast<char *>(
+                (reinterpret_cast<uintptr_t>(x.heap_b) + 15) &
                 ~static_cast<uintptr_t>(15));
-            memcpy(x.heapB, e->heap, e->nheap);
-            rel_apply(&x, x.heapB, cc::RaHeap);
+            memcpy(x.heap_b, e->heap, e->nheap);
+            rel_apply(&x, x.heap_b, cc::RaHeap);
             for (uint32_t i = 0; i < e->nfpc; i += 2) {
-                auto *ff = reinterpret_cast<cc::Field *>(x.heapB + e->fpc[i]);
+                auto *ff = reinterpret_cast<cc::Field *>(x.heap_b + e->fpc[i]);
 
                 for (uint32_t k = 0; k + 1 < e->fpc[i + 1]; k++)
                     REL_LOC(ff[k].loc, lb);
@@ -3602,7 +3602,7 @@ static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
             REL_LOC(to[i].loc, lb);
             if (to[i].f)
                 to[i].f = reinterpret_cast<cc::Field *>(
-                    x.heapB + (reinterpret_cast<uintptr_t>(to[i].f) - 1));
+                    x.heap_b + (reinterpret_cast<uintptr_t>(to[i].f) - 1));
         }
     }
     {
@@ -3635,7 +3635,7 @@ static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
         memcpy(to, e->strs, nr * sizeof(Cstr));
         for (auto &entry : common::vspan(to, nr))
             if (entry.s)
-                entry.s = x.heapB + (reinterpret_cast<uintptr_t>(entry.s) - 1);
+                entry.s = x.heap_b + (reinterpret_cast<uintptr_t>(entry.s) - 1);
     }
     {
         uint32_t na = e->a1 - e->a0;
@@ -3681,7 +3681,7 @@ static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
         if (w->mask & XF_F) {
             if (w->u.t.f) {
                 b->f = reinterpret_cast<cc::Field *>(
-                    x.heapB + (reinterpret_cast<uintptr_t>(w->u.t.f) - 1));
+                    x.heap_b + (reinterpret_cast<uintptr_t>(w->u.t.f) - 1));
             } else {
                 b->f = nullptr;
             }
@@ -3788,8 +3788,8 @@ static void drcheck(cc::Context *c)
              .df = static_cast<int64_t>(r->f0) - e->f0,
              .dr = static_cast<int64_t>(r->st0) - e->r0,
              .da = static_cast<int64_t>(r->a0) - e->a0,
-             .baseB = r->chk_base,
-             .heapB = nullptr};
+             .base_b = r->chk_base,
+             .heap_b = nullptr};
     Fd f[24];
     int n = 0;
     bool ok = true;

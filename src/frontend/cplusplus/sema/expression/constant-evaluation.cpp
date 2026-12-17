@@ -5648,7 +5648,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
        and column (as the members hold them) give the same address */
     for (uint32_t i = 0; i < state.objects.size(); i++) {
         const ConstantEvaluation::Object &seen = state.objects[i];
-        if (!seen.SourceLocation || !seen.tree ||
+        if (!seen.source_location || !seen.tree ||
             semantics[seen.tree].entity_b() != function ||
             semantics[seen.tree].type.unqualified() != pointer.unqualified())
             continue;
@@ -5678,7 +5678,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
         state.elements[o.first + slot[n]] = made[n];
     ConstantEvaluation::Object object;
     object.read_only = true;
-    object.SourceLocation = true;
+    object.source_location = true;
     object.value = o;
     /* (its address as the lowering emits it, data of its own) */
     ExpressionMeaning m;
@@ -10949,7 +10949,7 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
         return CONST_UNKNOWN;
     /* [ext:clang_source_location] __builtin_source_location()'s object
        is of static storage duration */
-    if (state.objects[place].SourceLocation ||
+    if (state.objects[place].source_location ||
         (state.objects[place].extended_static && state.objects[place].tree) ||
         (state.objects[place].inactive_union && state.objects[place].tree))
         return Constness::Constant;
@@ -11118,7 +11118,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         }
         /* [ext:clang_source_location] __builtin_source_location()'s
            object */
-        if ((o.SourceLocation || o.extended_static) && o.tree &&
+        if ((o.source_location || o.extended_static) && o.tree &&
             semantics[o.tree].type.unqualified() == t.unqualified())
             return o.tree;
         /* the variable under initialization: `this` in its constructor */

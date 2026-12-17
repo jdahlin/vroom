@@ -417,7 +417,7 @@ uint16_t slot_access_flags(vir::Type ty)
 
 struct Copier {
     vir::Editor *ed;
-    BranchLoop *L;
+    BranchLoop *loop;
     uint32_t *
         value; /* old value -> this copy's (f->scratch): itself outside the loop */
     uint32_t old_count;
@@ -435,9 +435,9 @@ bool loop_value(const Copier &C, uint32_t v)
 
 uint32_t copy_block_id(const Copier &C, uint32_t round, uint32_t b)
 {
-    for (uint32_t i = 0; i < C.L->block_count; i++)
-        if (C.L->block[i] == b)
-            return C.first_block + round * C.L->block_count + i;
+    for (uint32_t i = 0; i < C.loop->block_count; i++)
+        if (C.loop->block[i] == b)
+            return C.first_block + round * C.loop->block_count + i;
     return b;
 }
 
@@ -446,12 +446,12 @@ void demoted_store(Copier *C, uint32_t v, uint32_t nv)
 {
     vir::Function *f = C->ed->f;
 
-    for (uint32_t j = 0; j < C->L->demoted_count; j++) {
-        if (C->L->demoted[j] != v)
+    for (uint32_t j = 0; j < C->loop->demoted_count; j++) {
+        if (C->loop->demoted[j] != v)
             continue;
         uint32_t at = C->ed->insert(vir::Insn{.op = vir::Op::Slotaddr,
                                               .type = vir::Type::Ptr,
-                                              .a = C->L->slot[j]},
+                                              .a = C->loop->slot[j]},
                                     v);
         C->ed->insert(vir::Insn{.op = vir::Op::Store,
                                 .type = vir::Type::Void,
@@ -466,7 +466,7 @@ void demoted_store(Copier *C, uint32_t v, uint32_t nv)
 void copy_insn(Copier *C, uint32_t q)
 {
     vir::Function *f = C->ed->f;
-    const BranchLoop &L = *C->L;
+    const BranchLoop &L = *C->loop;
     vir::Insn in = f->insns[q];
     std::array<uint32_t, UNROLL_BRANCHES_LIST + 1> words;
 
@@ -565,7 +565,7 @@ bool loop_unroll(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
             return false;
     }
     Copier C{.ed = &ed,
-             .L = L,
+             .loop = L,
              .value = f->scratch,
              .old_count = old_count,
              .first_block = old_blocks};
@@ -777,7 +777,7 @@ bool loop_peel(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
             return false;
     }
     Copier C{.ed = &ed,
-             .L = L,
+             .loop = L,
              .value = f->scratch,
              .old_count = old_count,
              .first_block = old_blocks,

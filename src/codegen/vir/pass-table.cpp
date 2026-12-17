@@ -764,7 +764,7 @@ struct VirbuildPassCount {
     uint64_t runs, changed, instructions, checked, changes;
 };
 struct VirbuildPassTu {
-    CodegenUnit *E;
+    CodegenUnit *unit;
     std::array<VirbuildPassCount, VIRBUILD_PASS_COUNT + 2> c;
 };
 
@@ -776,7 +776,7 @@ static uint32_t vir_count_n, virbuild_pass_count_capacity;
 static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *E)
 {
     for (uint32_t i = 0; i < vir_count_n; i++)
-        if (virbuild_pass_count_units[i].E == E)
+        if (virbuild_pass_count_units[i].unit == E)
             return &virbuild_pass_count_units[i];
     if (vir_count_n == virbuild_pass_count_capacity) {
         uint32_t nc = 0;
@@ -793,7 +793,7 @@ static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *E)
         virbuild_pass_count_units = t, virbuild_pass_count_capacity = nc;
     }
     virbuild_pass_count_units[vir_count_n] =
-        VCC_LITERAL(VirbuildPassTu, .E = E);
+        VCC_LITERAL(VirbuildPassTu, .unit = E);
     return &virbuild_pass_count_units[vir_count_n++];
 }
 

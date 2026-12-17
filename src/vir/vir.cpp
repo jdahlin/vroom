@@ -401,14 +401,14 @@ uint32_t extra_add(vir::Function *f, const uint32_t *w, uint32_t n)
 void location_add(vir::Function *f, uint32_t loc)
 {
     if (f->location_count &&
-        f->locations[f->location_count - 1].SourceLocation == loc)
+        f->locations[f->location_count - 1].source_location == loc)
         return;
     if (f->location_count >= VIR_MAX_LOC) {
         vir::context_get()->fail = true;
         return;
     }
     f->locations[f->location_count].first = f->insn_count;
-    f->locations[f->location_count].SourceLocation = loc;
+    f->locations[f->location_count].source_location = loc;
     f->location_count++;
 }
 
@@ -1142,13 +1142,13 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced,
                     uint32_t l = 0xffffffffu;
 
                     if (run)
-                        l = f->locations[run - 1].SourceLocation;
+                        l = f->locations[run - 1].source_location;
 
                     if (l != 0xffffffffu &&
-                        (!nnl || nl[nnl - 1].SourceLocation != l) &&
+                        (!nnl || nl[nnl - 1].source_location != l) &&
                         nnl < VIR_MAX_LOC) {
                         nl[nnl].first = k;
-                        nl[nnl].SourceLocation = l;
+                        nl[nnl].source_location = l;
                         nnl++;
                     }
                 }
