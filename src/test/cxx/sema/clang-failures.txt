@@ -22,7 +22,6 @@ lower SemaCXX/warn-unused-filescoped.cpp -Wunused -Wunused-template -Wunused-mem
 lower SemaCXX/warn-unused-filescoped.cpp -Wunused -Wunused-template -Wunused-member-function -Wno-unused-local-typedefs -std=c++14: v++ -c defines ['_ZN5test5L1mE', '__cxx_global_var_init.1'] clang -O0 does not, not []
 lower SemaTemplate/GH161657.cpp -std=c++20: v++ -c defines ['_ZZ3foovENK3$_0clEv'] clang -O0 does not, not ['_ZNK1SIiE3$_0clEv']
 lower src/test/cxx/sema/gram/expr.const-immediate-nontrivial-ctor.cpp -std=c++20: v++ -c defines ['_ZN1SD2Ev'] clang -O0 does not, not []
-lower src/test/cxx/sema/gram/expr.constant.cpp -std=c++20: v++ -c defines ['_ZL5mixed', '__cxx_global_var_init.4'] clang -O0 does not, not []
 symbols SemaCXX/attr-exclude_from_explicit_instantiation.explicit_instantiation.cpp -std=gnu++17: _ZN3FooIiE18static_data_memberE is not a symbol clang -O0 defines
 types SemaCXX/enable_if.cpp -std=c++2a: 597:14-597:15: `h` is no lvalue `int &()`, clang lvalue `float &()`
 types SemaCXX/lambda-invalid-capture.cpp -std=gnu++17: 18:17-18:26: `sizeof ( q )` is not the constant 100ULL, clang 1
