@@ -4225,10 +4225,17 @@ E	5:49-5:51	-
 E	5:66-5:68	-
 E	6:54-6:56	-
 E	6:71-6:72	-
+@	src/test/cxx/sema/gram/dcl.fct.default-ill-formed-argument-recovered.cpp	-std=c++17
+D	4:5	int (int, int)
+D	5:5	int
+E	5:9-5:10	-
+E	5:11-5:12	-
 @	src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp	-std=c++98
 D	5:5	int (int, int)
 D	6:5	int
 D	7:5	int
+E	6:9-6:10	-
+E	6:11-6:12	-
 E	7:9-7:10	-
 E	7:9-7:16	-
 E	7:11-7:12	-

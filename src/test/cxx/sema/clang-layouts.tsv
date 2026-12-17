@@ -60106,6 +60106,7 @@ Ok	4,4,4	field:0:x
 @	src/test/cxx/sema/gram/dcl.fct.default-copy-constructor-lvalue-default.cpp	-std=c++98
 C	1,0,1
 D	1,0,1
+@	src/test/cxx/sema/gram/dcl.fct.default-ill-formed-argument-recovered.cpp	-std=c++17
 @	src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp	-std=c++98
 @	src/test/cxx/sema/gram/dcl.fct.default-lambda-local-class-member-names.cpp	-std=c++98 -Wno-c++11-extensions
 Enclosing	4,4,4	field:0:m

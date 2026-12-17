@@ -56661,6 +56661,8 @@ E	48:5-48:6	lvalue	int (int, int, int)
 E	48:5-48:9	prvalue	int
 E	48:7-48:8	prvalue	int	8
 E	50:10-50:11	prvalue	int	0
+E	74:17-74:26	-
+E	74:27-74:28	-
 E	76:37-76:38	prvalue	int	1
 E	77:20-77:21	prvalue	int	2
 E	79:22-79:23	prvalue	int	1
@@ -56711,6 +56713,8 @@ E	48:5-48:6	lvalue	int (int, int, int)
 E	48:5-48:9	prvalue	int
 E	48:7-48:8	prvalue	int
 E	50:10-50:11	prvalue	int
+E	74:17-74:26	-
+E	74:27-74:28	-
 E	76:37-76:38	prvalue	int
 E	77:20-77:21	prvalue	int
 E	79:22-79:23	prvalue	int
@@ -56761,6 +56765,8 @@ E	48:5-48:6	lvalue	int (int, int, int)
 E	48:5-48:9	prvalue	int
 E	48:7-48:8	prvalue	int	8
 E	50:10-50:11	prvalue	int	0
+E	74:17-74:26	-
+E	74:27-74:28	-
 E	76:37-76:38	prvalue	int	1
 E	77:20-77:21	prvalue	int	2
 E	79:22-79:23	prvalue	int	1
@@ -56805,6 +56811,7 @@ E	16:8-16:9	prvalue	int	1
 E	16:11-16:12	prvalue	int	2
 E	53:3-53:4	prvalue	<bound member function type>
 E	53:3-53:6	prvalue	void
+E	80:33-80:34	lvalue	int
 E	134:3-134:4	-
 E	137:3-137:4	-
 E	137:6-137:7	-
@@ -71786,6 +71793,7 @@ D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
 D	370:8	void ()
+D	397:21	int
 D	425:6	void ()
 D	440:6	void ()
 D	458:6	void ()
@@ -71855,6 +71863,7 @@ D	218:23	int
 D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
+D	397:21	int
 D	425:6	void ()
 D	440:6	void ()
 D	458:6	void ()
@@ -71917,6 +71926,7 @@ D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
 D	370:8	void ()
+D	397:21	int
 D	425:6	void ()
 D	440:6	void ()
 D	458:6	void ()
@@ -71993,6 +72003,7 @@ D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
 D	370:8	void ()
+D	397:21	int
 D	425:6	void ()
 D	440:6	void ()
 D	458:6	void ()
@@ -80792,6 +80803,8 @@ E	51:19-51:33	prvalue	int	?
 E	51:29-51:30	prvalue	int	0
 E	64:21-64:34	lvalue	int ()
 E	64:21-64:36	prvalue	int
+E	147:17-147:20	lvalue	int (int *)
+E	148:35-148:38	lvalue	int (int *)
 E	183:7-183:8	prvalue	int	1
 E	183:7-183:13	prvalue	bool	1
 E	183:12-183:13	prvalue	int	1
@@ -80838,6 +80851,8 @@ E	51:19-51:33	prvalue	int	?
 E	51:29-51:30	prvalue	int	0
 E	64:21-64:34	lvalue	int ()
 E	64:21-64:36	prvalue	int
+E	147:17-147:20	lvalue	int (int *)
+E	148:35-148:38	lvalue	int (int *)
 E	183:7-183:8	prvalue	int	1
 E	183:7-183:13	prvalue	bool	1
 E	183:12-183:13	prvalue	int	1

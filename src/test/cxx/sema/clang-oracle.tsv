@@ -4383,6 +4383,7 @@ src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	-std=c++20	err=	s
 src/test/cxx/sema/gram/dcl.fct.def.default-would-delete.cpp	-std=c++20	err=5,15	syn=
 src/test/cxx/sema/gram/dcl.fct.def.unparsed-body.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.fct.default-copy-constructor-lvalue-default.cpp	-std=c++98	err=8	syn=
+src/test/cxx/sema/gram/dcl.fct.default-ill-formed-argument-recovered.cpp	-std=c++17	err=4	syn=
 src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp	-std=c++98	err=5	syn=
 src/test/cxx/sema/gram/dcl.fct.default-lambda-local-class-member-names.cpp	-std=c++98 -Wno-c++11-extensions	err=19	syn=
 src/test/cxx/sema/gram/dcl.fct.default-scope-and-lambdas.cpp	-std=c++20	err=	syn=
