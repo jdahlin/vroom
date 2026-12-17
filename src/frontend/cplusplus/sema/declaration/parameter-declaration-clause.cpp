@@ -223,10 +223,11 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
     /* (a member function template's specialization's is a member's:
        [temp.mem]; libstdc++'s default_delete<T[]>::operator() const) */
     if (instantiating &&
-        !is_namespace(entity_table[instantiations[InstantiationRef::from_number(
-                                                      instantiating)]
-                                       .template_entity]
-                          .enclosing))
+        !is_namespace(declared_or_none(
+            entity_table[instantiations[InstantiationRef::from_number(
+                                            instantiating)]
+                             .template_entity]
+                .enclosing)))
         return AnalysisResult::WellFormed;
     return ill_formed(n,
                       "a function type with a cv-qualifier-seq or a "

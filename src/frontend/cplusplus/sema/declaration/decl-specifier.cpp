@@ -463,8 +463,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                             seq, "dcl.spec.auto",
                             "a constrained or decltype(auto) placeholder here "
                             "or before C++14");
-                    class_type = placeholder_type(decltype_auto, named_concept)
-                                     .unqualified();
+                    class_type =
+                        placeholder_type(decltype_auto,
+                                         declared_or_none(named_concept))
+                            .unqualified();
                     r = AnalysisResult::WellFormed;
                 }
             } else if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
@@ -563,7 +565,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 if (!cand)
                     cand = found.unknown_entity;
                 if (allow_placeholder && cand &&
-                    class_template_for_deduction(cand)) {
+                    class_template_for_deduction(declared_or_none(cand))) {
                     if (named || !k.first)
                         k.first = t;
                     if (named)
@@ -1247,7 +1249,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
             VTRY_VALUE(scope, nested_name_specifier(written.first));
             /* a namespace's member template or a class's (a member
                alias template, member_template_declaration) */
-            if (!is_namespace(scope.entity) &&
+            if (!is_namespace(declared_or_none(scope.entity)) &&
                 entity_table[scope.entity].kind != Entity::Kind::ClassType)
                 return not_supported_because(
                     n, "temp.names",
@@ -1271,7 +1273,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
     LookupResult found = lookup_qualified(scope.entity, tokens.identifier(t),
                                           LookupFilter::Types);
     /* [class.member.lookup]/6 in a class */
-    if (found.ambiguous && !is_namespace(scope.entity))
+    if (found.ambiguous && !is_namespace(declared_or_none(scope.entity)))
         return ambiguous_member_name(t);
     if (found.ambiguous)
         return ill_formed_at_token(t,
@@ -1302,7 +1304,8 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
        specified after the nested-name-specifier, when looked up in C, is
        the injected-class-name of C ..., the name is instead considered to
        name the constructor of class C": no type, `A::A a;` is ill-formed. */
-    if (!is_namespace(scope.entity) && (!e || e == scope.entity) &&
+    if (!is_namespace(declared_or_none(scope.entity)) &&
+        (!e || e == scope.entity) &&
         tokens.identifier(t) == entity_table[scope.entity].name &&
         entity_table[scope.entity].kind == Entity::Kind::ClassType &&
         !entity_table[scope.entity].instantiation)
@@ -1335,7 +1338,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                     cand = any.unknown_entity;
             }
         }
-        if (cand && class_template_for_deduction(cand))
+        if (cand && class_template_for_deduction(declared_or_none(cand)))
             e = cand;
         /* an alias template whose arguments are all defaulted, written
            without them */
@@ -1351,8 +1354,9 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
             }
         }
     }
-    return named_member_type(n, t, e, "basic.lookup.qual", type, cv,
-                             allow_placeholder, scope.entity);
+    return named_member_type(n, t, declared_or_none(e), "basic.lookup.qual",
+                             type, cv, allow_placeholder,
+                             declared_or_none(scope.entity));
 }
 
 /*
@@ -1361,9 +1365,12 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
  * its cv-qualifiers; anything else is not supported yet (cited by citation).
  */
 AnalysisResult SemanticAnalysis::named_member_type(
-    SyntaxRef n, TokenIndex t, EntityIndex e, const char *citation,
-    TypeIndex &type, Qualifiers &cv, bool allow_placeholder, EntityIndex naming)
+    SyntaxRef n, TokenIndex t, Optional<sema::Declared> e_declared,
+    const char *citation, TypeIndex &type, Qualifiers &cv,
+    bool allow_placeholder, Optional<sema::Declared> naming_declared)
 {
+    EntityIndex e = index_of(e_declared);
+    EntityIndex naming = index_of(naming_declared);
     /* [temp.res]/3, [dcl.type.simple]/2: the name of a
        typename-specifier or type-name names a type; a variable, function
        or enumerator found is ill-formed (in a substitution, a deduction
@@ -1373,7 +1380,8 @@ AnalysisResult SemanticAnalysis::named_member_type(
               entity_table[e].kind == Entity::Kind::Enumerator))
         return ill_formed_at_token(t, "the qualified name does not name a type",
                                    citation);
-    if (allow_placeholder && e && class_template_for_deduction(e)) {
+    if (allow_placeholder && e &&
+        class_template_for_deduction(declared_or_none(e))) {
         type = class_placeholder_type(declared_of(e)).unqualified();
         return AnalysisResult::WellFormed;
     }

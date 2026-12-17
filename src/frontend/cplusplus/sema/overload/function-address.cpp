@@ -52,8 +52,8 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     if (is_scope_operator_before(at)) {
         for (size_t i = overload_qualifiers.size(); i-- > 0;)
             if (overload_qualifiers[i].at == at)
-                return scoped_function_set(overload_qualifiers[i].scope, at,
-                                           out);
+                return scoped_function_set(
+                    declared_or_none(overload_qualifiers[i].scope), at, out);
         /* (A::B::f: the names before it, outermost first) */
         std::array<TokenIndex, 8> names;
         size_t count = 0;
@@ -93,7 +93,8 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
         /* function templates of the name, and the functions beside them */
         if (!function_template_of(found.unknown_entity))
             return false;
-        function_template_overloads(found.unknown_entity, out.templates);
+        function_template_overloads(declared_or_none(found.unknown_entity),
+                                    out.templates);
         /* [namespace.memdef]/3: a friend template declared in a class is
            not found by an unqualified lookup (no argument-dependent lookup
            in an address) */
@@ -102,7 +103,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
             if (!function_templates[t].friend_declaration)
                 visible.append(t);
         out.templates = static_cast<OwnedArray<TemplateRef> &&>(visible);
-        inline_set_functions(found.unknown_entity, out.functions);
+        inline_set_functions(declared_of(found.unknown_entity), out.functions);
         if (found.entity)
             overload_set(function_or_none(found.entity), out.functions);
         return true;
@@ -122,7 +123,7 @@ bool SemanticAnalysis::global_function_set(SyntaxElement id,
                                            FunctionSet &out) const
 {
     if (id.is_identifier())
-        return scoped_function_set(0, id.token(), out);
+        return scoped_function_set({}, id.token(), out);
     auto function = id.operator_function_id();
     if (!function || (function.size() != 2 && function.size() != 4) ||
         !function.symbol().is(StandardKeyword::New, StandardKeyword::Delete))
@@ -139,7 +140,7 @@ bool SemanticAnalysis::global_function_set(SyntaxElement id,
         kind = AllocationFunction::DeleteArray;
     TokenIndex keyword = function.operator_keyword().token();
     tokens.name_token(keyword, allocation_function_name(kind));
-    return scoped_function_set(0, keyword, out);
+    return scoped_function_set({}, keyword, out);
 }
 
 bool SemanticAnalysis::named_function_set(SyntaxElement e,
@@ -216,7 +217,8 @@ bool SemanticAnalysis::template_id_argument_types(
     if (parts != AnalysisResult::WellFormed || !found)
         return false;
     OwnedArray<TemplateRef> group;
-    function_template_overloads(function_templates[found].name, group);
+    function_template_overloads(
+        declared_or_none(function_templates[found].name), group);
     if (group.empty())
         group.append(found);
     /* (one template whose parameters are all given, none a pack: the
@@ -225,7 +227,7 @@ bool SemanticAnalysis::template_id_argument_types(
         const FunctionTemplate &t = function_templates[group[0]];
         bool pack = false;
         for (EntityIndex p : template_parameters_of(t))
-            if (template_parameter_entity_is_pack(p))
+            if (template_parameter_entity_is_pack(declared_of(p)))
                 pack = true;
         one_specialization = !pack && specified.size() == t.parameter_count;
     }
@@ -262,19 +264,20 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
             found = lookup_qualified(scope, name, LookupFilter::Any);
         if (!found.entity || found.ambiguous || found.unknown)
             return false;
-        scope = scope_at(named_scope(found.entity));
+        scope = scope_at(named_scope(declared_of(found.entity)));
         if (!is_class_entity(scope) && !scope.namespace_scope())
             return false;
     }
-    return scoped_function_set(scope, at, out);
+    return scoped_function_set(declared_or_none(scope), at, out);
 }
 
 /* [basic.lookup.qual]/1: the scope a nested-name-specifier's name
    nominates: a class or namespace, or the class a typedef-name (an alias, a
    template parameter bound to a class in an instantiation: V8's
    static_cast<Sig>(&T::Process)) denotes */
-EntityIndex SemanticAnalysis::named_scope(EntityIndex e) const
+EntityIndex SemanticAnalysis::named_scope(sema::Declared e_declared) const
 {
+    EntityIndex e = e_declared;
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
         return e;
     const struct Type &t = type_table[entity_table[e].type.unqualified()];
@@ -291,13 +294,16 @@ bool SemanticAnalysis::qualified_function_set(TokenIndex qualifier,
         lookup_unqualified(tokens.identifier(qualifier), LookupFilter::Any);
     if (!scope.entity || scope.ambiguous || scope.unknown)
         return false;
-    return scoped_function_set(named_scope(scope.entity), at, out);
+    return scoped_function_set(
+        declared_or_none(named_scope(declared_of(scope.entity))), at, out);
 }
 
-bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
+bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
+                                           TokenIndex at,
                                            FunctionSet &out) const
 {
-    if (!is_class_entity(c) && !is_namespace(c))
+    EntityIndex c = index_of(c_declared);
+    if (!is_class_entity(c) && !is_namespace(declared_or_none(c)))
         return false;
     LookupResult found =
         lookup_qualified(scope_at(c), tokens.identifier(at), LookupFilter::Any);
@@ -308,8 +314,9 @@ bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
         if (!function_template_of(found.unknown_entity) &&
             !member_function_template_of(found.unknown_entity))
             return false;
-        function_template_overloads(found.unknown_entity, out.templates);
-        inline_set_functions(found.unknown_entity, out.functions);
+        function_template_overloads(declared_or_none(found.unknown_entity),
+                                    out.templates);
+        inline_set_functions(declared_of(found.unknown_entity), out.functions);
         if (found.entity)
             overload_set(function_or_none(found.entity), out.functions);
         return !out.templates.empty() || !out.functions.empty();
@@ -323,8 +330,8 @@ bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
         return false;
     overload_set(function_or_none(found.entity), out.functions);
     if (first.details().member_templates)
-        function_template_overloads(first.details().member_templates,
-                                    out.templates);
+        function_template_overloads(
+            declared_or_none(first.details().member_templates), out.templates);
     return true;
 }
 
@@ -456,7 +463,8 @@ AnalysisResult SemanticAnalysis::select_for_target(
         if (member_class) {
             if (!te.nonstatic_member)
                 continue;
-        } else if (!is_namespace(te.enclosing) && te.nonstatic_member) {
+        } else if (!is_namespace(declared_or_none(te.enclosing)) &&
+                   te.nonstatic_member) {
             how = SetSelection::Unknown;
             return AnalysisResult::WellFormed;
         }
@@ -668,7 +676,8 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
     handled = true;
     OwnedArray<TemplateRef> group;
     if (written_at)
-        function_template_overloads(function_templates[found].name, group);
+        function_template_overloads(
+            declared_or_none(function_templates[found].name), group);
     else
         group.append(found);
     for (TemplateRef g : group)

@@ -2304,7 +2304,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
        (abseil's Span); construct deduces their other arguments */
     if (EntityIndex held = entity_table[c].details().constructor_templates) {
         OwnedArray<TemplateRef> group;
-        function_template_overloads(held, group);
+        function_template_overloads(declared_or_none(held), group);
         for (TemplateRef g : group) {
             EntityIndex k = function_templates[g].entity;
             QualifiedType signature = entity_table[k].type;

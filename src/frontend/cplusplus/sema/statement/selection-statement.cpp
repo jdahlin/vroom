@@ -62,8 +62,8 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || !negated);
         SemanticIndex made = {};
-        result = worse(result,
-                       substatement(first_element(n.elements(first)), 0, made));
+        result = worse(
+            result, substatement(first_element(n.elements(first)), {}, made));
         if (negated)
             run = made;
         else
@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         SemanticIndex made = {};
         result =
             worse(result,
-                  substatement(first_element(n.elements(first + 2)), 0, made));
+                  substatement(first_element(n.elements(first + 2)), {}, made));
         if (negated)
             evaluated = made;
         else
@@ -149,7 +149,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     EntityIndex statement_scope = {};
     if ((parts.has_init && !parts.init.is(SyntaxKind::ExpressionStatement)) ||
         parts.condition.is(SyntaxKind::Condition))
-        statement_scope = open_scope(0, false);
+        statement_scope = open_scope({}, false);
     AnalysisResult result = AnalysisResult::WellFormed;
     SemanticIndex init = {}, body = {}, otherwise = {};
     if (parts.has_init)
@@ -218,7 +218,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         auto substatement_of = [&](SyntaxElement s, bool discarded,
                                    SemanticIndex &node) {
             if (!discarded)
-                return substatement(s, statement_scope, node);
+                return substatement(s, declared_or_none(statement_scope), node);
             /* (a statement of the tree that does nothing, not an absent
                one) */
             node = statement_node(SemanticNode::Kind::NullStatement,
@@ -228,7 +228,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             ScopedValue<unsigned> unused(unevaluated, unevaluated + 1);
             ScopedValue<bool> skipped(function_state.discarded, true);
             SemanticIndex dropped = {};
-            return substatement(s, statement_scope, dropped);
+            return substatement(s, declared_or_none(statement_scope), dropped);
         };
         bool known = constant;
         /* (in an instantiation, a condition the analysis could not decide
@@ -260,10 +260,14 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         return result;
     }
     if (!is_switch) {
-        result = worse(result, substatement(parts.body, statement_scope, body));
+        result = worse(
+            result,
+            substatement(parts.body, declared_or_none(statement_scope), body));
         if (parts.has_otherwise)
-            result = worse(result, substatement(parts.otherwise,
-                                                statement_scope, otherwise));
+            result =
+                worse(result, substatement(parts.otherwise,
+                                           declared_or_none(statement_scope),
+                                           otherwise));
         current_scope = outer;
         /* [impl.clang]: CodeGen folds a condition that evaluates to a
            constant (CodeGenFunction::EmitIfStmt's
@@ -292,7 +296,9 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     sw.first_value = function_state.case_values.size();
     function_state.switches.append(sw);
     function_state.breakable++;
-    result = worse(result, substatement(parts.body, statement_scope, body));
+    result =
+        worse(result, substatement(parts.body,
+                                   declared_or_none(statement_scope), body));
     function_state.breakable--;
     function_state.case_values.resize(sw.first_value);
     function_state.switches.resize(function_state.switches.size() - 1);

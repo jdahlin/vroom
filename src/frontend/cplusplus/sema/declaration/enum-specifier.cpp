@@ -352,7 +352,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (redeclared)
         enumeration = redeclaration.value();
     else
-        enumeration = make_enumeration(name, scope_at(scope), prior.hider);
+        enumeration = make_enumeration(name, scope_at(scope),
+                                       declared_or_none(prior.hider));
     type = enumeration.type().unqualified();
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
@@ -425,7 +426,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (scoped || qualifier)
         current_scope = scope_at(enumeration.index());
     EntityIndex context = access_class;
-    if (qualifier && !is_namespace(scope))
+    if (qualifier && !is_namespace(declared_or_none(scope)))
         context = scope;
     ScopedValue<EntityIndex> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
@@ -706,7 +707,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            yet: left refused) */
         bool complete_scope =
             !q.entity.global() &&
-            (is_namespace(q.entity) ||
+            (is_namespace(declared_or_none(q.entity)) ||
              (entity_table[q.entity].kind == Entity::Kind::ClassType &&
               entity_table[q.entity].defined &&
               !class_defined_with_errors(class_of(q.entity))));
@@ -728,7 +729,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
     }
-    return elaborated_enum_type(n, e, type);
+    return elaborated_enum_type(n, declared_or_none(e), type);
 }
 
 } // namespace cplusplus

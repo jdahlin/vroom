@@ -23,12 +23,13 @@ namespace cplusplus
  * sequence of statements into a single statement."  [basic.scope.block]/1:
  * "A name declared in a block is local to that block".
  */
-AnalysisResult SemanticAnalysis::compound_statement(CompoundStatement n,
-                                                    EntityIndex conflicts,
-                                                    SemanticIndex &built)
+AnalysisResult SemanticAnalysis::compound_statement(
+    CompoundStatement n, Optional<sema::Declared> conflicts_declared,
+    SemanticIndex &built)
 {
+    EntityIndex conflicts = index_of(conflicts_declared);
     ScopedValue outer(current_scope);
-    open_scope(conflicts, false);
+    open_scope(declared_or_none(conflicts), false);
     AnalysisResult r = block_items(n, built);
     return r;
 }

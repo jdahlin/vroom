@@ -297,8 +297,10 @@ static bool designated_list(SyntaxElement list)
  * required to initialize the parameter from that element"; every other
  * list converts to X by a user-defined conversion sequence
  */
-bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
+bool SemanticAnalysis::list_is_identity(SyntaxElement list,
+                                        sema::Declared x_declared)
 {
+    EntityIndex x = x_declared;
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
     if (designated_list(list) ||
@@ -740,8 +742,9 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                    Type::Kind::ClassType &&
                                type_table[list_target.unqualified()].entity ==
                                    index_of(list_class) &&
-                               !list_is_identity(written_arguments.value()[k],
-                                                 index_of(list_class))) {
+                               !list_is_identity(
+                                   written_arguments.value()[k],
+                                   declared_of(index_of(list_class)))) {
                         /* [over.best.ics]/4: "user-defined conversion
                            sequences are not considered" for this
                            parameter, of a copy or move constructor */
@@ -767,7 +770,9 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                          packs) == AnalysisResult::WellFormed &&
                             !list_is_identity(
                                 written_arguments.value()[k],
-                                type_table[list_target.unqualified()].entity))
+                                declared_of(
+                                    type_table[list_target.unqualified()]
+                                        .entity)))
                             elements = list_elements_sequence(
                                 clauses, packs, element, true, argument);
                         SubstitutionMark mark = mark_substitution();

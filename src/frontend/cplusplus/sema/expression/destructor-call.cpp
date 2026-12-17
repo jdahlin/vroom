@@ -124,8 +124,8 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
            class hides in its scope) */
         return AnalysisResult::WellFormed;
     Qualifiers cv = cv_none;
-    VTRY(r,
-         named_member_type(n, t, x.entity, "basic.lookup.classref", type, cv));
+    VTRY(r, named_member_type(n, t, declared_or_none(x.entity),
+                              "basic.lookup.classref", type, cv));
     name_uses.resize(uses_before);
     found = true;
     return AnalysisResult::WellFormed;
@@ -278,7 +278,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                             lookup_qualified(scope, id, LookupFilter::Scopes);
                     else
                         space = lookup_unqualified(id, LookupFilter::Scopes);
-                    if (space.entity && is_namespace(space.entity))
+                    if (space.entity &&
+                        is_namespace(declared_or_none(space.entity)))
                         return ill_formed(n,
                                           "the name before :: ~ in a "
                                           "qualified destructor name shall "
@@ -292,8 +293,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 if (last) {
                     Qualifiers cv = cv_none;
                     VTRY(r7,
-                         named_member_type(n, t, x.entity, "basic.lookup.qual",
-                                           qualifier, cv));
+                         named_member_type(n, t, declared_or_none(x.entity),
+                                           "basic.lookup.qual", qualifier, cv));
                     break;
                 }
                 EntityIndex next = x.entity;
@@ -306,7 +307,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                             "a typedef before :: ~ that does not name a class");
                     next = synonym.entity;
                 }
-                if (!is_namespace(next) &&
+                if (!is_namespace(declared_or_none(next)) &&
                     entity_table[next].kind != Entity::Kind::ClassType)
                     return not_supported_because(
                         n, "basic.lookup.qual",

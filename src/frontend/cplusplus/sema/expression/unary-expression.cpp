@@ -440,13 +440,13 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (found.entity && !own_pack_parameter(name)) {
             const Entity &x = entity_table[found.entity];
-            bool no_pack =
-                x.kind == Entity::Kind::ClassType ||
-                x.kind == Entity::Kind::Enumeration ||
-                x.kind == Entity::Kind::Enumerator ||
-                x.kind == Entity::Kind::Function ||
-                x.kind == Entity::Kind::NamespaceEntity ||
-                (x.kind == Entity::Kind::Variable && is_namespace(x.enclosing));
+            bool no_pack = x.kind == Entity::Kind::ClassType ||
+                           x.kind == Entity::Kind::Enumeration ||
+                           x.kind == Entity::Kind::Enumerator ||
+                           x.kind == Entity::Kind::Function ||
+                           x.kind == Entity::Kind::NamespaceEntity ||
+                           (x.kind == Entity::Kind::Variable &&
+                            is_namespace(declared_or_none(x.enclosing)));
             if (no_pack)
                 return ill_formed(n,
                                   "the identifier in a sizeof... expression "

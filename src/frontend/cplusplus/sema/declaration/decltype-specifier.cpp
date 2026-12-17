@@ -214,8 +214,9 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
 /* whether one of the arguments a pack is bound to is a type that depends
    on a template parameter ([temp.dep.type]/10.3): an alias template used
    in another template's declaration */
-bool SemanticAnalysis::pack_depends(EntityIndex pack) const
+bool SemanticAnalysis::pack_depends(sema::Declared pack_declared) const
 {
+    EntityIndex pack = pack_declared;
     for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
         EntityIndex a = pack_elements[entity_table[pack].value + i];
         if (a && entity_table[a].kind == Entity::Kind::TypedefName &&
@@ -244,7 +245,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
         if (!e) {
             /* (lookup leaves a pack's name unknown outside a pattern) */
             Optional<sema::Pack> pack = find_pack(tokens.identifier(t));
-            if (pack && pack_depends(index_of(pack)))
+            if (pack && pack_depends(declared_of(index_of(pack))))
                 return true;
             continue;
         }
@@ -298,8 +299,9 @@ bool SemanticAnalysis::ends_in_ellipsis(SyntaxElement a) const
 
 /* a pack of values an instantiation bound (empty: any bound pack that
    does not depend, whose expansion is nothing either way) */
-bool SemanticAnalysis::value_pack(EntityIndex pack) const
+bool SemanticAnalysis::value_pack(sema::Declared pack_declared) const
 {
+    EntityIndex pack = pack_declared;
     for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
         EntityIndex a = pack_elements[entity_table[pack].value + i];
         if (!a || entity_table[a].kind != Entity::Kind::Enumerator)
@@ -426,7 +428,7 @@ bool SemanticAnalysis::collect_written_expansion(
         if (tokens[k].kind != TokenKind::Identifier)
             continue;
         EntityIndex pack = index_of(find_pack(tokens.identifier(k)));
-        if (!pack || pack_depends(pack))
+        if (!pack || pack_depends(declared_of(pack)))
             continue;
         bool seen = false;
         for (EntityIndex p : packs)
@@ -1035,7 +1037,7 @@ void SemanticAnalysis::stand_in_packs(SyntaxRef n,
         if (tokens[k].kind != TokenKind::Identifier)
             continue;
         EntityIndex pack = index_of(find_pack(tokens.identifier(k)));
-        if (!pack || pack_depends(pack))
+        if (!pack || pack_depends(declared_of(pack)))
             continue;
         if (!substituted_pack_type) {
             const sema::TypedefDeclaration e = new_typedef(0, global_scope());
@@ -1172,7 +1174,7 @@ void SemanticAnalysis::collect_written_bindings(
         EntityIndex pack = index_of(find_pack(id));
         /* [impl.clang] a class template's index pack: each element's value,
            which the mangler expands */
-        if (pack && value_pack(pack)) {
+        if (pack && value_pack(declared_of(pack))) {
             for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
                 WrittenBinding b;
                 b.identifier = id;
@@ -1204,7 +1206,8 @@ void SemanticAnalysis::collect_written_bindings(
             t.index() >= 2 &&
             tokens[t - 2].kind == TokenKind::OperatorOrPunctuator &&
             is_operator(tokens[t - 2], PreprocessingOpOrPunc::Ellipsis);
-        if (!pack || (!pack_depends(pack) && !measured && !indexed))
+        if (!pack ||
+            (!pack_depends(declared_of(pack)) && !measured && !indexed))
             continue;
         for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
             EntityIndex a = pack_elements[entity_table[pack].value + i];
@@ -1329,9 +1332,11 @@ TypeIndex SemanticAnalysis::dependent_written_type(
  * of the other declaration deduced from the first's).
  */
 bool SemanticAnalysis::written_types_correspond(
-    EntityIndex x, EntityIndex y, OwnedArray<TemplateArgument> &deduced,
-    OwnedArray<bool> &set)
+    sema::Declared x_declared, sema::Declared y_declared,
+    OwnedArray<TemplateArgument> &deduced, OwnedArray<bool> &set)
 {
+    EntityIndex x = x_declared;
+    EntityIndex y = y_declared;
     auto nx =
         SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[x].value)));
     auto ny =

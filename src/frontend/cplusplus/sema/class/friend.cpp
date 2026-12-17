@@ -106,8 +106,10 @@ AnalysisResult SemanticAnalysis::closure_member_friend(SyntaxRef n,
 }
 
 /* whether the friend declaration f names e */
-bool SemanticAnalysis::friend_names(const FriendRecord &f, EntityIndex e) const
+bool SemanticAnalysis::friend_names(const FriendRecord &f,
+                                    Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     if (f.template_entity) {
         /* [temp.friend]/3: "A template friend declaration specifies that
            all specializations of that template ... are friends" */
@@ -181,9 +183,10 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
 EntityIndex SemanticAnalysis::local_scope_of(sema::Class c) const
 {
     EntityIndex k = c;
-    while (!is_namespace(k) && entity_table[k].kind == Entity::Kind::ClassType)
+    while (!is_namespace(declared_or_none(k)) &&
+           entity_table[k].kind == Entity::Kind::ClassType)
         k = entity_table[k].enclosing;
-    if (is_namespace(k))
+    if (is_namespace(declared_or_none(k)))
         return {};
     return k;
 }
@@ -671,10 +674,10 @@ SemanticAnalysis::constructor_with_parameters(sema::Class c,
     return {};
 }
 
-EntityIndex SemanticAnalysis::function_beside_template(EntityIndex name,
-                                                       QualifiedType type,
-                                                       EntityIndex scope) const
+EntityIndex SemanticAnalysis::function_beside_template(
+    sema::Declared name_declared, QualifiedType type, EntityIndex scope) const
 {
+    EntityIndex name = name_declared;
     for (const TemplateNameFunction &x : template_name_functions)
         if (x.name == name && same_signature(x.function, type) &&
             (scope == any_scope ||
@@ -896,7 +899,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             entity_table[named].held_by_template) {
             /* (a non-template function of the type comes first, /1.2) */
             OwnedArray<EntityIndex> functions;
-            inline_set_functions(named, functions);
+            inline_set_functions(declared_of(named), functions);
             bool plain = false;
             for (EntityIndex f : functions)
                 if (entity_table[f].type == type)
@@ -993,7 +996,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     bool conflicting = false;
     if (using_bound && templates_held) {
         OwnedArray<EntityIndex> functions;
-        inline_set_functions(prior, functions);
+        inline_set_functions(declared_of(prior), functions);
         for (EntityIndex f : functions)
             if (entity_table[f].enclosing != space &&
                 same_signature(function_of(f), type))
@@ -1041,7 +1044,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             /* [temp.over]/1: the name is held by a function template of
                the namespace; the non-template functions of the name are
                in template_name_functions (as a declaration finds them) */
-            befriended = function_beside_template(prior, type);
+            befriended = function_beside_template(declared_of(prior), type);
         } else if (entity_table[prior].kind != Entity::Kind::Function) {
             /* [basic.scope.declarative]: a variable or typedef-name of the
                namespace and a function cannot share a name */
@@ -1713,7 +1716,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         entity_table[held].held_by_template &&
         entity_table[held].enclosing == scope) {
         OwnedArray<EntityIndex> functions;
-        inline_set_functions(held, functions);
+        inline_set_functions(declared_of(held), functions);
         for (EntityIndex f : functions)
             if (entity_table[f].enclosing == scope &&
                 entity_table[f].type == type &&

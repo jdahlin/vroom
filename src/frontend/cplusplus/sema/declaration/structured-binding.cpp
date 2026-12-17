@@ -143,7 +143,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     OwnedArray<SemanticIndex> elements;
     for (uint64_t i = 0; i < a.bound; i++) {
         ExpressionMeaning x;
-        r = named_entity(at, from, x, false);
+        r = named_entity(at, declared_of(from), x, false);
         if (r == AnalysisResult::WellFormed)
             r = array_element(n, at, x, i);
         InitializedValue value;
@@ -361,7 +361,8 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
        not analysed; others leave get<i>(e) */
     if (member) {
         OwnedArray<TemplateRef> templates;
-        function_template_overloads(member_templates_of(member), templates);
+        function_template_overloads(
+            declared_or_none(member_templates_of(member)), templates);
         for (TemplateRef t : templates) {
             const FunctionTemplate &f = function_templates[t];
             if (f.parameter_count &&
@@ -406,7 +407,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     OwnedArray<TemplateRef> group;
     for (EntityIndex h : held) {
         OwnedArray<TemplateRef> one;
-        function_template_overloads(h, one);
+        function_template_overloads(declared_or_none(h), one);
         for (TemplateRef g : one) {
             bool listed = false;
             for (TemplateRef other : group)
@@ -832,7 +833,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     for (uint32_t k = 0; k < count; k++) {
         EntityIndex b = first_binding + k;
         ExpressionMeaning use;
-        r = structured_binding_use(names[k], b, use);
+        r = structured_binding_use(names[k], declared_of(b), use);
         if (r != AnalysisResult::WellFormed)
             return give_up(r);
         EntityIndex member = entity_table[b].details().binding_target;
@@ -853,10 +854,10 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
  * a ... structured binding": the lvalue the binding b names, element i of
  * e (/3: built-in [expr.sub], *(e + i)), r_i (/4) or e.m_i (/5).
  */
-AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
-                                                        EntityIndex b,
-                                                        ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::structured_binding_use(
+    TokenIndex t, sema::Declared b_declared, ExpressionMeaning &m)
 {
+    EntityIndex b = b_declared;
     const Entity x = entity_table[b];
     /* /2: "If the initializer refers to one of the names introduced by
        the structured binding declaration, the program is ill-formed." */
@@ -907,9 +908,9 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
         entity_table[x.details().binding_target].kind ==
             Entity::Kind::Variable &&
         !entity_table[x.details().binding_target].nonstatic_member) {
-        r = named_entity(t, x.details().binding_target, m, false);
+        r = named_entity(t, declared_of(x.details().binding_target), m, false);
     } else {
-        r = named_entity(t, x.details().binding_object, m, false);
+        r = named_entity(t, declared_of(x.details().binding_object), m, false);
         if (r == AnalysisResult::WellFormed && x.details().binding_target) {
             r = member_access(t, declared_of(x.details().binding_target), m);
         } else if (r == AnalysisResult::WellFormed) {

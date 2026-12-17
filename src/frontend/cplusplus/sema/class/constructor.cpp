@@ -226,7 +226,8 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         top = entity_table[top].enclosing;
     /* [temp.alias]/1: a member alias template, of a class of namespace
        scope: an alias template declared in the class's scope */
-    if (inner.is(SyntaxKind::AliasDeclaration) && is_namespace(top)) {
+    if (inner.is(SyntaxKind::AliasDeclaration) &&
+        is_namespace(declared_or_none(top))) {
         ScopedValue saved(current_scope, c);
         return alias_template_definition(n, inner);
     }
@@ -259,7 +260,8 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         }
     }
     /* [temp.deduct.guide]: a deduction guide for a member class template */
-    if (inner.is(SyntaxKind::DeductionGuide) && is_namespace(top)) {
+    if (inner.is(SyntaxKind::DeductionGuide) &&
+        is_namespace(declared_or_none(top))) {
         ScopedValue in_class(current_scope, c);
         ScopedValue not_defining(defining_class, {});
         return deduction_guide(n.template_declaration(),
@@ -267,7 +269,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     }
     if ((!inner.is(SyntaxKind::FunctionDefinition,
                    SyntaxKind::MemberDeclaration)) ||
-        !is_namespace(top))
+        !is_namespace(declared_or_none(top)))
         return not_supported_because(
             n, "temp.mem",
             "a member template that is no function or member declaration, or "
@@ -3966,7 +3968,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                              entity_table[ctor].details().default_arguments);
             /* (a nested class's base may be a member class whose
                defaults wait for the enclosing class's end) */
-            if (!is_namespace(c.enclosing())) {
+            if (!is_namespace(declared_or_none(c.enclosing()))) {
                 InheritedDefaults later;
                 later.inherited = e;
                 later.base = ctor;
@@ -4874,8 +4876,9 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         /* [class.conv.fct]: the conversion function of the declared type
            and cv-qualifiers (its cv-qualifier-seq is const here, unlike a
            constructor's or destructor's) */
-        e = overload_of_type(own_conversion_functions(class_of(c)), type,
-                             function_cv, function_ref);
+        e = overload_of_type(
+            declared_or_none(own_conversion_functions(class_of(c))), type,
+            function_cv, function_ref);
     } else if (tokens.identifier(m.id) != entity_table[c].name) {
         /* [class.ctor]/1, [class.dtor]/1: a constructor's declarator-id
            and the name after a destructor's ~ is the injected-class-name:

@@ -1164,7 +1164,7 @@ bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
             EntityIndex scope =
                 lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
                     .entity;
-            if (!scope || !is_namespace(scope))
+            if (!scope || !is_namespace(declared_or_none(scope)))
                 return false;
             found = lookup_qualified(scope_at(scope), tokens.identifier(k + 2),
                                      LookupFilter::Any)

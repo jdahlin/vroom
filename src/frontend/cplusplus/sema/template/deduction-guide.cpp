@@ -127,7 +127,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     record.declarator = n;
     record.guide_of = ct;
     entity_table[record.entity].type = type;
-    if (!is_namespace(outer))
+    if (!is_namespace(declared_or_none(outer)))
         entity_table[record.entity].inline_ = true;
     new_template(record);
     return AnalysisResult::WellFormed;
@@ -169,7 +169,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
             record.declarator = n;
             record.guide_of = ct;
             entity_table[record.entity].type = type;
-            if (!is_namespace(outer))
+            if (!is_namespace(declared_or_none(outer)))
                 entity_table[record.entity].inline_ = true;
             new_template(record);
         }

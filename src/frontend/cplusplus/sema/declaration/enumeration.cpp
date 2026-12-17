@@ -371,13 +371,15 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
  * hides the name hider, [basic.scope.hiding]/2), [basic.link]/4, /5: its
  * linkage is the scope's.
  */
-sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
-                                              EntityIndex hider)
+sema::Enum
+SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
+                                   Optional<sema::Declared> hider_declared)
 {
+    EntityIndex hider = index_of(hider_declared);
     EntityIndex e = new_enumeration(name, scope);
     Entity &x = entity_table[e];
     x.access = declaration_access;
-    if (is_namespace(scope)) {
+    if (is_namespace(declared_or_none(scope))) {
         x.linkage_of_name = Entity::Linkage::External;
         if (scope.within_unnamed_namespace())
             x.linkage_of_name = Entity::Linkage::Internal;
@@ -443,10 +445,10 @@ SemanticAnalysis::member_access_allowed(TokenIndex t, sema::Declared e,
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult SemanticAnalysis::elaborated_enum_type(SyntaxRef n,
-                                                      EntityIndex e,
-                                                      TypeIndex &type)
+AnalysisResult SemanticAnalysis::elaborated_enum_type(
+    SyntaxRef n, Optional<sema::Declared> e_declared, TypeIndex &type)
 {
+    EntityIndex e = index_of(e_declared);
     /* [enum.udecl]/1: "The using-enum-declarator ... shall name a
        non-dependent previously declared enumeration type": a typedef-name
        of one is (elaborated by a using-enum-declaration, [enum.udecl]/1's
@@ -522,7 +524,7 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
     auto enumeration = as_enumeration(t.entity).value();
     /* [temp.inst]/3: a scoped member enumeration of a specialization,
        defined where its enumerators are named */
-    VTRY(defined, define_member_enumeration(enumeration.index()));
+    VTRY(defined, define_member_enumeration(declared_of(enumeration.index())));
     /* [enum.udecl]/1 (C++20 as amended): "the type shall have a reachable
        enum-specifier": an enumeration declared only opaquely is not
        (clang's "is incomplete") */

@@ -110,8 +110,8 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
     if (!e && !found.unknown) {
         VTRY(m, missing_member(t, scope.entity));
     }
-    return named_member_type(n, t, e, "temp.res", type, cv, false,
-                             scope.entity);
+    return named_member_type(n, t, declared_or_none(e), "temp.res", type, cv,
+                             false, declared_or_none(scope.entity));
 }
 
 /* [temp.deduct]/11: "Attempting to use a type in a nested-name-specifier

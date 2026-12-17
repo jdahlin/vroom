@@ -434,7 +434,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 scope, tokens.identifier(head_parts.second.token()),
                 LookupFilter::Any);
             if (!qf.entity && !qf.ambiguous)
-                deduced_ct = class_template_for_deduction(qf.unknown_entity);
+                deduced_ct = class_template_for_deduction(
+                    declared_or_none(qf.unknown_entity));
         }
     }
     if ((parenthesized || braced) && !deduced_ct &&
@@ -652,7 +653,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (!ct) {
             LookupResult x = lookup_unqualified(tokens.identifier(head.token()),
                                                 LookupFilter::Any);
-            ct = class_template_for_deduction(x.unknown_entity);
+            ct = class_template_for_deduction(
+                declared_or_none(x.unknown_entity));
         }
         if (ct && n.size() <= 4) {
             EntityIndex deduced = {};
@@ -2172,8 +2174,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         if (x.entity) {
             const Entity &fx = entity_table[x.entity];
             dependent = fx.kind == Entity::Kind::Function &&
-                        is_namespace(fx.enclosing) &&
-                        (is_namespace(x.found_in) ||
+                        is_namespace(declared_or_none(fx.enclosing)) &&
+                        (is_namespace(declared_or_none(x.found_in)) ||
                          entity_table.bound_by_using(x.found_in, name));
             /* (3.2) the block also declares a function of the name that is
                no using-declaration */
@@ -2202,8 +2204,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             for (EntityIndex e : set)
                 overload_set(function_or_none(e), found_by_adl);
             if (several) {
-                r = with_value(overloaded_callee, t,
-                               [&] { return named_entity(t, set[0], f); });
+                r = with_value(overloaded_callee, t, [&] {
+                    return named_entity(t, declared_of(set[0]), f);
+                });
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 looked_up = true;
@@ -2336,16 +2339,18 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             if (first_early) {
                 /* the callee named here: its own lookup would not tell
                    the later declarations apart */
-                r = with_value(overloaded_callee, t,
-                               [&] { return named_entity(t, first_early, f); });
+                r = with_value(overloaded_callee, t, [&] {
+                    return named_entity(t, declared_of(first_early), f);
+                });
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 looked_up = true;
             } else if (!x.entity && !set.empty()) {
                 /* found by argument-dependent lookup alone: no claim is
                    made about the name, which names nothing elsewhere */
-                r = with_value(overloaded_callee, t,
-                               [&] { return named_entity(t, set[0], f); });
+                r = with_value(overloaded_callee, t, [&] {
+                    return named_entity(t, declared_of(set[0]), f);
+                });
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 looked_up = true;
@@ -2843,7 +2848,7 @@ AnalysisResult SemanticAnalysis::member_callee(
     if (qualified) {
         VTRY(r, nested_name_specifier(first_element(callee.elements()))
                     .into(scope));
-        if (is_namespace(scope.entity) ||
+        if (is_namespace(declared_or_none(scope.entity)) ||
             entity_table[scope.entity].kind != Entity::Kind::ClassType) {
             name_uses.resize(uses_before);
             return AnalysisResult::WellFormed;
@@ -2982,7 +2987,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
         return AnalysisResult::WellFormed;
     }
     LookupResult x;
-    bool member = qualified && !is_namespace(scope.entity);
+    bool member = qualified && !is_namespace(declared_or_none(scope.entity));
     if (qualified)
         x = lookup_qualified(scope.entity, tokens.identifier(name),
                              LookupFilter::Any);
@@ -3037,7 +3042,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
            was before */
         if (!written.empty() || !qualified) {
             AnalysisResult refused = not_supported(id, "temp.names");
-            template_name_detail(name, x, x.entity);
+            template_name_detail(name, x, declared_or_none(x.entity));
             return refused;
         }
         return AnalysisResult::WellFormed;
@@ -3047,8 +3052,9 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
            ([temp.over]/1's "checking of any explicit template
            arguments"): not analysed */
         OwnedArray<TemplateRef> group;
-        function_template_overloads(function_templates[function_template].name,
-                                    group);
+        function_template_overloads(
+            declared_or_none(function_templates[function_template].name),
+            group);
         /* [namespace.udir]/6: and those of the namespaces a using-directive
            nominates (LLVM's static encodeCrel<Is64>(ArrayRef) beside
            ELF::encodeCrel<Is64, RelocsTy, F> under using namespace
@@ -3063,7 +3069,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
             name_uses.resize(uses_before);
             for (EntityIndex held : declared) {
                 OwnedArray<TemplateRef> extra;
-                function_template_overloads(held, extra);
+                function_template_overloads(declared_or_none(held), extra);
                 for (TemplateRef g : extra)
                     if (g != group[0])
                         group.append(g);
@@ -3565,9 +3571,9 @@ AnalysisResult SemanticAnalysis::template_call(
     EntityIndex known_name{};
     if (!adl_only)
         known_name = function_templates[function_template].name;
-    if (!qualified &&
-        (!argument_dependent_lookup(tokens.identifier(name), types, others,
-                                    known_name, adl_templates)))
+    if (!qualified && (!argument_dependent_lookup(
+                          tokens.identifier(name), types, others,
+                          declared_or_none(known_name), adl_templates)))
         return not_supported_because(
             n, "basic.lookup.argdep",
             "argument-dependent lookup for a template call that failed");
@@ -3575,11 +3581,12 @@ AnalysisResult SemanticAnalysis::template_call(
     CheckedSpan<const ExpressionMeaning> meanings(early.data(), early.size());
     OwnedArray<TemplateRef> group;
     if (!adl_only)
-        function_template_overloads(function_templates[function_template].name,
-                                    group);
+        function_template_overloads(
+            declared_or_none(function_templates[function_template].name),
+            group);
     for (EntityIndex held : adl_templates) {
         OwnedArray<TemplateRef> extra;
-        function_template_overloads(held, extra);
+        function_template_overloads(declared_or_none(held), extra);
         for (TemplateRef g : extra) {
             bool present = false;
             for (TemplateRef existing : group)
@@ -3603,7 +3610,7 @@ AnalysisResult SemanticAnalysis::template_call(
         name_uses.resize(uses_before);
         for (EntityIndex held : declared) {
             OwnedArray<TemplateRef> extra;
-            function_template_overloads(held, extra);
+            function_template_overloads(declared_or_none(held), extra);
             for (TemplateRef g : extra) {
                 bool present = false;
                 for (TemplateRef existing : group)
@@ -3687,14 +3694,14 @@ AnalysisResult SemanticAnalysis::template_call(
         }
     }
     if (!template_id && !adl_only)
-        inline_set_functions(function_templates[function_template].name,
-                             functions);
+        inline_set_functions(
+            declared_of(function_templates[function_template].name), functions);
     /* [basic.lookup.argdep]/4: the lookup in an associated namespace takes
        "(possibly overloaded) functions and function templates": the
        functions declared beside a template found there too */
     if (!template_id)
         for (EntityIndex held : adl_templates)
-            inline_set_functions(held, functions);
+            inline_set_functions(declared_of(held), functions);
     /* [namespace.udir]/6: those of the other namespaces unqualified lookup
        found */
     if (!template_id)
@@ -3714,13 +3721,13 @@ AnalysisResult SemanticAnalysis::template_call(
         name_uses.resize(uses_before);
         for (EntityIndex d : declared) {
             if (entity_table[d].kind == Entity::Kind::Function &&
-                is_namespace(entity_table[d].enclosing))
+                is_namespace(declared_or_none(entity_table[d].enclosing)))
                 others.append(d);
             /* a namespace that declares templates of the name has them
                under a held name: the functions beside them too
                (LLVM's llvm::unwrap and llvm::object::unwrap) */
             else if (entity_table[d].held_by_template)
-                inline_set_functions(d, functions);
+                inline_set_functions(declared_of(d), functions);
         }
     }
     /* [basic.lookup.argdep]/3: the non-template functions argument-dependent
@@ -3798,8 +3805,9 @@ AnalysisResult SemanticAnalysis::template_call(
                function is selected by overload resolution." */
             EntityIndex c = candidates[chosen].function;
             VTRY_SET(r, deleted_use(name, function_of(c)));
-            r = with_value(overloaded_callee, name,
-                           [&] { return named_entity(name, c, f); });
+            r = with_value(overloaded_callee, name, [&] {
+                return named_entity(name, declared_of(c), f);
+            });
             return r;
         }
         const struct FunctionTemplate ft =
@@ -3942,8 +3950,9 @@ AnalysisResult SemanticAnalysis::template_call(
     AnalysisResult r = AnalysisResult::WellFormed;
     /* no claim is made about the name, whose declaration clang finds is
        the template's */
-    r = with_value(overloaded_callee, name,
-                   [&] { return named_entity(name, specialization, f); });
+    r = with_value(overloaded_callee, name, [&] {
+        return named_entity(name, declared_of(specialization), f);
+    });
     return r;
 }
 

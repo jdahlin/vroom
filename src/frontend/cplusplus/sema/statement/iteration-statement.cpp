@@ -118,7 +118,9 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     }
     function_state.loops++;
     function_state.breakable++;
-    result = worse(result, substatement(n.body(), statement_scope, body));
+    result =
+        worse(result,
+              substatement(n.body(), declared_or_none(statement_scope), body));
     function_state.loops--;
     function_state.breakable--;
     current_scope = outer;
@@ -147,7 +149,7 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     declaration = statement_node(SemanticNode::Kind::DeclarationStatement, at,
                                  v.index(), value.node);
     variable = ExpressionMeaning();
-    return named_entity(at, v, variable, false);
+    return named_entity(at, declared_of(v), variable, false);
 }
 
 /* [stmt.ranged]/1: begin-expr or end-expr (name begin or end) for range,
@@ -213,7 +215,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             OwnedArray<TemplateRef> group;
             for (EntityIndex held : templates) {
                 OwnedArray<TemplateRef> one;
-                function_template_overloads(held, one);
+                function_template_overloads(declared_or_none(held), one);
                 for (TemplateRef t : one)
                     if (!function_templates[t].hidden_friend)
                         group.append(t);
@@ -222,7 +224,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             for (EntityIndex e : found)
                 overload_set(function_or_none(e), functions);
             for (EntityIndex held : templates)
-                inline_set_functions(held, functions);
+                inline_set_functions(declared_of(held), functions);
             OwnedArray<OverloadCandidate> candidates;
             OwnedArray<uint32_t> first_arguments;
             OwnedArray<TemplateArgument> all;
@@ -249,7 +251,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             }
             f = ExpressionMeaning();
             overloaded_callee = at;
-            r = named_entity(at, selected, f, false);
+            r = named_entity(at, declared_of(selected), f, false);
             overloaded_callee = {};
             if (r != AnalysisResult::WellFormed)
                 return r;
@@ -265,7 +267,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                               "stmt.ranged");
         f = ExpressionMeaning();
         overloaded_callee = at;
-        r = named_entity(at, set[0], f, false);
+        r = named_entity(at, declared_of(set[0]), f, false);
         overloaded_callee = {};
         if (r != AnalysisResult::WellFormed)
             return r;
@@ -525,7 +527,8 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     SemanticIndex body = {};
     function_state.loops++;
     function_state.breakable++;
-    result = substatement(last_element(n.elements()), statement_scope, body);
+    result = substatement(last_element(n.elements()),
+                          declared_or_none(statement_scope), body);
     function_state.loops--;
     function_state.breakable--;
     SemanticIndex pair[2] = {variable, body};

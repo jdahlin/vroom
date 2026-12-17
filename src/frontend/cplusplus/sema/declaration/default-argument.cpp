@@ -58,14 +58,16 @@ void SemanticAnalysis::block_defaults_restore(sema::Scope scope)
     }
 }
 
-AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
+AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
+                                                   sema::Declared f_declared,
                                                    Entity::Kind kind,
                                                    bool specialization)
 {
+    EntityIndex f = f_declared;
     bool in_block = kind == Entity::Kind::Function && f && !specialization &&
                     !analysing_member_defaults && at_block_scope() &&
                     current_scope == block_defaults_scope &&
-                    is_namespace(entity_table[f].enclosing);
+                    is_namespace(declared_or_none(entity_table[f].enclosing));
     if (in_block)
         block_defaults_open(function_of(f));
     /* /4: a declaration in another scope has its own set: its arguments
@@ -142,9 +144,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
        instantiation's scope wherever the call that names it is) */
     /* (another scope's set is analysed whatever calls are judged by) */
     if ((x.unknown_defaults && !own_set) ||
-        (!specialization && ((!is_namespace(x.enclosing) && !member) ||
-                             (at_block_scope() && !member && !in_block) ||
-                             (function_state.active && !in_block))))
+        (!specialization &&
+         ((!is_namespace(declared_or_none(x.enclosing)) && !member) ||
+          (at_block_scope() && !member && !in_block) ||
+          (function_state.active && !in_block))))
         return not_supported_because(
             n, "dcl.fct.default",
             "a default argument on this kind of function declaration");
@@ -572,7 +575,7 @@ bool SemanticAnalysis::callee_using_scope_of(SyntaxElement callee,
     LookupResult space = lookup_unqualified(
         tokens.identifier(first_element(qual.elements()).token()),
         LookupFilter::Any);
-    if (!space.entity || !is_namespace(space.entity))
+    if (!space.entity || !is_namespace(declared_or_none(space.entity)))
         return false;
     uint32_t name = tokens.identifier(last_element(callee.elements()).token());
     LookupResult r =

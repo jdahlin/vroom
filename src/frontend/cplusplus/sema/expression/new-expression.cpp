@@ -223,7 +223,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
        deallocation's) has the functions alone */
     if (found.unknown && !found.ambiguous &&
         function_template_of(found.unknown_entity)) {
-        inline_set_functions(found.unknown_entity, set);
+        inline_set_functions(declared_of(found.unknown_entity), set);
         if (templates)
             templates.value() = found.unknown_entity;
         if (set.empty() && !templates)
@@ -334,7 +334,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                             first_arguments, all));
         else {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(templates, group);
+            function_template_overloads(declared_or_none(templates), group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
                             candidates, first_arguments, all));
@@ -492,7 +492,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            can also be used in the type-specifier-seq in the new-type-id or
            type-id of a new-expression": the guides decide, from the
            new-initializer ([over.match.class.deduct]) */
-        TemplateRef ct = class_template_for_deduction(named);
+        TemplateRef ct = class_template_for_deduction(declared_or_none(named));
         if (ct && !function_templates[ct].is_alias && !bound && init &&
             !init.is_token()) {
             EntityIndex deduced_c{};
@@ -856,7 +856,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                             first_arguments, all));
         else if (templates) {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(templates, group);
+            function_template_overloads(declared_or_none(templates), group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
                             candidates, first_arguments, all));

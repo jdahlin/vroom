@@ -83,7 +83,8 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                          "no qualifier or identifier");
         VTRY_VALUE(ns,
                    nested_name_specifier(qualified.nested_name_specifier()));
-        if (!is_class_entity(ns.entity) && !is_namespace(ns.entity))
+        if (!is_class_entity(ns.entity) &&
+            !is_namespace(declared_or_none(ns.entity)))
             return not_supported_because(n, "temp.class",
                                          "a qualified class template in a "
                                          "scope not a class or namespace");
@@ -190,7 +191,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             LookupResult found =
                 lookup_unqualified(leading, LookupFilter::Scopes);
             if (found.entity && !found.unknown && !found.ambiguous &&
-                is_namespace(found.entity))
+                is_namespace(declared_or_none(found.entity)))
                 return ill_formed_at_token(
                     t,
                     "in a using-declaration used as a member-declaration, "
@@ -552,7 +553,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                 n, "temp.class",
                 "a class template declaration of a name a declaration not "
                 "analysed holds");
-            last_unsupported_held_by(held);
+            last_unsupported_held_by(declared_or_none(held));
             return refused;
         }
         if (!ct || function_templates[ct].name != held ||
@@ -608,9 +609,9 @@ void SemanticAnalysis::template_member_elaborated_classes(
     size_t parameter_count)
 {
     EntityIndex around = outer;
-    while (around && !is_namespace(around))
+    while (around && !is_namespace(declared_or_none(around)))
         around = entity_table[around].enclosing;
-    if (!is_namespace(around))
+    if (!is_namespace(declared_or_none(around)))
         return;
     auto members = specifier.class_specifier().member_specification();
     /* the class-head: the template's own name (its injected-class-name,

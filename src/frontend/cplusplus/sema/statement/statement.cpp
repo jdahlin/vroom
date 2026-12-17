@@ -541,12 +541,14 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
  * statement's condition, whose names the substatement's outermost block
  * shall not redeclare ([basic.scope.block]/3).
  */
-AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
-                                              EntityIndex conflicts,
-                                              SemanticIndex &built)
+AnalysisResult
+SemanticAnalysis::substatement(SyntaxElement s,
+                               Optional<sema::Declared> conflicts_declared,
+                               SemanticIndex &built)
 {
+    EntityIndex conflicts = index_of(conflicts_declared);
     if (s.is(SyntaxKind::CompoundStatement))
-        return compound_statement(s, conflicts, built);
+        return compound_statement(s, declared_or_none(conflicts), built);
     if (!s.is(SyntaxKind::SimpleDeclaration))
         return statement(s, built);
     SemanticIndex declaration = {};
@@ -554,7 +556,7 @@ AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
     {
         ScopedValue in_block(current_scope);
         ScopedValue claimable(declarations_claimable);
-        open_scope(conflicts, false);
+        open_scope(declared_or_none(conflicts), false);
         /* a claim just after it would be outside the implied block */
         declarations_claimable = false;
         r = statement(s, declaration);

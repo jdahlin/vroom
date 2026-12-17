@@ -376,7 +376,8 @@ bool SemanticAnalysis::visible_conversion_functions(
     OwnedArray<TemplateRef> own_templates;
     if (templates)
         for (size_t k = templates_first; k < templates_own_end; k++)
-            function_template_overloads(templates.value()[k], own_templates);
+            function_template_overloads(declared_or_none(templates.value()[k]),
+                                        own_templates);
     for (sema::Base base_index : c.bases()) {
         const sema::Class b = base_index.cls();
         if (entity_table[b].kind != Entity::Kind::ClassType)
@@ -396,7 +397,7 @@ bool SemanticAnalysis::visible_conversion_functions(
             size_t kept = templates_before;
             for (size_t k = templates_before; k < all.size(); k++) {
                 OwnedArray<TemplateRef> group;
-                function_template_overloads(all[k], group);
+                function_template_overloads(declared_or_none(all[k]), group);
                 bool hidden = false;
                 for (TemplateRef g : group)
                     for (TemplateRef own : own_templates) {
@@ -517,7 +518,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
         QualifiedType::make(referenced.unqualified(), cv_none);
     for (EntityIndex held : conv_templates) {
         OwnedArray<TemplateRef> group;
-        function_template_overloads(held, group);
+        function_template_overloads(declared_or_none(held), group);
         for (TemplateRef g : group) {
             /* (an explicit one's default template arguments, substituted
                here, may need what the type converted to has not: llvm-libc's
@@ -859,7 +860,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
             bool all =
                 visible_conversion_functions(class_of(c), functions, templates);
             for (EntityIndex held : templates)
-                function_template_overloads(held, group);
+                function_template_overloads(declared_or_none(held), group);
             if (!all || group.size() > 1)
                 why = "an aggregate prvalue, one of several conversion "
                       "function templates";

@@ -281,7 +281,7 @@ AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
     LookupResult found;
     if (qualifier) {
         VTRY_VALUE(scope, nested_name_specifier(qualifier));
-        if (!is_namespace(scope.entity))
+        if (!is_namespace(declared_or_none(scope.entity)))
             return not_supported_because(
                 at, "basic.lookup.udir",
                 "a namespace name qualified by something not a namespace");

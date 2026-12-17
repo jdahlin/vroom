@@ -88,7 +88,7 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
     if (found.unknown &&
         found.unknown_by != EntityDetails::HeldCause::Refused) {
         name_held_detail(t, found.unknown_by);
-        last_unsupported_held_by(found.unknown_entity);
+        last_unsupported_held_by(declared_or_none(found.unknown_entity));
     } else if (found.unknown_entity &&
                entity_table[found.unknown_entity].template_record &&
                !entity_table[found.unknown_entity].held_by_template)
@@ -100,7 +100,7 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
     else if (found.unknown_entity) {
         name_unsupported_detail(t, "is declared by a declaration with no "
                                    "rules yet");
-        last_unsupported_held_by(found.unknown_entity);
+        last_unsupported_held_by(declared_or_none(found.unknown_entity));
     } else {
         if (found.unknown)
             name_unsupported_detail(t, "has no declaration the analysis knows: "
@@ -191,7 +191,7 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
 bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
                                               sema::Scope target) const
 {
-    if (!is_namespace(scope) || scope.encloses(target))
+    if (!is_namespace(declared_or_none(scope)) || scope.encloses(target))
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
@@ -223,7 +223,7 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
     /* (a class's members are declared in it, or by a declaration in its
        namespace that defines it) */
     sema::Scope target = nominated;
-    if (!is_namespace(target))
+    if (!is_namespace(declared_or_none(target)))
         target = target.innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {
         if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
@@ -234,7 +234,8 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            definition, or target reaches its own namespace by a
            using-directive (X::X() at the global scope declares no X of
            N::N) */
-        bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
+        bool strictly_enclosing = is_namespace(declared_or_none(u.scope)) &&
+                                  u.scope != target &&
                                   scope_at(u.scope).encloses(target);
         if (!strictly_enclosing)
             return true;
@@ -328,10 +329,11 @@ const char *template_name_names(const Entity &e)
 
 /* the last refusal of a template-id whose template-name at t is no
    template the use wants: why lookup found nothing, or what it found */
-void SemanticAnalysis::template_name_detail(TokenIndex t,
-                                            const LookupResult &found,
-                                            EntityIndex named)
+void SemanticAnalysis::template_name_detail(
+    TokenIndex t, const LookupResult &found,
+    Optional<sema::Declared> named_declared)
 {
+    EntityIndex named = index_of(named_declared);
     if (!found.entity) {
         name_lookup_detail(t, found);
         return;
@@ -402,8 +404,10 @@ void SemanticAnalysis::last_unsupported_detail(const char *text, size_t size)
     unsupported[unsupported.size() - 1].detail = detail.c_str();
 }
 
-void SemanticAnalysis::last_unsupported_held_by(EntityIndex e)
+void SemanticAnalysis::last_unsupported_held_by(
+    Optional<sema::Declared> e_declared)
 {
+    EntityIndex e = index_of(e_declared);
     if (!e)
         return;
     UnsupportedConstruct &u = unsupported[unsupported.size() - 1];

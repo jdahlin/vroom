@@ -25,9 +25,10 @@ namespace cplusplus
 
 /* (the type's entity: 1 auto, 2 decltype(auto), with the concept's entity
    above those two bits) */
-QualifiedType SemanticAnalysis::placeholder_type(bool decltype_auto,
-                                                 EntityIndex named_concept)
+QualifiedType SemanticAnalysis::placeholder_type(
+    bool decltype_auto, Optional<sema::Declared> named_concept_declared)
 {
+    EntityIndex named_concept = index_of(named_concept_declared);
     uint32_t which = named_concept.index() << 2 | 1;
     if (decltype_auto)
         which = named_concept.index() << 2 | 2;
@@ -486,7 +487,8 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
                 at, "dcl.type.auto.deduct",
                 "an operand whose decltype(auto) type cannot be determined");
         replacement = deduced;
-        return placeholder_constraint(at, named_concept, replacement);
+        return placeholder_constraint(at, declared_or_none(named_concept),
+                                      replacement);
     }
     if (!invented_parameter) {
         invented_parameter = new_typedef(0, global_scope());
@@ -527,7 +529,8 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
                 "class template argument deduction in this context");
     }
     deduced = replace_placeholder(declared, replacement);
-    return placeholder_constraint(at, named_concept, replacement);
+    return placeholder_constraint(at, declared_or_none(named_concept),
+                                  replacement);
 }
 
 /*
@@ -537,8 +540,10 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
  * satisfied."  ([temp.param]/4: of C, C<U>.)
  */
 AnalysisResult SemanticAnalysis::placeholder_constraint(
-    SyntaxRef at, EntityIndex named_concept, QualifiedType u)
+    SyntaxRef at, Optional<sema::Declared> named_concept_declared,
+    QualifiedType u)
 {
+    EntityIndex named_concept = index_of(named_concept_declared);
     if (!named_concept)
         return AnalysisResult::WellFormed;
     bool satisfied = false;
@@ -926,7 +931,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
         contains_placeholder(declared, decltype_auto, named_concept);
         VTRY(r,
              placeholder_constraint(
-                 at, named_concept,
+                 at, declared_or_none(named_concept),
                  QualifiedType::make(
                      type_table.fundamental(FundamentalType::Void), cv_none)));
     } else {
@@ -1158,7 +1163,7 @@ SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
 {
     EntityIndex c = qualifier.value_or(current_scope);
     while (c && entity_table[c].kind != Entity::Kind::ClassType &&
-           !is_namespace(c))
+           !is_namespace(declared_or_none(c)))
         c = entity_table[c].enclosing;
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return {};

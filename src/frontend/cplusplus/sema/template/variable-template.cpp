@@ -15,7 +15,8 @@ namespace cplusplus
 
 TemplateRef SemanticAnalysis::variable_template_of(EntityIndex e) const
 {
-    return template_of_form(e, &FunctionTemplate::is_variable);
+    return template_of_form(declared_or_none(e),
+                            &FunctionTemplate::is_variable);
 }
 
 /*
@@ -487,7 +488,8 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
            called, is this->name<...>, which [expr.ref]/6.3.2 allows only
            before a call */
         bool all_nonstatic =
-            n.simple_template_id() && nonstatic_member_templates_alone(named);
+            n.simple_template_id() &&
+            nonstatic_member_templates_alone(declared_or_none(named));
         if (all_nonstatic && entity_table[named].kind == Entity::Kind::Function)
             for (EntityIndex o : overloads_of(named))
                 all_nonstatic =
@@ -519,7 +521,7 @@ AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
     VTRY_SET(
         r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     size_t uses_before = name_uses.size();
-    r = named_entity(first_element(n.elements()).token(), e, m);
+    r = named_entity(first_element(n.elements()).token(), declared_of(e), m);
     /* (clang's lookup of the name finds the template, no claim here) */
     name_uses.resize(uses_before);
     return r;

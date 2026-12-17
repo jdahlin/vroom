@@ -481,7 +481,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                a namespace, static, or of a block, automatic): the name
                designates a member of that variable, no this needed */
             ExpressionMeaning variable;
-            VTRY(r, named_entity(at, object, variable, false));
+            VTRY(r, named_entity(at, declared_of(object), variable, false));
             VTRY_SET(r, member_access(at, declared_of(e), variable));
             m = variable;
             return AnalysisResult::WellFormed;
@@ -1149,7 +1149,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             written_id.is(SyntaxKind::SimpleTemplateId,
                           SyntaxKind::TemplateId)) {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(member_templates_of(e), group);
+            function_template_overloads(
+                declared_or_none(member_templates_of(e)), group);
             EntityIndex specialization = {};
             VTRY(sr, member_template_specialization(n, written_id, name, group,
                                                     specialization, true));

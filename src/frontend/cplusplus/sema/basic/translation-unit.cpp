@@ -492,8 +492,10 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         if (kind == Entity::Kind::Function && holder &&
             entity_table[holder].kind == Entity::Kind::None &&
             entity_table[holder].held_by_template) {
-            beside_template = function_beside_template(holder, type, scope);
-            if (!beside_template && function_beside_template(holder, type))
+            beside_template =
+                function_beside_template(declared_of(holder), type, scope);
+            if (!beside_template &&
+                function_beside_template(declared_of(holder), type))
                 return ill_formed_at_token(
                     id,
                     "the member a qualified declarator-id declares again "
@@ -580,7 +582,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [basic.link]/7: a member of the namespace declared in a block before,
            whose name was not bound: this declaration is of that entity, and
            binds the name */
-        if (!prior && is_namespace(scope) &&
+        if (!prior && is_namespace(declared_or_none(scope)) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             for (EntityIndex e : block_declared)
                 if (entity_table[e].enclosing == scope &&
@@ -609,7 +611,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            declared with the same name as a variable in global scope, unless
            both declarations denote the same entity" (a global variable of
            C language linkage is the variable this one redeclares) */
-        if (c_language && !scope.global() && is_namespace(scope) &&
+        if (c_language && !scope.global() &&
+            is_namespace(declared_or_none(scope)) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             if (EntityIndex g = entity_table.find(0, name))
                 if (entity_table[g].kind == Entity::Kind::Variable &&
@@ -621,7 +624,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         "declared with the same name as a variable in "
                         "global scope",
                         "dcl.link");
-        if (!prior && c_language && is_namespace(scope) &&
+        if (!prior && c_language && is_namespace(declared_or_none(scope)) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             if (EntityIndex e = entity_table.find_c_linkage(name, kind)) {
                 const Entity &x = entity_table[e];
@@ -671,7 +674,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     bool joined_using_set =
         prior && !qualified && entity_table.bound_by_using(scope, name);
     if (joined_using_set) {
-        if (c_language && is_namespace(scope) &&
+        if (c_language && is_namespace(declared_or_none(scope)) &&
             kind == Entity::Kind::Function &&
             entity_table[prior].kind == Entity::Kind::None &&
             entity_table[prior].held_by_template &&
@@ -727,7 +730,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 id, declared_of(prior), scope, kind, type);
             conflict != AnalysisResult::WellFormed)
             return conflict;
-        bool join = kind == Entity::Kind::Function && is_namespace(scope) &&
+        bool join = kind == Entity::Kind::Function &&
+                    is_namespace(declared_or_none(scope)) &&
                     entity_table[prior].kind == Entity::Kind::None &&
                     entity_table[prior].held_by_template &&
                     function_template_of(prior);
@@ -758,11 +762,12 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             !scope.namespace_scope() &&
             entity_table[scope].kind != Entity::Kind::ClassType && !qualified &&
             entity_table[prior].kind == Entity::Kind::Function &&
-            is_namespace(entity_table[prior].enclosing) &&
+            is_namespace(declared_or_none(entity_table[prior].enclosing)) &&
             same_signature(function_of(prior), type))
             prior = {};
         else if (!join && kind == Entity::Kind::Function &&
-                 is_namespace(scope) && !c_language && !qualified &&
+                 is_namespace(declared_or_none(scope)) && !c_language &&
+                 !qualified &&
                  entity_table[prior].kind == Entity::Kind::Function &&
                  entity_table[prior].enclosing != scope) {
             using_tail = prior;
@@ -1110,7 +1115,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 "a function beside an unusable function template of its name");
         held_name = prior;
         prior = 0;
-        prior = function_beside_template(held_name, type);
+        prior = function_beside_template(declared_of(held_name), type);
         if (!prior && !qualified) {
             /* [namespace.memdef]/3: a function a friend declaration
                declared first, its name not bound: it is now one of the
@@ -1420,7 +1425,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
        of the innermost enclosing namespace, the same function as that
        namespace's) */
     sema::Scope home = scope_at(scope);
-    if (!is_namespace(scope) &&
+    if (!is_namespace(declared_or_none(scope)) &&
         entity_table[scope].kind != Entity::Kind::ClassType)
         home = scope.innermost_namespace();
     OwnedArray<EntityIndex> introduced;
@@ -1739,7 +1744,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                          "a block declaration over an "
                                          "unanalysed or using-declared name");
         /* a local entity of the block: [basic.scope.declarative]/4 */
-        if (!is_namespace(x.enclosing))
+        if (!is_namespace(declared_or_none(x.enclosing)))
             return ill_formed_at_token(id,
                                        "declarations of the same name in a "
                                        "declarative region shall all refer "
@@ -1768,12 +1773,13 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         const Entity &x = entity_table[visible.entity];
         bool has_linkage = (x.kind == Entity::Kind::Function ||
                             x.kind == Entity::Kind::Variable) &&
-                           is_namespace(x.enclosing);
+                           is_namespace(declared_or_none(x.enclosing));
         if (has_linkage && x.enclosing == space) {
             /* found there, or through a block's declaration of it; not
                through a using-declaration or using-directive */
             if (entity_table.bound_by_using(visible.found_in, name) ||
-                (is_namespace(visible.found_in) && visible.found_in != space))
+                (is_namespace(declared_or_none(visible.found_in)) &&
+                 visible.found_in != space))
                 return not_supported_because(declaration, "basic.link",
                                              "a block extern found through a "
                                              "using declaration or directive");
@@ -1801,7 +1807,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                kind it is no redeclaration either, and the block declares
                a new entity of the namespace */
             using_ignored = true;
-        } else if ((!is_namespace(visible.found_in) &&
+        } else if ((!is_namespace(declared_or_none(visible.found_in)) &&
                     entity_table[visible.found_in].kind !=
                         Entity::Kind::ClassType) ||
                    visible.found_in == space) {
@@ -1970,7 +1976,7 @@ QualifiedType SemanticAnalysis::block_type_of(sema::Variable variable) const
     QualifiedType type = entity_table[variable].type;
     if (block_types.empty())
         return type;
-    for (EntityIndex s = current_scope; s && !is_namespace(s);
+    for (EntityIndex s = current_scope; s && !is_namespace(declared_or_none(s));
          s = entity_table[s].enclosing)
         for (const BlockType &b : block_types)
             if (b.scope == s && b.entity == variable)
@@ -2124,8 +2130,11 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     return AnalysisResult::WellFormed;
 }
 
-sema::Scope SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
+sema::Scope
+SemanticAnalysis::open_scope(Optional<sema::Declared> conflicts_declared,
+                             bool parameters)
 {
+    EntityIndex conflicts = index_of(conflicts_declared);
     const sema::ScopeDeclaration s = new_block_scope(current_scope);
     entity_table[s].conflicts = conflicts;
     entity_table[s].parameter_scope = parameters;

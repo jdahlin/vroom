@@ -652,7 +652,7 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, sema::Function f)
     Entity &x = entity_table[f];
     if (!x.inline_ || x.constexpr_ || x.placeholder_return || x.virtual_ ||
         x.member_definition_needed || x.member_body_deferred ||
-        instantiation_depth || !is_namespace(x.enclosing) ||
+        instantiation_depth || !is_namespace(declared_or_none(x.enclosing)) ||
         !current_scope.namespace_scope() ||
         (x.gnu_flags &
          (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
@@ -980,7 +980,8 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         if (sole.is_identifier()) {
             LookupResult found = lookup_unqualified(
                 tokens.identifier(sole.token()), LookupFilter::Any);
-            ct = class_template_for_deduction(found.unknown_entity);
+            ct = class_template_for_deduction(
+                declared_or_none(found.unknown_entity));
         } else if (sole.is(SyntaxKind::SimpleTypeSpecifier) &&
                    sole.size() == 2 &&
                    first_element(sole.elements())
@@ -992,12 +993,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 uint32_t nm =
                     tokens.identifier(last_element(sole.elements()).token());
                 EntityIndex held = {};
-                if (is_namespace(ns.entity))
+                if (is_namespace(declared_or_none(ns.entity)))
                     held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
                                .unknown_entity;
                 else if (is_class_entity(ns.entity))
                     held = entity_table.find(ns.entity, nm);
-                ct = class_template_for_deduction(held);
+                ct = class_template_for_deduction(declared_or_none(held));
             }
         }
         if (ct && !function_templates[ct].is_alias) {
@@ -1181,7 +1182,8 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     TemplateRef deduced_template = {};
     if (!definition && !ctad_done) {
         if (EntityIndex named = placeholder_class_template(written_type))
-            deduced_template = class_template_for_deduction(named);
+            deduced_template =
+                class_template_for_deduction(declared_or_none(named));
     }
     if (deduced_template && function_templates[deduced_template].is_alias)
         deduced_template = {};
@@ -1812,8 +1814,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         ScopedValue keep_declared(last_declared);
         ScopedValue<sema::Scope> in_class(current_scope, m.qualifier);
         ScopedValue<bool> as_member(analysing_member_defaults, true);
-        AnalysisResult added =
-            default_arguments(declaration, defined, Entity::Kind::Function);
+        AnalysisResult added = default_arguments(
+            declaration, declared_of(defined), Entity::Kind::Function);
         if (added != AnalysisResult::WellFormed)
             entity_table[defined].unknown_defaults = true;
         return added;
@@ -1824,11 +1826,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        specialization's is: [temp.mem]) */
     if (function_qualified() &&
         !(instantiating &&
-          !is_namespace(
+          !is_namespace(declared_or_none(
               entity_table[instantiations[InstantiationRef::from_number(
                                               instantiating)]
                                .template_entity]
-                  .enclosing)))
+                  .enclosing))))
         return ill_formed_at_token(m.id,
                                    "a function type with a cv-qualifier-seq "
                                    "shall appear only as the function type "
@@ -2059,7 +2061,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (r == AnalysisResult::WellFormed &&
             !(kind == Entity::Kind::Function &&
               entity_table[declared_entity].instantiation)) {
-            r = default_arguments(declaration, declared_entity, kind);
+            r = default_arguments(declaration, declared_of(declared_entity),
+                                  kind);
             if (r != AnalysisResult::WellFormed &&
                 kind == Entity::Kind::Function && declared_entity) {
                 entity_table[declared_entity].unknown_defaults = true;
@@ -2146,7 +2149,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "init_priority applies only to variables",
                               "ext.gnu");
         if (x.kind != Entity::Kind::Variable || x.automatic ||
-            !is_namespace(x.enclosing) || !element_class(x.type))
+            !is_namespace(declared_or_none(x.enclosing)) ||
+            !element_class(x.type))
             /* (clang: "can only use 'init_priority' attribute on
                file-scope definitions of objects of class type") */
             return ill_formed(declaration,
@@ -2355,7 +2359,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         (kind == Entity::Kind::Variable ||
          (kind == Entity::Kind::TypedefName && has_variable_bound(type))) &&
         declared_in_scope == current_scope &&
-        !is_namespace(entity_table[declared_entity].enclosing))
+        !is_namespace(
+            declared_or_none(entity_table[declared_entity].enclosing)))
         block_variables.append(declared_entity);
     /* [class.dtor]/16, [dcl.fct.def.delete]/2: "the destructor is
        potentially invoked" for an object defined here: a deleted one is

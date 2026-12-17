@@ -116,7 +116,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                               .is(SyntaxKind::DeclSpecifierSeq);
         bool constructor = t.special == Entity::SpecialMember::Constructor;
         SyntaxRef conversion;
-        if (!is_namespace(t.enclosing))
+        if (!is_namespace(declared_or_none(t.enclosing)))
             conversion = conversion_function_id_of(ft.declarator);
         AnalysisResult r = AnalysisResult::WellFormed;
         bool lambda = ft.declarator.is(SyntaxKind::LambdaExpression);
@@ -177,7 +177,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             stage = DeclaratorStage;
             /* (a member function template's cv-qualifier-seq,
                [temp.mem]) */
-            member_template_declarator(2 * !is_namespace(t.enclosing));
+            member_template_declarator(
+                2 * !is_namespace(declared_or_none(t.enclosing)));
             ScopedValue<bool> own_declarator(substituting_function_declarator,
                                              true);
             if (constructor)
@@ -263,7 +264,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                 }
                 SubstitutionMark default_mark = mark_substitution();
                 substituting++;
-                checked = default_arguments(ft.declarator, e,
+                checked = default_arguments(ft.declarator, declared_of(e),
                                             Entity::Kind::Function, true);
                 substituting--;
                 if (checked != AnalysisResult::WellFormed) {
@@ -590,12 +591,14 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     /* a member function template's definition, in its class
        ([temp.mem]): its declarator's cv-qualifier-seq the member's */
     member_template_declarator(
-        2 * !is_namespace(entity_table[template_entity].enclosing));
+        2 * !is_namespace(
+                declared_or_none(entity_table[template_entity].enclosing)));
     /* (defined outside its class, [temp.mem]/1: its qualified declarator-id
        is at the scope of the template-parameters' names; so is a function
        template's defined by a namespace-qualified declarator-id) */
     if (ft.definition != ft.declarator ||
-        (is_namespace(entity_table[template_entity].enclosing) &&
+        (is_namespace(
+             declared_or_none(entity_table[template_entity].enclosing)) &&
          ft.definition.is(SyntaxKind::FunctionDefinition) &&
          out_of_class_nested(ft.definition)))
         template_member_scope = instantiations.at_index(index).scope;
@@ -696,7 +699,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
                          body_failures.size());
     }
     explicit_instantiation_verdict(
-        instantiations.at_index(index).specialization, r,
+        declared_of(instantiations.at_index(index).specialization), r,
         entity_table[instantiations.at_index(index).specialization]
             .details()
             .unsupported_body,
@@ -1640,8 +1643,10 @@ bool SemanticAnalysis::implicitly_instantiated_class(sema::Class c) const
            !explicitly_specialized_class(c);
 }
 
-AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
+AnalysisResult
+SemanticAnalysis::define_member_enumeration(sema::Declared e_declared)
 {
+    EntityIndex e = e_declared;
     if (!e || entity_table[e].kind != Entity::Kind::Enumeration)
         return AnalysisResult::WellFormed;
     /* (one whose deferred definition was analysed: its verdict) */
@@ -1712,8 +1717,9 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
    where the completeness of its type matters ([basic.types]/6: an array of
    unknown bound declared in the class may get its bound from the
    definition): a member e of such a type, its waiting definition made now */
-void SemanticAnalysis::complete_static_member_array(EntityIndex e)
+void SemanticAnalysis::complete_static_member_array(sema::Declared e_declared)
 {
+    EntityIndex e = e_declared;
     if (!e || entity_table[e].kind != Entity::Kind::Variable ||
         entity_table[e].nonstatic_member)
         return;
@@ -1982,11 +1988,12 @@ void SemanticAnalysis::explicit_instantiation_record(sema::Declared e,
 }
 
 /* (ill-formed outranks not analysed: the first of each is kept) */
-void SemanticAnalysis::explicit_instantiation_verdict(EntityIndex e,
+void SemanticAnalysis::explicit_instantiation_verdict(sema::Declared e_declared,
                                                       AnalysisResult r,
                                                       uint32_t failure,
                                                       bool argument_dependent)
 {
+    EntityIndex e = e_declared;
     if (r == AnalysisResult::WellFormed)
         return;
     for (ExplicitInstantiationUnit &x : explicit_instantiations) {
@@ -2327,8 +2334,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                              independent_errors == independent_before;
             leave_instantiation(context);
             if (explicit_)
-                explicit_instantiation_verdict(explicit_class, r, failure,
-                                               dependent);
+                explicit_instantiation_verdict(declared_of(explicit_class), r,
+                                               failure, dependent);
             else if (r == AnalysisResult::IllFormed && dependent &&
                      b.function && entity_table[b.function].member_needed_by)
                 use_ill_formed(entity_table[b.function].member_needed_by);
@@ -2429,7 +2436,7 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
     /* (a member function template is inline, [class.mfct]/1; the
        definition's declarator may leave out the inline of an earlier
        declaration, [dcl.inline]/5) */
-    bool inline_ = s.inline_ || !is_namespace(t.enclosing);
+    bool inline_ = s.inline_ || !is_namespace(declared_or_none(t.enclosing));
     if ((inline_ && !t.inline_) || s.constexpr_ != t.constexpr_)
         return not_supported_because(
             declaration, "temp.inst",

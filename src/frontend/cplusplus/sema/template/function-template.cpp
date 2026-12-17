@@ -57,7 +57,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     if (!member_of && !defining_class && !function_state.active) {
         SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
         EntityIndex around = scope;
-        while (!is_namespace(around))
+        while (!is_namespace(declared_or_none(around)))
             around = entity_table[around].enclosing;
         if (id && id.is_identifier()) {
             head.scope = around;
@@ -317,7 +317,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                           "temp.fct");
     /* [temp.res]/6: the definition's constructs that depend on no
        template parameter, checked here */
-    if (defines && !defining_class && is_namespace(outer))
+    if (defines && !defining_class && is_namespace(declared_or_none(outer)))
         definition_checks(n, tail[1], tail[2 + trailing], first,
                           parameters.size());
     GnuAttributeSet attributes;
@@ -450,7 +450,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     EntityIndex prior = entity_table.find(outer, name);
     OwnedArray<TemplateRef> group;
     if (prior)
-        function_template_overloads(prior, group);
+        function_template_overloads(declared_or_none(prior), group);
     TemplateRef earlier;
     for (TemplateRef g : group) {
         /* [temp.friend]/9: a friend template constrained by an enclosing
@@ -484,7 +484,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
            ill-formed (clang's "declaration conflicts with target of using
            declaration" for a template too) */
         if (same && entity_table[f.entity].enclosing != outer &&
-            is_namespace(outer) && entity_table.bound_by_using(outer, name))
+            is_namespace(declared_or_none(outer)) &&
+            entity_table.bound_by_using(outer, name))
             return ill_formed(n,
                               "a function template declaration conflicts "
                               "with the target of a using-declaration in its "
@@ -717,8 +718,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* [namespace.udecl]/14: a function template may overload a function a
        using-declaration brought into the namespace (<cctype>'s isalnum
        before <locale>'s) */
-    bool used_here =
-        is_namespace(outer) && entity_table.bound_by_using(outer, name);
+    bool used_here = is_namespace(declared_or_none(outer)) &&
+                     entity_table.bound_by_using(outer, name);
     if (prior && local.empty() && own &&
         entity_table[prior].kind == Entity::Kind::Function &&
         (used_here || (entity_table[prior].enclosing == outer &&
@@ -790,7 +791,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         overloaded_written_expansion.clear();
         overloaded_written_at = 0;
         size_t uses_before = name_uses.size();
-        AnalysisResult named = named_entity(name, overload_target_choice, m);
+        AnalysisResult named =
+            named_entity(name, declared_of(overload_target_choice), m);
         name_uses.resize(uses_before);
         return named;
     }
@@ -829,7 +831,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         if (!found)
             return not_supported_because(n, "over.over", none);
         OwnedArray<TemplateRef> group;
-        function_template_overloads(function_templates[found].name, group);
+        function_template_overloads(
+            declared_or_none(function_templates[found].name), group);
         for (TemplateRef g : group)
             if (entity_table[function_templates[g].entity].nonstatic_member)
                 return not_supported_because(n, "over.over", none);
@@ -858,7 +861,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
                      function_templates[candidates[0].template_index].entity),
                  all.data() + first[0], all.size() - first[0], chosen));
         size_t uses_before = name_uses.size();
-        AnalysisResult named = named_entity(name, chosen, m);
+        AnalysisResult named = named_entity(name, declared_of(chosen), m);
         name_uses.resize(uses_before);
         return named;
     }
@@ -866,7 +869,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
     VTRY(r, instantiate(n, template_name_of(function_templates[ft].entity),
                         specified.data(), specified.size(), e));
     size_t uses_before = name_uses.size();
-    AnalysisResult named = named_entity(name, e, m);
+    AnalysisResult named = named_entity(name, declared_of(e), m);
     name_uses.resize(uses_before);
     return named;
 }

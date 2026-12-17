@@ -374,7 +374,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        declaration is evaluated leaves that declaration's claims placeable) */
     ScopedValue outer_claim_scope(claim_scope);
     ScopedValue outer_claim_place(claim_place);
-    sema::Scope parameters = open_scope(0, true);
+    sema::Scope parameters = open_scope({}, true);
     /* the scope the parameters are declared in is the function's
        (entity::enclosing), and its blocks' local names are the function's
        ([abi:mangling-scope]) */
@@ -484,7 +484,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            entry ([abi:vtable-ctor]) */
         members = vtable_pointer_store(class_of(entity_table[f].enclosing),
                                        first_token(compound));
-    open_scope(parameters, false);
+    open_scope(declared_or_none(parameters), false);
     SemanticIndex block = {};
     if (defaulted_comparison)
         result = worse(result, defaulted_equality(first_token(compound),
@@ -892,7 +892,7 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s,
     function_state.returns = returns;
     s.function = function_of(f);
     s.outer_scope = current_scope;
-    s.scope = open_scope(0, true);
+    s.scope = open_scope({}, true);
     entity_table[s.scope].enclosing = f;
     s.parameters.clear();
     if (this_type.unqualified())

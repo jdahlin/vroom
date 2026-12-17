@@ -200,8 +200,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     /* a member alias of a partial specialization's class: its type in the
        partial specialization's parameters */
     QualifiedType aliased;
-    if (a.is_token() && analysis.constraint_partial_member_alias(
-                            partial_class, a.token(), aliased)) {
+    if (a.is_token() &&
+        analysis.constraint_partial_member_alias(
+            analysis.declared_or_none(partial_class), a.token(), aliased)) {
         /* (the class's level: T_, not a leveled parameter) */
         ScopedValue<EntityIndex> in_level(leveled_template, 0);
         ScopedValue<EntityIndex> in_alias(partial_alias_pattern, t);

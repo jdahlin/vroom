@@ -327,7 +327,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
            overloaded if any of them is a static member function template
            declaration" (judged when the return types are the same too) */
         OwnedArray<TemplateRef> group;
-        function_template_overloads(prior, group);
+        function_template_overloads(declared_or_none(prior), group);
         for (TemplateRef g : group) {
             const FunctionTemplate f = function_templates[g];
             if (entity_table[f.entity].explicit_object != explicit_object &&
@@ -473,8 +473,9 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
     Optional<OwnedArray<TemplateArgument> &> all)
 {
     OwnedArray<TemplateRef> group;
-    function_template_overloads(entity_table[c].details().constructor_templates,
-                                group);
+    function_template_overloads(
+        declared_or_none(entity_table[c].details().constructor_templates),
+        group);
     if (copy) {
         size_t kept = 0;
         for (TemplateRef g : group)
@@ -592,8 +593,9 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
  */
 void SemanticAnalysis::introduce_member_templates(sema::Class c,
                                                   sema::Function head,
-                                                  EntityIndex from)
+                                                  sema::Declared from_declared)
 {
+    EntityIndex from = from_declared;
     EntityIndex held = entity_table[head].details().member_templates;
     if (!held) {
         held =
@@ -664,7 +666,8 @@ uint32_t SemanticAnalysis::explicit_object_members(sema::Declared held)
 {
     bool explicit_object = false, implicit_object = false;
     OwnedArray<TemplateRef> group;
-    function_template_overloads(member_templates_of(held), group);
+    function_template_overloads(declared_or_none(member_templates_of(held)),
+                                group);
     for (TemplateRef g : group) {
         if (entity_table[function_templates[g].entity].explicit_object)
             explicit_object = true;
@@ -699,8 +702,9 @@ AnalysisResult SemanticAnalysis::explicit_member_template_call(
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early,
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at,
-    ExpressionMeaning &m, EntityIndex through)
+    ExpressionMeaning &m, Optional<sema::Declared> through_declared)
 {
+    EntityIndex through = index_of(through_declared);
     OwnedArray<ExpressionMeaning> all;
     all.append(object);
     for (const ExpressionMeaning &e : early)
@@ -760,7 +764,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
         if (kind)
             return explicit_member_template_call(
                 n, declared_of(held), object.value(), arguments, early, written,
-                written_at, m, index_of(through));
+                written_at, m, declared_or_none(index_of(through)));
     }
     OwnedArray<OverloadCandidate> candidates;
     OwnedArray<uint32_t> first_arguments;
@@ -802,7 +806,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
         /* [temp.over]/1: every template's deduction from the call
            failed, no template argument given: no candidate, [over.match]/3 */
         OwnedArray<TemplateRef> group;
-        function_template_overloads(templates, group);
+        function_template_overloads(declared_or_none(templates), group);
         bool decided = !written && !group.empty() &&
                        deduction_call_failures - call_failures == group.size();
         for (TemplateRef g : group)

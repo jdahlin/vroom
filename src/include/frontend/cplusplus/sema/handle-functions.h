@@ -36,6 +36,13 @@ SemanticAnalysis::template_name_or_none(EntityIndex e) const
         return {};
     return template_name_of(e);
 }
+inline Optional<sema::Declared>
+SemanticAnalysis::declared_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return declared_of(e);
+}
 inline Optional<sema::Function>
 SemanticAnalysis::destructor_of(sema::Class c) const
 {

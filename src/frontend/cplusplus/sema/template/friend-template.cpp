@@ -595,8 +595,8 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
         return function_or_none(s.destructor());
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
-        return function_or_none(
-            overload_of_type(own_conversion_functions(s), type, cv, ref));
+        return function_or_none(overload_of_type(
+            declared_or_none(own_conversion_functions(s)), type, cv, ref));
     EntityIndex member = {};
     if (no_type)
         return function_or_none(index_of(constructor_with_parameters(s, type)));
@@ -768,7 +768,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
             /* ([temp.friend]/1 with [dcl.meaning]/1: or a function
                template of the namespace its qualified name nominates) */
             bool in_namespace = inner.is(SyntaxKind::MemberDeclaration) &&
-                                is_namespace(ns.entity);
+                                is_namespace(declared_or_none(ns.entity));
             if (is_class_entity(ns.entity) || in_namespace) {
                 sema::Scope target = ns.entity;
                 OwnedArray<SyntaxRef> parameters;
@@ -842,7 +842,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                         "a friend member template the named class does not "
                         "declare");
                 OwnedArray<TemplateRef> group;
-                function_template_overloads(held, group);
+                function_template_overloads(declared_or_none(held), group);
                 for (TemplateRef g : group) {
                     const FunctionTemplate f = function_templates[g];
                     const Entity old = entity_table[f.entity];

@@ -137,10 +137,11 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
  * will (/7).  A reference captured by reference then refers to that
  * member.
  */
-QualifiedType SemanticAnalysis::enclosing_capture_type(EntityIndex e,
-                                                       size_t count,
-                                                       size_t end) const
+QualifiedType
+SemanticAnalysis::enclosing_capture_type(sema::Declared e_declared,
+                                         size_t count, size_t end) const
 {
+    EntityIndex e = e_declared;
     QualifiedType t = entity_table[e].type;
     EntityIndex owner = enclosing_function(entity_table, e);
     for (size_t k = count; k-- > 0;) {
@@ -359,7 +360,8 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
             return not_supported_because(
                 n, "basic.lookup.unqual",
                 "a capture of a name that lookup cannot resolve");
-        VTRY_SET(r, variable_capture(n, l, e, name, record.by_reference));
+        VTRY_SET(r, variable_capture(n, l, declared_of(e), name,
+                                     record.by_reference));
     }
     return AnalysisResult::WellFormed;
 }
@@ -370,10 +372,11 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
  * /12).
  */
 AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
-                                                  EntityIndex e,
+                                                  sema::Declared e_declared,
                                                   TokenIndex name,
                                                   bool by_reference)
 {
+    EntityIndex e = e_declared;
     /* [expr.prim.lambda.capture]/9: "A lambda-expression appearing in a
        default argument shall not implicitly or explicitly capture any local
        entity" */
@@ -437,7 +440,8 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
     QualifiedType type;
     QualifiedType captured = x.type;
     if (record.by_reference)
-        captured = enclosing_capture_type(e, lambdas.size(), l.first_capture);
+        captured = enclosing_capture_type(declared_of(e), lambdas.size(),
+                                          l.first_capture);
     VTRY(r, capture_type(n, captured, record.by_reference, type));
     record.member = make_data_member(l.closure, 0, type);
     entity_table[record.member].captures_object =
@@ -466,7 +470,7 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
     uint32_t count = entity_table[index_of(pack)].member_count;
     for (auto &pack_element : pack_elements.run(first, count)) {
         EntityIndex e = pack_element;
-        VTRY(r, variable_capture(n, l, e, name, by_reference));
+        VTRY(r, variable_capture(n, l, declared_of(e), name, by_reference));
     }
     return AnalysisResult::WellFormed;
 }
@@ -1075,7 +1079,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                         if (held)
                             continue;
                         VTRY(r,
-                             variable_capture(n, l, element, t,
+                             variable_capture(n, l, declared_of(element), t,
                                               l.default_capture ==
                                                   CaptureDefault::Reference));
                     }
@@ -1128,8 +1132,8 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                     l.default_capture == CaptureDefault::Reference;
                 QualifiedType captured_type = x.type;
                 if (record.by_reference)
-                    captured_type = enclosing_capture_type(e, lambdas.size(),
-                                                           l.first_capture);
+                    captured_type = enclosing_capture_type(
+                        declared_of(e), lambdas.size(), l.first_capture);
                 QualifiedType member_type;
                 VTRY(r, capture_type(n, captured_type, record.by_reference,
                                      member_type));
@@ -1294,7 +1298,7 @@ SemanticAnalysis::closure_object(LambdaContext &l,
         } else if (c.variable) {
             /* the capture odr-uses the entity (/15) */
             forced_odr_use = true;
-            r = named_entity(c.at, c.variable, e, false);
+            r = named_entity(c.at, declared_of(c.variable), e, false);
             forced_odr_use = false;
         } else if (c.star_this)
             r = this_object(c.at, e);

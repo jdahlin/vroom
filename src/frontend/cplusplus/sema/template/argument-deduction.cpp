@@ -189,7 +189,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             entity_table[ar.entity].kind == Entity::Kind::DependentWritten &&
             p.cv() == a.cv() && p.unqualified() != a.unqualified() &&
             !matching_partial && !matching_substituted &&
-            written_types_correspond(pr.entity, ar.entity, deduced, set))
+            written_types_correspond(declared_of(pr.entity),
+                                     declared_of(ar.entity), deduced, set))
             return true;
     }
     if (pr.kind == Type::Kind::Dependent && exact &&
@@ -531,8 +532,9 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     y.template_entity &&
                     entity_table[y.template_entity].kind ==
                         Entity::Kind::DependentValue &&
-                    distinct_dependent_structures(x.template_entity,
-                                                  y.template_entity))
+                    distinct_dependent_structures(
+                        declared_of(x.template_entity),
+                        declared_of(y.template_entity)))
                     return false;
                 continue;
             }

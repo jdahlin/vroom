@@ -165,8 +165,8 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
         if (of_class && k == 0)
             r = this_object(at, sides[k]);
         else
-            r = named_entity(at, entity_index_in(parameters[k]), sides[k],
-                             false);
+            r = named_entity(at, declared_of(entity_index_in(parameters[k])),
+                             sides[k], false);
         VTRY(r2, r);
     }
     AnalysisResult compared =
@@ -246,7 +246,7 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     SemanticIndex declaration = statement_node(
         SemanticNode::Kind::DeclarationStatement, at, v.index(), initial.node);
     ExpressionMeaning variable;
-    VTRY(r2b, named_entity(at, v, variable, false));
+    VTRY(r2b, named_entity(at, declared_of(v), variable, false));
     ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, at);
     zero.zero_literal = true;
     ExpressionMeaning unequal, returned = variable;
@@ -286,7 +286,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
             current_declaration, "class.spaceship",
             "a comparison category type without the expected result member");
     ExpressionMeaning value;
-    VTRY(r, named_entity(at, e, value, false));
+    VTRY(r, named_entity(at, declared_of(e), value, false));
     VTRY_VALUE(result, initialize_with(current_declaration, value, category,
                                        InitForm::Copy));
     statements.append(
@@ -358,8 +358,8 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     sema::Scope scope = c.enclosing();
     uint32_t std_name = tokens.pp.identifier("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
-    while (!scope.global() && is_namespace(scope) && entity_table[scope].name &&
-           entity_table[scope].name != std_name)
+    while (!scope.global() && is_namespace(declared_or_none(scope)) &&
+           entity_table[scope].name && entity_table[scope].name != std_name)
         scope = scope.parent();
     if (scope.global() || !scope.namespace_scope())
         return 0;
@@ -467,7 +467,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             EntityIndex std_ns =
                 entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
             EntityIndex cat_e = {};
-            if (std_ns && is_namespace(std_ns))
+            if (std_ns && is_namespace(declared_or_none(std_ns)))
                 cat_e = lookup_in_namespace(
                             scope_at(std_ns),
                             tokens.pp.identifier(cname, strlen(cname)) + 1,
@@ -495,8 +495,9 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             if (of_class && k == 0)
                 r = this_object(at, sides[k]);
             else
-                r = named_entity(at, entity_index_in(parameters[k]), sides[k],
-                                 false);
+                r = named_entity(at,
+                                 declared_of(entity_index_in(parameters[k])),
+                                 sides[k], false);
             if (r == AnalysisResult::WellFormed && is_base)
                 r = to_base(at, class_of(base_class_of(e)), sides[k]);
             else if (r == AnalysisResult::WellFormed)

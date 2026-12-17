@@ -212,7 +212,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     if (found && entity_table[found].kind == Entity::Kind::None &&
         entity_table[found].held_by_template) {
         OwnedArray<EntityIndex> functions;
-        inline_set_functions(found, functions);
+        inline_set_functions(declared_of(found), functions);
         if (functions.empty())
             return {};
         return functions[0];

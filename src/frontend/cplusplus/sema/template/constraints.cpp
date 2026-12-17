@@ -59,7 +59,7 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
 
 TemplateRef SemanticAnalysis::concept_of(EntityIndex e) const
 {
-    return template_of_form(e, &FunctionTemplate::is_concept);
+    return template_of_form(declared_or_none(e), &FunctionTemplate::is_concept);
 }
 
 /*
@@ -813,8 +813,10 @@ SemanticAnalysis::constraint_member_alias_type_id(Optional<sema::Class> members,
 /* whether template parameter entity p is a pack: its place among the
    template parameters is remembered (and checked), as a scan of them all at
    each call made the mangling quadratic in a large translation unit */
-bool SemanticAnalysis::template_parameter_entity_is_pack(EntityIndex p) const
+bool SemanticAnalysis::template_parameter_entity_is_pack(
+    sema::Declared p_declared) const
 {
+    EntityIndex p = p_declared;
     uint32_t last = 0;
     for (uint32_t k = first_parameter_slot(p); k;
          k = parameter_slot_next[k - 1])
@@ -830,8 +832,8 @@ bool SemanticAnalysis::outer_parameter_clashes(sema::TemplateName t,
         constraint_own_type_parameter(t, entity_table[outer].value);
     if (!own)
         return false;
-    return template_parameter_entity_is_pack(own) !=
-           template_parameter_entity_is_pack(outer);
+    return template_parameter_entity_is_pack(declared_of(own)) !=
+           template_parameter_entity_is_pack(declared_of(outer));
 }
 
 /* (the mangler holds the analysis const; this analysis leaves nothing
@@ -1048,8 +1050,10 @@ bool SemanticAnalysis::partial_pattern_argument(sema::Class c, uint32_t i,
 }
 
 bool SemanticAnalysis::constraint_partial_member_alias(
-    EntityIndex member_class, TokenIndex i, QualifiedType &type) const
+    Optional<sema::Declared> member_class_declared, TokenIndex i,
+    QualifiedType &type) const
 {
+    EntityIndex member_class = index_of(member_class_declared);
     uint32_t name = tokens.identifier(i);
     if (!member_class || !name || !entity_table[member_class].instantiation)
         return false;
@@ -1335,7 +1339,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     ScopedValue own_access(unrelated_access_context, false);
     EntityIndex scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
-                       template_lexical_outer(ft));
+                       declared_or_none(template_lexical_outer(ft)));
     for (uint32_t i = 0; i < ft.parameter_count && satisfied; i++) {
         SyntaxRef p = template_parameter_nodes[ft.first_parameter + i];
         TemplateParameterParts x;
@@ -1361,7 +1365,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             });
             if (nr != AnalysisResult::WellFormed)
                 return nr;
-            if (!is_namespace(ns.entity))
+            if (!is_namespace(declared_or_none(ns.entity)))
                 return not_supported_because(
                     x.constraint, "temp.param",
                     "a constrained parameter's type-constraint qualified by a "

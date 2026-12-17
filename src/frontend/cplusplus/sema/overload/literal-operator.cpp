@@ -99,7 +99,8 @@ SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
     /* [over.literal]/2: "A declaration whose declarator-id is a
        literal-operator-id shall be a declaration of a namespace-scope
        function or function template" */
-    if (x.kind != Entity::Kind::Function || !is_namespace(x.enclosing))
+    if (x.kind != Entity::Kind::Function ||
+        !is_namespace(declared_or_none(x.enclosing)))
         return ill_formed(n,
                           "a declaration whose declarator-id is a "
                           "literal-operator-id shall be a declaration of a "
@@ -264,7 +265,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                    "lex.ext");
     if (found.entity && !several) {
         if (entity_table[found.entity].kind != Entity::Kind::Function ||
-            !is_namespace(entity_table[found.entity].enclosing))
+            !is_namespace(
+                declared_or_none(entity_table[found.entity].enclosing)))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a literal operator that is not a namespace-scope function");
@@ -377,7 +379,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             /* [lex.ext]/3: a numeric literal operator template:
                operator "" X<'c1', 'c2', ...>() */
             OwnedArray<TemplateRef> group;
-            function_template_overloads(held_templates, group);
+            function_template_overloads(declared_or_none(held_templates),
+                                        group);
             if (group.size() != 1)
                 return not_supported_because(
                     current_declaration, "lex.ext",

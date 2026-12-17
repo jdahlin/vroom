@@ -79,7 +79,7 @@ bool SemanticAnalysis::functions_of_several_namespaces(
     bool apart = false;
     for (EntityIndex d : declared) {
         if (entity_table[d].kind != Entity::Kind::Function ||
-            !is_namespace(entity_table[d].enclosing))
+            !is_namespace(declared_or_none(entity_table[d].enclosing)))
             return false;
         apart = apart || entity_table[d].enclosing !=
                              entity_table[declared[0]].enclosing;
@@ -253,7 +253,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             bool explicit_members = false, implicit_members = false;
             if (templates) {
                 OwnedArray<TemplateRef> group;
-                function_template_overloads(templates, group);
+                function_template_overloads(declared_or_none(templates), group);
                 for (TemplateRef g : group) {
                     if (entity_table[function_templates[g].entity]
                             .explicit_object)
@@ -363,7 +363,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 n, "over.match.oper",
                 "an operator whose non-member lookup is unknown or ambiguous");
             if (found.unknown_entity)
-                last_unsupported_held_by(found.unknown_entity);
+                last_unsupported_held_by(
+                    declared_or_none(found.unknown_entity));
             return refused;
         }
         OwnedArray<EntityIndex> set;
@@ -387,7 +388,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 entity_table[found.found_in].kind != Entity::Kind::ClassType &&
                 entity_table.bound_by_using(found.found_in, name);
             if (x.kind != Entity::Kind::Function ||
-                !is_namespace(x.enclosing) ||
+                !is_namespace(declared_or_none(x.enclosing)) ||
                 (!found.found_in.namespace_scope() && !block_using))
                 return not_supported_because(
                     n, "over.match.oper",
@@ -402,7 +403,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         if (!held_names.empty()) {
             for (EntityIndex d : declared) {
                 if (entity_table[d].kind != Entity::Kind::Function ||
-                    !is_namespace(entity_table[d].enclosing))
+                    !is_namespace(declared_or_none(entity_table[d].enclosing)))
                     continue;
                 bool present = false;
                 for (EntityIndex have : set)
@@ -433,13 +434,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         if (!held_names.empty())
             known = held_names[0];
         EntityIndex incomplete_by = {};
-        if (!argument_dependent_lookup(name, types, set, known, held_names,
+        if (!argument_dependent_lookup(name, types, set,
+                                       declared_or_none(known), held_names,
                                        incomplete_by)) {
             AnalysisResult refused =
                 not_supported_because(n, "basic.lookup.argdep",
                                       "an operator whose argument-dependent "
                                       "lookup could not be completed");
-            last_unsupported_held_by(incomplete_by);
+            last_unsupported_held_by(declared_or_none(incomplete_by));
             return refused;
         }
         if (!held_names.empty()) {
@@ -453,7 +455,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     "determined");
             for (EntityIndex held : held_names) {
                 OwnedArray<TemplateRef> one;
-                function_template_overloads(held, one);
+                function_template_overloads(declared_or_none(held), one);
                 for (TemplateRef t : one) {
                     const FunctionTemplate &entry = function_templates[t];
                     bool visible = !entry.hidden_friend;
@@ -464,7 +466,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     if (visible)
                         group.append(t);
                 }
-                inline_set_functions(held, set);
+                inline_set_functions(declared_of(held), set);
             }
             OwnedArray<ExpressionMeaning> in_order;
             for (size_t i = 0; i < count; i++)

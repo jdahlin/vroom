@@ -849,7 +849,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                 tokens.identifier(path.outer.token()), LookupFilter::Any);
             if (q.entity &&
                 (entity_table[q.entity].kind == Entity::Kind::ClassType ||
-                 is_namespace(q.entity)))
+                 is_namespace(declared_or_none(q.entity))))
                 owner_cls = q.entity;
         }
     }
@@ -879,7 +879,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         AnalysisResult refused = not_supported(n, "temp.mem.func");
         if (SyntaxElement template_name =
                 id.simple_template_id().template_name())
-            template_name_detail(template_name.token(), x, named);
+            template_name_detail(template_name.token(), x,
+                                 declared_or_none(named));
         return refused;
     }
     if (function_templates[ct].name != named)
@@ -901,7 +902,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         entity_table[function_templates[ct].entity].enclosing;
     if (!declared_in_scope_of(declared_of(function_templates[ct].entity),
                               scope_at(expected_scope)) &&
-        !(is_namespace(expected_scope) && is_namespace(template_home) &&
+        !(is_namespace(declared_or_none(expected_scope)) &&
+          is_namespace(declared_or_none(template_home)) &&
           scope_at(expected_scope).encloses(scope_at(template_home))))
         return not_supported_because(
             n, "temp.mem.func",
@@ -1012,8 +1014,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                           "non-templated nested type shall be empty",
                           "temp.expl.spec");
     for (uint32_t i = 0; i < mine_count; i++)
-        if (!argument_is_parameter(mine[i],
-                                   template_parameter_entities[first + i]))
+        if (!argument_is_parameter(
+                mine[i], declared_of(template_parameter_entities[first + i])))
             return not_supported_because(n, "temp.mem.func",
                                          "a member definition whose class "
                                          "arguments are not its parameters");
@@ -1937,7 +1939,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
                                              refusals_before);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, parameters.size())))
-        if (!argument_is_parameter(arguments[i], parameter))
+        if (!argument_is_parameter(arguments[i], declared_of(parameter)))
             return member_definition_unsupported(o.declaration, recorded,
                                                  refusals_before);
     if (parameter_names_after_declarator(o.definition, declarator_name + 1,
@@ -2439,7 +2441,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     /* the declaration the definition matches: not defined yet, the same
        template-parameters and function type ([temp.over.link]/7) */
     OwnedArray<TemplateRef> group;
-    function_template_overloads(held, group);
+    function_template_overloads(declared_or_none(held), group);
     auto count = parameters.size();
     /* [temp.over.link]: the declaration the template-head and type match;
        or, where a non-type parameter's type is spelled otherwise (libc++'s

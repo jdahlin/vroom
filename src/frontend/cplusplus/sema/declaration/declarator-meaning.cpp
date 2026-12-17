@@ -225,7 +225,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                nested-name-specifier of type T"." */
             VTRY_VALUE(scope, nested_name_specifier(c, true, true));
             if (!scope.global && !scope.dependent &&
-                (is_namespace(scope.entity) ||
+                (is_namespace(declared_or_none(scope.entity)) ||
                  entity_table[scope.entity].kind == Entity::Kind::Enumeration))
                 return ill_formed(op,
                                   "the nested-name-specifier of a pointer to "
@@ -1927,11 +1927,12 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
        declarator-id there is in: template<class T> void N::f(T) {})
        */
     bool template_head_at_namespace =
-        is_namespace(scope.entity) &&
+        is_namespace(declared_or_none(scope.entity)) &&
         (substituting_function_declarator || instantiating ||
          (!function_state.active && !defining_class &&
           entity_table[current_scope].template_scope &&
-          is_namespace(entity_table[current_scope].enclosing)));
+          is_namespace(
+              declared_or_none(entity_table[current_scope].enclosing))));
     if (!template_head_at_namespace &&
         (at_block_scope() || function_state.active ||
          (defining_class && !friend_declarator))) {
@@ -1975,7 +1976,8 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
        its namespace, not in the class a friend declaration is in
        ([impl.clang] which clang still searches after the namespace's
        scopes, friend_lookup_class) */
-    if (is_namespace(scope.entity) && friend_declarator && defining_class)
+    if (is_namespace(declared_or_none(scope.entity)) && friend_declarator &&
+        defining_class)
         friend_lookup_class = scope_of(defining_class);
     /* C++03 [class.friend]/2 named "functions ... of other classes": a
        friend member function of the class being defined is ill-formed
@@ -1992,7 +1994,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     bool own_member_friend = friend_declarator && defining_class &&
                              scope.entity == scope_of(defining_class);
     defining_class = {};
-    if (is_namespace(scope.entity)) {
+    if (is_namespace(declared_or_none(scope.entity))) {
         m.qualified_namespace = true;
         m.namespace_qualifier = scope.entity;
         return AnalysisResult::WellFormed;
@@ -2414,7 +2416,8 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             /* (a friend template's: its template-parameters' scope) */
             current_scope = scope_before;
         else if (entity_table[scope_before].template_scope &&
-                 is_namespace(entity_table[scope_before].enclosing)) {
+                 is_namespace(
+                     declared_or_none(entity_table[scope_before].enclosing))) {
             /* [basic.lookup.qual]/3: what follows a function template's
                namespace-qualified declarator-id is looked up in that
                namespace, behind the template-parameters: their scope
