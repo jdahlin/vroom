@@ -71,7 +71,8 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
 {
     /* [namespace.def]/1 (the grammar): a namespace-definition is a
        declaration of a namespace-body or the translation unit */
-    if (!is_namespace(current_scope) || defining_class || function_state.active)
+    if (!current_scope.namespace_scope() || defining_class ||
+        function_state.active)
         return not_supported_because(
             n, "namespace.def",
             "a namespace definition outside namespace scope");

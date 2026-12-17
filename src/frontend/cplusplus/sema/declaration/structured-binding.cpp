@@ -78,7 +78,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
     v = new_variable(0, current_scope);
     entity_table[v].defined = true;
     entity_table[v].automatic = binding_storage == Entity::Linkage::None;
-    if (is_namespace(current_scope))
+    if (current_scope.namespace_scope())
         entity_table[v].linkage_of_name = binding_storage;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;

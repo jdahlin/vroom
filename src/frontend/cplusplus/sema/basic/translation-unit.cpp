@@ -2164,7 +2164,7 @@ bool SemanticAnalysis::plain_function_version(SyntaxRef declaration,
                                               bool definition) const
 {
     if (!definition || s.inline_ || s.constexpr_ || s.extern_ || s.friend_ ||
-        !is_namespace(current_scope) ||
+        !current_scope.namespace_scope() ||
         !current_declaration.is(SyntaxKind::FunctionDefinition))
         return false;
     /* (every earlier declaration of its name a version's definition) */

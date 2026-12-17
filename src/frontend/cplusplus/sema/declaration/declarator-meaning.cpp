@@ -2171,7 +2171,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             first_element(d.elements()).is_identifier() &&
             current_declaration &&
             current_declaration.is(SyntaxKind::SimpleDeclaration) &&
-            is_namespace(current_scope)) {
+            current_scope.namespace_scope()) {
             if (analysing)
                 analysing->specialization_without_head = true;
             return ill_formed(n,
@@ -2282,7 +2282,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     } else if (!declarator_template_id &&
                id.simple_template_id().template_name() && current_declaration &&
                current_declaration.is(SyntaxKind::SimpleDeclaration) &&
-               is_namespace(current_scope)) {
+               current_scope.namespace_scope()) {
         /* [temp.expl.spec]/1: a function's template-id declarator outside
            template<>, as a variable's above) */
         if (analysing)

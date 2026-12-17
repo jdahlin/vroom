@@ -650,7 +650,7 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
     if (!x.inline_ || x.constexpr_ || x.placeholder_return || x.virtual_ ||
         x.member_definition_needed || x.member_body_deferred ||
         instantiation_depth || !is_namespace(x.enclosing) ||
-        !is_namespace(current_scope) ||
+        !current_scope.namespace_scope() ||
         (x.gnu_flags &
          (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
         in_main_file(n.first_token()))
@@ -820,7 +820,8 @@ SemanticAnalysis::ClassHeadContext
 SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
 {
     ClassHeadContext named;
-    if (function_state.active || defining_class || !is_namespace(current_scope))
+    if (function_state.active || defining_class ||
+        !current_scope.namespace_scope())
         return named;
     SyntaxElement id = DeclaratorParts::of_declaration(declaration).id;
     if (!id)
@@ -1142,13 +1143,13 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
            an anonymous union's or struct's, and inline or constexpr
            (clang's error), stay as below) */
         bool other =
-            (s.static_ && !(anonymous && is_namespace(current_scope))) ||
+            (s.static_ && !(anonymous && current_scope.namespace_scope())) ||
             s.extern_ || s.type.cv();
         if ((s.typedef_ || (other && !anonymous)) && !s.inline_ &&
             !s.constexpr_)
             return AnalysisResult::WellFormed;
         if (s.typedef_ ||
-            (s.static_ && !(anonymous && is_namespace(current_scope))) ||
+            (s.static_ && !(anonymous && current_scope.namespace_scope())) ||
             s.extern_ || s.inline_ || s.constexpr_ || s.type.cv())
             return not_supported_because(
                 declaration, "dcl.pre",
@@ -1157,7 +1158,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
            object (an unnamed struct so, clang's extension); in a
            namespace, a static one is a variable ([class.union.anon]/3) */
         if (anonymous) {
-            if (is_namespace(current_scope) ||
+            if (current_scope.namespace_scope() ||
                 entity_table[current_scope].kind == Entity::Kind::BlockScope)
                 return anonymous_union_member(current_scope, declaration, s,
                                               Access::Public);
@@ -1880,7 +1881,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                           "ext.gnu");
     if (require_constant_initialization &&
         (kind != Entity::Kind::Variable || m.qualified_namespace ||
-         !(is_namespace(current_scope) || function_state.active) ||
+         !(current_scope.namespace_scope() || function_state.active) ||
          (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
         return not_supported_because(
             declaration, "ext.gnu",

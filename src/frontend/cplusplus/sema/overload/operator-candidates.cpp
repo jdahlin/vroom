@@ -381,12 +381,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                declaration suppresses it): gtest's Message::operator<< with
                using ::operator<<) */
             bool block_using =
-                !is_namespace(found.found_in) &&
+                !found.found_in.namespace_scope() &&
                 entity_table[found.found_in].kind != Entity::Kind::ClassType &&
                 entity_table.bound_by_using(found.found_in, name);
             if (x.kind != Entity::Kind::Function ||
                 !is_namespace(x.enclosing) ||
-                (!is_namespace(found.found_in) && !block_using))
+                (!found.found_in.namespace_scope() && !block_using))
                 return not_supported_because(
                     n, "over.match.oper",
                     "a non-member operator name that is not a namespace-scope "

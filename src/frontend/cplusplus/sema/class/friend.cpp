@@ -160,7 +160,7 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
                                          access_class};
     if (function_state.active)
         starts[0] = function_state.function;
-    if (!is_namespace(current_scope))
+    if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)
         for (EntityIndex here = start; !is_namespace(here);
@@ -500,7 +500,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
         return not_supported_because(
             n, "class.friend",
             "a friend class name whose lookup is unknown or ambiguous");
-    if (local && found.entity && is_namespace(found.found_in))
+    if (local && found.entity && found.found_in.namespace_scope())
         /* /11: "a prior declaration is looked up without considering
            scopes that are outside the innermost enclosing non-class
            scope" (friend class X; in a local class is a local X, not ::X) */
@@ -521,19 +521,19 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            lie inside the space ([namespace.udir]/2: its names appear as
            if in the nearest namespace that encloses both, which is then
            outside the space), is not considered by the lookup either */
-        bool outside = is_namespace(found.found_in) &&
+        bool outside = found.found_in.namespace_scope() &&
                        found.found_in != space &&
                        !scope_at(space).encloses(found.found_in);
         /* the scopes lookup considers: the innermost enclosing namespace
            (or block, /11) and the classes inside it, c and those around
            c (friend class Nested; names c's own member class) */
-        bool considered = !is_namespace(found.found_in) ||
+        bool considered = !found.found_in.namespace_scope() ||
                           (x.enclosing == space && found.found_in == space &&
                            !entity_table.bound_by_using(space, name));
         /* [namespace.udir]/2: a namespace nested in the space, named by a
            using-directive of the space (or inside it), appears as if its
            names were the space's own: found by the lookup */
-        if (is_namespace(found.found_in) && found.found_in != space &&
+        if (found.found_in.namespace_scope() && found.found_in != space &&
             scope_at(space).encloses(found.found_in) &&
             x.enclosing == found.found_in)
             considered = true;
@@ -1291,7 +1291,7 @@ AnalysisResult SemanticAnalysis::local_friend_function(
                                      "a local friend function whose name "
                                      "lookup is unknown or ambiguous");
     EntityIndex befriended = 0;
-    if (found.entity && !is_namespace(found.found_in) &&
+    if (found.entity && !found.found_in.namespace_scope() &&
         entity_table[found.entity].kind == Entity::Kind::Function)
         befriended = overload_with_parameters(found.entity, type);
     if (!befriended)

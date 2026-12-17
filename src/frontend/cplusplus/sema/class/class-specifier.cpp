@@ -821,7 +821,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    nominated one, whatever its lookup found (a class a
                    using-declaration binds there too: clang's "cannot
                    define or redeclare 'H' here") */
-                if (definite && found.entity && is_namespace(current_scope) &&
+                if (definite && found.entity &&
+                    current_scope.namespace_scope() &&
                     !current_scope.encloses(scope_at(q.entity)))
                     return ill_formed_at_token(head_name,
                                                "a qualified class definition "
@@ -2531,7 +2532,7 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
                              default_argument_function};
     if (function_state.active)
         starts[0] = function_state.function;
-    if (!is_namespace(current_scope))
+    if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts) {
         for (EntityIndex here = start; !is_namespace(here);
@@ -2740,7 +2741,7 @@ bool SemanticAnalysis::accessible_through(
         EntityIndex{}, scope_of(defining_class), EntityIndex{}, access_class};
     if (function_state.active)
         starts[0] = function_state.function;
-    if (!is_namespace(current_scope))
+    if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)
         for (EntityIndex here = start; !is_namespace(here);
@@ -2766,7 +2767,7 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
     EntityIndex starts[4] = {{}, scope_of(defining_class), {}, access_class};
     if (function_state.active)
         starts[0] = function_state.function;
-    if (!is_namespace(current_scope))
+    if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)
         for (EntityIndex here = start; !is_namespace(here);

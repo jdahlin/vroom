@@ -424,7 +424,8 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
         /* [temp.class.spec]/6: in a namespace that does not enclose the
            template's (clang: "... not in class 'A' or an enclosing
            namespace") */
-        if (variable_specialization_misplaced && is_namespace(current_scope))
+        if (variable_specialization_misplaced &&
+            current_scope.namespace_scope())
             return ill_formed(t,
                               "a variable partial specialization declared "
                               "outside the namespaces enclosing its template",
@@ -595,7 +596,8 @@ AnalysisResult SemanticAnalysis::template_head_parameters(
     bool member_definition =
         template_member_scope && current_scope == template_member_scope;
     if (!member_alias && !member_class && !member_guide && !member_definition &&
-        (!is_namespace(current_scope) || (defining_class && !friend_allowed)))
+        (!current_scope.namespace_scope() ||
+         (defining_class && !friend_allowed)))
         return not_supported_because(
             n, "temp.mem", "a member template of this kind or in this scope");
     /* template-head: template < template-parameter-list >; a

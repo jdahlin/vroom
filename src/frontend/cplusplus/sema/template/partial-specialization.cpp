@@ -768,9 +768,9 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         /* [temp.expl.spec]/2: in a namespace enclosing the primary's
            (a member's: its class's, [temp.class.spec]/6) */
         EntityIndex home = ns.entity;
-        if (is_class_entity(home) && is_namespace(current_scope))
+        if (is_class_entity(home) && current_scope.namespace_scope())
             home = scope_at(home).innermost_namespace();
-        if (is_namespace(home) && is_namespace(current_scope) &&
+        if (is_namespace(home) && current_scope.namespace_scope() &&
             !current_scope.encloses(scope_at(home)) &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(n,

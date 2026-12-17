@@ -535,7 +535,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                           ctor_body || deleted_body)) ||
              (!defines &&
               tail[1 + has_spec].is(PreprocessingOpOrPunc::Semicolon))) &&
-            is_namespace(current_scope) && !defining_class &&
+            current_scope.namespace_scope() && !defining_class &&
             !function_state.active) {
             DeclaratorApart apart;
             AnalysisResult mr = declarator_apart(
@@ -856,7 +856,8 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
             "an explicit instantiation of an unhandled form");
     /* [temp.explicit]/3: "An explicit instantiation shall appear in an
        enclosing namespace of its template": here, its own */
-    if (!is_namespace(current_scope) || defining_class || function_state.active)
+    if (!current_scope.namespace_scope() || defining_class ||
+        function_state.active)
         return not_supported_because(
             n, "temp.explicit",
             "an explicit instantiation outside plain namespace scope");
@@ -1996,7 +1997,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* (a friend declaration is in its class, naming the namespace's
        template: [namespace.memdef]/3) */
     if (!friend_of &&
-        (!is_namespace(current_scope) || defining_class ||
+        (!current_scope.namespace_scope() || defining_class ||
          function_state.active) &&
         !(specialization && defining_class && !function_state.active))
         return not_supported_because(n, rule, "not at namespace scope");
@@ -2532,7 +2533,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     EntityIndex home = entity_table[function_templates[ct].entity].enclosing;
     if (!qualifier &&
         !declared_in_scope_of(function_templates[ct].entity, current_scope) &&
-        is_namespace(current_scope) && is_namespace(home) &&
+        current_scope.namespace_scope() && is_namespace(home) &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11)
         return ill_formed(n,
                           "an explicit instantiation of an unqualified name "
@@ -2684,15 +2685,15 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
         EntityIndex home = outer;
         while (home && !is_namespace(home))
             home = entity_table[home].enclosing;
-        bool enclosing = is_namespace(current_scope) &&
+        bool enclosing = current_scope.namespace_scope() &&
                          current_scope.encloses(scope_at(home));
-        if (!enclosing && is_namespace(current_scope) &&
+        if (!enclosing && current_scope.namespace_scope() &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return ill_formed(n,
                               "an explicit instantiation shall appear in an "
                               "enclosing namespace of its template",
                               "temp.explicit");
-        if (!enclosing && !is_namespace(current_scope))
+        if (!enclosing && !current_scope.namespace_scope())
             return not_supported_because(n, "temp.explicit",
                                          "a member class instantiation outside "
                                          "the enclosing namespaces");

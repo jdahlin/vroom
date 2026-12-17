@@ -536,7 +536,7 @@ void SemanticAnalysis::open_parameter_scope(
 {
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
-    if (is_namespace(current_scope) && defining_class)
+    if (current_scope.namespace_scope() && defining_class)
         current_scope = scope_at(scope_of(defining_class));
     EntityIndex scope = open_scope({}, true);
     OwnedArray<EntityIndex> pack;
