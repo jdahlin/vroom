@@ -186,6 +186,8 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                  "'defined' cannot be used as a macro name");
         return;
     }
+    if (pp::alternative_token_macro_name(p, vt[b].id, c->location + vt[b].off))
+        return;
     if (slot) {
         m = std::atomic_load_explicit(slot, std::memory_order_acquire);
     } else {

@@ -1107,6 +1107,8 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
     pp::token_expanded_next_slow(p, t, e);
 }
 
+VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
+                                        uint32_t loc);
 VPRIV void module_keyword_mark(pp::Context *p, pp::Ptok *t);
 
 /* C++20 on: the six-character identifier may be `module` or `import` */

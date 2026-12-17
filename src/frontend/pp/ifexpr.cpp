@@ -184,34 +184,59 @@ struct IfEvaluation {
     bool failed;
 };
 
+struct AlternativeToken {
+    const char *name, *primary;
+    uint8_t kind;
+};
+
+static const AlternativeToken *alternative_token_find(uint32_t id)
+{
+    static constexpr auto alternatives = std::to_array<AlternativeToken>({
+        {.name = "and",
+         .primary = "&&",
+         .kind = lex::LexTokenAmpersandAmpersand},
+        {.name = "and_eq",
+         .primary = "&=",
+         .kind = lex::LexTokenAmpersandEqual},
+        {.name = "bitand", .primary = "&", .kind = lex::LexTokenAmpersand},
+        {.name = "bitor", .primary = "|", .kind = lex::LexTokenPipe},
+        {.name = "compl", .primary = "~", .kind = lex::LexTokenTilde},
+        {.name = "not", .primary = "!", .kind = lex::LexTokenExclamation},
+        {.name = "not_eq",
+         .primary = "!=",
+         .kind = lex::LexTokenExclamationEqual},
+        {.name = "or", .primary = "||", .kind = lex::LexTokenPipePipe},
+        {.name = "or_eq", .primary = "|=", .kind = lex::LexTokenPipeEqual},
+        {.name = "xor", .primary = "^", .kind = lex::LexTokenCaret},
+        {.name = "xor_eq", .primary = "^=", .kind = lex::LexTokenCaretEqual},
+    });
+    const auto &entry = common::intern_ents[id];
+
+    for (const AlternativeToken &a : alternatives)
+        if (entry.len == strlen(a.name) && !memcmp(entry.s, a.name, entry.len))
+            return &a;
+    return nullptr;
+}
+
 /* C++: the alternative tokens ([lex.digraph]) are operators, not names */
 static void alternative_token_replace(pp::Ptok *t)
 {
-    struct Alternative {
-        const char *name;
-        uint8_t kind;
-    };
-    static constexpr auto alternatives = std::to_array<Alternative>({
-        {.name = "and", .kind = lex::LexTokenAmpersandAmpersand},
-        {.name = "and_eq", .kind = lex::LexTokenAmpersandEqual},
-        {.name = "bitand", .kind = lex::LexTokenAmpersand},
-        {.name = "bitor", .kind = lex::LexTokenPipe},
-        {.name = "compl", .kind = lex::LexTokenTilde},
-        {.name = "not", .kind = lex::LexTokenExclamation},
-        {.name = "not_eq", .kind = lex::LexTokenExclamationEqual},
-        {.name = "or", .kind = lex::LexTokenPipePipe},
-        {.name = "or_eq", .kind = lex::LexTokenPipeEqual},
-        {.name = "xor", .kind = lex::LexTokenCaret},
-        {.name = "xor_eq", .kind = lex::LexTokenCaretEqual},
-    });
-    const auto &entry = common::intern_ents[t->id];
+    if (const AlternativeToken *a = pp::alternative_token_find(t->id))
+        t->kind = a->kind;
+}
 
-    for (const Alternative &a : alternatives)
-        if (entry.len == strlen(a.name) &&
-            !memcmp(entry.s, a.name, entry.len)) {
-            t->kind = a.kind;
-            return;
-        }
+/* [lex.key]/2: so none of them names a macro */
+VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
+                                        uint32_t loc)
+{
+    if (!p->options->cxx)
+        return false;
+    const AlternativeToken *a = pp::alternative_token_find(id);
+    if (!a)
+        return false;
+    PP_ERROR(p, loc, "C++ operator '%s' (aka '%s') used as a macro name",
+             a->name, a->primary);
+    return true;
 }
 
 static void if_token_advance(pp::IfEvaluation *e)
@@ -312,6 +337,10 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                 pp::token_raw_next(p, &n);
             if (n.kind != lex::LexTokenIdentifier) {
                 PP_ERROR(p, e->loc, "macro name must be an identifier");
+                e->failed = true;
+                return r;
+            }
+            if (pp::alternative_token_macro_name(p, n.id, n.loc)) {
                 e->failed = true;
                 return r;
             }

@@ -25,6 +25,9 @@ set_tests_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_E
 add_test(NAME driver-preprocess-cxx-module COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
 set_tests_properties(driver-preprocess-cxx-module PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "^__preprocessed_module;\nexport __preprocessed_module foo\\.bar:part;\n__preprocessed_import baz;\nexport __preprocessed_import :other;\n__preprocessed_import <h\\.h>;\nint module = 1, import = 2;\nmodule qq;\nexport\nimport x;\n$")
+add_test(NAME driver-preprocess-cxx-operator-name COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-operator-name.cpp)
+set_tests_properties(driver-preprocess-cxx-operator-name PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+  "'and'.*'or'.*'not'.*'xor'")
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
 add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
 set_tests_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")
