@@ -2196,8 +2196,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                          "attribute not alone on a function");
         if (gnu_flags.has(GnuFlag::Cleanup)) {
             Optional<sema::Class> k = element_class(x.type);
-            if (x.kind != Entity::Kind::Variable || !x.automatic ||
-                (k && !trivial_class(k.value())) ||
+            if (!x.automatic_variable() || (k && !trivial_class(k.value())) ||
                 !gnu_cleanup_takes_pointer(g.gnu_cleanup))
                 return not_supported_because(
                     declaration, "ext.gnu",
@@ -2268,8 +2267,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     bool register_variable = false;
     if (r == AnalysisResult::WellFormed && s.register_) {
         if (m.asm_label && at_block_scope() && declared_entity &&
-            entity_table[declared_entity].kind == Entity::Kind::Variable &&
-            entity_table[declared_entity].automatic) {
+            entity_table[declared_entity].automatic_variable()) {
             OwnedBuffer spelled;
             tokens.spelling(m.asm_label, spelled.get());
             int number = gnu_register_unknown;

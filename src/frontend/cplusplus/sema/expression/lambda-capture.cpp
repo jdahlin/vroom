@@ -391,7 +391,7 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
     bool binding = x.kind == Entity::Kind::StructuredBinding &&
                    x.details().binding_object &&
                    entity_table[x.details().binding_object].automatic;
-    if (!binding && (x.kind != Entity::Kind::Variable || !x.automatic))
+    if (!binding && (!x.automatic_variable()))
         return ill_formed_at_token(name,
                                    "the identifier in a simple-capture "
                                    "shall find a local entity",
@@ -1060,7 +1060,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                          i++) {
                         EntityIndex element = pack_elements[pack_first + i];
                         const Entity &y = entity_table[element];
-                        if (y.kind != Entity::Kind::Variable || !y.automatic)
+                        if (!y.automatic_variable())
                             continue;
                         bool held = false;
                         for (size_t k = l.first_capture;
@@ -1090,8 +1090,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                     x.kind == Entity::Kind::StructuredBinding &&
                     x.details().binding_object &&
                     entity_table[x.details().binding_object].automatic;
-                if (!binding &&
-                    (x.kind != Entity::Kind::Variable || !x.automatic))
+                if (!binding && (!x.automatic_variable()))
                     continue;
                 /* a variable whose type is not deduced yet is the one
                    this lambda initializes ([dcl.spec.auto]/10 makes any use

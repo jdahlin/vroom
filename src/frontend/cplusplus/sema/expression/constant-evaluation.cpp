@@ -3221,7 +3221,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            caller's) */
         if (!tokens.files.behavior.has(
                 LanguageFeature::UnknownReferencesInConstantExpressions) &&
-            e.kind == Entity::Kind::Variable && e.automatic &&
+            e.automatic_variable() &&
             entity_table[e.enclosing].parameter_scope &&
             (tk == Type::Kind::LvalueReference ||
              tk == Type::Kind::RvalueReference))
@@ -3234,7 +3234,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            duration may not be modified (/5.16): the object of a class or
            array type is designated, opaque and outside */
         if (x.as<SemanticNode::Kind::Entity>().entity() &&
-            e.kind == Entity::Kind::Variable && e.automatic && !e.constexpr_ &&
+            e.automatic_variable() && !e.constexpr_ &&
             (tk == Type::Kind::Array || tk == Type::Kind::ClassType)) {
             /* (an empty class's too: bound to a reference parameter or
                copied, which reads no value ([class.copy.ctor]/14), a
@@ -3253,8 +3253,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            variable's initializer): designated, and a read or a write of it
            ([expr.const]/5.16) is not constant */
         if (x.as<SemanticNode::Kind::Entity>().entity() &&
-            e.kind == Entity::Kind::Variable && e.automatic &&
-            scalar_variable &&
+            e.automatic_variable() && scalar_variable &&
             ((!e.constexpr_ && e.usable == Constness::NotConstant) ||
              !state.reading)) {
             ConstantEvaluation::Object o;
@@ -3295,7 +3294,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         /* [expr.const]/5.8: reading an automatic reference variable whose
            lifetime did not begin within the evaluation */
         if (x.as<SemanticNode::Kind::Entity>().entity() &&
-            e.kind == Entity::Kind::Variable && e.automatic &&
+            e.automatic_variable() &&
             (tk == Type::Kind::LvalueReference ||
              tk == Type::Kind::RvalueReference) &&
             state.reading && !state.potential)
@@ -4422,7 +4421,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         const Entity &e = entity_table[x.entity_a()];
         QualifiedType et = e.type;
         et = referenced_type(et);
-        if (e.kind == Entity::Kind::Variable && e.automatic && !e.constexpr_ &&
+        if (e.automatic_variable() && !e.constexpr_ &&
             !usable_referent(tokens.files.behavior, e) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
             !empty_class(class_of(type_table[et.unqualified()].entity)))
@@ -4441,8 +4440,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             frame_object(state, semantics[root].entity_a()) ==
                 no_frame_object) {
             const Entity &e = entity_table[semantics[root].entity_a()];
-            if (e.kind == Entity::Kind::Variable && e.automatic &&
-                !e.constexpr_ &&
+            if (e.automatic_variable() && !e.constexpr_ &&
                 type_table[e.type.unqualified()].kind == Type::Kind::ClassType)
                 return CONST_NOT_CONSTANT;
         }

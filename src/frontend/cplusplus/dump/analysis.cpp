@@ -388,7 +388,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
         if (e.kind != Entity::Kind::Function &&
             e.kind != Entity::Kind::Variable)
             continue;
-        if (e.kind == Entity::Kind::Variable && e.automatic)
+        if (e.automatic_variable())
             continue;
         bool well_formed = false;
         for (const AnalysedDeclaration &a : analysis.declarations)

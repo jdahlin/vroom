@@ -6973,8 +6973,7 @@ bool Emitter::declaration(const SemanticNode &n)
     if (!declared_variable(n))
         return false;
     const Entity &x = a.entity_table[n.entity_a()];
-    if (x.kind != Entity::Kind::Variable || !x.automatic ||
-        !x.details().gnu_cleanup)
+    if (!x.automatic_variable() || !x.details().gnu_cleanup)
         return true;
     return attribute_cleanup(n.entity_a(), x.details().gnu_cleanup);
 }

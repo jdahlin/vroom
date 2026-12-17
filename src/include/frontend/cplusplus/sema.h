@@ -1364,6 +1364,11 @@ struct Entity {
     /* a function declared with a return type that has a placeholder
        ([dcl.spec.auto]/3), deduced or not */
     bool placeholder_return : 1 = false;
+    /* [basic.stc.auto]: a variable of automatic storage duration */
+    bool automatic_variable() const
+    {
+        return kind == Kind::Variable && automatic;
+    }
 };
 
 /* its copies share their details (entity_details_pointer); its bytes move */

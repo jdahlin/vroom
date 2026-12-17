@@ -1555,7 +1555,7 @@ EntityIndex SemanticAnalysis::returned_variable(SemanticIndex operand) const
     if (named.kind != SemanticNode::Kind::Entity)
         return {};
     const Entity &x = entity_table[named.entity_a()];
-    if (x.kind != Entity::Kind::Variable || !x.automatic ||
+    if (!x.automatic_variable() ||
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         entity_table[x.enclosing].parameter_scope)
         return {};

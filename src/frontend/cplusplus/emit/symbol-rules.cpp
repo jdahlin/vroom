@@ -11,8 +11,7 @@ SymbolRefusal symbol_refusal_early(const SemanticAnalysis &analysis,
     const Entity &x = analysis.entity_table[e];
     if (x.details().unsupported_body && !declaring)
         return SymbolRefusal::UnsupportedBody;
-    if (x.kind == Entity::Kind::Variable && x.automatic && !x.defined &&
-        !declaring && !made)
+    if (x.automatic_variable() && !x.defined && !declaring && !made)
         return SymbolRefusal::AggregateMemberInitializer;
     if (x.member_body_deferred && !declaring &&
         analysis.explicitly_instantiated(e) !=
