@@ -1567,6 +1567,22 @@ AnalysisResult SemanticAnalysis::matching_specialization(
     SyntaxRef at, TemplateRef class_template, const TemplateArgument *arguments,
     uint32_t count, uint32_t &pattern, OwnedArray<TemplateArgument> &deduced)
 {
+    VTRY(r, matching_pattern(at, class_template, arguments, count, pattern,
+                             deduced));
+    if (pattern && tokens.pp.hides()) {
+        SyntaxRef node =
+            function_templates[TemplateRef::from_number(pattern)].declaration;
+        if (node &&
+            tokens.pp.hidden(tokens[tree[node.index()].first_token].location))
+            tokens.pp.note_hidden_use("a partial specialization", 24);
+    }
+    return r;
+}
+
+AnalysisResult SemanticAnalysis::matching_pattern(
+    SyntaxRef at, TemplateRef class_template, const TemplateArgument *arguments,
+    uint32_t count, uint32_t &pattern, OwnedArray<TemplateArgument> &deduced)
+{
     /* [temp.inst]/2: what the use needs complete is the specialization, not
        one that a partial specialization's arguments or constraints name */
     ScopedValue<uint32_t> complete(require_complete_class, 0);
