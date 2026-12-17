@@ -87,7 +87,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             return not_supported_because(n, "temp.class",
                                          "a qualified class template in a "
                                          "scope not a class or namespace");
-        outer = scope_at(ns.entity);
+        outer = ns.entity;
         head_name = qualified.identifier();
     }
     if (!head_name.is_token() ||

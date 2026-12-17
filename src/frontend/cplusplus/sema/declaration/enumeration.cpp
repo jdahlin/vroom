@@ -311,7 +311,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
 {
     /* "the class or namespace to which the nested-name-specifier refers" */
     VTRY_VALUE(refers_to, this->nested_name_specifier(nested_name_specifier));
-    sema::Scope class_or_namespace = scope_at(refers_to.entity);
+    sema::Scope class_or_namespace = refers_to.entity;
 
     LookupResult found =
         lookup_qualified(class_or_namespace, identifier, LookupFilter::Types);
@@ -349,7 +349,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
        namespace) */
     sema::Scope namespace_appeared_in = current_scope;
     if (current_scope == template_member_scope)
-        namespace_appeared_in = scope_at(current_scope.innermost_namespace());
+        namespace_appeared_in = current_scope.innermost_namespace();
     EntityIndex namespace_of_previous_declaration =
         declaring_scope(enumeration).innermost_namespace();
     if (!appears_in_namespace || !namespace_appeared_in.encloses(scope_at(

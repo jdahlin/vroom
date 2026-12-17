@@ -98,7 +98,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
         return AnalysisResult::WellFormed;
     }
     LookupResult found =
-        lookup_qualified(scope_at(scope.entity), name, LookupFilter::Any);
+        lookup_qualified(scope.entity, name, LookupFilter::Any);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "the use of a name is ill-formed if it "
@@ -108,7 +108,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                                    "namespace.qual");
     EntityIndex e = found.entity;
     if (!e && !found.unknown) {
-        VTRY(m, missing_member(t, scope_at(scope.entity)));
+        VTRY(m, missing_member(t, scope.entity));
     }
     return named_member_type(n, t, e, "temp.res", type, cv, false,
                              scope.entity);

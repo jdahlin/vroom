@@ -1001,8 +1001,8 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         t = written.token();
     }
     if (is_namespace(scope.entity)) {
-        LookupResult x = lookup_qualified(
-            scope_at(scope.entity), tokens.identifier(t), LookupFilter::Any);
+        LookupResult x = lookup_qualified(scope.entity, tokens.identifier(t),
+                                          LookupFilter::Any);
         if (x.ambiguous)
             return ill_formed_at_token(t,
                                        "the use of a name is ill-formed if it "
@@ -1029,8 +1029,8 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         return not_supported_because(
             n, "expr.prim.id.qual",
             "a qualified template-id in a scope that is not a class");
-    LookupResult x = lookup_qualified(scope_at(scope.entity),
-                                      tokens.identifier(t), LookupFilter::Any);
+    LookupResult x =
+        lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
     EntityIndex held = 0;
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (TemplateRef vt = variable_template_of(x.unknown_entity))

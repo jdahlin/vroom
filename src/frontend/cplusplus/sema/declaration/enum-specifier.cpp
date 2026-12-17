@@ -698,8 +698,8 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            name lookup "ignoring any non-type names" */
         VTRY_VALUE(q, nested_name_specifier(qualifier));
         TokenIndex t = identifier.token();
-        LookupResult found = lookup_qualified(
-            scope_at(q.entity), tokens.identifier(t), LookupFilter::Types);
+        LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
+                                              LookupFilter::Types);
         /* (/2: none in a complete class or a namespace is ill-formed too,
            clang's "no enum named 'Member' in 'B<int>'"; in an
            instantiation the member's failure is not the instantiation's

@@ -873,7 +873,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                                  "in a namespace that may not "
                                                  "define it");
                 }
-                scope = scope_at(found.found_in);
+                scope = found.found_in;
             }
         }
     }

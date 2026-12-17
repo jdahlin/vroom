@@ -863,8 +863,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
     size_t records = function_templates.size();
     AnalysisResult r{};
     {
-        ScopedValue in_scope(current_scope,
-                             scope_at(c.scope().innermost_namespace()));
+        ScopedValue in_scope(current_scope, c.scope().innermost_namespace());
         ScopedValue in_class(defining_class, c);
         ScopedValue allowed(friend_allowed, true);
         r = function_template_definition(n, inner);

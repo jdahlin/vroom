@@ -2206,8 +2206,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
             return not_supported_because(
                 at, "temp.arg.template",
                 "a template template argument qualified by a non-namespace");
-        x = lookup_qualified(scope_at(scope.entity),
-                             tokens.identifier(name.token()),
+        x = lookup_qualified(scope.entity, tokens.identifier(name.token()),
                              LookupFilter::Any);
     } else {
         x = lookup_unqualified(tokens.identifier(name.token()),

@@ -1273,7 +1273,7 @@ void SemanticAnalysis::inline_set_functions(EntityIndex held,
        namespace": the namespace that is no inline one, then its inline
        namespaces and theirs (as function_template_overloads takes their
        templates) */
-    scope = scope_at(scope.outside_inline_namespaces());
+    scope = scope.outside_inline_namespaces();
     OwnedArray<EntityIndex> set;
     set.append(scope);
     for (size_t i = 0; i < set.size(); i++) {

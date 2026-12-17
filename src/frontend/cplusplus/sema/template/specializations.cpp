@@ -1247,7 +1247,7 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
     /* [temp.class.spec.mfunc]/1, [temp.expl.spec]/2: the member template
        of a class that is no template's, specialized in the namespace scope
        enclosing the class (the namespace scope of its definition) */
-    sema::Scope home = scope_at({});
+    sema::Scope home = {};
     EntityIndex named = {};
     if (m.qualified_namespace) {
         home = m.namespace_qualifier;
@@ -1309,7 +1309,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
         if (qr != AnalysisResult::WellFormed)
             return AnalysisResult::WellFormed;
         if (m.qualified_namespace)
-            scope = scope_at(m.namespace_qualifier);
+            scope = m.namespace_qualifier;
         else
             scope = m.qualifier;
         if (scope.global())

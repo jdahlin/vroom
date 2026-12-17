@@ -191,7 +191,7 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
 bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
                                               EntityIndex target) const
 {
-    if (!is_namespace(scope) || scope_at(scope).encloses(scope_at(target)))
+    if (!is_namespace(scope) || scope.encloses(scope_at(target)))
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
@@ -241,8 +241,8 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
-            if (target.encloses(scope_at(d.scope)) &&
-                scope_at(u.scope).encloses(scope_at(d.nominated)))
+            if (target.encloses(d.scope) &&
+                scope_at(u.scope).encloses(d.nominated))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)
             if (tokens[t].kind == TokenKind::Keyword &&

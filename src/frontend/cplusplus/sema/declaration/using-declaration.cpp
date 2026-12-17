@@ -439,16 +439,14 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
         LookupResult found;
         bool definite = false;
         if (!q.entity.global() && is_namespace(q.entity)) {
-            found = lookup_in_namespace(scope_at(q.entity), name,
-                                        LookupFilter::Any);
+            found = lookup_in_namespace(q.entity, name, LookupFilter::Any);
             definite = true;
         } else if (!q.entity.global() &&
                    entity_table[q.entity].kind == Entity::Kind::ClassType &&
                    entity_table[q.entity].details().size &&
                    !depends_on_template_parameter(
                        entity_table[q.entity].type)) {
-            found =
-                lookup_qualified(scope_at(q.entity), name, LookupFilter::Any);
+            found = lookup_qualified(q.entity, name, LookupFilter::Any);
             definite = true;
         }
         /* ([ext:clang_using_declarator_attributes] using_if_exists lets it name
@@ -599,8 +597,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
         VTRY(declared, named_assignment_operators(class_of(q.entity), n));
     }
-    LookupResult found =
-        lookup_qualified(scope_at(q.entity), name, LookupFilter::Any);
+    LookupResult found = lookup_qualified(q.entity, name, LookupFilter::Any);
     /* [temp.res]/5 (with [namespace.udecl]/20's typename): a qualifier
        that was dependent in the template (it names a template argument)
        whose using-declarator turns out to name a type without typename
@@ -816,8 +813,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            nominate are each introduced, joined as one overload set */
         OwnedArray<EntityIndex> declared;
         LookupResult again = with_value(collected_names, declared, [&] {
-            return lookup_qualified(scope_at(q.entity), name,
-                                    LookupFilter::Any);
+            return lookup_qualified(q.entity, name, LookupFilter::Any);
         });
         if (functions_of_several_namespaces(again, declared)) {
             for (EntityIndex d : declared) {
