@@ -14,6 +14,10 @@ class Pack : public Declared
 {
   public:
     Pack() = default;
+    friend bool operator==(Pack a, Pack b)
+    {
+        return a.id == b.id;
+    }
     uint32_t size() const;
 
   protected:

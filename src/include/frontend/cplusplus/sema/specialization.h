@@ -18,6 +18,10 @@ class Specialization
     {
         return id;
     }
+    friend bool operator==(Specialization a, Specialization b)
+    {
+        return a.id == b.id;
+    }
     /* what it declares, and the template it is a specialization of */
     EntityIndex entity() const;
     EntityIndex template_entity() const;

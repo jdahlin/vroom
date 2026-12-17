@@ -56,8 +56,8 @@ bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 
 /* the template parameter object of type that written, one name, denotes:
    0 where it is something else */
-sema::EntityRef SemanticAnalysis::named_parameter_object(SyntaxElement written,
-                                                         QualifiedType type)
+EntityIndex SemanticAnalysis::named_parameter_object(SyntaxElement written,
+                                                     QualifiedType type)
 {
     TokenIndex first{}, end{};
     if (written.is_token()) {
@@ -73,7 +73,7 @@ sema::EntityRef SemanticAnalysis::named_parameter_object(SyntaxElement written,
         lookup_unqualified(tokens.identifier(first), LookupFilter::Any).entity;
     if (e && entity_table[e].details().template_parameter_object &&
         entity_table[e].type.unqualified() == type.unqualified())
-        return entity_ref(e);
+        return e;
     return {};
 }
 
@@ -153,7 +153,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     if (record.kind == Type::Kind::ClassType ||
         record.kind == Type::Kind::Array) {
         OwnedArray<SemanticIndex> items;
-        sema::EntityRef active = entity_ref({});
+        EntityIndex active = {};
         if (record.kind == Type::Kind::Array) {
             if (v.kind != ConstantValue::Kind::Array)
                 return {};
@@ -165,7 +165,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                 items.append(item);
             }
         } else if (v.kind == ConstantValue::Kind::UnionObject) {
-            active = entity_ref(v.member);
+            active = v.member;
             if (active) {
                 SemanticIndex item =
                     parameter_object_node(state, entity_table[active].type,
@@ -207,11 +207,11 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
             return {};
-        sema::EntityRef target = entity_ref(v.designator);
+        EntityIndex target = v.designator;
         if (v.count) {
             if (v.first & element_place)
                 return {};
-            target = entity_ref(state.objects[v.first].entity);
+            target = state.objects[v.first].entity;
             if (!target)
                 return {};
         }
@@ -282,14 +282,14 @@ bool SemanticAnalysis::equivalent_object_values(SemanticIndex a,
 
 /* [temp.param]/8: "All such template parameters in the program of the same
    type with the same value denote the same template parameter object" */
-sema::EntityRef SemanticAnalysis::template_parameter_object(QualifiedType type,
-                                                            SemanticIndex node)
+EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
+                                                        SemanticIndex node)
 {
     QualifiedType constant = QualifiedType::make(type.unqualified(), cv_const);
     for (EntityIndex e : parameter_objects)
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
-            return entity_ref(e);
+            return e;
     const sema::VariableDeclaration e = new_variable(0, {});
     Entity &x = entity_table[e];
     e.declare_type(constant);
@@ -326,7 +326,7 @@ bool SemanticAnalysis::names_internal_object(SemanticIndex node) const
     if (x.kind != SemanticNode::Kind::Entity &&
         x.kind != SemanticNode::Kind::MemberPointer)
         return false;
-    sema::EntityRef named = entity_ref(x.entity_a());
+    EntityIndex named = x.entity_a();
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
            unit_local(named);
 }

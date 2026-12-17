@@ -324,7 +324,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             "template");
     FunctionTemplate record =
         new_template(name, outer, n, index, first, parameters.size());
-    sema::EntityRef t = entity_ref(record.entity);
+    EntityIndex t = record.entity;
     entity_table[t].defined = true;
     record.definition = specifier;
     record.is_class = true;
@@ -607,9 +607,9 @@ void SemanticAnalysis::template_member_elaborated_classes(
     SyntaxRef specifier, sema::Scope outer, uint32_t first,
     size_t parameter_count)
 {
-    sema::EntityRef around = entity_ref(outer);
+    EntityIndex around = outer;
     while (around && !is_namespace(around))
-        around = entity_ref(entity_table[around].enclosing);
+        around = entity_table[around].enclosing;
     if (!is_namespace(around))
         return;
     auto members = specifier.class_specifier().member_specification();

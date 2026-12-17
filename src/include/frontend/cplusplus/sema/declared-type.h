@@ -55,15 +55,11 @@ class TypeTransformation;
 class Variable;
 class VariableDeclaration;
 
-/*
- * One entity of the analysis's table, of a kind not yet told: what every
- * handle is.  entity_ref() makes one of any index, 0 for none, and claims
- * nothing; as_X() narrows it.
- */
-class EntityRef
+/* what every handle is: one entity of the analysis's table */
+class Node
 {
   public:
-    EntityRef() = default;
+    Node() = default;
     EntityIndex index() const
     {
         return id;
@@ -72,23 +68,9 @@ class EntityRef
     {
         return id;
     }
-    explicit operator bool() const
-    {
-        return static_cast<bool>(id);
-    }
-    friend bool operator==(EntityRef a, EntityRef b)
-    {
-        return a.id == b.id;
-    }
-    Optional<Class> as_class() const;
-    Optional<Function> as_function() const;
-    Optional<Variable> as_variable() const;
-    /* none where there is no entity: not the global scope */
-    Optional<Scope> as_scope() const;
 
   protected:
-    friend class cplusplus::SemanticAnalysis;
-    EntityRef(const SemanticAnalysis &context, EntityIndex entity_index)
+    Node(const SemanticAnalysis &context, EntityIndex entity_index)
         : analysis(&context), id(entity_index)
     {
     }
@@ -98,7 +80,7 @@ class EntityRef
 };
 
 /* what every declared entity has */
-class Declared : public EntityRef
+class Declared : public Node
 {
   public:
     Declared() = default;
@@ -111,7 +93,7 @@ class Declared : public EntityRef
     bool defined() const;
 
   protected:
-    using EntityRef::EntityRef;
+    using Node::Node;
 };
 
 /*

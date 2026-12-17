@@ -581,9 +581,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             return not_supported_because(
                 n, "expr.new", "a new whose allocated type is still an array");
     }
-    sema::EntityRef c = entity_ref({});
+    EntityIndex c = {};
     if (allocated.kind == Type::Kind::ClassType) {
-        c = entity_ref(allocated.entity);
+        c = allocated.entity;
         if (entity_table[c].kind != Entity::Kind::ClassType)
             return not_supported_because(
                 n, "class.pre",

@@ -360,15 +360,14 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
         const PendingDefaultArguments p = pending_defaults[entry];
         if (p.claimed)
             continue;
-        sema::EntityRef declared_in =
-            entity_ref(entity_table[p.function].enclosing);
+        EntityIndex declared_in = entity_table[p.function].enclosing;
         if (p.complete_class)
-            declared_in = entity_ref(p.complete_class);
-        sema::EntityRef owner = entity_ref(declared_in);
+            declared_in = p.complete_class;
+        EntityIndex owner = declared_in;
         while (owner != c && owner &&
                entity_table[owner].kind == Entity::Kind::ClassType &&
                entity_table[owner].enclosing)
-            owner = entity_ref(entity_table[owner].enclosing);
+            owner = entity_table[owner].enclosing;
         if (owner != c)
             continue;
         pending_defaults[entry].claimed = true;

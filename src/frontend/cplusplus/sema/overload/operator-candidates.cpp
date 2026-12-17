@@ -207,7 +207,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         const struct Type &t1 = type_table[operand(0).type.unqualified()];
         bool members_looked_up = t1.kind == Type::Kind::ClassType;
         if (members_looked_up) {
-            sema::EntityRef c = entity_ref(t1.entity);
+            EntityIndex c = t1.entity;
             require_complete(c);
             /* (incomplete and not being defined: no member candidates) */
             if (entity_table[c].kind == Entity::Kind::ClassType &&
@@ -239,12 +239,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             if (op == PreprocessingOpOrPunc::Equal &&
                 entity_table[c].bytewise_assignment)
                 found = LookupResult{};
-            sema::EntityRef templates = entity_ref({});
+            EntityIndex templates = {};
             if (found.unknown && !found.ambiguous && !found.entity &&
                 member_function_template_of(found.unknown_entity))
-                templates = entity_ref(found.unknown_entity);
+                templates = found.unknown_entity;
             else if (found.entity && !found.ambiguous)
-                templates = entity_ref(member_templates_of(found.entity));
+                templates = member_templates_of(found.entity);
             /* [over.match.funcs]/4 (C++23): the member functions with an
                explicit object parameter take every operand as an
                argument, as non-member candidates do */
@@ -427,9 +427,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             }
             types.append(e.type);
         }
-        sema::EntityRef known = entity_ref({});
+        EntityIndex known = {};
         if (!held_names.empty())
-            known = entity_ref(held_names[0]);
+            known = held_names[0];
         EntityIndex incomplete_by = {};
         if (!argument_dependent_lookup(name, types, set, known, held_names,
                                        incomplete_by)) {
@@ -804,8 +804,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                               "cv bool",
                               "over.match.oper");
     }
-    sema::EntityRef object_class =
-        entity_ref(type_table[ordered[0].type.unqualified()].entity);
+    EntityIndex object_class = type_table[ordered[0].type.unqualified()].entity;
     if (c.member) {
         /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
@@ -830,7 +829,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     callee.evaluation = Constness::Constant;
     callee.entity = f;
     SemanticIndex object = {};
-    sema::EntityRef member = entity_ref({});
+    EntityIndex member = {};
     if (c.member) {
         /* [over.binary]/1: "If a member function is selected, the expression
            is interpreted as x . operator @ ( y )" */
@@ -862,7 +861,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                      class_of(x.enclosing), pointer, address));
         }
         object = address.node;
-        member = entity_ref(f);
+        member = f;
         if (!x.nonstatic_member) {
             /* [over.match.funcs]/4: a static member function: the object
                expression is evaluated and discarded */
@@ -1037,9 +1036,9 @@ void SemanticAnalysis::remove_hidden_assignments(
 bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
                                       QualifiedType first_operand)
 {
-    sema::EntityRef f = entity_ref(c.function);
+    EntityIndex f = c.function;
     if (c.template_index)
-        f = entity_ref(function_templates[c.template_index].entity);
+        f = function_templates[c.template_index].entity;
     sema::Scope scope = declaring_scope(f);
     if (c.member) {
         const struct Type *o = &type_table[first_operand.unqualified()];

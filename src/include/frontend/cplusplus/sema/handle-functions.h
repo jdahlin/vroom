@@ -1,0 +1,41 @@
+/*
+ * sema/handle-functions.h: the analysis's functions that hand out handles,
+ * defined after every kind of handle is.  sema.h includes it.
+ */
+#ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_HANDLE_FUNCTIONS_H
+#define VCC_FRONTEND_CPLUSPLUS_SEMA_HANDLE_FUNCTIONS_H
+
+namespace cplusplus
+{
+
+inline Optional<sema::Function>
+SemanticAnalysis::function_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return function_of(e);
+}
+inline Optional<sema::Variable>
+SemanticAnalysis::variable_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return variable_of(e);
+}
+inline Optional<sema::Function>
+SemanticAnalysis::destructor_of(EntityIndex c) const
+{
+    const EntityDetails &d = entity_table[c].details();
+    if (d.destructor)
+        return function_or_none(d.destructor);
+    return function_or_none(d.uncalled_destructor);
+}
+inline bool SemanticAnalysis::destructor_inaccessible(EntityIndex c) const
+{
+    return destructor_of(c) &&
+           !accessible(index_of(destructor_of(c)), class_or_none(c));
+}
+
+} // namespace cplusplus
+
+#endif

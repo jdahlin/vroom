@@ -323,10 +323,10 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         operand = e.type;
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
-        sema::EntityRef field = entity_ref({});
+        EntityIndex field = {};
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Member)
-            field = entity_ref(semantics[e.node].entity_b());
+            field = semantics[e.node].entity_b();
         if (field && entity_table[field].kind == Entity::Kind::Variable &&
             entity_table[field].nonstatic_member) {
             const Entity &f = entity_table[field];
@@ -341,7 +341,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
            alignment, which alignas and aligned give it ([dcl.align]) */
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Entity) {
-            sema::EntityRef v = entity_ref(semantics[e.node].entity_a());
+            EntityIndex v = semantics[e.node].entity_a();
             if (v && entity_table[v].kind == Entity::Kind::Variable &&
                 !entity_table[v].nonstatic_member &&
                 entity_table[v].details().alignment)
@@ -421,7 +421,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
 AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
 {
     uint32_t name = tokens.identifier(first_element(n.elements(3)).token());
-    sema::EntityRef pack = entity_ref(find_pack(name));
+    EntityIndex pack = find_pack(name);
     if (!pack) {
         /* a name that is certainly no pack is the error; one that may be a
            pack the analysis does not bind (a function parameter pack of
@@ -1049,8 +1049,7 @@ uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
          entity_table[c].details().anonymous_object &&
          entity_table[entity_table[c].details().anonymous_object]
              .nonstatic_member;) {
-        sema::EntityRef object =
-            entity_ref(entity_table[c].details().anonymous_object);
+        EntityIndex object = entity_table[c].details().anonymous_object;
         offset += entity_table[object].details().offset;
         c = entity_table[object].enclosing;
     }
@@ -1070,7 +1069,7 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
                                                          EntityIndex naming)
 {
     const Entity &x = entity_table[e];
-    sema::EntityRef c = entity_ref(x.enclosing);
+    EntityIndex c = x.enclosing;
     /* [expr.unary.op]/3.1 with [class.union.anon]/1: a variant member of
        an anonymous union is a member of the class whose member the
        union's unnamed object is (cwg1800: &A::n has type int A::*); its
@@ -1080,8 +1079,7 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
            entity_table[c].details().anonymous_object &&
            entity_table[entity_table[c].details().anonymous_object]
                .nonstatic_member)
-        c = entity_ref(
-            entity_table[entity_table[c].details().anonymous_object].enclosing);
+        c = entity_table[entity_table[c].details().anonymous_object].enclosing;
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.unary.op",

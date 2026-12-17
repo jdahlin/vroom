@@ -268,7 +268,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             (a.cv().without(p.cv())) || (exact && p.cv() != a.cv()) ||
             (!dependent && !entity_table[ar.entity].instantiation))
             return false;
-        sema::EntityRef pt = entity_ref(specialized_template(pr.entity));
+        EntityIndex pt = specialized_template(pr.entity);
         EntityIndex at = specialized_template(ar.entity);
         bool ttp_trailing_pack = false;
         uint32_t ttp_fixed = 0;
@@ -873,8 +873,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         if (fixed != pr.parameter_count && !non_deduced_pack) {
             OwnedArray<TemplateArgument> rest;
             QualifiedType pattern = type_table[pp[fixed].unqualified()].operand;
-            sema::EntityRef pack_parameter =
-                entity_ref(pack_pattern_parameter(pattern));
+            EntityIndex pack_parameter = pack_pattern_parameter(pattern);
             uint64_t pack_slot = entity_table[pack_parameter].value;
             bool bare = type_table[pattern.unqualified()].kind ==
                             Type::Kind::TemplateParameter &&
@@ -936,21 +935,21 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
 
 /* the template parameter pack a function parameter pack's pattern names
    through references, pointers and cv (P in const P&...), or none */
-sema::EntityRef
+EntityIndex
 SemanticAnalysis::pack_pattern_parameter(QualifiedType pattern) const
 {
     for (;;) {
         const struct Type &t = type_table[pattern.unqualified()];
         switch (t.kind) {
         case Type::Kind::TemplateParameter:
-            return entity_ref(t.entity);
+            return t.entity;
         case Type::Kind::LvalueReference:
         case Type::Kind::RvalueReference:
         case Type::Kind::Pointer:
             pattern = t.operand;
             break;
         default:
-            return entity_ref(EntityIndex{});
+            return EntityIndex{};
         }
     }
 }
@@ -1465,7 +1464,7 @@ int SemanticAnalysis::deduce_from_braced_list(
     bool bound_parameter = false;
     if (pr.kind == Type::Kind::Dependent &&
         entity_table[pr.entity].instantiation) {
-        sema::EntityRef t = entity_ref(specialized_template(pr.entity));
+        EntityIndex t = specialized_template(pr.entity);
         if (!named(t, "initializer_list") ||
             !declaring_scope(t).std_namespace() ||
             specialization_argument_count(pr.entity) != 1)

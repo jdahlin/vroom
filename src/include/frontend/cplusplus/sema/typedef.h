@@ -14,6 +14,10 @@ class Typedef : public Declared
 {
   public:
     Typedef() = default;
+    friend bool operator==(Typedef a, Typedef b)
+    {
+        return a.id == b.id;
+    }
 
   protected:
     using Declared::Declared;

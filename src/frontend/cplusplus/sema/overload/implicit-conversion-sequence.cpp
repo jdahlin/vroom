@@ -719,8 +719,7 @@ SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
             entity_table[y.entity].details().lambda &&
             entity_table[y.entity].member_count == 0 &&
             entity_table[y.entity].details().call_operator) {
-            sema::EntityRef call =
-                entity_ref(entity_table[y.entity].details().call_operator);
+            EntityIndex call = entity_table[y.entity].details().call_operator;
             const struct Type &to = type_table[p.operand.unqualified()];
             if (entity_table[call].kind == Entity::Kind::TemplateEntity &&
                 entity_table[call].template_record &&
@@ -789,14 +788,13 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
     }
     s.target =
         QualifiedType::make(object.type.unqualified(), object_cv(x.member_cv));
-    sema::EntityRef c =
-        entity_ref(type_table[object.type.unqualified()].entity);
+    EntityIndex c = type_table[object.type.unqualified()].entity;
     /* [over.match.funcs]/4: "For non-conversion functions introduced by a
        using-declaration into a derived class, the function is considered
        to be a member of the derived class for the purpose of defining the
        type of the implicit object parameter": the class the name is found
        in */
-    sema::EntityRef owner = entity_ref(x.enclosing);
+    EntityIndex owner = x.enclosing;
     /* [over.match.funcs]/4: "For conversion functions, the function is
        considered to be a member of the class of the implied object
        argument for the purpose of defining the type of the implicit object
@@ -809,12 +807,12 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
         is_class_entity(owner) && is_class_entity(c)) {
         LookupResult found =
             lookup_qualified(scope_at(c), x.name, LookupFilter::Any);
-        sema::EntityRef in = entity_ref(found.found_in);
+        EntityIndex in = found.found_in;
         /* (member function templates' name is an entity held in its class) */
         if (found.unknown_entity)
-            in = entity_ref(entity_table[found.unknown_entity].enclosing);
+            in = entity_table[found.unknown_entity].enclosing;
         if (in != owner && is_class_entity(in))
-            owner = entity_ref(in);
+            owner = in;
     }
     if (c != owner) {
         s.identity = false;

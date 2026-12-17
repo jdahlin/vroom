@@ -85,10 +85,9 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
             d.function = e;
             d.first_parameter = diagnose_if_parameters.size();
             for (const ParameterMeaning &p : function_parameters) {
-                sema::EntityRef named = entity_ref({});
+                EntityIndex named = {};
                 if (p.id)
-                    named = entity_ref(
-                        entity_table.find(scope, tokens.identifier(p.id)));
+                    named = entity_table.find(scope, tokens.identifier(p.id));
                 diagnose_if_parameters.append(named);
                 d.parameter_count++;
             }

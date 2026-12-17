@@ -536,9 +536,8 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         if (aggregate) {
             /* [dcl.fct.def.default]/5: user-provided is user-declared and
                not defaulted or deleted on its first declaration */
-            sema::EntityRef c = entity_ref(type_table[t.unqualified()].entity);
-            sema::EntityRef d =
-                entity_ref(entity_table[c].details().destructor);
+            EntityIndex c = type_table[t.unqualified()].entity;
+            EntityIndex d = entity_table[c].details().destructor;
             answer = !d || entity_table[d].implicit ||
                      function_of(d).defaulted_as_declared() ||
                      function_of(d).deleted_as_declared();
@@ -598,7 +597,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
-        sema::EntityRef d = entity_ref(destructor_of(t.entity));
+        EntityIndex d = index_of(destructor_of(t.entity));
         if (d && (entity_table[d].deleted ||
                   entity_table[d].access != Access::Public))
             return false;
@@ -1248,9 +1247,9 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
                 "a single name");
         LookupResult x =
             lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-        sema::EntityRef e = entity_ref(x.entity);
+        EntityIndex e = x.entity;
         if (!e)
-            e = entity_ref(x.unknown_entity);
+            e = x.unknown_entity;
         TemplateRef t = class_template_of(e);
         if (!t)
             t = alias_template_of(e);
@@ -1456,9 +1455,9 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
                                      "argument not written as a single name");
     LookupResult x =
         lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-    sema::EntityRef b = entity_ref(x.entity);
+    EntityIndex b = x.entity;
     if (!b)
-        b = entity_ref(x.unknown_entity);
+        b = x.unknown_entity;
     TemplateRef t = class_template_of(b);
     if (!t)
         t = alias_template_of(b);
@@ -1484,14 +1483,14 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
            the mangler, when only the length depends and it is a non-type
            template parameter's name: the template (element 0), the
            element type (1) and the parameter's position (2) */
-        sema::EntityRef length = entity_ref({});
+        EntityIndex length = {};
         if (end == first_token(n) + 1 &&
             tokens[first_token(n)].kind == TokenKind::Identifier) {
             LookupResult named = lookup_unqualified(
                 tokens.identifier(first_token(n)), LookupFilter::Any);
-            length = entity_ref(named.entity);
+            length = named.entity;
             if (!length && !named.ambiguous)
-                length = entity_ref(named.unknown_entity);
+                length = named.unknown_entity;
         }
         OwnedArray<WrittenBinding> parts;
         if (!function_templates[t].is_parameter &&

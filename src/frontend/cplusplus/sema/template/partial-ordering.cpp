@@ -705,7 +705,7 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
             if (!template_parameter_form(parameter_node, form))
                 unknown = true;
             else if (dependent_types && form.template_template) {
-                sema::EntityRef pe = entity_ref(template_parameters_of(t)[i]);
+                EntityIndex pe = template_parameters_of(t)[i];
                 /* [temp.deduct.type]/8: TT<A> is compared with the other's
                    parameter where that is a template parameter alone or
                    itself a specialization */
@@ -961,7 +961,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
     sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        sema::EntityRef p = entity_ref(template_parameters_of(ft)[i]);
+        EntityIndex p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -986,32 +986,32 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
    looked up as members, through inline namespaces), scope if unknown */
-sema::EntityRef SemanticAnalysis::constraint_qualifier(sema::Scope scope,
-                                                       SyntaxElement q)
+EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
+                                                   SyntaxElement q)
 {
-    sema::EntityRef from = entity_ref({});
+    EntityIndex from = {};
     for (SyntaxElement x : q.elements()) {
         if (!x.is_identifier())
             continue;
-        sema::EntityRef named = entity_ref({});
+        EntityIndex named = {};
         if (from)
-            named = entity_ref(lookup_qualified(scope_at(from),
-                                                tokens.identifier(x.token()),
-                                                LookupFilter::Any)
-                                   .entity);
+            named =
+                lookup_qualified(scope_at(from), tokens.identifier(x.token()),
+                                 LookupFilter::Any)
+                    .entity;
         else
-            named = entity_ref(constraint_name(scope, x.token()));
+            named = constraint_name(scope, x.token());
         if (!named)
             return scope;
-        from = entity_ref(named);
+        from = named;
     }
     if (!from)
         return scope;
     return from;
 }
 
-sema::EntityRef SemanticAnalysis::constraint_member_concept(sema::Scope scope,
-                                                            TokenIndex i)
+EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
+                                                        TokenIndex i)
 {
     EntityIndex e = constraint_concept(scope, i);
     if (!e)
@@ -1021,7 +1021,7 @@ sema::EntityRef SemanticAnalysis::constraint_member_concept(sema::Scope scope,
     if (!e || !concept_of(e))
         e = constraint_member(scope, i);
     if (e && concept_of(e))
-        return entity_ref(e);
+        return e;
     return {};
 }
 
@@ -1113,13 +1113,13 @@ void SemanticAnalysis::constraint_atoms(
         }
     }
     SyntaxElement id = e;
-    sema::EntityRef from = entity_ref(scope);
+    EntityIndex from = scope;
     while (id.is_node() && !id.is(SyntaxKind::SimpleTemplateId) && id.size()) {
         SyntaxElement last = last_element(id.elements());
         if (id.size() == 2 &&
             first_element(id.elements()).is(SyntaxKind::NestedNameSpecifier)) {
-            from = entity_ref(constraint_qualifier(
-                scope_at(from), first_element(id.elements())));
+            from = constraint_qualifier(scope_at(from),
+                                        first_element(id.elements()));
         } else if (id.size() != 1) {
             break;
         }
@@ -1169,8 +1169,7 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
     const FunctionTemplate c = function_templates[ct];
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < c.parameter_count && i < arguments.size(); i++) {
-        sema::EntityRef p =
-            entity_ref(template_parameter_entities[c.first_parameter + i]);
+        EntityIndex p = template_parameter_entities[c.first_parameter + i];
         env.append(ConstraintBinding{.name = entity_table[p].name,
                                      .value = arguments[i]});
     }
@@ -1259,7 +1258,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
     sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        sema::EntityRef p = entity_ref(template_parameters_of(ft)[i]);
+        EntityIndex p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -1272,12 +1271,12 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
             continue;
         SyntaxElement q = parts.constraint;
         uint32_t at = 0;
-        sema::EntityRef from = entity_ref(scope);
+        EntityIndex from = scope;
         if (!q.is_token() && q.size() >= 2 &&
             first_element(q.elements()).is(SyntaxKind::NestedNameSpecifier)) {
             at = 1;
-            from = entity_ref(constraint_qualifier(
-                scope_at(from), first_element(q.elements())));
+            from = constraint_qualifier(scope_at(from),
+                                        first_element(q.elements()));
         }
         SyntaxElement name = q;
         if (!q.is_token())

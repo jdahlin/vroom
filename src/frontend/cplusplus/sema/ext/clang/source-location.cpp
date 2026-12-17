@@ -42,7 +42,7 @@ AnalysisResult
 SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
-    sema::EntityRef impl = entity_ref({});
+    EntityIndex impl = {};
     const Optional<sema::Scope> std_ = std_scope();
     if (std_) {
         EntityIndex named =
@@ -51,9 +51,9 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                 LookupFilter::Types)
                 .entity;
         if (named && entity_table[named].kind == Entity::Kind::ClassType)
-            impl = entity_ref(declared_in(scope_at(named),
-                                          tokens.pp.identifier("__impl", 6) + 1,
-                                          LookupFilter::Types));
+            impl = declared_in(scope_at(named),
+                               tokens.pp.identifier("__impl", 6) + 1,
+                               LookupFilter::Types);
     }
     if (!impl || entity_table[impl].kind != Entity::Kind::ClassType)
         return ill_formed(n,

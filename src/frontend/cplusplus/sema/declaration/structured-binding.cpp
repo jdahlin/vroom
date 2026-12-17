@@ -185,9 +185,9 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
         return not_supported_because(
             n, "namespace.qual",
             "an ambiguous std name for the tuple-like protocol");
-    sema::EntityRef held = entity_ref(found.entity);
+    EntityIndex held = found.entity;
     if (found.unknown)
-        held = entity_ref(found.unknown_entity);
+        held = found.unknown_entity;
     if (held)
         template_index = class_template_of(held);
     return AnalysisResult::WellFormed;
@@ -205,8 +205,7 @@ AnalysisResult SemanticAnalysis::index_argument(SyntaxRef n,
     if (!ft.parameter_count)
         return not_supported_because(n, "dcl.struct.bind",
                                      "a std trait template with no parameters");
-    sema::EntityRef p =
-        entity_ref(template_parameter_entities[ft.first_parameter]);
+    EntityIndex p = template_parameter_entities[ft.first_parameter];
     const Entity &x = entity_table[p];
     if (x.kind == Entity::Kind::TypedefName ||
         x.kind == Entity::Kind::TemplateEntity ||
@@ -501,7 +500,7 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
                                          "an anonymous union or struct member");
         own++;
     }
-    sema::EntityRef with_members = entity_ref({});
+    EntityIndex with_members = {};
     for (sema::Class base : cls->base_classes()) {
         if (!binding_member_count(base))
             continue;
@@ -511,7 +510,7 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
                               "direct members of E or of the same base "
                               "class of E",
                               "dcl.struct.bind");
-        with_members = entity_ref(base.index());
+        with_members = base.index();
     }
     if (with_members)
         return binding_members_class(n, class_of(with_members), holder);
@@ -602,8 +601,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         uint32_t name = tokens.identifier(t);
         /* a name the scope (or a block's conflicting scope) declares
            already ([basic.scope.declarative]): clang's redefinition */
-        sema::EntityRef conflicts =
-            entity_ref(entity_table[current_scope].conflicts);
+        EntityIndex conflicts = entity_table[current_scope].conflicts;
         EntityIndex prior = entity_table.find(current_scope, name);
         /* [basic.scope.declarative]/4: "they shall all refer to the same
            entity, or all refer to functions and function templates": a
@@ -830,13 +828,12 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     /* each binding's referenced type, the type of what it names (/5: "well-formed
        when named as e.name in the context of the structured binding") */
     for (uint32_t k = 0; k < count; k++) {
-        sema::EntityRef b = entity_ref(first_binding + k);
+        EntityIndex b = first_binding + k;
         ExpressionMeaning use;
         r = structured_binding_use(names[k], b, use);
         if (r != AnalysisResult::WellFormed)
             return give_up(r);
-        sema::EntityRef member =
-            entity_ref(entity_table[b].details().binding_target);
+        EntityIndex member = entity_table[b].details().binding_target;
         entity_table[b].type = use.type;
         if (member) {
             Type::Kind kind =
@@ -869,9 +866,9 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
                                    "dcl.struct.bind");
     /* named in a lambda-expression (or a local class) of the function it
        is declared in: the capture of a structured binding */
-    sema::EntityRef s = entity_ref(x.enclosing);
+    EntityIndex s = x.enclosing;
     while (s && entity_table[s].kind == Entity::Kind::BlockScope)
-        s = entity_ref(entity_table[s].enclosing);
+        s = entity_table[s].enclosing;
     if (entity_table[x.details().binding_object].automatic &&
         (!function_state.active || s != function_state.function)) {
         /* [expr.prim.lambda.capture]/4 (C++20): a structured binding is a

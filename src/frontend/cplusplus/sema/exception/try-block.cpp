@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     ScopedValue in_handler(current_scope);
     open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
-    sema::EntityRef variable = entity_ref({});
+    EntityIndex variable = {};
     SemanticIndex declared = {};
     QualifiedType caught,
         denoted; /* denoted: the declared type, a reference still one */
@@ -229,7 +229,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                     declare_with_initializer(declaration, part[name - 1],
                                              part[name - 1], true, s, false, m);
                 if (result == AnalysisResult::WellFormed) {
-                    variable = entity_ref(last_declared);
+                    variable = last_declared;
                     declared = declaration_statements(first, n.first_token());
                 } else {
                     block_variables.resize(first);

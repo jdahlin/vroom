@@ -15,6 +15,10 @@ class DependentMember : public Declared
 {
   public:
     DependentMember() = default;
+    friend bool operator==(DependentMember a, DependentMember b)
+    {
+        return a.id == b.id;
+    }
 
   protected:
     using Declared::Declared;
@@ -28,6 +32,10 @@ class TypeTransformation : public Declared
 {
   public:
     TypeTransformation() = default;
+    friend bool operator==(TypeTransformation a, TypeTransformation b)
+    {
+        return a.id == b.id;
+    }
 
   protected:
     using Declared::Declared;
@@ -41,6 +49,10 @@ class DependentValue : public Declared
 {
   public:
     DependentValue() = default;
+    friend bool operator==(DependentValue a, DependentValue b)
+    {
+        return a.id == b.id;
+    }
 
   protected:
     using Declared::Declared;
@@ -54,6 +66,10 @@ class DependentWritten : public Declared
 {
   public:
     DependentWritten() = default;
+    friend bool operator==(DependentWritten a, DependentWritten b)
+    {
+        return a.id == b.id;
+    }
 
   protected:
     using Declared::Declared;

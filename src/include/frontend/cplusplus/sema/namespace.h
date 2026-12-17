@@ -14,6 +14,10 @@ class Namespace : public Declared
 {
   public:
     Namespace() = default;
+    friend bool operator==(Namespace a, Namespace b)
+    {
+        return a.id == b.id;
+    }
     /* [namespace.def]/7 */
     bool inline_namespace() const;
     /* [basic.scope]: a namespace is a scope */

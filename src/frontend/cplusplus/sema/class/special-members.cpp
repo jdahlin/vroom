@@ -188,7 +188,7 @@ bool SemanticAnalysis::explicit_default_constructor(sema::Class c) const
    declaration */
 bool SemanticAnalysis::defaults_member(sema::Class c, ImplicitMember kind) const
 {
-    EntityIndex f = entity_ref(user_declared_member(c, kind));
+    EntityIndex f = index_of(user_declared_member(c, kind));
     return f && entity_table[f].defaulted;
 }
 
@@ -237,7 +237,7 @@ bool SemanticAnalysis::subobjects_copy_from_const(sema::Class c,
    ~X() = default included */
 bool SemanticAnalysis::user_declared_destructor(sema::Class c) const
 {
-    sema::EntityRef f = entity_ref(destructor_of(c));
+    EntityIndex f = index_of(destructor_of(c));
     return f && (!entity_table[f].implicit || entity_table[f].defaulted);
 }
 

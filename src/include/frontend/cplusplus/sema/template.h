@@ -18,6 +18,10 @@ class Template
     {
         return id;
     }
+    friend bool operator==(Template a, Template b)
+    {
+        return a.id == b.id;
+    }
     EntityIndex entity() const;
     EntityIndex name() const;
     /* [temp.pre]: a class template, an alias template */

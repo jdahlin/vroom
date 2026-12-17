@@ -563,8 +563,8 @@ SemanticAnalysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
     const struct Type r = type_table[reference.unqualified()];
     bool rvalue_reference = r.kind == Type::Kind::RvalueReference;
     QualifiedType t1 = r.operand, t2 = m.type;
-    sema::EntityRef c1 = entity_ref(type_table[t1.unqualified()].entity);
-    sema::EntityRef c2 = entity_ref(type_table[t2.unqualified()].entity);
+    EntityIndex c1 = type_table[t1.unqualified()].entity;
+    EntityIndex c2 = type_table[t2.unqualified()].entity;
     if (entity_table[c1].kind != Entity::Kind::ClassType ||
         entity_table[c2].kind != Entity::Kind::ClassType)
         return not_supported_because(
@@ -2303,7 +2303,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         OwnedArray<TemplateRef> group;
         function_template_overloads(held, group);
         for (TemplateRef g : group) {
-            sema::EntityRef k = entity_ref(function_templates[g].entity);
+            EntityIndex k = function_templates[g].entity;
             QualifiedType signature = entity_table[k].type;
             if (type_table[signature.unqualified()].parameter_count != 1)
                 continue;
@@ -2452,7 +2452,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
     }
-    sema::EntityRef chosen = entity_ref(semantics[result.node].entity_b());
+    EntityIndex chosen = semantics[result.node].entity_b();
     if (!chosen)
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
@@ -2983,9 +2983,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
        its members, which a constructor of the class uses) */
     bool this_unsupported = defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
-    sema::EntityRef caller_function = entity_ref(function_state.function);
+    EntityIndex caller_function = function_state.function;
     if (!caller_function)
-        caller_function = entity_ref(dmi_enclosing_function);
+        caller_function = dmi_enclosing_function;
     ScopedValue<EntityIndex> of_dmi_caller(dmi_enclosing_function,
                                            caller_function);
     FunctionContext outer = std::move(function_state);
@@ -3095,12 +3095,12 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         const struct Type member = type_table[element.unqualified()];
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
-        sema::EntityRef initialized = entity_ref({});
+        EntityIndex initialized = {};
         if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
             for (EntityIndex k : members_of(owner)) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
-                    initialized = entity_ref(k);
+                    initialized = k;
             }
         ScopedValue<EntityIndex> of_member(initialized_member, initialized);
         if (initializer_names_nothing(default_initializer)) {
@@ -3300,8 +3300,7 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
             const Entity &sub = entity_table[record.entity];
             bool binds = false;
             if (sub.member_count) {
-                sema::EntityRef first =
-                    entity_ref(class_members[sub.first_member]);
+                EntityIndex first = class_members[sub.first_member];
                 Type::Kind k =
                     type_table[entity_table[first].type.unqualified()].kind;
                 binds = k == Type::Kind::LvalueReference ||
@@ -3659,13 +3658,13 @@ AnalysisResult SemanticAnalysis::designated_elements(
     if (is_array && bound_known && count > target.bound)
         count = target.bound;
     OwnedArray<SemanticIndex> elements;
-    sema::EntityRef active_member = entity_ref({});
+    EntityIndex active_member = {};
     if (is_union && active_set && active != 0 && active < slots.size() &&
         slots[active]) {
         /* a union member but the first: the list holds its value alone and
            the node names the member (the lowering's initialized field) */
         elements.append(slots[active]);
-        active_member = entity_ref(members[active]);
+        active_member = members[active];
         count = 0;
     }
     for (uint64_t i = 0; i < count; i++) {

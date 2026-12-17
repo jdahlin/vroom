@@ -161,11 +161,10 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                           "temp.class.spec");
     /* [namespace.def]/8: an unqualified template-id looks in the inline
        namespaces of its scope */
-    sema::EntityRef primary_home =
-        entity_ref(entity_table[primary.entity].enclosing);
+    EntityIndex primary_home = entity_table[primary.entity].enclosing;
     while (primary_home != outer && primary_home &&
            entity_table[primary_home].inline_)
-        primary_home = entity_ref(entity_table[primary_home].enclosing);
+        primary_home = entity_table[primary_home].enclosing;
     if (parameters.empty() || function_templates[vt].name != named ||
         primary_home != outer)
         return not_supported_because(n, "temp.class.spec",
@@ -194,8 +193,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         if (a.kind != TemplateArgument::KindT::Pack || a.count == UINT32_MAX)
             continue;
         for (uint32_t k = 0; k < a.count; k++) {
-            sema::EntityRef d =
-                entity_ref(pack_arguments[a.value + k].template_entity);
+            EntityIndex d = pack_arguments[a.value + k].template_entity;
             if (d && entity_table[d].details().expression)
                 return not_supported_because(
                     n, "temp.class.spec",
@@ -1612,8 +1610,7 @@ AnalysisResult SemanticAnalysis::matching_specialization(
            is no competing partial specialization, substitution alone can
            decide the non-deduced context ([temp.class.spec.match]/2). */
         for (uint32_t i = 0; i < s.parameter_count; i++) {
-            sema::EntityRef parameter =
-                entity_ref(template_parameters_of(s)[i]);
+            EntityIndex parameter = template_parameters_of(s)[i];
             if (!template_template_parameter(parameter))
                 continue;
             bool direct = false;

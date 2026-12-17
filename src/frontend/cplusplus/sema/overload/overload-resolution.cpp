@@ -969,7 +969,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            user-defined conversion: clang does not take that one,
            pr28050) */
         auto converting_copy = [&](size_t f) {
-            sema::EntityRef k = entity_ref(candidates[f].function);
+            EntityIndex k = candidates[f].function;
             /* (slot 0 is the object's: the source is the first argument) */
             if (!k || width < 2 ||
                 at_best(f, 1).kind != Sequence::Form::UserDefined)
@@ -1342,8 +1342,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         bool member_against_free = false;
         if (candidates[w].function && candidates[i].function) {
             auto member = [&](size_t k) {
-                sema::EntityRef in =
-                    entity_ref(entity_table[candidates[k].function].enclosing);
+                EntityIndex in = entity_table[candidates[k].function].enclosing;
                 return entity_table[in].kind == Entity::Kind::ClassType;
             };
             member_against_free =

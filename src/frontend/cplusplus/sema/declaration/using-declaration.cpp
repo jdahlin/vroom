@@ -269,27 +269,27 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
         entity_table[s] = copy;
         return s;
     };
-    sema::EntityRef last = entity_ref({});
+    EntityIndex last = {};
     if (copies) {
-        last = entity_ref(chain[chain.size() - 1]);
+        last = chain[chain.size() - 1];
     } else {
         /* the class's own, then a copy of each function of the bases */
         if (own_count)
-            last = entity_ref(chain[own_count - 1]);
+            last = chain[own_count - 1];
         for (EntityIndex f : present) {
-            sema::EntityRef s = entity_ref(shadow(f));
+            EntityIndex s = shadow(f);
             if (last)
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, s);
             else
                 entity_table.bind(c, name, s, true);
-            last = entity_ref(s);
+            last = s;
         }
     }
     for (EntityIndex f : introduced) {
-        sema::EntityRef s = entity_ref(shadow(f));
+        EntityIndex s = shadow(f);
         entity_table.set(entity_table[last], &EntityDetails::next_overload, s);
-        last = entity_ref(s);
+        last = s;
     }
     used(t, e);
     return AnalysisResult::WellFormed;
@@ -431,7 +431,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
        class the nested-name-specifier nominates; one that has none of the
        name (a namespace, or a complete class not dependent) is clang's "no
        member named" */
-    sema::EntityRef imported = entity_ref({});
+    EntityIndex imported = {};
     bool class_member = false;
     {
         VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
@@ -474,7 +474,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
         if (found.entity && !q.entity.global() && is_namespace(q.entity) &&
             (entity_table[found.entity].kind == Entity::Kind::ClassType ||
              entity_table[found.entity].kind == Entity::Kind::Enumeration))
-            imported = entity_ref(found.entity);
+            imported = found.entity;
     }
     VTRY(r, typename_type(n, type, cv));
     if (!type)
@@ -632,7 +632,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        bound here, or its templates and functions join the set the name
        already denotes here (/11: declarations of the set added later are
        not, which copies of its records give) */
-    sema::EntityRef held = entity_ref(found.unknown_entity);
+    EntityIndex held = found.unknown_entity;
     /* [namespace.udecl]/1: a class, alias or variable template's name (held
        by its entity as a function template's is) is a synonym for it
        here: the same entity bound in this scope */
@@ -855,7 +855,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         return ill_formed(n,
                           "a using-declaration of an ambiguous or unfound name",
                           "namespace.udecl");
-    sema::EntityRef e = entity_ref(found.entity);
+    EntityIndex e = found.entity;
     Entity::Kind kind = entity_table[e].kind;
     bool names_class_member =
         !is_namespace(q.entity) &&
@@ -1029,9 +1029,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     last = s;
                 }
                 if (head) {
-                    sema::EntityRef templates = entity_ref(own);
+                    EntityIndex templates = own;
                     if (entity_table[own].enclosing != c) {
-                        templates = entity_ref(make_held_name(name, c));
+                        templates = make_held_name(name, c);
                         entity_table.set(entity_table[templates],
                                          &EntityDetails::using_shadow_of, own);
                     }

@@ -202,7 +202,7 @@ bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
 bool SemanticAnalysis::unparsed_may_declare_visible(
     uint32_t name, const OwnedArray<EntityIndex> &spaces) const
 {
-    sema::EntityRef here = entity_ref(current_scope.innermost_namespace());
+    EntityIndex here = current_scope.innermost_namespace();
     auto visible = [&](EntityIndex scope) {
         return unparsed_scope_reaches(scope_at(scope), scope_at(here)) ||
                std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {

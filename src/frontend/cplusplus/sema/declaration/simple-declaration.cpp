@@ -584,7 +584,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
         return not_supported_because(n, "dcl.fct.def.general",
                                      "a function definition with no parts");
     VTRY(r, init_declarators(n, tail[0], true));
-    sema::EntityRef f = entity_ref(last_declared);
+    EntityIndex f = last_declared;
     if (!f || entity_table[f].kind != Entity::Kind::Function)
         return not_supported_because(
             n, "dcl.fct.def.general",
@@ -748,13 +748,13 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
             r = lookup_unqualified(name, LookupFilter::Scopes);
         if (r.ambiguous || r.unknown || !r.entity)
             return {};
-        sema::EntityRef e = entity_ref(r.entity);
+        EntityIndex e = r.entity;
         if (entity_table[e].kind == Entity::Kind::TypedefName) {
             const struct Type &named =
                 type_table[entity_table[e].type.unqualified()];
             if (named.kind != Type::Kind::ClassType)
                 return {};
-            e = entity_ref(named.entity);
+            e = named.entity;
         }
         if (entity_table[e].kind != Entity::Kind::ClassType &&
             entity_table[e].kind != Entity::Kind::NamespaceEntity)
@@ -832,7 +832,7 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
            member function's name, in its class */
         auto nested = id.qualified_id().nested_name_specifier();
         TokenIndex last = id.end_token() - 1;
-        sema::EntityRef owner = entity_ref({});
+        EntityIndex owner = {};
         if (nested)
             owner = scope_of(qualifier_class(nested));
         if (!owner || tokens[last].kind != TokenKind::Identifier)
@@ -988,13 +988,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                     .into(ns) == AnalysisResult::WellFormed) {
                 uint32_t nm =
                     tokens.identifier(last_element(sole.elements()).token());
-                sema::EntityRef held = entity_ref({});
+                EntityIndex held = {};
                 if (is_namespace(ns.entity))
-                    held = entity_ref(
-                        lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
-                            .unknown_entity);
+                    held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
+                               .unknown_entity;
                 else if (is_class_entity(ns.entity))
-                    held = entity_ref(entity_table.find(ns.entity, nm));
+                    held = entity_table.find(ns.entity, nm);
                 ct = class_template_for_deduction(held);
             }
         }
@@ -1747,7 +1746,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             scope = saved;
         }
     } restore = {.scope = current_scope, .saved = current_scope};
-    sema::EntityRef declared_in_scope = entity_ref(current_scope);
+    EntityIndex declared_in_scope = current_scope;
     if (!m.qualifier.global() && instantiating &&
         type_table[type.unqualified()].kind == Type::Kind::Function) {
         /* [temp.mem]/1: the definition outside the class of a member
@@ -1804,7 +1803,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return redeclared;
         /* (/6: added to the class's set, analysed as its own in the class's
            scope) */
-        sema::EntityRef defined = entity_ref(last_declared);
+        EntityIndex defined = last_declared;
         ScopedValue keep_declared(last_declared);
         ScopedValue<sema::Scope> in_class(current_scope, m.qualifier);
         ScopedValue<bool> as_member(analysing_member_defaults, true);
@@ -2941,7 +2940,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            sema::EntityRef referent = entity_ref(semantics[bound].entity_a());
+            EntityIndex referent = semantics[bound].entity_a();
             const Entity &r2 = entity_table[referent];
             if (r2.kind == Entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&

@@ -10,7 +10,7 @@
 namespace cplusplus::sema
 {
 
-inline const Entity &EntityRef::entity() const
+inline const Entity &Node::entity() const
 {
     return analysis->entity_table[id];
 }

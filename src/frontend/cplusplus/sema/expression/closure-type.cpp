@@ -48,7 +48,7 @@ AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
     FunctionScope function(*this);
     /* (a generic lambda's conversion function template is not
        declared) */
-    sema::EntityRef call = entity_ref(entity_table[c].details().call_operator);
+    EntityIndex call = entity_table[c].details().call_operator;
     if (!has_capture && entity_table[call].kind == Entity::Kind::Function)
         r = closure_conversion(c, call, n);
     if (r == AnalysisResult::WellFormed)
@@ -121,7 +121,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     if (uint32_t call_inst = entity_table[call].instantiation.number()) {
         const InstantiationRecord orig =
             instantiations[InstantiationRef::from_number(call_inst)];
-        sema::EntityRef call_tmpl = entity_ref(orig.template_entity);
+        EntityIndex call_tmpl = orig.template_entity;
         QualifiedType pat_type = entity_table[call_tmpl].type;
 
         EntityIndex inv_tmpl =
@@ -297,8 +297,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a generic lambda converted to no non-variadic function pointer");
-    sema::EntityRef call_tpl =
-        entity_ref(entity_table[c].details().call_operator);
+    EntityIndex call_tpl = entity_table[c].details().call_operator;
     TemplateRef ft = entity_table[call_tpl].template_record;
     if (!ft)
         return not_supported_because(

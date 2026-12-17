@@ -118,10 +118,10 @@ bool SemanticAnalysis::bound_pack_is_dependent(EntityIndex e) const
 
 /* [temp.arg.template]/1: the name of the class or alias template a
    template_name argument gives, or none */
-sema::EntityRef
+EntityIndex
 SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
 {
-    sema::EntityRef e = entity_ref(entity_index_in(a.value));
+    EntityIndex e = entity_index_in(a.value);
     if (!e)
         return {};
     for (uint32_t r = template_record(e).number(); r;
@@ -129,7 +129,7 @@ SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(r)];
         if (t.entity == e && (t.is_class || t.is_alias) && !t.primary)
-            return entity_ref(t.name);
+            return t.name;
     }
     return {};
 }
@@ -163,7 +163,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
         OwnedArray<EntityIndex> elements;
         for (uint32_t k = 0; k < a.count; k++) {
             const TemplateArgument x = pack_arguments[a.value + k];
-            sema::EntityRef e = entity_ref({});
+            EntityIndex e = {};
             if (x.kind == TemplateArgument::KindT::Value && x.template_entity &&
                 x.count != UINT32_MAX) {
                 /* a value-dependent element: the parameter it names, as
@@ -180,8 +180,8 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                 continue;
             }
             if (x.kind == TemplateArgument::KindT::Value) {
-                e = entity_ref(entity_table.make(
-                    value_argument_entity_kind(x.type), name, scope));
+                e = entity_table.make(value_argument_entity_kind(x.type), name,
+                                      scope);
                 entity_table[e].value = x.value;
             } else if (x.kind == TemplateArgument::KindT::Type) {
                 e = new_typedef(name, scope);
@@ -235,7 +235,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
         }
         return;
     }
-    sema::EntityRef e = entity_ref({});
+    EntityIndex e = {};
     const struct Type &at = type_table[a.type.unqualified()];
     if (a.kind == TemplateArgument::KindT::Value &&
         at.kind == Type::Kind::ClassType) {
@@ -244,8 +244,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
         return;
     }
     if (a.kind == TemplateArgument::KindT::Value) {
-        e = entity_ref(
-            entity_table.make(value_argument_entity_kind(a.type), name, scope));
+        e = entity_table.make(value_argument_entity_kind(a.type), name, scope);
         entity_table[e].value = a.value;
     } else {
         e = new_typedef(name, scope);
@@ -329,8 +328,7 @@ sema::Scope SemanticAnalysis::argument_scope(
     }
     const sema::ScopeDeclaration scope = new_block_scope(scope_at(outer));
     for (uint32_t i = 0; i < count; i++) {
-        sema::EntityRef parameter =
-            entity_ref(template_parameter_entities[first + i]);
+        EntityIndex parameter = template_parameter_entities[first + i];
         if (!forwarded.empty() && forwarded[i]) {
             entity_table.bind(scope, entity_table[parameter].name,
                               forwarded[i]);
@@ -356,7 +354,7 @@ sema::Scope SemanticAnalysis::argument_scope(
    expression as written, with the names an alias template's instantiation
    bound in it, a DependentWritten type the entity's type, which mangling
    spells; one entity for equivalent expressions */
-sema::EntityRef SemanticAnalysis::dependent_value_entity(SyntaxElement written)
+EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
 {
     while (SyntaxElement inner =
                written.parenthesized_or_this().parenthesized().expression())
@@ -371,7 +369,7 @@ sema::EntityRef SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                         .entity;
                 bound &&
                 entity_table[bound].kind == Entity::Kind::DependentValue)
-                return entity_ref(bound);
+                return bound;
         if (written.is_identifier())
             return new_dependent_value(0, global_scope());
     }
@@ -402,7 +400,7 @@ sema::EntityRef SemanticAnalysis::dependent_value_entity(SyntaxElement written)
         for (uint32_t k =
                  dependent_values_by_structure.first(structure & 0xffff);
              k; k = dependent_values_by_structure.after(k)) {
-            sema::EntityRef d = entity_ref(dependent_values[k - 1]);
+            EntityIndex d = dependent_values[k - 1];
             if (entity_table[d].name == structure &&
                 (of_value || entity_table[d].type == type))
                 return d;
@@ -414,13 +412,13 @@ sema::EntityRef SemanticAnalysis::dependent_value_entity(SyntaxElement written)
     if (written.is_token())
         entity_table[e].value = written.token().index();
     if (!structure)
-        return entity_ref(e);
+        return e;
     if (of_value)
         entity_table.set(entity_table[e], &EntityDetails::expression,
                          structure);
     entity_table[e].name = structure;
     dependent_values.append(e);
-    return entity_ref(e);
+    return e;
 }
 
 /* whether dependent value e names a parameter an alias template's
@@ -463,18 +461,18 @@ bool SemanticAnalysis::distinct_dependent_structures(EntityIndex e,
    starting at first names, if naming it makes the expression
    value-dependent: a template parameter, or an entity whose type depends
    on one (0 if it does not) */
-sema::EntityRef SemanticAnalysis::dependent_entity_named(TokenIndex t,
-                                                         TokenIndex first)
+EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
+                                                     TokenIndex first)
 {
     LookupResult x =
         lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-    sema::EntityRef e = entity_ref(x.entity);
+    EntityIndex e = x.entity;
     /* (a template's own non-type parameter is the entity an unfollowed
        lookup found) */
     if (!e)
-        e = entity_ref(x.unknown_entity);
+        e = x.unknown_entity;
     if (!e)
-        e = entity_ref(find_pack(tokens.identifier(t)));
+        e = find_pack(tokens.identifier(t));
     if (!e)
         return {};
     /* [temp.dep.constexpr]/2 with [expr.sizeof]/5: sizeof...(P) of a pack
@@ -508,12 +506,12 @@ sema::EntityRef SemanticAnalysis::dependent_entity_named(TokenIndex t,
 /* the scope around a template's own parameters: [temp.friend]/2, a friend
    template of a class is in the lexical scope of the class, whose names (a
    class template's arguments) its parameters see */
-sema::EntityRef
+EntityIndex
 SemanticAnalysis::template_lexical_outer(const FunctionTemplate &ft) const
 {
     if (ft.friend_class)
-        return entity_ref(ft.friend_class);
-    return entity_ref(entity_table[ft.entity].enclosing);
+        return ft.friend_class;
+    return entity_table[ft.entity].enclosing;
 }
 
 AnalysisResult SemanticAnalysis::substituted_parameter_type(
@@ -710,8 +708,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     TemplateArgument &out, uint32_t pack_element)
 {
     const FunctionTemplate ft = function_templates[template_index];
-    sema::EntityRef p =
-        entity_ref(template_parameter_entities[ft.first_parameter + position]);
+    EntityIndex p = template_parameter_entities[ft.first_parameter + position];
     out = TemplateArgument();
     /* (a lambda-expression in the argument, analysed to deduce a
        placeholder and again to initialize, is one closure type) */
@@ -736,7 +733,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         if (written.is_token() && written.is_identifier()) {
             LookupResult named = lookup_unqualified(
                 tokens.identifier(written.token()), LookupFilter::Any);
-            sema::EntityRef t = entity_ref(named.entity);
+            EntityIndex t = named.entity;
             if (t && !named.ambiguous &&
                 (entity_table[t].kind == Entity::Kind::ClassType ||
                  entity_table[t].kind == Entity::Kind::Enumeration ||
@@ -851,9 +848,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 tokens[first].kind == TokenKind::Identifier) {
                 LookupResult x = lookup_unqualified(tokens.identifier(first),
                                                     LookupFilter::Any);
-                sema::EntityRef named = entity_ref(x.entity);
+                EntityIndex named = x.entity;
                 if (!named)
-                    named = entity_ref(x.unknown_entity);
+                    named = x.unknown_entity;
                 names_parameter =
                     named && entity_table[named].kind == Entity::Kind::None &&
                     entity_table[named].template_record;
@@ -930,9 +927,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (end == first + 1 && tokens[first].kind == TokenKind::Identifier) {
         LookupResult x =
             lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-        sema::EntityRef named = entity_ref(x.entity);
+        EntityIndex named = x.entity;
         if (!named)
-            named = entity_ref(x.unknown_entity);
+            named = x.unknown_entity;
         if (named && entity_table[named].kind == Entity::Kind::None &&
             entity_table[named].template_record &&
             !entity_table[named].held_by_template) {
@@ -2215,9 +2212,9 @@ AnalysisResult SemanticAnalysis::template_template_argument(
         x = lookup_unqualified(tokens.identifier(name.token()),
                                LookupFilter::Any);
     }
-    sema::EntityRef named = entity_ref(x.entity);
+    EntityIndex named = x.entity;
     if (!named)
-        named = entity_ref(x.unknown_entity);
+        named = x.unknown_entity;
     /* (an injected-class-name names its class template here,
        [temp.local]/1) */
     TemplateRef a = class_template_of(named);

@@ -243,18 +243,18 @@ SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
     return id;
 }
 
-sema::EntityRef SemanticAnalysis::own_conversion_functions(sema::Class c) const
+EntityIndex SemanticAnalysis::own_conversion_functions(sema::Class c) const
 {
-    return entity_ref(entity_table.find(c, conversion_function_name()));
+    return entity_table.find(c, conversion_function_name());
 }
 
-sema::EntityRef
+EntityIndex
 SemanticAnalysis::conversion_function_declared_by(sema::Class c,
                                                   SyntaxRef definition)
 {
     for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
         if (declared_by(overload, definition))
-            return entity_ref(overload);
+            return overload;
     return {};
 }
 
@@ -691,7 +691,7 @@ bool SemanticAnalysis::implicit_conversion_template(EntityIndex held)
     return false;
 }
 
-sema::EntityRef
+EntityIndex
 SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
                                           QualifiedType to, bool direct,
                                           bool &ambiguous, bool &unknown)
@@ -703,7 +703,7 @@ SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
         s = chosen_conversion(m, to, candidates);
     unknown = unknown || s.kind == ConversionSequence::Form::Unknown;
     ambiguous = s.ambiguous;
-    return entity_ref(s.function);
+    return s.function;
 }
 
 bool SemanticAnalysis::result_destructible(QualifiedType t) const
@@ -711,7 +711,7 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     const struct Type &x = type_table[t.unqualified()];
     if (x.kind != Type::Kind::ClassType)
         return true;
-    sema::EntityRef d = entity_ref(entity_table[x.entity].details().destructor);
+    EntityIndex d = entity_table[x.entity].details().destructor;
     return !d ||
            (accessible(d, class_or_none(x.entity)) && !entity_table[d].deleted);
 }
@@ -791,7 +791,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
                                                           EntityIndex f,
                                                           bool direct)
 {
-    sema::EntityRef c = entity_ref(type_table[m.type.unqualified()].entity);
+    EntityIndex c = type_table[m.type.unqualified()].entity;
     const QualifiedType to = conversion_function_result(f).type;
     VTRY(allowed, member_access_allowed(at.first_token(), f, c));
     TokenIndex t = at.first_token();

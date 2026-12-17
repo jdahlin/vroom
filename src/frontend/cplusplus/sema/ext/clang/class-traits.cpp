@@ -76,7 +76,7 @@ bool SemanticAnalysis::class_trivially_copyable(sema::Class c) const
    deleted destructor is trivial too, a virtual one never */
 bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
 {
-    sema::EntityRef d = entity_ref(c.destructor());
+    EntityIndex d = c.destructor();
     if (d &&
         (entity_table[d].virtual_ ||
          (!entity_table[d].implicit && !function_of(d).deleted_as_declared())))
@@ -363,9 +363,9 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         kind = type_table[t.unqualified()].kind;
     }
     bool is_class = kind == Type::Kind::ClassType;
-    sema::EntityRef c = entity_ref({});
+    EntityIndex c = {};
     if (is_class) {
-        c = entity_ref(type_table[t.unqualified()].entity);
+        c = type_table[t.unqualified()].entity;
         complete_for_trait(c);
         if (!entity_table[c].details().size)
             return false;
@@ -1447,7 +1447,7 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
         if (!ctor.implicit() && !ctor.deleted() &&
             copy_or_move_constructor(c, ctor))
             return false;
-    sema::EntityRef destructor = entity_ref(cls.destructor());
+    EntityIndex destructor = cls.destructor();
     if (destructor && !entity_table[destructor].implicit &&
         !entity_table[destructor].deleted)
         return false;
@@ -1581,7 +1581,7 @@ void SemanticAnalysis::find_named_return(SemanticIndex statement,
         n.kind > SemanticNode::Kind::NullStatement)
         return;
     if (n.kind == SemanticNode::Kind::ReturnStatement) {
-        EntityIndex e = entity_ref(returned_variable(
+        EntityIndex e = index_of(returned_variable(
             n.as<SemanticNode::Kind::ReturnStatement>().operand()));
         if (!e || (found && found != e))
             mixed = true;

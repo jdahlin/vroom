@@ -48,7 +48,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
         return not_supported_because(
             n, "stmt.iter", "an iteration statement with no leading keyword");
     const sema::Scope outer = current_scope;
-    sema::EntityRef statement_scope = entity_ref({});
+    EntityIndex statement_scope = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     ExpressionMeaning m;
     TokenIndex at = first_element(n.elements()).token();
@@ -163,7 +163,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     OwnedArray<EntityIndex> set;
     ExpressionMeaning f = range;
     SemanticIndex object = {};
-    sema::EntityRef chosen = entity_ref({});
+    EntityIndex chosen = {};
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member) {
         bool ambiguous = false;
@@ -191,7 +191,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         object = semantics[f.node]
                      .as<SemanticNode::Kind::BoundMemberFunction>()
                      .object();
-        chosen = entity_ref(semantics[f.node].entity_b());
+        chosen = semantics[f.node].entity_b();
         overload_set(chosen, set);
     } else {
         /* "where begin and end are looked up in the associated namespaces
@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     if (set.size() > 1) {
         VTRY_SET(r, resolve_call(n, arguments, early, set, object, f));
         if (member)
-            chosen = entity_ref(semantics[f.node].entity_b());
+            chosen = semantics[f.node].entity_b();
     }
     return call_with(n, f, f.type, object, chosen, arguments, early, m);
 }
@@ -385,10 +385,10 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                               "dcl.type.auto.deduct");
         EntityIndex std_ns =
             entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
-        sema::EntityRef ilist_tmpl = entity_ref({});
+        EntityIndex ilist_tmpl = {};
         if (std_ns)
-            ilist_tmpl = entity_ref(entity_table.find(
-                std_ns, tokens.pp.identifier("initializer_list", 16) + 1));
+            ilist_tmpl = entity_table.find(
+                std_ns, tokens.pp.identifier("initializer_list", 16) + 1);
         TemplateRef ct = {};
         if (ilist_tmpl)
             ct = class_template_of(ilist_tmpl);

@@ -68,8 +68,7 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     const auto &object = type_table[type.unqualified()];
     if (object.kind != Type::Kind::ClassType)
         return;
-    sema::EntityRef destructor =
-        entity_ref(entity_table[object.entity].details().destructor);
+    EntityIndex destructor = entity_table[object.entity].details().destructor;
     /* (a requirement deferred with an unused implicit member's definition,
        mark_needed, is no first use yet: the error stays for the use) */
     for (size_t i = 0;
@@ -135,8 +134,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
     for (const DefaultArgumentNeedRange &r : default_argument_need_ranges)
         if (r.node == node)
             for (uint32_t i = 0; i < r.count; i++) {
-                sema::EntityRef f =
-                    entity_ref(default_argument_needed[r.first + i]);
+                EntityIndex f = default_argument_needed[r.first + i];
                 mark_needed(f);
                 /* [temp.inst]/12: the default argument was analysed
                    unevaluated; its use in a call needs a function
@@ -218,7 +216,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
 {
     uint32_t a = a_slot.bits, b = b_slot.bits;
     if (!unevaluated) {
-        sema::EntityRef function = entity_ref({});
+        EntityIndex function = {};
         /* ([basic.def.odr]/4: an overload set of static or non-member
            functions named before overload resolution, C<T>::f, is no use
            of its first function either: the call's node of the one chosen
@@ -232,20 +230,20 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             !(kind == SemanticNode::Kind::Entity &&
               !entity_table[entity_index_in(a)].nonstatic_member &&
               entity_table[entity_index_in(a)].details().next_overload))
-            function = entity_ref(entity_index_in(a));
+            function = entity_index_in(a);
         else if (kind == SemanticNode::Kind::Construct ||
                  kind == SemanticNode::Kind::Destroy)
-            function = entity_ref(entity_index_in(b));
+            function = entity_index_in(b);
         /* ([basic.def.odr]/4: an overload set named before overload
            resolution is no use of its first function; the call's node
            of the one chosen is) */
         else if (kind == SemanticNode::Kind::BoundMemberFunction && b &&
                  !entity_table[entity_index_in(b)].details().next_overload)
-            function = entity_ref(entity_index_in(b));
+            function = entity_index_in(b);
         else if ((kind == SemanticNode::Kind::Entity) && a &&
                  entity_table[entity_index_in(a)].kind ==
                      Entity::Kind::Variable)
-            function = entity_ref(entity_index_in(a));
+            function = entity_index_in(a);
         /* [basic.def.odr]/7: a pure virtual function is odr-used only by a
            call through an explicitly qualified name, which the call marks
            (postfix_expression's call); a virtual call or a pointer to
@@ -274,16 +272,16 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                unevaluated == default_argument_unevaluated &&
                substituting == default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
-        sema::EntityRef function = entity_ref({});
+        EntityIndex function = {};
         if ((kind == SemanticNode::Kind::Entity ||
              kind == SemanticNode::Kind::MemberPointer) &&
             a &&
             entity_table[entity_index_in(a)].kind == Entity::Kind::Function)
-            function = entity_ref(entity_index_in(a));
+            function = entity_index_in(a);
         else if (kind == SemanticNode::Kind::Construct ||
                  kind == SemanticNode::Kind::Destroy ||
                  kind == SemanticNode::Kind::BoundMemberFunction)
-            function = entity_ref(entity_index_in(b));
+            function = entity_index_in(b);
         if (function)
             default_argument_needed.append(function);
         if (m.category == ValueCategory::Prvalue) {

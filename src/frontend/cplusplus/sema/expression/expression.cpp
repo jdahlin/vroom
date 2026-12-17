@@ -322,9 +322,9 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             operator_name(PreprocessingOpOrPunc::Equal)) {
             LookupResult found = lookup_unqualified(
                 tokens.identifier(function_name.id), LookupFilter::Any);
-            sema::EntityRef in = entity_ref({});
+            EntityIndex in = {};
             if (found.entity)
-                in = entity_ref(entity_table[found.entity].enclosing);
+                in = entity_table[found.entity].enclosing;
             if (in && entity_table[in].kind == Entity::Kind::ClassType) {
                 VTRY(declared, named_assignment_operators(class_of(in), e));
             }

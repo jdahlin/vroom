@@ -177,7 +177,7 @@ bool SemanticAnalysis::library_type(const char *&p, QualifiedType &t)
 
 /* the function name names, declared at its first use with C language
    linkage and the GNU flags given */
-sema::EntityRef SemanticAnalysis::declare_builtin(
+EntityIndex SemanticAnalysis::declare_builtin(
     uint32_t name, uint32_t symbol, QualifiedType result,
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
@@ -355,9 +355,9 @@ bool SemanticAnalysis::builtin_signature_next(const char *&s, QualifiedType &t)
    with arguments of any type is checked.  A signature with a parameter
    this front end has no type for (a vector, a va_list) is declared as a
    function of the form `unsupported`: a call is refused naming it. */
-sema::EntityRef SemanticAnalysis::compiler_builtin(uint32_t name,
-                                                   const char *spelling,
-                                                   size_t length)
+EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
+                                               const char *spelling,
+                                               size_t length)
 {
     /* (an x86 builtin elsewhere: undeclared, as clang) */
     bool foreign = length > 15 && !memcmp(spelling, "__builtin_ia32_", 15) &&
@@ -380,7 +380,7 @@ sema::EntityRef SemanticAnalysis::compiler_builtin(uint32_t name,
     QualifiedType void_type = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     GnuFlags flags = GnuFlag::CompilerBuiltin;
-    sema::EntityRef e = entity_ref({});
+    EntityIndex e = {};
     BuiltinForm form = BuiltinForm::Signature;
     if (registered)
         form = registered->form;
@@ -397,15 +397,14 @@ sema::EntityRef SemanticAnalysis::compiler_builtin(uint32_t name,
         /* (the type-generic ones have the signature's result type) */
         if (form == BuiltinForm::Generic || form == BuiltinForm::BitCount)
             builtin_letter_type(signature[0], result);
-        e = entity_ref(declare_builtin(name, name, result, {}, true, flags));
+        e = declare_builtin(name, name, result, {}, true, flags);
     } else if (form == BuiltinForm::FloatingConstant) {
         QualifiedType result;
         builtin_letter_type(signature[0], result);
         QualifiedType parameter =
             builtin_pointer(FundamentalType::Char, cv_const);
-        e = entity_ref(declare_builtin(name, name, result,
-                                       {&parameter, signature[1] == 'S'}, false,
-                                       flags));
+        e = declare_builtin(name, name, result,
+                            {&parameter, signature[1] == 'S'}, false, flags);
     } else {
         OwnedArray<QualifiedType> types_of;
         bool known = static_cast<bool>(signature);
@@ -451,22 +450,20 @@ sema::EntityRef SemanticAnalysis::compiler_builtin(uint32_t name,
             uint32_t symbol = tokens.pp.identifier(registered->symbol,
                                                    strlen(registered->symbol)) +
                               1;
-            e = entity_ref(
-                declare_builtin(name, symbol, types_of[0],
+            e = declare_builtin(name, symbol, types_of[0],
                                 {types_of.data() + 1, types_of.size() - 1},
-                                variadic, GnuFlag::LibraryFunction, true));
+                                variadic, GnuFlag::LibraryFunction, true);
             entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row,
                              row);
             return e;
         }
         if (known && !types_of.empty()) {
-            e = entity_ref(declare_builtin(
-                name, name, types_of[0],
-                {types_of.data() + 1, types_of.size() - 1}, variadic, flags));
+            e = declare_builtin(name, name, types_of[0],
+                                {types_of.data() + 1, types_of.size() - 1},
+                                variadic, flags);
         } else {
             form = BuiltinForm::Unsupported;
-            e = entity_ref(
-                declare_builtin(name, name, void_type, {}, true, flags));
+            e = declare_builtin(name, name, void_type, {}, true, flags);
         }
     }
     if (form == BuiltinForm::Unsupported)
@@ -491,9 +488,9 @@ bool SemanticAnalysis::builtin_spelled(uint32_t name) const
  * front end has no types for is declared as a function of the form
  * `unsupported`.
  */
-sema::EntityRef SemanticAnalysis::library_function_builtin(uint32_t name,
-                                                           const char *spelling,
-                                                           size_t length)
+EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
+                                                       const char *spelling,
+                                                       size_t length)
 {
     const char *signature = "", *symbol = "";
     bool clang_encoding = false;
@@ -524,7 +521,7 @@ sema::EntityRef SemanticAnalysis::library_function_builtin(uint32_t name,
                             {}, true, GnuFlag::CompilerBuiltin);
         entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row,
                          gnu_builtin_unsupported_row);
-        return entity_ref(e);
+        return e;
     }
     GnuFlags flags = GnuFlag::LibraryFunction;
     /* (C17 7.22.4.1, 7.22.4.4, 7.22.4.5, 7.22.4.7) */
@@ -573,10 +570,10 @@ sema::EntityRef SemanticAnalysis::library_function_builtin(uint32_t name,
                                     variadic, flags, true);
     if (has_row)
         entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row, row);
-    return entity_ref(e);
+    return e;
 }
 
-sema::EntityRef SemanticAnalysis::library_builtin(uint32_t name)
+EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return {};
@@ -628,7 +625,7 @@ sema::EntityRef SemanticAnalysis::library_builtin(uint32_t name)
         }
     }
     if (EntityIndex e = compiler_builtin(name, spelling, length))
-        return entity_ref(e);
+        return e;
     return library_function_builtin(name, spelling, length);
 }
 
@@ -2601,11 +2598,11 @@ bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
     const Entity &x = entity_table[f];
     if (x.kind != Entity::Kind::Function || !x.instantiation)
         return false;
-    sema::EntityRef t = entity_ref(specialized_template(f));
+    EntityIndex t = specialized_template(f);
     /* (std itself or an inline namespace of it, libc++'s std::__1) */
-    sema::EntityRef around = entity_ref(entity_table[t].enclosing);
+    EntityIndex around = entity_table[t].enclosing;
     while (around && entity_table[around].inline_)
-        around = entity_ref(entity_table[around].enclosing);
+        around = entity_table[around].enclosing;
     if (!scope_at(around).std_namespace())
         return false;
     const struct Type &shape = type_table[x.type.unqualified()];

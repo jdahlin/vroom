@@ -424,9 +424,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        names (ambiguous) */
     if (scoped || qualifier)
         current_scope = scope_at(enumeration.index());
-    sema::EntityRef context = entity_ref(access_class);
+    EntityIndex context = access_class;
     if (qualifier && !is_namespace(scope))
-        context = entity_ref(scope);
+        context = scope;
     ScopedValue<EntityIndex> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
     FlagSet checked(explicit_declaration_names, false);
@@ -656,7 +656,7 @@ AnalysisResult
 SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                             TypeIndex &type)
 {
-    sema::EntityRef e = entity_ref({});
+    EntityIndex e = {};
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
        other in a using-enum-declaration */
     SyntaxElement qualifier = n.nested_name_specifier();
@@ -692,7 +692,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                        "an elaborated enum name shall find a "
                                        "previously declared enumeration",
                                        "basic.lookup.elab");
-        e = entity_ref(found.entity);
+        e = found.entity;
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" */
@@ -721,7 +721,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
-        e = entity_ref(found.entity);
+        e = found.entity;
         VTRY(allowed, member_access_allowed(t, e));
     } else {
         return not_supported_because(

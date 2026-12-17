@@ -273,14 +273,14 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
    nominates: a class or namespace, or the class a typedef-name (an alias, a
    template parameter bound to a class in an instantiation: V8's
    static_cast<Sig>(&T::Process)) denotes */
-sema::EntityRef SemanticAnalysis::named_scope(EntityIndex e) const
+EntityIndex SemanticAnalysis::named_scope(EntityIndex e) const
 {
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
-        return entity_ref(e);
+        return e;
     const struct Type &t = type_table[entity_table[e].type.unqualified()];
     if (t.kind == Type::Kind::ClassType && is_class_entity(t.entity))
-        return entity_ref(t.entity);
-    return entity_ref(e);
+        return t.entity;
+    return e;
 }
 
 bool SemanticAnalysis::qualified_function_set(TokenIndex qualifier,

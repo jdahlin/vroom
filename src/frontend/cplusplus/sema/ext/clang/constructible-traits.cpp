@@ -60,7 +60,7 @@ bool SemanticAnalysis::array_from_array(
    the destructor can throw ([except.spec]) */
 bool SemanticAnalysis::class_destructible(sema::Class c, bool &throws) const
 {
-    sema::EntityRef f = entity_ref(destructor_of(c));
+    EntityIndex f = index_of(destructor_of(c));
     throws |= f && !function_of(f).non_throwing_as_declared();
     return !temporary_destructor_unusable(c);
 }
@@ -230,9 +230,9 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         return not_supported_because(
             n, "dcl.init",
             "a constructibility trait of a class that has no size");
-    sema::EntityRef c = entity_ref({});
+    EntityIndex c = {};
     if (cls) {
-        c = entity_ref(cls->index());
+        c = cls->index();
         /* [meta.unary.prop]/1: a member class deferred while an argument
            of its specialization is being defined (CRTP: llvm's
            PostOrderTraversalBase<D>::StackEntry in a SmallVector) is

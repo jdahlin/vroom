@@ -321,7 +321,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
             }
         }
         TokenIndex id = named_ids[si];
-        sema::EntityRef base = entity_ref(named_bases[si]);
+        EntityIndex base = named_bases[si];
         /* (one left out above) */
         if (!base)
             continue;
@@ -391,7 +391,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
         if (!bx)
             continue;
         for (EntityIndex v : bx->virtual_bases()) {
-            sema::EntityRef vc = entity_ref(base_class_of(v));
+            EntityIndex vc = base_class_of(v);
             bool seen = false;
             for (EntityIndex o : order)
                 seen = seen || o == vc;
@@ -415,7 +415,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     }
     auto first = class_virtual_bases.size();
     for (size_t k = 0; k < order.size(); k++) {
-        sema::EntityRef v = entity_ref(direct[k]);
+        EntityIndex v = direct[k];
         if (!v) {
             /* an indirect virtual base: a subobject entity of its own */
             v = new_variable(0, c);
@@ -435,12 +435,12 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     return AnalysisResult::WellFormed;
 }
 
-sema::EntityRef SemanticAnalysis::virtual_base_of(sema::Class c,
-                                                  sema::Class v) const
+EntityIndex SemanticAnalysis::virtual_base_of(sema::Class c,
+                                              sema::Class v) const
 {
     for (EntityIndex b : c.virtual_bases())
         if (base_class_of(b) == v.index())
-            return entity_ref(b);
+            return b;
     return {};
 }
 
@@ -613,18 +613,18 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
  * reached; ambiguous ([class.member.lookup]/6, [conv.ptr]/3) when two of
  * them lead to it.
  */
-sema::EntityRef SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
-                                            bool &ambiguous) const
+EntityIndex SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
+                                        bool &ambiguous) const
 {
     Optional<sema::Class> derived = as_class(c), to = as_class(base);
     if (!derived || !to)
         return {};
-    sema::EntityRef found = entity_ref({});
+    EntityIndex found = {};
     for (EntityIndex b : derived->bases()) {
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (of && (of.value() == to.value() ||
                    base_subobjects(of.value(), to.value()))) {
-            found = entity_ref(b);
+            found = b;
             break;
         }
     }
@@ -727,7 +727,7 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
     while (!work.empty()) {
         uint32_t i = work.back();
         work.resize(work.size() - 1);
-        sema::EntityRef of = entity_ref(nodes[i].of);
+        EntityIndex of = nodes[i].of;
         require_complete(of);
         const Entity &x = entity_table[of];
         uint32_t count = x.details().base_count;
@@ -738,7 +738,7 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
         uint32_t k = 0;
         const auto walked_class = class_of(of);
         for (sema::Base b : walked_class.bases()) {
-            sema::EntityRef base_of = entity_ref(b.cls());
+            EntityIndex base_of = b.cls();
             uint32_t node = UINT32_MAX;
             if (b.is_virtual())
                 for (size_t v = 0; v < virtual_classes.size(); v++)
@@ -786,9 +786,9 @@ bool SemanticAnalysis::subobject_reaches(const OwnedArray<SubobjectNode> &nodes,
     return false;
 }
 
-sema::EntityRef SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
-                                                  bool &proven,
-                                                  LookupFilter filter) const
+EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
+                                              bool &proven,
+                                              LookupFilter filter) const
 {
     OwnedArray<SubobjectNode> nodes;
     OwnedArray<uint32_t> edges;
@@ -824,7 +824,7 @@ sema::EntityRef SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
             !of.instantiated())
             declares[i] = of;
     }
-    sema::EntityRef found = entity_ref({});
+    EntityIndex found = {};
     bool several = false, unsure = false;
     /* /3: type declarations replaced by the types they designate: two that
        designate different types (cv-qualifiers included: cwg306's X and
@@ -841,7 +841,7 @@ sema::EntityRef SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
                 hidden = true;
         if (hidden)
             continue;
-        sema::EntityRef e = entity_ref(declares[i]);
+        EntityIndex e = declares[i];
         const Entity &d = entity_table[e];
         /* /3: type declarations are replaced by the types they designate
            (two typedef-names may designate one) */
@@ -874,7 +874,7 @@ sema::EntityRef SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
         if (found && found != e)
             several = true;
         if (!found)
-            found = entity_ref(e);
+            found = e;
     }
     proven = several && (!unsure || (types_only && distinct_types));
     if (several)
@@ -888,8 +888,8 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
 {
     require_complete(c);
     const Entity &x = entity_table[c];
-    sema::EntityRef found = entity_ref({});
-    sema::EntityRef found_of = entity_ref({});
+    EntityIndex found = {};
+    EntityIndex found_of = {};
     for (sema::Base base_index : c.bases()) {
         const sema::Class of = base_index.cls();
         EntityIndex one = class_member_lookup(of, name, ambiguous, filter);
@@ -948,7 +948,7 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
                 ambiguous = true;
         }
         if (one) {
-            found = entity_ref(one);
+            found = one;
             found_of = of;
         }
     }
@@ -980,7 +980,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
                                          bool ambiguity_error)
 {
     for (;;) {
-        sema::EntityRef c = entity_ref(type_table[m.type.unqualified()].entity);
+        EntityIndex c = type_table[m.type.unqualified()].entity;
         if (c == base)
             return AnalysisResult::WellFormed;
         bool ambiguous = false;
@@ -1230,7 +1230,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
    direct base ... is a Microsoft extension", a warning): the direct base
    subobject (a virtual base's entity of class from for a virtual one), 0
    when there is none or no such extension */
-sema::EntityRef
+EntityIndex
 SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
                                                      sema::Class to) const
 {
@@ -1244,7 +1244,7 @@ SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
             return {};
         if (entity_table[b].virtual_base)
             return virtual_base_of(from, to);
-        return entity_ref(b);
+        return b;
     }
     return {};
 }
@@ -1353,8 +1353,8 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
         if (k + 1 < shifts.size()) {
             /* the class the pointer reaches before the next such step:
                that step's derived class going up, its base going down */
-            sema::EntityRef next = entity_ref(steps[shifts[k + 1]]);
-            sema::EntityRef reached = entity_ref(entity_table[next].enclosing);
+            EntityIndex next = steps[shifts[k + 1]];
+            EntityIndex reached = entity_table[next].enclosing;
             if (to_derived)
                 reached = base_class_of(next);
             m.type = QualifiedType::make(
@@ -1415,8 +1415,8 @@ bool SemanticAnalysis::single_nonvirtual_path(sema::Class c,
 
 /* the direct non-virtual base of c through which a non-virtual path leads
    to base */
-sema::EntityRef SemanticAnalysis::nonvirtual_step(sema::Class c,
-                                                  sema::Class base) const
+EntityIndex SemanticAnalysis::nonvirtual_step(sema::Class c,
+                                              sema::Class base) const
 {
     for (EntityIndex b : c.bases()) {
         if (entity_table[b].virtual_base)
@@ -1424,7 +1424,7 @@ sema::EntityRef SemanticAnalysis::nonvirtual_step(sema::Class c,
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (of &&
             (of.value() == base || nonvirtual_subobjects(of.value(), base)))
-            return entity_ref(b);
+            return b;
     }
     return {};
 }

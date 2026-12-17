@@ -106,7 +106,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                                    "be chosen from those found in the "
                                    "namespaces",
                                    "namespace.qual");
-    sema::EntityRef e = entity_ref(found.entity);
+    EntityIndex e = found.entity;
     if (!e && !found.unknown) {
         VTRY(m, missing_member(t, scope.entity));
     }
@@ -120,7 +120,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
 AnalysisResult SemanticAnalysis::missing_member(TokenIndex t,
                                                 sema::Scope scope_scope)
 {
-    sema::EntityRef scope = entity_ref(scope_scope);
+    EntityIndex scope = scope_scope;
     if (!substituting || !scope)
         return AnalysisResult::WellFormed;
     /* [basic.lookup.qual]/1: an enumeration may be named before ::, its
@@ -169,7 +169,7 @@ TypeIndex SemanticAnalysis::dependent_type(OwnedArray<EntityIndex> &list,
     by_operand.update(list, operand_of);
     for (uint32_t i = by_operand.first(static_cast<uint32_t>(value)); i;
          i = by_operand.after(i)) {
-        sema::EntityRef e = entity_ref(list[i - 1]);
+        EntityIndex e = list[i - 1];
         if (entity_table[e].value == value && entity_table[e].name == name)
             return entity_table[e].type.unqualified();
     }

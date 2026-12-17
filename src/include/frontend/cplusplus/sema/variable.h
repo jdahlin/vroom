@@ -14,6 +14,10 @@ class Variable : public Declared
 {
   public:
     Variable() = default;
+    friend bool operator==(Variable a, Variable b)
+    {
+        return a.id == b.id;
+    }
     bool static_member() const;
     /* [basic.scope.param]: it is a function's parameter */
     bool parameter() const;

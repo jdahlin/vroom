@@ -107,9 +107,9 @@ void SemanticAnalysis::declare_implicit_allocation_function(
         entity_table.bind(0, name, e);
         return;
     }
-    sema::EntityRef last = entity_ref(first);
+    EntityIndex last = first;
     for (EntityIndex overload : overloads_of(first)) {
-        last = entity_ref(overload);
+        last = overload;
         if (overload != e && entity_table[overload].type == x.type)
             /* the program declared it already: the same function */
             return;
@@ -190,7 +190,7 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
  * for the forms the program declares, such as std::align_val_t's); a class's
  * own operator is not considered.  The name of any other spelling is 0.
  */
-sema::EntityRef SemanticAnalysis::allocation_builtin(uint32_t name)
+EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return {};
@@ -215,9 +215,9 @@ sema::EntityRef SemanticAnalysis::allocation_builtin(uint32_t name)
         inline_set_functions(found, functions);
         if (functions.empty())
             return {};
-        return entity_ref(functions[0]);
+        return functions[0];
     }
-    return entity_ref(found);
+    return found;
 }
 
 /* [ext:gnu_library_builtins] the function a __builtin_operator_new or

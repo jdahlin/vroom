@@ -142,6 +142,10 @@ class Class : public Declared
 {
   public:
     Class() = default;
+    friend bool operator==(Class a, Class b)
+    {
+        return a.id == b.id;
+    }
     Entity::Linkage linkage_of_name() const;
     /* [temp.spec]: it was instantiated from a template */
     bool instantiated() const;

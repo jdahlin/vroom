@@ -203,8 +203,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         if (vt && function_templates[vt].parameter_count == parameters.size())
             for (uint32_t i = 0; i < parameters.size(); i++)
                 for (uint32_t j = 0; j < parameters.size(); j++) {
-                    sema::EntityRef mine =
-                        entity_ref(template_parameter_entities[first + i]);
+                    EntityIndex mine = template_parameter_entities[first + i];
                     EntityIndex theirs = template_parameter_entities
                         [function_templates[vt].first_parameter + j];
                     if (i != j && mine && theirs && entity_table[mine].name &&
@@ -472,9 +471,9 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         TemplateRef ft = function_template_of(x.unknown_entity);
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
-        sema::EntityRef of = entity_ref({});
+        EntityIndex of = {};
         if (!ft && x.unknown_entity)
-            of = entity_ref(entity_table[x.unknown_entity].enclosing);
+            of = entity_table[x.unknown_entity].enclosing;
         if (of && entity_table[of].kind == Entity::Kind::ClassType) {
             TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]

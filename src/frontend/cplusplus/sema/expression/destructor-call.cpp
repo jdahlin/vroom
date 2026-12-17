@@ -212,9 +212,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                           "shall be of class type",
                           "expr.ref");
     }
-    sema::EntityRef c = entity_ref({});
+    EntityIndex c = {};
     if (!scalar) {
-        c = entity_ref(object.entity);
+        c = object.entity;
         require_complete(c);
         if (entity_table[c].kind != Entity::Kind::ClassType)
             /* a class whose definition was not analysed */
@@ -296,7 +296,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                                            qualifier, cv));
                     break;
                 }
-                sema::EntityRef next = entity_ref(x.entity);
+                EntityIndex next = x.entity;
                 if (entity_table[next].kind == Entity::Kind::TypedefName) {
                     const struct Type &synonym =
                         type_table[entity_table[next].type.unqualified()];
@@ -304,7 +304,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                         return not_supported_because(
                             n, "basic.lookup.qual",
                             "a typedef before :: ~ that does not name a class");
-                    next = entity_ref(synonym.entity);
+                    next = synonym.entity;
                 }
                 if (!is_namespace(next) &&
                     entity_table[next].kind != Entity::Kind::ClassType)
@@ -371,7 +371,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             VTRY(rb, to_base(at, class_of(base.entity), m));
             arrow = false;
             object_type = qualifier;
-            c = entity_ref(base.entity);
+            c = base.entity;
             require_complete(c);
         }
     } else {

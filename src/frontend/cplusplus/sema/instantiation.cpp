@@ -688,8 +688,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
            declaration below is not the translation unit's when it is a
            member of a class.  (It stays defined for the analysis: a use
            in an unevaluated operand is as well-formed as before.) */
-        sema::EntityRef f =
-            entity_ref(instantiations.at_index(index).specialization);
+        EntityIndex f = instantiations.at_index(index).specialization;
         body_failures.append(unsupported[unsupported_before]);
         entity_table.set(entity_table[f], &EntityDetails::unsupported_body,
                          body_failures.size());
@@ -1549,7 +1548,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
         if (!member || !member->scoped())
             now = true;
     }
-    sema::EntityRef holder = entity_ref({});
+    EntityIndex holder = {};
     if (!now)
         holder = scope_of(member_class_definition(
             o, instantiations.at_index(index).specialization, class_name));
@@ -1569,11 +1568,10 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
        the template */
     if (!now && o.definition.is(SyntaxKind::SimpleDeclaration)) {
         TokenIndex name = o.name;
-        sema::EntityRef v = entity_ref({});
+        EntityIndex v = {};
         if (name)
-            v = entity_ref(
-                entity_table.find(instantiations.at_index(index).specialization,
-                                  tokens.identifier(name)));
+            v = entity_table.find(instantiations.at_index(index).specialization,
+                                  tokens.identifier(name));
         if (v && entity_table[v].kind == Entity::Kind::Variable &&
             entity_table[v].details().explicitly_instantiated ==
                 EntityDetails::InstantiationKind::Specialization)
@@ -1671,7 +1669,7 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
             use_ill_formed(d.specifier);
         return r;
     }
-    sema::EntityRef c = entity_ref(entity_table[e].enclosing);
+    EntityIndex c = entity_table[e].enclosing;
     if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].instantiation)
         return AnalysisResult::WellFormed;
@@ -1710,7 +1708,7 @@ void SemanticAnalysis::complete_static_member_array(EntityIndex e)
     const struct Type &array = type_table[entity_table[e].type.unqualified()];
     if (array.kind != Type::Kind::Array || array.bound_known)
         return;
-    sema::EntityRef c = entity_ref(entity_table[e].enclosing);
+    EntityIndex c = entity_table[e].enclosing;
     if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].instantiation)
         return;
@@ -2035,8 +2033,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
     const auto &object = type_table[type.unqualified()];
     if (object.kind != Type::Kind::ClassType)
         return false;
-    sema::EntityRef destructor =
-        entity_ref(entity_table[object.entity].details().destructor);
+    EntityIndex destructor = entity_table[object.entity].details().destructor;
     if (!destructor || entity_table[destructor].member_definition_needed)
         return false;
     entity_table[destructor].member_definition_needed = true;
@@ -2086,7 +2083,7 @@ bool SemanticAnalysis::emitted_functions_needed()
     common::keep_max(emitted_scanned, entity_table.size());
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
-        sema::EntityRef f = entity_ref(emitted_candidates[c]);
+        EntityIndex f = emitted_candidates[c];
         /* (the walk waits on memory: entities are large) */
         if (c + 16 < emitted_candidates.size())
             port::prefetch(&entity_table[emitted_candidates[c + 16]]);
@@ -2260,7 +2257,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                of the class instantiates the members defined at that
                point: one ill-formed for these arguments makes the
                explicit instantiation ill-formed, not the template */
-            sema::EntityRef explicit_class = entity_ref(b.c);
+            EntityIndex explicit_class = b.c;
             while (explicit_class &&
                    entity_table[explicit_class].kind ==
                        Entity::Kind::ClassType &&
@@ -2268,8 +2265,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                            .details()
                            .explicitly_instantiated !=
                        EntityDetails::InstantiationKind::Definition)
-                explicit_class =
-                    entity_ref(entity_table[explicit_class].enclosing);
+                explicit_class = entity_table[explicit_class].enclosing;
             bool explicit_ =
                 explicit_class &&
                 entity_table[explicit_class].kind == Entity::Kind::ClassType;
@@ -2295,8 +2291,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             uint32_t index = pending_definitions[next_definition];
             if (!instantiations.at_index(index).pending)
                 continue;
-            sema::EntityRef t =
-                entity_ref(instantiations.at_index(index).template_entity);
+            EntityIndex t = instantiations.at_index(index).template_entity;
             const FunctionTemplate ft =
                 function_templates[entity_table[t].template_record];
             if (!at_end && !instantiable_early(ft.declaration))

@@ -46,13 +46,12 @@ SemanticAnalysis::class_placeholder_type(EntityIndex named_template)
         cv_none);
 }
 
-sema::EntityRef
-SemanticAnalysis::placeholder_class_template(QualifiedType t) const
+EntityIndex SemanticAnalysis::placeholder_class_template(QualifiedType t) const
 {
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::Placeholder || (r.entity.index() & 3) != 3)
         return {};
-    return entity_ref(EntityIndex{r.entity.index() >> 2});
+    return EntityIndex{r.entity.index() >> 2};
 }
 
 bool SemanticAnalysis::specializes_placeholder_template(
@@ -838,10 +837,10 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
     entity_table[e].type = type;
     /* [basic.link]/8: the linkage a variable's type implies (declare's
        rules) was not known when its name was declared */
-    sema::EntityRef closure = entity_ref({});
+    EntityIndex closure = {};
     if (type_table[type.unqualified()].kind == Type::Kind::ClassType &&
         entity_table[type_table[type.unqualified()].entity].details().lambda)
-        closure = entity_ref(type_table[type.unqualified()].entity);
+        closure = type_table[type.unqualified()].entity;
     if (closure && entity_table[closure].details().closure_variable == e) {
         /* [abi:closure-types]: a closure type of an inline variable's
            initializer is named after the variable in every translation
@@ -941,7 +940,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
     }
     function_state.deduced = true;
     function_state.returns = deduced;
-    sema::EntityRef f = entity_ref(function_state.function);
+    EntityIndex f = function_state.function;
     if (!entity_table[f].details().declared_returns.unqualified())
         entity_table.set(entity_table[f], &EntityDetails::declared_returns,
                          declared);
@@ -1151,10 +1150,10 @@ Optional<sema::Class>
 SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
                                           Optional<sema::Scope> qualifier) const
 {
-    sema::EntityRef c = entity_ref(qualifier.value_or(current_scope));
+    EntityIndex c = qualifier.value_or(current_scope);
     while (c && entity_table[c].kind != Entity::Kind::ClassType &&
            !is_namespace(c))
-        c = entity_ref(entity_table[c].enclosing);
+        c = entity_table[c].enclosing;
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return {};
     /* [expr.prim.this]/2: not of a static member function */
@@ -1271,7 +1270,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         ScopedValue<bool> body(function_state.active, function_state.active);
         ScopedValue<EntityIndex> own(function_state.this_entity,
                                      function_state.this_entity);
-        sema::EntityRef member_of = entity_ref({});
+        EntityIndex member_of = {};
         /* (a specialization's declarator is analysed again wherever it is
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
