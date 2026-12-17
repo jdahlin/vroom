@@ -1266,7 +1266,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
             const OverloadCandidate &c = candidates[i];
             if (!c.function)
                 continue;
-            SourceLocation here = tokens.location(declaring_token(c.function));
+            SourceLocation here =
+                tokens.location(declaring_token(declared_of(c.function)));
             size_t count = type_table[c.type.unqualified()].parameter_count;
             size_t first = 0;
             if (c.member)
