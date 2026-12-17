@@ -79,19 +79,19 @@ VPRIV int x64_pcrel(uint32_t t);
 /* one UNWIND_CODE, before it is encoded: UnwindOp (a UWOP_), the register for OpInfo, the label
    that gives CodeOffset, the allocation size or save offset */
 struct CoffSehCode {
-    uint8_t UnwindOp, reg;
+    uint8_t unwind_op, reg;
     uint32_t label;
     uint64_t offset;
 };
-/* one function: its RUNTIME_FUNCTION (BeginAddress, EndAddress, UnwindData) and UNWIND_INFO */
+/* one function: its RUNTIME_FUNCTION (begin_address, end_address, UnwindData) and UNWIND_INFO */
 struct CoffSehFrame {
-    uint32_t function;                             /* the .seh_proc symbol */
-    uint32_t BeginAddress, EndAddress, prolog_end; /* labels */
-    uint32_t section;                              /* the function's section */
-    uint32_t ExceptionHandler,
-        UnwindData; /* .seh_handler's symbol; the UNWIND_INFO's label once written */
+    uint32_t function;                               /* the .seh_proc symbol */
+    uint32_t begin_address, end_address, prolog_end; /* labels */
+    uint32_t section; /* the function's section */
+    uint32_t exception_handler,
+        unwind_data; /* .seh_handler's symbol; the UNWIND_INFO's label once written */
     uint32_t first,
-        CountOfCodes;   /* its codes (CountOfCodes: entries here, not slots) */
+        count_of_ops; /* its codes /* operations, not the 16-bit slots UNWIND_INFO's CountOfCodes counts */
     int32_t frame_code; /* the SET_FPREG code (index in the frame), -1 none */
     uint8_t handles_unwind, handles_except, in_epilogue;
 };
