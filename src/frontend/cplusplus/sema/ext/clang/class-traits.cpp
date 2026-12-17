@@ -327,13 +327,13 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
         Type::Kind kind = type_table[m.type.unqualified()].kind;
         if (kind == Type::Kind::LvalueReference)
             return true;
-        EntityIndex k = element_class(m.type);
-        if (!is_class_entity(k))
+        Optional<sema::Class> k = element_class(m.type);
+        if (!is_class_entity(entity_of(k)))
             continue;
         bool pod = false;
         if (!class_property_trait(
                 static_cast<int>(UnaryTraitKind::IsPod),
-                QualifiedType::make(entity_table[k].type.unqualified(),
+                QualifiedType::make(entity_table[k.value()].type.unqualified(),
                                     cv_none),
                 pod))
             return false;

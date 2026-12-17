@@ -213,7 +213,8 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
 /* [temp.expl.spec]/16: the implicit instantiation C<A...> of a function
    definition's declarator-id C<A...>::B<U>::f (B a member class template
    of C), else 0 */
-EntityIndex SemanticAnalysis::specialized_member_class_owner(SyntaxRef def)
+Optional<sema::Class>
+SemanticAnalysis::specialized_member_class_owner(SyntaxRef def)
 {
     DeclarationTail tail(def, leading_gnu_attributes(def));
     if (tail.count < 2 || tail.second.is_token())
@@ -235,7 +236,7 @@ EntityIndex SemanticAnalysis::specialized_member_class_owner(SyntaxRef def)
         !entity_table[ot.entity].instantiation ||
         explicitly_specialized_class(ot.entity))
         return {};
-    return ot.entity;
+    return class_or_none(ot.entity);
 }
 
 /* [temp.expl.spec]/1: "An explicit specialization of any of the following
@@ -339,8 +340,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         last_element(templated.elements()).is(SyntaxKind::FunctionDefinition)) {
         SyntaxRef member_head = templated;
         SyntaxRef def = last_element(templated.elements());
-        if (EntityIndex owner = specialized_member_class_owner(def)) {
-            specialized_member_owner = owner;
+        if (Optional<sema::Class> owner = specialized_member_class_owner(def)) {
+            specialized_member_owner = owner.value();
             return member_definition_of_template(inner, def, member_head);
         }
     }
@@ -424,8 +425,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                template-head is the inner one */
             if (d.noptr && d.qualifier() && !nested_explicit_specialization &&
                 def.is(SyntaxKind::FunctionDefinition))
-                if (EntityIndex owner = specialized_member_class_owner(def)) {
-                    specialized_member_owner = owner;
+                if (Optional<sema::Class> owner =
+                        specialized_member_class_owner(def)) {
+                    specialized_member_owner = owner.value();
                     return member_definition_of_template(inner, def);
                 }
             if (d.noptr && d.qualifier()) {

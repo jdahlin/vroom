@@ -116,7 +116,7 @@ SyntaxRef SemanticAnalysis::member_class_of_member_template(
    template defines, for the specialization: the class that holds it (the
    specialization, or its member class Y of X<T>::Y::Z: member_class_holder)
    and its name; 0 for a definition of another member */
-EntityIndex
+Optional<sema::Class>
 SemanticAnalysis::member_class_definition(const TemplateMemberDefinition &o,
                                           EntityIndex specialization,
                                           TokenIndex &name)
@@ -127,7 +127,7 @@ SemanticAnalysis::member_class_definition(const TemplateMemberDefinition &o,
        last record of the chain) */
     if (o.outer_record &&
         member_class_of_member_template(o.definition, 0, name))
-        return specialization;
+        return class_or_none(specialization);
     SyntaxRef only = sole_decl_specifier(o.definition);
     if (!out_of_class_class_member(only, name))
         return {};
@@ -1317,17 +1317,17 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
 
 /* the class (not a specialization of a class template) that a
    nested-name-specifier names, in the current scope; else 0 */
-EntityIndex SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
+Optional<sema::Class> SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
 {
     if (!nested.is(SyntaxKind::NestedNameSpecifier))
-        return 0;
+        return {};
     size_t u = unsupported.size();
     NominatedScope scope;
     AnalysisResult r = AnalysisResult::WellFormed;
     /* [class.access]/6, /7: the names of the declarator-id of a member
        defined outside its class are checked as in that class (a private
        nested class is named by the nested-name-specifier) */
-    EntityIndex declarator_context = qualifier_class(nested);
+    EntityIndex declarator_context = entity_of(qualifier_class(nested));
     if (!declarator_context)
         declarator_context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, declarator_context);
@@ -1336,17 +1336,18 @@ EntityIndex SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
         /* [class.access]/6: the qualified declarator-id of a member's
            definition has the member's access (Outer::Private::member) */
         ScopedValue<EntityIndex> access(
-            access_class, qualifier_class(NestedNameSpecifier(nested)));
+            access_class,
+            entity_of(qualifier_class(NestedNameSpecifier(nested))));
         r = nested_name_specifier(nested, false).into(scope);
     }
     unsupported.resize(u);
     if (r != AnalysisResult::WellFormed || scope.dependent || scope.global)
-        return 0;
+        return {};
     if (!scope.entity ||
         entity_table[scope.entity].kind != Entity::Kind::ClassType ||
         !entity_table[scope.entity].details().size)
-        return 0;
-    return scope.entity;
+        return {};
+    return class_or_none(scope.entity);
 }
 
 /*
@@ -1437,8 +1438,9 @@ void SemanticAnalysis::record_renamed_parameters(
 /* the class of a specialization that holds the member class a definition
    outside the template defines: the specialization, or its member class Y
    for X<T>::Y::Z, defined here if it was only declared */
-EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
-                                                  EntityIndex specialization)
+Optional<sema::Class>
+SemanticAnalysis::member_class_holder(SyntaxRef only,
+                                      EntityIndex specialization)
 {
     SyntaxRef nested = only.class_specifier()
                            .class_head()
@@ -1455,7 +1457,7 @@ EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
             return {};
         define_deferred_member_class(class_of(holder));
     }
-    return holder;
+    return class_of(holder);
 }
 
 /* [class.mfct]/1: the class whose member the definition o defines, for the
@@ -1470,11 +1472,12 @@ SemanticAnalysis::member_definition_owner(const TemplateMemberDefinition &o,
     Qualification path(qualifier);
     if (o.inner || !path.member_classes)
         return specialization;
-    return nested_member_class(qualifier, specialization);
+    return entity_of(nested_member_class(qualifier, specialization));
 }
 
-EntityIndex SemanticAnalysis::nested_member_class(SyntaxRef qualifier,
-                                                  EntityIndex specialization)
+Optional<sema::Class>
+SemanticAnalysis::nested_member_class(SyntaxRef qualifier,
+                                      EntityIndex specialization)
 {
     QualifierSegments path(qualifier);
     EntityIndex c = specialization;
@@ -1484,7 +1487,7 @@ EntityIndex SemanticAnalysis::nested_member_class(SyntaxRef qualifier,
             !entity_table[c].defined)
             return {};
     }
-    return c;
+    return class_or_none(c);
 }
 
 AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
@@ -1709,10 +1712,10 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 entity_table[me].defined)
                 return r;
             r = AnalysisResult::Unsupported;
-        } else if (EntityIndex class_holder = member_class_definition(
+        } else if (Optional<sema::Class> class_holder = member_class_definition(
                        o, x.specialization, class_name)) {
-            EntityIndex mc =
-                entity_table.find(class_holder, tokens.identifier(class_name));
+            EntityIndex mc = entity_table.find(class_holder.value(),
+                                               tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == Entity::Kind::ClassType &&
                 entity_table[mc].defined)
                 return r;
@@ -1729,7 +1732,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                                       .nested_name_specifier();
             Qualification path(qualifier);
             if (path.member_classes) {
-                holder = nested_member_class(qualifier, x.specialization);
+                holder =
+                    entity_of(nested_member_class(qualifier, x.specialization));
                 if (!holder)
                     return member_definition_unsupported(
                         o.declaration, recorded, refusals_before);
@@ -1750,7 +1754,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         SyntaxRef qualifier = out_of_class_nested(o.definition);
         Qualification path(qualifier);
         if (!o.inner && path.member_classes) {
-            owner = nested_member_class(qualifier, x.specialization);
+            owner = entity_of(nested_member_class(qualifier, x.specialization));
             if (!owner)
                 return member_definition_unsupported(o.declaration, recorded,
                                                      refusals_before);

@@ -606,7 +606,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
                                     function_state.this_class);
     EntityIndex member_of = {};
     if (member && !function_state.active && !function_explicit_object)
-        member_of = declarator_member_class(current_declaration, {});
+        member_of = entity_of(declarator_member_class(current_declaration, {}));
     if (member_of) {
         function_state.this_class = member_of;
         declarator_this =

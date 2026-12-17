@@ -1953,7 +1953,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         if (flexible)
             count = 0;
     } else {
-        c_entity = evaluated_class(t);
+        c_entity = entity_of(evaluated_class(t));
         if (!c_entity)
             return CONST_UNKNOWN;
         const Entity &c = entity_table[c_entity];
@@ -2337,7 +2337,7 @@ void SemanticAnalysis::activate_union_member(ConstantEvaluation &state,
     v.member = member;
 }
 
-EntityIndex SemanticAnalysis::evaluated_class(QualifiedType t) const
+Optional<sema::Class> SemanticAnalysis::evaluated_class(QualifiedType t) const
 {
     const struct Type &record = type_table[t.unqualified()];
     if (record.kind != Type::Kind::ClassType)
@@ -2345,7 +2345,7 @@ EntityIndex SemanticAnalysis::evaluated_class(QualifiedType t) const
     const Entity &x = entity_table[record.entity];
     if (!x.defined || entity_table[record.entity].details().virtual_base_count)
         return {};
-    return record.entity;
+    return class_or_none(record.entity);
 }
 
 /* the value v of a class or array stored in the object at place: the
@@ -9424,8 +9424,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         return CONST_UNKNOWN;
     /* [class.virtual]/8: a covariant overrider's result converted to the
        class the function called returns */
-    Optional<sema::Class> expected = as_class(returned_class(called));
-    Optional<sema::Class> got = as_class(returned_class(function));
+    Optional<sema::Class> expected = returned_class(called);
+    Optional<sema::Class> got = returned_class(function);
     if (function != called && expected && got &&
         got.value() != expected.value() &&
         result.kind == ConstantValue::Kind::Pointer) {
@@ -9497,7 +9497,7 @@ void SemanticAnalysis::postponed_body_candidates(EntityIndex f, size_t from,
     if (entity_table[entity_table[f].enclosing].kind !=
             Entity::Kind::ClassType &&
         declared_defaulted(f))
-        owner = defaulted_comparison_class(f);
+        owner = entity_of(defaulted_comparison_class(f));
     EntityIndex keys[4] = {f, entity_table[f].enclosing, owner, {}};
     for (size_t k = 0; k < 4; k++) {
         if (k == 1 && keys[1] == keys[0])
@@ -9623,7 +9623,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             EntityIndex owner = entity_table[f].enclosing;
             if (entity_table[owner].kind != Entity::Kind::ClassType &&
                 declared_defaulted(f))
-                owner = defaulted_comparison_class(f);
+                owner = entity_of(defaulted_comparison_class(f));
             if (b.c != owner ||
                 !(entity_table[f].implicit || declared_defaulted(f)))
                 continue;
@@ -10476,9 +10476,11 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
 {
     const SemanticNode x = semantics[node];
     const Entity &k = entity_table[x.entity_b()];
-    EntityIndex c_entity = evaluated_class(entity_table[k.enclosing].type);
+    Optional<sema::Class> c_entity =
+        evaluated_class(entity_table[k.enclosing].type);
     if (c_entity)
-        place = empty_base_target(state, entity_table[c_entity].type, place);
+        place = empty_base_target(state, entity_table[c_entity.value()].type,
+                                  place);
     /* (an inheriting constructor has its own definition, invoked as any;
        one defined only when odr-used, not yet, is defined now: a class
        template's member class's, Exponent(int) from using UP::UP in
@@ -10491,8 +10493,8 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
            synthesized definition (default member initializers) is evaluated
            below ([class.default.ctor]/4) */
         if (!x.as<SemanticNode::Kind::Construct>().arguments_count()) {
-            if (c_entity && !entity_table[c_entity].member_count &&
-                bases_construct_nothing(class_of(c_entity)))
+            if (c_entity && !entity_table[c_entity.value()].member_count &&
+                bases_construct_nothing(c_entity.value()))
                 return Constness::Constant;
             if (!k.definition && c_entity)
                 analyse_postponed_body(x.entity_b());
@@ -10520,7 +10522,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
         } else {
             if (x.as<SemanticNode::Kind::Construct>().arguments_count() != 1 ||
                 !c_entity ||
-                !copy_or_move_constructor(class_of(c_entity), x.entity_b()))
+                !copy_or_move_constructor(c_entity.value(), x.entity_b()))
                 return CONST_UNKNOWN;
             SemanticIndex argument = semantics.nodes(
                 x.as<SemanticNode::Kind::Construct>().arguments_first())[0];
@@ -10544,7 +10546,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                     state.objects[from].opaque &&
                     (state.objects[from].outside ||
                      state.objects[from].unusable) &&
-                    !empty_class(class_of(c_entity)) && !state.potential)
+                    !empty_class(c_entity.value()) && !state.potential)
                     return CONST_NOT_CONSTANT_NOTE(
                         rule_note::read_non_constexpr_variable);
                 return CONST_UNKNOWN;
@@ -11453,8 +11455,8 @@ bool SemanticAnalysis::zero_data(SemanticIndex node) const
     while (type_table[t.unqualified()].kind == Type::Kind::Array)
         t = type_table[t.unqualified()].operand;
     /* a dynamic class's vptr is no element of its list: lowering adds it */
-    if (EntityIndex c = evaluated_class(t);
-        c && entity_table[c].details().dynamic)
+    if (Optional<sema::Class> c = evaluated_class(t);
+        c && entity_table[c.value()].details().dynamic)
         return false;
     if (n.kind == SemanticNode::Kind::Zero)
         return true;

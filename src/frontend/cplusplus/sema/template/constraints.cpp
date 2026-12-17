@@ -1263,16 +1263,16 @@ EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
     return 0;
 }
 
-EntityIndex SemanticAnalysis::constraint_class(EntityIndex scope,
-                                               TokenIndex i) const
+Optional<sema::Class> SemanticAnalysis::constraint_class(EntityIndex scope,
+                                                         TokenIndex i) const
 {
     EntityIndex e = constraint_name(scope, i);
     if (!e && scope &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && entity_table[e].kind == Entity::Kind::ClassType)
-        return e;
-    return 0;
+        return class_or_none(e);
+    return {};
 }
 
 AnalysisResult SemanticAnalysis::template_constraints_satisfied(

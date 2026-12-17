@@ -834,8 +834,8 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                 /* [temp.mem]/1: a member of a class that is no template
                    defined outside it (int S::m(auto) {...}) */
                 if (SyntaxRef nested = out_of_class_nested(f))
-                    if (EntityIndex c = plain_class_nominated(nested))
-                        return define_plain_member_template(f, f, class_of(c));
+                    if (Optional<sema::Class> c = plain_class_nominated(nested))
+                        return define_plain_member_template(f, f, c.value());
                 return function_template_definition(f, f);
             }
             /* (a declaration of the translation unit's own, not a

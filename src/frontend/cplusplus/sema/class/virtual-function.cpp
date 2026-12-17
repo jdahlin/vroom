@@ -98,7 +98,7 @@ bool SemanticAnalysis::base_step_accessible(EntityIndex step)
 {
     EntityIndex c = entity_table[step].enclosing;
     return entity_table[step].access == Access::Public ||
-           current_class() == c || in_friend_of(class_of(c));
+           entity_of(current_class()) == c || in_friend_of(class_of(c));
 }
 
 /*
@@ -175,20 +175,20 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
 
 /* the class of the pointer or reference virtual function f returns, 0 for
    another return type */
-EntityIndex SemanticAnalysis::returned_class(EntityIndex f) const
+Optional<sema::Class> SemanticAnalysis::returned_class(EntityIndex f) const
 {
     const struct Type &ft = type_table[entity_table[f].type.unqualified()];
     if (ft.kind != Type::Kind::Function)
-        return 0;
+        return {};
     const struct Type &r = type_table[ft.operand.unqualified()];
     if (r.kind != Type::Kind::Pointer &&
         r.kind != Type::Kind::LvalueReference &&
         r.kind != Type::Kind::RvalueReference)
-        return 0;
+        return {};
     const struct Type &k = type_table[r.operand.unqualified()];
     if (k.kind != Type::Kind::ClassType)
-        return 0;
-    return k.entity;
+        return {};
+    return class_or_none(k.entity);
 }
 
 /* the offset in class c, laid out, of its base class base, reached by
@@ -292,9 +292,9 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
             /* (the slot's class, maybe two overrides up, may be twice
                in the overrider's though the one between is once: its
                thunk would not know which) */
-            EntityIndex returned = returned_class(e);
+            Optional<sema::Class> returned = returned_class(e);
             if (returned && vtable_returns[k] &&
-                base_subobjects(returned, vtable_returns[k]) > 1)
+                base_subobjects(returned.value(), vtable_returns[k]) > 1)
                 return not_supported_because(
                     declaration, "class.virtual",
                     "a covariant return whose class has an overridden "
@@ -457,8 +457,8 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
                     }
                 }
             }
-            Optional<sema::Class> derived = as_class(returned_class(e)),
-                                  base = as_class(returned_class(overridden));
+            Optional<sema::Class> derived = returned_class(e),
+                                  base = returned_class(overridden);
             if (derived && base && derived->derives_from(base.value()) &&
                 !nonvirtual_subobjects(derived.value(), base.value()))
                 return not_supported_because(
@@ -880,7 +880,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                 first = k;
             last = k;
         }
-        EntityIndex returned = returned_class(v.f);
+        Optional<sema::Class> returned = returned_class(v.f);
         if (last != ~0u) {
             uint32_t use = first;
             if (entity_table[v.f].special != Entity::SpecialMember::Destructor)
@@ -888,8 +888,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             EntityIndex expected = vtable_returns[d.first_slot + use];
             Optional<bool> unchanged = true;
             if (returned && expected)
-                unchanged =
-                    returned_at_start(returned, class_of(expected), c, primary);
+                unchanged = returned_at_start(returned.value(),
+                                              class_of(expected), c, primary);
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",
@@ -898,7 +898,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             /* [abi:vtable-components]: a result that needs adjusting:
                "a new slot", the overridden one keeping its return type */
             if (unchanged.value()) {
-                vtable_returns[d.first_slot + use] = returned;
+                vtable_returns[d.first_slot + use] = entity_of(returned);
                 entity_table.set(entity_table[v.f], &EntityDetails::vtable_slot,
                                  use);
                 continue;
@@ -918,7 +918,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         for (uint32_t k = 0; k < entries; k++) {
             vtable_slots.append(v.f);
             vtable_adjustments.append(0);
-            vtable_returns.append(returned);
+            vtable_returns.append(entity_of(returned));
             vtable_return_adjustments.append(0);
             vtable_own.append(true);
             d.slot_count++;
@@ -1243,13 +1243,13 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
             EntityIndex expected = vtable_returns[slot];
             if (!expected)
                 continue;
-            EntityIndex returned = returned_class(vtable_slots[slot]);
+            Optional<sema::Class> returned = returned_class(vtable_slots[slot]);
             /* (the same class needs none, whether it was analysed or not) */
             vtable_return_adjustments[slot] = 0;
-            if (returned == expected)
+            if (entity_of(returned) == expected)
                 continue;
             vtable_return_adjustments[slot] = static_cast<int64_t>(
-                base_path_offset(class_of(returned), class_of(expected)));
+                base_path_offset(returned.value(), class_of(expected)));
         }
     }
 }
@@ -1257,10 +1257,10 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
 /* [class.abstract]/2: whether t is (an array of) an abstract class */
 bool SemanticAnalysis::abstract_class(QualifiedType t) const
 {
-    EntityIndex k = element_class(t);
+    Optional<sema::Class> k = element_class(t);
     if (!k)
         return false;
-    Optional<const DynamicClass &> d = dynamic_of(k);
+    Optional<const DynamicClass &> d = dynamic_of(k.value());
     return d && d->abstract;
 }
 
@@ -1305,9 +1305,9 @@ bool SemanticAnalysis::destructor_vtable_store_unneeded(sema::Class c)
     if (x.final_)
         return true;
     for (EntityIndex member : c.data_members()) {
-        EntityIndex k = element_class(entity_table[member].type);
-        if (k && entity_table[k].kind == Entity::Kind::ClassType &&
-            destroys(class_of(k)))
+        Optional<sema::Class> k = element_class(entity_table[member].type);
+        if (k && entity_table[k.value()].kind == Entity::Kind::ClassType &&
+            destroys(k.value()))
             return false;
     }
     return true;

@@ -351,13 +351,14 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     sema::Class c, EntityIndex e, ImplicitMember kind, Qualifiers source_cv)
 {
     const Entity &subobject = entity_table[e];
-    EntityIndex k = element_class(subobject.type);
-    QualifiedType type = QualifiedType::make(entity_table[k].type.unqualified(),
-                                             cv_of(type_table, subobject.type));
+    Optional<sema::Class> k = element_class(subobject.type);
+    QualifiedType type =
+        QualifiedType::make(entity_table[k.value()].type.unqualified(),
+                            cv_of(type_table, subobject.type));
     Qualifiers refused = cv_volatile;
     if (assigns(kind))
         refused = cv_const | cv_volatile;
-    if (bytewise_member(class_of(k), kind) && !(type.cv() & refused))
+    if (bytewise_member(k.value(), kind) && !(type.cv() & refused))
         return {.use = SpecialMemberChoice::Use::Usable,
                 .trivial = true,
                 .non_throwing = true};
@@ -369,7 +370,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
         kind = copying(kind);
         /* (a use would report the error at e's class) */
         OwnedArray<EntityIndex> members;
-        const sema::Class k_class = class_of(k);
+        const sema::Class k_class = k.value();
         special_members(k_class, kind, members);
         for (EntityIndex f : members)
             if (entity_table[f].implicit && entity_table[f].deleted)
@@ -383,7 +384,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     /* ([ext:clang_type_traits] a deleted member of e's class is as trivial as
        it would be) */
     if (choice.use == SpecialMemberChoice::Use::Deleted)
-        choice.trivial = trivially_declared(class_of(k), kind);
+        choice.trivial = trivially_declared(k.value(), kind);
     return choice;
 }
 
@@ -429,13 +430,13 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
         if ((member.virtual_base && abstract && !assigns(kind)) ||
             (member.bit_field && !member.name) || e == inherited)
             continue;
-        EntityIndex k = element_class(member.type);
+        Optional<sema::Class> k = element_class(member.type);
         /* ([impl.clang] C++03: a zero-length array has nothing to copy) */
         if (!assigns(kind) &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             type_table[member.type.unqualified()].kind == Type::Kind::Array &&
             !size_of_type(member.type)) {
-            judged.trivial &= !k || trivial_member(class_of(k), kind);
+            judged.trivial &= !k || trivial_member(k.value(), kind);
             continue;
         }
         Type::Kind form = type_table[member.type.unqualified()].kind;
@@ -452,7 +453,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
                not const-default-constructible" */
             judged.deleted |=
                 reference || (constant && !union_ &&
-                              !(k && const_default_constructible(class_of(k))));
+                              !(k && const_default_constructible(k.value())));
         } else if (assigns(kind)) {
             /* [class.copy.assign]/7.2, /7.3: "a non-static data member of
                const non-class type (or array thereof)", or "of reference
@@ -467,9 +468,8 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
             continue;
         /* "any potentially constructed subobject has a type with a
            destructor that is deleted or inaccessible" */
-        if (!assigns(kind) &&
-            (destructor_deleted(class_of(k)) ||
-             subobject_destructor_inaccessible(c, class_of(k))))
+        if (!assigns(kind) && (destructor_deleted(k.value()) ||
+                               subobject_destructor_inaccessible(c, k.value())))
             judged.deleted = true;
         if (defaults && (initialized || variant_initialized))
             continue;

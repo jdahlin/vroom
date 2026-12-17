@@ -598,9 +598,9 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
         /* [class.compare.default]/1: a comparison operator function of
            class C defaulted outside it: a member of C, or a friend of C
            whose first parameter is const C& or C */
-        if (EntityIndex c = defaulted_comparison_class(f)) {
-            VTRY(signature, defaulted_comparison_signature(n, f, class_of(c)));
-            ScopedValue<EntityIndex> compared(defaulted_comparison, c);
+        if (Optional<sema::Class> c = defaulted_comparison_class(f)) {
+            VTRY(signature, defaulted_comparison_signature(n, f, c.value()));
+            ScopedValue<EntityIndex> compared(defaulted_comparison, c.value());
             last_declared = f;
             /* (inline only as declared: [dcl.fct.def.default]/5's
                definition outside the class is not implicitly inline) */
@@ -710,7 +710,7 @@ AnalysisResult SemanticAnalysis::defer_unsupported_body(SyntaxRef n,
  * a typedef of one), 0 if there is none or the lookup is not as simple (the
  * declarator then reports it).
  */
-EntityIndex
+Optional<sema::Class>
 SemanticAnalysis::declarator_access_class(SyntaxRef declaration) const
 {
     if (at_block_scope() || function_state.active || defining_class)
@@ -727,7 +727,8 @@ SemanticAnalysis::declarator_access_class(SyntaxRef declaration) const
 /* the class a nested-name-specifier of plain names nominates, as
    declarator_access_class (a qualified class-head-name's too), or 0; with
    a template-id among the names, the class of the plain names before it */
-EntityIndex SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
+Optional<sema::Class>
+SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
 {
     EntityIndex scope = {};
     bool qualified = false;
@@ -762,7 +763,7 @@ EntityIndex SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
     }
     if (!scope || entity_table[scope].kind != Entity::Kind::ClassType)
         return {};
-    return scope;
+    return class_or_none(scope);
 }
 
 /* [class.access]/6: the class template S of a declarator-id S<R::Inline>::f
@@ -831,7 +832,7 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
         TokenIndex last = id.end_token() - 1;
         EntityIndex owner = {};
         if (nested)
-            owner = qualifier_class(nested);
+            owner = entity_of(qualifier_class(nested));
         if (!owner || tokens[last].kind != TokenKind::Identifier)
             return named;
         named.scope = owner;
@@ -919,7 +920,8 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
     ScopedValue<bool> group(placeholder_group, false);
     /* (a template's declaration being substituted keeps its context) */
-    EntityIndex declarator_context = declarator_access_class(declaration);
+    EntityIndex declarator_context =
+        entity_of(declarator_access_class(declaration));
     if (!declarator_context)
         declarator_context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, declarator_context);
@@ -1333,18 +1335,18 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
        and the best one for the initializer () is chosen through
        overload resolution" */
     QualifiedType object = element_type(type);
-    EntityIndex record = element_class(object);
+    Optional<sema::Class> record = element_class(object);
     /* [temp.inst]/2: the object's class is instantiated, an array's
        elements' too, before its constructors are asked for */
-    require_complete(record);
-    if (is_class_entity(record) &&
-        default_constructor_deleted(class_of(record))) {
+    require_complete(entity_of(record));
+    if (is_class_entity(entity_of(record)) &&
+        default_constructor_deleted(record.value())) {
         /* C++03 has no deleted functions: the implicit default
            constructor's definition is ill-formed ([class.ctor]/7 there),
            reported at the class */
         /* (C++03: [impl.clang] the error is the class's, the
            declaration that uses it is well-formed) */
-        if (cxx03_default_used(class_of(record)))
+        if (cxx03_default_used(record.value()))
             return AnalysisResult::WellFormed;
         if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return not_supported_because(
@@ -1355,8 +1357,9 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                           "as deleted",
                           "class.default.ctor");
     }
-    if (is_class_entity(record) && has_constructors(class_of(record)) &&
-        !constructs_nothing(class_of(record))) {
+    if (is_class_entity(entity_of(record)) &&
+        has_constructors(record.value()) &&
+        !constructs_nothing(record.value())) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
            lowering repeats for each, first to last, the elements of an
@@ -1376,14 +1379,14 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
            a member before its lifetime, which the evaluator does not
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
-        for (EntityIndex k : constructors_of(record))
+        for (EntityIndex k : constructors_of(record.value()))
             if (!entity_table[k].implicit &&
                 type_table[entity_table[k].type.unqualified()]
                         .parameter_count ==
                     entity_table[k].details().default_arguments)
                 written = true;
         if (constexpr_variable && entity_table[e].automatic && !written &&
-            !default_initializers_name_nothing(class_of(record))) {
+            !default_initializers_name_nothing(record.value())) {
             /* (a constexpr variable not known to be unusable) */
             entity_table[e].usable = Constness::Unknown;
             entity_table[e].constexpr_ = true;
@@ -1399,7 +1402,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
             Constness c = Constness::Unknown;
             /* [class.default.ctor]/4: a constructor of a class with
                virtual bases is not constexpr */
-            if (!entity_table[record].details().virtual_base_count)
+            if (!entity_table[record.value()].details().virtual_base_count)
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
@@ -1464,11 +1467,11 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     if (made != SemanticNode::Kind::Construct &&
         made != SemanticNode::Kind::InitializerList)
         return;
-    const EntityIndex record = element_class(element_type(type));
+    const Optional<sema::Class> record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
        is not constexpr */
-    if (!is_class_entity(record) ||
-        entity_table[record].details().virtual_base_count)
+    if (!is_class_entity(entity_of(record)) ||
+        entity_table[record.value()].details().virtual_base_count)
         return;
     SemanticIndex data = {};
     if (evaluate_variable(type, value.node, semantics[value.node].at, data,
@@ -2190,9 +2193,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                          "a constructor or destructor "
                                          "attribute not alone on a function");
         if (gnu_flags.has(GnuFlag::Cleanup)) {
-            EntityIndex k = element_class(x.type);
+            Optional<sema::Class> k = element_class(x.type);
             if (x.kind != Entity::Kind::Variable || !x.automatic ||
-                (k && !trivial_class(class_of(k))) ||
+                (k && !trivial_class(k.value())) ||
                 !gnu_cleanup_takes_pointer(g.gnu_cleanup))
                 return not_supported_because(
                     declaration, "ext.gnu",
@@ -2353,8 +2356,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
         entity_table[declared_entity].defined && !s.extern_ &&
         !entity_table[declared_entity].nonstatic_member) {
-        EntityIndex record = element_class(element_type(type));
-        if (is_class_entity(record) && destructor_deleted(class_of(record)))
+        Optional<sema::Class> record = element_class(element_type(type));
+        if (is_class_entity(entity_of(record)) &&
+            destructor_deleted(record.value()))
             return ill_formed(declaration,
                               "a program that refers to a deleted function "
                               "implicitly or explicitly is ill-formed: the "
@@ -2362,7 +2366,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "class.dtor");
         /* [class.access]/1: a private or protected one is named from
            here, by the declaration's context */
-        if (is_class_entity(record) && destructor_inaccessible(record)) {
+        if (is_class_entity(entity_of(record)) &&
+            destructor_inaccessible(record.value())) {
             VTRY(denied,
                  access_error(declaration,
                               "the destructor of the object is potentially "
@@ -2388,12 +2393,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* C++03's [stmt.dcl]/3: "unless the variable has POD type and is
            declared without an initializer" (one default constructed is
            recorded below) */
-        EntityIndex k = element_class(entity_table[declared_entity].type);
+        Optional<sema::Class> k =
+            element_class(entity_table[declared_entity].type);
         bool pod = true;
-        if (is_class_entity(k) && !default_constructed &&
+        if (is_class_entity(entity_of(k)) && !default_constructed &&
             !class_property_trait(
                 static_cast<int>(UnaryTraitKind::IsPod),
-                QualifiedType::make(entity_table[k].type.unqualified(),
+                QualifiedType::make(entity_table[k.value()].type.unqualified(),
                                     cv_none),
                 pod))
             return not_supported_because(
@@ -2435,8 +2441,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     if (r == AnalysisResult::WellFormed && function_state.active &&
         entity_table[declared_entity].automatic) {
-        EntityIndex k = element_class(entity_table[declared_entity].type);
-        if (is_class_entity(k) && entity_table[k].details().destructor) {
+        Optional<sema::Class> k =
+            element_class(entity_table[declared_entity].type);
+        if (is_class_entity(entity_of(k)) &&
+            entity_table[k.value()].details().destructor) {
             JumpPoint point;
             point.scope = current_scope;
             point.at = m.id;

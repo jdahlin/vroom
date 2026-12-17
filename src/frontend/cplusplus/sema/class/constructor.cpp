@@ -1039,7 +1039,8 @@ bool SemanticAnalysis::function_specifiers_only(
 }
 
 /* the class t is, or refers to, else 0 */
-EntityIndex SemanticAnalysis::class_or_reference_to(QualifiedType t) const
+Optional<sema::Class>
+SemanticAnalysis::class_or_reference_to(QualifiedType t) const
 {
     const struct Type *record = &type_table[t.unqualified()];
     if (record->kind == Type::Kind::LvalueReference ||
@@ -1047,7 +1048,7 @@ EntityIndex SemanticAnalysis::class_or_reference_to(QualifiedType t) const
         record = &type_table[record->operand.unqualified()];
     if (record->kind != Type::Kind::ClassType)
         return {};
-    return record->entity;
+    return class_or_none(record->entity);
 }
 
 /*
@@ -2329,7 +2330,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     SyntaxElement list, SemanticIndex &built,
     Optional<const struct InheritedCall &> inherited)
 {
-    EntityIndex c = current_class();
+    EntityIndex c = entity_of(current_class());
     TokenIndex at = current_declaration.first_token();
     if (defining_defaulted_member)
         at = default_constructor_location(function_state.function, at);
@@ -2748,9 +2749,10 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                initializes: a deleted one is an error ("attempt to use a
                deleted function") */
             if (entity_table[c].union_) {
-                EntityIndex k = element_class(type);
-                if (k && entity_table[k].kind == Entity::Kind::ClassType &&
-                    destructor_deleted(class_of(k)))
+                Optional<sema::Class> k = element_class(type);
+                if (k &&
+                    entity_table[k.value()].kind == Entity::Kind::ClassType &&
+                    destructor_deleted(k.value()))
                     return ill_formed_at_token(
                         id,
                         "the destructor of a union member a mem-initializer "
@@ -3203,7 +3205,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 !function_state.function ||
                 entity_table[function_state.function].constexpr_ ||
                 (current_class() &&
-                 defaults_member(class_of(current_class()),
+                 defaults_member(current_class().value(),
                                  ImplicitMember::DefaultConstructor));
             if (constexpr_constructor &&
                 !tokens.files.behavior.has(
@@ -3553,13 +3555,13 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(sema::Class c, SyntaxRef n)
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
             continue;
-        EntityIndex k = element_class(m.type);
-        if (!is_class_entity(k))
+        Optional<sema::Class> k = element_class(m.type);
+        if (!is_class_entity(entity_of(k)))
             continue;
-        if (!trivial_default_constructor(class_of(k)) ||
-            !trivial_member(class_of(k), ImplicitMember::CopyConstructor) ||
-            !trivial_member(class_of(k), ImplicitMember::CopyAssignment) ||
-            destroys(class_of(k)))
+        if (!trivial_default_constructor(k.value()) ||
+            !trivial_member(k.value(), ImplicitMember::CopyConstructor) ||
+            !trivial_member(k.value(), ImplicitMember::CopyAssignment) ||
+            destroys(k.value()))
             return ill_formed(n,
                               "a member of a union shall have no non-trivial "
                               "constructor, copy constructor, destructor or "
@@ -4818,7 +4820,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     function_ref = RefQualifier::None;
     function_parameters.clear();
     /* [class.access]/6, as init_declarators */
-    EntityIndex context = declarator_access_class(n);
+    EntityIndex context = entity_of(declarator_access_class(n));
     if (!context)
         context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, context);

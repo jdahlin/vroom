@@ -486,7 +486,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         }
         member_of = entity_table[object].enclosing;
     }
-    EntityIndex cls = current_class();
+    EntityIndex cls = entity_of(current_class());
     if (!cls)
         cls = defining_class;
     bool of_current = cls && (member_of == cls ||

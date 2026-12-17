@@ -620,8 +620,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     EntityIndex head_context = access_class;
     if (head_qualifier)
         if (auto q = name_syntax.qualified_class_head_name())
-            if (EntityIndex in = qualifier_class(q.nested_name_specifier()))
-                head_context = in;
+            if (Optional<sema::Class> in =
+                    qualifier_class(q.nested_name_specifier()))
+                head_context = in.value();
     ScopedValue<EntityIndex> head_access(access_class, head_context);
     bool is_final = false;
     uint32_t next = 2;
@@ -2250,7 +2251,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
  * defines it.  [basic.scope.hiding]/2: a variable or function of the name
  * declared in the scope hides it.
  */
-EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
+sema::Class SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
                                             bool is_union, TokenIndex class_key)
 {
     EntityIndex c = entity_table.make(Entity::Kind::ClassType, name, scope);
@@ -2275,7 +2276,7 @@ EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
         entity_table.set(entity_table[hider], &EntityDetails::hidden_type, c);
     else
         entity_table.bind(scope, name, c);
-    return c;
+    return class_of(c);
 }
 
 /*
@@ -2341,10 +2342,10 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
 }
 
 /* the class of the member function whose body is analysed */
-EntityIndex SemanticAnalysis::current_class() const
+Optional<sema::Class> SemanticAnalysis::current_class() const
 {
     if (!function_state.active || !function_state.function)
-        return function_state.this_class;
+        return class_or_none(function_state.this_class);
     /* [expr.prim.lambda.closure]/12: "The lambda-expression's
        compound-statement yields the function-body of the function call
        operator, but for purposes of name lookup, determining the type and
@@ -2359,7 +2360,7 @@ EntityIndex SemanticAnalysis::current_class() const
             in_class = lambdas[i].enclosing_class;
         }
     if (!f)
-        return in_class;
+        return class_or_none(in_class);
     EntityIndex c = entity_table[f].enclosing;
     /* an enclosing lambda no longer on the stack (a generic lambda's body
        instantiated after its enclosing lambda's): its closure type is
@@ -2375,12 +2376,12 @@ EntityIndex SemanticAnalysis::current_class() const
                !is_namespace(g))
             g = entity_table[g].enclosing;
         if (!g || entity_table[g].kind != Entity::Kind::Function)
-            return in_class;
+            return class_or_none(in_class);
         c = entity_table[g].enclosing;
     }
     if (c && entity_table[c].kind == Entity::Kind::ClassType)
-        return c;
-    return 0;
+        return class_or_none(c);
+    return {};
 }
 
 /*
@@ -2415,7 +2416,8 @@ bool SemanticAnalysis::accessible(EntityIndex member,
          entity_table[naming].instantiation) ||
         (object_class && entity_table[object_class].instantiation))
         argument_named = true;
-    for (EntityIndex k = current_class(); k; k = entity_table[k].enclosing) {
+    for (EntityIndex k = entity_of(current_class()); k;
+         k = entity_table[k].enclosing) {
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
             break;
@@ -2577,7 +2579,7 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
             (object_class != r.c &&
              !base_step(object_class, class_of(r.c), ambiguous)))
             continue;
-        EntityIndex here = current_class();
+        EntityIndex here = entity_of(current_class());
         if (r.access == Access::Public ||
             (here &&
              (here == r.c || base_step(here, class_of(r.c), ambiguous))))

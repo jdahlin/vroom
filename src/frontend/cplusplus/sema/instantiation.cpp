@@ -1310,9 +1310,9 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
             o.pattern != record.pattern)
             continue;
         TokenIndex name = 0;
-        EntityIndex holder = member_class_definition(o, outer, name);
+        Optional<sema::Class> holder = member_class_definition(o, outer, name);
         if (!holder || tokens.identifier(name) != entity_table[c].name ||
-            holder != entity_table[c].enclosing)
+            holder.value() != entity_table[c].enclosing)
             continue;
         /* (a failure is the use's to report: the class stays incomplete) */
         /* the outcome is kept on the member and its refusals */
@@ -1368,10 +1368,10 @@ bool SemanticAnalysis::require_complete(EntityIndex c) const
 
 bool SemanticAnalysis::require_complete(QualifiedType t) const
 {
-    EntityIndex c = element_class(referenced_type(t));
+    Optional<sema::Class> c = element_class(referenced_type(t));
     if (!c)
         return true;
-    return require_complete(c);
+    return require_complete(c.value());
 }
 
 /* [temp.deduct]/8: "Only invalid types and expressions in the immediate
@@ -1555,8 +1555,8 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
     }
     EntityIndex holder = {};
     if (!now)
-        holder = member_class_definition(
-            o, instantiations.at_index(index).specialization, class_name);
+        holder = entity_of(member_class_definition(
+            o, instantiations.at_index(index).specialization, class_name));
     if (holder) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */

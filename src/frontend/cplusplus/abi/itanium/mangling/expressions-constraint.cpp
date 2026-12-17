@@ -294,9 +294,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
             analysis.entity_table[t].enclosing, a.token()))
         return name(ct);
     /* a class of the template's scope */
-    if (EntityIndex k = analysis.constraint_class(
+    if (Optional<sema::Class> k = analysis.constraint_class(
             analysis.entity_table[t].enclosing, a.token()))
-        return type(analysis.entity_table[k].type);
+        return type(analysis.entity_table[k.value()].type);
     /* a member alias of a class template's: the type it names in the
        template's parameters */
     return constraint_written_type(t, written);

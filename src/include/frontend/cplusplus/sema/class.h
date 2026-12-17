@@ -317,6 +317,43 @@ inline sema::Class SemanticAnalysis::class_of(EntityIndex e) const
     return sema::Class(*this, e);
 }
 
+inline Optional<sema::Class>
+SemanticAnalysis::class_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return class_of(e);
+}
+
+inline EntityIndex SemanticAnalysis::entity_of(Optional<sema::Class> c)
+{
+    if (!c)
+        return {};
+    return c.value();
+}
+
+inline sema::Class SemanticAnalysis::base_class_of(EntityIndex base_spec) const
+{
+    return class_of(
+        type_table[entity_table[base_spec].type.unqualified()].entity);
+}
+
+inline Optional<sema::Class>
+SemanticAnalysis::element_class(QualifiedType t) const
+{
+    const struct Type &r = type_table[element_type(t).unqualified()];
+    if (r.kind != Type::Kind::ClassType)
+        return {};
+    return class_or_none(r.entity);
+}
+
+inline Optional<sema::Class> SemanticAnalysis::access_enclosing_class() const
+{
+    if (unrelated_access_context)
+        return {};
+    return current_class();
+}
+
 inline Optional<sema::Class> SemanticAnalysis::as_class(QualifiedType t) const
 {
     if (!t.bits)

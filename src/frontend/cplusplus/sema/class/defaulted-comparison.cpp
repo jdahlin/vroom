@@ -636,7 +636,8 @@ bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
  * f's first parameter (const C& or C) when f is a friend of it; 0 for
  * another function.
  */
-EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
+Optional<sema::Class>
+SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
 {
     const Entity &e = entity_table[f];
     if (e.name != operator_name(PreprocessingOpOrPunc::EqualEqual) &&
@@ -644,7 +645,7 @@ EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
         e.name != operator_name(PreprocessingOpOrPunc::Spaceship))
         return {};
     if (entity_table[e.enclosing].kind == Entity::Kind::ClassType)
-        return e.enclosing;
+        return class_or_none(e.enclosing);
     auto parameters = type_table.parameters(e.type.unqualified());
     if (parameters.size() != 2)
         return {};
@@ -656,7 +657,7 @@ EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
         return {};
     EntityIndex c = k.entity;
     if (friend_naming(f, [&](EntityIndex granting) { return granting == c; }))
-        return c;
+        return class_or_none(c);
     return {};
 }
 

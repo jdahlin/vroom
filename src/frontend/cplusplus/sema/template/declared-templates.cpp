@@ -68,10 +68,10 @@ SemanticAnalysis::explicit_specialization_nominated(TemplateDeclaration t,
                 tokens.identifier(k) == tokens.identifier(i))
                 return 0;
     }
-    EntityIndex c = plain_class_nominated(nested);
-    if (!c || !is_explicit_specialization(c))
+    Optional<sema::Class> c = plain_class_nominated(nested);
+    if (!c || !is_explicit_specialization(c.value()))
         return 0;
-    return c;
+    return c.value();
 }
 
 /*
@@ -117,8 +117,8 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                                   "template arguments",
                                   "class.ctor");
             if (SyntaxRef nested = out_of_class_nested(f))
-                if (EntityIndex c = plain_class_nominated(nested))
-                    return define_plain_member_template(t, f, class_of(c));
+                if (Optional<sema::Class> c = plain_class_nominated(nested))
+                    return define_plain_member_template(t, f, c.value());
             return function_template_definition(t, f);
         },
         /* [temp.mem]/1: "A member template can be defined within or

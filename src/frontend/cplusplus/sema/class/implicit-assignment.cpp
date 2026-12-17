@@ -495,10 +495,11 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         VTRY_SET(r, subobject(at, e, object));
         QualifiedType type = entity_table[e].type;
         const struct Type &record = type_table[type.unqualified()];
-        EntityIndex k = element_class(type);
+        Optional<sema::Class> k = element_class(type);
         if (record.kind == Type::Kind::ClassType) {
             /* /13.1: as if by a call to operator= */
-            if (entity_table[k].bytewise_assignment && empty_class(class_of(k)))
+            if (entity_table[k.value()].bytewise_assignment &&
+                empty_class(k.value()))
                 /* no bytes */
                 continue;
             ExpressionMeaning result;
@@ -527,7 +528,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         QualifiedType et;
         if (flattened_array(type, bound, et) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
-            !entity_table[k].bytewise_assignment) {
+            !entity_table[k.value()].bytewise_assignment) {
             /* [class.copy.assign]/13.2: "if the subobject is an array, each
                element is assigned, in the manner appropriate to the element
                type"; an array of arrays' elements as one sequence */
@@ -550,7 +551,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
                                result.node)));
             continue;
         }
-        if (k && !entity_table[k].bytewise_assignment)
+        if (k && !entity_table[k.value()].bytewise_assignment)
             return not_supported_because(
                 n, "class.copy.assign",
                 "an implicit assignment of a non-class member or array that is "

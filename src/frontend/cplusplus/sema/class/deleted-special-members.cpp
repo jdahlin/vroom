@@ -97,8 +97,9 @@ bool SemanticAnalysis::destructor_deleted_in(
         if (owner == c && !x.union_)
             continue;
         for (EntityIndex variant : class_of(owner).data_members()) {
-            EntityIndex vk = element_class(entity_table[variant].type);
-            if (vk && destroys(class_of(vk)))
+            Optional<sema::Class> vk =
+                element_class(entity_table[variant].type);
+            if (vk && destroys(vk.value()))
                 return true;
         }
         if (owner == c)

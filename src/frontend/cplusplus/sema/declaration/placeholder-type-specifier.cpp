@@ -1146,7 +1146,7 @@ static bool declares_with(SyntaxRef declaration, StandardKeyword keyword)
     return false;
 }
 
-EntityIndex
+Optional<sema::Class>
 SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
                                           EntityIndex qualifier) const
 {
@@ -1157,12 +1157,12 @@ SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
            !is_namespace(c))
         c = entity_table[c].enclosing;
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
-        return 0;
+        return {};
     /* [expr.prim.this]/2: not of a static member function */
     if (declares_with(declaration, StandardKeyword::Static) ||
         declares_with(declaration, StandardKeyword::Friend))
-        return 0;
-    return c;
+        return {};
+    return class_or_none(c);
 }
 
 /*
@@ -1275,7 +1275,8 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         /* (a specialization's declarator is analysed again wherever it is
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
-            member_of = declarator_member_class(declaration, m.qualifier);
+            member_of =
+                entity_of(declarator_member_class(declaration, m.qualifier));
         bool is_static = !member_of && defining_class &&
                          declares_with(declaration, StandardKeyword::Static);
         FlagSet static_member(declarator_static_member, is_static);

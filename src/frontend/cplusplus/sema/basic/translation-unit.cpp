@@ -57,9 +57,9 @@ bool same_parameters(const Types &table, TypeIndex a, TypeIndex b)
    purposes ([dcl.typedef]/9), or an array of one */
 bool SemanticAnalysis::unnamed_class_object(QualifiedType t) const
 {
-    EntityIndex k = element_class(t);
-    return is_class_entity(k) && !entity_table[k].name &&
-           !entity_table[k].details().linkage_name;
+    Optional<sema::Class> k = element_class(t);
+    return is_class_entity(entity_of(k)) && !entity_table[k.value()].name &&
+           !entity_table[k.value()].details().linkage_name;
 }
 
 /*

@@ -1034,13 +1034,13 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
         return not_supported_because(
             declaration, "dcl.array",
             "a variable length array of this element type");
-    EntityIndex record = element_class(element);
+    Optional<sema::Class> record = element_class(element);
     if (record) {
         /* the elements would be constructed and destroyed in a loop at
            run time */
-        if (!is_class_entity(record) || destroys(class_of(record)) ||
-            (has_constructors(class_of(record)) &&
-             !constructs_nothing(class_of(record))))
+        if (!is_class_entity(entity_of(record)) || destroys(record.value()) ||
+            (has_constructors(record.value()) &&
+             !constructs_nothing(record.value())))
             return not_supported_because(
                 declaration, "dcl.init",
                 "a variable length array of a non-trivial class");
