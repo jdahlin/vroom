@@ -145,12 +145,19 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.fatal_continue = !job->emit_assembly && !job->object_mode &&
                                      !job->syntax_only && !job->layout_checks &&
                                      !job->token_hash;
+    for (int i = 0; i < job->cxx_argument_count; i++)
+        if (!strcmp(job->cxx_arguments[i], "-fno-operator-names"))
+            job->pp_options.no_operator_names = 1;
     if (job->trigraphs >= 0) {
         job->pp_options.trigraphs = job->trigraphs;
     } else {
+        bool removed = job->standard == 23;
+
+        if (job->cxx) /* C++98 is 98; C++17 removed them */
+            removed = job->cxx >= 17 && job->cxx < 98;
         job->pp_options.trigraphs =
-            static_cast<int>(job->strict_standard && job->standard != 23);
-    } /* clang: strict modes before C23 */
+            static_cast<int>(job->strict_standard && !removed);
+    } /* clang: strict modes before C23 and C++17 */
     {
         const char *ep = driver::environment_get(env, "SOURCE_DATE_EPOCH");
         char *end;
@@ -433,7 +440,16 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.delta = driver::cxx_delta;
         o.delta_context = &boundary;
     }
-    int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
+    int failed = 0;
+    if (env->cxx_prefix_out) {
+        *env->cxx_prefix_out = cplusplus_prefix_build(&o, p, co);
+        failed = (*env->cxx_prefix_out == nullptr) || pp::error_count(p);
+    } else if (env->cxx_prefix) {
+        failed = cplusplus_compile_with_prefix(env->cxx_prefix, &o, p, co) ||
+                 pp::error_count(p);
+    } else {
+        failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
+    }
     driver::cxx_delta_release(&boundary);
     return failed;
 #else

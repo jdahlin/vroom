@@ -111,6 +111,12 @@ void SemanticAnalysis::mark_needed(sema::FunctionOrVariable function)
 
 void SemanticAnalysis::default_argument_used(SemanticIndex node)
 {
+    /* -fcxx-prefix-checked: the declaration that gave it is one the file
+       includes */
+    if (node && tokens.pp.hides() && !instantiation_depth && !finishing &&
+        !querying && !in_hidden_code() &&
+        tokens.pp.hidden(tokens[semantics[node].at].location))
+        tokens.pp.note_hidden_use("a default argument", 18);
     /* [basic.def.odr]/4: a call in an unevaluated operand odr-uses nothing
        its default arguments name */
     if (unevaluated) {
@@ -190,15 +196,18 @@ bool SemanticAnalysis::virtual_table_needed(sema::Class c) const
    vtable needs it, [temp.inst]/11), passed on; whether any was */
 bool SemanticAnalysis::pass_deferred_needs()
 {
+    /* (reads through the const table: a non-const access to a prefix's
+       entity copies its record into the unit's overlay) */
+    const Entities &entities = entity_table;
     bool passed = false;
     for (const DeferredNeed &d : deferred_needs) {
-        const Entity &by = entity_table[d.by];
+        const Entity &by = entities[d.by];
         if ((by.member_definition_needed ||
              (by.virtual_ && virtual_table_needed(class_of(by.enclosing)))) &&
-            !entity_table[d.needed].member_definition_needed) {
+            !entities[d.needed].member_definition_needed) {
             entity_table[d.needed].member_definition_needed = true;
-            if (entity_table[d.needed].instantiation) {
-                uint32_t idx = entity_table[d.needed].instantiation.index();
+            if (entities[d.needed].instantiation) {
+                uint32_t idx = entities[d.needed].instantiation.index();
                 InstantiationRecord &rec = instantiations.at_index(idx);
                 if (!rec.defined && !rec.defining && !rec.pending)
                     want_definition(rec, idx);
@@ -216,6 +225,33 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                                                 const NodeOperands *operands)
 {
     uint32_t a = a_slot.bits, b = b_slot.bits;
+    /* -fcxx-prefix-checked: the function named or called, evaluated or
+       not, is one the file includes */
+    if (tokens.pp.hides()) {
+        uint32_t named = 0;
+        bool overloaded_too = false;
+        if (kind == SemanticNode::Kind::Entity ||
+            kind == SemanticNode::Kind::MemberPointer)
+            named = a;
+        else if (kind == SemanticNode::Kind::BoundMemberFunction)
+            named = b;
+        else if (kind == SemanticNode::Kind::Construct ||
+                 kind == SemanticNode::Kind::Destroy) {
+            named = b;
+            overloaded_too = true;
+        }
+        if (named) {
+            const Entity &x = entity_table[entity_index_in(named)];
+            /* (a variable template's specialization too) */
+            bool variable = kind == SemanticNode::Kind::Entity &&
+                            x.instantiation && x.kind == Entity::Kind::Variable;
+            bool function = x.kind == Entity::Kind::Function ||
+                            kind == SemanticNode::Kind::BoundMemberFunction;
+            if (overloaded_too || variable ||
+                (function && !x.details().next_overload))
+                note_chosen(entity_index_in(named));
+        }
+    }
     if (!unevaluated) {
         EntityIndex function = {};
         /* ([basic.def.odr]/4: an overload set of static or non-member
@@ -261,7 +297,10 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                 entity_table[function].member_needed_by = current_declaration;
             mark_needed(function_or_variable_of(function));
         }
-        require_complete(m.type);
+        /* (to instantiate it where it can be: naming an object requires
+           no complete type of the file, -fcxx-prefix-checked) */
+        with_value(querying, querying + 1,
+                   [&] { return require_complete(m.type); });
         /* [class.dtor]/15 and [expr.new]/10: the object a non-array
            new-expression makes is not destroyed by it: no use of its
            destructor */

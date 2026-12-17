@@ -617,6 +617,22 @@ AnalysisResult SemanticAnalysis::best_viable_function(
     Optional<const OwnedArray<SyntaxElement> &> written_arguments,
     Optional<sema::Class> list_class)
 {
+    /* (ranking asks whether classes are complete: no requirement) */
+    return with_value(querying, querying + 1, [&] {
+        return ranked_function(at, candidates, object, arguments, chosen,
+                               none_viable, user_defined, written_arguments,
+                               list_class);
+    });
+}
+
+AnalysisResult SemanticAnalysis::ranked_function(
+    SyntaxRef at, const OwnedArray<OverloadCandidate> &candidates,
+    Optional<const ExpressionMeaning &> object,
+    const OwnedArray<ExpressionMeaning> &arguments, size_t &chosen,
+    Optional<bool &> none_viable, bool user_defined,
+    Optional<const OwnedArray<SyntaxElement> &> written_arguments,
+    Optional<sema::Class> list_class)
+{
     size_t n = arguments.size();
     /* each candidate's conversion sequences: the implicit object
        parameter's (any object when there is none), then the arguments' */

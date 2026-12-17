@@ -380,6 +380,173 @@ EntityIndex SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
     return {};
 }
 
+/* whether some declaration of the entity is in a header the unit has
+   included, or in no header of the prefix at all */
+bool SemanticAnalysis::declaration_visible(EntityIndex e) const
+{
+    uint32_t d = entity_table[e].first_declaration;
+    if (!d)
+        return true;
+    for (; d; d = entity_table.declaration(d).next) {
+        SyntaxRef node = entity_table.declaration(d).node;
+        if (!node ||
+            !tokens.pp.hidden(tokens[tree[node.index()].first_token].location))
+            return true;
+    }
+    return std::any_of(redeclarations.begin(), redeclarations.end(),
+                       [&](const Redeclaration &again) {
+                           return again.entity == e &&
+                                  !tokens.pp.hidden(again.location);
+                       });
+}
+
+/* what is analysed now is in a header the unit does not include (an inline
+   body of the prefix, analysed late): its uses are not the file's */
+bool SemanticAnalysis::in_hidden_code() const
+{
+    return current_declaration &&
+           tokens.pp.hidden(
+               tokens[tree[current_declaration.index()].first_token].location);
+}
+
+void SemanticAnalysis::note_hidden(EntityIndex e) const
+{
+    if (in_hidden_code())
+        return;
+    uint32_t name = entity_table[e].name;
+    if (!name) {
+        tokens.pp.note_hidden_use("an unnamed entity", 17);
+        return;
+    }
+    size_t length = 0;
+    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    tokens.pp.note_hidden_use(spelling, length);
+}
+
+/* a name found: some overload of it must be visible.  (A lookup an
+   instantiation or the unit's end makes is not the file's; an operator's
+   candidates are every one declared: what is chosen is checked, note_use) */
+void SemanticAnalysis::note_binding(EntityIndex found, uint32_t name,
+                                    EntityIndex from) const
+{
+    /* found where it is declared (or through an inline or unnamed
+       namespace): no using brought it */
+    EntityIndex home = entity_table[found].enclosing;
+    if (!is_namespace(home))
+        return;
+    for (EntityIndex h = home;; h = entity_table[h].enclosing) {
+        for (EntityIndex s = from;; s = lexical_parent(declared_of(s))) {
+            if (s == h)
+                return;
+            if (!s)
+                break;
+        }
+        if (!h || (!entity_table[h].inline_ && entity_table[h].name))
+            break;
+    }
+    bool brought = false;
+    for (const UsingSite &u : using_sites) {
+        if (u.name != name)
+            continue;
+        if (!tokens.pp.hidden(u.location))
+            return;
+        brought = true;
+    }
+    for (const UsingDirectiveRecord &u : using_directives) {
+        if (u.nominated != home || !u.at)
+            continue;
+        if (!tokens.pp.hidden(tokens[u.at].location))
+            return;
+        brought = true;
+    }
+    if (brought) {
+        size_t length = 0;
+        const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+        tokens.pp.note_hidden_use(spelling, length);
+    }
+}
+
+void SemanticAnalysis::note_visibility(EntityIndex found, uint32_t name,
+                                       EntityIndex from) const
+{
+    if (!found || found.index() >= prefix_entities || !tokens.pp.hides() ||
+        instantiation_depth || finishing || querying)
+        return;
+    for (EntityIndex e : overloads_of(found))
+        if (declaration_visible(e)) {
+            if (!in_hidden_code())
+                note_binding(found, name, from);
+            return;
+        }
+    size_t length = 0;
+    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    /* an operator's name, not an identifier that begins like one */
+    bool operator_name =
+        length > 8 && !memcmp(spelling, "operator", 8) && spelling[8] != '_' &&
+        !(spelling[8] >= '0' && spelling[8] <= '9') &&
+        !((spelling[8] | 32) >= 'a' && (spelling[8] | 32) <= 'z');
+    if (operator_name || in_hidden_code())
+        return;
+    tokens.pp.note_hidden_use(spelling, length);
+}
+
+/* a function chosen (by overload resolution, for an operator too): itself
+   must be visible, not only some overload of its name */
+void SemanticAnalysis::note_chosen(EntityIndex e) const
+{
+    if (!e || !tokens.pp.hides())
+        return;
+    /* (in an instantiation, many of them ones the prefix began: a member
+       is chosen among its class's, which no header adds to; a function
+       that is no member, argument-dependent lookup's, is still checked) */
+    if ((instantiation_depth || finishing) &&
+        (entity_table[entity_table[e].enclosing].kind ==
+             Entity::Kind::ClassType ||
+         entity_table[entity_table[e].enclosing].kind ==
+             Entity::Kind::TemplateSpecialization))
+        return;
+    /* (an explicit specialization the file does not include; a
+       specialization the prefix itself made implicitly is declared where
+       it was first wanted, which says nothing) */
+    bool implicit = false;
+    if (entity_table[e].instantiation &&
+        entity_table[e].kind == Entity::Kind::Function)
+        implicit =
+            !instantiations.at_index(entity_table[e].instantiation.index())
+                 .explicit_specialization;
+    if (!implicit && e.index() < prefix_entities && !declaration_visible(e)) {
+        note_hidden(e);
+        return;
+    }
+    /* (a template's specialization: the template chosen) */
+    if (entity_table[e].instantiation)
+        if (EntityIndex pattern = specialized_template(e))
+            e = pattern;
+    if (e.index() < prefix_entities && !declaration_visible(e))
+        note_hidden(e);
+}
+
+SemanticAnalysis::LookupResult
+SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
+{
+    LookupResult r = with_value(querying, querying + 1, [&] {
+        return unqualified_found(name, filter);
+    });
+    note_visibility(r.entity, name, current_scope);
+    return r;
+}
+
+SemanticAnalysis::LookupResult
+SemanticAnalysis::lookup_qualified(sema::Scope scope, uint32_t name,
+                                   LookupFilter filter) const
+{
+    LookupResult r = with_value(querying, querying + 1, [&] {
+        return qualified_found(scope, name, filter);
+    });
+    note_visibility(r.entity, name, scope);
+    return r;
+}
+
 /*
  * [basic.lookup.unqual]/1: "In all the cases listed in
  * [basic.lookup.unqual], the scopes are searched for a declaration in the
@@ -404,7 +571,7 @@ EntityIndex SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
  * using-directives from the second namespace also appeared in the first."
  */
 SemanticAnalysis::LookupResult
-SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
+SemanticAnalysis::unqualified_found(uint32_t name, LookupFilter filter) const
 {
     LookupResult r = lookup_unqualified_chain(name, filter);
     if (!r.entity && !r.unknown && !r.ambiguous && friend_lookup_class)
@@ -845,8 +1012,8 @@ AnalysisResult SemanticAnalysis::ambiguous_member_name(TokenIndex t)
  * enumeration's enumerators are the names of its scope ([dcl.enum]/11).
  */
 SemanticAnalysis::LookupResult
-SemanticAnalysis::lookup_qualified(sema::Scope scope, uint32_t name,
-                                   LookupFilter filter) const
+SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
+                                  LookupFilter filter) const
 {
     if (is_namespace(scope))
         return lookup_in_namespace(scope, name, filter);
@@ -956,8 +1123,10 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         /* ([temp.inst]/1: its bases and friends are those of the specialization
            once defined: one named where no complete type was needed is
            defined now) */
+        /* (a question: -fcxx-prefix-checked) */
         if (complete)
-            require_complete(c);
+            with_value(querying, querying + 1,
+                       [&] { return require_complete(c); });
         /* "if T is a class template specialization", also the entities
            associated with its template type arguments, and the templates
            and their classes or namespaces given as template template

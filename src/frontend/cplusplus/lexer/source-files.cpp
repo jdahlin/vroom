@@ -287,11 +287,44 @@ SourceFiles::SourceFiles(const ImplementationDefinedBehavior &b,
     conversion.lex.rounded_literals = &rounded_literals;
 }
 
+void SourceFiles::share_from(const SourceFiles &base)
+{
+    base_files = base;
+    base_count = base.size();
+    base_next_base = base.next_base;
+    next_base = base.next_base;
+    file_options = base.file_options;
+    floating_point_pragma = base.floating_point_pragma;
+    floating_point_pragma_seen = base.floating_point_pragma_seen;
+    floating_point_pragma_stack.clone_from(base.floating_point_pragma_stack);
+    layout_pragma = base.layout_pragma;
+    pack_pragma = base.pack_pragma;
+    ms_struct_pragma = base.ms_struct_pragma;
+    other_layout_pragma = base.other_layout_pragma;
+    pack_stack.clone_from(base.pack_stack);
+    pack_labels.clone_from(base.pack_labels);
+    pack_label_names.clear();
+    if (base.pack_label_names.size())
+        common::buffer_append(pack_label_names.get(),
+                              base.pack_label_names.data(),
+                              base.pack_label_names.size());
+    target_strings.clear();
+    if (base.target_strings.size())
+        common::buffer_append(target_strings.get(), base.target_strings.data(),
+                              base.target_strings.size());
+    target_pragma = base.target_pragma;
+    target_stack.clone_from(base.target_stack);
+    system_markers.clone_from(base.system_markers);
+    scratch_space = 0;
+    scratch_capacity = 0;
+    conversion.lex.share_from(base.conversion.lex);
+}
+
 void SourceFiles::place(Entry &e)
 {
     e.base = next_base;
     bases.append(next_base);
-    e.index = files.size() - 1;
+    e.index = base_count + files.size() - 1;
     e.lex.files = *this;
     /* one location past the end: the end of file has a place of its own */
     next_base += e.file.size + 1;
@@ -343,7 +376,7 @@ SourceFiles::Entry &SourceFiles::scratch_text(const char *text, size_t length)
         /* (its whole capacity a range of locations) */
         e.base = next_base;
         bases.append(next_base);
-        e.index = files.size() - 1;
+        e.index = base_count + files.size() - 1;
         e.lex.files = *this;
         next_base += capacity + 1;
         scratch_space = files.size();
@@ -402,22 +435,29 @@ bool SourceFiles::in_system_header(SourceLocation location) const
 Optional<const SourceFiles::Entry &>
 SourceFiles::find(SourceLocation location) const
 {
-    size_t lo = 0, hi = bases.size();
-    if (!hi || location < bases[0])
+    /* a location below the prefix's end is in one of the prefix's files */
+    const SourceFiles *from = this;
+    size_t *cache = &last_found;
+    if (base_files && location < base_next_base) {
+        from = &base_files.value();
+        cache = &last_base_found;
+    }
+    size_t lo = 0, hi = from->bases.size();
+    if (!hi || location < from->bases[0])
         return none_value;
-    size_t k = last_found;
-    if (k < hi && bases[k] <= location &&
-        (k + 1 == hi || location < bases[k + 1]))
-        return files[k];
+    size_t k = *cache;
+    if (k < hi && from->bases[k] <= location &&
+        (k + 1 == hi || location < from->bases[k + 1]))
+        return from->files[k];
     while (hi - lo > 1) {
         size_t mid = (lo + hi) / 2;
-        if (bases[mid] <= location)
+        if (from->bases[mid] <= location)
             lo = mid;
         else
             hi = mid;
     }
-    last_found = lo;
-    return files[lo];
+    *cache = lo;
+    return from->files[lo];
 }
 
 SourcePosition SourceFiles::position(SourceLocation location) const

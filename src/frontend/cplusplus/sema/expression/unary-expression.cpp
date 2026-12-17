@@ -70,7 +70,14 @@ bool SemanticAnalysis::no_bytes_type(QualifiedType t) const
 
 uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
 {
-    require_complete(t);
+    /* ([expr.sizeof] requires the referenced type complete, a reference
+       member's layout does not: -fcxx-prefix-checked) */
+    with_value(
+        querying,
+        querying +
+            (type_table[t.unqualified()].kind == Type::Kind::LvalueReference ||
+             type_table[t.unqualified()].kind == Type::Kind::RvalueReference),
+        [&] { return require_complete(t); });
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     const struct Type record = type_table[t.unqualified()];
     switch (record.kind) {
@@ -128,7 +135,9 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return b.pointer_width / 8;
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
-        return size_of_type(record.operand);
+        /* (the referenced type need not be complete here) */
+        return with_value(querying, querying + 1,
+                          [&] { return size_of_type(record.operand); });
     case Type::Kind::Atomic:
         return atomic_layout(record.operand, false);
     case Type::Kind::Complex:
@@ -247,6 +256,8 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         return vector_layout(record, true);
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
+        return with_value(querying, querying + 1,
+                          [&] { return alignment_of_type(record.operand); });
     case Type::Kind::Array:
         return alignment_of_type(record.operand);
     case Type::Kind::ClassType:

@@ -79,7 +79,10 @@ void Types::grow()
     slots.resize(size);
     for (TypeIndex &slot : slots)
         slot = 0;
-    for (uint32_t n = 1; n < records.size(); n++) {
+    uint32_t first = 1;
+    if (inherited_types)
+        first = inherited_types;
+    for (uint32_t n = first; n < records.size(); n++) {
         TypeIndex t{n};
         size_t i = hash(records[t], parameters(t)) & (size - 1);
         while (slots[i])
@@ -92,11 +95,19 @@ TypeIndex Types::intern(const Type &t,
                         CheckedSpan<const QualifiedType> parameters)
 {
     size_t mask = slots.size() - 1;
-    size_t i = hash(t, parameters) & mask;
+    uint32_t hashed = hash(t, parameters);
+    size_t i = hashed & mask;
     while (slots[i]) {
         if (same(t, parameters, slots[i]))
             return slots[i];
         i = (i + 1) & mask;
+    }
+    if (inherited) {
+        const OwnedArray<TypeIndex> &base = inherited.value();
+        size_t base_mask = base.size() - 1;
+        for (size_t k = hashed & base_mask; base[k]; k = (k + 1) & base_mask)
+            if (same(t, parameters, base[k]))
+                return base[k];
     }
     Type added = t;
     added.first_parameter = parameter_lists.size();
@@ -106,7 +117,7 @@ TypeIndex Types::intern(const Type &t,
     records.append(added);
     slots[i] = index;
     /* at most half full */
-    if (records.size() * 2 > slots.size())
+    if ((records.size() - inherited_types) * 2 > slots.size())
         grow();
     return index;
 }

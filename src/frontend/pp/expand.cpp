@@ -684,6 +684,11 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
                 i += pp::ucn_length(s, n, i) - 1;
                 continue;
             }
+            /* a digit separator, kept in the spelling */
+            if (c == '\'' && i + 1 < n &&
+                pp::character_is_identifier(
+                    static_cast<unsigned char>(s[i + 1])))
+                continue;
             if (!pp::character_is_identifier(c) && c != '.')
                 return -1;
         }
@@ -810,6 +815,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
     pp::Ptok t;
 
     bool special = m->flags & (pp::PpMacroFlagVaOpt | pp::PpMacroFlagHasHash);
+    bool owed = false; /* a space before an empty first operand of ## */
 
     for (uint32_t i = from; i < to; i++) {
         const lex::Token *cur = &body[i];
@@ -866,6 +872,8 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
                        (ngs ? lex::LexTokenFlagSpaceBefore : 0) |
                        pp::PpTokenFlagFromMacro;
             ngs = false;
+            if (cur->kind != lex::LexTokenHashHash)
+                owed = false;
             continue;
         }
         before_nonempty = p->scratch_token_count > base &&
@@ -887,6 +895,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
                        lex::LexTokenFlagSpaceBefore)) |
                     (ngs ? lex::LexTokenFlagSpaceBefore : 0);
                 ngs = false;
+                owed = false;
             }
             continue;
         }
@@ -914,12 +923,16 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
                     (p->scratch_tokens[f].flags &
                      ~(lex::LexTokenFlagLineStart |
                        lex::LexTokenFlagSpaceBefore)) |
-                    (ngs && !before ? lex::LexTokenFlagSpaceBefore : 0);
+                    (owed || (ngs && !before) ? lex::LexTokenFlagSpaceBefore
+                                              : 0);
             ngs = false;
+            owed = false;
             continue;
         }
         /* empty operand: placemarker */
         if (after) {
+            /* clang: the space before it goes to what it would be pasted on */
+            owed = owed || (ngs && !before);
             i++;
             continue;
         }
@@ -931,6 +944,67 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
             pp::variadic_comma_remove(p, base, &ngs);
     }
     *ngsp = ngs;
+}
+
+/* the ## operators of the scratch tokens from base on, left to right */
+static void scratch_tokens_paste(pp::Context *p, size_t base)
+{
+    size_t w = base, e = p->scratch_token_count;
+
+    for (size_t i = base; i < e;) {
+        pp::Ptok cur;
+
+        if (!(i + 2 < e && pp::paste_operator_is(&p->scratch_tokens[i + 1]))) {
+            /* not pasted: stays (moves down once something was) */
+            if (w != i)
+                p->scratch_tokens[w] = p->scratch_tokens[i];
+            w++, i++;
+            continue;
+        }
+        cur = p->scratch_tokens[i++];
+
+        while (i + 1 < e && pp::paste_operator_is(&p->scratch_tokens[i])) {
+            pp::Ptok r2;
+
+            if (p->options->asm_mode &&
+                !pp::paste_is_valid(&cur, &p->scratch_tokens[i + 1])) {
+                /* assembler: an invalid paste leaves both tokens */
+                p->scratch_tokens[w++] = cur;
+                cur = p->scratch_tokens[i + 1];
+                i += 2;
+                continue;
+            }
+            r2 = pp::paste_tokens(p, &cur, &p->scratch_tokens[i + 1]);
+            cur = r2;
+            if (cur.kind == lex::LexTokenHashHash)
+                cur.flags |= pp::PpTokenFlagNoPaste;
+            i += 2;
+        }
+        p->scratch_tokens[w++] = cur;
+    }
+    p->scratch_token_count = w;
+}
+
+/* whether the ## chain of the replacement list that starts (step 1) or ends
+   (step -1) at body[at], inside [from, to), is a parameter with only empty
+   arguments: it left a placemarker ([cpp.concat]), which an outer ## takes instead of a token */
+static bool placemarker_at(const pp::Macro *m, const pp::MacroArguments *a,
+                           uint32_t at, int step, uint32_t from, uint32_t to)
+{
+    const lex::Token *body = m->body;
+    if (!m->parameter_indices || from >= to)
+        return false;
+    for (int64_t j = at;; j += 2 * step) {
+        uint32_t k = m->parameter_indices[j];
+        int64_t next = j + 2 * step;
+
+        if (!k || a->lengths[k - 1] ||
+            (j > 0 && body[j - 1].kind == lex::LexTokenHash))
+            return false;
+        if (next < from || next >= to ||
+            body[j + step].kind != lex::LexTokenHashHash)
+            return true;
+    }
 }
 
 /*
@@ -960,10 +1034,30 @@ static uint32_t va_opt_expand(pp::Context *p, const pp::Macro *m,
     }
     if (!a->preexpanded_state[k])
         pp::macro_argument_preexpand(p, a, k, false);
+    bool trailing_placemarker = false;
+
     if (a->preexpanded_lengths[k]) {
         bool ngs = false;
 
         pp::macro_body_substitute_range(p, m, a, b, e, start, eloc, &ngs);
+        /* its ## operators are applied before # and an outer ## see it */
+        if (m->flags & pp::PpMacroFlagPaste)
+            pp::scratch_tokens_paste(p, start);
+        /* a placemarker at either end: the outer ## has nothing to paste */
+        if (!str && before && p->scratch_token_count > start &&
+            pp::placemarker_at(m, a, b, 1, b, e) && start > base &&
+            pp::paste_operator_is(&p->scratch_tokens[start - 1])) {
+            size_t n = p->scratch_token_count - start;
+
+            memmove(&p->scratch_tokens[start - 1], &p->scratch_tokens[start],
+                    n * sizeof(pp::Ptok));
+            p->scratch_token_count--;
+            start--;
+        }
+        if (!str && p->scratch_token_count > start && e + 1 < to &&
+            body[e + 1].kind == lex::LexTokenHashHash && e > b &&
+            pp::placemarker_at(m, a, e - 1, -1, b, e))
+            trailing_placemarker = true;
     }
     if (str) {
         pp::Ptok t;
@@ -984,12 +1078,23 @@ static uint32_t va_opt_expand(pp::Context *p, const pp::Macro *m,
                      &p->scratch_tokens[p->scratch_token_count - 1]))
             p->scratch_token_count--;
     } else {
-        p->scratch_tokens[start].flags =
+        /* a leading placemarker: the first token's own space stays */
+        unsigned own = 0;
+
+        if (pp::placemarker_at(m, a, b, 1, b, e))
+            own = p->scratch_tokens[start].flags & lex::LexTokenFlagSpaceBefore;
+        p->scratch_tokens[start].flags = static_cast<uint8_t>(
             (p->scratch_tokens[start].flags &
              ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore)) |
-            (*ngsp ? lex::LexTokenFlagSpaceBefore : 0);
+            (*ngsp ? lex::LexTokenFlagSpaceBefore : 0) | own);
     }
-    *ngsp = false;
+    /* (nothing came out: the space before it stays for what follows) */
+    if (str || p->scratch_token_count != start)
+        *ngsp = false;
+    if (trailing_placemarker) {
+        e++; /* the outer ##: what follows is not pasted */
+        *ngsp = true;
+    }
     return e;
 }
 
@@ -1120,41 +1225,8 @@ static int macro_body_substitute(pp::Context *p, const pp::Macro *m,
     base = p->scratch_token_count;
     pp::macro_body_substitute_range(p, m, a, 0, nb, base, eloc, &ngs);
     /* token pasting, left to right */
-    if (m->flags & pp::PpMacroFlagPaste) {
-        size_t w = base, e = p->scratch_token_count;
-
-        for (size_t i = base; i < e;) {
-            pp::Ptok cur;
-
-            if (!(i + 2 < e &&
-                  pp::paste_operator_is(&p->scratch_tokens[i + 1]))) {
-                /* not pasted: stays (moves down once something was) */
-                if (w != i)
-                    p->scratch_tokens[w] = p->scratch_tokens[i];
-                w++, i++;
-                continue;
-            }
-            cur = p->scratch_tokens[i++];
-
-            while (i + 1 < e && pp::paste_operator_is(&p->scratch_tokens[i])) {
-                pp::Ptok r2;
-
-                if (p->options->asm_mode &&
-                    !pp::paste_is_valid(&cur, &p->scratch_tokens[i + 1])) {
-                    /* assembler: an invalid paste leaves both tokens */
-                    p->scratch_tokens[w++] = cur;
-                    cur = p->scratch_tokens[i + 1];
-                    i += 2;
-                    continue;
-                }
-                r2 = pp::paste_tokens(p, &cur, &p->scratch_tokens[i + 1]);
-                cur = r2;
-                i += 2;
-            }
-            p->scratch_tokens[w++] = cur;
-        }
-        p->scratch_token_count = w;
-    }
+    if (m->flags & pp::PpMacroFlagPaste)
+        pp::scratch_tokens_paste(p, base);
     r = pp::scratch_tokens_take(p, base, &n);
     if (!n) {
         p->owed_spacing |= nf,

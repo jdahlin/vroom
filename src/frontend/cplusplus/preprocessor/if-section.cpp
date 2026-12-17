@@ -284,11 +284,13 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
             << preprocessing_op_or_punc_spelling(alternative);
         return false;
     }
-    int32_t m = p.identifiers[p.identifier(r.token)].macro;
+    int32_t m = p.identifier_states[p.identifier(r.token)].macro;
     v.bits = m >= 0;
     v.is_unsigned = false;
-    if (m >= 0)
+    if (m >= 0) {
         p.macros[static_cast<size_t>(m)].used = true;
+        p.note_macro_use(m);
+    }
     if (parenthesized) {
         r.advance_unexpanded();
         if (!is_operator(r.token, PreprocessingOpOrPunc::RightParenthesis)) {
@@ -839,9 +841,12 @@ bool Preprocessor::evaluate_defined_condition(const PreprocessingToken &name,
         return false;
     }
     uint32_t operand = identifier(t);
-    int32_t m = identifiers[operand].macro;
-    if (m >= 0)
+    int32_t m = identifier_states[operand].macro;
+    if (m >= 0) {
         macros[static_cast<size_t>(m)].used = true;
+        note_macro_use(m);
+    } else if (identifier_states[operand].undefined_at)
+        note_undefined(operand);
     defined_condition_operand = operand; /* OPTIMIZATION: the guard */
     char name_text[16];
     snprintf(name_text, sizeof name_text, "%.*s",

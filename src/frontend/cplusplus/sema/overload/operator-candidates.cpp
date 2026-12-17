@@ -209,7 +209,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         bool members_looked_up = t1.kind == Type::Kind::ClassType;
         if (members_looked_up) {
             EntityIndex c = t1.entity;
-            require_complete(c);
+            with_value(querying, querying + 1,
+                       [&] { return require_complete(c); });
             /* (incomplete and not being defined: no member candidates) */
             if (entity_table[c].kind == Entity::Kind::ClassType &&
                 !entity_table[c].defined && !entity_table[c].details().size)
@@ -868,6 +869,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         object = address.node;
         member = f;
+        note_chosen(f);
         if (!x.nonstatic_member) {
             /* [over.match.funcs]/4: a static member function: the object
                expression is evaluated and discarded */
@@ -881,6 +883,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     } else {
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
+        note_chosen(f);
         callee.node =
             expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
     }

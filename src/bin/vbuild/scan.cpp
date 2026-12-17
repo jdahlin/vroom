@@ -156,7 +156,7 @@ const Scanner::File &Scanner::read(const std::string &path)
     f.text = mix(0, text);
     std::istringstream lines(text);
     std::string line, tested;
-    int directives = 0;
+    int directives = 0, depth = 0;
     // the identifiers of a stretch of a line, strings passed over
     auto identifiers_of = [](const std::string &s, size_t from,
                              std::unordered_set<std::string> *all,
@@ -199,6 +199,17 @@ const Scanner::File &Scanner::read(const std::string &path)
         if (d == "if" || d == "ifdef" || d == "ifndef" || d == "elif" ||
             d == "elifdef" || d == "elifndef")
             identifiers_of(line, at, &f.tested, nullptr);
+        if (d == "if" || d == "ifdef" || d == "ifndef")
+            depth++;
+        else if (d == "endif")
+            depth--;
+        if (d == "pragma") {
+            // (one a condition may skip is no guard; the include guard's is)
+            size_t word = at;
+            f.once =
+                f.once || (word_at(line, &word) == "once" &&
+                           (depth == 0 || (depth == 1 && !f.guard.empty())));
+        }
         if (d == "ifndef" && directives == 1) {
             tested = word_at(line, &at);
         } else if (d == "define" || d == "undef") {

@@ -2245,7 +2245,62 @@ static void cache_entry_publish(lex::CacheEntry *e, bool ok)
                                std::memory_order_release);
 }
 
-const lex::File *file_trigraphs_replace(const lex::File *f)
+static size_t literal_or_comment_skip(const char *s, size_t n, size_t i);
+
+/* R, LR, uR, UR or u8R */
+static bool raw_prefix(const char *s, size_t len)
+{
+    if (!len || s[len - 1] != 'R')
+        return false;
+    if (len == 1)
+        return true;
+    if (len == 2)
+        return s[0] == 'L' || s[0] == 'u' || s[0] == 'U';
+    return len == 3 && s[0] == 'u' && s[1] == '8';
+}
+
+/* the next raw string literal at or after *i: its body [*from, *to), which
+ * phase 1's replacements do not reach ([lex.pptoken]: they are reverted) */
+static bool raw_string_next(const char *s, size_t n, size_t *i, size_t *from,
+                            size_t *to)
+{
+    while (*i < n) {
+        size_t q = *i, bad = 0;
+
+        if (lex::identifier_byte_table[static_cast<uint8_t>(s[q])]) {
+            size_t e = lex::number_run_end(s, q);
+
+            if (e < n && s[e] == '"' && lex::raw_prefix(s + q, e - q)) {
+                size_t end = lex::raw_string_end(s, n, e, &bad);
+
+                if (end) {
+                    *from = e + 1;
+                    *to = end;
+                    *i = end;
+                    return true;
+                }
+                *i = bad; /* not scanned again from inside */
+                continue;
+            }
+            /* a digit separator does not start a character literal */
+            if (s[q] >= '0' && s[q] <= '9')
+                while (
+                    e + 1 < n && s[e] == '\'' &&
+                    lex::identifier_byte_table[static_cast<uint8_t>(s[e + 1])])
+                    e = lex::number_run_end(s, e + 1);
+            *i = e;
+        } else if (s[q] == '/' || s[q] == '"' || s[q] == '\'') {
+            *i = lex::literal_or_comment_skip(s, n, q);
+        } else {
+            *i = q + 1;
+        }
+    }
+    *from = n;
+    *to = n;
+    return false;
+}
+
+const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings)
 {
     static constexpr char from[] = "=/'()!<>-", to[] = "#\\^[]|{}~";
     const char *s = f->src,
@@ -2262,11 +2317,17 @@ const lex::File *file_trigraphs_replace(const lex::File *f)
     if (!q)
         return f;
     b = static_cast<char *>(lex::region_allocate(n + 128));
+    size_t scan = 0, raw = n, raw_to = n;
+
+    if (raw_strings && memmem(s, n, "R\"", 2))
+        lex::raw_string_next(s, n, &scan, &raw, &raw_to);
     for (size_t i = 0; i < n; i++) {
         const char *t = nullptr;
 
-        if (s[i] == '?' && i + 2 < n && s[i + 1] == '?' && s[i + 2] &&
-            (t = strchr(from, s[i + 2]))) {
+        if (i >= raw_to && raw_to < n)
+            lex::raw_string_next(s, n, &scan, &raw, &raw_to);
+        if ((i < raw || i >= raw_to) && s[i] == '?' && i + 2 < n &&
+            s[i + 1] == '?' && s[i + 2] && (t = strchr(from, s[i + 2]))) {
             b[o++] = to[t - from];
             i += 2;
         } else {
@@ -2329,10 +2390,10 @@ static size_t literal_or_comment_skip(const char *s, size_t n, size_t i)
     return i + 1;
 }
 
-const lex::File *file_digit_separators_remove(const lex::File *f)
+const lex::File *file_digit_separators_join(const lex::File *f)
 {
     const char *s = f->src;
-    size_t n = f->size, o = 0, i = 0;
+    size_t n = f->size, i = 0;
     bool any = false;
     char *b = nullptr;
     lex::File *nf = nullptr;
@@ -2360,6 +2421,8 @@ const lex::File *file_digit_separators_remove(const lex::File *f)
     if (!any)
         return f;
     b = static_cast<char *>(lex::region_allocate(n + 128));
+    memcpy(b, s, n);
+    memset(b + n, 0, 128);
     any = false;
     while (i < n) {
         char ch = s[i];
@@ -2371,17 +2434,18 @@ const lex::File *file_digit_separators_remove(const lex::File *f)
         } else if ((ch >= '0' && ch <= '9') ||
                    (ch == '.' && i + 1 < n && s[i + 1] >= '0' &&
                     s[i + 1] <= '9')) {
-            /* a pp-number: digit separators (' between alphanumerics) dropped */
+            /* a pp-number: its separators (' between alphanumerics) become
+               digits in the copy */
             for (j = i; j < n;) {
                 if (lex::character_is_alphanumeric(s[j]) || s[j] == '.') {
                     if ((s[j] == 'e' || s[j] == 'E' || s[j] == 'p' ||
                          s[j] == 'P') &&
                         j + 1 < n && (s[j + 1] == '+' || s[j + 1] == '-'))
-                        b[o++] = s[j++];
-                    b[o++] = s[j++];
+                        j++;
+                    j++;
                 } else if (s[j] == '\'' && j + 1 < n &&
                            lex::character_is_alphanumeric(s[j + 1])) {
-                    j++;
+                    b[j++] = '0';
                     any = true;
                 } else {
                     break;
@@ -2394,19 +2458,19 @@ const lex::File *file_digit_separators_remove(const lex::File *f)
         } else {
             j = i + 1;
         }
-        memcpy(b + o, s + i, j - i);
-        o += j - i;
         i = j;
     }
     if (!any)
         return f;
-    memset(b + o, 0, 128);
     nf = static_cast<lex::File *>(lex::region_allocate(sizeof(*nf)));
     memset(nf, 0, sizeof(*nf));
     nf->path = f->path;
     nf->dev = f->dev;
     nf->ino = f->ino;
-    lex::source_tokenize(nf, b, o);
+    /* the tokens of the copy, over the file's own bytes: the offsets are the
+       same, and every spelling keeps its separators */
+    lex::source_tokenize(nf, b, n);
+    nf->src = s;
     return nf;
 }
 

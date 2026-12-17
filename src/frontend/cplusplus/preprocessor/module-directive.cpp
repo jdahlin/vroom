@@ -35,7 +35,7 @@ bool Preprocessor::begins_module_directive(const PreprocessingToken &next)
    defined as an object-like macro." */
 bool Preprocessor::names_object_like_macro(const PreprocessingToken &t)
 {
-    int32_t m = identifiers[identifier(t)].macro;
+    int32_t m = identifier_states[identifier(t)].macro;
     return m >= 0 && !macros[static_cast<size_t>(m)].function_like;
 }
 

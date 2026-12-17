@@ -89,7 +89,12 @@ if(VCC_SANITIZE)
   endif()
 endif()
 list(APPEND vcc_cflags ${san_flags})
-separate_arguments(lto UNIX_COMMAND "${VCC_LTO}")
+# ThinLTO is clang's: a GCC host has -flto=auto
+set(vcc_lto "${VCC_LTO}")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND vcc_lto STREQUAL "-flto=thin")
+  set(vcc_lto "-flto=auto")
+endif()
+separate_arguments(lto UNIX_COMMAND "${vcc_lto}")
 separate_arguments(pgo UNIX_COMMAND "${VCC_PGO}")
 set(vcc_fast ${vcc_cflags} ${vcc_opt} ${pgo} -pthread)
 # -O3 also at link time: the driver passes it to ld, which then folds code

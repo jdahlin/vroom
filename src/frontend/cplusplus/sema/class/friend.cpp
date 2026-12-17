@@ -467,7 +467,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
         return not_supported_because(
             n, "class.friend",
             "a friend class in a namespace with names that are not known");
-    LookupResult found = lookup_unqualified(name, LookupFilter::Types);
+    /* (to find what the friend is: a friend declaration uses nothing) */
+    LookupResult found = with_value(querying, querying + 1, [&] {
+        return lookup_unqualified(name, LookupFilter::Types);
+    });
     /* in a specialization, lookup does not see what was declared after the
        template ([temp.res]): a class declared there, or by an earlier
        friend declaration, is the friend by its name ([temp.friend]) */
