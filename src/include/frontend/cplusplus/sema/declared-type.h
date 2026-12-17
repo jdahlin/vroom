@@ -146,6 +146,8 @@ class Namespace : public Declared
     {
         return a.id == b.id;
     }
+    /* [namespace.def]/7 */
+    bool inline_namespace() const;
 
   protected:
     using Declared::Declared;

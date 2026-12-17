@@ -152,37 +152,29 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         unnamed.inline_ = inline_next;
         components.append(unnamed);
     }
-    EntityIndex scope = current_scope;
+    sema::Scope scope = as_scope(current_scope).value();
     for (const Component &x : components) {
-        EntityIndex e = 0;
+        Optional<sema::Namespace> extended;
+        EntityIndex prior{};
         if (x.name) {
             /* the name looked up in the namespace and its inline namespace
                set */
             LookupResult found =
                 lookup_in_namespace(scope, x.name, LookupFilter::Any);
-            e = entity_table.find(scope, x.name);
-            if (!e && found.entity &&
-                entity_table[found.entity].kind ==
-                    Entity::Kind::NamespaceEntity &&
-                entity_table[found.entity].name == x.name) {
-                /* introduced in a member of the inline namespace set: its
-                   namespace is reached from scope through inline
-                   namespaces alone */
-                EntityIndex y = entity_table[found.entity].enclosing;
-                while (y != scope && y && entity_table[y].inline_)
-                    y = entity_table[y].enclosing;
-                if (y == scope)
-                    e = found.entity;
-            }
+            prior = entity_table.find(scope, x.name);
+            const Optional<sema::Namespace> reached =
+                as_namespace(found.entity);
+            if (!prior && reached && reached->name() == x.name &&
+                in_inline_namespace_set(reached.value(), scope))
+                prior = found.entity;
         } else {
             for (const UsingDirectiveRecord &u : using_directives)
                 if (u.scope == scope && !entity_table[u.nominated].name &&
                     entity_table[u.nominated].enclosing == scope)
-                    e = u.nominated;
+                    prior = u.nominated;
         }
-        if (e) {
-            const Entity &prior = entity_table[e];
-            if (prior.kind == Entity::Kind::None)
+        if (prior) {
+            if (entity_table[prior].kind == Entity::Kind::None)
                 return not_supported_because(
                     n, "basic.scope.declarative",
                     "a namespace name held by an unanalysed declaration");
@@ -192,15 +184,15 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                all refer to functions and function templates": the name is
                something else's, or a namespace-alias ([namespace.def]/2:
                "but not a namespace-alias") */
-            if (prior.kind != Entity::Kind::NamespaceEntity ||
-                prior.name != x.name)
+            extended = as_namespace(prior);
+            if (!extended || extended->name() != x.name)
                 return ill_formed_at_token(
                     x.at,
                     "declarations of the same name in a declarative region "
                     "shall all refer to the same entity, or all to functions",
                     "basic.scope.declarative");
             /* [namespace.def]/5 */
-            if (x.inline_ && !prior.inline_)
+            if (x.inline_ && !extended->inline_namespace())
                 return ill_formed_at_token(
                     x.at,
                     "the inline keyword may be used on a "
@@ -209,41 +201,69 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                     "that initially declared the namespace-name",
                     "namespace.def");
         } else {
-            e = new_namespace(x.name, scope);
-            Entity &made = entity_table[e];
-            made.inline_ = x.inline_;
-            made.defined = true;
-            /* [basic.link]/4: "An unnamed namespace or a namespace declared
-               directly or indirectly within an unnamed namespace has
-               internal linkage.  All other namespaces have external
-               linkage." */
-            made.linkage_of_name = Entity::Linkage::External;
-            if (within_unnamed_namespace(e))
-                made.linkage_of_name = Entity::Linkage::Internal;
-            if (x.name)
-                entity_table.bind(scope, x.name, e);
-            if (!x.name || x.inline_) {
-                UsingDirectiveRecord u;
-                u.scope = scope;
-                u.nominated = e;
-                using_directives.append(u);
-                entity_table[scope].has_using_directive = true;
-            }
+            extended = declare_namespace(x.name, scope, x.inline_);
         }
-        entity_table.add_declaration(e, n);
-        scope = e;
+        const sema::Namespace entered = extended.value();
+        entity_table.add_declaration(entered, n);
+        scope = as_scope(entered).value();
     }
     if (namespace_visibility) {
         entity_table[scope].gnu_flags -= gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
     }
-    ScopedValue in_namespace(current_scope, scope);
+    ScopedValue<EntityIndex> in_namespace(current_scope, scope);
     /* claims about the expressions of a declaration are placed after it,
        in its namespace */
-    ScopedValue claims(claim_scope, scope);
+    ScopedValue claims(claim_scope, scope.index());
     declaration_seq_in(n);
     current_declaration = n;
     return AnalysisResult::WellFormed;
+}
+
+/* [namespace.def]/7: whether member is a member of scope's inline namespace
+   set, reached from it through inline namespaces alone */
+bool SemanticAnalysis::in_inline_namespace_set(sema::Namespace member,
+                                               sema::Scope scope) const
+{
+    EntityIndex at = member.enclosing();
+    while (at != scope && at && entity_table[at].inline_)
+        at = entity_table[at].enclosing;
+    return at == scope;
+}
+
+/* a namespace not declared before in scope; an unnamed or inline one is
+   nominated by it ([namespace.unnamed]/1, [namespace.def]/7) */
+sema::Namespace SemanticAnalysis::declare_namespace(uint32_t name,
+                                                    sema::Scope scope,
+                                                    bool is_inline)
+{
+    const sema::NamespaceDeclaration made = new_namespace(name, scope);
+    if (is_inline)
+        made.declare_inline();
+    made.define();
+    /* [basic.link]/4: "An unnamed namespace or a namespace declared
+       directly or indirectly within an unnamed namespace has internal
+       linkage.  All other namespaces have external linkage." */
+    made.declare_linkage(Entity::Linkage::External);
+    if (within_unnamed_namespace(made))
+        made.declare_linkage(Entity::Linkage::Internal);
+    if (name)
+        entity_table.bind(scope, name, made);
+    if (!name || is_inline)
+        nominate(scope, made, {});
+    return made;
+}
+
+/* [namespace.udir]/2: the names of nominated can be used in scope */
+void SemanticAnalysis::nominate(sema::Scope scope, sema::Namespace nominated,
+                                TokenIndex at)
+{
+    UsingDirectiveRecord u;
+    u.scope = scope;
+    u.nominated = nominated;
+    u.at = at;
+    using_directives.append(u);
+    entity_table[scope].has_using_directive = true;
 }
 
 /*
@@ -256,7 +276,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
 AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
                                                  SyntaxRef qualifier,
                                                  TokenIndex name,
-                                                 EntityIndex &n)
+                                                 sema::Namespace &n)
 {
     LookupResult found;
     if (qualifier) {
@@ -279,12 +299,12 @@ AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
                                    "namespace.udir");
     /* one not found may be a namespace a declaration analysis has no
        rules for declares */
-    if (!found.entity ||
-        entity_table[found.entity].kind != Entity::Kind::NamespaceEntity)
+    const Optional<sema::Namespace> denoted = as_namespace(found.entity);
+    if (!denoted)
         return not_supported_because(at, "basic.lookup.udir",
                                      "a name that finds no namespace");
     used(name, found.entity);
-    n = found.entity;
+    n = denoted.value();
     return AnalysisResult::WellFormed;
 }
 
@@ -328,19 +348,14 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
     if (!name)
         return unknown(not_supported_because(
             n, "namespace.udir", "a using-directive with no namespace name"));
-    EntityIndex nominated = 0;
+    sema::Namespace nominated;
     AnalysisResult r = named_namespace(n, qualifier, name, nominated);
     if (r != AnalysisResult::WellFormed)
         return unknown(r);
     for (const UsingDirectiveRecord &u : using_directives)
         if (u.scope == scope && u.nominated == nominated)
             return AnalysisResult::WellFormed;
-    UsingDirectiveRecord u;
-    u.scope = scope;
-    u.nominated = nominated;
-    u.at = n.first_token();
-    using_directives.append(u);
-    entity_table[scope].has_using_directive = true;
+    nominate(as_scope(scope).value(), nominated, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -385,7 +400,7 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
             n, "namespace.alias",
             "a namespace alias of something that is no name");
     }
-    EntityIndex nominated = 0;
+    sema::Namespace nominated;
     VTRY(r, named_namespace(n, qualifier, name, nominated));
     EntityIndex scope = current_scope;
     uint32_t alias_name = tokens.identifier(alias);

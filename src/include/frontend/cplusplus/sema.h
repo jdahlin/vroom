@@ -2940,6 +2940,11 @@ class SemanticAnalysis
     Optional<sema::ArrayType> as_array_type(QualifiedType t) const;
     Optional<sema::MemberPointerType>
     as_member_pointer_type(QualifiedType t) const;
+    bool in_inline_namespace_set(sema::Namespace member,
+                                 sema::Scope scope) const;
+    sema::Namespace declare_namespace(uint32_t name, sema::Scope scope,
+                                      bool is_inline);
+    void nominate(sema::Scope scope, sema::Namespace nominated, TokenIndex at);
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */
@@ -4759,7 +4764,7 @@ class SemanticAnalysis
     /* [basic.lookup.udir]: the namespace a namespace-name, after a
        nested-name-specifier (0: none), names */
     AnalysisResult named_namespace(SyntaxRef at, SyntaxRef qualifier,
-                                   TokenIndex name, EntityIndex &n);
+                                   TokenIndex name, sema::Namespace &n);
     /* the declarations of a declaration-seq in braces, each analysed as a
        declaration of the translation unit (its own record in
        declarations) */

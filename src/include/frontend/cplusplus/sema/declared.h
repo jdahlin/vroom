@@ -169,6 +169,10 @@ inline uint32_t Pack::size() const
 {
     return entity().member_count;
 }
+inline bool Namespace::inline_namespace() const
+{
+    return entity().inline_;
+}
 inline bool Field::bit_field() const
 {
     return entity().bit_field;
