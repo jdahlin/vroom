@@ -61313,6 +61313,9 @@ N::A<int>	1,1,1
 N::A<int>::B<char>	1,1,1
 N::A<short>	1,1,1
 N::A<short>::C	1,1,1
+@	src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17
+A<0>	1,1,1
+A<1>	1,1,1
 @	src/test/cxx/sema/gram/temp.expl.spec-template-headers-of-member-templates.cpp	-std=c++98
 A<int>	1,1,1
 A<int>::B<char>	1,1,1

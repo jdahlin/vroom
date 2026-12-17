@@ -5085,6 +5085,7 @@ class SemanticAnalysis
     bool member_class_dependent_base(sema::Class c, SyntaxElement name) const;
     uint32_t own_pack_parameter(uint32_t name) const;
     uint32_t explicit_argument_position(TemplateRef ft, uint32_t i);
+    bool defined_by_class_pattern(EntityIndex e) const;
     /* [temp.variadic]/5: whether parameter k of ft is a pack whose type
        expands an enclosing specialization's pack, of size arguments */
     bool expanded_pack_size(TemplateRef ft, uint32_t k, uint32_t &size);

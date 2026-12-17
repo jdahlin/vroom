@@ -153944,6 +153944,11 @@
 20:35	16:52
 20:43	20:30
 20:45	17:52
+@	src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17
+11:25	6:30
+12:25	7:27
+13:25	9:46
+14:25	7:27;10:43
 @	src/test/cxx/sema/gram/temp.expl.spec-template-headers-of-member-templates.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.expl.spec-template-id-declarator-without-template-head.cpp	-std=c++98 -Wno-c++14-extensions
 @	src/test/cxx/sema/gram/temp.expl.spec-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions

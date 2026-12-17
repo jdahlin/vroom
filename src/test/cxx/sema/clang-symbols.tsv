@@ -1695,6 +1695,7 @@ src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	-std=c++20
 src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	-std=c++20	_GLOBAL__sub_I_temp.dep.constexpr_argument_expression.cpp	_Z3dedILi2EEi1SIXplT_Li1EEES0_IXT_EE	_Z4overILi2EEi1SIXplT_Li1EEE	_Z4overILi3EEi1SIXmlT_Li2EEE	_Z4sameILi2EEi1SIXplT_Li1EEE	__cxx_global_var_init	__cxx_global_var_init.1	__cxx_global_var_init.2	__cxx_global_var_init.3	a	c	d	x1	x2	x3	x4
 src/test/cxx/sema/gram/temp.dep.constexpr-array-bound-expression.cpp	-std=c++20	_GLOBAL__sub_I_temp.dep.constexpr_array_bound_expression.cpp	__cxx_global_var_init	__cxx_global_var_init.1	__cxx_global_var_init.2	r	r2	r3
 src/test/cxx/sema/gram/temp.expl.spec-member-class-template-definition.cpp	-std=c++98	ac	n
+src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17
 src/test/cxx/sema/gram/temp.expl.spec-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions	_Z3varIcE	a	b
 src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	-std=c++20	_Z3useR1S	_ZN1S1fIcEEvv	_ZN1S1fIiEEvv
 src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	-std=c++20

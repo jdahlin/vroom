@@ -4860,6 +4860,7 @@ src/test/cxx/sema/gram/temp.expl.spec-member-class-after-instantiation.cpp	-std=
 src/test/cxx/sema/gram/temp.expl.spec-member-class-declared-only.cpp	-std=c++98	err=12	syn=
 src/test/cxx/sema/gram/temp.expl.spec-member-class-template-definition.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/temp.expl.spec-member-of-specialized-member-template.cpp	-std=c++98	err=18,22	syn=
+src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17	err=	syn=
 src/test/cxx/sema/gram/temp.expl.spec-template-headers-of-member-templates.cpp	-std=c++98	err=16,17,20	syn=
 src/test/cxx/sema/gram/temp.expl.spec-template-id-declarator-without-template-head.cpp	-std=c++98 -Wno-c++14-extensions	err=5,7	syn=
 src/test/cxx/sema/gram/temp.expl.spec-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions	err=	syn=
