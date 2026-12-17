@@ -243,7 +243,7 @@ SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
     return id;
 }
 
-EntityIndex SemanticAnalysis::own_conversion_functions(EntityIndex c) const
+EntityIndex SemanticAnalysis::own_conversion_functions(sema::Class c) const
 {
     return entity_table.find(c, conversion_function_name());
 }
@@ -287,16 +287,15 @@ bool SemanticAnalysis::base_has_conversion_functions(sema::Class c) const
     if (!cls)
         return false;
     for (sema::Class base : cls->base_classes())
-        if (has_conversion_functions(base.index()))
+        if (has_conversion_functions(class_of(base.index())))
             return true;
     return false;
 }
 
-bool SemanticAnalysis::has_conversion_functions(EntityIndex c) const
+bool SemanticAnalysis::has_conversion_functions(sema::Class c) const
 {
     return entity_table[c].kind != Entity::Kind::ClassType ||
-           own_conversion_functions(c) ||
-           base_has_conversion_functions(class_of(c));
+           own_conversion_functions(c) || base_has_conversion_functions(c);
 }
 
 /*
@@ -338,7 +337,7 @@ SemanticAnalysis::conversion_function_result(EntityIndex f) const
  * conversion ambiguous, which the conversion refuses.
  */
 bool SemanticAnalysis::visible_conversion_functions(
-    EntityIndex c, OwnedArray<EntityIndex> &out,
+    sema::Class c, OwnedArray<EntityIndex> &out,
     Optional<OwnedArray<EntityIndex> &> templates)
 {
     size_t first = out.size();
@@ -387,7 +386,7 @@ bool SemanticAnalysis::visible_conversion_functions(
         size_t templates_before = 0;
         if (templates)
             templates_before = templates.value().size();
-        if (!visible_conversion_functions(b, inherited, templates))
+        if (!visible_conversion_functions(class_of(b), inherited, templates))
             return false;
         /* [class.member.lookup]: a conversion function template of the
            class hides a base's that converts to the same type: the same
@@ -859,7 +858,8 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
                to find an ambiguity here) */
             OwnedArray<EntityIndex> functions, templates;
             OwnedArray<TemplateRef> group;
-            bool all = visible_conversion_functions(c, functions, templates);
+            bool all =
+                visible_conversion_functions(class_of(c), functions, templates);
             for (EntityIndex held : templates)
                 function_template_overloads(held, group);
             if (!all || group.size() > 1)
@@ -895,18 +895,20 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         bool introduced = false;
         for (const UsingAccess &u : using_accesses) {
             bool twice = false;
-            if (u.member == f && (u.c == c || base_step(c, u.c, twice) != 0))
+            if (u.member == f &&
+                (u.c == c || base_step(c, class_of(u.c), twice) != 0))
                 introduced = true;
         }
         bool repeated = false;
-        base_step(c, owner, repeated);
+        const sema::Class owner_class = class_of(owner);
+        base_step(c, owner_class, repeated);
         if (introduced && !repeated &&
-            nonvirtual_subobjects(class_of(c), class_of(owner))) {
-            VTRY_SET(r, pointer_along_path(t, class_of(c), class_of(owner),
+            nonvirtual_subobjects(class_of(c), owner_class)) {
+            VTRY_SET(r, pointer_along_path(t, class_of(c), owner_class,
                                            to_pointer, false, false, address));
         } else {
-            VTRY_SET(r, pointer_to_base(t, class_of(c), class_of(owner),
-                                        to_pointer, address));
+            VTRY_SET(r, pointer_to_base(t, class_of(c), owner_class, to_pointer,
+                                        address));
         }
     }
     ExpressionMeaning callee;

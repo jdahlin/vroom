@@ -1452,7 +1452,7 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
     Access access = entity_table[e].access;
     bool ambiguous = false;
     if (entity_table[e].kind == Entity::Kind::ClassType &&
-        (e == naming || base_step(naming, e, ambiguous))) {
+        (e == naming || base_step(naming, class_of(e), ambiguous))) {
         declared = e;
         access = Access::Public;
     }

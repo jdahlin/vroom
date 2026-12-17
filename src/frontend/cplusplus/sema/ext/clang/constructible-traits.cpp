@@ -233,7 +233,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
             return AnalysisResult::WellFormed;
         /* [impl.clang] the variable's destruction counts too */
         if ((throws && nothrow) ||
-            (asked == ConstructionTrait::Trivial && destroys(c)))
+            (asked == ConstructionTrait::Trivial && destroys(class_of(c))))
             return AnalysisResult::WellFormed;
         /* [class.mem]/6: a default member initializer is a complete-class
            context of the outermost enclosing class: while that class is
@@ -283,7 +283,8 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         r = with_value(unrelated_access_context, true, [&]() {
             return try_unevaluated(
                 [&]() {
-                    return class_direct_initialization(n, c, arguments, m);
+                    return class_direct_initialization(n, class_of(c),
+                                                       arguments, m);
                 },
                 ok);
         });

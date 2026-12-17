@@ -69,7 +69,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
             EntityIndex c = type_table[object.type.unqualified()].entity;
             uint32_t made = entity_table[c].instantiation.number();
             if (made && c != pointer.entity && named(c, "reference_wrapper") &&
-                has_conversion_functions(c) &&
+                has_conversion_functions(class_of(c)) &&
                 specialization_argument_count(c) == 1 &&
                 !base_subobjects(c, pointer.entity)) {
                 QualifiedType referred =

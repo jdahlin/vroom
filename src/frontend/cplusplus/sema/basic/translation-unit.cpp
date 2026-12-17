@@ -345,7 +345,7 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
  * const-default-constructible."  A union's default member initializers
  * (7.5) and anonymous union members (7.6) are not told apart.
  */
-bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
+bool SemanticAnalysis::const_default_constructible(sema::Class c) const
 {
     const Entity &x = entity_table[c];
     for (EntityIndex k : constructors_of(x))
@@ -395,13 +395,14 @@ bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
         while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind != Type::Kind::ClassType ||
-            !const_default_constructible(type_table[t.unqualified()].entity))
+            !const_default_constructible(
+                class_of(type_table[t.unqualified()].entity)))
             return false;
     }
     for (EntityIndex base : bases_of(x)) {
         const Entity &b = entity_table[base];
         if (!const_default_constructible(
-                type_table[b.type.unqualified()].entity))
+                class_of(type_table[b.type.unqualified()].entity)))
             return false;
     }
     return true;
@@ -997,7 +998,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             element = type_table[element.unqualified()].operand;
         if (type_table[element.unqualified()].kind == Type::Kind::ClassType)
             user_default = const_default_constructible(
-                type_table[element.unqualified()].entity);
+                class_of(type_table[element.unqualified()].entity));
         if (definition && !initialized && !user_default &&
             cv_of(type_table, type).has(cv_const))
             return ill_formed_at_token(id,

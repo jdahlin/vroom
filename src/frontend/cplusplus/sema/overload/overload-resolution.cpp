@@ -315,7 +315,7 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
     if (t.kind != Type::Kind::ClassType)
         return false;
     bool ambiguous = false;
-    return t.entity == x || base_step(t.entity, x, ambiguous);
+    return t.entity == x || base_step(t.entity, class_of(x), ambiguous);
 }
 
 /*
@@ -713,8 +713,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                          .entity]
                             .details()
                             .size &&
-                        !is_aggregate(
-                            type_table[list_target.unqualified()].entity)) {
+                        !is_aggregate(class_of(
+                            type_table[list_target.unqualified()].entity))) {
                         /* [over.ics.list]/2 (C++20): "If the initializer
                            list is a designated-initializer-list, a
                            conversion is only possible if the parameter has
@@ -1148,8 +1148,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
               entity_table[x.function].enclosing ==
                   entity_table[y.function].enclosing) ||
              (y.template_index &&
-              derived_from(entity_table[x.function].enclosing,
-                           entity_table[y.function].enclosing)))) {
+              derived_from(class_of(entity_table[x.function].enclosing),
+                           class_of(entity_table[y.function].enclosing))))) {
             CheckedSpan<const QualifiedType> p1 = type_table.parameters(
                 entity_table[x.function].type.unqualified());
             CheckedSpan<const QualifiedType> p2 = type_table.parameters(

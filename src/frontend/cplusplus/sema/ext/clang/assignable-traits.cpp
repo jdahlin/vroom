@@ -206,7 +206,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                not */
             QualifiedType target_referred = type_table[t.unqualified()].operand;
             for (EntityIndex overload :
-                 overloads_of(own_conversion_functions(uc))) {
+                 overloads_of(own_conversion_functions(class_of(uc)))) {
                 if (which != 2 && entity_table[overload].explicit_) {
                     QualifiedType ret =
                         type_table[entity_table[overload].type.unqualified()]

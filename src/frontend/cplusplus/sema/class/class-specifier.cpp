@@ -277,7 +277,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!entity_table[u].union_ || !trivial_class(u)))
+    if (in_block && (!entity_table[u].union_ || !trivial_class(class_of(u))))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
@@ -1454,7 +1454,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
     EntityIndex enclosing_scope = current_scope;
-    const sema::Class cls = class_of(c);
+    const sema::Class cls2 = class_of(c);
+    const sema::Class cls = cls2;
     result = worse(result, member_default_arguments(cls));
     {
         /* (a static constexpr member function they call, whose body is
@@ -1593,7 +1594,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     if (other == taken)
                         other = {};
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(c, taken);
+                (void)instantiated_member_body(cls2, taken);
                 current_declaration = outer_declaration;
                 continue;
             }
@@ -1660,7 +1661,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 return;
             if (quiet)
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(nested.c, nested.body);
+                (void)instantiated_member_body(class_of(nested.c), nested.body);
             else
                 result = worse(result, member_function_body(class_of(nested.c),
                                                             nested.body));
@@ -1679,7 +1680,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (quiet) {
                 queued = {};
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(c, body);
+                (void)instantiated_member_body(cls2, body);
             } else
                 result = worse(result, member_function_body(cls, body));
             current_declaration = outer_declaration;
@@ -2289,7 +2290,7 @@ EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
  * an empty base, which is no field, is an element all the same
  * (aggregate_elements).
  */
-bool SemanticAnalysis::is_aggregate(EntityIndex c) const
+bool SemanticAnalysis::is_aggregate(sema::Class c) const
 {
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
@@ -2485,13 +2486,13 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
         if (access != Access::Protected)
             return false;
         bool ambiguous = false;
-        if (!base_step(member_class, naming_class, ambiguous))
+        if (!base_step(member_class, class_of(naming_class), ambiguous))
             return false;
         /* (an implicit special member's subobject is one of its own class) */
         if (!object_class || !x.nonstatic_member || special_member_of_base ||
             object_class == member_class)
             return true;
-        return base_step(object_class, member_class, ambiguous) != 0;
+        return base_step(object_class, class_of(member_class), ambiguous) != 0;
     };
     /* [class.friend]/2, [class.access]/6: the template-head of a friend
        class template belongs to the befriended entity */
@@ -2573,11 +2574,13 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
     for (const UsingAccess &r : using_accesses) {
         bool ambiguous = false;
         if (r.member != member || !object_class ||
-            (object_class != r.c && !base_step(object_class, r.c, ambiguous)))
+            (object_class != r.c &&
+             !base_step(object_class, class_of(r.c), ambiguous)))
             continue;
         EntityIndex here = current_class();
         if (r.access == Access::Public ||
-            (here && (here == r.c || base_step(here, r.c, ambiguous))))
+            (here &&
+             (here == r.c || base_step(here, class_of(r.c), ambiguous))))
             return true;
     }
     return false;
@@ -2608,7 +2611,7 @@ bool SemanticAnalysis::accessible_named_in(EntityIndex naming,
         (k.instantiation &&
          entity_table[specialized_template(declared)].access_unchecked))
         return true;
-    if (accessible_at_here(naming,
+    if (accessible_at_here(class_of(naming),
                            access_as_member_of(naming, declared, access)))
         return true;
     if (naming == declared)
@@ -2618,9 +2621,9 @@ bool SemanticAnalysis::accessible_named_in(EntityIndex naming,
         const Entity &b = entity_table[base_index];
         EntityIndex of = type_table[b.type.unqualified()].entity;
         bool ambiguous = false;
-        if (of != declared && !base_step(of, declared, ambiguous))
+        if (of != declared && !base_step(of, class_of(declared), ambiguous))
             continue;
-        if (accessible_at_here(naming, b.access) &&
+        if (accessible_at_here(class_of(naming), b.access) &&
             accessible_named_in(of, declared, access))
             return true;
     }
@@ -2643,7 +2646,7 @@ Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
         const Entity &b = entity_table[base_index];
         EntityIndex of = type_table[b.type.unqualified()].entity;
         bool ambiguous = false;
-        if (of != declared && !base_step(of, declared, ambiguous))
+        if (of != declared && !base_step(of, class_of(declared), ambiguous))
             continue;
         Access inner = Access::Inaccessible;
         Access by_using = Access::Public;
@@ -2680,7 +2683,7 @@ bool SemanticAnalysis::friend_of_using_class(EntityIndex naming,
     for (EntityIndex base_index : bases_of(entity_table[naming])) {
         EntityIndex of = base_class_of(base_index);
         bool ambiguous = false;
-        if (of == declared || !base_step(of, declared, ambiguous))
+        if (of == declared || !base_step(of, class_of(declared), ambiguous))
             continue;
         Access by_using = Access::Public;
         if (entity_table.bound_by_using_access(of, name, by_using) &&
@@ -2713,7 +2716,7 @@ bool SemanticAnalysis::accessible_through(EntityIndex member,
         object_class == x.enclosing ||
         entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
         entity_table[object_class].kind != Entity::Kind::ClassType ||
-        !base_step(object_class, x.enclosing, ambiguous))
+        !base_step(object_class, class_of(x.enclosing), ambiguous))
         return true;
     Access by_using = Access::Public;
     if (entity_table.bound_by_using_access(object_class, x.name, by_using))
@@ -2739,12 +2742,12 @@ bool SemanticAnalysis::accessible_through(EntityIndex member,
              here = entity_table[here].enclosing)
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 (here == object_class ||
-                 base_step(object_class, here, ambiguous)))
+                 base_step(object_class, class_of(here), ambiguous)))
                 return true;
     return false;
 }
 
-bool SemanticAnalysis::accessible_at_here(EntityIndex naming,
+bool SemanticAnalysis::accessible_at_here(sema::Class naming,
                                           Access access) const
 {
     if (access == Access::Public)
@@ -2753,7 +2756,7 @@ bool SemanticAnalysis::accessible_at_here(EntityIndex naming,
         return false;
     if (access == Access::Inaccessible)
         return false;
-    if (in_friend_of(class_of(naming)))
+    if (in_friend_of(naming))
         return true;
     EntityIndex starts[4] = {{}, defining_class, {}, access_class};
     if (function_state.active)
@@ -4395,7 +4398,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            deferred, or an out-of-class member class definition of a class
            template specialization) */
         if (record.kind == Type::Kind::ClassType) {
-            if (!define_deferred_member_class(record.entity, true))
+            if (!define_deferred_member_class(class_of(record.entity), true))
                 complete_member_class(record.entity);
         }
         uint64_t size = size_of_type(type);
@@ -4666,7 +4669,7 @@ AnalysisResult SemanticAnalysis::member_function_body(sema::Class c,
  * also makes a use of the function a refusal.
  */
 AnalysisResult SemanticAnalysis::instantiated_member_body(
-    EntityIndex c, SyntaxRef n, bool used, Optional<uint32_t &> failure)
+    sema::Class c, SyntaxRef n, bool used, Optional<uint32_t &> failure)
 {
     /* [temp.inst]/1, /4: a member function used is instantiated, and an
        ill-formed instantiation makes the program ill-formed: its errors
@@ -4689,9 +4692,8 @@ AnalysisResult SemanticAnalysis::instantiated_member_body(
        function to be marked undefined below: an earlier definition's, as
        the last one the translation unit declared) */
     last_declared = {};
-    AnalysisResult r = with_value(source_order, order, [&] {
-        return member_function_body(class_of(c), n);
-    });
+    AnalysisResult r = with_value(source_order, order,
+                                  [&] { return member_function_body(c, n); });
     quiet_member_bodies -= !used;
     defer_next_body_needs = false;
     /* ill-formed for these arguments (its diagnostics hushed, or a

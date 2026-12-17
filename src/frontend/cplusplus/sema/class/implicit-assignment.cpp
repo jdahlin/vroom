@@ -166,7 +166,8 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
     bool bytewise = true;
     for (EntityIndex k : classes)
         if (constructs)
-            bytewise &= entity_table[k].bytewise_construction && !destroys(k);
+            bytewise &=
+                entity_table[k].bytewise_construction && !destroys(class_of(k));
         else
             bytewise &= entity_table[k].bytewise_assignment;
     return bytewise;
@@ -497,7 +498,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         EntityIndex k = element_class(type);
         if (record.kind == Type::Kind::ClassType) {
             /* /13.1: as if by a call to operator= */
-            if (entity_table[k].bytewise_assignment && empty_class(k))
+            if (entity_table[k].bytewise_assignment && empty_class(class_of(k)))
                 /* no bytes */
                 continue;
             ExpressionMeaning result;

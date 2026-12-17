@@ -18,7 +18,7 @@ namespace cplusplus
 
 /* [class.temporary]/4, [dcl.fct.def.delete]/2: whether destroying a
    temporary of class c, here, is ill-formed */
-bool SemanticAnalysis::temporary_destructor_unusable(EntityIndex c) const
+bool SemanticAnalysis::temporary_destructor_unusable(sema::Class c) const
 {
     return destructor_deleted(c) || destructor_inaccessible(c);
 }
@@ -29,7 +29,8 @@ AnalysisResult SemanticAnalysis::temporary_destroyed(TokenIndex at,
                                                      const ExpressionMeaning &m)
 {
     if (m.category == ValueCategory::Prvalue && is_class_type(m.type) &&
-        temporary_destructor_unusable(type_table[m.type.unqualified()].entity))
+        temporary_destructor_unusable(
+            class_of(type_table[m.type.unqualified()].entity)))
         return ill_formed_at_token(at,
                                    "the destructor of a temporary object is "
                                    "potentially invoked and it is deleted or "
@@ -47,14 +48,14 @@ AnalysisResult SemanticAnalysis::temporary_destroyed(TokenIndex at,
  * definition (= delete), or, when it is not user-provided, by a
  * subobject's (deleted or inaccessible).
  */
-bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
+bool SemanticAnalysis::destructor_deleted(sema::Class c) const
 {
     OwnedArray<EntityIndex> seen;
     return destructor_deleted_in(c, seen);
 }
 
 bool SemanticAnalysis::destructor_deleted_in(
-    EntityIndex c, OwnedArray<EntityIndex> &seen) const
+    sema::Class c, OwnedArray<EntityIndex> &seen) const
 {
     /* (a class given up after an error is none) */
     Optional<sema::Class> cls = as_class(c);
@@ -97,7 +98,7 @@ bool SemanticAnalysis::destructor_deleted_in(
             continue;
         for (EntityIndex variant : class_of(owner).data_members()) {
             EntityIndex vk = element_class(entity_table[variant].type);
-            if (vk && destroys(vk))
+            if (vk && destroys(class_of(vk)))
                 return true;
         }
         if (owner == c)
@@ -106,13 +107,13 @@ bool SemanticAnalysis::destructor_deleted_in(
     /* (C++03 has no deleted functions: the implicit destructor's
        definition destroys no element of a zero-length array) */
     OwnedArray<EntityIndex> classes;
-    const sema::Class cls2 = class_of(c);
+    const sema::Class cls2 = c;
     subobject_classes(
         cls2, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes)
-        if (destructor_deleted_in(k, seen) ||
-            subobject_destructor_inaccessible(cls2, k))
+        if (destructor_deleted_in(class_of(k), seen) ||
+            subobject_destructor_inaccessible(cls2, class_of(k)))
             return true;
     return false;
 }

@@ -531,8 +531,9 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             subobject_classes(class_of(owner), subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                (destructor_deleted(sub) ||
-                 subobject_destructor_inaccessible(class_of(owner), sub))) {
+                (destructor_deleted(class_of(sub)) ||
+                 subobject_destructor_inaccessible(class_of(owner),
+                                                   class_of(sub)))) {
                 result = worse(
                     result, ill_formed_at_token(
                                 entity_table[owner].details().class_key,

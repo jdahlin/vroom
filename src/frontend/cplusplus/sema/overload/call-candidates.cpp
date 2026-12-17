@@ -221,7 +221,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
             EntityIndex in = entity_table[e].enclosing;
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
-                (in != from && !base_step(from, in, ambiguous)) || ambiguous)
+                (in != from && !base_step(from, class_of(in), ambiguous)) ||
+                ambiguous)
                 continue;
             ExpressionMeaning self;
             VTRY(t, this_pointer(callee_at, self));
@@ -299,7 +300,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
         entity_table[object_class].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
         if (entity_table[object_class].details().size &&
-            base_step(object_class, x.enclosing, ambiguous) && ambiguous)
+            base_step(object_class, class_of(x.enclosing), ambiguous) &&
+            ambiguous)
             return ill_formed(n,
                               "the implicit object argument converts to the "
                               "function's class, an ambiguous base class of "

@@ -982,7 +982,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                    that needs its type: what it names is odr-used */
                 ScopedValue<unsigned> evaluated(unevaluated, 0);
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(x.enclosing, body);
+                (void)instantiated_member_body(class_of(x.enclosing), body);
             }
             return !contains_placeholder(entity_table[e].type);
         }
@@ -1031,7 +1031,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                    its body breaks is an error ([temp.deduct]/8: not in the
                    immediate context of a substitution).  The outcome is kept on
                    the member (defined, unsupported_body) */
-                (void)instantiated_member_body(taken.c, taken.body,
+                (void)instantiated_member_body(class_of(taken.c), taken.body,
                                                taken.function != 0);
                 leave_instantiation(context);
             }

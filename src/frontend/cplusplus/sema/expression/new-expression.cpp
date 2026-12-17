@@ -573,7 +573,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                initialized, its elements are left as they are, [dcl.init]/7) */
             if (ik == Type::Kind::ClassType)
                 bounded_scalar = trivial_default_constructor(
-                    type_table[inner.unqualified()].entity);
+                    class_of(type_table[inner.unqualified()].entity));
         }
         if (!bounded_scalar)
             return not_supported_because(
@@ -673,7 +673,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        destructors) [impl.clang] */
     if (array && c &&
         tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        destructor_deleted(c))
+        destructor_deleted(class_of(c)))
         return ill_formed(n,
                           "a program that refers to a deleted function "
                           "implicitly or explicitly is ill-formed: the "
@@ -682,7 +682,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     bool elements = value_initialized || listed_array ||
                     (array && c &&
                      (entity_table[c].details().first_constructor ||
-                      destroys(c) || cookie));
+                      destroys(class_of(c)) || cookie));
     if (array && bound) {
         /* [expr.new]/9: "If the expression in a noptr-new-declarator is
            present, it is implicitly converted to std::size_t." */
@@ -1035,7 +1035,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             while (type_table[element.unqualified()].kind == Type::Kind::Array)
                 element = type_table[element.unqualified()].operand;
             if (element.cv().has(cv_const) &&
-                !(c && const_default_constructible(c)))
+                !(c && const_default_constructible(class_of(c))))
                 return ill_formed(n,
                                   "the default-initialization of an object "
                                   "of a const-qualified type needs a "
@@ -1067,14 +1067,14 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         bool listed = braced && c && list.size() == 1 && written.size() == 1 &&
                       written[0].is(SyntaxKind::BracedInitList) &&
                       written[0].end_token() > written[0].first_token() + 2 &&
-                      is_aggregate(c) && !value_initialized;
+                      is_aggregate(class_of(c)) && !value_initialized;
         if (listed) {
             VTRY_SET(r, list_initialization(written[0], type, false, value));
         } else if (braced &&
                    (!c ||
                     (!entity_table[c].details().first_constructor &&
                      !entity_table[c].details().constructor_templates) ||
-                    is_aggregate(c) ||
+                    is_aggregate(class_of(c)) ||
                     (list.size() == 1 &&
                      written[0].end_token() <= written[0].first_token() + 2 &&
                      may_be_default_constructible(class_of(c)))))
@@ -1117,7 +1117,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             else if (c &&
                      tokens.files.behavior.edition >=
                          StandardEdition::Cplusplus20 &&
-                     is_aggregate(c))
+                     is_aggregate(class_of(c)))
                 r = parenthesized_aggregate_initialization(n, type, list,
                                                            value);
             else if (c)

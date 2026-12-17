@@ -3082,11 +3082,11 @@ class SemanticAnalysis
     bool constant_p_call(SemanticIndex node) const;
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
-    bool has_user_constructor_template(EntityIndex c) const;
+    bool has_user_constructor_template(sema::Class c) const;
     /* member function f's first declaration is defaulted ([dcl.fct.def.default]) */
     bool declared_defaulted(EntityIndex f) const;
     /* class c has a constructor entity or a constructor template */
-    bool has_constructors(EntityIndex c) const;
+    bool has_constructors(sema::Class c) const;
     /* whether entity e has a name and it is spelled text */
     bool named(EntityIndex e, const char *text) const;
     /* class x's non-static data members, in declaration order
@@ -3159,7 +3159,7 @@ class SemanticAnalysis
     }
     /* whether a class is trivially copyable and has a trivial destructor:
        its objects are copied as their bytes, passed in registers */
-    bool trivial_class(EntityIndex c) const;
+    bool trivial_class(sema::Class c) const;
     /* [abi:calls]: whether class c is passed and returned as C's struct,
        not "non-trivial for the purposes of calls" (ext/clang/class-traits.cpp,
        with [impl.clang] trivial_abi) */
@@ -3186,7 +3186,7 @@ class SemanticAnalysis
     bool passes_by_dropped_trivial_abi(sema::Class c) const;
     /* sema::Class::empty of a class; an undefined base, whose error is
        reported, has nothing in it */
-    bool empty_class(EntityIndex c) const;
+    bool empty_class(sema::Class c) const;
     /* a class whose implicit copy reads no value: no union, no scalar
        or array subobject ([class.copy.ctor]/14) */
     /* (empty_unions: a union of no member reads nothing either, as for
@@ -3221,14 +3221,14 @@ class SemanticAnalysis
        analysis cannot tell; basic/literal-types.cpp) */
     Constness literal_type(QualifiedType t) const;
     Constness implicit_default_constexpr(sema::Class c) const;
-    Constness literal_class(EntityIndex c) const;
+    Constness literal_class(sema::Class c) const;
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
     bool bases_construct_nothing(sema::Class c) const;
     /* C++03 ([class.ctor]/5 there): the implicit default constructor
        would be trivial, whatever makes its definition ill-formed */
-    bool trivial_default_constructor(EntityIndex c) const;
-    bool constructs_nothing(EntityIndex c) const;
+    bool trivial_default_constructor(sema::Class c) const;
+    bool constructs_nothing(sema::Class c) const;
     bool copies_bytes(sema::Class c) const;
     /* [expr.const]: the value of the integer, enumeration or bool expression
        n when its evaluation is a constant expression; false: it is not
@@ -3264,10 +3264,10 @@ class SemanticAnalysis
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructor_deleted(sema::Class c) const;
     bool may_be_default_constructible(sema::Class c);
-    bool destructor_deleted(EntityIndex c) const;
+    bool destructor_deleted(sema::Class c) const;
     /* (the classes already found not deleted in this query: a class's
        virtual bases are its bases' too, which would be walked again) */
-    bool destructor_deleted_in(EntityIndex c,
+    bool destructor_deleted_in(sema::Class c,
                                OwnedArray<EntityIndex> &seen) const;
     /* ~X() as declared, or an implicit one that is called (0: neither) */
     EntityIndex destructor_of(EntityIndex c) const
@@ -3284,7 +3284,7 @@ class SemanticAnalysis
     {
         return destructor_of(c) && !accessible(destructor_of(c), c);
     }
-    bool temporary_destructor_unusable(EntityIndex c) const;
+    bool temporary_destructor_unusable(sema::Class c) const;
     AnalysisResult temporary_destroyed(TokenIndex at,
                                        const ExpressionMeaning &m);
     bool trivial_special_members(sema::Class c) const;
@@ -3293,18 +3293,18 @@ class SemanticAnalysis
     uint32_t trailing_default_arguments(EntityIndex k) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
-    bool template_beside_deleted_copy(EntityIndex c) const;
-    bool declares_move_constructor(EntityIndex c) const;
-    void declared_special_members(EntityIndex c, ImplicitMember kind,
+    bool template_beside_deleted_copy(sema::Class c) const;
+    bool declares_move_constructor(sema::Class c) const;
+    void declared_special_members(sema::Class c, ImplicitMember kind,
                                   OwnedArray<EntityIndex> &out) const;
-    void special_members(EntityIndex c, ImplicitMember kind,
+    void special_members(sema::Class c, ImplicitMember kind,
                          OwnedArray<EntityIndex> &out) const;
     void sequence_right_first(ExpressionMeaning &m);
-    bool trivial_member(EntityIndex c, ImplicitMember kind) const;
-    bool explicit_default_constructor(EntityIndex c) const;
+    bool trivial_member(sema::Class c, ImplicitMember kind) const;
+    bool explicit_default_constructor(sema::Class c) const;
     /* whether the destructor of subobject class k is not accessible from
        the destructor or constructor of class c ([class.access.base]/1) */
-    bool subobject_destructor_inaccessible(sema::Class c, EntityIndex k) const;
+    bool subobject_destructor_inaccessible(sema::Class c, sema::Class k) const;
     EntityIndex implicitly_movable(SyntaxElement operand);
     /* [class.copy.elision]/3, a returned entity of another class */
     bool same_specifiers_but_extern(SyntaxRef a, SyntaxRef b);
@@ -3316,8 +3316,8 @@ class SemanticAnalysis
     AnalysisResult move_to_other_class(SyntaxRef n, ExpressionMeaning &m,
                                        QualifiedType returns);
     /* whether destroying an object of class c runs code */
-    bool destroys(EntityIndex c) const;
-    bool user_provided_copy_assignment(EntityIndex c) const;
+    bool destroys(sema::Class c) const;
+    bool user_provided_copy_assignment(sema::Class c) const;
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
@@ -3423,7 +3423,7 @@ class SemanticAnalysis
     bool initializer_member(EntityIndex member) const;
     /* [class.mem]/10: whether a member or base of the class has a default
        member initializer (value-initialization is more than zeros) */
-    bool has_default_member_initializer(EntityIndex c) const;
+    bool has_default_member_initializer(sema::Class c) const;
     bool default_initializers_name_nothing(sema::Class c) const;
     bool has_mutable_subobject(QualifiedType type) const;
     /* [cmp.categories]: the values of a comparison category's less,
@@ -3688,7 +3688,7 @@ class SemanticAnalysis
     AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
-    void explicitly_instantiated_data_members(SyntaxRef n, EntityIndex c);
+    void explicitly_instantiated_data_members(SyntaxRef n, sema::Class c);
     void apply_instantiation_visibility(EntityIndex e, GnuFlags visibility);
     AnalysisResult explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
                                                 bool extern_, uint32_t prior,
@@ -4390,7 +4390,7 @@ class SemanticAnalysis
                                               TemplateDeclaration n) const;
     void befriend_member(uint32_t k, EntityIndex s);
     bool redeclares_member_class(SyntaxElement elaborated, EntityIndex s);
-    EntityIndex redeclared_member_function(SyntaxElement inner, EntityIndex s);
+    EntityIndex redeclared_member_function(SyntaxElement inner, sema::Class s);
     AnalysisResult friend_member_template(sema::Class c, TemplateDeclaration n,
                                           SyntaxElement elaborated);
     AnalysisResult qualified_friend_class_template(sema::Class c,
@@ -6199,7 +6199,7 @@ class SemanticAnalysis
     bool skip_unneeded_member_body = false;
     EntityIndex skipped_member_body = 0;
     void defer_needs_of_instantiated_body(EntityIndex f);
-    bool virtual_table_needed(EntityIndex c) const;
+    bool virtual_table_needed(sema::Class c) const;
     /* [over.match.ref]/1.1: the reference being bound is
        direct-initialized */
     bool direct_reference_binding = false;
@@ -6213,7 +6213,7 @@ class SemanticAnalysis
     bool pass_deferred_needs();
     bool emitted_functions_needed();
     bool static_member_destructor_needed(QualifiedType type);
-    bool deleting_destructor_needs(EntityIndex c, EntityIndex destructor);
+    bool deleting_destructor_needs(sema::Class c, EntityIndex destructor);
     /* set by a default member initializer that is ill-formed: an error of
        the class itself ([class.mem]/6), not a reason a defaulted
        constructor is deleted */
@@ -6950,7 +6950,7 @@ class SemanticAnalysis
     uint32_t most_derived_place(const ConstantEvaluation &state, uint32_t place,
                                 bool constructed = false) const;
     bool subobject_of_class(const ConstantEvaluation &state, uint32_t place,
-                            EntityIndex target, uint32_t &out) const;
+                            sema::Class target, uint32_t &out) const;
     Constness virtual_target(const ConstantEvaluation &state,
                              const ConstantValue &self, EntityIndex f,
                              EntityIndex &g, ConstantValue &adjusted) const;
@@ -7697,7 +7697,7 @@ class SemanticAnalysis
     /* a used body: ill_formed when it is for these arguments,
        unsupported when the analysis does not follow it (*failure its
        body_failures index plus one, if any) */
-    AnalysisResult instantiated_member_body(EntityIndex c, SyntaxRef definition,
+    AnalysisResult instantiated_member_body(sema::Class c, SyntaxRef definition,
                                             bool used = false,
                                             Optional<uint32_t &> failure = {});
     /* [temp.inst]/4: inside instantiated_member_body, a body of an
@@ -7731,7 +7731,7 @@ class SemanticAnalysis
        between naming and declared gives the member that class's access */
     Access access_as_member_of(EntityIndex naming, EntityIndex declared,
                                Access access, uint32_t name = 0) const;
-    bool accessible_at_here(EntityIndex naming, Access access) const;
+    bool accessible_at_here(sema::Class naming, Access access) const;
     AnalysisResult base_member_type_access(TokenIndex t, EntityIndex e,
                                            const LookupResult &found);
     /* [temp.spec]/6: set while the names of the declaration of an explicit
@@ -7745,7 +7745,7 @@ class SemanticAnalysis
        found through c's bases (0 if base is no base of c, or either is no
        class); ambiguous when more than one path leads to it
        ([class.member.lookup]) */
-    EntityIndex base_step(EntityIndex c, EntityIndex base,
+    EntityIndex base_step(EntityIndex c, sema::Class base,
                           bool &ambiguous) const;
     Optional<sema::Class> virtual_route(sema::Class c, sema::Class base) const;
     bool virtual_base_accessible(sema::Class c, sema::Class v) const;
@@ -7755,21 +7755,21 @@ class SemanticAnalysis
                                    bool check_access = true);
     /* [class.member.lookup]: name looked up in class c and its bases;
        ambiguous when found in more than one base */
-    bool names_template_argument(EntityIndex c, uint32_t name,
+    bool names_template_argument(sema::Class c, uint32_t name,
                                  EntityIndex e) const;
     EntityIndex
-    class_member_lookup(EntityIndex c, uint32_t name, bool &ambiguous,
+    class_member_lookup(sema::Class c, uint32_t name, bool &ambiguous,
                         LookupFilter filter = LookupFilter::Any) const;
     /* the same without c's own declarations */
     EntityIndex
-    base_member_lookup(EntityIndex c, uint32_t name, bool &ambiguous,
+    base_member_lookup(sema::Class c, uint32_t name, bool &ambiguous,
                        LookupFilter filter = LookupFilter::Any) const;
     bool proven_member_ambiguity(sema::Class c, uint32_t name,
                                  LookupFilter filter) const;
     AnalysisResult ambiguous_member_name(TokenIndex t);
     /* (base_member_lookup's merge of the direct bases' lookups) */
     EntityIndex
-    base_member_merge(EntityIndex c, uint32_t name, bool &ambiguous,
+    base_member_merge(sema::Class c, uint32_t name, bool &ambiguous,
                       LookupFilter filter = LookupFilter::Any) const;
     /* [class.member.lookup]/6.1: the one declaration of name in c's base
        class subobjects that no other subobject declaring it hides, 0 when
@@ -7790,7 +7790,7 @@ class SemanticAnalysis
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     bool lexically_enclosed_in(EntityIndex inner, EntityIndex outer) const;
-    AnalysisResult to_base(TokenIndex at, EntityIndex base,
+    AnalysisResult to_base(TokenIndex at, sema::Class base,
                            ExpressionMeaning &m, bool check_access = true,
                            bool ambiguity_error = false);
     EntityIndex direct_base_by_microsoft_extension(sema::Class from,
@@ -7969,20 +7969,20 @@ class SemanticAnalysis
                                                 EntityIndex inherited = 0);
     static bool assigns(ImplicitMember kind);
     static ImplicitMember copying(ImplicitMember kind);
-    bool trivially_declared(EntityIndex c, ImplicitMember kind,
+    bool trivially_declared(sema::Class c, ImplicitMember kind,
                             bool usable = false) const;
     /* a special member is judged without its exception specification */
     bool exceptions_unasked = false;
     void judge_member(sema::Class c, EntityIndex f, ImplicitMember kind);
-    void every_constructor(EntityIndex c, OwnedArray<EntityIndex> &out) const;
-    bool is_special_member(EntityIndex c, EntityIndex f,
+    void every_constructor(sema::Class c, OwnedArray<EntityIndex> &out) const;
+    bool is_special_member(sema::Class c, EntityIndex f,
                            ImplicitMember kind) const;
     bool user_declared_destructor(sema::Class c) const;
-    bool bytewise_member(EntityIndex c, ImplicitMember kind) const;
+    bool bytewise_member(sema::Class c, ImplicitMember kind) const;
     bool ignored_by_overload_resolution(EntityIndex f) const;
     EntityIndex user_declared_member(sema::Class c, ImplicitMember kind) const;
     bool defaults_member(sema::Class c, ImplicitMember kind) const;
-    bool copies_from_const(EntityIndex c, ImplicitMember kind) const;
+    bool copies_from_const(sema::Class c, ImplicitMember kind) const;
     bool subobjects_copy_from_const(sema::Class c, ImplicitMember kind) const;
     AnalysisResult defaulted_assignment_definition(SyntaxRef n, EntityIndex f);
     AnalysisResult implicit_assignment_body(sema::Class c, SyntaxRef n,
@@ -8062,7 +8062,7 @@ class SemanticAnalysis
        none, or accessible (no check of it exists for temporaries yet) */
     bool result_destructible(QualifiedType t) const;
     /* [dcl.init]/7: whether the class is const-default-constructible */
-    bool const_default_constructible(EntityIndex c) const;
+    bool const_default_constructible(sema::Class c) const;
     /* a class prvalue that is an aggregate's initializer list (T{...})
        or its value-initialization: as an operand that needs an object (a
        member access, a reference binding, a conversion to a base) it is a
@@ -8079,12 +8079,12 @@ class SemanticAnalysis
        namespace scope has static storage: the reference's own, not one of
        a call's arguments */
     bool declared_initializer = false;
-    bool trivial_zero_initialized(EntityIndex c);
+    bool trivial_zero_initialized(sema::Class c);
     bool binding_extends = false;
     /* a lambda's closure prvalue that a reference binds to (initializer.cpp) */
     bool closure_prvalue_binding(const ExpressionMeaning &m) const;
     /* [dcl.init.aggr]/1: whether the class is an aggregate */
-    bool is_aggregate(EntityIndex c) const;
+    bool is_aggregate(sema::Class c) const;
     /* the class whose member function is analysed now, 0 if none */
     EntityIndex current_class() const;
     /* [dcl.meaning]/1: a member function of qualifier defined outside its
@@ -8154,12 +8154,12 @@ class SemanticAnalysis
         Optional<const OwnedArray<SyntaxElement> &> written_arguments = {},
         bool nested_list = false);
     /* [expr.type.conv]: C(expression-list) or C{} of the class c */
-    AnalysisResult class_conversion(SyntaxRef n, EntityIndex c,
+    AnalysisResult class_conversion(SyntaxRef n, sema::Class c,
                                     ExpressionMeaning &m);
     /* ... the prvalue of class c direct-initialized by the arguments */
-    bool derived_from(EntityIndex derived, EntityIndex base);
+    bool derived_from(sema::Class derived, sema::Class base);
     AnalysisResult class_direct_initialization(
-        SyntaxRef n, EntityIndex c, OwnedArray<ExpressionMeaning> &arguments,
+        SyntaxRef n, sema::Class c, OwnedArray<ExpressionMeaning> &arguments,
         ExpressionMeaning &m,
         Optional<const OwnedArray<SyntaxElement> &> written_arguments = {});
     /* the expressions of an expression-list, analysed */
@@ -9518,7 +9518,7 @@ class SemanticAnalysis
     bool class_parameter_before_cxx20(QualifiedType t) const;
     bool structural_parameter_type(QualifiedType t) const;
     /* template-parameter-object.cpp: a class type's, its members' */
-    bool structural_class(EntityIndex c) const;
+    bool structural_class(sema::Class c) const;
     bool structural_member_type(QualifiedType t) const;
     EntityIndex named_parameter_object(SyntaxElement written,
                                        QualifiedType type);
@@ -10890,7 +10890,7 @@ class SemanticAnalysis
        specialization); and argument i, a type or a value of type `type`
        (false: neither) */
     uint32_t partial_pattern_count(EntityIndex c) const;
-    bool partial_pattern_argument(EntityIndex c, uint32_t i,
+    bool partial_pattern_argument(sema::Class c, uint32_t i,
                                   QualifiedType &type, bool &is_value,
                                   uint64_t &value) const;
     uint32_t specialization_argument_count(EntityIndex e) const
@@ -11242,7 +11242,7 @@ class SemanticAnalysis
                                                    QualifiedType &type,
                                                    DeclaratorMeaning &m);
     AnalysisResult constructor_template_candidates(
-        SyntaxRef n, EntityIndex c,
+        SyntaxRef n, sema::Class c,
         CheckedSpan<const ExpressionMeaning> arguments, bool copy,
         OwnedArray<OverloadCandidate> &candidates,
         Optional<OwnedArray<uint32_t> &> first_arguments = {},
@@ -11328,7 +11328,7 @@ class SemanticAnalysis
        refusal in it): a use that needs them complete is ill-formed */
     OwnedArray<EntityIndex> ill_formed_member_classes;
     bool argument_being_defined(EntityIndex specialization) const;
-    bool define_deferred_member_class(EntityIndex c, bool required = false);
+    bool define_deferred_member_class(sema::Class c, bool required = false);
     bool specializes_with_member_class(SyntaxRef specifier,
                                        sema::Class c) const;
     /* instantiate_class choosing the definition of a specialization */
@@ -11416,7 +11416,7 @@ class SemanticAnalysis
                                    bool direct,
                                    OwnedArray<OverloadCandidate> &candidates);
     bool converting_constructor_candidates(
-        const ExpressionMeaning &a, EntityIndex c,
+        const ExpressionMeaning &a, sema::Class c,
         OwnedArray<OverloadCandidate> &candidates);
     ConversionSequence
     chosen_conversion(const ExpressionMeaning &a, QualifiedType to,
@@ -11435,7 +11435,7 @@ class SemanticAnalysis
     /* whether class c or a base class of it declares a conversion
        function ([class.conv.fct]/4: "Conversion functions are
        inherited") */
-    bool has_conversion_functions(EntityIndex c) const;
+    bool has_conversion_functions(sema::Class c) const;
     /* [basic.type.qualifier]/3: t's cv-qualifiers, an array's being its
        elements' */
     Qualifiers qualifiers_of(QualifiedType t) const;
@@ -11444,7 +11444,7 @@ class SemanticAnalysis
     bool has_implicit_conversion_functions(sema::Class c) const;
     /* ... a base class of c does */
     bool base_has_conversion_functions(sema::Class c) const;
-    bool converts_to_non_class(EntityIndex c, bool explicit_counts);
+    bool converts_to_non_class(sema::Class c, bool explicit_counts);
     /* builtin-candidates.cpp: [over.built], [over.call.object]/2 */
     struct BuiltinOperand;
     void add_builtin_types(const ExpressionMeaning &value,
@@ -11479,7 +11479,7 @@ class SemanticAnalysis
                                        OwnedArray<ExpressionMeaning> &operands);
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
-    EntityIndex own_conversion_functions(EntityIndex c) const;
+    EntityIndex own_conversion_functions(sema::Class c) const;
     bool friend_conversion_known(EntityIndex k) const;
     bool conversion_ignores_value_category(sema::Class c) const;
     /* [class.conv.fct]/4, [over.match.conv]/1: the conversion functions of
@@ -11487,7 +11487,7 @@ class SemanticAnalysis
        in a nearer class hides, appended to out; false when one is a
        template, which analysis does not follow */
     bool visible_conversion_functions(
-        EntityIndex c, OwnedArray<EntityIndex> &out,
+        sema::Class c, OwnedArray<EntityIndex> &out,
         Optional<OwnedArray<EntityIndex> &> templates = {});
     /* (implicit_only: [over.match.copy]/1.2, [over.match.ref]/1.1 a
        copy-initialization's, whose explicit templates are no candidates

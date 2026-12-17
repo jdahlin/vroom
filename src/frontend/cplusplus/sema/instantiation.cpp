@@ -1212,7 +1212,7 @@ bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
  * its own member class).  A
  * failure leaves the class incomplete, the use's to report.
  */
-bool SemanticAnalysis::define_deferred_member_class(EntityIndex c,
+bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
                                                     bool required)
 {
     size_t at = 0;
@@ -1287,7 +1287,7 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
 {
     if (!c || entity_table[c].defined)
         return;
-    if (define_deferred_member_class(c, true))
+    if (define_deferred_member_class(class_of(c), true))
         return;
     EntityIndex outer = entity_table[c].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
@@ -1340,7 +1340,7 @@ void SemanticAnalysis::complete_for_trait(EntityIndex c)
         entity_table[c].defined || entity_table[c].details().size)
         return;
     if (!entity_table[c].instantiation) {
-        define_deferred_member_class(c, true);
+        define_deferred_member_class(class_of(c), true);
         return;
     }
     size_t scanned = 0;
@@ -2049,7 +2049,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
    destructor's class chose is odr-used where the destructor is defined:
    here by the deleting destructor, which the class's virtual table names.
    Whether it became needed */
-bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c,
+bool SemanticAnalysis::deleting_destructor_needs(sema::Class c,
                                                  EntityIndex destructor)
 {
     Optional<const DynamicClass &> d = dynamic_of(c);
@@ -2103,7 +2103,8 @@ bool SemanticAnalysis::emitted_functions_needed()
         }
         if (x.kind == Entity::Kind::Function && x.virtual_ &&
             x.special == Entity::SpecialMember::Destructor)
-            marked = deleting_destructor_needs(x.enclosing, f) || marked;
+            marked =
+                deleting_destructor_needs(class_of(x.enclosing), f) || marked;
         if (x.kind != Entity::Kind::Function || !x.defined ||
             x.member_definition_needed || x.member_body_deferred ||
             x.details().unsupported_body || x.deleted || x.implicit ||
@@ -2277,7 +2278,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             uint32_t dependent_before = dependent_errors;
             uint32_t independent_before = independent_errors;
             AnalysisResult r = instantiated_member_body(
-                b.c, b.body, b.function != 0 || explicit_, failure);
+                class_of(b.c), b.body, b.function != 0 || explicit_, failure);
             /* (as instantiate_definition's) */
             bool dependent = dependent_errors > dependent_before &&
                              independent_errors == independent_before;

@@ -363,10 +363,10 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
         if (type_table[right.type.unqualified()].kind == Type::Kind::ClassType)
             derived = type_table[right.type.unqualified()].entity;
         if (right.category != ValueCategory::Prvalue && derived &&
-            derived_from(derived, c)) {
+            derived_from(class_of(derived), class_of(c))) {
             /* [dcl.init.ref]/5: the parameter binds the base subobject of a
                derived glvalue; no copy is made */
-            VTRY(r, to_base(n.first_token(), c, right));
+            VTRY(r, to_base(n.first_token(), class_of(c), right));
         } else {
             VTRY_VALUE(converted,
                        initialize_with(n, right,

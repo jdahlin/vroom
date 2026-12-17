@@ -152,7 +152,7 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
 /* [dcl.init]/8: whether the value-initialization of the class is its
    zero-initialization alone: no constructor to call, of it, a base class or
    a member */
-bool SemanticAnalysis::trivial_zero_initialized(EntityIndex c)
+bool SemanticAnalysis::trivial_zero_initialized(sema::Class c)
 {
     if (!trivial_default_constructor(c))
         return false;
@@ -163,7 +163,7 @@ bool SemanticAnalysis::trivial_zero_initialized(EntityIndex c)
             continue;
         const struct Type &t = type_table[m.type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
-            !trivial_zero_initialized(t.entity))
+            !trivial_zero_initialized(class_of(t.entity)))
             return false;
     }
     return true;
@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        unevaluated operand, which makes no temporary ([expr.context]/1) */
     if (aggregate_prvalue(m) && !at_block_scope() && !unevaluated &&
         semantics[m.node].kind == SemanticNode::Kind::Zero &&
-        !trivial_zero_initialized(object_class)) {
+        !trivial_zero_initialized(class_of(object_class))) {
         if (constant_only) {
             constant_only_temporaries++;
         } else {
@@ -255,7 +255,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
            subobject (accessible() above already checked access to the member
            through object_class, including public using-declarations of private
            base members, [class.access.base]/5) */
-        VTRY(r, to_base(at, x.enclosing, m, false, true));
+        VTRY(r, to_base(at, class_of(x.enclosing), m, false, true));
     }
     if (x.kind == Entity::Kind::Variable && x.nonstatic_member) {
         /* [expr.ref]/6.2: "If E2 is a non-static data member and the type
@@ -489,8 +489,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
     EntityIndex cls = current_class();
     if (!cls)
         cls = defining_class;
-    bool of_current =
-        cls && (member_of == cls || base_step(cls, member_of, ambiguous));
+    bool of_current = cls && (member_of == cls ||
+                              base_step(cls, class_of(member_of), ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
@@ -593,7 +593,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member &&
             ((cls == member_of && !instantiation_depth) ||
-             derived_from(cls, member_of)))
+             derived_from(class_of(cls), class_of(member_of))))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
@@ -607,7 +607,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             !entity_table[e].details().next_overload && cls &&
             !entity_table[cls].details().lambda &&
             lexically_enclosed_in(cls, member_of) &&
-            !derived_from(cls, member_of))
+            !derived_from(class_of(cls), class_of(member_of)))
             return ill_formed_at_token(
                 at,
                 "a non-static member function of an enclosing class called "
@@ -687,16 +687,16 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         type_table[object.type.unqualified()].entity != naming) {
         bool through_ambiguous = false;
         bool member_ambiguous = false;
-        if (base_step(type_table[object.type.unqualified()].entity, naming,
-                      through_ambiguous) &&
+        if (base_step(type_table[object.type.unqualified()].entity,
+                      class_of(naming), through_ambiguous) &&
             !through_ambiguous &&
-            base_step(naming, member_of, member_ambiguous) &&
+            base_step(naming, class_of(member_of), member_ambiguous) &&
             !member_ambiguous) {
             /* ([class.protected]/1: access is checked against the class
                of *this) */
             written_class = type_table[object.type.unqualified()].entity;
             ScopedValue<bool> to_naming(implicit_member_object, true);
-            VTRY_SET(r, to_base(at, naming, object, false, true));
+            VTRY_SET(r, to_base(at, class_of(naming), object, false, true));
         }
     }
     /* [class.member.lookup]/6: a non-static data member found in several
@@ -707,8 +707,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         entity_table[e].nonstatic_member &&
         type_table[object.type.unqualified()].entity != member_of) {
         bool several = false;
-        (void)base_step(type_table[object.type.unqualified()].entity, member_of,
-                        several);
+        (void)base_step(type_table[object.type.unqualified()].entity,
+                        class_of(member_of), several);
         if (several)
             return ill_formed_at_token(
                 at,
@@ -1042,7 +1042,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     if (conversion_id) {
         EntityIndex written_class;
         if (qual_class && qual_class != c) {
-            VTRY(br, to_base(member.first_token(), qual_class, m, true, true));
+            VTRY(br, to_base(member.first_token(), class_of(qual_class), m,
+                             true, true));
         }
         if (qual_class)
             written_class = c;
@@ -1054,8 +1055,9 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
            base; with no template among them, none of that type is no
            member (clang: "no member named 'operator long'") */
         OwnedArray<EntityIndex> visible, visible_templates;
+        const sema::Class cls = class_of(c);
         bool named =
-            !visible_conversion_functions(c, visible, visible_templates) ||
+            !visible_conversion_functions(cls, visible, visible_templates) ||
             !visible_templates.empty();
         for (EntityIndex v : visible)
             if (type_table[entity_table[v].type.unqualified()].operand ==
@@ -1064,7 +1066,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         /* ([impl.clang] a class kept with an ill-formed member function may
            lack that member, which clang keeps) */
         for (EntityIndex kept : classes_kept_ill_formed)
-            if (kept == c || derived_from(c, kept))
+            if (kept == c || derived_from(cls, class_of(kept)))
                 named = true;
         if (!named)
             return ill_formed(n,
@@ -1084,7 +1086,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     EntityIndex lookup_class = c;
     if (qual_class) {
         if (qual_class != c) {
-            VTRY(br, to_base(name, qual_class, m, true, true));
+            VTRY(br, to_base(name, class_of(qual_class), m, true, true));
         }
         lookup_class = qual_class;
     }
@@ -1093,10 +1095,11 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         VTRY_SET(r, named_assignment_operators(class_of(lookup_class), n));
     }
     bool ambiguous = false;
-    EntityIndex e =
-        class_member_lookup(lookup_class, tokens.identifier(name), ambiguous);
+    const sema::Class lookup_class_class = class_of(lookup_class);
+    EntityIndex e = class_member_lookup(lookup_class_class,
+                                        tokens.identifier(name), ambiguous);
     if (ambiguous &&
-        proven_member_ambiguity(class_of(lookup_class), tokens.identifier(name),
+        proven_member_ambiguity(lookup_class_class, tokens.identifier(name),
                                 LookupFilter::Any))
         return ambiguous_member_name(name);
     if (ambiguous)

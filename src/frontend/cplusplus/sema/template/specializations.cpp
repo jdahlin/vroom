@@ -573,7 +573,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 EntityIndex match = 0;
                 if (m.conversion_function) {
                     match = overload_of_type(
-                        own_conversion_functions(m.qualifier), type, cv, ref);
+                        own_conversion_functions(class_of(m.qualifier)), type,
+                        cv, ref);
                 } else {
                     /* [over.oper]/1: an operator function is entered under
                        its operator's name, the definition's tokens give it */
@@ -2603,7 +2604,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
    defines its static data members too; emitted whether used or not
    (lowering walks `declared`, those that are defined) */
 void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
-                                                            EntityIndex c)
+                                                            sema::Class c)
 {
     for (EntityIndex e{1u}; e.index() < entity_table.size(); e++) {
         if (entity_table[e].enclosing != c ||
@@ -2797,7 +2798,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
     apply_instantiation_visibility(c, visibility);
     if (!extern_) {
         explicit_instantiation_record(c, n);
-        explicitly_instantiated_data_members(n, c);
+        explicitly_instantiated_data_members(n, class_of(c));
     }
     return AnalysisResult::WellFormed;
 }
@@ -3267,7 +3268,7 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
         name = operator_name(m.implemented);
     f = entity_table.find(m.qualifier, name);
     if (m.conversion_function)
-        f = own_conversion_functions(m.qualifier);
+        f = own_conversion_functions(class_of(m.qualifier));
     if (variable) {
         if (f && entity_table[f].kind == Entity::Kind::Variable &&
             entity_table[f].type == type)

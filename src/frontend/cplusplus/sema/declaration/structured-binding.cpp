@@ -259,7 +259,8 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     found = class_member_lookup(
-        c, tokens.pp.identifier(member, strlen(member)) + 1, ambiguous);
+        class_of(c), tokens.pp.identifier(member, strlen(member)) + 1,
+        ambiguous);
     if (ambiguous)
         return not_supported_because(
             n, "class.member.lookup",
@@ -345,7 +346,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     uint32_t name = tokens.pp.identifier("get", 3) + 1;
     EntityIndex c = type_table[type.unqualified()].entity;
     bool ambiguous = false;
-    EntityIndex member = class_member_lookup(c, name, ambiguous);
+    EntityIndex member = class_member_lookup(class_of(c), name, ambiguous);
     /* a member template ([temp.mem]): not analysed */
     if (ambiguous ||
         (member && entity_table[member].kind != Entity::Kind::Function))

@@ -7634,7 +7634,7 @@ uint64_t Emitter::copy_size(QualifiedType t) const
         return a.size_of_type(t);
     /* [intro.object]/8: an empty class's byte may be another object's;
        [abi:pod]: a base subobject's tail padding a derived class's member */
-    if (a.empty_class(k.entity))
+    if (a.empty_class(a.class_of(k.entity)))
         return 0;
     return a.entity_table[k.entity].details().data_size;
 }
@@ -9330,7 +9330,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
                         .category == ValueCategory::Prvalue ||
                 k.kind != Type::Kind::ClassType ||
                 !a.trivial_member(
-                    k.entity,
+                    a.class_of(k.entity),
                     SemanticAnalysis::ImplicitMember::CopyConstructor) ||
                 a.element_destructor(t, element))
                 return initialize(
@@ -9715,7 +9715,7 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
     EntityIndex klass = k.entity;
     /* [intro.object]/8: an empty class subobject may share its byte with
        another object: nothing to zero or copy */
-    bool empty = a.empty_class(klass);
+    bool empty = a.empty_class(a.class_of(klass));
     const Type &ft = record(f.type);
     if (f.implicit && ft.parameter_count == 0) {
         /* [dcl.init]/8.2: zero-initialized first (value-initialization) */

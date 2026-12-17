@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
            V8's struct SavedData : TemporaryRegisterScopeBase<Self>::SavedData)
          */
         if (base && !entity_table[base].details().size)
-            define_deferred_member_class(base, true);
+            define_deferred_member_class(class_of(base), true);
         named_bases.append(base);
         named_ids.append(id);
     }
@@ -365,7 +365,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
             /* [class.mi]/4: no member of the class; its offset is in the
                complete object's layout */
             entity_table[e].field = UINT32_MAX;
-        } else if (empty_class(base)) {
+        } else if (empty_class(class_of(base))) {
             /* [class.derived]/4 (Note): "A base class subobject may be of
                zero size": an empty class's ([abi:definitions]; a dynamic class
                has its virtual table pointer) */
@@ -561,7 +561,7 @@ bool SemanticAnalysis::in_dependent_base_only(sema::Class c, uint32_t name,
         const Entity &b = entity_table[base];
         EntityIndex of = type_table[b.type.unqualified()].entity;
         bool ambiguous = false;
-        EntityIndex e = class_member_lookup(of, name, ambiguous);
+        EntityIndex e = class_member_lookup(class_of(of), name, ambiguous);
         if (!e && !ambiguous)
             continue;
         if (b.dependent_base)
@@ -621,7 +621,7 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
  * reached; ambiguous ([class.member.lookup]/6, [conv.ptr]/3) when two of
  * them lead to it.
  */
-EntityIndex SemanticAnalysis::base_step(EntityIndex c, EntityIndex base,
+EntityIndex SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
                                         bool &ambiguous) const
 {
     Optional<sema::Class> derived = as_class(c), to = as_class(base);
@@ -656,7 +656,7 @@ EntityIndex SemanticAnalysis::base_step(EntityIndex c, EntityIndex base,
  * the template's definition have a parameter's name; an explicit
  * specialization's may, and is its own member.
  */
-bool SemanticAnalysis::names_template_argument(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::names_template_argument(sema::Class c, uint32_t name,
                                                EntityIndex e) const
 {
     if (!entity_table[c].instantiation)
@@ -675,7 +675,7 @@ bool SemanticAnalysis::names_template_argument(EntityIndex c, uint32_t name,
     return false;
 }
 
-EntityIndex SemanticAnalysis::class_member_lookup(EntityIndex c, uint32_t name,
+EntityIndex SemanticAnalysis::class_member_lookup(sema::Class c, uint32_t name,
                                                   bool &ambiguous,
                                                   LookupFilter filter) const
 {
@@ -686,7 +686,7 @@ EntityIndex SemanticAnalysis::class_member_lookup(EntityIndex c, uint32_t name,
     return base_member_lookup(c, name, ambiguous, filter);
 }
 
-EntityIndex SemanticAnalysis::base_member_lookup(EntityIndex c, uint32_t name,
+EntityIndex SemanticAnalysis::base_member_lookup(sema::Class c, uint32_t name,
                                                  bool &ambiguous,
                                                  LookupFilter filter) const
 {
@@ -698,7 +698,7 @@ EntityIndex SemanticAnalysis::base_member_lookup(EntityIndex c, uint32_t name,
     if (merged_ambiguous) {
         bool proven = false;
         if (filter == LookupFilter::Any)
-            if (EntityIndex one = dominant_member(class_of(c), name, proven))
+            if (EntityIndex one = dominant_member(c, name, proven))
                 return one;
         ambiguous = true;
     }
@@ -821,7 +821,7 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
                 (k != Entity::Kind::None || entity_table[e].held_by_template);
             if (filter == LookupFilter::Types && non_type)
                 e = entity_table[e].details().hidden_type;
-            if (e && !names_template_argument(of, name, e))
+            if (e && !names_template_argument(class_of(of), name, e))
                 declares[i] = e;
             continue;
         }
@@ -890,7 +890,7 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
     return found;
 }
 
-EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
+EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
                                                 bool &ambiguous,
                                                 LookupFilter filter) const
 {
@@ -900,7 +900,8 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
     EntityIndex found_of = 0;
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex of = base_class_of(base_index);
-        EntityIndex one = class_member_lookup(of, name, ambiguous, filter);
+        EntityIndex one =
+            class_member_lookup(class_of(of), name, ambiguous, filter);
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
@@ -948,7 +949,7 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
                                           entity_table[upper].enclosing);
                 return below && above &&
                        virtual_base_of(below.value(), above.value()) &&
-                       !nonvirtual_subobjects(class_of(c), above.value());
+                       !nonvirtual_subobjects(c, above.value());
             };
             if (hides(found, one))
                 one = found;
@@ -982,7 +983,7 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
  * friends ([class.access.base]/5.2; further derived classes are not
  * analysed).
  */
-AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
+AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
                                          ExpressionMeaning &m,
                                          bool check_access,
                                          bool ambiguity_error)
@@ -1022,7 +1023,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
                 "necessitates the conversion is ill-formed",
                 "class.member.lookup");
         /* (base_step found one: both are classes) */
-        sema::Class derived = class_of(c), to = class_of(base);
+        const sema::Class cls = class_of(c);
+        sema::Class derived = cls, to = base;
         if (!nonvirtual_subobjects(derived, to)) {
             /* through a virtual base: the virtual base base is, or the one
                with base among its non-virtual bases */
@@ -1050,7 +1052,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
             bool derived_ambiguous = false;
             if (!accessible && cur &&
                 entity_table[step].access == Access::Protected &&
-                base_step(cur, c, derived_ambiguous) && !derived_ambiguous)
+                base_step(cur, cls, derived_ambiguous) && !derived_ambiguous)
                 accessible = true;
             if (!accessible) {
                 if (cur)

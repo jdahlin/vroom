@@ -31,7 +31,7 @@ namespace cplusplus
    function is not analysed: assumed to convert.  An explicit conversion
    function ([class.conv.fct]/2) is no implicit conversion of a built-in
    candidate's parameter ([over.best.ics]), unless explicit_counts */
-bool SemanticAnalysis::converts_to_non_class(EntityIndex c,
+bool SemanticAnalysis::converts_to_non_class(sema::Class c,
                                              bool explicit_counts)
 {
     if (entity_table[c].kind != Entity::Kind::ClassType)
@@ -41,7 +41,8 @@ bool SemanticAnalysis::converts_to_non_class(EntityIndex c,
        same way (a derived class's function that hides a base's of the same
        type is not told apart: assumed to convert) */
     for (EntityIndex base_index : bases_of(c))
-        if (converts_to_non_class(base_class_of(base_index), explicit_counts))
+        if (converts_to_non_class(class_of(base_class_of(base_index)),
+                                  explicit_counts))
             return true;
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[overload].conversion_function) {
@@ -145,7 +146,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     for (const ExpressionMeaning &e : operands)
         if (builtins && class_operand(e))
             builtins = converts_to_non_class(
-                type_table[e.type.unqualified()].entity, logical);
+                class_of(type_table[e.type.unqualified()].entity), logical);
     /* [over.match.oper], Table 15: a=b, a[b] and (by [over.call.object]) a(b)
        have member candidates alone: a of class type */
     bool member_only = op == PreprocessingOpOrPunc::Equal ||
@@ -821,7 +822,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            class that assigns its bytes (class_assignment), of the base
            class subobject where a using-declaration named a base's */
         if (x.enclosing != object_class)
-            VTRY_SET(r, to_base(at, x.enclosing, operands[0], false, true));
+            VTRY_SET(r, to_base(at, class_of(x.enclosing), operands[0], false,
+                                true));
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning callee;
@@ -842,7 +844,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         bool by_using = x.nonstatic_member && x.enclosing != object_class &&
                         entity_table.bound_by_using(object_class, x.name);
         if (by_using)
-            VTRY_SET(r, to_base(at, x.enclosing, e, false, true));
+            VTRY_SET(r, to_base(at, class_of(x.enclosing), e, false, true));
         ExpressionMeaning address;
         address.type =
             QualifiedType::make(type_table.pointer_to(e.type), cv_none);

@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     OwnedArray<EntityIndex> functions, templates;
-    if (!visible_conversion_functions(t.entity, functions, templates))
+    if (!visible_conversion_functions(class_of(t.entity), functions, templates))
         return not_supported_because(n, "over.built",
                                      "a built-in operator on a class whose "
                                      "conversion functions are unknown");
@@ -366,7 +366,7 @@ void SemanticAnalysis::binary_builtin_candidates(
                 bool ambiguous = false;
                 if (pointee.kind == Type::Kind::ClassType &&
                     (pointee.entity == of ||
-                     base_step(pointee.entity, of, ambiguous)))
+                     base_step(pointee.entity, class_of(of), ambiguous)))
                     add_builtin_candidate(p, member, candidates);
             }
 }

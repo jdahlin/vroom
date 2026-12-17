@@ -1599,7 +1599,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
 /* [dcl.init]/8: whether value-initializing an object of class c is more
    than zero-initializing it: a member or base with a default member
    initializer is initialized by it after the zeros ([class.mem]/10) */
-bool SemanticAnalysis::has_default_member_initializer(EntityIndex c) const
+bool SemanticAnalysis::has_default_member_initializer(sema::Class c) const
 {
     const Entity &k = entity_table[c];
     for (EntityIndex member_index : members_of(k)) {
@@ -1610,7 +1610,7 @@ bool SemanticAnalysis::has_default_member_initializer(EntityIndex c) const
         while (t->kind == Type::Kind::Array)
             t = &type_table[t->operand.unqualified()];
         if (t->kind == Type::Kind::ClassType && t->entity != c &&
-            has_default_member_initializer(t->entity))
+            has_default_member_initializer(class_of(t->entity)))
             return true;
     }
     return false;
@@ -1966,8 +1966,9 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
            class with a constructor ([dcl.init]/8) runs that constructor,
            which is not this */
         if (zero && init != zero_fill &&
-            ((c.details().first_constructor && !constructs_nothing(c_entity)) ||
-             has_default_member_initializer(c_entity)))
+            ((c.details().first_constructor &&
+              !constructs_nothing(class_of(c_entity))) ||
+             has_default_member_initializer(class_of(c_entity))))
             return CONST_UNKNOWN;
     }
     if (init && !zero) {
@@ -2064,7 +2065,8 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
                 return c;
             if (!is_object_value(v)) {
                 if (semantics[init].kind == SemanticNode::Kind::Entity &&
-                    c_entity && !empty_class(c_entity) && !state.potential) {
+                    c_entity && !empty_class(class_of(c_entity)) &&
+                    !state.potential) {
                     const Entity &ie = entity_table[semantics[init].entity_a()];
                     if (ie.kind == Entity::Kind::Variable && !ie.constexpr_)
                         return CONST_NOT_CONSTANT_NOTE(
@@ -2121,7 +2123,8 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         for (uint32_t i = 0; i < count; i++) {
             const ConstantValue kept = state.elements[first + i];
             bool kept_class = kept.kind == ConstantValue::Kind::ClassObject &&
-                              kept.designator && !destroys(kept.designator);
+                              kept.designator &&
+                              !destroys(class_of(kept.designator));
             bool kept_array = kept.kind == ConstantValue::Kind::Array &&
                               state.reusing_storage;
             if ((init && !state.reusing_storage) ||
@@ -2590,7 +2593,7 @@ Constness SemanticAnalysis::complete_object_has_member(QualifiedType t,
     uint32_t bases = base_subobjects(whole.entity, target);
     if (!bases)
         return CONST_NOT_CONSTANT_RULE;
-    if (bases == 1 && empty_class(whole.entity))
+    if (bases == 1 && empty_class(class_of(whole.entity)))
         return Constness::Constant;
     return CONST_UNKNOWN;
 }
@@ -2663,15 +2666,16 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
                (k.designator == target ||
                 base_subobjects(k.designator, target) == 1);
     };
-    if (unique(place) && subobject_of_class(state, place, target, out))
+    if (unique(place) &&
+        subobject_of_class(state, place, class_of(target), out))
         return Constness::Constant;
-    if (unique(place) && empty_class(target)) {
+    if (unique(place) && empty_class(class_of(target))) {
         out = place;
         return Constness::Constant;
     }
     uint32_t whole = most_derived_place(state, place, true);
     if (whole != place && unique(whole) &&
-        subobject_of_class(state, whole, target, out))
+        subobject_of_class(state, whole, class_of(target), out))
         return Constness::Constant;
     if (whole != place &&
         place_value(state, whole).kind == ConstantValue::Kind::ClassObject &&
@@ -3127,7 +3131,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 entity_node.entity() == state.initialized_variable &&
                 (tk == Type::Kind::Array ||
                  (tk == Type::Kind::ClassType &&
-                  is_aggregate(type_table[e.type.unqualified()].entity) &&
+                  is_aggregate(
+                      class_of(type_table[e.type.unqualified()].entity)) &&
                   state.objects[0].value.kind != ConstantValue::Kind::None))) {
                 /* (an aggregate its initializer list builds: its members
                    so far; one a constructor makes is not followed) */
@@ -3686,7 +3691,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            a class with a destructor: constant destruction
            ([expr.const]/6) is not checked, where the member is read */
         if (entity_table[member_node.member()].mutable_member &&
-            (place_read_only(state, whole) || destroys(o.designator))) {
+            (place_read_only(state, whole) ||
+             destroys(class_of(o.designator)))) {
             /* a read of it in an object that began its life outside the
                evaluation ([expr.const]/5.9) is not constant; which other
                access this is is not modelled */
@@ -4424,7 +4430,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         if (e.kind == Entity::Kind::Variable && e.automatic && !e.constexpr_ &&
             !usable_referent(tokens.files.behavior, e) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
-            !empty_class(type_table[et.unqualified()].entity))
+            !empty_class(class_of(type_table[et.unqualified()].entity)))
             return CONST_NOT_CONSTANT_NOTE(
                 rule_note::read_non_constexpr_variable);
     }
@@ -4458,7 +4464,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         frame_object(state, x.entity_a()) == no_frame_object) {
         const Entity &e = entity_table[x.entity_a()];
         EntityIndex c = type_table[x.type.unqualified()].entity;
-        if (e.kind == Entity::Kind::Variable && empty_class(c) &&
+        if (e.kind == Entity::Kind::Variable && empty_class(class_of(c)) &&
             copy_reads_nothing(class_of(c)) &&
             (!e.automatic || !entity_table[c].details().lambda ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
@@ -4486,7 +4492,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             copy_reads_nothing(class_of(copied)) &&
             (!entity_table[copied].details().lambda ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
-            if (empty_class(copied) && !entity_table[copied].member_count) {
+            if (empty_class(class_of(copied)) &&
+                !entity_table[copied].member_count) {
                 v = ConstantValue();
                 v.kind = ConstantValue::Kind::ClassObject;
                 return Constness::Constant;
@@ -4641,7 +4648,7 @@ uint32_t SemanticAnalysis::empty_base_target(ConstantEvaluation &state,
 {
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::ClassType || !is_class_entity(r.entity) ||
-        !empty_class(r.entity))
+        !empty_class(class_of(r.entity)))
         return place;
     /* (an empty base of a class with members, which the object stands for:
        base_subobject_place) */
@@ -4674,7 +4681,7 @@ bool SemanticAnalysis::empty_base_of_initialized_variable(
     const Entity &b = entity_table[base];
     const struct Type &bt = type_table[b.type.unqualified()];
     return !b.virtual_base && bt.kind == Type::Kind::ClassType &&
-           is_class_entity(bt.entity) && empty_class(bt.entity);
+           is_class_entity(bt.entity) && empty_class(class_of(bt.entity));
 }
 
 /* [class.derived]/2: the place of the base class subobject base inside
@@ -4697,7 +4704,8 @@ Constness SemanticAnalysis::base_subobject_place(
     /* [intro.object]/9: an empty base at its object's address, the object
        of a member call that reads none of it (Traits().LanesPerKey()) */
     /* (base is the base class subobject's entity: its class is asked) */
-    if (state.member_call_object && empty_class(base_class_of(base))) {
+    if (state.member_call_object &&
+        empty_class(class_of(base_class_of(base)))) {
         out = place;
         return Constness::Constant;
     }
@@ -4707,8 +4715,8 @@ Constness SemanticAnalysis::base_subobject_place(
     {
         const ConstantValue &whole = place_value(state, place);
         if (whole.kind == ConstantValue::Kind::ClassObject &&
-            whole.designator && empty_class(whole.designator) &&
-            empty_class(base_class_of(base))) {
+            whole.designator && empty_class(class_of(whole.designator)) &&
+            empty_class(class_of(base_class_of(base)))) {
             out = place;
             return Constness::Constant;
         }
@@ -4772,7 +4780,8 @@ Constness SemanticAnalysis::base_subobject_place(
     const ConstantValue &whole = place_value(state, place);
     if (whole.kind == ConstantValue::Kind::ClassObject &&
         whole.designator == entity_table[base].enclosing &&
-        !entity_table[base].virtual_base && empty_class(base_class_of(base))) {
+        !entity_table[base].virtual_base &&
+        empty_class(class_of(base_class_of(base)))) {
         out = place;
         return Constness::Constant;
     }
@@ -4822,7 +4831,7 @@ SemanticAnalysis::derived_object_place(const ConstantEvaluation &state,
         const ConstantValue &held = place_value(state, place);
         if (held.kind == ConstantValue::Kind::ClassObject && held.designator &&
             held.designator == entity_table[base].enclosing &&
-            empty_class(base_class_of(base))) {
+            empty_class(class_of(base_class_of(base)))) {
             out = place;
             return Constness::Constant;
         }
@@ -5063,7 +5072,7 @@ uint32_t SemanticAnalysis::most_derived_place(const ConstantEvaluation &state,
 /* the place of the subobject of class target in the class object at place
    (itself, or one of its base class subobjects, depth first) */
 bool SemanticAnalysis::subobject_of_class(const ConstantEvaluation &state,
-                                          uint32_t place, EntityIndex target,
+                                          uint32_t place, sema::Class target,
                                           uint32_t &out) const
 {
     const ConstantValue &o = place_value(state, place);
@@ -5125,7 +5134,8 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
         entity_table[found].kind != Entity::Kind::Function)
         return CONST_UNKNOWN;
     uint32_t sub = 0;
-    if (!subobject_of_class(state, top, entity_table[found].enclosing, sub))
+    if (!subobject_of_class(state, top, class_of(entity_table[found].enclosing),
+                            sub))
         return CONST_UNKNOWN;
     adjusted = ConstantValue();
     adjusted.kind = ConstantValue::Kind::Pointer;
@@ -7560,7 +7570,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 };
                 find_member(find_member, dyn_class);
                 /* an empty base has no place of its own here */
-                if (base_member && empty_class(dst))
+                if (base_member && empty_class(class_of(dst)))
                     return CONST_UNKNOWN;
                 if (base_member) {
                     uint32_t sub = 0;
@@ -9645,7 +9655,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
         InstantiationContext context;
         enter_instantiation(context, taken.scope, taken.declaration);
         /* the outcome is kept on the member (defined, unsupported_body) */
-        (void)instantiated_member_body(taken.c, taken.body);
+        (void)instantiated_member_body(class_of(taken.c), taken.body);
         leave_instantiation(context);
         return;
     }
@@ -10443,7 +10453,7 @@ bool SemanticAnalysis::bases_construct_nothing(sema::Class c) const
             if (constructor.implicit ||
                 t.parameter_count != constructor.details().default_arguments)
                 continue;
-            if (!constructor.constexpr_ || !empty_class(k))
+            if (!constructor.constexpr_ || !empty_class(class_of(k)))
                 return false;
             provided = true;
         }
@@ -10534,7 +10544,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                     state.objects[from].opaque &&
                     (state.objects[from].outside ||
                      state.objects[from].unusable) &&
-                    !empty_class(c_entity) && !state.potential)
+                    !empty_class(class_of(c_entity)) && !state.potential)
                     return CONST_NOT_CONSTANT_NOTE(
                         rule_note::read_non_constexpr_variable);
                 return CONST_UNKNOWN;
@@ -10841,7 +10851,8 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
                             .kind;
                 member_reference = mk == Type::Kind::LvalueReference ||
                                    mk == Type::Kind::RvalueReference;
-                extended = member_reference && is_aggregate(v.designator);
+                extended =
+                    member_reference && is_aggregate(class_of(v.designator));
             }
             /* (the temporary it extends is part of the result: its value
                a permitted result too, [expr.const]/13) */
@@ -10970,7 +10981,8 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
     const struct Type &target = type_table[pointer.operand.unqualified()];
     const struct Type &whole = type_table[x.type.unqualified()];
     if (target.kind != Type::Kind::ClassType ||
-        whole.kind != Type::Kind::ClassType || !empty_class(target.entity))
+        whole.kind != Type::Kind::ClassType ||
+        !empty_class(class_of(target.entity)))
         return {};
     /* the base entities from the variable's class down to the target,
        found depth first; a second path makes it ambiguous */

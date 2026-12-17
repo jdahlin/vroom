@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
         type_table.parameters(callee.unqualified());
     auto destroyed_class = [&](QualifiedType t) {
         const struct Type &k = type_table[t.unqualified()];
-        return k.kind == Type::Kind::ClassType && destroys(k.entity);
+        return k.kind == Type::Kind::ClassType && destroys(class_of(k.entity));
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))
@@ -722,7 +722,8 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                           "contextual integral conversion",
                           "expr.const");
     OwnedArray<EntityIndex> functions, templates;
-    bool followed = visible_conversion_functions(cls, functions, templates);
+    bool followed =
+        visible_conversion_functions(class_of(cls), functions, templates);
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;
     for (EntityIndex f : functions) {

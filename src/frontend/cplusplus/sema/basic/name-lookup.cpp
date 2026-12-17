@@ -610,12 +610,12 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             require_complete(s);
             EntityIndex e = declared_in(s, name, filter);
             if (!e)
-                e = base_member_lookup(s, name, ambiguous, filter);
+                e = base_member_lookup(class_of(s), name, ambiguous, filter);
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && entity_table[e].enclosing == s &&
                 declaring_token(e) >= substituted_alias.first)
-                e = base_member_lookup(s, name, ambiguous, filter);
+                e = base_member_lookup(class_of(s), name, ambiguous, filter);
             /* [temp.dep]/3: a dependent base is not examined in a template
                definition or its instantiation, but an explicit specialization
                of a member (specialized_member) is neither. */
@@ -876,9 +876,10 @@ SemanticAnalysis::lookup_qualified(EntityIndex scope, uint32_t name,
     LookupResult r;
     if (entity_table[scope].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
-        EntityIndex e = class_member_lookup(scope, name, ambiguous, filter);
-        if (ambiguous &&
-            proven_member_ambiguity(class_of(scope), name, filter)) {
+        const sema::Class scope_class = class_of(scope);
+        EntityIndex e =
+            class_member_lookup(scope_class, name, ambiguous, filter);
+        if (ambiguous && proven_member_ambiguity(scope_class, name, filter)) {
             r.ambiguous = true;
             r.naming_class = scope;
             return r;
@@ -1613,7 +1614,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                defined, base<D>::result in D: deferred with it, needed
                here) */
             if (!entity_table[e].defined && !entity_table[e].details().size)
-                define_deferred_member_class(e, true);
+                define_deferred_member_class(class_of(e), true);
         }
         const Entity &x = entity_table[e];
         if (x.kind == Entity::Kind::ClassType) {

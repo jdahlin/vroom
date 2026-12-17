@@ -44,7 +44,8 @@ bool SemanticAnalysis::structural_parameter_type(QualifiedType t) const
     if (r.kind == Type::Kind::Complex)
         return tokens.files.behavior.edition >= StandardEdition::Cplusplus20;
     if (r.kind == Type::Kind::ClassType)
-        return !class_parameter_before_cxx20(t) && structural_class(r.entity);
+        return !class_parameter_before_cxx20(t) &&
+               structural_class(class_of(r.entity));
     /* [temp.param]/6: "a structural type is ... an lvalue reference type"
        or a scalar type: a pointer or an lvalue reference to any type */
     return r.kind == Type::Kind::Pointer ||

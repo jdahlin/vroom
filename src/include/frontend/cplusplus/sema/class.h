@@ -190,7 +190,7 @@ inline bool Class::has_virtual_bases() const
 }
 inline bool Class::aggregate() const
 {
-    return analysis->is_aggregate(id);
+    return analysis->is_aggregate(*this);
 }
 inline EntityIndex Class::destructor() const
 {

@@ -71,8 +71,9 @@ bool ItaniumMangler::partial_pattern_args(EntityIndex specialization)
         QualifiedType argument;
         bool is_value = false;
         uint64_t value = 0;
-        if (!analysis.partial_pattern_argument(specialization, i, argument,
-                                               is_value, value))
+        if (!analysis.partial_pattern_argument(
+                analysis.class_of(specialization), i, argument, is_value,
+                value))
             return refuse("a partial specialization's argument in a "
                           "requires-clause");
         if (is_value) {

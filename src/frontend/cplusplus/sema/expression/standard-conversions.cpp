@@ -1219,7 +1219,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
                 !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
-                base_step(fp.entity, tp.entity, ambiguous))
+                base_step(fp.entity, class_of(tp.entity), ambiguous))
                 return pointer_to_base(at.first_token(), class_of(fp.entity),
                                        class_of(tp.entity), to, m);
             /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D
@@ -1234,7 +1234,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 entity_table[fp.entity].kind == Entity::Kind::ClassType &&
                 entity_table[tp.entity].kind == Entity::Kind::ClassType &&
                 (!entity_table[fp.entity].details().size ||
-                 !base_step(fp.entity, tp.entity, ambiguous)))
+                 !base_step(fp.entity, class_of(tp.entity), ambiguous)))
                 return ill_formed(at, rule, "dcl.init");
             /* a function pointer conversion: not analysed yet.  Between other object types (int* to a class
                pointer, an enumeration's to an int's) [conv.ptr] has no
@@ -1335,7 +1335,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
            caller */
         const struct Type fc = type_table[m.type.unqualified()];
         if (fc.kind == Type::Kind::ClassType && fc.entity &&
-            !has_conversion_functions(fc.entity))
+            !has_conversion_functions(class_of(fc.entity)))
             return ill_formed(at, rule, "dcl.init");
         /* [over.match.conv]/1: nor does a class none of whose conversion
            functions yields what converts to the pointer */

@@ -121,12 +121,12 @@ bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
 {
     const Entity &x = a.entity_table[c];
     if ((x.details().destructor && !keeps_pod(a, x.details().destructor)) ||
-        x.details().base_count || a.user_provided_copy_assignment(c) ||
-        x.details().dynamic)
+        x.details().base_count ||
+        a.user_provided_copy_assignment(a.class_of(c)) || x.details().dynamic)
         return false;
     /* a constructor template is a user-declared constructor (unless deleted
        on its first declaration, as the constructors) */
-    if (a.has_user_constructor_template(c))
+    if (a.has_user_constructor_template(a.class_of(c)))
         return false;
     for (EntityIndex k : a.constructors_of(x))
         if (!keeps_pod(a, k))

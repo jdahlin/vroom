@@ -20,7 +20,7 @@ namespace cplusplus
  * types or (possibly multi-dimensional) array thereof."  False also for what
  * has no rules here: a polymorphic class, a virtual base, a destructor.
  */
-bool SemanticAnalysis::structural_class(EntityIndex c) const
+bool SemanticAnalysis::structural_class(sema::Class c) const
 {
     if (!require_complete(c))
         return false;
@@ -50,7 +50,7 @@ bool SemanticAnalysis::structural_member_type(QualifiedType t) const
     while (type_table[t.unqualified()].kind == Type::Kind::Array)
         t = type_table[t.unqualified()].operand;
     if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
-        return structural_class(type_table[t.unqualified()].entity);
+        return structural_class(class_of(type_table[t.unqualified()].entity));
     /* (a scalar type is structural: a floating member too, though a
        floating parameter has no rules yet) */
     return is_floating(t) || structural_parameter_type(t);
@@ -91,7 +91,7 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
                                                 TemplateArgument &out)
 {
     QualifiedType type = QualifiedType::make(to.unqualified(), cv_none);
-    if (!structural_class(type_table[type.unqualified()].entity))
+    if (!structural_class(class_of(type_table[type.unqualified()].entity)))
         return not_supported_because(
             at, "temp.param",
             "a parameter of a class type that is not structural");

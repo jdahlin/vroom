@@ -19,14 +19,14 @@ namespace cplusplus
 /* [class.default.ctor]/3: whether the default constructor of class c, implicit
    or defaulted, is trivial; one deleted on its first declaration counts too
    [ext:clang_type_traits] */
-bool SemanticAnalysis::trivial_default_constructor(EntityIndex c) const
+bool SemanticAnalysis::trivial_default_constructor(sema::Class c) const
 {
     return trivially_declared(c, ImplicitMember::DefaultConstructor);
 }
 
 /* whether default-initializing an object of class c calls no constructor:
    its default constructor is trivial and can be used anywhere */
-bool SemanticAnalysis::constructs_nothing(EntityIndex c) const
+bool SemanticAnalysis::constructs_nothing(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);
@@ -61,7 +61,7 @@ bool SemanticAnalysis::copies_bytes(sema::Class c) const
  * destructor found trivial when the class was completed is kept apart
  * (implicit_special_members).
  */
-bool SemanticAnalysis::destroys(EntityIndex c) const
+bool SemanticAnalysis::destroys(sema::Class c) const
 {
     return static_cast<bool>(entity_table[c].details().destructor);
 }
@@ -69,7 +69,7 @@ bool SemanticAnalysis::destroys(EntityIndex c) const
 /* [class.temporary]/3: a class with a copy or move constructor that is not
    deleted, each of those trivial, and a trivial destructor: an object of it
    is passed as its bytes and destroyed by nothing */
-bool SemanticAnalysis::trivial_class(EntityIndex c) const
+bool SemanticAnalysis::trivial_class(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     special_members(c, ImplicitMember::CopyConstructor, members);

@@ -522,7 +522,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
         if (f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
             member_class = redeclares_member_class(f.member, s);
         else
-            member = redeclared_member_function(f.member, s);
+            member = redeclared_member_function(f.member, class_of(s));
     }
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
@@ -554,7 +554,7 @@ bool SemanticAnalysis::redeclares_member_class(SyntaxElement elaborated,
    a constructor or destructor) return type ([over.load]/2, [class.mem]/5);
    a conversion function by its type and cv-qualifiers */
 EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
-                                                         EntityIndex s)
+                                                         sema::Class s)
 {
     uint32_t lead = leading_gnu_attributes(inner);
     Specified sp;
@@ -592,7 +592,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
         return overload_of_type(own_conversion_functions(s), type, cv, ref);
     EntityIndex member = 0;
     if (no_type)
-        return constructor_with_parameters(class_of(s), type);
+        return constructor_with_parameters(s, type);
     for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)

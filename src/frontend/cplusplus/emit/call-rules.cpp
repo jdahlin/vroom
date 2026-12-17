@@ -27,7 +27,8 @@ bool nontrivial_object(const SemanticAnalysis &analysis, QualifiedType t)
     if (passed_indirectly(analysis, t))
         return true;
     EntityIndex k;
-    return class_type_of(analysis, t, &k) && !analysis.trivial_class(k);
+    return class_type_of(analysis, t, &k) &&
+           !analysis.trivial_class(analysis.class_of(k));
 }
 
 bool result_in_memory(const SemanticAnalysis &analysis, QualifiedType t)

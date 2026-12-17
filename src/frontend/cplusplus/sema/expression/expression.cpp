@@ -373,7 +373,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
     OwnedArray<EntityIndex> functions, templates;
     if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
         entity_table[c].details().size &&
-        visible_conversion_functions(c, functions, templates) &&
+        visible_conversion_functions(class_of(c), functions, templates) &&
         templates.empty()) {
         size_t named = 0;
         EntityIndex exact;

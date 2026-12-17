@@ -280,7 +280,8 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
         name = "equal";
     bool ambiguous = false;
     EntityIndex e = class_member_lookup(
-        c, tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
+        class_of(c),
+        tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
         ambiguous);
     if (!e || ambiguous)
         return not_supported_because(
@@ -502,7 +503,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                 r = named_entity(at, entity_index_in(parameters[k]), sides[k],
                                  false);
             if (r == AnalysisResult::WellFormed && is_base)
-                r = to_base(at, base_class_of(e), sides[k]);
+                r = to_base(at, class_of(base_class_of(e)), sides[k]);
             else if (r == AnalysisResult::WellFormed)
                 r = member_access(at, e, sides[k]);
             VTRY(side, r);

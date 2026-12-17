@@ -806,7 +806,7 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
         if (declaring != member_class &&
             entity_table[declaring].kind == Entity::Kind::ClassType &&
             entity_table[member_class].kind == Entity::Kind::ClassType &&
-            !derived_from(member_class, declaring))
+            !derived_from(class_of(member_class), class_of(declaring)))
             return s;
     }
     s.kind = ConversionSequence::Form::Standard;

@@ -1355,8 +1355,8 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                           "as deleted",
                           "class.default.ctor");
     }
-    if (is_class_entity(record) && has_constructors(record) &&
-        !constructs_nothing(record)) {
+    if (is_class_entity(record) && has_constructors(class_of(record)) &&
+        !constructs_nothing(class_of(record))) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
            lowering repeats for each, first to last, the elements of an
@@ -1942,7 +1942,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                default-initialized below, and its evaluation must be a
                constant ([dcl.constexpr]/10) */
             bool by_constructor = c.details().first_constructor &&
-                                  !constructs_nothing(record.entity);
+                                  !constructs_nothing(class_of(record.entity));
             /* [dcl.constexpr]/10: "In any constexpr variable declaration,
                the full-expression of the initialization shall be a
                constant expression": the default-initialization of a class
@@ -1953,7 +1953,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             if (!by_constructor &&
                 !entity_table[record.entity].details().dynamic &&
                 !c.details().first_constructor && c.member_count &&
-                !const_default_constructible(record.entity))
+                !const_default_constructible(class_of(record.entity)))
                 return ill_formed_at_token(m.id,
                                            "a constexpr object shall be "
                                            "initialized: its default "
@@ -1964,7 +1964,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 (entity_table[record.entity].details().dynamic ||
                  c.member_count ||
                  (c.details().first_constructor &&
-                  !constructs_nothing(record.entity))))
+                  !constructs_nothing(class_of(record.entity)))))
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");
@@ -2192,7 +2192,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (gnu_flags.has(GnuFlag::Cleanup)) {
             EntityIndex k = element_class(x.type);
             if (x.kind != Entity::Kind::Variable || !x.automatic ||
-                (k && !trivial_class(k)) ||
+                (k && !trivial_class(class_of(k))) ||
                 !gnu_cleanup_takes_pointer(g.gnu_cleanup))
                 return not_supported_because(
                     declaration, "ext.gnu",
@@ -2354,7 +2354,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].defined && !s.extern_ &&
         !entity_table[declared_entity].nonstatic_member) {
         EntityIndex record = element_class(element_type(type));
-        if (is_class_entity(record) && destructor_deleted(record))
+        if (is_class_entity(record) && destructor_deleted(class_of(record)))
             return ill_formed(declaration,
                               "a program that refers to a deleted function "
                               "implicitly or explicitly is ill-formed: the "

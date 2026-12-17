@@ -447,9 +447,9 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
             EntityIndex cy = type_table[y.unqualified()].entity;
             bool ambiguous = false;
             QualifiedType base = x;
-            if (base_step(cx, cy, ambiguous))
+            if (base_step(cx, class_of(cy), ambiguous))
                 base = y;
-            else if (!base_step(cy, cx, ambiguous) && !ambiguous &&
+            else if (!base_step(cy, class_of(cx), ambiguous) && !ambiguous &&
                      known_bases(class_of(cx)) && known_bases(class_of(cy)))
                 /* [expr.type]/3: no composite pointer type of pointers to
                    unrelated classes (an incomplete one has no bases) */
@@ -457,7 +457,7 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                                   "a composite pointer type of pointers to "
                                   "unrelated classes",
                                   "expr.type");
-            else if (!base_step(cy, cx, ambiguous))
+            else if (!base_step(cy, class_of(cx), ambiguous))
                 return not_supported_because(at, "expr.type",
                                              "pointers to unrelated classes in "
                                              "a composite pointer type");
@@ -954,7 +954,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             entity_table[it.entity].kind == Entity::Kind::ClassType &&
             entity_table[it.entity].defined &&
             entity_table[it.entity].details().size &&
-            !has_conversion_functions(it.entity))
+            !has_conversion_functions(class_of(it.entity)))
             return ill_formed(n, rule, "expr.add");
         if (fundamental_of(integer.type) == FundamentalType::None)
             return not_supported_because(
@@ -1150,10 +1150,12 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     bool source_class = source.kind == Type::Kind::ClassType;
     bool target_class = target.kind == Type::Kind::ClassType;
     bool ambiguous = false;
-    bool to_is_base = source_class && target_class &&
-                      base_step(source.entity, target.entity, ambiguous) != 0;
-    bool from_is_base = source_class && target_class &&
-                        base_step(target.entity, source.entity, ambiguous) != 0;
+    bool to_is_base =
+        source_class && target_class &&
+        base_step(source.entity, class_of(target.entity), ambiguous) != 0;
+    bool from_is_base =
+        source_class && target_class &&
+        base_step(target.entity, class_of(source.entity), ambiguous) != 0;
     bool cv_included = !from.type.cv().without(to.type.cv());
     if (ambiguous)
         return not_supported_because(
@@ -1162,7 +1164,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     /* /4.1, /4.2: to the glvalue of a compatible type that a conversion
        function yields, the reference binds directly */
     if (to.category != ValueCategory::Prvalue && source_class && !to_is_base &&
-        has_conversion_functions(source.entity)) {
+        has_conversion_functions(class_of(source.entity))) {
         TypeIndex reference = type_table.lvalue_reference_to(to.type);
         if (to.category == ValueCategory::Xvalue)
             reference = type_table.rvalue_reference_to(to.type);
@@ -1197,8 +1199,9 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
                     return AnalysisResult::WellFormed;
                 if (target_class &&
                     converted.type.unqualified() != to.type.unqualified())
-                    VTRY_SET(r, to_base(n.first_token(), target.entity,
-                                        converted, true, true));
+                    VTRY_SET(r,
+                             to_base(n.first_token(), class_of(target.entity),
+                                     converted, true, true));
                 return glvalue_as(n, converted, to.type);
             }
         }
@@ -1212,7 +1215,8 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         if (!apply)
             return AnalysisResult::WellFormed;
         converted = from;
-        VTRY(r, to_base(n.first_token(), target.entity, converted, true, true));
+        VTRY(r, to_base(n.first_token(), class_of(target.entity), converted,
+                        true, true));
         converted.type =
             QualifiedType::make(converted.type.unqualified(), to.type.cv());
         return AnalysisResult::WellFormed;
@@ -1239,10 +1243,10 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     if (!to_is_base && target_class &&
         !entity_table[target.entity].details().first_constructor &&
         !entity_table[target.entity].details().constructor_templates &&
-        !(source_class && has_conversion_functions(source.entity)))
+        !(source_class && has_conversion_functions(class_of(source.entity))))
         return AnalysisResult::WellFormed;
     if (!to_is_base && source_class && !target_class &&
-        !has_conversion_functions(source.entity))
+        !has_conversion_functions(class_of(source.entity)))
         return AnalysisResult::WellFormed;
     ExpressionMeaning operand = from;
     InitializedValue made;

@@ -156,7 +156,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
            or a scalar only */
         if (!tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
             type_table[type.unqualified()].kind == Type::Kind::ClassType &&
-            !is_aggregate(type_table[type.unqualified()].entity))
+            !is_aggregate(class_of(type_table[type.unqualified()].entity)))
             return ill_formed(n,
                               "a non-aggregate class cannot be initialized "
                               "with an initializer list",
@@ -251,19 +251,19 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                 /* ([ext.clang] before C++11: where the result's class has a
                    constructor taking an rvalue reference) */
                 declares_move_constructor(
-                    type_table[returns.unqualified()].entity) ||
+                    class_of(type_table[returns.unqualified()].entity)) ||
                 /* (... or a conversion function with a ref-qualifier) */
                 !conversion_ignores_value_category(class_of(object.entity))) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
-               (declares_move_constructor(object.entity) ||
+               (declares_move_constructor(class_of(object.entity)) ||
                 /* ... or, where the copy constructor is deleted, a
                    constructor template may take the rvalue (X(Y<U>&&) with
                    U such that Y<U> is X); the lvalue could only choose the
                    deleted one */
-                template_beside_deleted_copy(object.entity))) {
+                template_beside_deleted_copy(class_of(object.entity)))) {
         /* the first overload resolution, as an rvalue, finds the move
            constructor viable: it is chosen ([over.ics.rank]/3.2.3), deleted
            or not.  (Another class result is move_to_other_class's; a
@@ -329,7 +329,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     return r;
 }
 
-bool SemanticAnalysis::template_beside_deleted_copy(EntityIndex c) const
+bool SemanticAnalysis::template_beside_deleted_copy(sema::Class c) const
 {
     const Entity &x = entity_table[c];
     if ((!x.details().constructor_template &&
@@ -405,7 +405,7 @@ bool SemanticAnalysis::base_class_of(QualifiedType base, QualifiedType derived)
     const struct Type &b = type_table[base.unqualified()];
     const struct Type &d = type_table[derived.unqualified()];
     return b.kind == Type::Kind::ClassType && d.kind == Type::Kind::ClassType &&
-           derived_from(d.entity, b.entity);
+           derived_from(class_of(d.entity), class_of(b.entity));
 }
 
 bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,

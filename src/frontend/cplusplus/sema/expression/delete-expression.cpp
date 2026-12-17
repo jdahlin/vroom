@@ -60,7 +60,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         OwnedArray<EntityIndex> functions, templates;
         QualifiedType to;
         unsigned pointers = 0;
-        bool followed = visible_conversion_functions(cls, functions, templates);
+        bool followed =
+            visible_conversion_functions(class_of(cls), functions, templates);
         /* (clang skips conversion function templates here) */
         if (followed)
             for (EntityIndex f : functions) {
@@ -378,7 +379,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
     cookie = 0;
     if (!c)
         return AnalysisResult::WellFormed;
-    bool needed = destroys(c);
+    bool needed = destroys(class_of(c));
     if (!needed && !global) {
         OwnedArray<EntityIndex> set;
         bool in_class = false;

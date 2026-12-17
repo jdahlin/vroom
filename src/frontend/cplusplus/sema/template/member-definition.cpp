@@ -1453,7 +1453,7 @@ EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
             tokens.identifier(first_element(nested.elements(i)).token()));
         if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
             return {};
-        define_deferred_member_class(holder);
+        define_deferred_member_class(class_of(holder));
     }
     return holder;
 }
@@ -1542,7 +1542,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         if (home) {
             EntityIndex mf;
             if (conversion_function_id_of(o.definition))
-                mf = own_conversion_functions(home);
+                mf = own_conversion_functions(class_of(home));
             else if (function_name)
                 mf = entity_table.find(home, tokens.identifier(function_name));
             if (mf && entity_table[mf].kind == Entity::Kind::Function &&

@@ -465,7 +465,7 @@ AnalysisResult SemanticAnalysis::member_template_candidates(
  * ([class.conv.ctor]/1: not explicit).
  */
 AnalysisResult SemanticAnalysis::constructor_template_candidates(
-    SyntaxRef n, EntityIndex c, CheckedSpan<const ExpressionMeaning> arguments,
+    SyntaxRef n, sema::Class c, CheckedSpan<const ExpressionMeaning> arguments,
     bool copy, OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments,
     Optional<OwnedArray<TemplateArgument> &> all)
@@ -521,9 +521,10 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
                         bool ambiguous = false;
                         if (o.kind == Type::Kind::ClassType &&
                             (o.entity == inherited_from ||
-                             base_step(o.entity, inherited_from, ambiguous)) &&
+                             base_step(o.entity, class_of(inherited_from),
+                                       ambiguous)) &&
                             (o.entity == c ||
-                             base_step(c, o.entity, ambiguous)))
+                             base_step(c, class_of(o.entity), ambiguous)))
                             excluded = true;
                     }
                 }
@@ -992,7 +993,7 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
                     pending_classes.append(base_class_of(b));
             }
         }
-        VTRY(r, to_base(at, x.enclosing, e, !by_using, true));
+        VTRY(r, to_base(at, class_of(x.enclosing), e, !by_using, true));
     }
     if (aggregate_prvalue(e) && x.enclosing != object_class)
         return not_supported_because(

@@ -809,7 +809,7 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
             continue;
         if (!entity_table[derived].defined)
             return -1;
-        if (!derived_from(derived, base))
+        if (!derived_from(class_of(derived), class_of(base)))
             continue;
         /* (through a virtual base: not judged) */
         sema::Class from = class_of(derived), to = class_of(base);

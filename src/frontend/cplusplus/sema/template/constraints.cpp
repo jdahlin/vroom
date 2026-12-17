@@ -1024,7 +1024,7 @@ uint32_t SemanticAnalysis::partial_pattern_count(EntityIndex c) const
     return partial.pattern_count;
 }
 
-bool SemanticAnalysis::partial_pattern_argument(EntityIndex c, uint32_t i,
+bool SemanticAnalysis::partial_pattern_argument(sema::Class c, uint32_t i,
                                                 QualifiedType &type,
                                                 bool &is_value,
                                                 uint64_t &value) const

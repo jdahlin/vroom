@@ -51,7 +51,7 @@ Constness SemanticAnalysis::literal_type(QualifiedType t) const
     case Type::Kind::Array:
         return literal_type(record.operand);
     case Type::Kind::ClassType:
-        return literal_class(record.entity);
+        return literal_class(class_of(record.entity));
     default:
         /* void, the scalar types ([basic.types]/9: arithmetic,
            enumeration, pointer, pointer-to-member, std::nullptr_t) and
@@ -148,7 +148,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
     return result;
 }
 
-Constness SemanticAnalysis::literal_class(EntityIndex c) const
+Constness SemanticAnalysis::literal_class(sema::Class c) const
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
@@ -181,8 +181,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
             if (!entity_table[k].implicit)
                 constructor = Constness::NotConstant;
         for (EntityIndex k : cls->constructors())
-            if (entity_table[k].constexpr_ &&
-                !copy_or_move_constructor(class_of(c), k))
+            if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
                 constructor = Constness::Constant;
         /* no constructor declared: the implicit default constructor,
            constexpr when it would satisfy a constexpr constructor's
@@ -198,14 +197,14 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
             if (!entity_table[k].implicit)
                 declared = true;
         if (!declared && constructor != Constness::Constant)
-            constructor = implicit_default_constexpr(class_of(c));
+            constructor = implicit_default_constexpr(c);
         /* an implicit constructor that is no copy or move one (the
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
         for (EntityIndex k : cls->constructors())
             if (declared && entity_table[k].implicit &&
-                !copy_or_move_constructor(class_of(c), k) &&
+                !copy_or_move_constructor(c, k) &&
                 constructor == Constness::NotConstant)
                 constructor = Constness::Unknown;
         /* "or constructor template", never a copy or move one: one not
@@ -242,7 +241,8 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
             while (type_table[m.unqualified()].kind == Type::Kind::Array)
                 m = type_table[m.unqualified()].operand;
             const struct Type &mk = type_table[m.unqualified()];
-            if (mk.kind == Type::Kind::ClassType && destroys(mk.entity))
+            if (mk.kind == Type::Kind::ClassType &&
+                destroys(class_of(mk.entity)))
                 return Constness::NotConstant;
         }
     }

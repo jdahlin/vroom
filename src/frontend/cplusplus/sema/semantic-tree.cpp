@@ -170,7 +170,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
    is [impl.clang] (clang emits the table, or uses its entries, where a
    constructor is defined; a constructor only declared here leaves that to
    the translation unit that defines it) */
-bool SemanticAnalysis::virtual_table_needed(EntityIndex c) const
+bool SemanticAnalysis::virtual_table_needed(sema::Class c) const
 {
     /* [temp.explicit]/10 [impl.clang]: an explicit instantiation definition
        of the class emits the table whatever its constructors do */
@@ -194,7 +194,7 @@ bool SemanticAnalysis::pass_deferred_needs()
     for (const DeferredNeed &d : deferred_needs) {
         const Entity &by = entity_table[d.by];
         if ((by.member_definition_needed ||
-             (by.virtual_ && virtual_table_needed(by.enclosing))) &&
+             (by.virtual_ && virtual_table_needed(class_of(by.enclosing)))) &&
             !entity_table[d.needed].member_definition_needed) {
             entity_table[d.needed].member_definition_needed = true;
             if (entity_table[d.needed].instantiation) {

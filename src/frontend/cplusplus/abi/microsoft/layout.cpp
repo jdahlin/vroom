@@ -101,7 +101,7 @@ static bool inheritance_bases(const SemanticAnalysis &analysis, EntityIndex c,
 static bool empty_record(const SemanticAnalysis &analysis, EntityIndex e)
 {
     return analysis.entity_table[e].kind == Entity::Kind::ClassType &&
-           analysis.empty_class(e);
+           analysis.empty_class(analysis.class_of(e));
 }
 
 /* whether class c has an empty class anywhere among its bases */

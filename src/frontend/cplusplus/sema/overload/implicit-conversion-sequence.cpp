@@ -283,7 +283,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             bool ambiguous = false;
             if (!entity_table[t.entity].details().size)
                 return of_form(Sequence::Form::Unknown);
-            if (!base_step(t.entity, f.entity, ambiguous))
+            if (!base_step(t.entity, class_of(f.entity), ambiguous))
                 return of_form(Sequence::Form::Bad);
             OwnedArray<EntityIndex> steps;
             if (ambiguous ||
@@ -370,7 +370,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         bool ambiguous = false;
         require_complete(fp.entity);
         if (!entity_table[fp.entity].details().size || !cv_kept ||
-            !base_step(fp.entity, tp.entity, ambiguous))
+            !base_step(fp.entity, class_of(tp.entity), ambiguous))
             return of_form(Sequence::Form::Bad);
         s.ambiguous_base = ambiguous;
         s.base_from = fp.entity;
@@ -498,7 +498,8 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
             return s;
         bool ambiguous = false;
         require_complete(c2);
-        if (entity_table[c2].details().size && base_step(c2, c1, ambiguous)) {
+        if (entity_table[c2].details().size &&
+            base_step(c2, class_of(c1), ambiguous)) {
             /* /6: the sequence all the same; ill-formed once selected */
             s.ambiguous_base = ambiguous;
             s.identity = false;

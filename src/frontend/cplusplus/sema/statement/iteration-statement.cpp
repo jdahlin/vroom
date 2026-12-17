@@ -167,7 +167,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     if (member) {
         bool ambiguous = false;
         EntityIndex c = type_table[range.type.unqualified()].entity;
-        EntityIndex e = class_member_lookup(c, name, ambiguous);
+        EntityIndex e = class_member_lookup(class_of(c), name, ambiguous);
         if (ambiguous || entity_table[e].kind != Entity::Kind::Function)
             /* a member template, a data member, a type */
             return not_supported_because(
@@ -470,8 +470,9 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                     n, "stmt.ranged",
                     "a range of an incomplete or unanalysed class");
             bool ambiguous = false;
-            member = class_member_lookup(c, begin_name, ambiguous) &&
-                     class_member_lookup(c, end_name, ambiguous);
+            const sema::Class cls = class_of(c);
+            member = class_member_lookup(cls, begin_name, ambiguous) &&
+                     class_member_lookup(cls, end_name, ambiguous);
             if (ambiguous)
                 return not_supported_because(
                     n, "class.member.lookup",

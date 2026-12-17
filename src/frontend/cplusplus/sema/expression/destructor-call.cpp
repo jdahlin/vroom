@@ -359,7 +359,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             const struct Type &base = type_table[qualifier];
             bool ambiguous = false;
             if (base.kind != Type::Kind::ClassType || !c ||
-                !base_step(c, base.entity, ambiguous))
+                !base_step(c, class_of(base.entity), ambiguous))
                 return not_supported_because(
                     n, "expr.ref",
                     "a destructor name that does not match the object's "
@@ -369,7 +369,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                                   "the base class named is ambiguous in the "
                                   "object's class",
                                   "class.member.lookup");
-            VTRY(rb, to_base(at, base.entity, m));
+            VTRY(rb, to_base(at, class_of(base.entity), m));
             arrow = false;
             object_type = qualifier;
             c = base.entity;

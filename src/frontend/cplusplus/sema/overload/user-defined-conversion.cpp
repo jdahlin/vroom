@@ -45,7 +45,8 @@ bool SemanticAnalysis::conversion_function_candidates(
     OwnedArray<EntityIndex> functions, templates;
     require_complete(source.entity);
     conversion_receiver = source.entity;
-    if (!visible_conversion_functions(source.entity, functions, templates) ||
+    if (!visible_conversion_functions(class_of(source.entity), functions,
+                                      templates) ||
         !deduce_conversion_templates(templates, to, functions, !direct))
         return false;
     const QualifiedType plain =
@@ -87,7 +88,7 @@ bool SemanticAnalysis::conversion_function_candidates(
    the argument a, the specializations of its constructor templates included.
    False when not known */
 bool SemanticAnalysis::converting_constructor_candidates(
-    const ExpressionMeaning &a, EntityIndex c,
+    const ExpressionMeaning &a, sema::Class c,
     OwnedArray<OverloadCandidate> &candidates)
 {
     require_complete(c);
@@ -106,7 +107,7 @@ bool SemanticAnalysis::converting_constructor_candidates(
         candidates.append(one);
     }
     return !entity_table[c].details().constructor_templates ||
-           converting_specializations(a, class_of(c), candidates) ==
+           converting_specializations(a, c, candidates) ==
                AnalysisResult::WellFormed;
 }
 
@@ -185,7 +186,8 @@ SemanticAnalysis::user_defined_conversion(const ExpressionMeaning &a,
             return s;
     }
     if (target.kind == Type::Kind::ClassType &&
-        !converting_constructor_candidates(a, target.entity, candidates))
+        !converting_constructor_candidates(a, class_of(target.entity),
+                                           candidates))
         return undecided();
     return chosen_conversion(a, to, candidates);
 }

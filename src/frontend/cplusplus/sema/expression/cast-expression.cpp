@@ -218,7 +218,8 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
            variable as the result of the conversion" */
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(m);
-        return class_direct_initialization(at, target.entity, arguments, m);
+        return class_direct_initialization(at, class_of(target.entity),
+                                           arguments, m);
     }
     if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
         if (!by_static)
@@ -828,16 +829,18 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
         !entity_table[tp.entity].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
-    bool upward = base_step(fp.entity, tp.entity, ambiguous) != 0;
+    const sema::Class tp_class = class_of(tp.entity);
+    bool upward = base_step(fp.entity, tp_class, ambiguous) != 0;
     bool to_derived =
-        !upward && base_step(tp.entity, fp.entity, ambiguous) != 0;
+        !upward && base_step(tp.entity, class_of(fp.entity), ambiguous) != 0;
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;
     handled = true;
-    sema::Class derived = class_of(fp.entity), base = class_of(tp.entity);
+    const sema::Class fp_class = class_of(fp.entity);
+    sema::Class derived = fp_class, base = tp_class;
     if (to_derived) {
-        derived = class_of(tp.entity);
-        base = class_of(fp.entity);
+        derived = tp_class;
+        base = fp_class;
     }
     /* [expr.cast]/4.2: a pointer to a virtual base is the static_cast's
        too, converted as [conv.ptr]/3's (one that is a public virtual base:
@@ -892,11 +895,9 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
            inaccessible" */
         r = pointer_along_path(t, derived, base, via, to_derived, false, m);
     else if (upward)
-        r = pointer_to_base(t, class_of(fp.entity), class_of(tp.entity), via,
-                            m);
+        r = pointer_to_base(t, fp_class, tp_class, via, m);
     else
-        r = pointer_to_derived(t, class_of(fp.entity), class_of(tp.entity), via,
-                               m);
+        r = pointer_to_derived(t, fp_class, tp_class, via, m);
     if (r != AnalysisResult::WellFormed || !lesser)
         return r;
     m.type = QualifiedType::make(to.unqualified(), cv_none);
@@ -925,20 +926,20 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
         return AnalysisResult::WellFormed;
     EntityIndex source = from.entity;
     require_complete(source);
-    if (!has_conversion_functions(source))
+    if (!has_conversion_functions(class_of(source)))
         return AnalysisResult::WellFormed;
     if (into.kind == Type::Kind::ClassType) {
         EntityIndex destination = into.entity;
         require_complete(destination);
         bool ambiguous = false;
-        if (base_step(source, destination, ambiguous) ||
-            base_step(destination, source, ambiguous))
+        if (base_step(source, class_of(destination), ambiguous) ||
+            base_step(destination, class_of(source), ambiguous))
             return AnalysisResult::WellFormed;
     }
     bool const_lvalue = target.kind == Type::Kind::LvalueReference &&
                         referenced.cv() == cv_const;
     if (!const_lvalue) {
-        EntityIndex f = own_conversion_functions(source);
+        EntityIndex f = own_conversion_functions(class_of(source));
         if (f && entity_table[f].details().next_overload)
             return not_supported_because(
                 at, "over.match.ref",
@@ -1171,8 +1172,8 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
                instantiated, whose bases say whether they are related */
             require_complete(source);
             require_complete(destination);
-            related = base_step(source, destination, ambiguous) ||
-                      base_step(destination, source, ambiguous);
+            related = base_step(source, class_of(destination), ambiguous) ||
+                      base_step(destination, class_of(source), ambiguous);
         }
         /* [expr.static.cast]/4: "T t(E);" binds the reference to a
            temporary of the implicitly converted value */
@@ -1214,7 +1215,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             into.kind == Type::Kind::ClassType &&
             from.kind == Type::Kind::ClassType &&
             entity_table[from.entity].defined &&
-            !has_conversion_functions(from.entity))
+            !has_conversion_functions(class_of(from.entity)))
             return ill_formed(at,
                               "a static_cast to a reference of an unrelated "
                               "class",

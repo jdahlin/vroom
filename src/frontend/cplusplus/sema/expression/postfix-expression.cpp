@@ -59,7 +59,7 @@ bool SemanticAnalysis::parameter_destructor_unusable(
     EntityIndex sub = type_table[parameter.unqualified()].entity;
     if (entity_table[sub].kind != Entity::Kind::ClassType)
         return false;
-    return temporary_destructor_unusable(sub);
+    return temporary_destructor_unusable(class_of(sub));
 }
 
 AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
@@ -127,7 +127,7 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                     n, "expr.dynamic.cast",
                     "a dynamic_cast involving an incomplete class");
             bool ambiguous = false;
-            if (src == dst || base_step(src, dst, ambiguous))
+            if (src == dst || base_step(src, class_of(dst), ambiguous))
                 return explicit_conversion(n, to, m, CastKind::Static);
         }
         Optional<sema::Class> source = as_class(src);
@@ -202,7 +202,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
         return ill_formed(n, "a dynamic_cast to or from an incomplete class",
                           "expr.dynamic.cast");
     bool ambiguous = false;
-    if (src == dst || base_step(src, dst, ambiguous))
+    if (src == dst || base_step(src, class_of(dst), ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
     Optional<sema::Class> source = as_class(src);
     if (!source || !source->polymorphic())
@@ -660,7 +660,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             closures.keep(n.index());
             AnalysisResult r = deduced_class(n, ct, deduced);
             if (r == AnalysisResult::WellFormed)
-                r = class_conversion(n, deduced, m);
+                r = class_conversion(n, class_of(deduced), m);
             return r;
         }
     }
@@ -678,14 +678,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 Entity::Kind::ClassType)
             const_class = type_table[named].entity;
         if (const_class) {
-            VTRY(r, class_conversion(n, const_class, m));
+            VTRY(r, class_conversion(n, class_of(const_class), m));
             if (m.category == ValueCategory::Prvalue)
                 m.type = QualifiedType::make(m.type.unqualified(), named_cv);
             return r;
         }
     }
     if (class_named)
-        return class_conversion(n, class_named, m);
+        return class_conversion(n, class_of(class_named), m);
     if ((parenthesized || braced) && head.is(SyntaxKind::SimpleTemplateId)) {
         /* [temp.names]/1 with [expr.type.conv]/1: a simple-template-id
            naming a class template is a simple-type-specifier
@@ -707,7 +707,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                         n, "temp.res",
                         "an explicit conversion to a template-id that names no "
                         "class");
-                return class_conversion(n, type_table[t].entity, m);
+                return class_conversion(n, class_of(type_table[t].entity), m);
             }
             /* [ext:clang_builtin_templates] clang's predeclared templates
                name types too, with no declaration lookup finds */
@@ -730,7 +730,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 if (type_table[t].kind == Type::Kind::ClassType &&
                     entity_table[type_table[t].entity].kind ==
                         Entity::Kind::ClassType)
-                    return class_conversion(n, type_table[t].entity, m);
+                    return class_conversion(n, class_of(type_table[t].entity),
+                                            m);
                 named = t;
             }
         }
@@ -741,7 +742,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].kind == Entity::Kind::ClassType)
             /* a typedef-name of a class */
-            return class_conversion(n, record.entity, m);
+            return class_conversion(n, class_of(record.entity), m);
         /* [expr.type.conv]/2: with a parenthesized single expression, the
            cast expression, whatever the type: a reference or a pointer to
            member too */
@@ -2033,8 +2034,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                function, a nested class's member, a default argument) there
                is no object, and only a static member function can be
                called ([class.static.mfct]/2) */
-            bool related = from && (named_in == from ||
-                                    base_step(from, named_in, ambiguous));
+            bool related =
+                from && (named_in == from ||
+                         base_step(from, class_of(named_in), ambiguous));
             if (ambiguous)
                 return not_supported_because(
                     n, "temp.mem",
@@ -2584,7 +2586,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         EntityIndex from = current_class();
         EntityIndex in = entity_table[set[0]].enclosing;
         bool ambiguous = false;
-        if (from && (in == from || base_step(from, in, ambiguous)) &&
+        if (from && (in == from || base_step(from, class_of(in), ambiguous)) &&
             !ambiguous) {
             ExpressionMeaning self;
             VTRY_SET(r, this_pointer(semantics[f.node].at, self));
@@ -4450,10 +4452,11 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
             argument_type.entity && !instantiation_depth && !substituting) {
             bool any = false, usable = false;
             OwnedArray<EntityIndex> constructors;
-            every_constructor(argument_type.entity, constructors);
+            const sema::Class argument_type_class =
+                class_of(argument_type.entity);
+            every_constructor(argument_type_class, constructors);
             for (EntityIndex k : constructors)
-                if (copy_or_move_constructor(class_of(argument_type.entity),
-                                             k)) {
+                if (copy_or_move_constructor(argument_type_class, k)) {
                     any = true;
                     usable =
                         usable || (!entity_table[k].deleted && accessible(k));

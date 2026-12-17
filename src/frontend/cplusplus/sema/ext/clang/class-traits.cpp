@@ -17,7 +17,7 @@
 namespace cplusplus
 {
 
-bool SemanticAnalysis::empty_class(EntityIndex c) const
+bool SemanticAnalysis::empty_class(sema::Class c) const
 {
     Optional<sema::Class> cls = as_class(c);
     return !cls || cls->empty();
@@ -583,7 +583,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         return true;
     case UnaryTraitKind::IsAggregate:
         /* [ext:clang_type_traits] a GNU or ext vector is one too */
-        answer = array || (is_class && is_aggregate(c)) ||
+        answer = array || (is_class && is_aggregate(class_of(c))) ||
                  kind == Type::Kind::Vector || kind == Type::Kind::ExtVector;
         return true;
     case UnaryTraitKind::IsEmpty:
@@ -603,7 +603,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
             return true;
         }
         answer = class_trivially_copyable(class_of(c)) &&
-                 trivial_default_constructor(c);
+                 trivial_default_constructor(class_of(c));
         return true;
     case UnaryTraitKind::IsTriviallyCopyable:
         if (!is_class) {
@@ -636,8 +636,8 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                 UnaryTraitKind::HasTrivialDestructor) {
                 answer = trivial_or_deleted_destructor(class_of(c));
             } else {
-                answer =
-                    class_destructible(class_of(c), throws) && !destroys(c);
+                answer = class_destructible(class_of(c), throws) &&
+                         !destroys(class_of(c));
             }
         }
         return true;
@@ -1100,7 +1100,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
         const Entity &b = entity_table[base_index];
         EntityIndex bc = type_table[b.type.unqualified()].entity;
         /* an empty base has no bytes of its own */
-        if (empty_class(bc))
+        if (empty_class(class_of(bc)))
             continue;
         bool sub = false;
         uint64_t covered = 0;
@@ -1525,7 +1525,8 @@ bool SemanticAnalysis::destroyed_by_callee(QualifiedType t) const
     const struct Type &r = type_table[t.unqualified()];
     return r.kind == Type::Kind::ClassType &&
            entity_table[r.entity].kind == Entity::Kind::ClassType &&
-           destroys(r.entity) && passes_in_registers(class_of(r.entity));
+           destroys(class_of(r.entity)) &&
+           passes_in_registers(class_of(r.entity));
 }
 
 /* the automatic variable a return statement's operand copies (a copy
@@ -1734,7 +1735,8 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
        ([class.copy.ctor]/6, [class.copy.assign]/2) unless that is
        defaulted too (deletion by a base or member is theirs to answer,
        below) */
-    const sema::Class cls2 = class_of(c);
+    const sema::Class cls3 = class_of(c);
+    const sema::Class cls2 = cls3;
     const bool moves = defaults_member(cls2, ImplicitMember::MoveConstructor);
     const bool copies = defaults_member(cls2, ImplicitMember::CopyConstructor);
     if (cpp26 && moves &&
@@ -1758,7 +1760,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         return false;
     }
     OwnedArray<EntityIndex> constructors;
-    special_members(c, ImplicitMember::CopyConstructor, constructors);
+    special_members(cls3, ImplicitMember::CopyConstructor, constructors);
     if (!defaulted_pair && !cpp26 && !constructors.empty() &&
         entity_table[constructors[0]].deleted) {
         known = false;

@@ -768,7 +768,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes) {
         EntityIndex kd = entity_table[k].details().destructor;
-        if (!(subobject_destructor_inaccessible(c, k) ||
+        if (!(subobject_destructor_inaccessible(c, class_of(k)) ||
               (kd && entity_table[kd].deleted)))
             continue;
         EntityIndex own = entity_table[c].details().destructor;
@@ -1306,7 +1306,8 @@ bool SemanticAnalysis::destructor_vtable_store_unneeded(sema::Class c)
         return true;
     for (EntityIndex member : c.data_members()) {
         EntityIndex k = element_class(entity_table[member].type);
-        if (k && entity_table[k].kind == Entity::Kind::ClassType && destroys(k))
+        if (k && entity_table[k].kind == Entity::Kind::ClassType &&
+            destroys(class_of(k)))
             return false;
     }
     return true;

@@ -542,7 +542,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
              k && entity_table[k].kind == Entity::Kind::ClassType;
              k = entity_table[k].enclosing) {
             bool ambiguous = false;
-            if (class_member_lookup(k, name, ambiguous) == found.entity &&
+            if (class_member_lookup(class_of(k), name, ambiguous) ==
+                    found.entity &&
                 !ambiguous)
                 considered = true;
         }
@@ -1469,7 +1470,7 @@ bool SemanticAnalysis::friend_conversion_known(EntityIndex k) const
         !entity_table[k].defined || base_has_conversion_functions(class_of(k)))
         return false;
     bool templates = false;
-    for (EntityIndex o : overloads_of(own_conversion_functions(k)))
+    for (EntityIndex o : overloads_of(own_conversion_functions(class_of(k))))
         templates = templates || entity_table[o].kind != Entity::Kind::Function;
     return !templates;
 }
@@ -1523,7 +1524,8 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "a friend conversion function of an unhandled form");
         QualifiedType to;
         VTRY(cr, qualified_conversion_type(n, conversion, to));
-        for (EntityIndex o : overloads_of(own_conversion_functions(k)))
+        for (EntityIndex o :
+             overloads_of(own_conversion_functions(class_of(k))))
             if (entity_table[o].kind == Entity::Kind::Function &&
                 type_table[entity_table[o].type.unqualified()].operand == to &&
                 entity_table[o].has_qualifiers(function_cv, function_ref))
