@@ -137,13 +137,13 @@ AnalysisResult SemanticAnalysis::class_specifier(ClassSpecifier n,
         if (!e) {
             e = entity_table.make(Entity::Kind::None, name, held_in);
             entity_table.bind(held_in, name, e);
-            note_held(e);
+            note_held(declared_of(e));
         } else if (Optional<sema::Class> declared = as_class(e);
                    declared && !declared->complete()) {
             /* (a complete class, a second definition of which is the
                error, stays the class it is: others derive from it) */
             entity_table[e].kind = Entity::Kind::None;
-            note_held(e);
+            note_held(declared_of(e));
         }
         break;
     }
@@ -744,7 +744,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    incomplete from here on */
                 if (declared) {
                     entity_table[y].kind = Entity::Kind::None;
-                    note_held(y);
+                    note_held(declared_of(y));
                     entity_table.set(entity_table[y], &EntityDetails::size, 0);
                 }
                 return not_supported_because(
@@ -865,7 +865,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 } else if (!directly ||
                            !current_scope.encloses(found.found_in)) {
                     entity_table[found.entity].kind = Entity::Kind::None;
-                    note_held(found.entity);
+                    note_held(declared_of(found.entity));
                     entity_table.set(entity_table[found.entity],
                                      &EntityDetails::size, 0);
                     return not_supported_because(n, "class.pre",
@@ -2901,7 +2901,7 @@ SemanticAnalysis::member_declaration(sema::Class c, MemberDeclaration m,
                     EntityIndex held =
                         entity_table.make(Entity::Kind::None, name, c);
                     entity_table.bind(c, name, held);
-                    note_held(held);
+                    note_held(declared_of(held));
                 }
                 return r;
             }
@@ -3575,7 +3575,7 @@ AnalysisResult SemanticAnalysis::held_property(SyntaxRef declaration,
     const EntityIndex e = entity_table.make(Entity::Kind::None, name, c);
     entity_table.bind(c, name, e);
     entity_table.set(entity_table[e], &EntityDetails::held_because, "ext.gnu");
-    note_held(e);
+    note_held(declared_of(e));
     last_declared = e;
     /* its accessors' names: property ( get = NAME , put = NAME ) */
     MsPropertyAccessors accessors;

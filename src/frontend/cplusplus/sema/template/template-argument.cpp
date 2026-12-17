@@ -1220,7 +1220,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         }
         if (EntityIndex named =
                 placeholder_class_template(entity_table[p].type)) {
-            if (!specializes_placeholder_template(named, deduced))
+            if (!specializes_placeholder_template(declared_of(named), deduced))
                 return not_supported_because(
                     at, "dcl.type.class.deduct",
                     "class template argument deduction for a template "

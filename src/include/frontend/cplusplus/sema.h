@@ -4125,7 +4125,7 @@ class SemanticAnalysis
     /* e was just held by the declaration being analysed (a template's:
        held_by_template): that declaration gives it its reason when it is
        refused */
-    void note_held(EntityIndex e);
+    void note_held(sema::Declared e);
     void note_unknown_scope(sema::Scope scope);
     EntityIndex make_held_name(uint32_t name, sema::Scope scope);
     bool declared_by(sema::Declared e, SyntaxRef node) const;
@@ -5428,7 +5428,7 @@ class SemanticAnalysis
     /* whether deduced is a specialization of the class template that
        named_template names: the one case in which deducing as for auto
        gives what [over.match.class.deduct] does */
-    bool specializes_placeholder_template(EntityIndex named_template,
+    bool specializes_placeholder_template(sema::Declared named_template,
                                           QualifiedType deduced);
     bool contains_placeholder(QualifiedType t,
                               Optional<bool &> decltype_auto = {},
@@ -5700,7 +5700,7 @@ class SemanticAnalysis
                                       ExpressionMeaning &m);
     /* [expr.prim.id]: the expression that names the entity e, found by
        lookup of the identifier t */
-    AnalysisResult address_parameter(TokenIndex t, EntityIndex parameter,
+    AnalysisResult address_parameter(TokenIndex t, sema::Declared parameter,
                                      ExpressionMeaning &m);
     AnalysisResult named_entity(TokenIndex t, EntityIndex e,
                                 ExpressionMeaning &m, bool record_use = true);
@@ -7727,7 +7727,7 @@ class SemanticAnalysis
                                         uint32_t own_name);
     uint32_t explicit_object_members(EntityIndex held);
     AnalysisResult explicit_member_template_call(
-        SyntaxRef n, EntityIndex held, const ExpressionMeaning &object,
+        SyntaxRef n, sema::Declared held, const ExpressionMeaning &object,
         const OwnedArray<SyntaxElement> &arguments,
         OwnedArray<ExpressionMeaning> &early,
         Optional<const OwnedArray<SyntaxElement> &> written,
@@ -9326,16 +9326,16 @@ class SemanticAnalysis
                            const OwnedArray<bool> &expansion, size_t from,
                            OwnedArray<QualifiedType> &types, bool &dependent);
     enum class CommonFound : uint8_t { None, Found };
-    AnalysisResult common_type_of(SyntaxRef id, EntityIndex base,
+    AnalysisResult common_type_of(SyntaxRef id, sema::Declared base,
                                   const QualifiedType *types, uint32_t count,
                                   CommonFound &found, QualifiedType &out);
-    AnalysisResult common_type_pair(SyntaxRef id, EntityIndex base,
+    AnalysisResult common_type_pair(SyntaxRef id, sema::Declared base,
                                     QualifiedType a, QualifiedType b,
                                     CommonFound &found, QualifiedType &out);
     AnalysisResult common_conditional(SyntaxRef id, QualifiedType a,
                                       QualifiedType b, CommonFound &found,
                                       QualifiedType &out);
-    AnalysisResult template_with_types(SyntaxRef id, EntityIndex named,
+    AnalysisResult template_with_types(SyntaxRef id, sema::Declared named,
                                        const QualifiedType *types,
                                        uint32_t count, TypeIndex &type);
     QualifiedType decayed(QualifiedType t);
@@ -9572,7 +9572,7 @@ class SemanticAnalysis
                                 const OwnedBuffer &version, const Specified &s,
                                 bool definition) const;
     Optional<sema::Function> property_accessor(sema::Class c, uint32_t name);
-    AnalysisResult property_use(SyntaxElement name, EntityIndex property,
+    AnalysisResult property_use(SyntaxElement name, sema::Declared property,
                                 ExpressionMeaning &m);
     /* the assignment or increment whose operand is analysed now, while a
        property there may stand for the whole expression (the put= call);
@@ -10154,7 +10154,7 @@ class SemanticAnalysis
                          OwnedArray<bool> &set);
     bool integral_value_converts(uint64_t v, QualifiedType from,
                                  QualifiedType to, uint64_t &out) const;
-    bool deduce_bound(EntityIndex parameter, uint64_t bound,
+    bool deduce_bound(sema::Declared parameter, uint64_t bound,
                       OwnedArray<TemplateArgument> &deduced,
                       OwnedArray<bool> &set,
                       FundamentalType source_type = FundamentalType::None);
@@ -11404,7 +11404,7 @@ class SemanticAnalysis
         OwnedArray<OverloadCandidate> &candidates,
         Optional<OwnedArray<uint32_t> &> first_arguments = {}) const;
     AnalysisResult member_template_candidates(
-        SyntaxRef n, EntityIndex held, bool with_object,
+        SyntaxRef n, sema::Declared held, bool with_object,
         CheckedSpan<const ExpressionMeaning> arguments,
         OwnedArray<OverloadCandidate> &candidates,
         Optional<OwnedArray<uint32_t> &> first_arguments = {},
@@ -11583,7 +11583,7 @@ class SemanticAnalysis
                                        sema::Function f) const;
     /* whether a conversion function template of c may be a candidate of a
        copy-initialization: not declared explicit */
-    bool implicit_conversion_template(EntityIndex held);
+    bool implicit_conversion_template(sema::Declared held);
     /* whether class c or a base class of it declares a conversion
        function ([class.conv.fct]/4: "Conversion functions are
        inherited") */

@@ -138,7 +138,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         }
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             address_parameter_type(ue.type))
-            return address_parameter(t, found.unknown_entity, m);
+            return address_parameter(t, declared_of(found.unknown_entity), m);
     }
     /* [temp.names]/1, [temp.variable]: a variable template's name is no
        expression without its template arguments (clang's "use of variable
@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         if (property) {
             VTRY(r, this_object(t, m));
             return property_use(SyntaxElement::from_token(t),
-                                found.unknown_entity, m);
+                                declared_of(found.unknown_entity), m);
         }
     }
     if (!e) {
@@ -318,7 +318,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
  * argument was written.
  */
 AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
-                                                   EntityIndex parameter,
+                                                   sema::Declared parameter,
                                                    ExpressionMeaning &m)
 {
     QualifiedType to = entity_table[parameter].type;
@@ -903,7 +903,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         for (const MsPropertyAccessors &a : ms_properties)
             if (a.property == found.unknown_entity) {
                 VTRY(r, this_object(n.first_token(), m));
-                return property_use(n, found.unknown_entity, m);
+                return property_use(n, declared_of(found.unknown_entity), m);
             }
     /* [temp.names]/1, [temp.variable]: a variable template's name is no
        expression without its template arguments (in a requirement or a

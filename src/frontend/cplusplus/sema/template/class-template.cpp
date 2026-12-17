@@ -334,7 +334,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     if (held) {
         record.unusable = true;
         entity_table[held].kind = Entity::Kind::None;
-        note_held(held);
+        note_held(declared_of(held));
         entity_table[held].held_by_template = true;
         for (FunctionTemplate &other : function_templates)
             if (other.name == held)

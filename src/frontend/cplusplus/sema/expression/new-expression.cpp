@@ -329,7 +329,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
         OwnedArray<TemplateArgument> all;
         if (in_class)
             VTRY_SET(r, member_template_candidates(
-                            n, templates, false,
+                            n, declared_of(templates), false,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else {
@@ -851,7 +851,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            [static] candidates without an object */
         if (templates && in_class)
             VTRY_SET(r, member_template_candidates(
-                            n, templates, false,
+                            n, declared_of(templates), false,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else if (templates) {

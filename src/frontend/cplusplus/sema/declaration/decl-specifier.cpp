@@ -277,7 +277,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                               current_scope);
                     entity_table.bind(current_scope, name, found);
                 }
-                note_held(found);
+                note_held(declared_of(found));
                 break;
             }
         }

@@ -55,7 +55,7 @@ EntityIndex SemanticAnalysis::placeholder_class_template(QualifiedType t) const
 }
 
 bool SemanticAnalysis::specializes_placeholder_template(
-    EntityIndex named_template, QualifiedType deduced)
+    sema::Declared named_template, QualifiedType deduced)
 {
     const struct Type &r = type_table[deduced.unqualified()];
     if (r.kind != Type::Kind::ClassType ||
@@ -519,7 +519,8 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
        where the initializer is a specialization of the template already;
        anything else needs the guides ([over.match.class.deduct]) */
     if (EntityIndex template_name = placeholder_class_template(declared)) {
-        if (!specializes_placeholder_template(template_name, replacement))
+        if (!specializes_placeholder_template(declared_of(template_name),
+                                              replacement))
             return not_supported_because(
                 at, "dcl.type.class.deduct",
                 "class template argument deduction in this context");

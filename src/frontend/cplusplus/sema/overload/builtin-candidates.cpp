@@ -165,8 +165,8 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
     }
     types.any_arithmetic = arithmetic > 1;
     for (EntityIndex held : templates)
-        types.any_arithmetic =
-            types.any_arithmetic || implicit_conversion_template(held);
+        types.any_arithmetic = types.any_arithmetic ||
+                               implicit_conversion_template(declared_of(held));
     return AnalysisResult::WellFormed;
 }
 

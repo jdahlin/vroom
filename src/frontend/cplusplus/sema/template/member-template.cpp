@@ -432,7 +432,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
  * candidate's complete arguments start in all, as template_candidates.
  */
 AnalysisResult SemanticAnalysis::member_template_candidates(
-    SyntaxRef n, EntityIndex held, bool with_object,
+    SyntaxRef n, sema::Declared held, bool with_object,
     CheckedSpan<const ExpressionMeaning> arguments,
     OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments,
@@ -695,7 +695,7 @@ uint32_t SemanticAnalysis::explicit_object_members(EntityIndex held)
  * chosen is called as a static member.
  */
 AnalysisResult SemanticAnalysis::explicit_member_template_call(
-    SyntaxRef n, EntityIndex held, const ExpressionMeaning &object,
+    SyntaxRef n, sema::Declared held, const ExpressionMeaning &object,
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early,
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at,
@@ -758,8 +758,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
                 "called with a braced argument");
         if (kind)
             return explicit_member_template_call(
-                n, held, object.value(), arguments, early, written, written_at,
-                m, index_of(through));
+                n, declared_of(held), object.value(), arguments, early, written,
+                written_at, m, index_of(through));
     }
     OwnedArray<OverloadCandidate> candidates;
     OwnedArray<uint32_t> first_arguments;
@@ -781,8 +781,9 @@ AnalysisResult SemanticAnalysis::member_template_call(
     uint32_t argument_failures = deduction_argument_failures;
     uint32_t call_failures = deduction_call_failures;
     VTRY(r, member_template_candidates(
-                n, templates, object.has_value(), {early.data(), early.size()},
-                candidates, first_arguments, all, written, written_at));
+                n, declared_of(templates), object.has_value(),
+                {early.data(), early.size()}, candidates, first_arguments, all,
+                written, written_at));
     if (candidates.empty()) {
         /* [temp.deduct]/8: no specialization was formed; in an immediate
            context this is a substitution failure. */

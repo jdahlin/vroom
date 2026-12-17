@@ -692,7 +692,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                converted to the parameter's type; one it does not fit
                fails (clang: "cannot be narrowed") */
             if (!ar.bound_known || ar.entity ||
-                !deduce_bound(pr.entity, ar.bound, deduced, set))
+                !deduce_bound(declared_of(pr.entity), ar.bound, deduced, set))
                 return false;
         } else if (pr.bound_known != ar.bound_known || pr.bound != ar.bound ||
                    ar.entity) {
@@ -709,7 +709,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             return false;
         }
         if (pr.entity) {
-            if (!deduce_bound(pr.entity, ar.bound, deduced, set))
+            if (!deduce_bound(declared_of(pr.entity), ar.bound, deduced, set))
                 return false;
         } else if (pr.bound != ar.bound || ar.entity) {
             return false;
@@ -724,14 +724,16 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             return false;
         }
         if (pr.entity) {
-            if (!deduce_bound(pr.entity, ar.bound & 0xffffffff, deduced, set))
+            if (!deduce_bound(declared_of(pr.entity), ar.bound & 0xffffffff,
+                              deduced, set))
                 return false;
         } else if ((pr.bound & 0xffffffff) != (ar.bound & 0xffffffff) ||
                    ar.entity) {
             return false;
         }
         if (pr.second_entity) {
-            if (!deduce_bound(pr.second_entity, ar.bound >> 32, deduced, set))
+            if (!deduce_bound(declared_of(pr.second_entity), ar.bound >> 32,
+                              deduced, set))
                 return false;
         } else if ((pr.bound >> 32) != (ar.bound >> 32) || ar.second_entity) {
             return false;
@@ -752,8 +754,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         if (!matching_declaration && !ordering_dependent_noexcept) {
             if (pr.dependent_noexcept) {
                 if (pr.entity && !ar.dependent_noexcept) {
-                    if (!deduce_bound(pr.entity, ar.non_throwing, deduced, set,
-                                      FundamentalType::Bool))
+                    if (!deduce_bound(declared_of(pr.entity), ar.non_throwing,
+                                      deduced, set, FundamentalType::Bool))
                         return false;
                 }
             } else if (ar.dependent_noexcept ||
@@ -1000,7 +1002,7 @@ bool SemanticAnalysis::integral_value_converts(uint64_t v, QualifiedType from,
     return true;
 }
 
-bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
+bool SemanticAnalysis::deduce_bound(sema::Declared parameter, uint64_t bound,
                                     OwnedArray<TemplateArgument> &deduced,
                                     OwnedArray<bool> &set,
                                     FundamentalType source_type)
@@ -1544,7 +1546,7 @@ int SemanticAnalysis::deduce_from_braced_list(
     /* a specified N is not deduced from the length: the list may be
        shorter */
     if (bound_parameter && entity_table[pr.entity].value >= first_deducible &&
-        !deduce_bound(pr.entity, m.braced_count, deduced, set))
+        !deduce_bound(declared_of(pr.entity), m.braced_count, deduced, set))
         return -1;
     return 1;
 }

@@ -633,7 +633,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         if (r != AnalysisResult::WellFormed)
             for (uint32_t k = 0; k < count; k++) {
                 entity_table[first_binding + k].kind = Entity::Kind::None;
-                note_held(first_binding + k);
+                note_held(declared_of(first_binding + k));
             }
         return r;
     };

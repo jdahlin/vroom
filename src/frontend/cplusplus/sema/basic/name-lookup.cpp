@@ -140,7 +140,7 @@ SemanticAnalysis::unknown_name_subclause(EntityIndex e,
     return otherwise;
 }
 
-void SemanticAnalysis::note_held(EntityIndex e)
+void SemanticAnalysis::note_held(sema::Declared e)
 {
     held_pending.append(e);
     /* a local declaration refused inside a body: the names after it need
@@ -170,7 +170,7 @@ EntityIndex SemanticAnalysis::make_held_name(uint32_t name, sema::Scope scope)
 {
     EntityIndex held = entity_table.make(Entity::Kind::None, name, scope);
     entity_table[held].held_by_template = true;
-    note_held(held);
+    note_held(declared_of(held));
     return held;
 }
 

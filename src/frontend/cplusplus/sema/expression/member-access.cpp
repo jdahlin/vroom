@@ -1162,7 +1162,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         /* [ext:microsoft_declspec] a property, whose use has no rules */
         if (e && entity_table[e].kind == Entity::Kind::None &&
             entity_table[e].details().held_because[0])
-            return property_use(n, e, m);
+            return property_use(n, declared_of(e), m);
         return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,
@@ -1449,7 +1449,7 @@ Optional<sema::Function> SemanticAnalysis::property_accessor(sema::Class c,
 }
 
 AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
-                                              EntityIndex property,
+                                              sema::Declared property,
                                               ExpressionMeaning &m)
 {
     /* (a name alone is reported at its declaration, as other tokens) */

@@ -1277,8 +1277,8 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
     }
     CommonFound found = CommonFound::None;
     QualifiedType c;
-    VTRY_SET(r, common_type_of(id, templates[0], types.data(), types.size(),
-                               found, c));
+    VTRY_SET(r, common_type_of(id, declared_of(templates[0]), types.data(),
+                               types.size(), found, c));
     if (found == CommonFound::None) {
         if (empty.cv())
             return not_supported_because(
@@ -1288,7 +1288,7 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
         type = empty.unqualified();
         return AnalysisResult::WellFormed;
     }
-    return template_with_types(id, templates[1], &c, 1, type);
+    return template_with_types(id, declared_of(templates[1]), &c, 1, type);
 }
 
 /*
@@ -1571,11 +1571,10 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
 }
 
 /* [meta.trans.other]/3: the common type of count types */
-AnalysisResult SemanticAnalysis::common_type_of(SyntaxRef id, EntityIndex base,
-                                                const QualifiedType *types,
-                                                uint32_t count,
-                                                CommonFound &found,
-                                                QualifiedType &out)
+AnalysisResult
+SemanticAnalysis::common_type_of(SyntaxRef id, sema::Declared base,
+                                 const QualifiedType *types, uint32_t count,
+                                 CommonFound &found, QualifiedType &out)
 {
     found = CommonFound::None;
     /* /3.1: "If sizeof...(T) is zero, there shall be no member type." */
@@ -1621,7 +1620,7 @@ AnalysisResult SemanticAnalysis::common_type_of(SyntaxRef id, EntityIndex base,
 
 /* [meta.trans.other]/3.3: the common type of two types */
 AnalysisResult
-SemanticAnalysis::common_type_pair(SyntaxRef id, EntityIndex base,
+SemanticAnalysis::common_type_pair(SyntaxRef id, sema::Declared base,
                                    QualifiedType a, QualifiedType b,
                                    CommonFound &found, QualifiedType &out)
 {
@@ -1746,7 +1745,7 @@ AnalysisResult SemanticAnalysis::common_conditional(SyntaxRef id,
 /* the type the template named (a class or alias template) denotes with
    type arguments, its last parameter a pack taking the rest */
 AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
-                                                     EntityIndex named,
+                                                     sema::Declared named,
                                                      const QualifiedType *types,
                                                      uint32_t count,
                                                      TypeIndex &type)

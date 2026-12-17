@@ -94,7 +94,8 @@ cxx-mangle, cxx-mangle-unit, cxx-run at -O0 and -O2) and CI with gcc 14.
 
 139 parameters are probed and still EntityIndex.  Done: the three of an
 enumerator (sema::Enumerator).  Left, each needing a decision:
-- only none (14): likely dead parameters; remove rather than type;
+- held entities (Kind::None, a refused declaration): 11 take
+  sema::Declared; three test for none or reassign, left;
 - block scope or none (6), class/namespace/block scope (4): need a scope
   handle that can be a block;
 - function or none (7) and classes (7) that the converter excluded because

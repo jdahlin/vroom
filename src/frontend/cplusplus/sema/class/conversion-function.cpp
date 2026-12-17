@@ -681,7 +681,7 @@ bool SemanticAnalysis::conversion_template_explicit(TemplateRef g)
     return false;
 }
 
-bool SemanticAnalysis::implicit_conversion_template(EntityIndex held)
+bool SemanticAnalysis::implicit_conversion_template(sema::Declared held)
 {
     OwnedArray<TemplateRef> group;
     function_template_overloads(held, group);

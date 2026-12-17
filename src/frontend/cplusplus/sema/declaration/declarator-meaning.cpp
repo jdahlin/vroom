@@ -1182,7 +1182,7 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                     EntityIndex e = entity_table.make(Entity::Kind::None, name,
                                                       current_scope);
                     entity_table.bind(current_scope, name, e);
-                    note_held(e);
+                    note_held(declared_of(e));
                 } else if (auto enumeration = as_enumeration(found)) {
                     if (!enumeration->defined())
                         enumeration->abandon();
@@ -1822,7 +1822,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             EntityIndex e =
                 entity_table.make(Entity::Kind::None, name, current_scope);
             entity_table.bind(current_scope, name, e);
-            note_held(e);
+            note_held(declared_of(e));
             continue;
         }
         if (found &&
@@ -1838,7 +1838,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             EntityIndex e =
                 entity_table.make(Entity::Kind::None, name, current_scope);
             entity_table[e].held_by_template = by_template;
-            note_held(e);
+            note_held(declared_of(e));
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
                              found);
             entity_table.bind(current_scope, name, e);
@@ -1860,7 +1860,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                 entity_table[found].kind = Entity::Kind::None;
                 if (by_template)
                     entity_table[found].held_by_template = true;
-                note_held(found);
+                note_held(declared_of(found));
                 /* a function template's name declared again (an explicit
                    specialization, an overload): its calls need more than
                    the template */
@@ -1873,7 +1873,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         EntityIndex e =
             entity_table.make(Entity::Kind::None, name, current_scope);
         entity_table[e].held_by_template = by_template;
-        note_held(e);
+        note_held(declared_of(e));
         entity_table.bind(current_scope, name, e);
     }
 }

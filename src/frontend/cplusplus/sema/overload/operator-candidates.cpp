@@ -46,7 +46,7 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[overload].conversion_function) {
             if (explicit_counts || !member_function_template_of(overload) ||
-                implicit_conversion_template(overload))
+                implicit_conversion_template(declared_of(overload)))
                 return true;
             continue;
         }
@@ -63,7 +63,7 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
     if (!visible_conversion_functions(c, functions, templates))
         return true;
     for (EntityIndex held : templates)
-        if (explicit_counts || implicit_conversion_template(held))
+        if (explicit_counts || implicit_conversion_template(declared_of(held)))
             return true;
     return false;
 }
@@ -287,7 +287,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     rest.append(integer_constant(FundamentalType::Int, 0, at));
                 size_t first = candidates.size();
                 VTRY(r, member_template_candidates(
-                            n, templates, !explicit_members,
+                            n, declared_of(templates), !explicit_members,
                             {rest.data(), rest.size()}, candidates));
                 for (size_t i = first; i < candidates.size(); i++) {
                     candidates[i].rewritten = rewritten;
