@@ -547,7 +547,6 @@ bool SemanticAnalysis::in_dependent_base_only(sema::Class c, uint32_t name,
                                               bool &unknown) const
 {
     unknown = false;
-    const Entity x = entity_table[c];
     bool dependent = false;
     for (sema::Base base_index : c.bases())
         if (base_index.dependent())
@@ -737,7 +736,8 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
         nodes[i].first_base = first;
         nodes[i].base_count = count;
         uint32_t k = 0;
-        for (sema::Base b : class_of(of).bases()) {
+        const auto walked_class = class_of(of);
+        for (sema::Base b : walked_class.bases()) {
             EntityIndex base_of = b.cls();
             uint32_t node = UINT32_MAX;
             if (b.is_virtual())
@@ -1462,7 +1462,8 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
             if (!derived && base_subobjects(enc, cur_class) > 0)
                 derived = true;
         }
-        for (sema::Base b : class_of(cur_class).bases()) {
+        const auto walked_class = class_of(cur_class);
+        for (sema::Base b : walked_class.bases()) {
             Access acc = b.access();
             if (acc == Access::Private && !inside)
                 continue;

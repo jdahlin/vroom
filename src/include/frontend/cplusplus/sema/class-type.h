@@ -56,7 +56,7 @@ struct DataMemberSteps {
     static Field value(const Source &s, Position p);
     static Position step(const Source &s, Position p)
     {
-        return first_from(s, {p.at + 1, p.end});
+        return first_from(s, {.at = p.at + 1, .end = p.end});
     }
     static Position first_from(const Source &s, Position p);
 };

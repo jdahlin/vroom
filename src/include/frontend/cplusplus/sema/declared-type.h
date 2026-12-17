@@ -20,7 +20,7 @@
 namespace cplusplus
 {
 class SemanticAnalysis;
-}
+} // namespace cplusplus
 
 namespace cplusplus::sema
 {

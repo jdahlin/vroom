@@ -174,7 +174,8 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                 return not_supported_because(n, "meta.rel",
                                              "a virtual-base-of trait with a "
                                              "derived class that has no size");
-            for (sema::Class base : class_of(dk.entity).virtual_base_classes())
+            const auto walked_class = class_of(dk.entity);
+            for (sema::Class base : walked_class.virtual_base_classes())
                 if (base.index() == bk.entity)
                     value = true;
         } else if (bk.entity == dk.entity) {
@@ -558,8 +559,8 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                      operator_name(PreprocessingOpOrPunc::EqualEqual)))) {
                 if (entity_table[overload].kind != Entity::Kind::Function)
                     return false;
-                for (QualifiedType parameter :
-                     signature(overload).parameters()) {
+                const auto walked_signature = signature(overload);
+                for (QualifiedType parameter : walked_signature.parameters()) {
                     QualifiedType p = referenced_type(parameter);
                     if (p.unqualified() == t.unqualified())
                         answer = false;
@@ -734,7 +735,8 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
        size ([[no_unique_address]] of an empty class) may be at offset zero
        wherever it is declared, and is in M(X) too (clang's IsZeroSize) */
     bool first = true;
-    for (sema::Field field : class_of(owner).data_members()) {
+    const auto walked_class = class_of(owner);
+    for (sema::Field field : walked_class.data_members()) {
         if (field.unnamed_bit_field())
             continue;
         Optional<sema::Class> of = as_class(field.type());
@@ -809,14 +811,16 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
             for (TypeIndex f : forbidden)
                 if (entity_table[k].type.unqualified() == f)
                     return true;
-        for (EntityIndex k : classes)
-            for (sema::Field field : class_of(k).data_members()) {
+        for (EntityIndex k : classes) {
+            const auto walked_class = class_of(k);
+            for (sema::Field field : walked_class.data_members()) {
                 Access access = field.access();
                 if (!first_access)
                     first_access = access;
                 else if (access != first_access.value())
                     return true;
             }
+        }
     }
     answer = true;
     return true;

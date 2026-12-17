@@ -147,8 +147,9 @@ inline DataMembers Class::data_members() const
     const Entity &x = entity();
     uint32_t end = x.first_member + x.member_count;
     return {*analysis,
-            DataMemberSteps::first_from(*analysis, {x.first_member, end}),
-            {end, end}};
+            DataMemberSteps::first_from(*analysis,
+                                        {.at = x.first_member, .end = end}),
+            {.at = end, .end = end}};
 }
 
 inline EntityIndex BaseClassSteps::class_at(const Source &s, Position p)
@@ -173,17 +174,18 @@ inline BaseClasses Class::base_classes() const
     const EntityDetails &d = entity().details();
     uint32_t end = d.first_base + d.base_count;
     return {*analysis,
-            BaseClassSteps::first_from(*analysis, {{d.first_base, end}, false}),
-            {{end, end}, false}};
+            BaseClassSteps::first_from(
+                *analysis, {{.at = d.first_base, .end = end}, false}),
+            {{.at = end, .end = end}, false}};
 }
 inline BaseClasses Class::virtual_base_classes() const
 {
     const EntityDetails &d = entity().details();
     uint32_t end = d.first_virtual_base + d.virtual_base_count;
     return {*analysis,
-            BaseClassSteps::first_from(*analysis,
-                                       {{d.first_virtual_base, end}, true}),
-            {{end, end}, true}};
+            BaseClassSteps::first_from(
+                *analysis, {{.at = d.first_virtual_base, .end = end}, true}),
+            {{.at = end, .end = end}, true}};
 }
 
 inline EntityIndex SubobjectSteps::value(const Source &s, Position p)
@@ -209,8 +211,9 @@ inline DirectSubobjects Class::direct_subobjects() const
     const Entity &x = entity();
     uint32_t bases = x.details().base_count;
     return {*analysis,
-            SubobjectSteps::first_from(*analysis, {id, 0, bases}),
-            {id, bases + x.member_count, bases}};
+            SubobjectSteps::first_from(*analysis,
+                                       {.c = id, .at = 0, .bases = bases}),
+            {.c = id, .at = bases + x.member_count, .bases = bases}};
 }
 
 } // namespace cplusplus::sema
@@ -231,7 +234,7 @@ inline sema::Class SemanticAnalysis::class_of(EntityIndex e) const
        working on it goes on) */
     VCHECK(e && (entity_table[e].kind == Entity::Kind::ClassType ||
                  entity_table[e].kind == Entity::Kind::None));
-    return sema::Class(*this, e);
+    return {*this, e};
 }
 
 inline Optional<sema::Class>

@@ -6607,8 +6607,8 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
                 if (m.virtual_base) {
                     bool found = false;
                     TypeIndex vt = m.type.unqualified();
-                    for (EntityIndex vbi :
-                         class_of(root_class).virtual_bases()) {
+                    const auto walked_class = class_of(root_class);
+                    for (EntityIndex vbi : walked_class.virtual_bases()) {
                         const Entity &vb = entity_table[vbi];
                         if (vb.type.unqualified() == vt) {
                             offsets[c] += vb.details().offset;
@@ -7535,7 +7535,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 EntityIndex base_member;
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
                     /* (bases_of: the members leave the empty ones out) */
-                    for (sema::Base m : class_of(c_ent).bases()) {
+                    const auto walked_class = class_of(c_ent);
+                    for (sema::Base m : walked_class.bases()) {
                         if (base_member)
                             return;
                         if (m.access() != Access::Public)
@@ -10969,7 +10970,8 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
     auto search = [&](auto &self, EntityIndex c) -> void {
         if (paths > 1)
             return;
-        for (sema::Base b : class_of(c).bases()) {
+        const auto walked_class = class_of(c);
+        for (sema::Base b : walked_class.bases()) {
             EntityIndex bc = b.cls();
             path.append(b);
             if (bc == target.entity) {

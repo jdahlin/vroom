@@ -878,7 +878,8 @@ SemanticAnalysis::lookup_qualified(sema::Scope scope, uint32_t name,
                     e = c;
                     break;
                 }
-                for (sema::Base base : class_of(c).bases())
+                const auto walked_class = class_of(c);
+                for (sema::Base base : walked_class.bases())
                     work.append(type_table[base.type().unqualified()].entity);
             }
             if (e) {
@@ -1020,7 +1021,8 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
             if (!seen)
                 classes.append(x);
             add_namespace(entity_table[x].enclosing);
-            for (sema::Base base_index : class_of(x).bases())
+            const auto walked_class = class_of(x);
+            for (sema::Base base_index : walked_class.bases())
                 work.append(type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */

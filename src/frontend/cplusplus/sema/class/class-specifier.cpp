@@ -2413,7 +2413,8 @@ bool SemanticAnalysis::accessible(EntityIndex member,
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
             break;
-        for (sema::Base base_index : class_of(k).bases())
+        const auto walked_class = class_of(k);
+        for (sema::Base base_index : walked_class.bases())
             if (base_index.dependent())
                 argument_named = true;
     }
