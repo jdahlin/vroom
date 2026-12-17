@@ -195,7 +195,7 @@ pp::Context *pp_open(const pp::Opts *o)
         if (o->no_digraphs)
             mf = lex::file_without_digraphs(mf);
         if (pp::digit_separators(o))
-            mf = lex::file_digit_separators_remove(mf);
+            mf = lex::file_digit_separators_join(mf);
     } else {
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);

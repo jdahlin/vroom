@@ -1,6 +1,7 @@
 /* vcc preprocessor: #if expressions */
 #include "port/cpu.h"
 #include "pp-internal.h"
+#include <array>
 
 namespace pp
 {
@@ -183,10 +184,42 @@ struct IfEvaluation {
     bool failed;
 };
 
+/* C++: the alternative tokens ([lex.digraph]) are operators, not names */
+static void alternative_token_replace(pp::Ptok *t)
+{
+    struct Alternative {
+        const char *name;
+        uint8_t kind;
+    };
+    static constexpr auto alternatives = std::to_array<Alternative>({
+        {.name = "and", .kind = lex::LexTokenAmpersandAmpersand},
+        {.name = "and_eq", .kind = lex::LexTokenAmpersandEqual},
+        {.name = "bitand", .kind = lex::LexTokenAmpersand},
+        {.name = "bitor", .kind = lex::LexTokenPipe},
+        {.name = "compl", .kind = lex::LexTokenTilde},
+        {.name = "not", .kind = lex::LexTokenExclamation},
+        {.name = "not_eq", .kind = lex::LexTokenExclamationEqual},
+        {.name = "or", .kind = lex::LexTokenPipePipe},
+        {.name = "or_eq", .kind = lex::LexTokenPipeEqual},
+        {.name = "xor", .kind = lex::LexTokenCaret},
+        {.name = "xor_eq", .kind = lex::LexTokenCaretEqual},
+    });
+    const auto &entry = common::intern_ents[t->id];
+
+    for (const Alternative &a : alternatives)
+        if (entry.len == strlen(a.name) &&
+            !memcmp(entry.s, a.name, entry.len)) {
+            t->kind = a.kind;
+            return;
+        }
+}
+
 static void if_token_advance(pp::IfEvaluation *e)
 {
     e->previous_location = e->lookahead.loc;
     pp::token_expanded_next(e->p, &e->lookahead);
+    if (e->p->options->cxx && e->lookahead.kind == lex::LexTokenIdentifier)
+        pp::alternative_token_replace(&e->lookahead);
 }
 
 static pp::IfValue if_comma_parse(pp::IfEvaluation *e, bool live);

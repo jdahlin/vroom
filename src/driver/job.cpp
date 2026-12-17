@@ -148,9 +148,13 @@ static void job_pp_options_prepare(driver::Job *job,
     if (job->trigraphs >= 0) {
         job->pp_options.trigraphs = job->trigraphs;
     } else {
+        bool removed = job->standard == 23;
+
+        if (job->cxx) /* C++98 is 98; C++17 removed them */
+            removed = job->cxx >= 17 && job->cxx < 98;
         job->pp_options.trigraphs =
-            static_cast<int>(job->strict_standard && job->standard != 23);
-    } /* clang: strict modes before C23 */
+            static_cast<int>(job->strict_standard && !removed);
+    } /* clang: strict modes before C23 and C++17 */
     {
         const char *ep = driver::environment_get(env, "SOURCE_DATE_EPOCH");
         char *end;

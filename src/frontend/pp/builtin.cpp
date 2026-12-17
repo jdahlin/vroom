@@ -42,6 +42,18 @@ static void token_number_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
                   pp::PpTokenFlagNoExpand);
 }
 
+/* a feature test's answer: clang writes a version (201907L) as a long */
+static void token_answer_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
+{
+    pp::token_number_make(p, t, v);
+    if (v > 1) {
+        char *end = const_cast<char *>(t->s) + t->len;
+
+        *end = 'L';
+        t->len++;
+    }
+}
+
 static void token_string_make(pp::Context *p, pp::Ptok *t, const char *s,
                               size_t n)
 {
@@ -576,7 +588,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             PP_ERROR(p, t->loc, "malformed feature test");
             return 1;
         }
-        pp::token_number_make(
+        pp::token_answer_make(
             p, t,
             static_cast<unsigned long long>(
                 pp::feature_query_answer(p, m->builtin, buf.data(), t->loc)));

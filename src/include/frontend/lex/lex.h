@@ -162,8 +162,8 @@ const lex::File *file_from_text(const char *path, const char *text,
 /* f with trigraphs replaced (C phase 1), lexed into a new uncached file;
  * f itself when it has none */
 const lex::File *file_trigraphs_replace(const lex::File *f);
-/* C23: f with digit separators (1'000) dropped from pp-numbers, as lex_file_trigraphs_replace */
-const lex::File *file_digit_separators_remove(const lex::File *f);
+/* C23, C++14: f with tokens that take digit separators (1'000) into their pp-numbers */
+const lex::File *file_digit_separators_join(const lex::File *f);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
 void cache_flush(); /* only with no lookups in flight */
