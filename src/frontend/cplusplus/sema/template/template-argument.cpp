@@ -1430,7 +1430,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
        as the promoted underlying type (fmt's conditional_t<long_short,
        ...>, long_short an enumerator) */
     if (auto enumeration = enumeration_of(m.type)) {
-        const EnumProperties &en = enumeration->properties();
+        const EnumProperties &en = enumeration->properties(*this);
         if (!en.scoped && en.promoted != FundamentalType::None)
             m.type = QualifiedType::make(type_table.fundamental(en.promoted),
                                          cv_none);

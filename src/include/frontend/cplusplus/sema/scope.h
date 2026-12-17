@@ -9,61 +9,63 @@
 namespace cplusplus::sema
 {
 
-inline uint32_t Scope::name() const
+inline uint32_t Scope::name(const SemanticAnalysis &analysis) const
 {
     if (global())
         return 0;
-    return entity().name;
+    return entity(analysis).name;
 }
-inline Scope Scope::parent() const
+inline Scope Scope::parent(const SemanticAnalysis &analysis) const
 {
     if (global())
         return *this;
-    return analysis->scope_at(entity().enclosing);
+    return analysis.scope_at(entity(analysis).enclosing);
 }
 inline Entity &ScopeDeclaration::record() const
 {
     return writer->entity_table[index()];
 }
-inline bool Scope::namespace_scope() const
+inline bool Scope::namespace_scope(const SemanticAnalysis &analysis) const
 {
-    return global() || entity().kind == Entity::Kind::NamespaceEntity;
+    return global() || entity(analysis).kind == Entity::Kind::NamespaceEntity;
 }
-inline bool Scope::class_scope() const
+inline bool Scope::class_scope(const SemanticAnalysis &analysis) const
 {
-    return !global() && entity().kind == Entity::Kind::ClassType;
+    return !global() && entity(analysis).kind == Entity::Kind::ClassType;
 }
-inline Scope Scope::innermost_namespace() const
+inline Scope Scope::innermost_namespace(const SemanticAnalysis &analysis) const
 {
     Scope at = *this;
-    while (!at.namespace_scope())
-        at = at.parent();
+    while (!at.namespace_scope(analysis))
+        at = at.parent(analysis);
     return at;
 }
-inline bool Scope::inline_namespace() const
+inline bool Scope::inline_namespace(const SemanticAnalysis &analysis) const
 {
-    return !global() && namespace_scope() && entity().inline_;
+    return !global() && namespace_scope(analysis) && entity(analysis).inline_;
 }
-inline Scope Scope::outside_inline_namespaces() const
+inline Scope
+Scope::outside_inline_namespaces(const SemanticAnalysis &analysis) const
 {
     Scope at = *this;
-    while (at.inline_namespace())
-        at = at.parent();
+    while (at.inline_namespace(analysis))
+        at = at.parent(analysis);
     return at;
 }
-inline bool Scope::encloses(Scope inner) const
+inline bool Scope::encloses(const SemanticAnalysis &analysis, Scope inner) const
 {
-    for (;; inner = inner.parent()) {
+    for (;; inner = inner.parent(analysis)) {
         if (inner == *this)
             return true;
         if (inner.global())
             return false;
     }
 }
-inline bool Scope::within_unnamed_namespace() const
+inline bool
+Scope::within_unnamed_namespace(const SemanticAnalysis &analysis) const
 {
-    for (Scope at = *this; !at.global(); at = at.parent())
-        if (at.namespace_scope() && !at.name())
+    for (Scope at = *this; !at.global(); at = at.parent(analysis))
+        if (at.namespace_scope(analysis) && !at.name(analysis))
             return true;
     return false;
 }
@@ -84,14 +86,14 @@ namespace cplusplus
 inline Optional<sema::Scope> SemanticAnalysis::as_scope(EntityIndex e) const
 {
     if (!e)
-        return sema::Scope(*this, e);
+        return sema::Scope(sema::indexed, e);
     switch (entity_table[e].kind) {
     case Entity::Kind::NamespaceEntity:
     case Entity::Kind::ClassType:
     case Entity::Kind::Enumeration:
     case Entity::Kind::Function:
     case Entity::Kind::BlockScope:
-        return sema::Scope(*this, e);
+        return sema::Scope(sema::indexed, e);
     default:
         return {};
     }

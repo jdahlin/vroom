@@ -1226,7 +1226,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     /* [basic.scope.hiding]/2: a variable or function a using-declaration
        names hides the class or enumeration the name has in the block: kept
        for the lookups that ignore non-type names */
-    if (!scope.namespace_scope() &&
+    if (!scope.namespace_scope(*this) &&
         entity_table[scope].kind != Entity::Kind::ClassType &&
         (prior_kind == Entity::Kind::ClassType ||
          prior_kind == Entity::Kind::Enumeration) &&

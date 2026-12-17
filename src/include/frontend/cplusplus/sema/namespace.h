@@ -19,11 +19,11 @@ class Namespace : public Declared
         return a.id == b.id;
     }
     /* [namespace.def]/7 */
-    bool inline_namespace() const;
+    bool inline_namespace(const SemanticAnalysis &analysis) const;
     /* [basic.scope]: a namespace is a scope */
     operator Scope() const;
     /* [basic.scope]: the scope it introduces */
-    Scope scope() const;
+    Scope scope(const SemanticAnalysis &analysis) const;
 
   protected:
     using Declared::Declared;
@@ -43,17 +43,17 @@ class NamespaceDeclaration : public Declaring<Namespace>
     using Declaring::Declaring;
 };
 
-inline bool Namespace::inline_namespace() const
+inline bool Namespace::inline_namespace(const SemanticAnalysis &analysis) const
 {
-    return entity().inline_;
+    return entity(analysis).inline_;
 }
-inline Scope Namespace::scope() const
+inline Scope Namespace::scope(const SemanticAnalysis &analysis) const
 {
-    return analysis->scope_at(id);
+    return analysis.scope_at(id);
 }
 inline Namespace::operator Scope() const
 {
-    return {*analysis, id};
+    return {sema::indexed, id};
 }
 
 inline void NamespaceDeclaration::declare_inline() const

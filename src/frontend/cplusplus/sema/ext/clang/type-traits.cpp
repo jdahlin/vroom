@@ -237,7 +237,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
                               "the operand of __underlying_type is an "
                               "enumeration type",
                               "meta.trans.other");
-        FundamentalType u = as_enumeration(t)->underlying();
+        FundamentalType u = as_enumeration(t)->underlying(*this);
         if (u == FundamentalType::None)
             return not_supported_because(n, "dcl.enum",
                                          "__underlying_type of an enumeration "
@@ -539,8 +539,8 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             EntityIndex c = type_table[t.unqualified()].entity;
             EntityIndex d = entity_table[c].details().destructor;
             answer = !d || entity_table[d].implicit ||
-                     function_of(d).defaulted_as_declared() ||
-                     function_of(d).deleted_as_declared();
+                     function_of(d).defaulted_as_declared(*this) ||
+                     function_of(d).deleted_as_declared(*this);
             break;
         }
         if (!destructor)

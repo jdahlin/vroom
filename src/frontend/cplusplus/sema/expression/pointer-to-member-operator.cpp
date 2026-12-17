@@ -102,7 +102,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
     require_complete(u);
     /* (the member pointer's own class, complete or not, needs no
        conversion: CWG1340) */
-    if (u != t && (!entity_table[t].details().size || !u.size()))
+    if (u != t && (!entity_table[t].details().size || !u.size(*this)))
         return not_supported_because(
             n, "expr.mptr.oper",
             ".* or ->* through a base class where a class is incomplete");

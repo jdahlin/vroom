@@ -271,7 +271,7 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
-    for (EntityIndex base_spec : cls->bases())
+    for (EntityIndex base_spec : cls->bases(*this))
         if (!conversion_ignores_value_category(
                 class_of(base_class_of(base_spec))))
             return false;
@@ -286,7 +286,7 @@ bool SemanticAnalysis::base_has_conversion_functions(sema::Class c) const
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
-    for (sema::Class base : cls->base_classes())
+    for (sema::Class base : cls->base_classes(*this))
         if (has_conversion_functions(class_of(base.index())))
             return true;
     return false;
@@ -378,8 +378,8 @@ bool SemanticAnalysis::visible_conversion_functions(
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(declared_or_none(templates.value()[k]),
                                         own_templates);
-    for (sema::Base base_index : c.bases()) {
-        const sema::Class b = base_index.cls();
+    for (sema::Base base_index : c.bases(*this)) {
+        const sema::Class b = base_index.cls(*this);
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
         OwnedArray<EntityIndex> inherited;

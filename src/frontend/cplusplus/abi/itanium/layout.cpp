@@ -114,7 +114,7 @@ bool empty_class(const SemanticAnalysis &a, EntityIndex c)
 static bool keeps_pod(const SemanticAnalysis &a, EntityIndex f)
 {
     const Entity &x = a.entity_table[f];
-    return x.implicit || x.deleted || a.function_of(f).defaulted_as_declared();
+    return x.implicit || x.deleted || a.function_of(f).defaulted_as_declared(a);
 }
 
 bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)

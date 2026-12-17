@@ -346,7 +346,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
             "an assignment to a class type whose entity is not a class");
     const sema::Class c = c_class.value();
     require_complete(c);
-    if (!c.size())
+    if (!c.size(*this))
         return ill_formed(n,
                           "if the left operand is of class type, the class "
                           "shall be complete",

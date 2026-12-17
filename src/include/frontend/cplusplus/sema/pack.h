@@ -18,7 +18,7 @@ class Pack : public Declared
     {
         return a.id == b.id;
     }
-    uint32_t size() const;
+    uint32_t size(const SemanticAnalysis &analysis) const;
 
   protected:
     using Declared::Declared;
@@ -34,9 +34,9 @@ class PackDeclaration : public Declaring<Pack>
     using Declaring::Declaring;
 };
 
-inline uint32_t Pack::size() const
+inline uint32_t Pack::size(const SemanticAnalysis &analysis) const
 {
-    return entity().member_count;
+    return entity(analysis).member_count;
 }
 
 } // namespace cplusplus::sema

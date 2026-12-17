@@ -85,7 +85,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     AnalysisResult head{};
     {
         ScopedValue no_class(defining_class, {});
-        ScopedValue in_scope(current_scope, c.scope().innermost_namespace());
+        ScopedValue in_scope(current_scope,
+                             c.scope(*this).innermost_namespace(*this));
         head = template_head_parameters(n, parameters, true, true, true, true);
     }
     if (head != AnalysisResult::WellFormed)
@@ -372,7 +373,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;
-    entity_table[t].linkage_of_name = c.linkage_of_name();
+    entity_table[t].linkage_of_name = c.linkage_of_name(*this);
     entity_table[t].nonstatic_member = !s.static_;
     entity_table[t].explicit_object = explicit_object;
     if (explicit_object && defines) {

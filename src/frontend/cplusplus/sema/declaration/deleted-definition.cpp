@@ -84,7 +84,7 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at,
 AnalysisResult SemanticAnalysis::deleted_use(TokenIndex at, sema::Function f)
 {
     VTRY(u, unavailable_use(at, f));
-    if (!as_function(f) || !function_of(f).deleted_as_declared())
+    if (!as_function(f) || !function_of(f).deleted_as_declared(*this))
         return AnalysisResult::WellFormed;
     /* /2 */
     deleted_references++;

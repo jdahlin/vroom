@@ -60,7 +60,7 @@ inline bool SemanticAnalysis::destructor_inaccessible(sema::Class c) const
 inline sema::Declared SemanticAnalysis::declared_of(EntityIndex e) const
 {
     VCHECK(e);
-    return {*this, e};
+    return {sema::indexed, e};
 }
 inline Optional<sema::Pack> SemanticAnalysis::pack_or_none(EntityIndex e) const
 {

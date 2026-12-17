@@ -71,7 +71,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
 {
     /* [namespace.def]/1 (the grammar): a namespace-definition is a
        declaration of a namespace-body or the translation unit */
-    if (!current_scope.namespace_scope() || defining_class ||
+    if (!current_scope.namespace_scope(*this) || defining_class ||
         function_state.active)
         return not_supported_because(
             n, "namespace.def",
@@ -165,8 +165,9 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             prior = entity_table.find(scope, x.name);
             const Optional<sema::Namespace> reached =
                 as_namespace(found.entity);
-            if (!prior && reached && reached->name() == x.name &&
-                reached->enclosing().in_inline_namespace_set_of(scope))
+            if (!prior && reached && reached->name(*this) == x.name &&
+                reached->enclosing(*this).in_inline_namespace_set_of(*this,
+                                                                     scope))
                 prior = found.entity;
         } else {
             for (const UsingDirectiveRecord &u : using_directives)
@@ -186,14 +187,14 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                something else's, or a namespace-alias ([namespace.def]/2:
                "but not a namespace-alias") */
             extended = as_namespace(prior);
-            if (!extended || extended->name() != x.name)
+            if (!extended || extended->name(*this) != x.name)
                 return ill_formed_at_token(
                     x.at,
                     "declarations of the same name in a declarative region "
                     "shall all refer to the same entity, or all to functions",
                     "basic.scope.declarative");
             /* [namespace.def]/5 */
-            if (x.inline_ && !extended->inline_namespace())
+            if (x.inline_ && !extended->inline_namespace(*this))
                 return ill_formed_at_token(
                     x.at,
                     "the inline keyword may be used on a "
@@ -223,11 +224,12 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
 
 /* [namespace.def]/7: whether this is scope or an element of its inline
    namespace set, reached from it through inline namespaces alone */
-bool sema::Scope::in_inline_namespace_set_of(Scope scope) const
+bool sema::Scope::in_inline_namespace_set_of(const SemanticAnalysis &analysis,
+                                             Scope scope) const
 {
     Scope at = *this;
-    while (at != scope && at.inline_namespace())
-        at = at.parent();
+    while (at != scope && at.inline_namespace(analysis))
+        at = at.parent(analysis);
     return at == scope;
 }
 
@@ -245,7 +247,7 @@ sema::Namespace SemanticAnalysis::declare_namespace(uint32_t name,
        directly or indirectly within an unnamed namespace has internal
        linkage.  All other namespaces have external linkage." */
     made.declare_linkage(Entity::Linkage::External);
-    if (made.scope().within_unnamed_namespace())
+    if (made.scope(*this).within_unnamed_namespace(*this))
         made.declare_linkage(Entity::Linkage::Internal);
     if (name)
         entity_table.bind(scope, name, made);
@@ -436,10 +438,11 @@ void SemanticAnalysis::declaration_seq_in(SyntaxRef container)
 }
 
 /* [namespace.std]/1: "the namespace std" of the global namespace */
-bool sema::Scope::std_namespace() const
+bool sema::Scope::std_namespace(const SemanticAnalysis &analysis) const
 {
-    return !global() && namespace_scope() && parent().global() &&
-           analysis->named(analysis->declared_of(id), "std");
+    return !global() && namespace_scope(analysis) &&
+           parent(analysis).global() &&
+           analysis.named(analysis.declared_of(id), "std");
 }
 
 bool SemanticAnalysis::named(sema::Declared e, const char *text) const

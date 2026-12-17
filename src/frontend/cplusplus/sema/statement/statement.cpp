@@ -718,7 +718,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     const sema::Class cls = class_of(type_table[m.type.unqualified()].entity);
     require_complete(cls);
     /* [expr.const]: a class not complete has no conversion function */
-    if (!cls.defined() && !cls.instantiated() &&
+    if (!cls.defined(*this) && !cls.instantiated(*this) &&
         !entity_table[cls].template_record)
         return ill_formed(at,
                           "an operand of incomplete class type in a "

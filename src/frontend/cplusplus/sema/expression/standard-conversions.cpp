@@ -364,7 +364,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
     /* const_cast: an Enum is a handle that reads the analysis; only its
        declare, define and abandon write, called from analysis code that is
        not const */
-    return sema::Enum(const_cast<SemanticAnalysis &>(*this), e);
+    return sema::Enum(sema::indexed, e);
 }
 
 Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
@@ -378,7 +378,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
 Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
 {
     auto found = as_enumeration(t);
-    if (found && !found->complete())
+    if (found && !found->complete(*this))
         return none_value;
     return found;
 }
@@ -386,13 +386,13 @@ Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
 bool SemanticAnalysis::scoped_enumeration(QualifiedType t) const
 {
     auto enumeration = as_enumeration(t);
-    return enumeration && enumeration->scoped();
+    return enumeration && enumeration->scoped(*this);
 }
 
 bool SemanticAnalysis::unscoped_enumeration(QualifiedType t) const
 {
     auto enumeration = as_enumeration(t);
-    return enumeration && !enumeration->scoped();
+    return enumeration && !enumeration->scoped(*this);
 }
 
 /* the value is unchanged: an enumeration's value is kept as its
@@ -403,7 +403,7 @@ bool SemanticAnalysis::enumeration_as_underlying(ExpressionMeaning &m)
     if (!enumeration)
         return false;
     m.type = QualifiedType::make(
-        type_table.fundamental(enumeration->underlying()), cv_none);
+        type_table.fundamental(enumeration->underlying(*this)), cv_none);
     m.zero_literal = false;
     converted(m, ConversionKind::Integral);
     return true;
@@ -427,7 +427,7 @@ bool SemanticAnalysis::promote_enumeration(ExpressionMeaning &m)
     auto enumeration = enumeration_of(m.type);
     if (!enumeration)
         return false;
-    const EnumProperties &p = enumeration->properties();
+    const EnumProperties &p = enumeration->properties(*this);
     if (p.scoped)
         return false;
     enumeration_as_underlying(m);

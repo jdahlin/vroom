@@ -1762,7 +1762,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
         Optional<sema::Enum> e = a.as_enumeration(t);
         if (!e)
             return false;
-        f = e->underlying();
+        f = e->underlying(a);
     } else if (k.kind != Type::Kind::Fundamental)
         return false;
     switch (f) {
@@ -13563,7 +13563,7 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
         return false;
     /* [abi:vtable]: a dynamic class's first word is its virtual table
        pointer */
-    if (a.class_of(k.entity).polymorphic())
+    if (a.class_of(k.entity).polymorphic(a))
         for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
             bits[base + i] = 0xff;
     for (EntityIndex bi : a.bases_of(c)) {

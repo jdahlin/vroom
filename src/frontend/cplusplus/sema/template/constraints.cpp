@@ -1207,7 +1207,7 @@ EntityIndex SemanticAnalysis::constraint_name(sema::Scope scope,
     uint32_t name = tokens.identifier(i);
     if (!name)
         return {};
-    for (sema::Scope s = scope;; s = s.parent()) {
+    for (sema::Scope s = scope;; s = s.parent(*this)) {
         EntityIndex e = entity_table.find(s, name);
         if (e || s.global())
             return e;
@@ -1217,7 +1217,7 @@ EntityIndex SemanticAnalysis::constraint_name(sema::Scope scope,
 EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    uint32_t name) const
 {
-    for (sema::Scope s = scope;; s = s.parent()) {
+    for (sema::Scope s = scope;; s = s.parent(*this)) {
         EntityIndex e{};
         if (s.global() || entity_table[s].kind == Entity::Kind::NamespaceEntity)
             e = lookup_in_namespace(s, name, LookupFilter::Scopes).entity;

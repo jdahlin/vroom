@@ -53,7 +53,7 @@ bool SemanticAnalysis::list_initializer_list(QualifiedType t) const
     const struct Type &x = type_table[t.unqualified()];
     return x.kind == Type::Kind::ClassType &&
            named(declared_of(x.entity), "initializer_list") &&
-           declaring_scope(x.entity).std_namespace();
+           declaring_scope(x.entity).std_namespace(*this);
 }
 
 /* the X of the class t that is a std::initializer_list<X>; false when t is
@@ -64,7 +64,7 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
     if (!list_initializer_list(t))
         return false;
     const sema::Class c = class_of(type_table[t.unqualified()].entity);
-    if (!c.instantiated())
+    if (!c.instantiated(*this))
         return false;
     const InstantiationRecord &inst =
         instantiations[entity_table[c].instantiation];

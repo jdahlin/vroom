@@ -507,7 +507,7 @@ FundamentalType SemanticAnalysis::evaluated_type(QualifiedType t) const
         auto enumeration = enumeration_of(t);
         if (!enumeration)
             return FundamentalType::None;
-        f = enumeration->underlying();
+        f = enumeration->underlying(*this);
     }
     if (f == FundamentalType::Float || f == FundamentalType::Double ||
         f == FundamentalType::LongDouble || f == FundamentalType::Float16 ||
@@ -1581,13 +1581,13 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
     Optional<sema::Class> cls = as_class(object);
     if (!cls)
         return false;
-    for (EntityIndex member_index : cls->members()) {
+    for (EntityIndex member_index : cls->members(*this)) {
         const Entity &m = entity_table[member_index];
         /* (one whose copy reads nothing is not read, [class.copy.ctor]/14:
            of empty classes and unions of no member [impl.clang]; a union's
            copy reads its member) */
         const struct Type &t = type_table[m.type.unqualified()];
-        if (!cls->is_union() && t.kind == Type::Kind::ClassType &&
+        if (!cls->is_union(*this) && t.kind == Type::Kind::ClassType &&
             copy_reads_nothing(class_of(t.entity), true))
             continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
@@ -2561,7 +2561,7 @@ bool SemanticAnalysis::closure_this(const Entity &e) const
     sema::Scope scope = scope_at(e.enclosing);
     while (!scope.global() &&
            entity_table[scope].kind != Entity::Kind::ClassType)
-        scope = scope.parent();
+        scope = scope.parent(*this);
     return !scope.global() && entity_table[scope].details().lambda;
 }
 
@@ -2934,7 +2934,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         t.kind != Type::Kind::Enumeration)
                         continue;
                     for (sema::Scope c2 = declaring_scope(t.entity);
-                         !c2.global(); c2 = c2.parent())
+                         !c2.global(); c2 = c2.parent(*this))
                         if (entity_table[c2].kind == Entity::Kind::ClassType &&
                             !entity_table[c2].name &&
                             !entity_table[c2].details().lambda &&
@@ -4485,7 +4485,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         const sema::Class c = class_of(type_table[x.type.unqualified()].entity);
         if (e.kind == Entity::Kind::Variable && empty_class(c) &&
             copy_reads_nothing(c) &&
-            (!e.automatic || !c.is_lambda() ||
+            (!e.automatic || !c.is_lambda(*this) ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::ClassObject;
@@ -6639,7 +6639,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
                     bool found = false;
                     TypeIndex vt = m.type.unqualified();
                     const auto walked_class = class_of(root_class);
-                    for (EntityIndex vbi : walked_class.virtual_bases()) {
+                    for (EntityIndex vbi : walked_class.virtual_bases(*this)) {
                         const Entity &vb = entity_table[vbi];
                         if (vb.type.unqualified() == vt) {
                             offsets[c] += vb.details().offset;
@@ -7568,13 +7568,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
                     /* (bases_of: the members leave the empty ones out) */
                     const auto walked_class = class_of(c_ent);
-                    for (sema::Base m : walked_class.bases()) {
+                    for (sema::Base m : walked_class.bases(*this)) {
                         if (base_member)
                             return;
-                        if (m.access() != Access::Public)
+                        if (m.access(*this) != Access::Public)
                             continue;
                         EntityIndex bc_ent =
-                            type_table[m.type().unqualified()].entity;
+                            type_table[m.type(*this).unqualified()].entity;
                         if (bc_ent == dst) {
                             base_member = m;
                             return;
@@ -7753,7 +7753,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 operand.conversion() == ConversionKind::FloatingIntegral;
             if (enumeration && !from_floating &&
                 fundamental_type_is_integral(from) &&
-                !enumeration->holds(integer_value(tokens.files.behavior, from,
+                !enumeration->holds(*this,
+                                    integer_value(tokens.files.behavior, from,
                                                   kept_of(from, v))))
                 return CONST_NOT_CONSTANT;
         }
@@ -9003,8 +9004,9 @@ SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
             found = true;
     if (!found)
         return {};
-    const sema::Scope scope = declaring_scope(f).outside_inline_namespaces();
-    if (!scope.std_namespace())
+    const sema::Scope scope =
+        declaring_scope(f).outside_inline_namespaces(*this);
+    if (!scope.std_namespace(*this))
         return {};
     return semantics.nodes(
         x.as<SemanticNode::Kind::Call>().arguments_first())[0];
@@ -9469,7 +9471,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                 Optional<sema::Class> held = as_class(vtable_returns[slot]);
                 if (vtable_slots[slot] == index_of(function) && held &&
                     single_nonvirtual_path(got.value(), held.value()) &&
-                    held->derives_from(expected.value()))
+                    held->derives_from(*this, expected.value()))
                     through = held.value();
             }
         OwnedArray<EntityIndex> steps, rest;
@@ -9524,7 +9526,7 @@ void SemanticAnalysis::postponed_body_candidates(sema::Function f, size_t from,
     EntityIndex owner = {};
     if (entity_table[entity_table[f].enclosing].kind !=
             Entity::Kind::ClassType &&
-        function_of(f).defaulted_as_declared())
+        function_of(f).defaulted_as_declared(*this))
         owner = scope_of(defaulted_comparison_class(f));
     EntityIndex keys[4] = {f, entity_table[f].enclosing, owner, {}};
     for (size_t k = 0; k < 4; k++) {
@@ -9650,10 +9652,10 @@ void SemanticAnalysis::analyse_postponed_body(sema::Function f)
                it, not of the namespace it is in) */
             sema::Scope owner = scope_at(entity_table[f].enclosing);
             if (entity_table[owner].kind != Entity::Kind::ClassType &&
-                function_of(f).defaulted_as_declared())
+                function_of(f).defaulted_as_declared(*this))
                 owner = scope_of(defaulted_comparison_class(f));
             if (b.c != owner || !(entity_table[f].implicit ||
-                                  function_of(f).defaulted_as_declared()))
+                                  function_of(f).defaulted_as_declared(*this)))
                 continue;
             const PostponedBody taken = b;
             b.c = {};
@@ -9704,10 +9706,10 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                                              QualifiedType made) const
 {
     const sema::Scope scope = scope_at(state.function)
-                                  .innermost_namespace()
-                                  .outside_inline_namespaces();
+                                  .innermost_namespace(*this)
+                                  .outside_inline_namespaces(*this);
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 &&
-        !scope.std_namespace())
+        !scope.std_namespace(*this))
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
     if (!where.count)
         return CONST_NOT_CONSTANT_RULE;
@@ -10066,7 +10068,7 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
        template's specialization has its body made when it is used: now,
        before it is read (the analysis moves the entities) */
     if (!entity_table[f].definition && entity_table[f].operator_function &&
-        function_of(f).defaulted_as_declared())
+        function_of(f).defaulted_as_declared(*this))
         analyse_postponed_body(function_of(f));
     /* [class.dtor]/7, [class.copy.ctor]/12: an implicitly declared special
        member of a class template's specialization is defined when it is
@@ -10125,7 +10127,7 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
            template's specialization, whose body waits for its use, is
            constexpr if it is constexpr-compatible, not decided yet */
         if (!e.definition && e.operator_function &&
-            function_of(f).defaulted_as_declared() &&
+            function_of(f).defaulted_as_declared(*this) &&
             (e.name == operator_name(PreprocessingOpOrPunc::EqualEqual) ||
              e.name == operator_name(PreprocessingOpOrPunc::Spaceship)))
             return CONST_UNKNOWN;
@@ -11022,12 +11024,12 @@ SemanticIndex SemanticAnalysis::empty_base_pointer_tree(
         if (paths > 1)
             return;
         const auto walked_class = class_of(c);
-        for (sema::Base b : walked_class.bases()) {
-            sema::Scope bc = scope_at(b.cls());
+        for (sema::Base b : walked_class.bases(*this)) {
+            sema::Scope bc = scope_at(b.cls(*this));
             path.append(b);
             if (bc == target.entity) {
                 paths++;
-                if (!b.is_virtual() && paths == 1) {
+                if (!b.is_virtual(*this) && paths == 1) {
                     found.resize(0);
                     for (EntityIndex step : path)
                         found.append(step);

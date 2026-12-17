@@ -245,7 +245,7 @@ bool SemanticAnalysis::usual_global_allocation(sema::Function f,
         uint32_t wanted =
             tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1;
         return entity_table[k.entity].name == wanted &&
-               declaring_scope(k.entity).std_namespace();
+               declaring_scope(k.entity).std_namespace(*this);
     };
     TypeIndex first = size;
     if (deallocation)
@@ -515,19 +515,19 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
  * ::operator new(std::size_t, void *) (or the array form's), declared in
  * the global namespace; clang's isReservedGlobalPlacementOperator.
  */
-bool sema::Function::reserved_placement() const
+bool sema::Function::reserved_placement(const SemanticAnalysis &analysis) const
 {
-    const Entity &x = analysis->entity_table[id];
+    const Entity &x = analysis.entity_table[id];
     if (x.enclosing || x.kind != Entity::Kind::Function)
         return false;
-    const struct Type &function = analysis->type_table[x.type.unqualified()];
+    const struct Type &function = analysis.type_table[x.type.unqualified()];
     if (function.parameter_count != 2)
         return false;
     QualifiedType second =
-        analysis->type_table.parameters(x.type.unqualified())[1];
-    const struct Type &pointer = analysis->type_table[second.unqualified()];
+        analysis.type_table.parameters(x.type.unqualified())[1];
+    const struct Type &pointer = analysis.type_table[second.unqualified()];
     return pointer.kind == Type::Kind::Pointer && !second.cv() &&
-           analysis->fundamental_of(pointer.operand) == FundamentalType::Void &&
+           analysis.fundamental_of(pointer.operand) == FundamentalType::Void &&
            !pointer.operand.cv();
 }
 

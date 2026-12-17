@@ -366,7 +366,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        in another namespace, [dcl.link]/6) */
     if (entity_table[f].c_language_linkage && !instantiation_depth &&
         outer_scope != entity_table[f].enclosing &&
-        outer_scope.namespace_scope()) {
+        outer_scope.namespace_scope(*this)) {
         c_linkage_definition_scopes.append(f);
         c_linkage_definition_scopes.append(outer_scope);
     }
@@ -528,7 +528,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            reports it at the class */
         OwnedArray<sema::Class> subobjects;
         const sema::Class owner = class_of(entity_table[f].enclosing);
-        if (!owner.is_union())
+        if (!owner.is_union(*this))
             subobject_classes(owner, subobjects, false);
         for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
@@ -551,7 +551,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            one makes the definition ill-formed (an implicit destructor's
            is the class's, virtual-function.cpp) */
         if (entity_table[f].virtual_ && !entity_table[f].deleted &&
-            !owner.instantiated()) {
+            !owner.instantiated(*this)) {
             EntityIndex chosen{};
             bool sized = false;
             Optional<sema::Declared> chosen_out = declared_or_none(chosen);
@@ -633,7 +633,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        instantiated with it ([temp.inst]/3): [impl.clang] clang does not check /6's
        "no argument values" on it either */
     bool instantiated_member = false;
-    for (sema::Scope c = declaring_scope(f); c.class_scope(); c = c.parent())
+    for (sema::Scope c = declaring_scope(f); c.class_scope(*this);
+         c = c.parent(*this))
         if (entity_table[c].instantiation)
             instantiated_member = true;
     if (instantiated_member)

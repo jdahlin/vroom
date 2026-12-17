@@ -19,7 +19,7 @@ namespace cplusplus
 void SemanticAnalysis::every_constructor(sema::Class c,
                                          OwnedArray<EntityIndex> &out) const
 {
-    for (sema::Function ctor : c.constructors())
+    for (sema::Function ctor : c.constructors(*this))
         out.append(ctor);
     for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
          f; f = entity_table[f].details().next_constructor)
@@ -41,12 +41,12 @@ bool SemanticAnalysis::is_special_member(sema::Class c, sema::Declared f,
     case ImplicitMember::DefaultConstructor:
         return !entity_table[f].details().inherited_constructor &&
                signature(f).parameter_count() ==
-                   function_of(f).trailing_default_arguments();
+                   function_of(f).trailing_default_arguments(*this);
     case ImplicitMember::CopyConstructor:
     case ImplicitMember::MoveConstructor:
         return !entity_table[f].details().inherited_constructor &&
                copy_or_move_constructor(c, function_of(f)) &&
-               function_of(f).first_parameter_rvalue_reference() ==
+               function_of(f).first_parameter_rvalue_reference(*this) ==
                    (kind == ImplicitMember::MoveConstructor);
     case ImplicitMember::Destructor:
         break;
@@ -164,7 +164,7 @@ bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
     bool provided = false;
     for (EntityIndex f : operators)
         if (!entity_table[f].implicit)
-            provided |= !function_of(f).deleted_as_declared();
+            provided |= !function_of(f).deleted_as_declared(*this);
     return provided;
 }
 
@@ -381,7 +381,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     /* [class.access]: c's context alone, not the friendships of whatever
        happens to ask (std::variant used in a friend of its alternative) */
     ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
-    ScopedValue<sema::Scope> scope(current_scope, c.scope());
+    ScopedValue<sema::Scope> scope(current_scope, c.scope(*this));
     ScopedValue<EntityIndex> names(access_class, c);
     ScopedValue<EntityIndex> argument(default_argument_function, {});
     ScopedValue<bool> outside_body(function_state.active, false);
@@ -411,15 +411,15 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
 {
     EntityIndex inherited = index_of(inherited_field);
     /* (copies: a trial may make entities, which moves the table) */
-    const bool union_ = c.is_union();
+    const bool union_ = c.is_union(*this);
     const bool defaults = kind == ImplicitMember::DefaultConstructor;
     SpecialMemberJudgement judged;
     /* "class X has no virtual functions and no virtual base classes" */
     judged.trivial =
-        !c.dynamic() && !entity_table[c].details().virtual_base_count;
+        !c.dynamic(*this) && !entity_table[c].details().virtual_base_count;
     OwnedArray<EntityIndex> order;
     if (assigns(kind))
-        for (EntityIndex e : c.direct_subobjects())
+        for (EntityIndex e : c.direct_subobjects(*this))
             order.append(e);
     else
         construction_order(c, order);
@@ -429,7 +429,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
     for (EntityIndex e : order)
         variant_initialized |=
             union_ && entity_table[e].details().default_initializer;
-    Optional<const DynamicClass &> dynamic = c.dynamic_record();
+    Optional<const DynamicClass &> dynamic = c.dynamic_record(*this);
     const bool abstract = dynamic && dynamic->abstract;
     for (EntityIndex e : order) {
         const Entity &member = entity_table[e];

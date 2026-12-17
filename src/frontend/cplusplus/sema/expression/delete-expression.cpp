@@ -82,7 +82,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                 }
             }
         /* /1: an incomplete class has no conversion function to find */
-        if (!cls.defined())
+        if (!cls.defined(*this))
             return ill_formed(n,
                               "the operand of a delete-expression shall not "
                               "be of incomplete class type",

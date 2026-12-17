@@ -66,14 +66,14 @@ bool SemanticAnalysis::move_assignment_operator(sema::Declared f,
 /* whether member function f is deleted: by its flag, which a member
    function's body sets once analysed (a specialization's after the class
    that uses it), or by a declaration whose function-body is = delete */
-bool sema::Function::deleted_as_declared() const
+bool sema::Function::deleted_as_declared(const SemanticAnalysis &analysis) const
 {
-    if (analysis->entity_table[id].deleted)
+    if (analysis.entity_table[id].deleted)
         return true;
-    for (uint32_t d = analysis->entity_table[id].first_declaration; d;
-         d = analysis->entity_table.declaration(d).next) {
+    for (uint32_t d = analysis.entity_table[id].first_declaration; d;
+         d = analysis.entity_table.declaration(d).next) {
         auto definition =
-            analysis->entity_table.declaration(d).node.function_definition();
+            analysis.entity_table.declaration(d).node.function_definition();
         if (definition && definition.function_body().deleted())
             return true;
     }
@@ -107,7 +107,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
     e.declare_nonstatic_member();
     e.declare_operator(PreprocessingOpOrPunc::Equal);
     e.define_implicitly();
-    e.declare_linkage(c.linkage_of_name());
+    e.declare_linkage(c.linkage_of_name(*this));
     EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
@@ -142,7 +142,8 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (c.dynamic() || c.has_virtual_bases() || x.closure_assignment_deleted)
+    if (c.dynamic(*this) || c.has_virtual_bases(*this) ||
+        x.closure_assignment_deleted)
         return false;
     for (EntityIndex e : members_of(x)) {
         const Entity &m = entity_table[e];
@@ -256,7 +257,8 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].implicit && !function_of(f).deleted_as_declared())
+        if (!entity_table[f].implicit &&
+            !function_of(f).deleted_as_declared(*this))
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
         if (move_assignment_operator(declared_of(f), c))
@@ -287,7 +289,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(sema::Class c,
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->complete())
+    if (!cls || !cls->complete(*this))
         return AnalysisResult::WellFormed;
     if (entity_table[c].bytewise_assignment &&
         !entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal)))
@@ -456,7 +458,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
        the order in which they were declared" (a virtual base by each class
        that names it: "It is unspecified whether subobjects representing
        virtual base classes are assigned more than once") */
-    for (EntityIndex e : c.direct_subobjects()) {
+    for (EntityIndex e : c.direct_subobjects(*this)) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         const struct Type &parameter =

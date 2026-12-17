@@ -1316,19 +1316,19 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
        specialization's bases are known once it is complete,
        [temp.deduct.call]/4.3 looking for one) */
     const sema::Class argument_class = class_of(ar.entity);
-    if (!argument_class.defined() && argument_class.instantiated())
+    if (!argument_class.defined(*this) && argument_class.instantiated(*this))
         require_complete(argument_class);
-    if (!argument_class.defined()) {
-        if (!argument_class.instantiated() && !argument_class.size())
+    if (!argument_class.defined(*this)) {
+        if (!argument_class.instantiated(*this) && !argument_class.size(*this))
             return 0;
         return -1;
     }
     int found = 0;
     OwnedArray<TemplateArgument> result;
     OwnedArray<bool> result_set;
-    for (sema::Base base : argument_class.bases()) {
+    for (sema::Base base : argument_class.bases(*this)) {
         QualifiedType b =
-            QualifiedType::make(base.type().unqualified(), a.cv());
+            QualifiedType::make(base.type(*this).unqualified(), a.cv());
         /* each attempt, direct or through b's bases, starts from the
            values before it: a failed match may have set some */
         OwnedArray<TemplateArgument> values;
@@ -1474,7 +1474,7 @@ int SemanticAnalysis::deduce_from_braced_list(
         entity_table[pr.entity].instantiation) {
         EntityIndex t = specialized_template(pr.entity);
         if (!named(declared_of(t), "initializer_list") ||
-            !declaring_scope(t).std_namespace() ||
+            !declaring_scope(t).std_namespace(*this) ||
             specialization_argument_count(pr.entity) != 1)
             return 0;
         const TemplateArgument &x =

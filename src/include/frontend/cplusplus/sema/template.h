@@ -79,9 +79,10 @@ namespace cplusplus
 VCC_HANDLE_OF(TemplateName, template_name,
               x.kind == Entity::Kind::TemplateEntity)
 
-inline sema::Template sema::TemplateName::record() const
+inline sema::Template
+sema::TemplateName::record(const SemanticAnalysis &analysis) const
 {
-    return analysis->as_template(id).value();
+    return analysis.as_template(id).value();
 }
 
 inline Optional<sema::Template>

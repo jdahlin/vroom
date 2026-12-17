@@ -268,7 +268,7 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
            subsequently to the enumeration type." */
         auto enumeration = enumeration_of(to);
         auto declared = as_enumeration(to);
-        if (!enumeration && declared && declared->known_incomplete())
+        if (!enumeration && declared && declared->known_incomplete(*this))
             return ill_formed(at,
                               "a value can be explicitly converted only to a "
                               "complete enumeration type",
@@ -300,7 +300,7 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
            truncated value cannot be represented in the destination type."
            bool is an integer type here, not [conv.bool]'s: 0.5 is false,
            2.5 has no value (clang 23; CWG1094 changes it later) */
-        if (enumeration->underlying() == FundamentalType::Bool &&
+        if (enumeration->underlying(*this) == FundamentalType::Bool &&
             is_floating(m.type)) {
             convert_arithmetic(m, FundamentalType::LongLongInt);
             if (m.evaluation == Constness::Constant && m.value > 1)
@@ -322,10 +322,10 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
             fundamental_type_is_integral(from)) {
             common::Int128 n =
                 integer_value(tokens.files.behavior, from, m.value);
-            if (!enumeration->holds(n))
+            if (!enumeration->holds(*this, n))
                 m.evaluation = Constness::NotConstant;
         }
-        convert_arithmetic(m, enumeration->underlying());
+        convert_arithmetic(m, enumeration->underlying(*this));
         m.type = QualifiedType::make(to.unqualified(), cv_none);
         converted(m, ConversionKind::Integral);
         return AnalysisResult::WellFormed;

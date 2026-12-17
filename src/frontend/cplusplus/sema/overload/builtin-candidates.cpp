@@ -125,8 +125,9 @@ void SemanticAnalysis::add_builtin_types(const ExpressionMeaning &value,
         add_once(types.member_pointers, plain);
     } else if (auto enumeration = enumeration_of(value.type)) {
         add_once(types.enumerations, plain);
-        const FundamentalType promoted = enumeration->properties().promoted;
-        if (!enumeration->scoped() && promoted != FundamentalType::None)
+        const FundamentalType promoted =
+            enumeration->properties(*this).promoted;
+        if (!enumeration->scoped(*this) && promoted != FundamentalType::None)
             add_once(types.arithmetic, fundamental(type_table, promoted));
     } else if (fundamental_of(value.type) == FundamentalType::StdNullptrT) {
         types.null_pointer = true;

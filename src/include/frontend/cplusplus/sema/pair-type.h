@@ -20,8 +20,8 @@ class FunctionOrVariable : public Declared
     FunctionOrVariable() = default;
     FunctionOrVariable(Function function);
     FunctionOrVariable(Variable variable);
-    Optional<Function> function() const;
-    Optional<Variable> variable() const;
+    Optional<Function> function(const SemanticAnalysis &analysis) const;
+    Optional<Variable> variable(const SemanticAnalysis &analysis) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;
@@ -34,8 +34,9 @@ class VariableOrBinding : public Declared
     VariableOrBinding() = default;
     VariableOrBinding(Variable variable);
     VariableOrBinding(StructuredBinding structured_binding);
-    Optional<Variable> variable() const;
-    Optional<StructuredBinding> structured_binding() const;
+    Optional<Variable> variable(const SemanticAnalysis &analysis) const;
+    Optional<StructuredBinding>
+    structured_binding(const SemanticAnalysis &analysis) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;
@@ -48,8 +49,8 @@ class FieldOrFunction : public Declared
     FieldOrFunction() = default;
     FieldOrFunction(Field field);
     FieldOrFunction(Function function);
-    Optional<Field> field() const;
-    Optional<Function> function() const;
+    Optional<Field> field(const SemanticAnalysis &analysis) const;
+    Optional<Function> function(const SemanticAnalysis &analysis) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;

@@ -17,9 +17,9 @@ class Variable : public Declared
     {
         return a.id == b.id;
     }
-    bool static_member() const;
+    bool static_member(const SemanticAnalysis &analysis) const;
     /* [basic.scope.param]: it is a function's parameter */
-    bool parameter() const;
+    bool parameter(const SemanticAnalysis &analysis) const;
 
   protected:
     using Declared::Declared;

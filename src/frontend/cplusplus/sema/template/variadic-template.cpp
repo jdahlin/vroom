@@ -350,7 +350,7 @@ Optional<sema::Pack> SemanticAnalysis::find_pack(uint32_t name) const
             start = scope_of(defining_class);
             break;
         }
-    for (sema::Scope s = start;; s = s.parent()) {
+    for (sema::Scope s = start;; s = s.parent(*this)) {
         EntityIndex e = entity_table.find(s, name);
         if (e) {
             if (entity_table[e].kind != Entity::Kind::Pack)

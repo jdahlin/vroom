@@ -40,8 +40,9 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
        a base class are the derived class's; each base's are looked at the
        same way (a derived class's function that hides a base's of the same
        type is not told apart: assumed to convert) */
-    for (sema::Base base_index : c.bases())
-        if (converts_to_non_class(class_of(base_index.cls()), explicit_counts))
+    for (sema::Base base_index : c.bases(*this))
+        if (converts_to_non_class(class_of(base_index.cls(*this)),
+                                  explicit_counts))
             return true;
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[overload].conversion_function) {
@@ -384,12 +385,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                declaration suppresses it): gtest's Message::operator<< with
                using ::operator<<) */
             bool block_using =
-                !found.found_in.namespace_scope() &&
+                !found.found_in.namespace_scope(*this) &&
                 entity_table[found.found_in].kind != Entity::Kind::ClassType &&
                 entity_table.bound_by_using(found.found_in, name);
             if (x.kind != Entity::Kind::Function ||
                 !is_namespace(declared_or_none(x.enclosing)) ||
-                (!found.found_in.namespace_scope() && !block_using))
+                (!found.found_in.namespace_scope(*this) && !block_using))
                 return not_supported_because(
                     n, "over.match.oper",
                     "a non-member operator name that is not a namespace-scope "
@@ -802,8 +803,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            to bool below, == keeps it.  Not in a substitution, where clang
            takes the expression as invalid ([temp.deduct]/8) */
         bool accepted_extension =
-            !substituting &&
-            (is_integral(result) || (result_enum && !result_enum->scoped()));
+            !substituting && (is_integral(result) ||
+                              (result_enum && !result_enum->scoped(*this)));
         if (fundamental_of(result) != FundamentalType::Bool &&
             !accepted_extension)
             return ill_formed(n,
@@ -1062,8 +1063,8 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
             return true;
         scope = scope_at(o->entity);
     } else {
-        while (!scope.global() && !scope.namespace_scope())
-            scope = scope.parent();
+        while (!scope.global() && !scope.namespace_scope(*this))
+            scope = scope.parent(*this);
     }
     EntityIndex g = entity_table.find(
         scope, operator_name(PreprocessingOpOrPunc::ExclamationEqual));

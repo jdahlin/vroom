@@ -399,7 +399,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     record.guide_of_template =
         mem.is(SyntaxKind::TemplateDeclaration) || abbreviated;
     entity_table[record.entity].type = type;
-    if (!outer.namespace_scope())
+    if (!outer.namespace_scope(*this))
         entity_table[record.entity].inline_ = true;
     new_template(record);
     return AnalysisResult::WellFormed;

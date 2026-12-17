@@ -576,7 +576,7 @@ static void join_element(SemanticAnalysis &a, SyntaxElement e, OwnedBuffer &out)
    C<T, U>), 0 if none */
 static EntityIndex enclosing_specialization(SemanticAnalysis &a, EntityIndex f)
 {
-    for (sema::Scope e = a.declaring_scope(f); !e.global(); e = e.parent())
+    for (sema::Scope e = a.declaring_scope(f); !e.global(); e = e.parent(a))
         if (a.entity_table[e].kind == Entity::Kind::ClassType &&
             a.entity_table[e].instantiation && a.specialized_template(e))
             return e;

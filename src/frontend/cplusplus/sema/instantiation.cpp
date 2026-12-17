@@ -1158,7 +1158,7 @@ void SemanticAnalysis::complete_instantiation(sema::Class c)
    member-specification is being analysed */
 bool SemanticAnalysis::argument_being_defined(sema::Class specialization) const
 {
-    if (!specialization.instantiated())
+    if (!specialization.instantiated(*this))
         return false;
     const InstantiationRecord &record = instantiations.at_index(
         entity_table[specialization].instantiation.index());
@@ -1182,12 +1182,12 @@ bool SemanticAnalysis::argument_being_defined(sema::Class specialization) const
 bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
                                                      sema::Class c) const
 {
-    sema::Scope outer = c.enclosing();
-    while (outer.class_scope() && !entity_table[outer].instantiation)
-        outer = outer.parent();
+    sema::Scope outer = c.enclosing(*this);
+    while (outer.class_scope(*this) && !entity_table[outer].instantiation)
+        outer = outer.parent(*this);
     if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
         return false;
-    uint32_t name = c.name();
+    uint32_t name = c.name(*this);
     auto punctuator = [&](TokenIndex t, PreprocessingOpOrPunc a,
                           PreprocessingOpOrPunc b) {
         if (tokens[t].kind != TokenKind::OperatorOrPunctuator)
@@ -1226,7 +1226,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     if (at == deferred_member_classes.size())
         return false;
     const DeferredMemberClass d = deferred_member_classes[at];
-    const sema::Class outer = class_of(c.enclosing());
+    const sema::Class outer = class_of(c.enclosing(*this));
     if (!required && argument_being_defined(outer))
         return true;
     deferred_member_classes[at] =
@@ -1241,7 +1241,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
         instantiating = 0;
         class_instantiating = 0;
         ScopedValue postpone(postpone_member_bodies);
-        if (templated_class(outer) || !outer.defined())
+        if (templated_class(outer) || !outer.defined(*this))
             postpone_member_bodies = true;
         TypeIndex type = 0;
         ScopedValue<EntityIndex> defining_member(deferred_member_defining, c);
@@ -1257,7 +1257,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template
        definitions of this member class that were skipped while it was
        deferred. */
-    if (c.defined() && outer.instantiated()) {
+    if (c.defined(*this) && outer.instantiated(*this)) {
         uint32_t outer_index = entity_table[outer].instantiation.index();
         const InstantiationRecord outer_rec =
             instantiations.at_index(outer_index);
@@ -1272,7 +1272,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
             if (nested && nested.size() == 4)
                 member = first_element(nested.elements(2));
             if (member && member.is_identifier() &&
-                tokens.identifier(member.token()) == c.name())
+                tokens.identifier(member.token()) == c.name(*this))
                 (void)define_member_template(m, outer_index, false);
         }
     }
@@ -1298,8 +1298,8 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
         return;
     /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
        X<T>::Y::W::Z) */
-    while (outer.class_scope() && !entity_table[outer].instantiation)
-        outer = outer.parent();
+    while (outer.class_scope(*this) && !entity_table[outer].instantiation)
+        outer = outer.parent(*this);
     if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
         return;
@@ -1564,7 +1564,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
             entity_table.find(instantiations.at_index(index).specialization,
                               tokens.identifier(enum_name));
         auto member = as_enumeration(me);
-        if (!member || !member->scoped())
+        if (!member || !member->scoped(*this))
             now = true;
     }
     EntityIndex holder = {};
@@ -2074,7 +2074,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
 bool SemanticAnalysis::deleting_destructor_needs(sema::Class c,
                                                  sema::Function destructor)
 {
-    Optional<const DynamicClass &> d = c.dynamic_record();
+    Optional<const DynamicClass &> d = c.dynamic_record(*this);
     /* (a destructor defined here is emitted with its deleting destructor,
        the table's or not: squirrel's SQCollectable, whose table waits for
        the unit with its key function) */
@@ -2585,7 +2585,7 @@ bool SemanticAnalysis::enumerator_value(sema::Enumerator e,
     FundamentalType underlying = fundamental_of(x.type);
     const struct Type &record = type_table[x.type.unqualified()];
     if (record.kind == Type::Kind::Enumeration)
-        underlying = as_enumeration(x.type)->underlying();
+        underlying = as_enumeration(x.type)->underlying(*this);
     if (!fundamental_type_is_signed(tokens.files.behavior, underlying) ||
         static_cast<int64_t>(x.value) >= 0)
         return false;

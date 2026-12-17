@@ -21,7 +21,7 @@ class TemplateName : public Declared
         return a.id == b.id;
     }
     /* its record, which it has (checked) */
-    Template record() const;
+    Template record(const SemanticAnalysis &analysis) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;

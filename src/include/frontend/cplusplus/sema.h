@@ -3148,7 +3148,7 @@ class SemanticAnalysis
        is still the scope its members were declared in */
     sema::Scope scope_at(EntityIndex e) const
     {
-        return {*this, e};
+        return {sema::indexed, e};
     }
     /* the scope e is, none for no entity */
     Optional<sema::Scope> optional_scope(EntityIndex e) const
@@ -5751,7 +5751,7 @@ class SemanticAnalysis
     bool in_constexpr_function() const
     {
         return index_of(function_state.function) &&
-               function_state.function.value().constexpr_function();
+               function_state.function.value().constexpr_function(*this);
     }
     bool immediate_function_context() const
     {
@@ -8626,7 +8626,7 @@ class SemanticAnalysis
     SyntaxRef current_declaration = 0;
     /* the scope analysis is in: 0 the global namespace, else a
        block_scope entity */
-    sema::Scope current_scope{*this, EntityIndex{}};
+    sema::Scope current_scope{sema::indexed, EntityIndex{}};
     /* the entity the last declarator declared */
     EntityIndex last_declared = 0;
     /* [except.throw]: the first entity made inside the innermost try-block being analysed (an implicitly movable

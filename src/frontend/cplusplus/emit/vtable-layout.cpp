@@ -324,7 +324,7 @@ bool VtableLayout::subobject_location(const TableSpec &t, EntityIndex f,
     if (analysis.nonvirtual_subobjects(k, to))
         return false;
     uint32_t found = 0;
-    for (sema::Class w : k.virtual_base_classes()) {
+    for (sema::Class w : k.virtual_base_classes(analysis)) {
         if (w != to && analysis.nonvirtual_subobjects(w, to) != 1)
             continue;
         found++;

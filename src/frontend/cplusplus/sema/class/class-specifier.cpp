@@ -101,8 +101,8 @@ void SemanticAnalysis::abandon(sema::Class c)
 
 bool SemanticAnalysis::is_local_class(sema::Declared c) const
 {
-    for (sema::Scope s = declaring_scope(c); !s.global(); s = s.parent())
-        if (!s.namespace_scope() &&
+    for (sema::Scope s = declaring_scope(c); !s.global(); s = s.parent(*this))
+        if (!s.namespace_scope(*this) &&
             entity_table[s].kind != Entity::Kind::ClassType)
             return true;
     return false;
@@ -140,7 +140,7 @@ AnalysisResult SemanticAnalysis::class_specifier(ClassSpecifier n,
             entity_table.bind(held_in, name, e);
             note_held(declared_of(e));
         } else if (Optional<sema::Class> declared = as_class(e);
-                   declared && !declared->complete()) {
+                   declared && !declared->complete(*this)) {
             /* (a complete class, a second definition of which is the
                error, stays the class it is: others derive from it) */
             entity_table[e].kind = Entity::Kind::None;
@@ -240,7 +240,8 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
                           "an anonymous struct or class shall be a class "
                           "member",
                           "class.union.anon");
-    if (in_namespace && !s.static_ && !scope_at(c).within_unnamed_namespace())
+    if (in_namespace && !s.static_ &&
+        !scope_at(c).within_unnamed_namespace(*this))
         return ill_formed(n,
                           "an anonymous union declared in a namespace shall "
                           "be declared static",
@@ -285,7 +286,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!u.is_union() || !trivial_class(u)))
+    if (in_block && (!u.is_union(*this) || !trivial_class(u)))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
@@ -346,7 +347,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
-    if (!u.is_union()) {
+    if (!u.is_union(*this)) {
         VTRY(struct_members, cxx03_union_members(class_of(u), n));
     }
     if (entity_table[c].union_ && variant_initialized(field_of(e)))
@@ -794,7 +795,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     f.name == tokens.identifier(head_name) &&
                     !entity_table.find(q.entity, f.name))
                     friend_introduced = true;
-            if (friend_introduced && current_scope.encloses(q.entity)) {
+            if (friend_introduced && current_scope.encloses(*this, q.entity)) {
                 found.entity = {};
                 found.found_in = q.entity;
             }
@@ -808,9 +809,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 !entity_table[found.entity].defined &&
                 entity_table.bound_by_using(q.entity,
                                             tokens.identifier(head_name)) &&
-                current_scope.encloses(declaring_scope(found.entity)))
+                current_scope.encloses(*this, declaring_scope(found.entity)))
                 nominated = found.found_in = declaring_scope(found.entity);
-            if (friend_introduced && current_scope.encloses(q.entity)) {
+            if (friend_introduced && current_scope.encloses(*this, q.entity)) {
                 scope = q.entity;
             } else {
                 /* [class.pre]/3: in a namespace that does not enclose the
@@ -818,8 +819,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    using-declaration binds there too: clang's "cannot
                    define or redeclare 'H' here") */
                 if (definite && found.entity &&
-                    current_scope.namespace_scope() &&
-                    !current_scope.encloses(q.entity))
+                    current_scope.namespace_scope(*this) &&
+                    !current_scope.encloses(*this, q.entity))
                     return ill_formed_at_token(head_name,
                                                "a qualified class definition "
                                                "shall appear in a namespace "
@@ -843,7 +844,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 if (directly && current_scope == found.found_in) {
                     VTRY(r, extra_qualification(head_name));
                 } else if (directly &&
-                           !current_scope.encloses(found.found_in)) {
+                           !current_scope.encloses(*this, found.found_in)) {
                     /* [class.pre]/3: "the class-specifier shall appear in a
                        namespace enclosing the previous declaration" */
                     return ill_formed_at_token(head_name,
@@ -864,7 +865,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                         "nominated namespace",
                         "class.pre");
                 } else if (!directly ||
-                           !current_scope.encloses(found.found_in)) {
+                           !current_scope.encloses(*this, found.found_in)) {
                     entity_table[found.entity].kind = Entity::Kind::None;
                     note_held(declared_of(found.entity));
                     entity_table.set(entity_table[found.entity],
@@ -888,7 +889,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        only declare them here, and define each where it must be complete. */
     if (!specialization && !head_qualifier && !unnamed && outer &&
         key != StandardKeyword::Union &&
-        (outer->instantiated() ||
+        (outer->instantiated(*this) ||
          (deferred_member_defining &&
           outer->index() == deferred_member_defining) ||
          specializes_with_member_class(n, outer.value()))) {
@@ -932,7 +933,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         if (!c)
             c = new_class(name, scope);
         entity_table[c].linkage_of_name = Entity::Linkage::External;
-        if (scope.within_unnamed_namespace())
+        if (scope.within_unnamed_namespace(*this))
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
@@ -1029,7 +1030,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            linkage all the same: its Ut _ name is the same in every
            translation unit, and a specialization with it as an argument
            is the template's (func<foo::Ut_> linkonce_odr) */
-        if (scope.class_scope())
+        if (scope.class_scope(*this))
             entity_table[c].linkage_of_name =
                 entity_table[scope].linkage_of_name;
     } else if (c) {
@@ -1085,12 +1086,12 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* [basic.link]/4: a named class of namespace scope has the
            linkage of its namespace */
         if (is_namespace(declared_or_none(scope)) &&
-            scope.within_unnamed_namespace())
+            scope.within_unnamed_namespace(*this))
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
         else if (is_namespace(declared_or_none(scope)))
             entity_table[c].linkage_of_name = Entity::Linkage::External;
         else if (outer)
-            entity_table[c].linkage_of_name = outer->linkage_of_name();
+            entity_table[c].linkage_of_name = outer->linkage_of_name(*this);
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
         if (hider)
@@ -1163,11 +1164,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* (not for a template's member class: [temp.dep]'s bases are not
            looked into here) */
         bool templated = specialization != 0;
-        for (sema::Scope k = cls.enclosing(); !k.global() && !templated;
-             k = k.parent())
+        for (sema::Scope k = cls.enclosing(*this); !k.global() && !templated;
+             k = k.parent(*this))
             templated = entity_table[k].instantiation != 0;
         if (head_qualifier && !templated)
-            bases_scope = cls.enclosing();
+            bases_scope = cls.enclosing(*this);
         ScopedValue<sema::Scope> nominated(current_scope, bases_scope);
         require_complete_class++;
         result = base_clause(cls, head_children[next], key);
@@ -1255,7 +1256,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 /* [impl.clang] a member whose syntax error was reported:
                    dropped, the class goes on without it (parsed_completely) */
                 entity_table[cls].member_ill_formed = true;
-                if (analysing && !cls.instantiated() && !instantiation_depth)
+                if (analysing && !cls.instantiated(*this) &&
+                    !instantiation_depth)
                     record_recovered_error();
                 else
                     result = worse(result, AnalysisResult::IllFormed);
@@ -1267,7 +1269,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                a syntax error there) */
             if (!declaration && member.is(SyntaxKind::ExplicitInstantiation)) {
                 entity_table[cls].member_ill_formed = true;
-                if (analysing && !cls.instantiated() && !instantiation_depth)
+                if (analysing && !cls.instantiated(*this) &&
+                    !instantiation_depth)
                     result = worse(
                         result,
                         ill_formed(member,
@@ -1288,7 +1291,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                    "is no member-declaration"));
                 continue;
             }
-            if (cls.instantiated() &&
+            if (cls.instantiated(*this) &&
                 nested_class_awaits(cls, SyntaxRef(declaration), access)) {
                 awaiting.append(AwaitingMemberClass{
                     .declaration = SyntaxRef(declaration), .access = access});
@@ -1326,8 +1329,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     declaration.size() == 2 &&
                     DeclarationTail(declaration, 0)
                         .second.is(PreprocessingOpOrPunc::Semicolon);
-            if (declared == AnalysisResult::IllFormed && cls.instantiated() &&
-                !anonymous_member)
+            if (declared == AnalysisResult::IllFormed &&
+                cls.instantiated(*this) && !anonymous_member)
                 for (EntityIndex e = before_member;
                      e.index() < entity_table.size(); e++)
                     if (entity_table[e].enclosing == cls &&
@@ -1349,8 +1352,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                member of a class clang goes on with: the class is
                completed and its uses analysed, its definition judged
                ill-formed at its end (recovered) */
-            if (declared == AnalysisResult::IllFormed && !cls.instantiated() &&
-                !instantiation_depth && analysing) {
+            if (declared == AnalysisResult::IllFormed &&
+                !cls.instantiated(*this) && !instantiation_depth && analysing) {
                 record_recovered_error();
                 declared = AnalysisResult::WellFormed;
             }
@@ -1373,7 +1376,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            modelled: the class keeps the Itanium layout, which the lowering's
            own vtables and base offsets follow; it is not cl.exe's, so such
            a class does not interoperate with MSVC-built code */
-        if (layout_rule[0] && cls.has_virtual_bases())
+        if (layout_rule[0] && cls.has_virtual_bases(*this))
             layout_rule = itanium_class_layout(*this, cls);
     } else
         layout_rule = itanium_class_layout(*this, cls);
@@ -1504,7 +1507,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (body.function_definition().function_body().defaulted() ||
                 in_main_file(body.first_token()))
                 return false;
-            for (sema::Scope e = cls; !e.global(); e = e.parent())
+            for (sema::Scope e = cls; !e.global(); e = e.parent(*this))
                 if (entity_table[e].kind == Entity::Kind::Function)
                     return false;
             ordinary = true;
@@ -1545,7 +1548,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         }
         return false;
     };
-    if (outer && outer->declared()) {
+    if (outer && outer->declared(*this)) {
         /* [class.mem]/6: a nested class's member function bodies are in
            the complete-class context of the enclosing class too: analysed
            at its closing } */
@@ -1631,7 +1634,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         nested_bodies.resize(nested_start);
     } else {
         size_t nested_end = nested_bodies.size();
-        bool quiet = cls.instantiated();
+        bool quiet = cls.instantiated(*this);
         bodies_only_ill_formed = result == AnalysisResult::WellFormed;
         /* (a specialization's, as above) */
         ScopedValue waiting(defining_bodies, bodies);
@@ -1704,8 +1707,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             b.declaration = postponed_declaration;
             b.implicit = true;
             postponed_bodies.append(b);
-        } else if (outer && outer->declared() && !cls.instantiated() &&
-                   !outer->instantiated() && cls.name() &&
+        } else if (outer && outer->declared(*this) &&
+                   !cls.instantiated(*this) && !outer->instantiated(*this) &&
+                   cls.name(*this) &&
                    default_initializer_names_later_member(cls)) {
             /* [class.mem]/6: a default member initializer of a nested
                class is a complete-class context of the enclosing class:
@@ -2260,9 +2264,9 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
        linkage; [basic.link]/8: one of a block scope none */
     if (is_namespace(declared_or_none(scope))) {
         entity_table[c].linkage_of_name = Entity::Linkage::External;
-        if (scope.within_unnamed_namespace())
+        if (scope.within_unnamed_namespace(*this))
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
-    } else if (scope.class_scope()) {
+    } else if (scope.class_scope(*this)) {
         entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
     entity_table[c].union_ = is_union;
@@ -2300,7 +2304,7 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
     const Entity &x = entity_table[c];
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* /1.3: "no virtual functions" */
-    if (cls->dynamic())
+    if (cls->dynamic(*this))
         return false;
     /* [dcl.init.aggr]/1.1: "no user-declared or inherited constructors"
        (C++20); "no user-provided, explicit, or inherited constructors"
@@ -2323,17 +2327,18 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
        classes" (C++17); "no base classes" before */
     if (x.details().base_count && !b.has(LanguageFeature::AggregatesWithBases))
         return false;
-    for (sema::Base base_index : c.bases()) {
-        if (base_index.is_virtual() || base_index.access() != Access::Public)
+    for (sema::Base base_index : c.bases(*this)) {
+        if (base_index.is_virtual(*this) ||
+            base_index.access(*this) != Access::Public)
             return false;
     }
     /* (a base's access is the base-specifier's, checked above) */
-    for (sema::Field field : cls->data_members()) {
-        if (field.access() != Access::Public)
+    for (sema::Field field : cls->data_members(*this)) {
+        if (field.access(*this) != Access::Public)
             return false;
         /* C++11's [dcl.init.aggr]/1: "no brace-or-equal-initializers for
            non-static data members" */
-        if (field.has_default_initializer() &&
+        if (field.has_default_initializer(*this) &&
             !b.has(LanguageFeature::AggregatesWithDefaultMemberInitializers))
             return false;
     }
@@ -2414,7 +2419,7 @@ bool SemanticAnalysis::accessible(sema::Declared member,
     const EntityIndex naming = entity_table[member].enclosing;
     if ((entity_table[naming].kind == Entity::Kind::ClassType &&
          entity_table[naming].instantiation) ||
-        (object_class && object_class->instantiated()))
+        (object_class && object_class->instantiated(*this)))
         argument_named = true;
     for (EntityIndex k = scope_of(current_class()); k;
          k = entity_table[k].enclosing) {
@@ -2422,8 +2427,8 @@ bool SemanticAnalysis::accessible(sema::Declared member,
         if (c.kind != Entity::Kind::ClassType)
             break;
         const auto walked_class = class_of(k);
-        for (sema::Base base_index : walked_class.bases())
-            if (base_index.dependent())
+        for (sema::Base base_index : walked_class.bases(*this))
+            if (base_index.dependent(*this))
                 argument_named = true;
     }
     return false;
@@ -2535,11 +2540,11 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
                              default_argument_function};
     if (function_state.active)
         starts[0] = index_of(function_state.function);
-    if (!current_scope.namespace_scope())
+    if (!current_scope.namespace_scope(*this))
         starts[2] = current_scope;
     for (EntityIndex start : starts) {
-        for (sema::Scope here = scope_at(start); !here.namespace_scope();
-             here = here.parent()) {
+        for (sema::Scope here = scope_at(start); !here.namespace_scope(*this);
+             here = here.parent(*this)) {
             /* [class.access]/1: a friend of the class (or, for a
                protected member, of a class derived from it) */
             if (friend_naming(here, as_member_of))
@@ -2625,13 +2630,13 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
         return true;
     if (naming == declared)
         return false;
-    for (sema::Base base_index : naming.bases()) {
+    for (sema::Base base_index : naming.bases(*this)) {
         const sema::Class of =
-            class_of(type_table[base_index.type().unqualified()].entity);
+            class_of(type_table[base_index.type(*this).unqualified()].entity);
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
-        if (accessible_at_here(naming, base_index.access()) &&
+        if (accessible_at_here(naming, base_index.access(*this)) &&
             accessible_named_in(of, declared, access))
             return true;
     }
@@ -2649,9 +2654,9 @@ Access SemanticAnalysis::access_as_member_of(sema::Class naming,
     if (naming == declared)
         return access;
     Access best = Access::Inaccessible;
-    for (sema::Base base_index : naming.bases()) {
+    for (sema::Base base_index : naming.bases(*this)) {
         const sema::Class of =
-            class_of(type_table[base_index.type().unqualified()].entity);
+            class_of(type_table[base_index.type(*this).unqualified()].entity);
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
@@ -2673,8 +2678,8 @@ Access SemanticAnalysis::access_as_member_of(sema::Class naming,
         Access through = Access::Inaccessible;
         if (inner < Access::Private)
             through = inner;
-        if (inner < Access::Private && base_index.access() > inner)
-            through = base_index.access();
+        if (inner < Access::Private && base_index.access(*this) > inner)
+            through = base_index.access(*this);
         common::keep_min(best, through);
     }
     return best;
@@ -2687,8 +2692,8 @@ bool SemanticAnalysis::friend_of_using_class(sema::Class naming,
                                              sema::Class declared,
                                              uint32_t name) const
 {
-    for (sema::Base base_index : naming.bases()) {
-        const sema::Class of = base_index.cls();
+    for (sema::Base base_index : naming.bases(*this)) {
+        const sema::Class of = base_index.cls(*this);
         bool ambiguous = false;
         if (of == declared || !base_step(of, declared, ambiguous))
             continue;
@@ -2722,7 +2727,7 @@ bool SemanticAnalysis::accessible_through(
     if (x.access != Access::Public || !object_class || x.conversion_function ||
         object_class->index() == x.enclosing ||
         entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
-        !object_class->declared() ||
+        !object_class->declared(*this) ||
         !base_step(class_or_none(object_class->index()), class_of(x.enclosing),
                    ambiguous))
         return true;
@@ -2746,11 +2751,11 @@ bool SemanticAnalysis::accessible_through(
         EntityIndex{}, scope_of(defining_class), EntityIndex{}, access_class};
     if (function_state.active)
         starts[0] = index_of(function_state.function);
-    if (!current_scope.namespace_scope())
+    if (!current_scope.namespace_scope(*this))
         starts[2] = current_scope;
     for (EntityIndex start : starts)
-        for (sema::Scope here = scope_at(start); !here.namespace_scope();
-             here = here.parent())
+        for (sema::Scope here = scope_at(start); !here.namespace_scope(*this);
+             here = here.parent(*this))
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 ((object_class && here == object_class->index()) ||
                  base_step(class_or_none(object_class->index()), class_of(here),
@@ -2773,11 +2778,11 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
     EntityIndex starts[4] = {{}, scope_of(defining_class), {}, access_class};
     if (function_state.active)
         starts[0] = index_of(function_state.function);
-    if (!current_scope.namespace_scope())
+    if (!current_scope.namespace_scope(*this))
         starts[2] = current_scope;
     for (EntityIndex start : starts)
-        for (sema::Scope here = scope_at(start); !here.namespace_scope();
-             here = here.parent()) {
+        for (sema::Scope here = scope_at(start); !here.namespace_scope(*this);
+             here = here.parent(*this)) {
             if (entity_table[here].kind != Entity::Kind::ClassType)
                 continue;
             if (here == naming)
@@ -2813,7 +2818,7 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     StandardKeyword key = leading_keyword(head);
     if (!is_class_key(key))
         return false;
-    uint32_t self = c.name();
+    uint32_t self = c.name(*this);
     bool own_type = false;
     for (auto member :
          only.class_specifier().member_specification().elements()) {
@@ -2846,7 +2851,7 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     if (entity_table.find(c, name))
         return false;
     const sema::Class e = new_class(name, c);
-    entity_table[e].linkage_of_name = c.linkage_of_name();
+    entity_table[e].linkage_of_name = c.linkage_of_name(*this);
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, e), cv_none);
     entity_table[e].union_ = key == StandardKeyword::Union;
@@ -3017,7 +3022,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     if (node.is(SyntaxKind::FunctionDefinition,
                 SyntaxKind::MemberDeclaration) &&
         abbreviated_function(node)) {
-        EntityIndex top = c.enclosing();
+        EntityIndex top = c.enclosing(*this);
         while (top && entity_table[top].kind == Entity::Kind::ClassType)
             top = entity_table[top].enclosing;
         if (is_namespace(declared_or_none(top)))
@@ -3280,8 +3285,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
 bool SemanticAnalysis::templated_class(sema::Class c) const
 {
     for (Optional<sema::Class> at = as_class(c); at;
-         at = as_class(at->enclosing()))
-        if (at->instantiated())
+         at = as_class(at->enclosing(*this)))
+        if (at->instantiated(*this))
             return true;
     return false;
 }
@@ -3717,7 +3722,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 d, "class.abstract",
                 "an initializer on a member declaration that declares no "
                 "variable");
-        if (c.is_union()) {
+        if (c.is_union(*this)) {
             /* [class.union]/2: "At most one variant member of a union may
                have a default member initializer" */
             const Entity &x = entity_table[c];
@@ -3937,7 +3942,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                    "dcl.constinit");
     if (is_function && !s.typedef_ &&
         type_table[s.type.unqualified()].kind == Type::Kind::Function &&
-        type == s.type && c.instantiated())
+        type == s.type && c.instantiated(*this))
         /* [temp.spec]/8: "If a function declaration acquired its function type
            through a dependent type without using the syntactic form of a
            function declarator, the program is ill-formed" */
@@ -4033,7 +4038,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
        member of class T; every member function of class T ...; every
        member of class T that is itself a type ..." (and [class.mem]/21 a
        non-static data member, when the class has a constructor) */
-    if (name == c.name() && (is_function || is_static))
+    if (name == c.name(*this) && (is_function || is_static))
         return ill_formed_at_token(m.id,
                                    "a member function or static data member "
                                    "of a class shall have a name different "
@@ -4246,7 +4251,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            ([dcl.inline])" */
         /* clang, in every edition: "constexpr member function not allowed in
            struct with virtual base class" */
-        if (s.constexpr_ && !is_static && c.has_virtual_bases())
+        if (s.constexpr_ && !is_static && c.has_virtual_bases(*this))
             return ill_formed(declaration,
                               "a constexpr member function is not allowed in "
                               "a class with virtual base classes",
@@ -4268,10 +4273,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
            time, which passes the site's __builtin_source_location() */
         if (entity_table[function].name && named(declared_of(e), "current") &&
             named(c, "source_location")) {
-            EntityIndex around = c.enclosing();
+            EntityIndex around = c.enclosing(*this);
             while (around && entity_table[around].inline_)
                 around = entity_table[around].enclosing;
-            if (scope_at(around).std_namespace())
+            if (scope_at(around).std_namespace(*this))
                 entity_table[function].immediate = false;
         }
         if (definition)
@@ -4403,7 +4408,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "dcl.inline");
         /* a copy: size_of_type and define_class_instantiation can grow type_table */
         const struct Type record = type_table[type.unqualified()];
-        if (c.is_union() &&
+        if (c.is_union(*this) &&
             (record.kind == Type::Kind::LvalueReference ||
              record.kind == Type::Kind::RvalueReference) &&
             !tokens.files.behavior.microsoft_extensions)
@@ -4549,7 +4554,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             !tokens.files.behavior.microsoft_abi &&
             (s.gnu_flags | m.gnu_flags).has(GnuFlag::NoUniqueAddress);
     }
-    entity_table[e].linkage_of_name = c.linkage_of_name();
+    entity_table[e].linkage_of_name = c.linkage_of_name(*this);
     entity_table[e].access = access;
     entity_table.add_declaration(e, declaration);
     entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
@@ -4601,7 +4606,7 @@ AnalysisResult SemanticAnalysis::member_typedef(sema::Class c,
     TokenIndex id = t.name;
     QualifiedType type = t.type;
     uint32_t name = tokens.identifier(id);
-    if (name == c.name())
+    if (name == c.name(*this))
         return ill_formed_at_token(id,
                                    "every member of a class that is itself "
                                    "a type shall have a name different from "
@@ -4658,7 +4663,7 @@ AnalysisResult SemanticAnalysis::member_typedef(sema::Class c,
         if (!named.name && !named.details().linkage_name &&
             named.enclosing == c && !named.details().lambda) {
             entity_table.set(named, &EntityDetails::linkage_name, name);
-            named.linkage_of_name = c.linkage_of_name();
+            named.linkage_of_name = c.linkage_of_name(*this);
         }
     }
     return AnalysisResult::WellFormed;
@@ -4820,7 +4825,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
                 !declared_by(declared_of(last_declared), definition))
                 return AnalysisResult::WellFormed;
         } else {
-            for (sema::Function ctor : c.constructors())
+            for (sema::Function ctor : c.constructors(*this))
                 if (declared_by(ctor, definition))
                     last_declared = ctor;
         }
@@ -5010,7 +5015,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
     EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     /* [dcl.meaning]/1: a name the class does not declare at all (nor a
        declaration not parsed may) is no previously declared member */
-    if (!e && qualifier.defined() &&
+    if (!e && qualifier.defined(*this) &&
         !unparsed_may_declare_in(tokens.identifier(id), qualifier))
         return ill_formed_at_token(id,
                                    "when the declarator-id is qualified, the "
@@ -5023,7 +5028,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
     if (!definition && !s.extern_ && !specialization_declarator &&
         !specialized_member && e &&
         entity_table[e].kind == Entity::Kind::Function &&
-        !qualifier.instantiated())
+        !qualifier.instantiated(*this))
         return ill_formed(declaration,
                           "an out-of-class declaration of a member function "
                           "must be a definition",

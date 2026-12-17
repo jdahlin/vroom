@@ -84,8 +84,7 @@ struct BaseClassSteps {
 class Base
 {
   public:
-    Base(const SemanticAnalysis &context, EntityIndex specifier)
-        : analysis(&context), id(specifier)
+    Base(Indexed, EntityIndex specifier) : id(specifier)
     {
     }
     operator EntityIndex() const
@@ -93,15 +92,14 @@ class Base
         return id;
     }
     /* its class; a dependent base names none to ask for */
-    Class cls() const;
-    bool is_virtual() const;
-    bool dependent() const;
-    Access access() const;
-    QualifiedType type() const;
+    Class cls(const SemanticAnalysis &analysis) const;
+    bool is_virtual(const SemanticAnalysis &analysis) const;
+    bool dependent(const SemanticAnalysis &analysis) const;
+    Access access(const SemanticAnalysis &analysis) const;
+    QualifiedType type(const SemanticAnalysis &analysis) const;
 
   private:
-    const Entity &entity() const;
-    const SemanticAnalysis *analysis;
+    const Entity &entity(const SemanticAnalysis &analysis) const;
     EntityIndex id;
 };
 struct BaseSteps {
@@ -146,65 +144,66 @@ class Class : public Declared
     {
         return a.id == b.id;
     }
-    Entity::Linkage linkage_of_name() const;
+    Entity::Linkage linkage_of_name(const SemanticAnalysis &analysis) const;
     /* [temp.spec]: it was instantiated from a template */
-    bool instantiated() const;
-    bool is_lambda() const;
+    bool instantiated(const SemanticAnalysis &analysis) const;
+    bool is_lambda(const SemanticAnalysis &analysis) const;
     /* the virtual table and layout facts of a dynamic class, else none */
-    Optional<const DynamicClass &> dynamic_record() const;
+    Optional<const DynamicClass &>
+    dynamic_record(const SemanticAnalysis &analysis) const;
     /* false for one given up after an error */
-    bool declared() const;
+    bool declared(const SemanticAnalysis &analysis) const;
     /* [class.mem]/6: defined, with its size known */
-    bool complete() const;
-    uint64_t size() const;
-    bool is_union() const;
+    bool complete(const SemanticAnalysis &analysis) const;
+    uint64_t size(const SemanticAnalysis &analysis) const;
+    bool is_union(const SemanticAnalysis &analysis) const;
     /* [abi:definitions] dynamic class: it has a virtual function or a
        virtual base, so a virtual table pointer */
-    bool dynamic() const;
-    bool has_virtual_bases() const;
+    bool dynamic(const SemanticAnalysis &analysis) const;
+    bool has_virtual_bases(const SemanticAnalysis &analysis) const;
     /* the class of an anonymous union or struct */
-    bool is_anonymous() const;
+    bool is_anonymous(const SemanticAnalysis &analysis) const;
     /* [class.dtor]: its declared destructor */
-    bool destructor_is_deleted() const;
-    bool destructor_is_user_provided() const;
-    bool aggregate() const;
+    bool destructor_is_deleted(const SemanticAnalysis &analysis) const;
+    bool destructor_is_user_provided(const SemanticAnalysis &analysis) const;
+    bool aggregate(const SemanticAnalysis &analysis) const;
     /* none while it has none declared, implicitly or not */
-    EntityIndex destructor() const;
-    Constructors constructors() const;
+    EntityIndex destructor(const SemanticAnalysis &analysis) const;
+    Constructors constructors(const SemanticAnalysis &analysis) const;
 
     /* [class.prop]/2: no non-static data member but bit-fields of size zero,
        no virtual function or base, every base empty; not a union */
-    bool empty() const;
+    bool empty(const SemanticAnalysis &analysis) const;
     /* [class.virtual]/1: it declares or inherits a virtual function (a
        virtual base alone does not make it so) */
-    bool polymorphic() const;
+    bool polymorphic(const SemanticAnalysis &analysis) const;
     /* [class.dtor]/9: its destructor, or that of a base, is virtual */
-    bool has_virtual_destructor() const;
+    bool has_virtual_destructor(const SemanticAnalysis &analysis) const;
     /* [class.derived]/2: whether base is a direct or indirect base class of
        it, virtual ones included */
-    bool derives_from(Class base) const;
+    bool derives_from(const SemanticAnalysis &analysis, Class base) const;
 
     /* its non-static data members in declaration order, without the base
        subobjects class_members lists among them; with the unnamed
        bit-fields, which have a place in it but are no members
        ([class.bit]/2) */
-    DataMembers data_members() const;
+    DataMembers data_members(const SemanticAnalysis &analysis) const;
     /* its direct base classes, virtual ones too, in the order written */
-    BaseClasses base_classes() const;
+    BaseClasses base_classes(const SemanticAnalysis &analysis) const;
     /* [class.mi]/4: every virtual base class, direct or not, once */
-    BaseClasses virtual_base_classes() const;
+    BaseClasses virtual_base_classes(const SemanticAnalysis &analysis) const;
     /* the base class subobjects themselves: their access, offset and whether
        they are virtual */
-    Bases bases() const;
-    VirtualBases virtual_bases() const;
+    Bases bases(const SemanticAnalysis &analysis) const;
+    VirtualBases virtual_bases(const SemanticAnalysis &analysis) const;
     /* [intro.object]/2: the direct base class subobjects, then the
        non-static data members, in declaration order.  A base with storage
        is among the members too and comes once; an unnamed bit-field is no
        member ([class.bit]/2). */
-    DirectSubobjects direct_subobjects() const;
+    DirectSubobjects direct_subobjects(const SemanticAnalysis &analysis) const;
     /* everything laid out in it: the non-static data members and, where they
        are, the base subobjects with storage */
-    MemberRun members() const;
+    MemberRun members(const SemanticAnalysis &analysis) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;
@@ -214,7 +213,7 @@ class Class : public Declared
     /* [basic.scope.class]: a class is a scope */
     operator Scope() const;
     /* [basic.scope]: the scope it introduces */
-    Scope scope() const;
+    Scope scope(const SemanticAnalysis &analysis) const;
 
   private:
   protected:

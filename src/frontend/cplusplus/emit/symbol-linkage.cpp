@@ -105,7 +105,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
     /* [impl.clang] a friend defined with a local type in its signature has
        a local symbol (no other translation unit has the type) */
     if (analysis.as_function(e) &&
-        analysis.function_of(e).defined_by_friend() &&
+        analysis.function_of(e).defined_by_friend(analysis) &&
         analysis.type_without_external_linkage(x.type))
         out = {.storage = SymbolStorage::Local};
     const Entities &table = analysis.entity_table;

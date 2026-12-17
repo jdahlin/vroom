@@ -783,7 +783,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     const struct Type of_bound = type_table[m.type.unqualified()];
     if (of_bound.kind == Type::Kind::Enumeration) {
         auto en = enumeration_of(m.type);
-        if (en && en->scoped())
+        if (en && en->scoped(*this))
             return ill_formed(at,
                               "the constant-expression shall be a converted "
                               "constant expression of type std::size_t",
@@ -1016,7 +1016,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
     /* [impl.clang] "variably-modified type cannot be used in a constexpr
        function", for a typedef */
     if (typedef_ && function_state.active && function_state.function &&
-        function_state.function.value().constexpr_function())
+        function_state.function.value().constexpr_function(*this))
         return ill_formed(declaration,
                           "a variably modified type is not used in a "
                           "constexpr function",
@@ -1040,7 +1040,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
     if (record) {
         /* the elements would be constructed and destroyed in a loop at
            run time */
-        if ((!record || !record->declared()) || destroys(record.value()) ||
+        if ((!record || !record->declared(*this)) || destroys(record.value()) ||
             (has_constructors(record.value()) &&
              !constructs_nothing(record.value())))
             return not_supported_because(
@@ -1053,7 +1053,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
        'int[n]' cannot be defined in a constexpr function before C++23");
        P2242R3 lifted the rule in C++23 */
     if (function_state.function &&
-        function_state.function.value().constexpr_function() &&
+        function_state.function.value().constexpr_function(*this) &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus23)
         return ill_formed(declaration,
                           "a variable of non-literal type is defined in a "
@@ -1185,8 +1185,8 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                     entity_table.bind(current_scope, name, e);
                     note_held(declared_of(e));
                 } else if (auto enumeration = as_enumeration(found)) {
-                    if (!enumeration->defined())
-                        enumeration->abandon();
+                    if (!enumeration->defined(*this))
+                        enumeration->abandon(*this);
                 }
             }
         }
@@ -2176,7 +2176,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             first_element(d.elements()).is_identifier() &&
             current_declaration &&
             current_declaration.is(SyntaxKind::SimpleDeclaration) &&
-            current_scope.namespace_scope()) {
+            current_scope.namespace_scope(*this)) {
             if (analysing)
                 analysing->specialization_without_head = true;
             return ill_formed(n,
@@ -2287,7 +2287,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     } else if (!declarator_template_id &&
                id.simple_template_id().template_name() && current_declaration &&
                current_declaration.is(SyntaxKind::SimpleDeclaration) &&
-               current_scope.namespace_scope()) {
+               current_scope.namespace_scope(*this)) {
         /* [temp.expl.spec]/1: a function's template-id declarator outside
            template<>, as a variable's above) */
         if (analysing)

@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
     bool own_set = !in_block && kind == Entity::Kind::Function && f &&
                    !specialization &&
                    entity_table[f].enclosing != current_scope &&
-                   current_scope.namespace_scope() && !at_block_scope();
+                   current_scope.namespace_scope(*this) && !at_block_scope();
     /* (a redeclaration in that scope goes on with its set) */
     bool new_set = own_set;
     if (own_set) {
@@ -345,7 +345,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
     if (defining_class && defining_class != c &&
         entity_table[scope_of(defining_class)].kind ==
             Entity::Kind::ClassType &&
-        c.enclosing() == scope_of(defining_class))
+        c.enclosing(*this) == scope_of(defining_class))
         return AnalysisResult::WellFormed;
     /* (an argument's analysis may complete a specialization, which defers
        its own and drains them here again: the entries are copied, claimed

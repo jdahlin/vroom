@@ -56,6 +56,10 @@ class Variable;
 class VariableDeclaration;
 
 /* what every handle is: one entity of the analysis's table */
+/* how a handle is made from its entity's index */
+struct Indexed {};
+inline constexpr Indexed indexed{};
+
 class Node
 {
   public:
@@ -70,12 +74,10 @@ class Node
     }
 
   protected:
-    Node(const SemanticAnalysis &context, EntityIndex entity_index)
-        : analysis(&context), id(entity_index)
+    Node(Indexed, EntityIndex entity_index) : id(entity_index)
     {
     }
-    const Entity &entity() const;
-    const SemanticAnalysis *analysis{};
+    const Entity &entity(const SemanticAnalysis &analysis) const;
     EntityIndex id;
 };
 
@@ -88,13 +90,13 @@ class Declared : public Node
     {
         return a.id == b.id;
     }
-    uint32_t name() const;
+    uint32_t name(const SemanticAnalysis &analysis) const;
     /* the class, namespace, function or block it is declared in */
-    Scope enclosing() const;
-    QualifiedType type() const;
+    Scope enclosing(const SemanticAnalysis &analysis) const;
+    QualifiedType type(const SemanticAnalysis &analysis) const;
     /* [class.access]: a member's */
-    Access access() const;
-    bool defined() const;
+    Access access(const SemanticAnalysis &analysis) const;
+    bool defined(const SemanticAnalysis &analysis) const;
 
   protected:
     using Node::Node;
@@ -119,7 +121,7 @@ template <typename Handle> class Declaring : public Handle
 
   protected:
     Declaring(SemanticAnalysis &context, EntityIndex made)
-        : Handle(context, made), writer(&context)
+        : Handle(sema::indexed, made), writer(&context)
     {
     }
     Entity &record() const;

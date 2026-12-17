@@ -81,7 +81,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
     entity_table[index_of(v)].defined = true;
     entity_table[index_of(v)].automatic =
         binding_storage == Entity::Linkage::None;
-    if (current_scope.namespace_scope())
+    if (current_scope.namespace_scope(*this))
         entity_table[index_of(v)].linkage_of_name = binding_storage;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
@@ -473,12 +473,12 @@ uint32_t SemanticAnalysis::binding_member_count(sema::Class c) const
     if (!cls)
         return 0;
     uint32_t count = 0;
-    for (EntityIndex member : cls->members()) {
+    for (EntityIndex member : cls->members(*this)) {
         const Entity &m = entity_table[member];
         if (binding_data_member(m))
             count++;
     }
-    for (sema::Class base : cls->base_classes())
+    for (sema::Class base : cls->base_classes(*this))
         count += binding_member_count(base);
     return count;
 }
@@ -494,12 +494,12 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->complete() || cls->has_virtual_bases())
+    if (!cls || !cls->complete(*this) || cls->has_virtual_bases(*this))
         return not_supported_because(
             n, "dcl.struct.bind",
             "an incomplete class or one with virtual bases");
     uint32_t own = 0;
-    for (EntityIndex member_index : cls->members()) {
+    for (EntityIndex member_index : cls->members(*this)) {
         const Entity &m = entity_table[member_index];
         if (!binding_data_member(m))
             continue;
@@ -510,7 +510,7 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
         own++;
     }
     EntityIndex with_members = {};
-    for (sema::Class base : cls->base_classes()) {
+    for (sema::Class base : cls->base_classes(*this)) {
         if (!binding_member_count(base))
             continue;
         if (own || with_members)

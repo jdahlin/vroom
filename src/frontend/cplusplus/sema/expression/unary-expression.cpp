@@ -160,7 +160,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return entity_table[record.entity].object_size();
     case Type::Kind::Enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
-        FundamentalType u = as_enumeration(t)->underlying();
+        FundamentalType u = as_enumeration(t)->underlying(*this);
         if (u == FundamentalType::None)
             return 0;
         /* (bool's width is its one value bit, its size one byte) */
@@ -633,7 +633,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            the body never constant, which is not judged */
         bool in_constexpr =
             function_state.active && function_state.function &&
-            function_state.function.value().constexpr_function();
+            function_state.function.value().constexpr_function(*this);
         if (!substituting && operand_class &&
             entity_table[operand_class].member_ill_formed) {
             if (in_constexpr)
@@ -1473,7 +1473,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         "noexcept of a constructor with no specification "
                         "written, before C++N");
                 } else if (!function_of(built.constructor())
-                                .non_throwing_as_declared()) {
+                                .non_throwing_as_declared(*this)) {
                     throwing = true;
                     break;
                 }

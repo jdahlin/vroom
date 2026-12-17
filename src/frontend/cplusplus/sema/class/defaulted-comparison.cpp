@@ -355,15 +355,15 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     if (k.kind != Type::Kind::ClassType)
         return 0;
     const sema::Class c = class_of(k.entity);
-    sema::Scope scope = c.enclosing();
+    sema::Scope scope = c.enclosing(*this);
     uint32_t std_name = tokens.pp.identifier("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
     while (!scope.global() && is_namespace(declared_or_none(scope)) &&
            entity_table[scope].name && entity_table[scope].name != std_name)
-        scope = scope.parent();
-    if (scope.global() || !scope.namespace_scope())
+        scope = scope.parent(*this);
+    if (scope.global() || !scope.namespace_scope(*this))
         return 0;
-    uint32_t n = c.name();
+    uint32_t n = c.name(*this);
     if (n == tokens.pp.identifier("strong_ordering", 15) + 1)
         return 1;
     if (n == tokens.pp.identifier("weak_ordering", 13) + 1 ||
@@ -440,7 +440,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
-    if (compared.has_virtual_bases())
+    if (compared.has_virtual_bases(*this))
         return not_supported_because(
             current_declaration, "class.compare.default",
             "a defaulted comparison of a class with virtual bases");
@@ -485,7 +485,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (EntityIndex e : compared_class.direct_subobjects()) {
+    for (EntityIndex e : compared_class.direct_subobjects(*this)) {
         bool is_base = entity_table[e].base_subobject;
         QualifiedType type = entity_table[e].type;
         std::array<ExpressionMeaning, 2> sides;

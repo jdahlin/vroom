@@ -183,12 +183,12 @@ bool SemanticAnalysis::virtual_table_needed(sema::Class c) const
     if (entity_table[c].details().explicitly_instantiated ==
         EntityDetails::InstantiationKind::Definition)
         return true;
-    for (sema::Function ctor : c.constructors()) {
+    for (sema::Function ctor : c.constructors(*this)) {
         const Entity &x = entity_table[ctor];
         if (x.member_definition_needed && (x.defined || x.implicit))
             return true;
     }
-    Optional<const DynamicClass &> d = c.dynamic_record();
+    Optional<const DynamicClass &> d = c.dynamic_record(*this);
     return d && d->key_function && entity_table[d->key_function].defined;
 }
 

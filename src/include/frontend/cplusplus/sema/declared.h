@@ -10,29 +10,29 @@
 namespace cplusplus::sema
 {
 
-inline const Entity &Node::entity() const
+inline const Entity &Node::entity(const SemanticAnalysis &analysis) const
 {
-    return analysis->entity_table[id];
+    return analysis.entity_table[id];
 }
-inline uint32_t Declared::name() const
+inline uint32_t Declared::name(const SemanticAnalysis &analysis) const
 {
-    return entity().name;
+    return entity(analysis).name;
 }
-inline Scope Declared::enclosing() const
+inline Scope Declared::enclosing(const SemanticAnalysis &analysis) const
 {
-    return analysis->scope_at(entity().enclosing);
+    return analysis.scope_at(entity(analysis).enclosing);
 }
-inline QualifiedType Declared::type() const
+inline QualifiedType Declared::type(const SemanticAnalysis &analysis) const
 {
-    return entity().type;
+    return entity(analysis).type;
 }
-inline Access Declared::access() const
+inline Access Declared::access(const SemanticAnalysis &analysis) const
 {
-    return entity().access;
+    return entity(analysis).access;
 }
-inline bool Declared::defined() const
+inline bool Declared::defined(const SemanticAnalysis &analysis) const
 {
-    return entity().defined;
+    return entity(analysis).defined;
 }
 template <typename Handle> inline Entity &Declaring<Handle>::record() const
 {
@@ -70,7 +70,7 @@ template <typename Handle> inline void Declaring<Handle>::define() const
         const Entity &x = entity_table[e];                                     \
         if (!(condition))                                                      \
             return {};                                                         \
-        return sema::Name(*this, e);                                           \
+        return sema::Name(sema::indexed, e);                                   \
     }                                                                          \
     inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
     {                                                                          \
