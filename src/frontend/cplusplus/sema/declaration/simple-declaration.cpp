@@ -2924,7 +2924,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             if (value.node && refuted_by_rule(value.node))
                 entity_table[declared_entity].unusable_initializer = true;
         }
-        if (value.evaluation == Constness::NotConstant)
+        if (value.evaluation == Constness::NotConstant &&
+            !invalid_specialization_called)
             return ill_formed_at_token(m.id,
                                        "in any constexpr variable "
                                        "declaration, the full-expression of "

@@ -725,6 +725,9 @@ struct EntityDetails {
        left undefined, and a use of it is refused (body_failures' index
        plus one) */
     uint32_t unsupported_body = 0;
+    /* a function whose definition has an error that leaves it invalid
+       (clang): a call of it is not a constant expression, silently */
+    bool invalid_body = false;
     /* [ext:gnu_attributes] a defined function: the features its target
        attribute and [ext:clang_pragma_attribute] pragmas give it, the offset
        plus one of a string in target_strings (0: none) */

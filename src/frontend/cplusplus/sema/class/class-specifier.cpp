@@ -5403,12 +5403,26 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             declarator, "class.temporary",
             "a static data member initializer with temporaries that is not "
             "folded");
-    if (value.evaluation == Constness::NotConstant)
-        return ill_formed(declarator,
-                          "every initializer-clause of a static data "
-                          "member's in-class initializer shall be a "
-                          "constant expression",
-                          "class.static.data");
+    if (value.evaluation == Constness::NotConstant) {
+        const char *rule =
+            "every initializer-clause of a static data member's in-class "
+            "initializer shall be a constant expression";
+        /* [impl.clang] an instantiation's enumeration value out of range
+           leaves the class usable */
+        if (instantiation_depth &&
+            type_table[entity_table[e].type.unqualified()].kind ==
+                Type::Kind::Enumeration) {
+            /* the template's error, not the declaration's that needs the
+               specialization */
+            bool recovered = analysing && analysing->recovered;
+            AnalysisResult reported = recovered_error_at(
+                declarator.first_token(), rule, "class.static.data");
+            if (analysing)
+                analysing->recovered = recovered;
+            return reported;
+        }
+        return ill_formed(declarator, rule, "class.static.data");
+    }
     if (value.evaluation != Constness::Constant && !wide)
         return not_supported_because(
             declarator, "expr.const",

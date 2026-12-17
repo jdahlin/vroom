@@ -10148,6 +10148,10 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     bool implicit_constexpr =
         call_operator || invoker || (e.implicit && e.definition);
+    if (!state.potential && entity_table[f].details().invalid_body) {
+        invalid_specialization_called = true;
+        return CONST_NOT_CONSTANT_RULE;
+    }
     if (!e.constexpr_ && !implicit_constexpr) {
         /* (a library builtin, declared with C language linkage, may be
            one the evaluator does not know clang evaluates) */

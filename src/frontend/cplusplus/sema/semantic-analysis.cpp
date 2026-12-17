@@ -695,6 +695,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     d.node = n;
     current_declaration = n;
     size_t unsupported_before = unsupported.size();
+    invalid_specialization_called = false;
     ScopedValue refusals(declaration_refusals, unsupported_before);
     size_t held_before = held_pending.size();
     size_t scopes_before = unknown_scopes_pending.size();
