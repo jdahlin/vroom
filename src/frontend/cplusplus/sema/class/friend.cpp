@@ -1252,7 +1252,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         entity_table[f].immediate = s.consteval_;
     }
     if (m.operator_function) {
-        VTRY(o, operator_function_declaration(n, f));
+        VTRY(o, operator_function_declaration(n, function_of(f)));
     }
     entity_table.add_declaration(f, n);
     befriend(c, f);

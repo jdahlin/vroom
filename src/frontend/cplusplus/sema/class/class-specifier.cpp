@@ -4263,14 +4263,15 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                GnuFlag::Unavailable | GnuFlag::Section);
         diagnose_if_declared(declaration, e);
         if (pending_enable_ifs.size() != pending)
-            enable_if_declared(declaration, e);
+            enable_if_declared(declaration, function_of(e));
         if (m.operator_function) {
             entity_table[e].operator_function = true;
             entity_table.set(entity_table[e], &EntityDetails::implemented,
                              m.implemented);
             entity_table.set(entity_table[e], &EntityDetails::allocation,
                              m.allocation);
-            VTRY(checked, operator_function_declaration(declaration, e));
+            VTRY(checked,
+                 operator_function_declaration(declaration, function_of(e)));
         }
         if (m.conversion_function) {
             /* [class.conv.fct]/1: "A conversion function shall have no

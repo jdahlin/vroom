@@ -1523,7 +1523,7 @@ AnalysisResult SemanticAnalysis::init_declarator(SyntaxRef declaration,
     if (namespace_function && pending_enable_ifs.size() != pending) {
         if (r == AnalysisResult::WellFormed && last_declared &&
             entity_table[last_declared].kind == Entity::Kind::Function)
-            enable_if_declared(declaration, last_declared);
+            enable_if_declared(declaration, function_of(last_declared));
         else
             pending_enable_ifs.resize(pending);
     }
@@ -2069,22 +2069,25 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                              &EntityDetails::implemented, m.implemented);
             entity_table.set(entity_table[declared_entity],
                              &EntityDetails::allocation, m.allocation);
-            r = operator_function_declaration(declaration, declared_entity);
+            r = operator_function_declaration(declaration,
+                                              function_of(declared_entity));
         }
         if (r == AnalysisResult::WellFormed && m.literal_operator)
             r = literal_operator_declaration(declaration, declared_entity);
     }
     last_declared = declared_entity;
+    /* what declare made of the declarator: from here on a function or a
+       variable, or neither (a typedef-name, a refused declaration) */
+    const Optional<sema::Function> function = as_function(declared_entity);
+    const Optional<sema::Variable> variable = as_variable(declared_entity);
     /* a read of the variable whose value stays unknown (its initializer
        evaluated to unknown, or the declaration is refused after this) is
        refused for this declaration: the evaluator names it
        (entity::holder) */
-    if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        declared_entity && initialized)
-        entity_table[declared_entity].holder = declaration;
-    if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        declared_entity && initialized)
-        entity_table[declared_entity].initializer_declared = true;
+    if (r == AnalysisResult::WellFormed && variable && initialized)
+        entity_table[variable.value()].holder = declaration;
+    if (r == AnalysisResult::WellFormed && variable && initialized)
+        entity_table[variable.value()].initializer_declared = true;
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
         (s.constinit_ || require_constant_initialization)) {
         /* [dcl.constinit]/1: "If the specifier is applied to any
@@ -2122,7 +2125,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     if (r == AnalysisResult::WellFormed && placeholder &&
         kind == Entity::Kind::Function)
-        entity_table[declared_entity].placeholder_return = true;
+        entity_table[function.value()].placeholder_return = true;
     if (r == AnalysisResult::WellFormed)
         set_typedef_alignment(declared_entity, typedef_alignment);
     if (r == AnalysisResult::WellFormed && g.gnu_priority && !s.typedef_ &&
@@ -2146,10 +2149,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "ext.gnu");
         entity_table.set(x, &EntityDetails::gnu_priority, g.gnu_priority);
     }
-    if (r == AnalysisResult::WellFormed && pass_object_size_seen &&
-        declared_entity &&
-        entity_table[declared_entity].kind == Entity::Kind::Function)
-        entity_table[declared_entity].gnu_flags |= GnuFlag::PassObjectSize;
+    if (r == AnalysisResult::WellFormed && pass_object_size_seen && function)
+        entity_table[function.value()].gnu_flags |= GnuFlag::PassObjectSize;
     pass_object_size_seen = false;
     if (r == AnalysisResult::WellFormed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
@@ -2228,9 +2229,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                           "__declspec(thread) beside _Thread_local, __thread "
                           "or thread_local",
                           "ext.gnu");
-    bool ms_thread_ignored =
-        ms_thread && !s.thread_keyword &&
-        entity_table[declared_entity].kind != Entity::Kind::Variable;
+    bool ms_thread_ignored = ms_thread && !s.thread_keyword && !variable;
     if (r == AnalysisResult::WellFormed && s.c11_thread_local &&
         !ms_thread_ignored) {
         Entity &x = entity_table[declared_entity];
@@ -2253,14 +2252,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         x.c11_thread_local = true;
         x.cxx_thread_local |= s.cxx_thread_local;
     }
-    if (r == AnalysisResult::WellFormed && !s.c11_thread_local &&
-        kind == Entity::Kind::Variable && declared_entity &&
-        entity_table[declared_entity].c11_thread_local &&
+    if (r == AnalysisResult::WellFormed && !s.c11_thread_local && variable &&
+        entity_table[variable.value()].c11_thread_local &&
         !specialization_declares_member && !variable_instantiating)
         return thread_local_mismatch(declaration);
     /* C++03 [dcl.stc]/2: auto only on a variable of block scope */
-    if (r == AnalysisResult::WellFormed && s.auto_storage && declared_entity &&
-        entity_table[declared_entity].kind == Entity::Kind::Function)
+    if (r == AnalysisResult::WellFormed && s.auto_storage && function)
         return ill_formed(declaration, "auto applies only to variables",
                           "dcl.stc");
     /* [dcl.stc]: register only on a variable of block scope.
@@ -2269,8 +2266,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        6.48.5.2); a global one has no rules */
     bool register_variable = false;
     if (r == AnalysisResult::WellFormed && s.register_) {
-        if (m.asm_label && at_block_scope() && declared_entity &&
-            entity_table[declared_entity].automatic_variable()) {
+        if (m.asm_label && at_block_scope() && variable &&
+            entity_table[variable.value()].automatic_variable()) {
             OwnedBuffer spelled;
             tokens.spelling(m.asm_label, spelled.get());
             int number = gnu_register_unknown;
@@ -2292,8 +2289,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (m.asm_label && !register_variable)
             return not_supported_because(declaration, "ext.gnu",
                                          "a register variable in a register");
-        if (!at_block_scope() ||
-            entity_table[declared_entity].kind != Entity::Kind::Variable)
+        if (!at_block_scope() || !variable)
             return ill_formed(declaration,
                               "register applies only to variables of block "
                               "scope and function parameters",

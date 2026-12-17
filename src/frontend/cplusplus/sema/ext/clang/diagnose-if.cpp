@@ -180,7 +180,8 @@ bool SemanticAnalysis::constant_true_condition(SyntaxRef at,
 
 /* [ext:gnu_attributes] the deferred conditions written in the declaration
    of the constructor e */
-void SemanticAnalysis::enable_if_declared(SyntaxRef declaration, EntityIndex e)
+void SemanticAnalysis::enable_if_declared(SyntaxRef declaration,
+                                          sema::Function e)
 {
     OwnedArray<DiagnoseIfCondition> kept;
     /* the mangling of the deferred conditions, kept where no other

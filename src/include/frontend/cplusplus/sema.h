@@ -11699,7 +11699,7 @@ class SemanticAnalysis
        its parameters in diagnose_if_parameters and their count */
     uint32_t condition_first_parameter = 0, condition_parameter_count = 0;
     AnalysisResult enable_if_call_terms(SyntaxElement e);
-    void enable_if_declared(SyntaxRef declaration, EntityIndex e);
+    void enable_if_declared(SyntaxRef declaration, sema::Function e);
     bool constant_true_condition(SyntaxRef at, SyntaxElement condition);
     /* whether the conditions of the constructor f hold for the arguments,
        converted to the parameter types of function */
@@ -11933,11 +11933,11 @@ class SemanticAnalysis
                                         DeclaratorMeaning &m);
     /* [over.oper]/7-10: the rules of the declaration n of operator
        function f */
-    AnalysisResult operator_function_declaration(SyntaxRef n, EntityIndex f);
+    AnalysisResult operator_function_declaration(SyntaxRef n, sema::Function f);
     /* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/1-3,
        [class.free]/1: the rules of the declaration n of the allocation or
        deallocation function f */
-    AnalysisResult invalid_allocation_function(EntityIndex f, SyntaxRef n,
+    AnalysisResult invalid_allocation_function(sema::Function f, SyntaxRef n,
                                                const char *rule,
                                                const char *subclause);
     AnalysisResult allocation_function_declaration(SyntaxRef n, EntityIndex f);
