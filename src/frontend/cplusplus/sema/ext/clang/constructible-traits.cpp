@@ -17,6 +17,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "common/span.h"
 
@@ -106,20 +107,26 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
    class whose definition is not complete */
 bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
     bool has = false;
-    for (uint32_t i = 0; i < x.member_count && !has; i++) {
-        const Entity &m = entity_table[class_members[x.first_member + i]];
-        if (m.details().default_initializer)
+    for (EntityIndex member : cls->members()) {
+        if (entity_table[member].details().default_initializer) {
             has = true;
+            break;
+        }
     }
     if (!has)
         return false;
-    for (EntityIndex e = x.enclosing;
-         e && entity_table[e].kind == Entity::Kind::ClassType;
-         e = entity_table[e].enclosing)
-        if (!entity_table[e].details().size)
+    for (EntityIndex e = entity_table[c].enclosing; e;
+         e = entity_table[e].enclosing) {
+        Optional<sema::Class> enc = as_class(e);
+        if (!enc)
+            break;
+        if (!enc->complete())
             return true;
+    }
     return false;
 }
 
@@ -141,108 +148,8 @@ SemanticAnalysis::try_initialization(SyntaxRef n, ExpressionMeaning &a,
                                      QualifiedType type, InitForm form,
                                      InitializedValue &made, bool &ok)
 {
-    ok = false;
-    SubstitutionMark mark = mark_substitution();
-    substituting++;
-    unevaluated++;
-    AnalysisResult r = initialize_with(n, a, type, form).into(made);
-    unevaluated--;
-    substituting--;
-    if (r == AnalysisResult::IllFormed && undo_substitution(mark))
-        return AnalysisResult::WellFormed;
-    ok = r == AnalysisResult::WellFormed;
-    return r;
-}
-
-/* [dcl.init]/17.6.2.2 (C++20): an aggregate initialized by
-   ( expression-list ): its elements, in order, copy-initialized from the
-   arguments, without narrowing checks, the rest from a default member
-   initializer or value-initialized; too many arguments is ill-formed.  Elements the
-   analysis has no rule for (bases, bit-fields, arrays, class types left
-   value-initialized) are unsupported. */
-AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
-    SyntaxRef n, EntityIndex c, OwnedArray<ExpressionMeaning> &arguments,
-    bool nothrow, bool &value)
-{
-    value = false;
-    const Entity x = entity_table[c];
-    if (x.details().virtual_base_count)
-        /* [dcl.init.aggr]/1: no aggregate */
-        return AnalysisResult::WellFormed;
-    OwnedArray<EntityIndex> elements;
-    /* [dcl.init.aggr]/2: the direct base classes first, in order */
-    for (EntityIndex base_index : bases_of(x))
-        elements.append(base_index);
-    for (EntityIndex e : members_of(x)) {
-        const Entity &m = entity_table[e];
-        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
-            m.base_subobject)
-            continue;
-        if (m.bit_field || !m.name)
-            return not_supported_because(n, "dcl.init.aggr",
-                                         "a constructibility trait: aggregate "
-                                         "with a bit-field or unnamed member");
-        elements.append(e);
-        /* a union initializes its first member */
-        if (x.union_)
-            break;
-    }
-    if (arguments.size() > elements.size())
-        return AnalysisResult::WellFormed;
-    OwnedArray<SemanticIndex> nodes;
-    /* an element left to value-initialization that cannot be, or throws */
-    bool rest = true;
-    for (size_t i = 0; i < elements.size(); i++) {
-        const Entity &m = entity_table[elements[i]];
-        if (i >= arguments.size()) {
-            if (x.union_)
-                break;
-            Type::Kind kind = type_table[m.type.unqualified()].kind;
-            if (kind == Type::Kind::LvalueReference ||
-                kind == Type::Kind::RvalueReference)
-                return AnalysisResult::WellFormed;
-            if ((kind == Type::Kind::ClassType || kind == Type::Kind::Array) &&
-                !m.details().default_initializer) {
-                bool one = false;
-                ConstructionTrait asked = ConstructionTrait::Possible;
-                if (nothrow)
-                    asked = ConstructionTrait::Nothrow;
-                VTRY(r, constructible_types(n, m.type, {}, asked, one));
-                if (!one)
-                    rest = false;
-                continue;
-            }
-            if (kind == Type::Kind::ClassType || kind == Type::Kind::Array ||
-                (m.details().default_initializer && nothrow))
-                return not_supported_because(
-                    n, "dcl.init.aggr",
-                    "a constructibility trait: aggregate member left to "
-                    "value-initialization");
-            continue;
-        }
-        /* [dcl.init]/17.5: an array is not initialized by an expression
-           (a declval is no string literal), and a parenthesized list
-           elides no braces ([dcl.init]/17.6.2.2) */
-        if (type_table[m.type.unqualified()].kind == Type::Kind::Array)
-            return AnalysisResult::WellFormed;
-        InitializedValue made;
-        bool ok = false;
-        VTRY(r, try_initialization(n, arguments[i], m.type, InitForm::Copy,
-                                   made, ok));
-        if (!ok)
-            return AnalysisResult::WellFormed;
-        nodes.append(made.node);
-    }
-    value = rest;
-    if (!value || !nothrow)
-        return AnalysisResult::WellFormed;
-    for (SemanticIndex node : nodes) {
-        bool throwing = false;
-        VTRY(r, potentially_throwing(n, node, throwing));
-        if (throwing)
-            value = false;
-    }
-    return AnalysisResult::WellFormed;
+    return try_unevaluated(
+        [&]() { return initialize_with(n, a, type, form).into(made); }, ok);
 }
 
 /* the declaration T t(a...), whether it can throw or whether it calls a
@@ -297,9 +204,10 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     for (QualifiedType type : types)
         arguments.append(declval_meaning(type));
     bool is_class = k.kind == Type::Kind::ClassType;
+    Optional<sema::Class> cls = as_class(t);
     EntityIndex c = 0;
-    if (is_class) {
-        c = k.entity;
+    if (cls) {
+        c = cls->index();
         /* [meta.unary.prop]/1: a member class deferred while an argument
            of its specialization is being defined (CRTP: llvm's
            PostOrderTraversalBase<D>::StackEntry in a SmallVector) is
@@ -309,15 +217,14 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
            required complete here (libc++'s allocator of a container's
            element) */
         uint32_t record = entity_table[c].instantiation.number();
-        if (record && !entity_table[c].defined &&
-            !entity_table[c].details().size &&
+        if (record && !cls->defined() && !cls->complete() &&
             !instantiations[InstantiationRef::from_number(record)].defining &&
             instantiations[InstantiationRef::from_number(record)]
                     .specialization == c) {
             EntityIndex done = c;
             VTRY(defined, define_class_outside(n, record - 1, done));
         }
-        if (!entity_table[c].details().size)
+        if (!cls->complete())
             return not_supported_because(
                 n, "dcl.init",
                 "a constructibility trait of a class that has no size");
@@ -337,14 +244,29 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
            parenthesized list since C++20 only (P0960R3), where nothing
            converts a lone argument to it */
-        if (is_aggregate(c) && count &&
+        if (cls->aggregate() && count &&
             (count != 1 || !is_class_type(arguments[0].type))) {
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
                 return AnalysisResult::WellFormed;
-            VTRY(listed, aggregate_paren_initialization(n, c, arguments,
-                                                        nothrow, value));
-            value = value && asked != ConstructionTrait::Trivial;
-            return listed;
+            InitializedValue made;
+            bool ok = false;
+            VTRY(listed, with_value(unrelated_access_context, true, [&]() {
+                     return try_unevaluated(
+                         [&]() {
+                             return parenthesized_aggregate_initialization(
+                                 n, t, arguments, made);
+                         },
+                         ok);
+                 }));
+            if (!ok || asked == ConstructionTrait::Trivial)
+                return AnalysisResult::WellFormed;
+            value = true;
+            if (!nothrow)
+                return AnalysisResult::WellFormed;
+            bool throwing = false;
+            VTRY(t_r, potentially_throwing(n, made.node, throwing));
+            value = !throwing;
+            return AnalysisResult::WellFormed;
         }
     } else if (!count && !reference) {
         /* a scalar: value-initialized */
@@ -358,17 +280,18 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     bool ok = false;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (is_class) {
-        SubstitutionMark mark = mark_substitution();
-        substituting++;
-        unevaluated++;
-        r = class_direct_initialization(n, c, arguments, m);
-        unevaluated--;
-        substituting--;
-        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
-            return AnalysisResult::WellFormed;
-        ok = r == AnalysisResult::WellFormed;
+        r = with_value(unrelated_access_context, true, [&]() {
+            return try_unevaluated(
+                [&]() {
+                    return class_direct_initialization(n, c, arguments, m);
+                },
+                ok);
+        });
     } else {
-        r = try_initialization(n, arguments[0], t, InitForm::Direct, made, ok);
+        r = with_value(unrelated_access_context, true, [&]() {
+            return try_initialization(n, arguments[0], t, InitForm::Direct,
+                                      made, ok);
+        });
     }
     if (!ok)
         return r;

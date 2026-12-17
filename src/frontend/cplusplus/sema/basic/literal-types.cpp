@@ -11,6 +11,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -74,25 +75,28 @@ Constness SemanticAnalysis::literal_type(QualifiedType t) const
 Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
 {
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (!x.defined)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls || !cls->defined())
         return Constness::Unknown;
-    if (x.details().virtual_base_count)
+    if (cls->has_virtual_bases())
         return Constness::NotConstant;
+    const Entity &x = entity_table[c];
     bool uninitialized_allowed =
         tokens.files.behavior.has(LanguageFeature::ConstexprDestructors);
     Constness result = Constness::Constant;
     auto subobject_class = [&](EntityIndex k) {
-        if (is_aggregate(k)) {
+        Optional<sema::Class> y = as_class(k);
+        if (!y)
+            return Constness::Unknown;
+        if (y->aggregate()) {
             /* an aggregate's default initialization: as its implicit
                constructor would do */
             return implicit_default_constexpr(k);
         }
-        const Entity &y = entity_table[k];
-        if (y.details().constructor_templates)
+        if (entity_table[k].details().constructor_templates)
             return Constness::Unknown;
         bool declared = false;
-        for (EntityIndex f : constructors_of(y)) {
+        for (EntityIndex f : y->constructors()) {
             if (entity_table[f].implicit)
                 continue;
             declared = true;
@@ -109,19 +113,15 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
             return Constness::Unknown;
         return implicit_default_constexpr(k);
     };
-    for (EntityIndex base : bases_of(x)) {
-        QualifiedType b = entity_table[base].type;
-        const struct Type &bk = type_table[b.unqualified()];
-        if (bk.kind != Type::Kind::ClassType)
+    for (EntityIndex base : cls->bases()) {
+        Optional<sema::Class> b = as_class(entity_table[base].type);
+        if (!b)
             return Constness::Unknown;
-        result = both(result, subobject_class(bk.entity));
+        result = both(result, subobject_class(b->index()));
     }
     bool union_initialized = false;
-    for (EntityIndex member : members_of(x)) {
+    for (EntityIndex member : cls->data_members()) {
         const Entity &m = entity_table[member];
-        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
-            m.base_subobject)
-            continue;
         if (m.details().default_initializer) {
             union_initialized = true;
             continue;
@@ -132,17 +132,17 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
         const struct Type &mk = type_table[t.unqualified()];
         if (mk.kind == Type::Kind::ClassType) {
             Constness k = subobject_class(mk.entity);
-            if (x.union_) {
+            if (cls->is_union()) {
                 if (k == Constness::Constant)
                     union_initialized = true;
                 continue;
             }
             result = both(result, k);
-        } else if (!x.union_ && !uninitialized_allowed) {
+        } else if (!cls->is_union() && !uninitialized_allowed) {
             result = Constness::NotConstant;
         }
     }
-    if (x.union_ && x.member_count && !union_initialized &&
+    if (cls->is_union() && x.member_count && !union_initialized &&
         !uninitialized_allowed)
         result = Constness::NotConstant;
     return result;
@@ -151,16 +151,17 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
 Constness SemanticAnalysis::literal_class(EntityIndex c) const
 {
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (!x.defined)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls || !cls->defined())
         return Constness::Unknown;
+    const Entity &x = entity_table[c];
     /* "it has a constexpr destructor": before C++20 a trivial one
        ([dcl.constexpr]/3, C++17's [basic.types]/10.5.1); one with a body
        is constexpr only if declared so ([dcl.constexpr]/1) */
     Constness result = Constness::Constant;
-    if (x.details().destructor &&
-        !entity_table[x.details().destructor].implicit) {
-        const Entity &d = entity_table[x.details().destructor];
+    EntityIndex dtor = cls->destructor();
+    if (dtor && !entity_table[dtor].implicit) {
+        const Entity &d = entity_table[dtor];
         bool provided = d.definition && semantics[d.definition].kind ==
                                             SemanticNode::Kind::FunctionBody;
         if (provided && !d.constexpr_)
@@ -171,15 +172,15 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
     }
     /* "an aggregate type, or has at least one constexpr constructor ...
        that is not a copy or move constructor" */
-    if (!is_aggregate(c)) {
+    if (!cls->aggregate()) {
         /* the implicitly declared ones: constexpr when they would satisfy
            a constexpr constructor's requirements ([class.default.ctor]/4,
            [class.copy.ctor]/12), which analysis does not check */
         Constness constructor = Constness::Unknown;
-        for (EntityIndex k : constructors_of(x))
+        for (EntityIndex k : cls->constructors())
             if (!entity_table[k].implicit)
                 constructor = Constness::NotConstant;
-        for (EntityIndex k : constructors_of(x))
+        for (EntityIndex k : cls->constructors())
             if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
                 constructor = Constness::Constant;
         /* no constructor declared: the implicit default constructor,
@@ -192,7 +193,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
             constructor = Constness::Constant;
         bool declared =
             x.details().constructor_templates || x.inherits_constructors;
-        for (EntityIndex k : constructors_of(x))
+        for (EntityIndex k : cls->constructors())
             if (!entity_table[k].implicit)
                 declared = true;
         if (!declared && constructor != Constness::Constant)
@@ -201,7 +202,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
-        for (EntityIndex k : constructors_of(x))
+        for (EntityIndex k : cls->constructors())
             if (declared && entity_table[k].implicit &&
                 !copy_or_move_constructor(c, k) &&
                 constructor == Constness::NotConstant)
@@ -233,9 +234,9 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
     /* before C++20 the destructor must be trivial: a union with a variant
        member of a class with a non-trivial one has it deleted, and is
        not literal (clang's __is_literal, llvm-project issue 85550) */
-    if (x.union_ &&
+    if (cls->is_union() &&
         !tokens.files.behavior.has(LanguageFeature::ConstexprDestructors)) {
-        for (EntityIndex member_index : members_of(x)) {
+        for (EntityIndex member_index : cls->members()) {
             QualifiedType m = entity_table[member_index].type;
             while (type_table[m.unqualified()].kind == Type::Kind::Array)
                 m = type_table[m.unqualified()].operand;
@@ -244,18 +245,16 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
                 return Constness::NotConstant;
         }
     }
-    if (x.union_ && x.member_count)
+    if (cls->is_union() && x.member_count)
         members = Constness::NotConstant;
-    for (EntityIndex member_index : members_of(x)) {
-        /* (a base is judged below: once, or a tuple of n elements, a chain
-           of n bases, takes 2^n steps) */
-        if (entity_table[member_index].base_subobject)
-            continue;
+    /* (a base is judged below: once, or a tuple of n elements, a chain of n
+       bases, takes 2^n steps) */
+    for (EntityIndex member_index : cls->data_members()) {
         QualifiedType m = entity_table[member_index].type;
         Constness literal = Constness::NotConstant;
         if (!m.cv().has(cv_volatile))
             literal = literal_type(m);
-        if (!x.union_)
+        if (!cls->is_union())
             members = both(members, literal);
         else if (literal == Constness::Constant)
             members = Constness::Constant;
@@ -263,7 +262,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
                  members == Constness::NotConstant)
             members = Constness::Unknown;
     }
-    for (EntityIndex base : bases_of(x))
+    for (EntityIndex base : cls->bases())
         members = both(members, literal_type(entity_table[base].type));
     return both(result, members);
 }

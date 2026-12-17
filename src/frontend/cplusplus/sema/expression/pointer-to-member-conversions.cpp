@@ -6,6 +6,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -125,15 +126,16 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
        ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
        a base class of a virtual base class of D, a program that
        necessitates this conversion is ill-formed." */
-    if (base_subobjects(d, b) != 1 || !nonvirtual_subobjects(d, b))
+    if (base_subobjects(d, b) != 1 ||
+        !nonvirtual_subobjects(class_of(d), class_of(b)))
         return ill_formed(at,
                           "if B is an ambiguous or virtual base class of D, "
                           "or a base class of a virtual base class of D, a "
                           "program that necessitates this conversion is "
                           "ill-formed",
                           "conv.mem");
-    AnalysisResult r =
-        member_pointer_along_path(at.first_token(), d, b, via, false, true, m);
+    AnalysisResult r = member_pointer_along_path(
+        at.first_token(), class_of(d), class_of(b), via, false, true, m);
     if (r == AnalysisResult::WellFormed)
         member_pointer_qualification(m, to);
     return r;
@@ -167,7 +169,7 @@ void SemanticAnalysis::member_pointer_qualification(ExpressionMeaning &m,
  * path, which pointers to classes take too).
  */
 AnalysisResult SemanticAnalysis::member_pointer_along_path(
-    TokenIndex at, EntityIndex derived, EntityIndex base, QualifiedType type,
+    TokenIndex at, sema::Class derived, sema::Class base, QualifiedType type,
     bool to_base, bool access, ExpressionMeaning &m)
 {
     uint64_t offset = 0;

@@ -735,12 +735,21 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         /* [temp.deduct.decl]/1: the declaration's noexcept-specifier is not
            deduced from: a template's, dependent, is known after the
            arguments are substituted (std::swap<J>'s) */
-        if (pr.variadic != ar.variadic ||
-            (pr.non_throwing != ar.non_throwing && !matching_declaration &&
-             !ordering_dependent_noexcept) ||
-            pr.function_cv != ar.function_cv ||
+        if (pr.variadic != ar.variadic || pr.function_cv != ar.function_cv ||
             pr.function_ref != ar.function_ref)
             return false;
+        if (!matching_declaration && !ordering_dependent_noexcept) {
+            if (pr.dependent_noexcept) {
+                if (pr.entity && !ar.dependent_noexcept) {
+                    if (!deduce_bound(pr.entity, ar.non_throwing, deduced, set,
+                                      FundamentalType::Bool))
+                        return false;
+                }
+            } else if (ar.dependent_noexcept ||
+                       pr.non_throwing != ar.non_throwing) {
+                return false;
+            }
+        }
         CheckedSpan<const QualifiedType> pp =
             type_table.parameters(p.unqualified());
         CheckedSpan<const QualifiedType> ap =
@@ -982,7 +991,8 @@ bool SemanticAnalysis::integral_value_converts(uint64_t v, QualifiedType from,
 
 bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
                                     OwnedArray<TemplateArgument> &deduced,
-                                    OwnedArray<bool> &set)
+                                    OwnedArray<bool> &set,
+                                    FundamentalType source_type)
 {
     uint64_t i = entity_table[parameter].value;
     QualifiedType to = entity_table[parameter].type;
@@ -991,28 +1001,37 @@ bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
     /* [temp.deduct.type]/20: "the type of the value is std::size_t" for
        "the type of a non-type template-parameter that is a type
        template-parameter T" (T i in T[i]): T is deduced as the array
-       bound's type, std::size_t ([dcl.array]/1) */
+       bound's type, std::size_t ([dcl.array]/1), or bool for noexcept(B) */
     const struct Type declared = type_table[to.unqualified()];
+    /* [dcl.type.auto.deduct]: template <auto B>, deduced from the value */
+    if (declared.kind == Type::Kind::Placeholder &&
+        source_type != FundamentalType::None)
+        to = QualifiedType::make(type_table.fundamental(source_type), cv_none);
     if (declared.kind == Type::Kind::TemplateParameter) {
         auto t = static_cast<uint32_t>(entity_table[declared.entity].value);
         if (t >= deduced.size())
             return false;
-        QualifiedType size_type = QualifiedType::make(
-            type_table.fundamental(size_fundamental_type()), cv_none);
+        FundamentalType deduced_fundamental = size_fundamental_type();
+        if (source_type != FundamentalType::None)
+            deduced_fundamental = source_type;
+        QualifiedType value_type = QualifiedType::make(
+            type_table.fundamental(deduced_fundamental), cv_none);
         /* (T already deduced from elsewhere, as int from b({1, 2, 3})
            in clang's SemaTemplate/deduction.cpp: the bound converts to it) */
         if (set[t]) {
             to = deduced[t].type;
         } else {
-            deduced[t].type = size_type;
+            deduced[t].type = value_type;
             set[t] = true;
-            to = size_type;
+            to = value_type;
         }
     }
     if (!is_integral(to))
         return false;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     FundamentalType f = fundamental_of(to);
+    if (source_type == FundamentalType::Bool && f != FundamentalType::Bool)
+        return false;
     uint32_t width = fundamental_type_width(b, f);
     if (fundamental_type_is_signed(b, f))
         width--;
@@ -1283,7 +1302,7 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
         require_complete(argument_class);
     const Entity &x = entity_table[argument_class];
     if (!x.defined) {
-        if (!x.instantiation && !x.details().size)
+        if (!x.instantiation && !entity_table[argument_class].details().size)
             return 0;
         return -1;
     }

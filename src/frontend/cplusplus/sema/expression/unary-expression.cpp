@@ -513,7 +513,7 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
                                          "whose entity is not a class");
         /* [class.mem]/6: a class is incomplete until its closing brace
            (the size is 0 until then; an empty class's is 1) */
-        if (!c.details().size)
+        if (!entity_table[record.entity].details().size)
             return ill_formed(n, incomplete, subclause);
         return AnalysisResult::WellFormed;
     }

@@ -39,6 +39,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
 #include <math.h>
@@ -600,12 +601,13 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
     }
     if (x.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[x.entity];
-        if (c.kind == Entity::Kind::ClassType && c.union_) {
+        if (c.kind == Entity::Kind::ClassType &&
+            entity_table[x.entity].union_) {
             forbidden = true;
             return false;
         }
         if (c.kind != Entity::Kind::ClassType ||
-            c.details().virtual_base_count ||
+            entity_table[x.entity].details().virtual_base_count ||
             v.kind != ConstantValue::Kind::ClassObject ||
             v.count != c.member_count)
             return false;
@@ -706,12 +708,13 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
         uint32_t count = 0;
         if (x.kind == Type::Kind::ClassType) {
             const Entity &c = entity_table[x.entity];
-            if (c.kind == Entity::Kind::ClassType && c.union_) {
+            if (c.kind == Entity::Kind::ClassType &&
+                entity_table[x.entity].union_) {
                 indeterminate = true;
                 return false;
             }
             if (c.kind != Entity::Kind::ClassType ||
-                c.details().virtual_base_count)
+                entity_table[x.entity].details().virtual_base_count)
                 return false;
             count = c.member_count;
         } else {
@@ -1385,18 +1388,10 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
         semantics[node].as<SemanticNode::Kind::BindReference>().operand();
     if (!root)
         return Constness::Unknown;
-    /* [class.temporary]/6: a temporary the binding materializes lives as
-       long as the reference: one of static storage duration is a permitted
-       result ([expr.const]/13), one of an automatic reference is not */
-    if (semantics[root].category == ValueCategory::Prvalue) {
-        if (automatic)
-            return CONST_NOT_CONSTANT_RULE;
-        /* [impl.clang] a lifetime-extended temporary with a non-trivial
-           destructor is not a constant expression */
-        QualifiedType destroyed;
-        if (element_destructor(semantics[root].type, destroyed))
-            return CONST_NOT_CONSTANT_RULE;
+    auto evaluate_bound = [&](EntityIndex init_var,
+                              bool check_heap) -> Constness {
         ConstantEvaluation state;
+        state.initialized_variable = init_var;
         evaluation_trace.forget_refusal();
         ConstantValue v;
         Constness c = evaluate_node(state, node, v);
@@ -1404,12 +1399,27 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
             return c;
         /* [expr.const]/5.18: an allocation not deallocated (the temporary
            holds new int(1)) */
-        if (state.heap_live)
+        if (check_heap && state.heap_live)
             return CONST_NOT_CONSTANT_RULE;
         if (v.kind != ConstantValue::Kind::Pointer || !v.count)
             return Constness::Unknown;
         return Constness::Constant;
-    }
+    };
+    auto evaluate_temporary = [&](SemanticIndex temp_root) -> Constness {
+        if (automatic)
+            return CONST_NOT_CONSTANT_RULE;
+        /* [impl.clang] a lifetime-extended temporary with a non-trivial
+           destructor is not a constant expression */
+        QualifiedType destroyed;
+        if (element_destructor(semantics[temp_root].type, destroyed))
+            return CONST_NOT_CONSTANT_RULE;
+        return evaluate_bound({}, true);
+    };
+    /* [class.temporary]/6: a temporary the binding materializes lives as
+       long as the reference: one of static storage duration is a permitted
+       result ([expr.const]/13), one of an automatic reference is not */
+    if (semantics[root].category == ValueCategory::Prvalue)
+        return evaluate_temporary(root);
     /* the entity itself, of static storage duration (a variable, a
        function): [expr.const]/4 */
     /* [basic.life]/1: the reference bound to itself is bound to nothing
@@ -1507,24 +1517,8 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
     if (!through_pointer &&
         semantics[root].category == ValueCategory::Prvalue &&
         root !=
-            semantics[node].as<SemanticNode::Kind::BindReference>().operand()) {
-        if (automatic)
-            return CONST_NOT_CONSTANT_RULE;
-        /* [impl.clang] (as the whole temporary's: one with a non-trivial
-           destructor is not a constant expression) */
-        QualifiedType destroyed;
-        if (element_destructor(semantics[root].type, destroyed))
-            return CONST_NOT_CONSTANT_RULE;
-        ConstantEvaluation state;
-        evaluation_trace.forget_refusal();
-        ConstantValue v;
-        Constness c = evaluate_node(state, node, v);
-        if (c != Constness::Constant)
-            return c;
-        if (v.kind != ConstantValue::Kind::Pointer || !v.count)
-            return Constness::Unknown;
-        return Constness::Constant;
-    }
+            semantics[node].as<SemanticNode::Kind::BindReference>().operand())
+        return evaluate_temporary(root);
     const SemanticNode &r = semantics[root];
     if (!through_pointer &&
         (r.kind != SemanticNode::Kind::Entity ||
@@ -1542,16 +1536,7 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
         return CONST_NOT_CONSTANT_RULE;
     /* the evaluation: a glvalue designating an object of static storage
        duration, a constant ([expr.const]/13) */
-    ConstantEvaluation state;
-    state.initialized_variable = variable;
-    evaluation_trace.forget_refusal();
-    ConstantValue v;
-    Constness c = evaluate_node(state, node, v);
-    if (c != Constness::Constant)
-        return c;
-    if (v.kind != ConstantValue::Kind::Pointer || !v.count)
-        return Constness::Unknown;
-    return Constness::Constant;
+    return evaluate_bound(variable, false);
 }
 
 AnalysisResult SemanticAnalysis::evaluate_constant(SyntaxRef at,
@@ -1593,16 +1578,16 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
     QualifiedType object = type;
     while (type_table[object.unqualified()].kind == Type::Kind::Array)
         object = type_table[object.unqualified()].operand;
-    if (type_table[object.unqualified()].kind != Type::Kind::ClassType)
+    Optional<sema::Class> cls = as_class(object);
+    if (!cls)
         return false;
-    const Entity &k = entity_table[type_table[object.unqualified()].entity];
-    for (EntityIndex member_index : members_of(k)) {
+    for (EntityIndex member_index : cls->members()) {
         const Entity &m = entity_table[member_index];
         /* (one whose copy reads nothing is not read, [class.copy.ctor]/14:
            of empty classes and unions of no member [impl.clang]; a union's
            copy reads its member) */
         const struct Type &t = type_table[m.type.unqualified()];
-        if (!k.union_ && t.kind == Type::Kind::ClassType &&
+        if (!cls->is_union() && t.kind == Type::Kind::ClassType &&
             copy_reads_nothing(t.entity, true))
             continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
@@ -2355,7 +2340,7 @@ EntityIndex SemanticAnalysis::evaluated_class(QualifiedType t) const
     if (record.kind != Type::Kind::ClassType)
         return {};
     const Entity &x = entity_table[record.entity];
-    if (!x.defined || x.details().virtual_base_count)
+    if (!x.defined || entity_table[record.entity].details().virtual_base_count)
         return {};
     return record.entity;
 }
@@ -4711,8 +4696,7 @@ Constness SemanticAnalysis::base_subobject_place(
     /* [intro.object]/9: an empty base at its object's address, the object
        of a member call that reads none of it (Traits().LanesPerKey()) */
     /* (base is the base class subobject's entity: its class is asked) */
-    if (state.member_call_object &&
-        empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
+    if (state.member_call_object && empty_class(base_class_of(base))) {
         out = place;
         return Constness::Constant;
     }
@@ -4723,8 +4707,7 @@ Constness SemanticAnalysis::base_subobject_place(
         const ConstantValue &whole = place_value(state, place);
         if (whole.kind == ConstantValue::Kind::ClassObject &&
             whole.designator && empty_class(whole.designator) &&
-            empty_class(
-                type_table[entity_table[base].type.unqualified()].entity)) {
+            empty_class(base_class_of(base))) {
             out = place;
             return Constness::Constant;
         }
@@ -4788,8 +4771,7 @@ Constness SemanticAnalysis::base_subobject_place(
     const ConstantValue &whole = place_value(state, place);
     if (whole.kind == ConstantValue::Kind::ClassObject &&
         whole.designator == entity_table[base].enclosing &&
-        !entity_table[base].virtual_base &&
-        empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
+        !entity_table[base].virtual_base && empty_class(base_class_of(base))) {
         out = place;
         return Constness::Constant;
     }
@@ -4839,8 +4821,7 @@ SemanticAnalysis::derived_object_place(const ConstantEvaluation &state,
         const ConstantValue &held = place_value(state, place);
         if (held.kind == ConstantValue::Kind::ClassObject && held.designator &&
             held.designator == entity_table[base].enclosing &&
-            empty_class(
-                type_table[entity_table[base].type.unqualified()].entity)) {
+            empty_class(base_class_of(base))) {
             out = place;
             return Constness::Constant;
         }
@@ -4919,14 +4900,13 @@ Constness SemanticAnalysis::downcast_static_base(
             Type::Kind::LvalueReference ||
         type_table[var_type.unqualified()].kind == Type::Kind::RvalueReference)
         var_type = type_table[var_type.unqualified()].operand;
-    const struct Type &complete = type_table[var_type.unqualified()];
     EntityIndex target = entity_table[base].enclosing;
-    if (complete.kind != Type::Kind::ClassType || !is_class_entity(target))
+    Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
+    if (!dynamic || !to)
         return CONST_UNKNOWN;
     OwnedArray<EntityIndex> steps;
-    if (complete.entity != target &&
-        !nonvirtual_path(complete.entity, target, steps)) {
-        if (base_subobjects(complete.entity, target))
+    if (!nonvirtual_path(dynamic.value(), to.value(), steps)) {
+        if (base_subobjects(dynamic.value(), to.value()))
             return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
     }
@@ -6623,15 +6603,11 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
                 if (m.bit_field)
                     return CONST_UNKNOWN;
                 if (m.virtual_base) {
-                    const Entity &rc = entity_table[root_class];
                     bool found = false;
                     TypeIndex vt = m.type.unqualified();
-                    for (uint32_t v = 0; v < rc.details().virtual_base_count;
-                         v++) {
-                        const Entity &vb =
-                            entity_table[class_virtual_bases
-                                             [rc.details().first_virtual_base +
-                                              v]];
+                    for (EntityIndex vbi :
+                         class_of(root_class).virtual_bases()) {
+                        const Entity &vb = entity_table[vbi];
                         if (vb.type.unqualified() == vt) {
                             offsets[c] += vb.details().offset;
                             found = true;
@@ -9437,28 +9413,29 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         return CONST_UNKNOWN;
     /* [class.virtual]/8: a covariant overrider's result converted to the
        class the function called returns */
-    EntityIndex expected = returned_class(called);
-    EntityIndex got = returned_class(function);
-    if (function != called && expected && got != expected &&
+    Optional<sema::Class> expected = as_class(returned_class(called));
+    Optional<sema::Class> got = as_class(returned_class(function));
+    if (function != called && expected && got &&
+        got.value() != expected.value() &&
         result.kind == ConstantValue::Kind::Pointer) {
         /* a class two overrides up may be twice in the final overrider's:
            converted as the thunk does, by way of the class its slot
            expects */
-        EntityIndex through = expected;
+        sema::Class through = expected.value();
         Optional<const DynamicClass &> d =
             dynamic_of(entity_table[function].enclosing);
-        if (d && !single_nonvirtual_path(got, expected))
+        if (d && !single_nonvirtual_path(got.value(), expected.value()))
             for (uint32_t k = 0; k < d->slot_count; k++) {
                 uint32_t slot = d->first_slot + k;
-                EntityIndex held = vtable_returns[slot];
+                Optional<sema::Class> held = as_class(vtable_returns[slot]);
                 if (vtable_slots[slot] == function && held &&
-                    single_nonvirtual_path(got, held) &&
-                    derives_from(held, expected))
-                    through = held;
+                    single_nonvirtual_path(got.value(), held.value()) &&
+                    held->derives_from(expected.value()))
+                    through = held.value();
             }
         OwnedArray<EntityIndex> steps, rest;
-        if (!nonvirtual_path(got, through, steps) ||
-            (through != expected && !nonvirtual_path(through, expected, rest)))
+        if (!nonvirtual_path(got.value(), through, steps) ||
+            !nonvirtual_path(through, expected.value(), rest))
             return CONST_UNKNOWN;
         for (EntityIndex step : rest)
             steps.append(step);
@@ -11002,8 +10979,7 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
             return;
         const Entity &k = entity_table[c];
         for (EntityIndex b : bases_of(k)) {
-            EntityIndex bc =
-                type_table[entity_table[b].type.unqualified()].entity;
+            EntityIndex bc = base_class_of(b);
             path.append(b);
             if (bc == target.entity) {
                 paths++;
@@ -11619,8 +11595,8 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             base = owner;
         }
         OwnedArray<EntityIndex> steps;
-        if (accessible_path(at, derived, base, false, "conv.mem", steps) !=
-            AnalysisResult::WellFormed)
+        if (accessible_path(at, class_of(derived), class_of(base), false,
+                            "conv.mem", steps) != AnalysisResult::WellFormed)
             return {};
         uint64_t offset = 0;
         for (EntityIndex step : steps)

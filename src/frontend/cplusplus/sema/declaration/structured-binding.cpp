@@ -41,6 +41,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -457,16 +458,17 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
 /* /5: the number of non-static data members of class c and its bases */
 uint32_t SemanticAnalysis::binding_member_count(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return 0;
     uint32_t count = 0;
-    for (EntityIndex member : members_of(x)) {
+    for (EntityIndex member : cls->members()) {
         const Entity &m = entity_table[member];
         if (binding_data_member(m))
             count++;
     }
-    for (EntityIndex base : bases_of(x))
-        count += binding_member_count(
-            type_table[entity_table[base].type.unqualified()].entity);
+    for (sema::Class base : cls->base_classes())
+        count += binding_member_count(base.index());
     return count;
 }
 
@@ -480,14 +482,13 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
                                                        EntityIndex &holder)
 {
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType || !x.details().size ||
-        x.details().virtual_base_count)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls || !cls->complete() || cls->has_virtual_bases())
         return not_supported_because(
             n, "dcl.struct.bind",
             "an incomplete class or one with virtual bases");
     uint32_t own = 0;
-    for (EntityIndex member_index : members_of(x)) {
+    for (EntityIndex member_index : cls->members()) {
         const Entity &m = entity_table[member_index];
         if (!binding_data_member(m))
             continue;
@@ -498,10 +499,8 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
         own++;
     }
     EntityIndex with_members = 0;
-    for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex b =
-            type_table[entity_table[base_index].type.unqualified()].entity;
-        if (!binding_member_count(b))
+    for (sema::Class base : cls->base_classes()) {
+        if (!binding_member_count(base.index()))
             continue;
         if (own || with_members)
             return ill_formed(n,
@@ -509,7 +508,7 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
                               "direct members of E or of the same base "
                               "class of E",
                               "dcl.struct.bind");
-        with_members = b;
+        with_members = base.index();
     }
     if (with_members)
         return binding_members_class(n, with_members, holder);

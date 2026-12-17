@@ -32,6 +32,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -267,14 +268,11 @@ SemanticAnalysis::conversion_function_declared_by(EntityIndex c,
  */
 bool SemanticAnalysis::conversion_ignores_value_category(EntityIndex c) const
 {
-    if (entity_table[c].kind != Entity::Kind::ClassType)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
         return false;
-    const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        if (!conversion_ignores_value_category(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+    for (EntityIndex base_spec : cls->bases())
+        if (!conversion_ignores_value_category(base_class_of(base_spec)))
             return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
@@ -284,11 +282,13 @@ bool SemanticAnalysis::conversion_ignores_value_category(EntityIndex c) const
 
 bool SemanticAnalysis::base_has_conversion_functions(EntityIndex c) const
 {
-    const Entity &x = entity_table[c];
-    return std::ranges::any_of(bases_of(x), [&](EntityIndex base_index) {
-        return has_conversion_functions(
-            type_table[entity_table[base_index].type.unqualified()].entity);
-    });
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
+    for (sema::Class base : cls->base_classes())
+        if (has_conversion_functions(base.index()))
+            return true;
+    return false;
 }
 
 bool SemanticAnalysis::has_conversion_functions(EntityIndex c) const
@@ -378,8 +378,7 @@ bool SemanticAnalysis::visible_conversion_functions(
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(templates.value()[k], own_templates);
     for (EntityIndex base_index : bases_of(c)) {
-        EntityIndex b =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex b = base_class_of(base_index);
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
         OwnedArray<EntityIndex> inherited;
@@ -732,8 +731,7 @@ bool SemanticAnalysis::repeated_base_class(EntityIndex c) const
         if (entity_table[k].kind != Entity::Kind::ClassType)
             return true;
         for (EntityIndex base_index : bases_of(entity_table[k])) {
-            EntityIndex b =
-                type_table[entity_table[base_index].type.unqualified()].entity;
+            EntityIndex b = base_class_of(base_index);
             for (EntityIndex x : seen)
                 if (x == b)
                     return true;
@@ -899,9 +897,10 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         }
         bool repeated = false;
         base_step(c, owner, repeated);
-        if (introduced && !repeated && nonvirtual_subobjects(c, owner)) {
-            VTRY_SET(r, pointer_along_path(t, c, owner, to_pointer, false,
-                                           false, address));
+        if (introduced && !repeated &&
+            nonvirtual_subobjects(class_of(c), class_of(owner))) {
+            VTRY_SET(r, pointer_along_path(t, class_of(c), class_of(owner),
+                                           to_pointer, false, false, address));
         } else {
             VTRY_SET(r, pointer_to_base(t, c, owner, to_pointer, address));
         }

@@ -1,5 +1,6 @@
 /* vtable-layout.cpp: the layout of virtual tables and VTTs (vtable-layout.h) */
 #include "frontend/cplusplus/vtable-layout.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -9,7 +10,9 @@ namespace cplusplus
 uint64_t VtableLayout::virtual_base_offset(EntityIndex layout,
                                            EntityIndex v) const
 {
-    return analysis.entity_table[analysis.virtual_base_of(layout, v)]
+    return analysis
+        .entity_table[analysis.virtual_base_of(analysis.class_of(layout),
+                                               analysis.class_of(v))]
         .details()
         .offset;
 }
@@ -300,35 +303,29 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
 bool VtableLayout::subobject_location(const TableSpec &t, EntityIndex f,
                                       int64_t &out) const
 {
-    auto nonvirtual = [&](EntityIndex from, int64_t at) {
-        while (from != f) {
-            EntityIndex step = analysis.nonvirtual_step(from, f);
+    const sema::Class k = analysis.class_of(t.k), to = analysis.class_of(f);
+    auto nonvirtual = [&](sema::Class from, int64_t at) {
+        while (from != to) {
+            EntityIndex step = analysis.nonvirtual_step(from, to);
             at += static_cast<int64_t>(
                 analysis.entity_table[step].details().offset);
-            from = record(analysis.entity_table[step].type).entity;
+            from = analysis.class_of(analysis.base_class_of(step));
         }
         return at;
     };
-    if (f == t.k || analysis.nonvirtual_subobjects(t.k, f) == 1) {
-        out = nonvirtual(t.k, 0);
+    if (to == k || analysis.nonvirtual_subobjects(k, to) == 1) {
+        out = nonvirtual(k, 0);
         return true;
     }
-    if (analysis.nonvirtual_subobjects(t.k, f))
+    if (analysis.nonvirtual_subobjects(k, to))
         return false;
     uint32_t found = 0;
-    const Entity &x = analysis.entity_table[t.k];
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        EntityIndex w =
-            record(analysis
-                       .entity_table[analysis.class_virtual_bases
-                                         [x.details().first_virtual_base + i]]
-                       .type)
-                .entity;
-        if (w != f && analysis.nonvirtual_subobjects(w, f) != 1)
+    for (sema::Class w : k.virtual_base_classes()) {
+        if (w != to && analysis.nonvirtual_subobjects(w, to) != 1)
             continue;
         found++;
         out = nonvirtual(
-            w, static_cast<int64_t>(virtual_base_offset(t.layout, w)) -
+            w, static_cast<int64_t>(virtual_base_offset(t.layout, w.index())) -
                    static_cast<int64_t>(t.base_offset));
     }
     return found == 1;

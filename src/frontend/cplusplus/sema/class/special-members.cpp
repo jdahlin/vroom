@@ -9,6 +9,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -407,7 +408,8 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
                      !entity_table[c].details().virtual_base_count;
     OwnedArray<EntityIndex> order;
     if (assigns(kind))
-        assignment_order(c, order);
+        for (EntityIndex e : class_of(c).direct_subobjects())
+            order.append(e);
     else
         construction_order(c, order);
     /* [class.default.ctor]/2.2: a default member initializer of a variant

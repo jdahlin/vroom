@@ -154,6 +154,8 @@ bool SemanticAnalysis::grants(EntityIndex k, EntityIndex e) const
    [class.local]/1 gives a local class its function's access. */
 bool SemanticAnalysis::in_friend_of(EntityIndex k) const
 {
+    if (unrelated_access_context)
+        return false;
     std::array<EntityIndex, 4> starts = {0, defining_class, 0, access_class};
     if (function_state.active)
         starts[0] = function_state.function;
@@ -548,7 +550,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
             /* [dcl.type.elab]/3: "the union class-key shall be used to
                refer to a union, and either the class or struct class-key
                shall be used to refer to a non-union class" */
-            if (x.union_ != (key == StandardKeyword::Union))
+            if (entity_table[found.entity].union_ !=
+                (key == StandardKeyword::Union))
                 return ill_formed(type,
                                   "the class-key of an elaborated-type-"
                                   "specifier agrees in kind with the class",
@@ -1351,8 +1354,8 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
                                            bool assignment, QualifiedType type)
 {
     const Entity &x = entity_table[k];
-    bool user_destructor = x.details().destructor &&
-                           !entity_table[x.details().destructor].implicit;
+    EntityIndex dtor = entity_table[k].details().destructor;
+    bool user_destructor = dtor && !entity_table[dtor].implicit;
     if (destructor)
         return !user_destructor &&
                !type_table[type.unqualified()].parameter_count;

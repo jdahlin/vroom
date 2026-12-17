@@ -981,7 +981,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 return refused;
             }
             /* [basic.def]/5 */
-            if (definition && !c.details().size)
+            if (definition && !entity_table[record.entity].details().size)
                 return ill_formed_at_token(id,
                                            "in the definition of an object, "
                                            "the type of that object shall "

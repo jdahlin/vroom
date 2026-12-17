@@ -483,15 +483,8 @@ AnalysisResult SemanticAnalysis::select_for_target(
         const struct Type wanted = type_table[target.unqualified()];
         if (type_table[te.type.unqualified()].non_throwing &&
             !wanted.non_throwing) {
-            OwnedArray<QualifiedType> parameters;
-            for (uint32_t i = 0; i < wanted.parameter_count; i++)
-                parameters.append(
-                    type_table.parameters(target.unqualified())[i]);
             target = QualifiedType::make(
-                type_table.function(wanted.operand,
-                                    {parameters.data(), parameters.size()},
-                                    wanted.variadic, true, wanted.function_cv,
-                                    wanted.function_ref),
+                type_table.function_non_throwing(target.unqualified(), true),
                 target.cv());
         }
         bool placeholder_return = false;

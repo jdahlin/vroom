@@ -366,6 +366,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     if (defines)
         record.definition = definition;
     record.declarator = definition;
+    record_written_parameter_names(record, function_parameters);
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;
@@ -984,11 +985,11 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
             if (pending_classes[k] != named_in)
                 by_using = entity_table.bound_by_using_access(
                     pending_classes[k], x.name, using_access);
-            for (uint32_t i = 0; i < w.details().base_count && !by_using; i++) {
-                EntityIndex b = class_bases[w.details().first_base + i];
+            for (EntityIndex b : bases_of(w)) {
+                if (by_using)
+                    break;
                 if (entity_table[b].access == Access::Public)
-                    pending_classes.append(
-                        type_table[entity_table[b].type.unqualified()].entity);
+                    pending_classes.append(base_class_of(b));
             }
         }
         VTRY(r, to_base(at, x.enclosing, e, !by_using, true));

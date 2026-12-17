@@ -11,6 +11,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -55,9 +56,13 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
 bool SemanticAnalysis::destructor_deleted_in(
     EntityIndex c, OwnedArray<EntityIndex> &seen) const
 {
+    /* (a class given up after an error is none) */
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
     /* (only a class with virtual bases is met again: one of them is a
        base of several of its subobjects) */
-    if (entity_table[c].details().virtual_base_count) {
+    if (cls->has_virtual_bases()) {
         for (EntityIndex s : seen)
             if (s == c)
                 return false;
@@ -80,11 +85,8 @@ bool SemanticAnalysis::destructor_deleted_in(
     /* [class.dtor]/7: a union-like class (a union, or a class with an
        anonymous union) that has a variant member with a non-trivial
        destructor */
-    for (EntityIndex member_index : members_of(x)) {
+    for (EntityIndex member_index : cls->data_members()) {
         const Entity &m = entity_table[member_index];
-        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
-            m.base_subobject)
-            continue;
         EntityIndex owner = c;
         const struct Type &t = type_table[m.type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
@@ -93,13 +95,8 @@ bool SemanticAnalysis::destructor_deleted_in(
             owner = t.entity;
         if (owner == c && !x.union_)
             continue;
-        const Entity &u = entity_table[owner];
-        for (EntityIndex member_index_index : members_of(u)) {
-            const Entity &v = entity_table[member_index_index];
-            if (v.kind != Entity::Kind::Variable || !v.nonstatic_member ||
-                v.base_subobject)
-                continue;
-            EntityIndex vk = element_class(v.type);
+        for (EntityIndex variant : class_of(owner).data_members()) {
+            EntityIndex vk = element_class(entity_table[variant].type);
             if (vk && destroys(vk))
                 return true;
         }
@@ -113,9 +110,8 @@ bool SemanticAnalysis::destructor_deleted_in(
         c, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == Entity::Kind::ClassType &&
-            (destructor_deleted_in(k, seen) ||
-             subobject_destructor_inaccessible(c, k)))
+        if (destructor_deleted_in(k, seen) ||
+            subobject_destructor_inaccessible(c, k))
             return true;
     return false;
 }

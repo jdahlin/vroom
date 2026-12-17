@@ -27,6 +27,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
@@ -129,7 +130,8 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
             if (src == dst || base_step(src, dst, ambiguous))
                 return explicit_conversion(n, to, m, CastKind::Static);
         }
-        if (!polymorphic_class(src))
+        Optional<sema::Class> source = as_class(src);
+        if (!source || !source->polymorphic())
             return ill_formed(
                 n, "the operand of a runtime dynamic_cast shall be polymorphic",
                 "expr.dynamic.cast");
@@ -202,7 +204,8 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     bool ambiguous = false;
     if (src == dst || base_step(src, dst, ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
-    if (!polymorphic_class(src))
+    Optional<sema::Class> source = as_class(src);
+    if (!source || !source->polymorphic())
         return ill_formed(
             n, "the operand of a runtime dynamic_cast shall be polymorphic",
             "expr.dynamic.cast");

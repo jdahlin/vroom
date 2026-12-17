@@ -198,17 +198,8 @@ QualifiedType SemanticAnalysis::placeholder_part_of(QualifiedType p,
 QualifiedType SemanticAnalysis::function_returning(QualifiedType f,
                                                    QualifiedType returns)
 {
-    const struct Type r = type_table[f.unqualified()];
-    OwnedArray<QualifiedType> parameters;
-    CheckedSpan<const QualifiedType> list =
-        type_table.parameters(f.unqualified());
-    for (uint32_t i = 0; i < r.parameter_count; i++)
-        parameters.append(list[i]);
     return QualifiedType::make(
-        type_table.function(returns, {parameters.data(), parameters.size()},
-                            r.variadic, r.non_throwing, r.function_cv,
-                            r.function_ref),
-        f.cv());
+        type_table.function_returning(f.unqualified(), returns), f.cv());
 }
 
 /* a type deduced as an array, a function or void: what the declaration
@@ -985,21 +976,14 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
             if (!body || !declared_by(e, body))
                 continue;
             (*defining_bodies)[i] = {};
-            ScopedValue declaration(current_declaration);
-            FunctionContext outer_function = std::move(function_state);
-            function_state = FunctionContext();
-            OwnedArray<EntityIndex> outer_variables =
-                static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-            block_variables = OwnedArray<EntityIndex>();
-            ScopedValue in_scope(current_scope);
-            /* [basic.def.odr]/4: the body is not the unevaluated operand
-               that needs its type: what it names is odr-used */
-            ScopedValue<unsigned> evaluated(unevaluated, 0);
-            /* the outcome is kept on the member (defined, unsupported_body) */
-            (void)instantiated_member_body(x.enclosing, body);
-            function_state = std::move(outer_function);
-            block_variables =
-                static_cast<OwnedArray<EntityIndex> &&>(outer_variables);
+            {
+                FunctionScope function(*this);
+                /* [basic.def.odr]/4: the body is not the unevaluated operand
+                   that needs its type: what it names is odr-used */
+                ScopedValue<unsigned> evaluated(unevaluated, 0);
+                /* the outcome is kept on the member (defined, unsupported_body) */
+                (void)instantiated_member_body(x.enclosing, body);
+            }
             return !contains_placeholder(entity_table[e].type);
         }
     }
@@ -1019,8 +1003,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                operator function's is its operator) */
             const TemplateMemberDefinition &d =
                 template_member_definitions[b.member_definition - 1];
-            uint32_t id =
-                member_definition_lookup_id(d, member_definition_name(d));
+            uint32_t id = member_definition_lookup_id(d, d.name);
             if (b.c != entity_table[e].enclosing || !id ||
                 id != entity_table[e].name)
                 continue;
@@ -1032,33 +1015,27 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
         b.c = 0;
         if (taken.function)
             entity_table[taken.function].member_body_deferred = false;
-        FunctionContext outer_function = std::move(function_state);
-        function_state = FunctionContext();
-        OwnedArray<EntityIndex> outer_variables =
-            static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-        block_variables = OwnedArray<EntityIndex>();
-        if (taken.member_definition) {
-            /* [temp.inst]/4: a definition written outside the class, needed
-               here for the type its return statements deduce */
-            ScopedValue in_scope(current_scope);
-            entity_table[e].member_definition_needed = true;
-            /* the outcome is kept on the member and its refusals */
-            (void)define_template_member(taken.member_definition - 1,
-                                         taken.instantiation, true);
-        } else {
-            InstantiationContext context;
-            enter_instantiation(context, taken.scope, taken.declaration);
-            /* [temp.inst]/4: a member whose type is needed is used: what
-               its body breaks is an error ([temp.deduct]/8: not in the
-               immediate context of a substitution).  The outcome is kept on
-               the member (defined, unsupported_body) */
-            (void)instantiated_member_body(taken.c, taken.body,
-                                           taken.function != 0);
-            leave_instantiation(context);
+        {
+            FunctionScope function(*this);
+            if (taken.member_definition) {
+                /* [temp.inst]/4: a definition written outside the class, needed
+                   here for the type its return statements deduce */
+                entity_table[e].member_definition_needed = true;
+                /* the outcome is kept on the member and its refusals */
+                (void)define_template_member(taken.member_definition - 1,
+                                             taken.instantiation, true);
+            } else {
+                InstantiationContext context;
+                enter_instantiation(context, taken.scope, taken.declaration);
+                /* [temp.inst]/4: a member whose type is needed is used: what
+                   its body breaks is an error ([temp.deduct]/8: not in the
+                   immediate context of a substitution).  The outcome is kept on
+                   the member (defined, unsupported_body) */
+                (void)instantiated_member_body(taken.c, taken.body,
+                                               taken.function != 0);
+                leave_instantiation(context);
+            }
         }
-        function_state = std::move(outer_function);
-        block_variables =
-            static_cast<OwnedArray<EntityIndex> &&>(outer_variables);
         return !contains_placeholder(
             type_table[entity_table[e].type.unqualified()].operand);
     }

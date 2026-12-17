@@ -604,16 +604,41 @@ bool ItaniumMangler::expression_of_written(SyntaxElement expression)
 
 bool ItaniumMangler::expression_of_written_forms(SyntaxElement expression)
 {
+    if (expression.is_token())
+        return primary_of_written(expression) == Form::Mangled;
+    /* dispatch directly by syntax kind where unambiguous; fall through to
+       the full list only for kinds with multiple possible ABI forms */
+    switch (expression.kind()) {
+    case SyntaxKind::RequiresExpression:
+        return requires_expression_of_written(expression) == Form::Mangled;
+    case SyntaxKind::FoldExpression:
+        return fold_of_written(expression);
+    case SyntaxKind::NewExpression:
+        return new_of_written(expression) == Form::Mangled;
+    case SyntaxKind::PostfixExpression: {
+        Form r = cast_of_written(expression);
+        if (r != Form::None)
+            return r == Form::Mangled;
+        return postfix_of_written(expression) == Form::Mangled;
+    }
+    case SyntaxKind::UnaryExpression: {
+        Form r = sizeof_of_written(expression);
+        if (r != Form::None)
+            return r == Form::Mangled;
+        return prefix_operator_of_written(expression) == Form::Mangled;
+    }
+    case SyntaxKind::CastExpression:
+        return cast_of_written(expression) == Form::Mangled;
+    default:
+        break;
+    }
     /* the forms in the order they are tried: a later one may match what an
        earlier one could not mangle (T(e) as a call) */
     Form (ItaniumMangler::*const forms[])(SyntaxElement) = {
-        &ItaniumMangler::requires_expression_of_written,
-        &ItaniumMangler::fold_of_written_expression,
         &ItaniumMangler::vendor_type_trait_of_written,
         &ItaniumMangler::sizeof_of_written,
         &ItaniumMangler::template_id_of_written,
         &ItaniumMangler::cast_of_written,
-        &ItaniumMangler::new_of_written,
         &ItaniumMangler::prefix_operator_of_written,
         &ItaniumMangler::operator_of_written,
         &ItaniumMangler::unresolved_name_of_written,
@@ -626,15 +651,6 @@ bool ItaniumMangler::expression_of_written_forms(SyntaxElement expression)
             return r == Form::Mangled;
     }
     return false;
-}
-
-/* [abi:expressions] a fold over a pack an alias template bound (fold_of_written) */
-ItaniumMangler::Form
-ItaniumMangler::fold_of_written_expression(SyntaxElement expression)
-{
-    if (expression.is(SyntaxKind::FoldExpression))
-        return written_form(fold_of_written(expression));
-    return Form::None;
 }
 
 ItaniumMangler::Form

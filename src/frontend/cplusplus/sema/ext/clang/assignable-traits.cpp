@@ -115,18 +115,19 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
             left.category = ValueCategory::Lvalue;
         }
         ExpressionMeaning result;
-        SubstitutionMark mark = mark_substitution();
-        substituting++;
-        unevaluated++;
-        AnalysisResult r = assignment_of(
-            n, n.first_token(), PreprocessingOpOrPunc::Equal, SyntaxElement{},
-            SyntaxElement{}, left, right, result);
-        unevaluated--;
-        substituting--;
-        if (r == AnalysisResult::IllFormed) {
-            if (!undo_substitution(mark))
-                return r;
-        } else if (r == AnalysisResult::WellFormed) {
+        bool ok = false;
+        AnalysisResult r = with_value(unrelated_access_context, true, [&]() {
+            return try_unevaluated(
+                [&]() {
+                    return assignment_of(
+                        n, n.first_token(), PreprocessingOpOrPunc::Equal,
+                        SyntaxElement{}, SyntaxElement{}, left, right, result);
+                },
+                ok);
+        });
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        if (ok) {
             value = true;
             if (which == 1) {
                 bool throwing = false;
@@ -141,8 +142,6 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
                         "triviality is unknown");
                 value = k == Triviality::Trivial;
             }
-        } else {
-            return r;
         }
     }
     m = integer_constant(FundamentalType::Bool, value, n.first_token());

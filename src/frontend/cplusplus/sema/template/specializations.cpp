@@ -2748,7 +2748,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
     if (!k.defined)
         return ill_formed(n, "an explicit instantiation of an undefined class",
                           "temp.explicit");
-    if (k.union_)
+    if (entity_table[c].union_)
         return not_supported_because(n, "temp.explicit",
                                      "an explicit instantiation of a union");
     if (!member_class) {
@@ -3115,7 +3115,7 @@ bool SemanticAnalysis::member_definition_written(TokenIndex name,
         [&](const TemplateMemberDefinition &o) {
             if (o.template_entity != pattern)
                 return false;
-            TokenIndex written = member_definition_name(o);
+            TokenIndex written = o.name;
             return !written || tokens[written].kind != TokenKind::Identifier ||
                    tokens.identifier(written) == tokens.identifier(name);
         });

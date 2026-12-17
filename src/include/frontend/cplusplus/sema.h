@@ -199,6 +199,10 @@ struct Type {
        exception specification is part of the type since C++17
        ([except.spec]/2, [diff.cpp14.except]/1) */
     bool non_throwing = false;
+    /* function: value-dependent noexcept-specifier; entity is the lone
+       non-type template parameter when noexcept(B) ([temp.deduct.type]/8),
+       or 0 for a general dependent expression */
+    bool dependent_noexcept = false;
     /* function: [dcl.fct]/6 the cv-qualifier-seq (cv_const, cv_volatile)
        and the ref-qualifier of a function type that
        is not a member function declaration's own (whose cv-qualifier-seq
@@ -272,10 +276,16 @@ class Types
                        CheckedSpan<const QualifiedType> parameters,
                        bool variadic, bool non_throwing = false,
                        Qualifiers function_cv = cv_none,
-                       RefQualifier function_ref = RefQualifier::None);
+                       RefQualifier function_ref = RefQualifier::None,
+                       bool dependent_noexcept = false,
+                       EntityIndex noexcept_param = 0);
     /* the function type f with the qualifiers of [dcl.fct]/6 */
     TypeIndex function_qualified(TypeIndex f, Qualifiers function_cv,
                                  RefQualifier function_ref);
+    /* the function type f with a new return type */
+    TypeIndex function_returning(TypeIndex f, QualifiedType result);
+    /* the function type f with a concrete non_throwing specification */
+    TypeIndex function_non_throwing(TypeIndex f, bool non_throwing);
     TypeIndex of_entity(Type::Kind kind, EntityIndex entity);
     TypeIndex pointer_to_member(EntityIndex class_entity, QualifiedType member);
     TypeIndex dependent_pointer_to_member(TypeIndex class_type,
@@ -346,6 +356,10 @@ class SemanticAnalysis;
 namespace sema
 {
 class Enum;
+class Class;
+struct SubobjectSteps;
+struct DataMemberSteps;
+struct BaseClassSteps;
 struct PriorDeclaration;
 } // namespace sema
 
@@ -1573,7 +1587,8 @@ template <typename Steps> class EntityIterator
   public:
     /* the names std::forward_iterator reads */
     // NOLINTBEGIN(readability-identifier-naming)
-    using value_type = EntityIndex;
+    using value_type = decltype(Steps::value(
+        std::declval<const typename Steps::Source &>(), {}));
     using difference_type = std::ptrdiff_t;
     using iterator_concept = std::forward_iterator_tag;
     // NOLINTEND(readability-identifier-naming)
@@ -1583,7 +1598,7 @@ template <typename Steps> class EntityIterator
         : source(s), at(p)
     {
     }
-    EntityIndex operator*() const
+    value_type operator*() const
     {
         return Steps::value(*source, at);
     }
@@ -2797,6 +2812,10 @@ class SemanticAnalysis
     /* the per-subclause analyses read the rest of the analysis (as clang's
        SemaBase classes read Sema) */
     friend class sema::Enum;
+    friend class sema::Class;
+    friend struct sema::SubobjectSteps;
+    friend struct sema::DataMemberSteps;
+    friend struct sema::BaseClassSteps;
 
     /* [basic.link]: every declaration of the translation unit, in order */
     void translation_unit();
@@ -2850,6 +2869,12 @@ class SemanticAnalysis
     Entities entity_table;
     /* the EnumProperties of the enumerations (sema::Enum) */
     StableArray<EnumProperties> enum_records;
+    /* e as a class, none if it is no class */
+    Optional<sema::Class> as_class(EntityIndex e) const;
+    /* e, which is known to be a class (checked) */
+    sema::Class class_of(EntityIndex e) const;
+    /* the class t is the type of, complete or not */
+    Optional<sema::Class> as_class(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */
@@ -2973,23 +2998,25 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> vbase_entries;
     /* the virtual base subobject of class c whose class is v, 0 if v is
        no virtual base of c */
-    EntityIndex virtual_base_of(EntityIndex c, EntityIndex v) const;
+    EntityIndex virtual_base_of(sema::Class c, sema::Class v) const;
     /* [abi:class-types] III: whether the virtual base class v is the
        primary base of class k, of its primary base, and so on (an
        indirect primary base): it is allocated with that base, not as a
        virtual base of the class k is a base of */
-    bool primary_chain_has(EntityIndex k, EntityIndex v) const;
+    bool primary_chain_has(sema::Class k, sema::Class v) const;
     /* the virtual bases of class c in inheritance graph order (preorder,
-       [abi:class-types] III), classes */
-    void virtual_bases_in_graph_order(EntityIndex c,
-                                      OwnedArray<EntityIndex> &out) const;
+       [abi:class-types] III) */
+    void virtual_bases_in_graph_order(sema::Class c,
+                                      OwnedArray<sema::Class> &out) const;
     /* the base class subobjects of class base in an object of class c:
        through non-virtual bases only, and in all ([class.mi]/4: a virtual
        base is one subobject however many paths lead to it) */
-    uint32_t nonvirtual_subobjects(EntityIndex c, EntityIndex base) const;
+    uint32_t nonvirtual_subobjects(sema::Class c, sema::Class base) const;
+    uint32_t base_subobjects(sema::Class c, sema::Class base) const;
+    /* ... of two entities a name or a type gave, 0 unless both are classes */
     uint32_t base_subobjects(EntityIndex c, EntityIndex base) const;
     /* the direct non-virtual base of c on a non-virtual path to base */
-    EntityIndex nonvirtual_step(EntityIndex c, EntityIndex base) const;
+    EntityIndex nonvirtual_step(sema::Class c, sema::Class base) const;
     /* the dynamic classes (entity::dynamic) and their virtual tables'
        functions (dynamic_class::first_slot) */
     OwnedArray<DynamicClass> dynamic_classes;
@@ -3003,7 +3030,7 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> vtable_returns;
     OwnedArray<int64_t> vtable_return_adjustments;
     EntityIndex returned_class(EntityIndex f) const;
-    uint64_t base_path_offset(EntityIndex c, EntityIndex base) const;
+    uint64_t base_path_offset(sema::Class c, sema::Class base) const;
     OwnedArray<VtableGroup> vtable_groups;
     /* while a class's group is made: per slot, whether the class itself
        overrides it (its thunk's adjustment is the group's offset, known
@@ -3015,7 +3042,7 @@ class SemanticAnalysis
         uint64_t offset = 0;
     };
     OwnedArray<GroupSource> vtable_group_sources;
-    void dynamic_class_offsets(EntityIndex c);
+    void dynamic_class_offsets(sema::Class c);
     Optional<const DynamicClass &> dynamic_of(EntityIndex c) const
     {
         if (!entity_table[c].details().dynamic)
@@ -3082,6 +3109,10 @@ class SemanticAnalysis
     BaseRun bases_of(EntityIndex c) const
     {
         return bases_of(entity_table[c]);
+    }
+    EntityIndex base_class_of(EntityIndex base_spec) const
+    {
+        return type_table[entity_table[base_spec].type.unqualified()].entity;
     }
     /* class x's constructors that are called, in the order of the chain:
        not the trivial and deleted implicit ones (every_constructor) */
@@ -3153,9 +3184,8 @@ class SemanticAnalysis
     bool first_parameter_rvalue_reference(EntityIndex k) const;
     bool trivial_abi_applies(EntityIndex c) const;
     bool passes_by_dropped_trivial_abi(EntityIndex c) const;
-    /* [abi:definitions], [class.prop]/5 (std::is_empty): no non-static data
-       member but zero-width bit-fields, no virtual function or base, every
-       base empty (ext/clang/class-traits.cpp) */
+    /* sema::Class::empty of a class; an undefined base, whose error is
+       reported, has nothing in it */
     bool empty_class(EntityIndex c) const;
     /* a class whose implicit copy reads no value: no union, no scalar
        or array subobject ([class.copy.ctor]/14) */
@@ -5061,6 +5091,16 @@ class SemanticAnalysis
     /* the entities made before the default argument was analysed are
        below this */
     EntityIndex default_argument_entities_from;
+    EntityIndex default_argument_param_scope;
+    /* the scope an expression is in, a default argument's that of its
+       function's declaration */
+    EntityIndex expression_context() const
+    {
+        if (default_argument_param_scope &&
+            current_scope == default_argument_param_scope)
+            return entity_table[current_scope].enclosing;
+        return current_scope;
+    }
     /* an init-capture's initializer in a default argument is analysed */
     bool init_capture_in_default = false;
     AnalysisResult member_default_arguments(EntityIndex c);
@@ -5386,6 +5426,17 @@ class SemanticAnalysis
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
+    /* a trait's initialization is judged "in a context unrelated to" its
+       types ([meta.unary.prop]/9): no class grants it access.  What that
+       initialization asks to be analysed (a template's declaration, a
+       default member initializer) has its own class's access again */
+    bool unrelated_access_context = false;
+    EntityIndex access_enclosing_class() const
+    {
+        if (unrelated_access_context)
+            return {};
+        return current_class();
+    }
     /* an implicit special member calls that of a base class subobject, which
        is of its own class ([class.protected]/1) */
     bool special_member_of_base = false;
@@ -5410,8 +5461,8 @@ class SemanticAnalysis
     Optional<bool> returned_at_start(EntityIndex k, EntityIndex base,
                                      EntityIndex c, EntityIndex primary) const;
     AnalysisResult dynamic_class_record(EntityIndex c, SyntaxRef n);
-    bool primary_base_choice(EntityIndex c, EntityIndex &primary) const;
-    EntityIndex virtual_base_overrider(EntityIndex c, EntityIndex v,
+    EntityIndex primary_base_choice(sema::Class c) const;
+    EntityIndex virtual_base_overrider(sema::Class c, sema::Class v,
                                        const VtableGroup &bg, uint32_t k,
                                        bool &ambiguous) const;
     AnalysisResult virtual_member(EntityIndex c, EntityIndex e,
@@ -5960,7 +6011,7 @@ class SemanticAnalysis
     AnalysisResult clang_type_trait(SyntaxRef n, ExpressionMeaning &m);
     /* [meta.rel] is_convertible; known false when analysis cannot tell */
     bool convertible_types(SyntaxRef n, QualifiedType from, QualifiedType to,
-                           bool &known);
+                           SemanticIndex &node, bool &known);
     /* what a constructibility trait asks of T t(a...) */
     enum class ConstructionTrait : uint8_t { Possible, Nothrow, Trivial };
     /* [meta.unary.prop] is_constructible and is_nothrow_constructible
@@ -5978,10 +6029,6 @@ class SemanticAnalysis
     bool class_destructible(EntityIndex c, bool &throws) const;
     bool default_initializer_pending(EntityIndex c) const;
     bool same_or_derived_class(const ExpressionMeaning &a, EntityIndex c);
-    AnalysisResult
-    aggregate_paren_initialization(SyntaxRef n, EntityIndex c,
-                                   OwnedArray<ExpressionMeaning> &arguments,
-                                   bool nothrow, bool &value);
     /* [except.spec]/8-9 of the implicit constructor f; known is false
        when it cannot be told */
     bool implicit_constructor_throws(EntityIndex f, bool &known);
@@ -6023,16 +6070,10 @@ class SemanticAnalysis
                                                          EntityIndex e) const;
     void layout_member_types(EntityIndex c, OwnedArray<TypeIndex> &out);
     bool first_data_class(EntityIndex c, EntityIndex &owner) const;
-    bool derives_from(EntityIndex d, EntityIndex b) const;
     AnalysisResult clang_base_of_trait(SyntaxRef n, bool virtual_base,
                                        ExpressionMeaning &m,
                                        bool interconvertible = false);
 
-  public:
-    bool polymorphic_class(EntityIndex c) const;
-
-  private:
-    bool virtual_destructor(EntityIndex c) const;
     /* the classes of c's mutable members (arrays too): their copy is made
        from a non-const object, so a T& constructor is not set aside */
     bool class_trivially_copyable(EntityIndex c) const;
@@ -6353,8 +6394,8 @@ class SemanticAnalysis
     /* [conv.mem]/2 (to_base false), [expr.static.cast]/12 (to_base): the
        pointer to member m between class derived and its base on their
        non-virtual path, to type type; access checked if access */
-    AnalysisResult member_pointer_along_path(TokenIndex at, EntityIndex derived,
-                                             EntityIndex base,
+    AnalysisResult member_pointer_along_path(TokenIndex at, sema::Class derived,
+                                             sema::Class base,
                                              QualifiedType type, bool to_base,
                                              bool access, ExpressionMeaning &m);
     /* [expr.mptr.oper]: E1.*E2 (arrow false) and E1->*E2, the operands
@@ -6541,10 +6582,6 @@ class SemanticAnalysis
        own definition ends: a class being defined, or a specialization one
        of whose type arguments is (a pair<int, J> inside J) */
     bool awaits_definition(QualifiedType t, unsigned depth = 0) const;
-    /* the noexcept-specifiers left value-dependent in templates' own
-       declarations */
-    OwnedArray<SyntaxRef> dependent_exception_specifications;
-    bool value_dependent_noexcept_in(SyntaxRef n, SyntaxRef definition) const;
     /* [expr.const]/5: the evaluation of the semantic tree node as a core
        constant expression (expression/constant-evaluation.cpp): well_formed
        with its value in v and constant true; constant false if it is not one;
@@ -7705,14 +7742,15 @@ class SemanticAnalysis
        the declaration causes; a function body is function_state.active */
     bool explicit_declaration_names = false;
     /* [class.derived]: class c's base class subobject of class base,
-       found through c's bases (0 if base is no base of c); ambiguous
-       when more than one path leads to it ([class.member.lookup]) */
+       found through c's bases (0 if base is no base of c, or either is no
+       class); ambiguous when more than one path leads to it
+       ([class.member.lookup]) */
     EntityIndex base_step(EntityIndex c, EntityIndex base,
                           bool &ambiguous) const;
-    EntityIndex virtual_route(EntityIndex c, EntityIndex base) const;
-    bool virtual_base_accessible(EntityIndex c, EntityIndex v) const;
-    bool public_path_to(EntityIndex c, EntityIndex v) const;
-    AnalysisResult to_virtual_base(TokenIndex at, EntityIndex c, EntityIndex v,
+    Optional<sema::Class> virtual_route(sema::Class c, sema::Class base) const;
+    bool virtual_base_accessible(sema::Class c, sema::Class v) const;
+    bool public_path_to(sema::Class c, sema::Class v) const;
+    AnalysisResult to_virtual_base(TokenIndex at, sema::Class c, sema::Class v,
                                    ExpressionMeaning &m,
                                    bool check_access = true);
     /* [class.member.lookup]: name looked up in class c and its bases;
@@ -7755,13 +7793,13 @@ class SemanticAnalysis
     AnalysisResult to_base(TokenIndex at, EntityIndex base,
                            ExpressionMeaning &m, bool check_access = true,
                            bool ambiguity_error = false);
-    EntityIndex direct_base_by_microsoft_extension(EntityIndex from,
-                                                   EntityIndex to) const;
+    EntityIndex direct_base_by_microsoft_extension(sema::Class from,
+                                                   sema::Class to) const;
     /* m as its class's own base class subobject e (a direct base's or a
        virtual base's entity), no conversion */
     AnalysisResult base_subobject_of(TokenIndex at, EntityIndex e,
                                      ExpressionMeaning &m);
-    AnalysisResult nonvirtual_base_subobject(TokenIndex at, EntityIndex c,
+    AnalysisResult nonvirtual_base_subobject(TokenIndex at, sema::Class c,
                                              EntityIndex step,
                                              ExpressionMeaning &m);
     /* the base-clause of class c ([class.derived]) */
@@ -7775,7 +7813,7 @@ class SemanticAnalysis
                                    EntityIndex to, QualifiedType type,
                                    ExpressionMeaning &m);
     /* [conv.ptr]/3: whether the base step of class c is accessible */
-    AnalysisResult base_pointer_access(TokenIndex at, EntityIndex c,
+    AnalysisResult base_pointer_access(TokenIndex at, sema::Class c,
                                        EntityIndex step);
     /* [expr.static.cast]/11: the pointer m to class from as a pointer to
        its derived class to, of type type */
@@ -7785,19 +7823,19 @@ class SemanticAnalysis
     /* the non-virtual bases from class c to its base, outermost first */
     bool covariant_override(TypeIndex base_function, TypeIndex function);
     bool base_step_accessible(EntityIndex step);
-    bool nonvirtual_path(EntityIndex c, EntityIndex base,
+    bool nonvirtual_path(sema::Class c, sema::Class base,
                          OwnedArray<EntityIndex> &steps) const;
-    AnalysisResult accessible_path(TokenIndex at, EntityIndex derived,
-                                   EntityIndex base, bool access,
+    AnalysisResult accessible_path(TokenIndex at, sema::Class derived,
+                                   sema::Class base, bool access,
                                    const char *label,
                                    OwnedArray<EntityIndex> &steps);
     /* [expr.cast]/4: whether class c has one base subobject base, on a
        non-virtual path */
-    bool single_nonvirtual_path(EntityIndex c, EntityIndex base) const;
+    bool single_nonvirtual_path(sema::Class c, sema::Class base) const;
     /* the pointer m between class derived and its base on a non-virtual
        path, to type, to the base or to the derived class */
-    AnalysisResult pointer_along_path(TokenIndex at, EntityIndex derived,
-                                      EntityIndex base, QualifiedType type,
+    AnalysisResult pointer_along_path(TokenIndex at, sema::Class derived,
+                                      sema::Class base, QualifiedType type,
                                       bool to_derived, bool access,
                                       ExpressionMeaning &m);
     AnalysisResult defaulted_or_deleted_special_member(
@@ -7838,9 +7876,8 @@ class SemanticAnalysis
     /* the subobject e (a base or a non-static data member) of *this */
     AnalysisResult subobject(TokenIndex at, EntityIndex e,
                              ExpressionMeaning &m);
-    /* [class.base.init]/13: c's direct bases, then its non-static data
-       members, in the order they are constructed */
-    void assignment_order(EntityIndex c, OwnedArray<EntityIndex> &order) const;
+    /* [class.base.init]/13: c's virtual bases, direct bases, then its
+       non-static data members, in the order they are constructed */
     void construction_order(EntityIndex c,
                             OwnedArray<EntityIndex> &order) const;
     /* the subobject object's initialization from value: its bytes, stored
@@ -8308,19 +8345,59 @@ class SemanticAnalysis
     /* the state of the enclosing function's analysis that a lambda's body
        changes, kept aside meanwhile (as class_definition does for a local
        class's member functions) */
+    struct FunctionDeclarator {
+        OwnedArray<ParameterMeaning> parameters;
+        uint32_t empty_pack = 0;
+        Qualifiers cv;
+        RefQualifier ref = RefQualifier::None;
+        bool explicit_object = false;
+        ExceptionSpecification exceptions;
+        bool member_declarator = false;
+    };
+    FunctionDeclarator save_function_declarator(bool clear = true)
+    {
+        FunctionDeclarator d;
+        if (clear) {
+            d.parameters = static_cast<OwnedArray<ParameterMeaning> &&>(
+                function_parameters);
+            function_parameters = OwnedArray<ParameterMeaning>();
+        } else {
+            for (const ParameterMeaning &p : function_parameters)
+                d.parameters.append(p);
+        }
+        d.empty_pack = function_empty_pack;
+        d.cv = function_cv;
+        d.ref = function_ref;
+        d.explicit_object = function_explicit_object;
+        d.exceptions = function_exceptions;
+        d.member_declarator = in_member_declarator;
+        if (clear) {
+            function_empty_pack = 0;
+            function_explicit_object = false;
+        }
+        return d;
+    }
+    void restore_function_declarator(FunctionDeclarator &&d)
+    {
+        function_parameters =
+            static_cast<OwnedArray<ParameterMeaning> &&>(d.parameters);
+        function_empty_pack = d.empty_pack;
+        function_cv = d.cv;
+        function_ref = d.ref;
+        function_explicit_object = d.explicit_object;
+        function_exceptions = d.exceptions;
+        in_member_declarator = d.member_declarator;
+    }
     struct LambdaEnclosingState {
         FunctionContext function;
         OwnedArray<EntityIndex> block_variables;
-        OwnedArray<ParameterMeaning> parameters;
+        FunctionDeclarator declarator;
         EntityIndex scope = 0, last_declared = 0, deducing_variable = 0;
         SyntaxRef declaration = 0;
         TokenIndex claim_place = 0;
         EntityIndex claim_scope = 0;
         QualifiedType declaration_deduced;
         bool placeholder_group = false, in_condition = false;
-        Qualifiers function_cv;
-        RefQualifier function_ref = RefQualifier::None;
-        uint32_t function_empty_pack = 0;
     };
     /* the invocations of constexpr functions analysed so far: an
        initializer that has one is the evaluator's to decide
@@ -8468,6 +8545,9 @@ class SemanticAnalysis
            children are its decl-specifier-seq and declarator */
         SyntaxRef declarator = 0;
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* written function-parameter identifier names (into
+           written_parameter_names), 0 for anonymous parameters */
+        uint32_t first_written_param = 0, written_param_count = 0;
         /* the declaration's template parameters (index + 1, 0: none) when
            the definition renamed them ([temp.local]/1) */
         uint32_t declarator_first_parameter = 0;
@@ -8543,6 +8623,20 @@ class SemanticAnalysis
     };
     EntityIndex template_lexical_outer(const FunctionTemplate &ft) const;
     RecordTable<FunctionTemplate, TemplateRef> function_templates;
+    OwnedArray<uint32_t> written_parameter_names;
+    void
+    record_written_parameter_names(FunctionTemplate &record,
+                                   const OwnedArray<ParameterMeaning> &params)
+    {
+        record.first_written_param = written_parameter_names.size();
+        record.written_param_count = params.size();
+        for (const ParameterMeaning &p : params) {
+            uint32_t id = 0;
+            if (p.id)
+                id = tokens.identifier(p.id);
+            written_parameter_names.append(id);
+        }
+    }
     /* function_templates by the held entity (name) and by its identifier,
        instantiations by template_entity: made as they are asked for */
     mutable RecordChains templates_by_held, templates_by_identifier,
@@ -8702,8 +8796,6 @@ class SemanticAnalysis
         bool explicit_declaration_names = false;
         SyntaxRef declaration = 0;
         TokenIndex horizon = 0, callee = 0;
-        Qualifiers function_cv;
-        RefQualifier function_ref = RefQualifier::None;
         uint32_t instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
         unsigned unevaluated = 0, unevaluated_operator = 0;
@@ -8712,9 +8804,10 @@ class SemanticAnalysis
         unsigned default_argument_unevaluated = 0,
                  default_argument_substituting = 0;
         Access access = Access::Public;
+        bool unrelated_access = false;
         bool in_condition = false, claimable = false, expanding = false;
         FunctionContext function;
-        OwnedArray<ParameterMeaning> parameters;
+        FunctionDeclarator declarator;
         size_t expressions_before = 0, uses_before = 0;
         bool argument_named = false;
         bool explicit_instantiating = false;
@@ -9724,6 +9817,8 @@ class SemanticAnalysis
         /* the definition's own template-parameters (template_parameter_
            entities' index) */
         uint32_t first_parameter = 0;
+        /* the member's name (record_template_member) */
+        TokenIndex name;
         /* [temp.mem]/1: a member of a member class template, defined
            outside both (template<class T> template<class U> R
            X<T>::Y<U>::f(P) {...}): the record of X (member_class), which
@@ -9915,7 +10010,8 @@ class SemanticAnalysis
                                  QualifiedType to, uint64_t &out) const;
     bool deduce_bound(EntityIndex parameter, uint64_t bound,
                       OwnedArray<TemplateArgument> &deduced,
-                      OwnedArray<bool> &set);
+                      OwnedArray<bool> &set,
+                      FundamentalType source_type = FundamentalType::None);
     EntityIndex pack_pattern_parameter(QualifiedType pattern) const;
     bool deduce_type(QualifiedType p, QualifiedType a,
                      OwnedArray<TemplateArgument> &deduced,
@@ -10102,9 +10198,6 @@ class SemanticAnalysis
     /* a template parameter pack: template_parameter_entities[i]'s */
     bool template_parameter_is_pack(uint32_t i) const;
     bool template_parameter_entity_is_pack(EntityIndex p) const;
-    /* by entity: its place plus one in template_parameter_entities, 0 not
-       looked up yet */
-    mutable OwnedArray<uint32_t> template_parameter_position;
     bool names_template_parameter_pack(QualifiedType t) const;
     /* [temp.variadic]/1: an instantiation's packs (entity::Kind::pack, the
        elements pack_elements[value .. + member_count)), and the element
@@ -10449,35 +10542,50 @@ class SemanticAnalysis
     AnalysisResult case_label(SyntaxRef n, SyntaxElement low,
                               SyntaxElement high, size_t innermost,
                               uint64_t &lo, uint64_t &hi);
+    /* RAII guard for nested function analysis (saves/restores function_state,
+       block_variables, current_scope, and current_declaration) */
+    struct FunctionScope {
+        SemanticAnalysis &self;
+        FunctionContext enclosing_function;
+        OwnedArray<EntityIndex> enclosing_block_variables;
+        EntityIndex enclosing_scope;
+        SyntaxRef enclosing_declaration;
+        explicit FunctionScope(SemanticAnalysis &s)
+            : self(s), enclosing_function(std::move(s.function_state)),
+              enclosing_block_variables(
+                  static_cast<OwnedArray<EntityIndex> &&>(s.block_variables)),
+              enclosing_scope(s.current_scope),
+              enclosing_declaration(s.current_declaration)
+        {
+            s.function_state = FunctionContext();
+            s.block_variables = OwnedArray<EntityIndex>();
+        }
+        FunctionScope(const FunctionScope &) = delete;
+        FunctionScope &operator=(const FunctionScope &) = delete;
+        ~FunctionScope()
+        {
+            self.function_state = std::move(enclosing_function);
+            self.block_variables = static_cast<OwnedArray<EntityIndex> &&>(
+                enclosing_block_variables);
+            self.current_scope = enclosing_scope;
+            self.current_declaration = enclosing_declaration;
+        }
+    };
     /* RAII guard for temporary function-parameter list parsing (e.g.
        requires-expressions and trailing requires-clauses) */
     struct FunctionParameterGuard {
         SemanticAnalysis &self;
-        OwnedArray<ParameterMeaning> parameters;
-        Qualifiers cv;
-        RefQualifier ref;
-        uint32_t empty_pack;
-        ExceptionSpecification exceptions;
-        bool member_declarator;
-        explicit FunctionParameterGuard(SemanticAnalysis &s)
-            : self(s), parameters(static_cast<OwnedArray<ParameterMeaning> &&>(
-                           s.function_parameters)),
-              cv(s.function_cv), ref(s.function_ref),
-              empty_pack(s.function_empty_pack),
-              exceptions(s.function_exceptions),
-              member_declarator(s.in_member_declarator)
+        FunctionDeclarator saved;
+        explicit FunctionParameterGuard(SemanticAnalysis &s, bool clear = true)
+            : self(s), saved(s.save_function_declarator(clear))
         {
-            s.function_parameters.clear();
         }
+        FunctionParameterGuard(const FunctionParameterGuard &) = delete;
+        FunctionParameterGuard &
+        operator=(const FunctionParameterGuard &) = delete;
         ~FunctionParameterGuard()
         {
-            self.function_cv = cv;
-            self.function_ref = ref;
-            self.function_empty_pack = empty_pack;
-            self.function_exceptions = exceptions;
-            self.in_member_declarator = member_declarator;
-            self.function_parameters =
-                static_cast<OwnedArray<ParameterMeaning> &&>(parameters);
+            self.restore_function_declarator(std::move(saved));
         }
     };
     /* operand: the operand's node, initialized as the result (0: none) */
@@ -10645,7 +10753,6 @@ class SemanticAnalysis
     EntityIndex constraint_parameter(EntityIndex t, TokenIndex i) const;
     /* whether parameter p is one of t's own (not of an enclosing class
        template's) */
-    EntityIndex constraint_plain_typedef(EntityIndex t, TokenIndex i) const;
     EntityIndex constraint_alias_parameter(EntityIndex t, TokenIndex i,
                                            EntityIndex members = {}) const;
     EntityIndex constraint_own_type_parameter(EntityIndex t,
@@ -10689,8 +10796,7 @@ class SemanticAnalysis
     bool constraint_partial_member_alias(EntityIndex member_class, TokenIndex i,
                                          QualifiedType &type) const;
     void constraint_rebind(EntityIndex t, SyntaxElement written, unsigned depth,
-                           OwnedArray<EntityIndex> &rebound,
-                           OwnedArray<Entity> &saved);
+                           EntityIndex &rebind_scope);
     bool constraint_type_in(EntityIndex t, SyntaxElement written,
                             QualifiedType &type);
     bool constraint_requirement_parameters_in(
@@ -10795,6 +10901,17 @@ class SemanticAnalysis
                                           uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).type;
+    }
+    bool specialization_type_argument(EntityIndex e, uint32_t i,
+                                      QualifiedType &t,
+                                      uint32_t element = 0) const
+    {
+        const TemplateArgument &a =
+            specialization_template_argument(e, i, element);
+        if (a.kind != TemplateArgument::KindT::Type)
+            return false;
+        t = a.type;
+        return true;
     }
     /* what argument i (or element of its pack) is: a type, a value or
        neither; and a value */
@@ -11070,6 +11187,38 @@ class SemanticAnalysis
     SubstitutionMark mark_substitution() const;
     /* false (nothing undone) when the failure is not the substitution's */
     bool undo_substitution(const SubstitutionMark &m);
+    /* run fn in a substitution context: rolls back an immediate IllFormed
+       result (setting ok = false, returning WellFormed), while propagating
+       hard errors (undo_substitution returning false) and NotSupported */
+    template <typename F> AnalysisResult try_substitution(F &&fn, bool &ok)
+    {
+        ok = false;
+        SubstitutionMark mark = mark_substitution();
+        substituting++;
+        AnalysisResult r = fn();
+        substituting--;
+        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+            return AnalysisResult::WellFormed;
+        ok = r == AnalysisResult::WellFormed;
+        return r;
+    }
+    /* run fn under substituting++ and always roll back the substitution mark */
+    template <typename F> void probe_substitution(F &&fn)
+    {
+        SubstitutionMark mark = mark_substitution();
+        substituting++;
+        fn();
+        substituting--;
+        undo_substitution(mark);
+    }
+    /* run fn in an unevaluated substitution context */
+    template <typename F> AnalysisResult try_unevaluated(F &&fn, bool &ok)
+    {
+        unevaluated++;
+        AnalysisResult r = try_substitution(static_cast<F &&>(fn), ok);
+        unevaluated--;
+        return r;
+    }
     void remove_hidden_assignments(EntityIndex c,
                                    OwnedArray<EntityIndex> &members) const;
     /* [over.match.oper] (P2468R2): whether c's operator== is a rewrite

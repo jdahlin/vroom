@@ -20,6 +20,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
@@ -288,7 +289,7 @@ bool SemanticAnalysis::closure_prvalue_binding(const ExpressionMeaning &m) const
     if (y.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = entity_table[y.entity];
-    return c.details().lambda && !c.details().destructor;
+    return c.details().lambda && !entity_table[y.entity].details().destructor;
 }
 
 /*
@@ -1188,11 +1189,15 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
     }
     /* [dcl.init]/17.5: an array is initialized by a list or a string
        literal */
-    if (target.kind == Type::Kind::Array &&
-        type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
-        return ill_formed(at,
-                          "an array initialized from an object of class type",
-                          "dcl.init");
+    if (target.kind == Type::Kind::Array) {
+        const struct Type &source = type_table[m.type.unqualified()];
+        if (source.kind != Type::Kind::Array ||
+            !character_type(fundamental_of(source.operand)))
+            return ill_formed(at,
+                              "an array initialized from an expression that is "
+                              "no string literal",
+                              "dcl.init");
+    }
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&
@@ -2379,12 +2384,14 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         list_sequence_possible(list, ilist_types[0])) {
         QualifiedType ilist_type = ilist_types[0];
         InitializedValue ilist_val;
-        SubstitutionMark mark = mark_substitution();
-        substituting++;
-        AnalysisResult ir = class_list_initialization(list, clauses, ilist_type,
-                                                      false, ilist_val);
-        substituting--;
-        if (ir == AnalysisResult::WellFormed) {
+        bool ok = false;
+        VTRY(ir, try_substitution(
+                     [&]() {
+                         return class_list_initialization(
+                             list, clauses, ilist_type, false, ilist_val);
+                     },
+                     ok));
+        if (ok) {
             ExpressionMeaning arg;
             arg.type = ilist_type;
             arg.category = ValueCategory::Prvalue;
@@ -2394,8 +2401,6 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             one.append(arg);
             return construct(list, type, one, {}, result, !direct);
         }
-        if (ir != AnalysisResult::IllFormed || !undo_substitution(mark))
-            return ir;
     }
     OwnedArray<ExpressionMeaning> arguments;
     for (size_t i = 0; i < clauses.size(); i++) {
@@ -2587,26 +2592,19 @@ bool SemanticAnalysis::initializer_names_nothing(SyntaxRef init) const
 void SemanticAnalysis::aggregate_class_elements(
     EntityIndex c, OwnedArray<AggregateClassElement> &out) const
 {
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x)) {
-        const Entity &b = entity_table[base_index];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return;
+    for (EntityIndex k : cls->direct_subobjects()) {
+        const Entity &x = entity_table[k];
         AggregateClassElement e;
-        e.type = b.type;
-        e.empty_base = b.field == UINT32_MAX;
-        if (!e.empty_base) {
-            e.member = class_members[x.first_member + b.field];
-            e.type = entity_table[e.member].type;
+        e.type = x.type;
+        if (x.base_subobject && x.field == UINT32_MAX) {
+            e.empty_base = true;
+        } else {
+            e.member = k;
+            e.default_initializer = x.details().default_initializer;
         }
-        out.append(e);
-    }
-    for (EntityIndex k : members_of(x)) {
-        const Entity &m = entity_table[k];
-        if (m.base_subobject || (m.bit_field && !m.name))
-            continue;
-        AggregateClassElement e;
-        e.type = m.type;
-        e.default_initializer = m.details().default_initializer;
-        e.member = k;
         out.append(e);
     }
 }
@@ -2638,16 +2636,15 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         count = target.bound;
         unknown_bound = target.kind == Type::Kind::Array && !target.bound_known;
     } else {
-        const Entity &x = entity_table[target.entity];
         aggregate_class_elements(target.entity, members);
         count = members.size();
-        if (x.union_ && count > 1)
+        if (entity_table[target.entity].union_ && count > 1)
             count = 1;
         /* [dcl.init.aggr]/5.4.2 (C++20 /5.4): an empty list initializes a
            union's member that has a default member initializer, not its
            first member: that member is the active one, as a designator
            makes it */
-        if (x.union_ && next >= clauses.size())
+        if (entity_table[target.entity].union_ && next >= clauses.size())
             for (size_t i = 1; i < members.size() && !union_default; i++)
                 if (members[i].default_initializer &&
                     !members[0].default_initializer)
@@ -2739,11 +2736,10 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
 {
     const struct Type target = type_table[type.unqualified()];
     EntityIndex c = target.entity;
-    const Entity &x = entity_table[c];
     OwnedArray<AggregateClassElement> members;
     aggregate_class_elements(c, members);
     uint64_t count = members.size();
-    if (x.union_ && count > 1)
+    if (entity_table[c].union_ && count > 1)
         count = 1;
     if (arguments.size() > count)
         return ill_formed(at,
@@ -2762,6 +2758,13 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
                          .into(one));
             } else {
                 VTRY(r, omitted_element_checks(at, element, false));
+                if (unevaluated) {
+                    VTRY(r2, omitted_element_value(at, element, {}, c, one));
+                }
+            }
+            if (unevaluated) {
+                elements.append(one.node);
+                continue;
             }
             EntityIndex base = type_table[element.unqualified()].entity;
             if ((i < arguments.size() && !makes_no_effect(one.node)) ||
@@ -3001,6 +3004,8 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     member_defaults_analysed.append(default_initializer);
     ScopedValue<TokenIndex> horizon(lookup_horizon,
                                     member_initializer_horizon(owner));
+    /* (its names are the class's uses, whoever initializes the aggregate) */
+    ScopedValue own_access(unrelated_access_context, false);
     AnalysisResult r = initializer(default_initializer, member_type, one);
     member_defaults_analysed.resize(member_defaults_analysed.size() - 1);
     function_state = std::move(outer);
@@ -3057,7 +3062,8 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
         entity_table[t.entity].kind != Entity::Kind::ClassType)
         return false;
     const Entity &x = entity_table[t.entity];
-    if (x.details().dynamic || x.details().destructor)
+    if (entity_table[t.entity].details().dynamic ||
+        entity_table[t.entity].details().destructor)
         return true;
     for (EntityIndex k : constructors_of(x))
         if (!entity_table[k].implicit)
@@ -3453,8 +3459,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
                               "a designator selects an element of an "
                               "aggregate",
                               "dcl.init.aggr");
-        const Entity &x = entity_table[target.entity];
-        is_union = x.union_;
+        is_union = entity_table[target.entity].union_;
         OwnedArray<AggregateClassElement> elements;
         aggregate_class_elements(target.entity, elements);
         for (const AggregateClassElement &e : elements) {

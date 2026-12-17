@@ -29,21 +29,22 @@ uint32_t Types::hash(const Type &t,
                      CheckedSpan<const QualifiedType> parameters) const
 {
     /* the record's members as words: its padding is not part of the type */
-    std::array<uint32_t, 11> key = {static_cast<uint32_t>(t.kind),
-                                    static_cast<uint32_t>(t.fundamental),
-                                    static_cast<uint32_t>(t.non_throwing) << 2 |
-                                        static_cast<uint32_t>(t.variadic) << 1 |
-                                        static_cast<uint32_t>(t.bound_known),
-                                    t.operand.bits,
-                                    t.entity.index(),
-                                    static_cast<uint32_t>(t.bound),
-                                    static_cast<uint32_t>(t.bound >> 32),
-                                    t.parameter_count,
-                                    static_cast<uint32_t>(t.function_cv.raw())
-                                            << 8 |
-                                        static_cast<uint32_t>(t.function_ref),
-                                    t.variable_bound.index(),
-                                    t.second_entity.index()};
+    std::array<uint32_t, 11> key = {
+        static_cast<uint32_t>(t.kind),
+        static_cast<uint32_t>(t.fundamental),
+        static_cast<uint32_t>(t.dependent_noexcept) << 3 |
+            static_cast<uint32_t>(t.non_throwing) << 2 |
+            static_cast<uint32_t>(t.variadic) << 1 |
+            static_cast<uint32_t>(t.bound_known),
+        t.operand.bits,
+        t.entity.index(),
+        static_cast<uint32_t>(t.bound),
+        static_cast<uint32_t>(t.bound >> 32),
+        t.parameter_count,
+        static_cast<uint32_t>(t.function_cv.raw()) << 8 |
+            static_cast<uint32_t>(t.function_ref),
+        t.variable_bound.index(),
+        t.second_entity.index()};
     uint32_t h = common::hash_string(object_bytes(key.data()), sizeof key);
     if (t.parameter_count)
         h ^= common::hash_string(object_bytes(parameters.data()),
@@ -57,6 +58,7 @@ bool Types::same(const Type &a, CheckedSpan<const QualifiedType> a_parameters,
     const Type &other = records[b];
     if (a.kind != other.kind || a.fundamental != other.fundamental ||
         a.variadic != other.variadic || a.non_throwing != other.non_throwing ||
+        a.dependent_noexcept != other.dependent_noexcept ||
         a.function_cv != other.function_cv ||
         a.function_ref != other.function_ref ||
         a.bound_known != other.bound_known || !(a.operand == other.operand) ||
@@ -197,13 +199,16 @@ TypeIndex Types::array_of_unknown_bound_of(QualifiedType element)
 TypeIndex Types::function(QualifiedType result,
                           CheckedSpan<const QualifiedType> parameters,
                           bool variadic, bool non_throwing,
-                          Qualifiers function_cv, RefQualifier function_ref)
+                          Qualifiers function_cv, RefQualifier function_ref,
+                          bool dependent_noexcept, EntityIndex noexcept_param)
 {
     Type t;
     t.kind = Type::Kind::Function;
     t.operand = result;
     t.variadic = variadic;
     t.non_throwing = non_throwing;
+    t.dependent_noexcept = dependent_noexcept;
+    t.entity = noexcept_param;
     t.function_cv = function_cv;
     t.function_ref = function_ref;
     t.parameter_count = parameters.size();
@@ -216,6 +221,22 @@ TypeIndex Types::function_qualified(TypeIndex f, Qualifiers function_cv,
     Type t = records[f];
     t.function_cv = function_cv;
     t.function_ref = function_ref;
+    return intern(t, parameters(f));
+}
+
+TypeIndex Types::function_returning(TypeIndex f, QualifiedType result)
+{
+    Type t = records[f];
+    t.operand = result;
+    return intern(t, parameters(f));
+}
+
+TypeIndex Types::function_non_throwing(TypeIndex f, bool non_throwing)
+{
+    Type t = records[f];
+    t.non_throwing = non_throwing;
+    t.dependent_noexcept = false;
+    t.entity = 0;
     return intern(t, parameters(f));
 }
 

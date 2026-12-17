@@ -189,12 +189,12 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     if (rest == 1 && function_templates[ct].parameter_count == 2) {
         arguments.append(make_pack({}));
     } else if (rest != 1) {
-        SubstitutionMark mark = mark_substitution();
-        AnalysisResult r = template_id_arguments(q, ct, arguments);
-        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+        bool ok = false;
+        VTRY(r, try_substitution(
+                    [&]() { return template_id_arguments(q, ct, arguments); },
+                    ok));
+        if (!ok)
             return AnalysisResult::WellFormed;
-        if (r != AnalysisResult::WellFormed)
-            return r;
     }
     if (dependent_arguments(arguments))
         return not_supported_because(
@@ -712,34 +712,6 @@ bool SemanticAnalysis::constraint_parameter_is_own(EntityIndex t,
     return false;
 }
 
-/* the typedef-name token i spells where t's constraint is written, when
-   its declaration names only itself and entities of namespaces: clang
-   mangles the type unsubstituted, which is then its type (0: not known) */
-EntityIndex SemanticAnalysis::constraint_plain_typedef(EntityIndex t,
-                                                       TokenIndex i) const
-{
-    EntityIndex e = constraint_name(entity_table[t].enclosing, i);
-    if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
-        !entity_table[e].first_declaration)
-        return 0;
-    SyntaxRef declaration =
-        entity_table.declaration(entity_table[e].first_declaration).node;
-    for (TokenIndex k = declaration.first_token(); k < declaration.end_token();
-         k++) {
-        if (!tokens.identifier(k))
-            continue;
-        if (constraint_parameter(t, k))
-            return 0;
-        EntityIndex named = constraint_name(entity_table[e].enclosing, k);
-        if (!named || named == e)
-            continue;
-        EntityIndex scope = entity_table[named].enclosing;
-        if (scope && entity_table[scope].kind != Entity::Kind::NamespaceEntity)
-            return 0;
-    }
-    return e;
-}
-
 /* the template parameter that the typedef-name token i spells there is
    declared as alone (using element_type = T;): clang mangles the
    parameter (0: another) */
@@ -837,16 +809,12 @@ SemanticAnalysis::constraint_member_alias_type_id(EntityIndex members,
    each call made the mangling quadratic in a large translation unit */
 bool SemanticAnalysis::template_parameter_entity_is_pack(EntityIndex p) const
 {
-    while (template_parameter_position.size() <= p.index())
-        template_parameter_position.append(0);
-    uint32_t at = template_parameter_position[p.index()];
-    if (!at || template_parameter_entities[at - 1] != p) {
-        at = template_parameter_entities.size();
-        while (at && template_parameter_entities[at - 1] != p)
-            at--;
-        template_parameter_position[p.index()] = at;
-    }
-    return at && template_parameter_is_pack(at - 1);
+    uint32_t last = 0;
+    for (uint32_t k = first_parameter_slot(p); k;
+         k = parameter_slot_next[k - 1])
+        if (template_parameter_entities[k - 1] == p && k > last)
+            last = k;
+    return last && template_parameter_is_pack(last - 1);
 }
 
 bool SemanticAnalysis::outer_parameter_clashes(EntityIndex t,
@@ -878,28 +846,24 @@ bool SemanticAnalysis::constraint_type(EntityIndex t, SyntaxElement written,
  */
 void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                                          unsigned depth,
-                                         OwnedArray<EntityIndex> &rebound,
-                                         OwnedArray<Entity> &saved)
+                                         EntityIndex &rebind_scope)
 {
     for (TokenIndex k = written.first_token(); k < written.end_token(); k++) {
         /* (a name after :: is looked up in its qualifier's) */
-        if (!tokens.identifier(k) ||
+        uint32_t name = tokens.identifier(k);
+        if (!name ||
             (k != written.first_token() &&
              is_operator(tokens[k - 1], PreprocessingOpOrPunc::ColonColon)))
+            continue;
+        if (rebind_scope && entity_table.find(rebind_scope, name))
             continue;
         EntityIndex pe = constraint_parameter(t, k);
         if (pe && (constraint_parameter_is_own(t, pe) ||
                    type_table[entity_table[pe].type.unqualified()].kind !=
                        Type::Kind::TemplateParameter))
             continue;
-        EntityIndex bound =
-            lookup_unqualified(tokens.identifier(k), LookupFilter::Any).entity;
+        EntityIndex bound = lookup_unqualified(name, LookupFilter::Any).entity;
         if (!bound || entity_table[bound].kind != Entity::Kind::TypedefName)
-            continue;
-        bool done = false;
-        for (EntityIndex already : rebound)
-            done |= already == bound;
-        if (done)
             continue;
         QualifiedType type;
         if (pe) {
@@ -934,12 +898,13 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
             }
             if (!aliased)
                 continue;
-            size_t before = rebound.size();
-            constraint_rebind(t, aliased, depth + 1, rebound, saved);
-            /* (one that names nothing of the class template's stays) */
+            EntityIndex before_scope = rebind_scope;
+            size_t before_entities = entity_table.size();
+            constraint_rebind(t, aliased, depth + 1, rebind_scope);
             /* (one that names nothing of the class template's stays; a
                declarator's is not analysed here) */
-            if (rebound.size() == before ||
+            if ((rebind_scope == before_scope &&
+                 entity_table.size() == before_entities) ||
                 !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
                 continue;
             Specified spelled;
@@ -949,9 +914,12 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                 continue;
             type = spelled.type;
         }
-        rebound.append(bound);
-        saved.append(entity_table[bound]);
-        entity_table[bound].type = type;
+        if (!rebind_scope)
+            rebind_scope = open_scope({}, true);
+        EntityIndex shadow =
+            entity_table.make(Entity::Kind::TypedefName, name, rebind_scope);
+        entity_table[shadow].type = type;
+        entity_table.bind(rebind_scope, name, shadow);
     }
 }
 
@@ -969,10 +937,9 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     size_t unsupported_before = unsupported.size();
     ScopedValue in_scope(current_scope, scope);
     /* an enclosing template's parameter, bound in the specialization to
-       its argument: back to a parameter, which is what is mangled */
-    OwnedArray<EntityIndex> rebound;
-    OwnedArray<Entity> saved;
-    constraint_rebind(t, written, 0, rebound, saved);
+       its argument: shadowed in a temporary scope without mutating entities */
+    EntityIndex rebind_scope = {};
+    constraint_rebind(t, written, 0, rebind_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         /* (A...: the expansion of the pattern's type) */
@@ -1037,8 +1004,6 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
             type = QualifiedType::make(type_table.pack_expansion_of(type),
                                        cv_none);
     }
-    for (size_t k = rebound.size(); k-- > 0;)
-        entity_table[rebound[k]] = saved[k];
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     unsupported.resize(unsupported_before);
@@ -1205,8 +1170,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
 }
 
 /* the function parameter of function template t's declarator whose name
-   token i spells: its position plus one (0: none); the parameters of the
-   first parameters-and-qualifiers outside the trailing-return-type */
+   token i spells: its position plus one (0: none) */
 uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
                                                        TokenIndex i) const
 {
@@ -1214,47 +1178,10 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
     uint32_t name = tokens.identifier(i);
     if (!ft || !name)
         return 0;
-    SyntaxRef d = function_templates[ft].declarator;
-    SyntaxRef lambda = function_templates[ft].declaration;
-    OwnedArray<SyntaxElement> work;
-    if (lambda && lambda.is(SyntaxKind::LambdaExpression)) {
-        /* a generic lambda's are its lambda-declarator's */
-        for (SyntaxElement part : lambda.elements(1))
-            if (part.is(SyntaxKind::LambdaDeclarator))
-                work.append(part);
-    } else {
-        work.append(first_element(d.elements(leading_gnu_attributes(d) + 1)));
-    }
-    uint32_t position = 0;
-    bool inside = false;
-    /* (depth first, children in order: the parameters in theirs) */
-    OwnedArray<SyntaxElement> children;
-    while (!work.empty()) {
-        SyntaxElement c = work[work.size() - 1];
-        work.resize(work.size() - 1);
-        if (c.is_token() || c.is(SyntaxKind::TrailingReturnType))
-            continue;
-        if (c.is(SyntaxKind::ParameterDeclaration)) {
-            position++;
-            for (auto child : c.elements(1)) {
-                TokenIndex id = declarator_id(child);
-                if (id && tokens.identifier(id) == name)
-                    return position;
-            }
-            continue;
-        }
-        bool clause = c.is(SyntaxKind::ParametersAndQualifiers);
-        if (clause && inside)
-            continue;
-        inside |= clause;
-        children.resize(0);
-        for (SyntaxElement child : c.elements())
-            children.append(child);
-        while (!children.empty()) {
-            work.append(children[children.size() - 1]);
-            children.resize(children.size() - 1);
-        }
-    }
+    const FunctionTemplate &rec = function_templates[ft];
+    for (uint32_t k = 0; k < rec.written_param_count; k++)
+        if (written_parameter_names[rec.first_written_param + k] == name)
+            return k + 1;
     return 0;
 }
 
@@ -1397,6 +1324,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
        (std::indirectly_readable_traits<_Tp>'s __detail:: from a class
        template's member alias) */
     ScopedValue<EntityIndex> outside_class(defining_class, EntityIndex());
+    ScopedValue own_access(unrelated_access_context, false);
     EntityIndex scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
                        template_lexical_outer(ft));

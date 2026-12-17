@@ -25,6 +25,7 @@
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -130,9 +131,11 @@ AnalysisResult SemanticAnalysis::class_specifier(ClassSpecifier n,
             e = entity_table.make(Entity::Kind::None, name, held_in);
             entity_table.bind(held_in, name, e);
             note_held(e);
-        } else if (entity_table[e].kind == Entity::Kind::ClassType) {
+        } else if (Optional<sema::Class> declared = as_class(e);
+                   declared && !declared->complete()) {
+            /* (a complete class, a second definition of which is the
+               error, stays the class it is: others derive from it) */
             entity_table[e].kind = Entity::Kind::None;
-            entity_table.set(entity_table[e], &EntityDetails::size, 0);
             note_held(e);
         }
         break;
@@ -274,7 +277,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!x.union_ || !trivial_class(u)))
+    if (in_block && (!entity_table[u].union_ || !trivial_class(u)))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
@@ -296,8 +299,11 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
        entity carries that name, unbound in the namespace */
     uint32_t symbol_name = 0;
     if (in_namespace) {
-        for (uint32_t i = 0; i < x.member_count && !symbol_name; i++)
-            symbol_name = entity_table[class_members[x.first_member + i]].name;
+        for (EntityIndex member : members_of(x)) {
+            symbol_name = entity_table[member].name;
+            if (symbol_name)
+                break;
+        }
     }
     EntityIndex e = entity_table.make(Entity::Kind::Variable, symbol_name, c);
     /* [impl.defects] const union { ... }; as a member: the members are
@@ -338,9 +344,8 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     if (entity_table[c].union_ && variant_initialized(e))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (uint32_t i = 0; i + 1 < entity_table[c].member_count; i++)
-            if (variant_initialized(
-                    class_members[entity_table[c].first_member + i]))
+        for (EntityIndex member : members_of(c))
+            if (member != e && variant_initialized(member))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
     return bind_anonymous_members(c, n, u);
@@ -1060,7 +1065,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            declaration to which the name in the elaborated-type-specifier
            refers ... the union class-key shall be used to refer to a
            union" (an earlier declaration with another class-key) */
-        if (prior.union_ != (key == StandardKeyword::Union))
+        if (entity_table[c].union_ != (key == StandardKeyword::Union))
             return ill_formed(n,
                               "the union class-key shall be used to refer to "
                               "a union, and only to one",
@@ -1367,7 +1372,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     } else
         layout_rule = itanium_class_layout(*this, c);
     if (!layout_rule[0] && result == AnalysisResult::WellFormed)
-        dynamic_class_offsets(c);
+        dynamic_class_offsets(class_of(c));
     resume_outer();
     if (layout_rule[0] && result == AnalysisResult::WellFormed)
         result = not_supported_because(n, layout_rule,
@@ -2284,10 +2289,13 @@ EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
  */
 bool SemanticAnalysis::is_aggregate(EntityIndex c) const
 {
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
     const Entity &x = entity_table[c];
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* /1.3: "no virtual functions" */
-    if (x.details().dynamic)
+    if (cls->dynamic())
         return false;
     /* [dcl.init.aggr]/1.1: "no user-declared or inherited constructors"
        (C++20); "no user-provided, explicit, or inherited constructors"
@@ -2315,10 +2323,9 @@ bool SemanticAnalysis::is_aggregate(EntityIndex c) const
         if (b2.virtual_base || b2.access != Access::Public)
             return false;
     }
-    for (EntityIndex member : members_of(x)) {
+    /* (a base's access is the base-specifier's, checked above) */
+    for (EntityIndex member : cls->data_members()) {
         const Entity &m = entity_table[member];
-        if (m.base_subobject)
-            continue; /* its access is the base-specifier's, checked above */
         if (m.access != Access::Public)
             return false;
         /* C++11's [dcl.init.aggr]/1: "no brace-or-equal-initializers for
@@ -2443,6 +2450,8 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
     }
     if (access == Access::Public)
         return true;
+    if (unrelated_access_context)
+        return false;
     /* [impl.clang] a class whose access clang does not check (access_unchecked) */
     const Entity &k = entity_table[naming_class];
     if (k.kind == Entity::Kind::ClassType &&
@@ -2667,8 +2676,7 @@ bool SemanticAnalysis::friend_of_using_class(EntityIndex naming,
                                              uint32_t name) const
 {
     for (EntityIndex base_index : bases_of(entity_table[naming])) {
-        EntityIndex of =
-            type_table[entity_table[base_index].type.unqualified()].entity;
+        EntityIndex of = base_class_of(base_index);
         bool ambiguous = false;
         if (of == declared || !base_step(of, declared, ambiguous))
             continue;
@@ -2739,6 +2747,8 @@ bool SemanticAnalysis::accessible_at_here(EntityIndex naming,
 {
     if (access == Access::Public)
         return true;
+    if (unrelated_access_context)
+        return false;
     if (access == Access::Inaccessible)
         return false;
     if (in_friend_of(naming))
@@ -3779,7 +3789,9 @@ AnalysisResult SemanticAnalysis::member_declarator(
        parameter" is not static ([class.static.mfct] "static member
        function" excludes it) but has no `this`: kept as a member whose
        object is its first argument */
-    bool explicit_object = function_explicit_object;
+    bool explicit_object =
+        function_explicit_object &&
+        type_table[type.unqualified()].kind == Type::Kind::Function;
     function_explicit_object = false;
     if (explicit_object) {
         VTRY(checked,

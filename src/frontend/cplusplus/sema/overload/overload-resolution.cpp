@@ -259,17 +259,17 @@ bool SemanticAnalysis::list_elements_convert(SyntaxRef list,
         if (clauses[i].is(SyntaxKind::BracedInitList) ||
             clauses[i].is(SyntaxKind::DesignatedInitializerClause))
             continue;
-        SubstitutionMark mark = mark_substitution();
-        ExpressionMeaning e;
-        substituting++;
-        AnalysisResult r = expansion_expression(clauses[i], packs[i], e);
         ConversionSequence s;
         s.kind = ConversionSequence::Form::Unknown;
-        if (r == AnalysisResult::WellFormed && e.node)
-            s = implicit_conversion_sequence(
-                e, QualifiedType::make(target.unqualified(), cv_none), true);
-        substituting--;
-        undo_substitution(mark);
+        probe_substitution([&] {
+            ExpressionMeaning e;
+            if (expansion_expression(clauses[i], packs[i], e) ==
+                    AnalysisResult::WellFormed &&
+                e.node)
+                s = implicit_conversion_sequence(
+                    e, QualifiedType::make(target.unqualified(), cv_none),
+                    true);
+        });
         if (s.kind == ConversionSequence::Form::Bad)
             return false;
     }
@@ -305,12 +305,10 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
         list_clauses(list, clauses, packs) != AnalysisResult::WellFormed ||
         clauses.size() != 1 || clauses[0].is(SyntaxKind::BracedInitList))
         return false;
-    SubstitutionMark mark = mark_substitution();
     ExpressionMeaning e;
-    substituting++;
-    AnalysisResult r = expansion_expression(clauses[0], packs[0], e);
-    substituting--;
-    undo_substitution(mark);
+    AnalysisResult r = AnalysisResult::IllFormed;
+    probe_substitution(
+        [&] { r = expansion_expression(clauses[0], packs[0], e); });
     if (r != AnalysisResult::WellFormed || !e.node)
         return false;
     const struct Type &t = type_table[e.type.unqualified()];
@@ -369,12 +367,10 @@ bool SemanticAnalysis::list_element_is_lvalue_of(SyntaxElement list,
     if (list_clauses(list, clauses, packs) != AnalysisResult::WellFormed ||
         clauses.size() != 1 || clauses[0].is(SyntaxKind::BracedInitList))
         return false;
-    SubstitutionMark mark = mark_substitution();
     ExpressionMeaning e;
-    substituting++;
-    AnalysisResult r = expansion_expression(clauses[0], packs[0], e);
-    substituting--;
-    undo_substitution(mark);
+    AnalysisResult r = AnalysisResult::IllFormed;
+    probe_substitution(
+        [&] { r = expansion_expression(clauses[0], packs[0], e); });
     return r == AnalysisResult::WellFormed && e.node &&
            e.category == ValueCategory::Lvalue &&
            e.type.unqualified() == to.unqualified();
@@ -387,14 +383,13 @@ SemanticAnalysis::list_element_sequence(SyntaxElement clause, uint32_t pack,
 {
     ConversionSequence s;
     s.kind = ConversionSequence::Form::Unknown;
-    SubstitutionMark mark = mark_substitution();
-    ExpressionMeaning e;
-    substituting++;
-    AnalysisResult r = expansion_expression(clause, pack, e);
-    if (r == AnalysisResult::WellFormed && e.node)
-        s = implicit_conversion_sequence(e, to, false);
-    substituting--;
-    undo_substitution(mark);
+    probe_substitution([&] {
+        ExpressionMeaning e;
+        if (expansion_expression(clause, pack, e) ==
+                AnalysisResult::WellFormed &&
+            e.node)
+            s = implicit_conversion_sequence(e, to, false);
+    });
     s.from_list = true;
     return s;
 }

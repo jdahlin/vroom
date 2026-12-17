@@ -43351,7 +43351,6 @@ E	15:5-15:20	prvalue	void
 E	9:8-9:9	prvalue	int	0
 E	18:15-18:16	-
 E	26:11-26:12	-
-E	28:9-28:10	prvalue	int	0
 @	SemaCXX/crashes.cpp	-std=gnu++17
 D	70:6	void ()
 D	98:8	void ()
@@ -52639,7 +52638,6 @@ D	888:7	int
 D	903:5	int ()
 D	904:7	int (&)()
 D	995:6	void ()
-D	1051:7	int
 D	1118:5	int ()
 D	1215:6	void ()
 D	1326:5	int ()

@@ -31,6 +31,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -146,7 +147,8 @@ bool SemanticAnalysis::implicit_is_bytewise(EntityIndex c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (x.details().dynamic || x.details().virtual_base_count ||
+    if (entity_table[c].details().dynamic ||
+        entity_table[c].details().virtual_base_count ||
         x.closure_assignment_deleted)
         return false;
     for (EntityIndex e : members_of(x)) {
@@ -291,25 +293,15 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
                                                             SyntaxRef at)
 {
     require_complete(c);
-    const Entity &x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType || !x.details().size)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls || !cls->complete())
         return AnalysisResult::WellFormed;
-    if (x.bytewise_assignment &&
+    if (entity_table[c].bytewise_assignment &&
         !entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal)))
         implicit_assignments(c, true);
     /* the enclosing function's state kept aside, as for a lambda's body */
-    FunctionContext enclosing_function = std::move(function_state);
-    function_state = FunctionContext();
-    OwnedArray<EntityIndex> enclosing_block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-    block_variables = OwnedArray<EntityIndex>();
-    ScopedValue in_scope(current_scope);
-    ScopedValue in_declaration(current_declaration);
-    AnalysisResult r = implicit_assignment_definitions(c, at, true);
-    function_state = std::move(enclosing_function);
-    block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
-    return r;
+    FunctionScope function(*this);
+    return implicit_assignment_definitions(c, at, true);
 }
 
 /*
@@ -369,23 +361,6 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
         unsupported.resize(before);
     }
     return AnalysisResult::WellFormed;
-}
-
-/* [class.copy.assign]/12: "the direct base classes of X are assigned
-   first, in the order of their declaration in the base-specifier-list,
-   and then the immediate non-static data members of X are assigned, in
-   the order in which they were declared" (a virtual base by each class
-   that names it: "It is unspecified whether subobjects representing
-   virtual base classes are assigned more than once") */
-void SemanticAnalysis::assignment_order(EntityIndex c,
-                                        OwnedArray<EntityIndex> &order) const
-{
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x))
-        order.append(base_index);
-    for (EntityIndex member_index : members_of(x))
-        if (!entity_table[member_index].base_subobject)
-            order.append(member_index);
 }
 
 /*
@@ -483,9 +458,13 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                                       OwnedArray<SemanticIndex> &statements)
 {
     TokenIndex at = n.first_token();
-    OwnedArray<EntityIndex> order;
-    assignment_order(c, order);
-    for (EntityIndex e : order) {
+    /* [class.copy.assign]/12: "the direct base classes of X are assigned
+       first, in the order of their declaration in the base-specifier-list,
+       and then the immediate non-static data members of X are assigned, in
+       the order in which they were declared" (a virtual base by each class
+       that names it: "It is unspecified whether subobjects representing
+       virtual base classes are assigned more than once") */
+    for (EntityIndex e : class_of(c).direct_subobjects()) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         const struct Type &parameter =

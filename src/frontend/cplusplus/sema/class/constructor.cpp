@@ -36,6 +36,7 @@
 
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -529,7 +530,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
     const struct Type &t = type_table[n.type.unqualified()];
     if (t.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[t.entity];
-        if (c.union_ ||
+        if (entity_table[t.entity].union_ ||
             n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
                 c.member_count)
             return false;
@@ -656,8 +657,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
         for (auto &member : class_members.run(first, count))
             if (member_designated(member, designated))
                 variant_designated = true;
-    for (uint32_t i = 0; i < count; i++) {
-        EntityIndex m = class_members[first + i];
+    for (EntityIndex m : class_members.run(first, count)) {
         if (entity_table[m].kind != Entity::Kind::Variable ||
             !entity_table[m].nonstatic_member)
             continue;
@@ -766,6 +766,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
             lookup_horizon,
             member_initializer_horizon(entity_table[e].enclosing));
         ScopedValue member(initialized_member, e);
+        ScopedValue own_access(unrelated_access_context, false);
         r = initializer(init, type, value);
     }
     entity_table[e].initializer_active = false;
@@ -1454,7 +1455,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
        are ([class.default.ctor]/4, [class.copy.ctor]/13 with
        [dcl.constexpr]/4 as of C++20, which no longer asks for every member
        to be initialized); the other functions are not analysed */
-    if (constexpr_specified && x.details().virtual_base_count)
+    if (constexpr_specified && entity_table[c].details().virtual_base_count)
         /* [dcl.constexpr]/4.1 (before C++26's P3074 reading): clang's
            "cannot be 'constexpr' in a class with virtual base class" */
         return ill_formed(n,
@@ -2570,20 +2571,16 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         base = alias.entity;
                 }
                 named_base = base;
-                for (uint32_t i = 0;
-                     base && i < entity_table[c].details().base_count; i++) {
-                    EntityIndex b =
-                        class_bases[entity_table[c].details().first_base + i];
-                    if (entity_table[b].type.unqualified() ==
-                        entity_table[base].type.unqualified())
-                        e = b;
-                }
+                if (base)
+                    for (EntityIndex b : bases_of(c))
+                        if (base_class_of(b) == base)
+                            e = b;
                 /* [class.base.init]/2: "If a mem-initializer-id is
                    ambiguous because it designates both a direct non-virtual
                    base class and an inherited virtual base class, the
                    mem-initializer is ill-formed." */
                 if (e && !entity_table[e].virtual_base &&
-                    virtual_base_of(c, base))
+                    virtual_base_of(class_of(c), class_of(base)))
                     return ill_formed_at_token(
                         id,
                         "if a mem-initializer-id is ambiguous because it "
@@ -2594,7 +2591,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType)
-                    e = virtual_base_of(c, base);
+                    e = virtual_base_of(class_of(c), class_of(base));
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType) {
                     bool ambiguous = false;
@@ -3295,17 +3292,18 @@ AnalysisResult SemanticAnalysis::subobject(TokenIndex at, EntityIndex e,
 void SemanticAnalysis::construction_order(EntityIndex c,
                                           OwnedArray<EntityIndex> &order) const
 {
-    const Entity &x = entity_table[c];
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return;
     /* [class.base.init]/13.1: "First, and only for the constructor of the
        most derived class, virtual base classes are initialized" */
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        order.append(class_virtual_bases[x.details().first_virtual_base + i]);
-    for (EntityIndex base_index : bases_of(x))
+    for (EntityIndex vbase : cls->virtual_bases())
+        order.append(vbase);
+    for (EntityIndex base_index : cls->bases())
         if (!entity_table[base_index].virtual_base)
             order.append(base_index);
-    for (EntityIndex member_index : members_of(x))
-        if (!entity_table[member_index].base_subobject)
-            order.append(member_index);
+    for (EntityIndex member : cls->data_members())
+        order.append(member);
 }
 
 SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
@@ -3429,22 +3427,17 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
                                          OwnedArray<EntityIndex> &out,
                                          bool with_empty_arrays) const
 {
-    const Entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        out.append(
-            type_table[entity_table[class_virtual_bases
-                                        [x.details().first_virtual_base + i]]
-                           .type.unqualified()]
-                .entity);
-    for (EntityIndex base : bases_of(x))
-        if (!entity_table[base].virtual_base)
-            out.append(
-                type_table[entity_table[base].type.unqualified()].entity);
-    for (EntityIndex member : members_of(x)) {
-        const Entity &m = entity_table[member];
-        if (m.base_subobject)
-            continue;
-        QualifiedType t = m.type;
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return;
+    for (sema::Class base : cls->virtual_base_classes())
+        out.append(base.index());
+    for (EntityIndex base : cls->bases())
+        if (!entity_table[base].virtual_base &&
+            is_class_entity(base_class_of(base)))
+            out.append(base_class_of(base));
+    for (EntityIndex member : cls->data_members()) {
+        QualifiedType t = entity_table[member].type;
         bool empty = false;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             const struct Type &dim = type_table[t.unqualified()];
@@ -3501,12 +3494,12 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(EntityIndex c,
                 return false;
         return true;
     }
-    const Entity &x = entity_table[c];
-    for (EntityIndex member_index : members_of(x)) {
-        const Entity &m = entity_table[member_index];
-        if (!m.base_subobject && element_class(m.type) == k)
+    Optional<sema::Class> cls = as_class(c);
+    if (!cls)
+        return false;
+    for (EntityIndex member : cls->data_members())
+        if (element_class(entity_table[member].type) == k)
             return true;
-    }
     return false;
 }
 
@@ -3569,7 +3562,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     /* (a copy: a probe below may make entities, which moves the table) */
     const Entity x = entity_table[c];
     /* [class.union] before C++11: the members of a union */
-    if (x.union_) {
+    if (entity_table[c].union_) {
         VTRY(union_members, cxx03_union_members(c, n));
     }
     for (EntityIndex member_index : members_of(x)) {
@@ -3680,10 +3673,8 @@ bool SemanticAnalysis::inherits_trivial_default(EntityIndex c) const
     bool inherits = false;
     for (const InheritingDeclaration &d : inheriting)
         inherits |=
-            d.c == c &&
-            trivial_member(
-                type_table[entity_table[d.base].type.unqualified()].entity,
-                ImplicitMember::DefaultConstructor);
+            d.c == c && trivial_member(base_class_of(d.base),
+                                       ImplicitMember::DefaultConstructor);
     return inherits &&
            !user_declared_member(c, ImplicitMember::DefaultConstructor);
 }
@@ -3986,8 +3977,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
     for (const InheritingDeclaration &d : inheriting) {
         if (d.c != c)
             continue;
-        EntityIndex b =
-            type_table[entity_table[d.base].type.unqualified()].entity;
+        EntityIndex b = base_class_of(d.base);
         if (b == owner) {
             through = b;
             break;
@@ -4291,7 +4281,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                            .parameters = forwarded};
         for (const InheritingDeclaration &d : inheriting)
             if (d.c == c &&
-                type_table[entity_table[d.base].type.unqualified()].entity ==
+                base_class_of(d.base) ==
                     entity_table
                         [entity_table[f].details().inherited_constructor]
                             .enclosing)

@@ -1996,7 +1996,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     require_complete(scope.entity);
     const Entity &c = entity_table[scope.entity];
     if (c.kind != Entity::Kind::ClassType ||
-        (!c.details().size && !own_member_friend))
+        (!entity_table[scope.entity].details().size && !own_member_friend))
         return ill_formed(nested,
                           "a declarator's nested-name-specifier shall name a "
                           "namespace or a complete class",

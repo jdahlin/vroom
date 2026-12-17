@@ -139,6 +139,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
            substitution process", in the template's context: the template
            is a friend of the class that befriends it ([temp.friend]/3) */
         ScopedValue<EntityIndex> access(access_class, template_entity);
+        ScopedValue own_access(unrelated_access_context, false);
         if (guide && ft.implicit_guide) {
             stage = GuideType;
             r = implicit_guide_type(ft, arguments, at, lambda_type);
@@ -1071,7 +1072,7 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return;
     const Entity &x = entity_table[c];
-    if (x.defined || x.details().size)
+    if (x.defined || entity_table[c].details().size)
         return;
     if (!x.instantiation) {
         complete_member_class(c);
@@ -1362,7 +1363,7 @@ bool SemanticAnalysis::require_complete(EntityIndex c) const
         return true;
     lazy().complete_instantiation(c);
     const Entity &x = entity_table[c];
-    return x.details().size || x.defined;
+    return entity_table[c].details().size || x.defined;
 }
 
 bool SemanticAnalysis::require_complete(QualifiedType t) const
@@ -1571,7 +1572,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
        an explicitly specialized static data member is never instantiated from
        the template */
     if (!now && o.definition.is(SyntaxKind::SimpleDeclaration)) {
-        TokenIndex name = member_definition_name(o);
+        TokenIndex name = o.name;
         EntityIndex v = 0;
         if (name)
             v = entity_table.find(instantiations.at_index(index).specialization,
@@ -1725,7 +1726,7 @@ void SemanticAnalysis::complete_static_member_array(EntityIndex e)
             template_member_definitions[b.member_definition - 1];
         if (!o.definition.is(SyntaxKind::SimpleDeclaration))
             continue;
-        TokenIndex name = member_definition_name(o);
+        TokenIndex name = o.name;
         if (!name || tokens.identifier(name) != entity_table[e].name)
             continue;
         postponed_bodies[i].c = {};
@@ -1878,7 +1879,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
 {
     const TemplateMemberDefinition o =
         template_member_definitions[b.member_definition - 1];
-    TokenIndex name = member_definition_name(o);
+    TokenIndex name = o.name;
     uint32_t lookup_id = member_definition_lookup_id(o, name);
     if (!lookup_id)
         return true;
@@ -2688,8 +2689,6 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     c.declaration = current_declaration;
     c.horizon = lookup_horizon;
     c.callee = overloaded_callee;
-    c.function_cv = function_cv;
-    c.function_ref = function_ref;
     c.instantiating = instantiating;
     c.class_instantiating = class_instantiating;
     c.variable_instantiating = variable_instantiating;
@@ -2700,13 +2699,14 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     default_argument_unevaluated = 0;
     default_argument_substituting = 0;
     c.access = declaration_access;
+    c.unrelated_access = unrelated_access_context;
+    unrelated_access_context = false;
     c.in_condition = in_condition;
     c.claimable = declarations_claimable;
     c.expanding = expanding;
     c.function = std::move(function_state);
     function_state = FunctionContext();
-    c.parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
+    c.declarator = save_function_declarator();
     c.expressions_before = expressions.size();
     c.uses_before = name_uses.size();
     c.argument_named = argument_named;
@@ -2792,8 +2792,6 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     current_declaration = c.declaration;
     lookup_horizon = c.horizon;
     overloaded_callee = c.callee;
-    function_cv = c.function_cv;
-    function_ref = c.function_ref;
     instantiating = c.instantiating;
     class_instantiating = c.class_instantiating;
     variable_instantiating = c.variable_instantiating;
@@ -2802,12 +2800,12 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     default_argument_unevaluated = c.default_argument_unevaluated;
     default_argument_substituting = c.default_argument_substituting;
     declaration_access = c.access;
+    unrelated_access_context = c.unrelated_access;
     in_condition = c.in_condition;
     declarations_claimable = c.claimable;
     expanding = c.expanding;
     function_state = std::move(c.function);
-    function_parameters =
-        static_cast<OwnedArray<ParameterMeaning> &&>(c.parameters);
+    restore_function_declarator(std::move(c.declarator));
     expressions.resize(c.expressions_before);
     name_uses.resize(c.uses_before);
 }

@@ -60570,18 +60570,18 @@
 73:34	71:33
 77:28	40:6
 @	SemaCXX/crash-GH67914.cpp	-std=c++14
-34:8	34:8	34:8	34:8	34:8
+!none
+@	SemaCXX/crash-GH67914.cpp	-std=c++17
+34:8	34:8	34:8	34:8
 41:6	49:19	62:19
 41:12	40:32	40:32	40:32
 45:8	53:10	45:8
 45:37	44:33
 46:33	44:33	44:33
 50:36	49:30
-66:8	66:8	66:8
+66:8	66:8
 73:34	71:33
 77:28	40:6
-@	SemaCXX/crash-GH67914.cpp	-std=c++17
-!none
 @	SemaCXX/crash-GH67914.cpp	-std=c++20
 34:8	34:8	34:8	34:8
 41:6	49:19	62:19
@@ -60594,7 +60594,16 @@
 73:34	71:33
 77:28	40:6
 @	SemaCXX/crash-GH67914.cpp	-std=c++23
-!none
+34:8	34:8	34:8	34:8
+41:6	49:19	62:19
+41:12	40:32	40:32	40:32
+45:8	53:10	45:8
+45:37	44:33
+46:33	44:33	44:33
+50:36	49:30
+66:8	66:8
+73:34	71:33
+77:28	40:6
 @	SemaCXX/crash-GH67914.cpp	-std=c++2c
 34:8	34:8	34:8	34:8
 41:6	49:19	62:19
@@ -151294,6 +151303,14 @@
 @	src/test/cxx/sema/gram/dcl.fct.default-lambda-local-class-member-names.cpp	-std=c++98 -Wno-c++11-extensions
 13:5	8:24
 22:5	17:20
+@	src/test/cxx/sema/gram/dcl.fct.default-scope-and-lambdas.cpp	-std=c++20
+6:30	6:12
+9:12	8:9	8:9	8:9
+10:3	7:23
+11:49	11:12	11:12	11:12
+16:16	15:13	15:13	15:13
+17:7	14:20
+18:27	13:9
 @	src/test/cxx/sema/gram/dcl.fct.default.source-location-object.cpp	-std=c++20
 11:31	6:24
 @	src/test/cxx/sema/gram/dcl.fct.function-type-qualifiers.cpp	-std=c++20
@@ -153365,6 +153382,8 @@
 40:78	40:37
 41:47	41:30
 41:73	41:42
+@	src/test/cxx/sema/gram/meta.traits-unrelated-access-and-aggregate-dmi.cpp	-std=c++20
+11:14	8:5	8:5
 @	src/test/cxx/sema/gram/namespace.qual-functions-of-several-nominated-namespaces.cpp	-std=c++98
 22:12	6:6
 22:14	21:15
@@ -153831,6 +153850,16 @@
 26:25	23:22	25:3
 27:21	23:22	25:3
 @	src/test/cxx/sema/gram/temp.deduct.decl-ambiguous-specialization.cpp	-std=c++98
+@	src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	-std=c++20
+10:34	9:25
+12:40	10:26
+13:31	10:26
+18:38	16:34
+18:42	16:42
+20:53	18:26
+21:53	18:26
+22:62	18:26
+23:44	18:26
 @	src/test/cxx/sema/gram/temp.dep-member-class-dependent-base.cpp	-std=c++98
 10:24	7:7
 13:23	10:11

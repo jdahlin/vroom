@@ -6,6 +6,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/class.h"
 
 namespace cplusplus
 {
@@ -441,7 +442,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
-    if (x.details().virtual_base_count)
+    if (entity_table[compared].details().virtual_base_count)
         return not_supported_because(
             current_declaration, "class.compare.default",
             "a defaulted comparison of a class with virtual bases");
@@ -487,26 +488,9 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (uint32_t i = 0; i < x.details().base_count + x.member_count; i++) {
-        EntityIndex member = 0, base = 0;
-        QualifiedType type;
-        if (i < x.details().base_count) {
-            base =
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity;
-            type = entity_table[base].type;
-        } else {
-            member = class_members[x.first_member + i - x.details().base_count];
-            /* non-empty non-virtual bases are also in class_members for layout
-               and were already compared above */
-            if (entity_table[member].base_subobject)
-                continue;
-            /* an unnamed bit-field is no subobject compared */
-            if (!entity_table[member].name && entity_table[member].bit_field)
-                continue;
-            type = entity_table[member].type;
-        }
+    for (EntityIndex e : class_of(compared).direct_subobjects()) {
+        bool is_base = entity_table[e].base_subobject;
+        QualifiedType type = entity_table[e].type;
         std::array<ExpressionMeaning, 2> sides;
         size_t issued = diagnostics.messages.size();
         for (size_t k = 0; k < 2; k++) {
@@ -516,11 +500,11 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             else
                 r = named_entity(at, entity_index_in(parameters[k]), sides[k],
                                  false);
-            if (r == AnalysisResult::WellFormed && base)
-                r = to_base(at, base, sides[k]);
+            if (r == AnalysisResult::WellFormed && is_base)
+                r = to_base(at, base_class_of(e), sides[k]);
             else if (r == AnalysisResult::WellFormed)
-                r = member_access(at, member, sides[k]);
-            VTRY(r2, r);
+                r = member_access(at, e, sides[k]);
+            VTRY(side, r);
         }
         Optional<OwnedArray<SemanticIndex> &> collected;
         if (three_way)
@@ -537,17 +521,17 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             deleted = true;
         if (deleted) {
             /* [class.eq]/2: "A defaulted == operator function for class C
-               is defined as deleted if ... overload resolution as applied
-               to find the corresponding == operator ... results in an
-               ambiguity or a function that is deleted or inaccessible":
-               not an error where it is declared */
+           is defined as deleted if ... overload resolution as applied
+           to find the corresponding == operator ... results in an
+           ambiguity or a function that is deleted or inaccessible":
+           not an error where it is declared */
             diagnostics.discard_since(issued);
             entity_table[last_declared].deleted = true;
             OwnedArray<SemanticIndex> none;
             block = block_statement(at, none);
             return AnalysisResult::WellFormed;
         }
-        VTRY(r3, r);
+        VTRY(compared_well, r);
         if (three_way && equal_known && !equal_deleted) {
             size_t before = diagnostics.messages.size();
             bool unused = true;
