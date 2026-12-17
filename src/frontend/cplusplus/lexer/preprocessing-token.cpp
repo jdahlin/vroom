@@ -377,8 +377,9 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
     } else if (c == '\'' || c == '"') {
         token.kind = quoted_literal_kind(c);
         end = scan_character_or_string_literal(start, token);
-    } else if (is_identifier_start(code_point) &&
-               (c != '\\' || (ucn && code_point >= 0xA0))) {
+    } else if (is_nondigit(c) /* OPTIMIZATION: the basic ones */ ||
+               (is_identifier_start(code_point) &&
+                (c != '\\' || (ucn && code_point >= 0xA0)))) {
         token.kind = PreprocessingTokenKind::Identifier;
         end = scan_identifier(start, &differs);
         token.spelling_differs = differs;

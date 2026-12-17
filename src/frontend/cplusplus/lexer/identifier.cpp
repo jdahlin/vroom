@@ -232,6 +232,10 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
             first = false;
             continue;
         }
+        /* OPTIMIZATION: the run ends at a basic character that no splice,
+           trigraph or universal-character-name starts with */
+        if (c < 0x80 && c != '\\' && c != '?' && c != '$')
+            return at;
         TranslationCharacter t = peek(at);
         if (!t.extent)
             return at;

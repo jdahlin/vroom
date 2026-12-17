@@ -99,7 +99,10 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
         auto digit = static_cast<unsigned>((c | 32) - 'a' + 10);
         if (is_digit(c))
             digit = c - '0';
-        if (value > (~static_cast<common::UInt128>(0) - digit) / a.base)
+        /* OPTIMIZATION: below 2^64 no digit can overflow; the division of
+           the exact test is a call */
+        if (value >> 64 &&
+            value > (~static_cast<common::UInt128>(0) - digit) / a.base)
             beyond_128_bits = true;
         value = value * a.base + digit;
     }
