@@ -423,7 +423,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             Optional<sema::Scope> named_template = optional_scope(x.entity);
             if (!named_template)
                 named_template = optional_scope(x.unknown_entity);
-            if (alias_template_of(index_of(named_template))) {
+            if (alias_template_of(declared_or_none(index_of(named_template)))) {
                 declaring_specializations--;
                 return ill_formed(n,
                                   "an elaborated-type-specifier shall not "
@@ -645,8 +645,11 @@ SemanticAnalysis::overload_with_parameters(sema::Declared first,
 
 EntityIndex
 SemanticAnalysis::last_overload(Optional<sema::Function> first_function,
-                                EntityIndex of) const
+                                Optional<sema::Scope> of_scope) const
 {
+    EntityIndex of = any_scope;
+    if (of_scope)
+        of = index_of(of_scope);
     EntityIndex first = index_of(first_function);
     for (;;) {
         EntityIndex next = entity_table[first].details().next_overload;
@@ -675,8 +678,12 @@ SemanticAnalysis::constructor_with_parameters(sema::Class c,
 }
 
 EntityIndex SemanticAnalysis::function_beside_template(
-    sema::Declared name_declared, QualifiedType type, EntityIndex scope) const
+    sema::Declared name_declared, QualifiedType type,
+    Optional<sema::Scope> scope_scope) const
 {
+    EntityIndex scope = any_scope;
+    if (scope_scope)
+        scope = index_of(scope_scope);
     EntityIndex name = name_declared;
     for (const TemplateNameFunction &x : template_name_functions)
         if (x.name == name && same_signature(x.function, type) &&

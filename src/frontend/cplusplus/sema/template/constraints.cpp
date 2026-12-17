@@ -57,8 +57,10 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
     return AnalysisResult::WellFormed;
 }
 
-TemplateRef SemanticAnalysis::concept_of(EntityIndex e) const
+TemplateRef
+SemanticAnalysis::concept_of(Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     return template_of_form(declared_or_none(e), &FunctionTemplate::is_concept);
 }
 
@@ -171,7 +173,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     }
     TemplateRef ct = 0;
     if (named)
-        ct = concept_of(named);
+        ct = concept_of(declared_or_none(named));
     if (!ct ||
         (rest == 1 && function_templates[ct].parameter_count != 1 &&
          !(function_templates[ct].parameter_count == 2 &&
@@ -855,7 +857,7 @@ bool SemanticAnalysis::constraint_type(sema::TemplateName t,
  */
 void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
                                          SyntaxElement written, unsigned depth,
-                                         EntityIndex &rebind_scope)
+                                         Optional<sema::Declared> &rebind_scope)
 {
     for (TokenIndex k = written.first_token(); k < written.end_token(); k++) {
         /* (a name after :: is looked up in its qualifier's) */
@@ -864,7 +866,7 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             (k != written.first_token() &&
              is_operator(tokens[k - 1], PreprocessingOpOrPunc::ColonColon)))
             continue;
-        if (rebind_scope && entity_table.find(rebind_scope, name))
+        if (rebind_scope && entity_table.find(index_of(rebind_scope), name))
             continue;
         EntityIndex pe = constraint_parameter(t, k);
         if (pe && (constraint_parameter_is_own(t, declared_of(pe)) ||
@@ -906,12 +908,12 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             }
             if (!aliased)
                 continue;
-            EntityIndex before_scope = rebind_scope;
+            EntityIndex before_scope = index_of(rebind_scope);
             size_t before_entities = entity_table.size();
             constraint_rebind(t, aliased, depth + 1, rebind_scope);
             /* (one that names nothing of the class template's stays; a
                declarator's is not analysed here) */
-            if ((rebind_scope == before_scope &&
+            if ((index_of(rebind_scope) == before_scope &&
                  entity_table.size() == before_entities) ||
                 !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
                 continue;
@@ -923,11 +925,11 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             type = spelled.type;
         }
         if (!rebind_scope)
-            rebind_scope = open_scope({}, true);
+            rebind_scope = declared_or_none(open_scope({}, true));
         const sema::TypedefDeclaration shadow =
-            new_typedef(name, scope_at(rebind_scope));
+            new_typedef(name, scope_at(index_of(rebind_scope)));
         shadow.declare_type(type);
-        entity_table.bind(rebind_scope, name, shadow);
+        entity_table.bind(index_of(rebind_scope), name, shadow);
     }
 }
 
@@ -947,7 +949,7 @@ bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
     ScopedValue in_scope(current_scope, scope_at(scope));
     /* an enclosing template's parameter, bound in the specialization to
        its argument: shadowed in a temporary scope without mutating entities */
-    EntityIndex rebind_scope = {};
+    Optional<sema::Declared> rebind_scope;
     constraint_rebind(t, written, 0, rebind_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
@@ -1233,7 +1235,7 @@ EntityIndex SemanticAnalysis::constraint_concept(sema::Scope scope,
     if (!e && !scope.global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
-    if (e && concept_of(e))
+    if (e && concept_of(declared_or_none(e)))
         return e;
     return {};
 }
@@ -1265,12 +1267,12 @@ EntityIndex SemanticAnalysis::constraint_class_template(sema::Scope scope,
     if (!e && !scope.global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
-    if (e && class_template_of(e))
+    if (e && class_template_of(declared_or_none(e)))
         return e;
     /* an alias template of the class or of a namespace (libstdc++'s
        std::__is_array_convertible): an <unresolved-qualifier-level> the
        same way (sr 1AIT_E ...), the alias kept as written */
-    if (e && alias_template_of(e))
+    if (e && alias_template_of(declared_or_none(e)))
         return e;
     return {};
 }
@@ -1395,7 +1397,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         }
         TemplateRef ct = 0;
         if (named)
-            ct = concept_of(named);
+            ct = concept_of(declared_or_none(named));
         bool trailing_empty_pack =
             ct && rest == 1 && function_templates[ct].parameter_count == 2 &&
             template_parameter_is_pack(function_templates[ct].first_parameter +

@@ -241,7 +241,8 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             VTRY_SET(r,
                      best_viable_function(n, candidates, none_value, early,
                                           best, none_value, true, none_value));
-            EntityIndex selected = candidates[best].function;
+            Optional<sema::Declared> selected =
+                declared_or_none(candidates[best].function);
             if (candidates[best].template_index) {
                 const FunctionTemplate ft =
                     function_templates[candidates[best].template_index];
@@ -251,7 +252,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             }
             f = ExpressionMeaning();
             overloaded_callee = at;
-            r = named_entity(at, declared_of(selected), f, false);
+            r = named_entity(at, declared_of(index_of(selected)), f, false);
             overloaded_callee = {};
             if (r != AnalysisResult::WellFormed)
                 return r;
@@ -394,7 +395,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                 std_ns, tokens.pp.identifier("initializer_list", 16) + 1);
         TemplateRef ct = {};
         if (ilist_tmpl)
-            ct = class_template_of(ilist_tmpl);
+            ct = class_template_of(declared_or_none(ilist_tmpl));
         if (!ct)
             return not_supported_because(
                 n, "stmt.ranged",
@@ -402,13 +403,13 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         TemplateArgument targ;
         targ.kind = TemplateArgument::KindT::Type;
         targ.type = elem;
-        EntityIndex ilist_class = {};
+        Optional<sema::Declared> ilist_class;
         require_complete_class++;
         r = instantiate_class(initializer, ct, &targ, 1, ilist_class);
         require_complete_class--;
         if (r != AnalysisResult::WellFormed || !ilist_class)
             return r;
-        QualifiedType ilist_type = entity_table[ilist_class].type;
+        QualifiedType ilist_type = entity_table[index_of(ilist_class)].type;
         InitializedValue ilist_val;
         clause_packs = packs;
         r = class_list_initialization(initializer, clauses, ilist_type, false,

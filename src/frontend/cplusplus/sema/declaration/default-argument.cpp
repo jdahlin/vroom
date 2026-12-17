@@ -552,17 +552,17 @@ void SemanticAnalysis::record_using_defaults(sema::Function e, sema::Scope from,
 /* the scope in which an unqualified or namespace-qualified callee's name
    is bound by a using-declaration, if it is (0: the global namespace), and
    what its lookup found */
-bool SemanticAnalysis::callee_using_scope_of(SyntaxElement callee,
-                                             EntityIndex &scope,
-                                             EntityIndex &found) const
+bool SemanticAnalysis::callee_using_scope_of(
+    SyntaxElement callee, Optional<sema::Declared> &scope,
+    Optional<sema::Declared> &found) const
 {
     if (callee.is_token() && callee.is_identifier()) {
         uint32_t name = tokens.identifier(callee.token());
         LookupResult r = lookup_unqualified(name, LookupFilter::Any);
         if (!r.entity || r.unknown || r.ambiguous)
             return false;
-        scope = r.found_in;
-        found = r.entity;
+        scope = declared_or_none(r.found_in);
+        found = declared_or_none(r.entity);
         return entity_table.bound_by_using(r.found_in, name);
     }
     if (!callee.is(SyntaxKind::QualifiedId) || callee.size() != 2 ||
@@ -582,8 +582,8 @@ bool SemanticAnalysis::callee_using_scope_of(SyntaxElement callee,
         lookup_qualified(scope_at(space.entity), name, LookupFilter::Any);
     if (!r.entity || r.unknown || r.ambiguous)
         return false;
-    scope = space.entity;
-    found = r.entity;
+    scope = declared_or_none(space.entity);
+    found = declared_or_none(r.entity);
     return entity_table.bound_by_using(space.entity, name);
 }
 

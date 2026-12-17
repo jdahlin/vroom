@@ -261,7 +261,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                         "enum.udecl");
         }
     EntityIndex prior = entity_table.find(outer, name);
-    TemplateRef declared = class_template_of(prior);
+    TemplateRef declared = class_template_of(declared_or_none(prior));
     if (prior && declared && function_templates[declared].name == prior &&
         !function_templates[declared].definition &&
         !function_templates[declared].primary) {
@@ -425,7 +425,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         if (name_at > first_element(elaborated.elements()).token() + 1)
             if (EntityIndex held =
                     entity_table.find(outer, tokens.identifier(name_at)))
-                if (TemplateRef ct = class_template_of(held))
+                if (TemplateRef ct = class_template_of(declared_or_none(held)))
                     preferred_names_valid = note_preferred_names(
                         template_name_of(function_templates[ct].entity),
                         first_element(elaborated.elements()).token() + 1,
@@ -545,7 +545,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
     EntityIndex held = entity_table.find(outer, name);
     if (held) {
         /* a redeclaration of the template */
-        TemplateRef ct = class_template_of(held);
+        TemplateRef ct = class_template_of(declared_or_none(held));
         /* a name a declaration not analysed holds (a class template whose
            definition was refused): nothing is known to differ */
         if (!ct && entity_table[held].kind == Entity::Kind::None) {

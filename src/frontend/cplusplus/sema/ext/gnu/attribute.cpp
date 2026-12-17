@@ -1469,7 +1469,8 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
         bool enumeration = record.kind == Type::Kind::Enumeration;
         uint32_t position = 0;
         for (uint32_t i = 0; i < condition_parameter_count && m.entity; i++)
-            if (diagnose_if_parameters[condition_first_parameter + i] ==
+            if (index_of(
+                    diagnose_if_parameters[condition_first_parameter + i]) ==
                 m.entity)
                 position = i + 1;
         if (position) {

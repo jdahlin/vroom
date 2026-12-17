@@ -525,9 +525,9 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
     EntityIndex e = named.unknown_entity;
     if (!e)
         e = named.entity;
-    TemplateRef ct = class_template_of(e);
+    TemplateRef ct = class_template_of(declared_or_none(e));
     if (!ct && alias)
-        ct = alias_template_of(e);
+        ct = alias_template_of(declared_or_none(e));
     if (named.ambiguous || !ct || (!alias && function_templates[ct].is_alias))
         return {};
     /* (the template's name, not a specialization's) */

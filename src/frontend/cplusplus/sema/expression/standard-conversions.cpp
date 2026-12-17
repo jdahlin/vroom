@@ -1214,7 +1214,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         if (!converts) {
             const struct Type fp = type_table[pointee.unqualified()];
             bool ambiguous = false;
-            require_complete(fp.entity);
+            require_complete(declared_or_none(fp.entity));
             if (fp.kind == Type::Kind::ClassType &&
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&

@@ -946,7 +946,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     EntityIndex c = object.entity;
     /* [temp.inst]/2: a specialization named only is defined here; one
        that cannot be is no class */
-    require_complete(c);
+    require_complete(declared_or_none(c));
     if (qualifier) {
         /* [basic.lookup.classref]/4: the first name of the qualifier is
            looked up in the object's class as well as in the context of the
@@ -981,7 +981,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                               "a qualified member name of a namespace names "
                               "no member of the object's class",
                               "expr.ref");
-        require_complete(qscope.entity);
+        require_complete(declared_or_none(qscope.entity));
         if (qscope.global || qscope.dependent || qscope.entity.global() ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
             !entity_table[qscope.entity].details().size)
@@ -1114,7 +1114,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                      "an ambiguous member name");
     if (e && (entity_table[e].kind == Entity::Kind::None ||
               entity_table[e].details().member_templates)) {
-        if (TemplateRef vt = variable_template_of(e)) {
+        if (TemplateRef vt = variable_template_of(declared_or_none(e))) {
             SyntaxElement id = member_template_id(n);
             if (id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId))
                 return variable_template_id_of(id, vt, m);
@@ -1122,7 +1122,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         /* [temp.mem]/1: member function templates, called: the call
            deduces their arguments (member_template_call), with the
            functions of the name ([temp.mem]/2) */
-        if (name == callee && member_templates_of(e)) {
+        if (name == callee && member_templates_of(declared_or_none(e))) {
             member_template_name = e;
             member_template_object = m;
             member_template_through = 0;
@@ -1145,20 +1145,22 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
            function template naming a static member function without a
            call (every template argument written) */
         SyntaxElement written_id = member_template_id(n);
-        if (name != callee && member_templates_of(e) &&
+        if (name != callee && member_templates_of(declared_or_none(e)) &&
             written_id.is(SyntaxKind::SimpleTemplateId,
                           SyntaxKind::TemplateId)) {
             OwnedArray<TemplateRef> group;
             function_template_overloads(
-                declared_or_none(member_templates_of(e)), group);
-            EntityIndex specialization = {};
+                declared_or_none(member_templates_of(declared_or_none(e))),
+                group);
+            Optional<sema::Declared> specialization;
             VTRY(sr, member_template_specialization(n, written_id, name, group,
                                                     specialization, true));
-            if (entity_table[specialization].nonstatic_member)
+            if (entity_table[index_of(specialization)].nonstatic_member)
                 return not_supported_because(
                     n, "expr.ref",
                     "a non-static member function template-id without a call");
-            return member_access(name, declared_of(specialization), m);
+            return member_access(name, declared_of(index_of(specialization)),
+                                 m);
         }
         /* [ext:microsoft_declspec] a property, whose use has no rules */
         if (e && entity_table[e].kind == Entity::Kind::None &&

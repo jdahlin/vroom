@@ -247,7 +247,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
             !instantiations[InstantiationRef::from_number(record)].defining &&
             instantiations[InstantiationRef::from_number(record)]
                     .specialization == c) {
-            EntityIndex done = c;
+            Optional<sema::Declared> done = declared_or_none(c);
             VTRY(defined, define_class_outside(n, record - 1, done));
         }
         if (!cls->complete())

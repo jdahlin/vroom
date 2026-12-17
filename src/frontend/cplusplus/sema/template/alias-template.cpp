@@ -30,7 +30,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         /* a redeclaration of the same tokens (libc++'s __swap_result_t in
            two headers), [ext.clang] as clang accepts it; [temp.alias] has no
            rule for one that differs */
-        TemplateRef same = alias_template_of(prior);
+        TemplateRef same = alias_template_of(declared_or_none(prior));
         /* [basic.scope.declarative]/4: not an alias template at all: a
            different kind of entity (dependent names excepted) */
         if (!same && !entity_table[prior].details().next_overload &&
@@ -163,10 +163,10 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
     ScopedValue<sema::Scope> declared_in(current_scope,
                                          declaring_scope(ft.entity));
     LookupResult x;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (!template_id_name(target, x, named) || x.ambiguous)
         return 0;
-    return class_template_of(named);
+    return class_template_of(declared_or_none(index_of(named)));
 }
 
 TemplateRef SemanticAnalysis::class_template_for_deduction(
@@ -174,10 +174,10 @@ TemplateRef SemanticAnalysis::class_template_for_deduction(
 {
     EntityIndex e = index_of(e_declared);
     deduction_through_alias = false;
-    TemplateRef ct = class_template_of(e);
+    TemplateRef ct = class_template_of(declared_or_none(e));
     if (ct)
         return ct;
-    TemplateRef alias = alias_template_of(e);
+    TemplateRef alias = alias_template_of(declared_or_none(e));
     if (!alias)
         return 0;
     ct = forwarded_class_template(alias);
@@ -338,8 +338,10 @@ void SemanticAnalysis::set_alias_mangled_expansion(sema::Declared e_declared,
     alias_mangled_expansions.append({.specialization = e, .type = t});
 }
 
-QualifiedType SemanticAnalysis::alias_mangled_expansion_of(EntityIndex e) const
+QualifiedType SemanticAnalysis::alias_mangled_expansion_of(
+    Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     for (const AliasMangledExpansion &x : alias_mangled_expansions)
         if (x.specialization == e)
             return x.type;

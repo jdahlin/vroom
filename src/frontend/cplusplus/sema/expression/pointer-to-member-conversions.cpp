@@ -99,7 +99,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     }
     QualifiedType via = QualifiedType::make(
         type_table.pointer_to_member(d, source.operand), cv_none);
-    require_complete(d);
+    require_complete(declared_or_none(d));
     /* [conv.mem]/2 changes the class alone, [conv.qual] the cv-qualifiers:
        no standard conversion takes D X::* to B Y::* (CWG794; a function
        pointer conversion of a member function, [conv.fctptr], is left as
@@ -117,7 +117,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "
                                      "member type or incomplete class");
-    if (!base_subobjects(class_of(d), b))
+    if (!base_subobjects(class_of(d), declared_or_none(b)))
         return ill_formed(at,
                           "a pointer to member of B converts to a pointer to "
                           "member of D, where D is a complete class derived "
@@ -127,7 +127,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
        ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
        a base class of a virtual base class of D, a program that
        necessitates this conversion is ill-formed." */
-    if (base_subobjects(class_of(d), b) != 1 ||
+    if (base_subobjects(class_of(d), declared_or_none(b)) != 1 ||
         !nonvirtual_subobjects(class_of(d), class_of(b)))
         return ill_formed(at,
                           "if B is an ambiguous or virtual base class of D, "

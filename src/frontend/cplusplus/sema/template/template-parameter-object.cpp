@@ -342,10 +342,9 @@ bool SemanticAnalysis::signed_literal(QualifiedType t) const
 
 /* whether the i-th argument of the specialization e (the element'th of a
    pack) is a template parameter object, object */
-bool SemanticAnalysis::specialization_parameter_object(sema::Declared e,
-                                                       uint32_t i,
-                                                       EntityIndex &object,
-                                                       uint32_t element) const
+bool SemanticAnalysis::specialization_parameter_object(
+    sema::Declared e, uint32_t i, Optional<sema::Declared> &object,
+    uint32_t element) const
 {
     const TemplateArgument &a = specialization_template_argument(e, i, element);
     object = {};
@@ -353,7 +352,7 @@ bool SemanticAnalysis::specialization_parameter_object(sema::Declared e,
         !a.value ||
         type_table[a.type.unqualified()].kind != Type::Kind::ClassType)
         return false;
-    object = entity_index_in(a.value);
+    object = declared_or_none(entity_index_in(a.value));
     return true;
 }
 

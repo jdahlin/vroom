@@ -238,9 +238,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
 
     /* the scope the enumeration is declared in: [basic.scope.enum]/1 the
        unscoped enumerators are declared there too */
-    EntityIndex scope = current_scope;
+    Optional<sema::Declared> scope = declared_or_none(current_scope);
     if (defining_class)
-        scope = scope_of(defining_class);
+        scope = declared_or_none(scope_of(defining_class));
     /* [dcl.enum]/4: a qualified enum-head-name redeclares an enumeration
        declared before; the redeclaration is in that enumeration's scope */
     if (qualifier) {
@@ -251,7 +251,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     sema::PriorDeclaration prior;
     bool is_fixed = fixed != FundamentalType::None;
     if (name) {
-        prior = find_prior_declaration(scope_at(scope), name);
+        prior = find_prior_declaration(scope_at(index_of(scope)), name);
         if (prior.enumeration && (opaque || !prior.enumeration->defined())) {
             /* [dcl.enum]/3: "If an enum-head-name contains a
                nested-name-specifier ...  Otherwise, ... the enumeration
@@ -341,7 +341,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
        the member's access) */
-    if (redeclared && defining_class && scope == scope_of(defining_class) &&
+    if (redeclared && defining_class &&
+        index_of(scope) == scope_of(defining_class) &&
         redeclaration->access() != declaration_access)
         return ill_formed_at_token(name_at,
                                    "the access of a member's redeclaration "
@@ -352,7 +353,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (redeclared)
         enumeration = redeclaration.value();
     else
-        enumeration = make_enumeration(name, scope_at(scope),
+        enumeration = make_enumeration(name, scope_at(index_of(scope)),
                                        declared_or_none(prior.hider));
     type = enumeration.type().unqualified();
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
@@ -365,8 +366,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     /* [temp.inst]/3: a scoped member enumeration of a class template's
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
-        scope == scope_of(defining_class) &&
-        implicitly_instantiated_class(class_of(scope))) {
+        index_of(scope) == scope_of(defining_class) &&
+        implicitly_instantiated_class(class_of(index_of(scope)))) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
         d.scope = current_scope;
@@ -426,8 +427,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (scoped || qualifier)
         current_scope = scope_at(enumeration.index());
     EntityIndex context = access_class;
-    if (qualifier && !is_namespace(declared_or_none(scope)))
-        context = scope;
+    if (qualifier && !is_namespace(declared_or_none(index_of(scope))))
+        context = index_of(scope);
     ScopedValue<EntityIndex> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
     FlagSet checked(explicit_declaration_names, false);

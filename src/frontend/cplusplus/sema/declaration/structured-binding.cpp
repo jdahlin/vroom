@@ -69,17 +69,20 @@ AnalysisResult SemanticAnalysis::array_element(SyntaxRef n, TokenIndex at,
     return r;
 }
 
+/* [dcl.struct.bind]/1: the variable e the bindings' declaration introduces,
+   initialized from the initializer */
 AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
                                                   ExpressionMeaning &m,
                                                   QualifiedType type,
                                                   bool named, InitForm form,
-                                                  EntityIndex &v)
+                                                  Optional<sema::Declared> &v)
 {
     v = new_variable(0, current_scope);
-    entity_table[v].defined = true;
-    entity_table[v].automatic = binding_storage == Entity::Linkage::None;
+    entity_table[index_of(v)].defined = true;
+    entity_table[index_of(v)].automatic =
+        binding_storage == Entity::Linkage::None;
     if (current_scope.namespace_scope())
-        entity_table[v].linkage_of_name = binding_storage;
+        entity_table[index_of(v)].linkage_of_name = binding_storage;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
     EntityIndex constrained = 0;
@@ -93,25 +96,26 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
     if (contains_placeholder(type)) {
         ScopedValue<QualifiedType> deduced(declaration_deduced,
                                            QualifiedType());
-        r = deduced_initialization(n, m, named, form, variable_of(v), type,
-                                   value);
+        r = deduced_initialization(n, m, named, form, variable_of(index_of(v)),
+                                   type, value);
     } else {
-        entity_table[v].type = type;
+        entity_table[index_of(v)].type = type;
         r = initialize_with(n, m, type, form).into(value);
     }
     if (r != AnalysisResult::WellFormed)
         return r;
-    entity_table[v].definition = value.node;
+    entity_table[index_of(v)].definition = value.node;
     if (function_state.active) {
-        block_variables.append(v);
+        block_variables.append(index_of(v));
     } else {
         /* of namespace scope: lowering defines it, the dump claims its
            symbol (no name to claim a type for) */
         DefinitionRecord d;
         d.declaration = current_declaration;
-        d.entity = v;
+        d.entity = index_of(v);
         definitions.append(d);
-        declare_name(n, declared_of(v), 0, entity_table[v].type, false);
+        declare_name(n, declared_of(index_of(v)), 0,
+                     entity_table[index_of(v)].type, false);
     }
     return AnalysisResult::WellFormed;
 }
@@ -130,9 +134,9 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
 AnalysisResult
 SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
                                        ExpressionMeaning &m, const Specified &s,
-                                       bool direct, EntityIndex &e)
+                                       bool direct, Optional<sema::Declared> &e)
 {
-    EntityIndex from = 0;
+    Optional<sema::Declared> from;
     /* (automatic only: structured_binding_declaration) */
     VTRY(r, binding_variable(n, m, reference_to(placeholder_type(false), true),
                              false, InitForm::Copy, from));
@@ -143,7 +147,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     OwnedArray<SemanticIndex> elements;
     for (uint64_t i = 0; i < a.bound; i++) {
         ExpressionMeaning x;
-        r = named_entity(at, declared_of(from), x, false);
+        r = named_entity(at, declared_of(index_of(from)), x, false);
         if (r == AnalysisResult::WellFormed)
             r = array_element(n, at, x, i);
         InitializedValue value;
@@ -161,8 +165,8 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     list.node = expression_node(SemanticNode::Kind::InitializerList, list, at);
     semantics.set_list(list.node, {elements.data(), elements.size()});
     e = make_automatic_variable(current_scope, 0, array);
-    entity_table[e].definition = list.node;
-    block_variables.append(e);
+    entity_table[index_of(e)].definition = list.node;
+    block_variables.append(index_of(e));
     return AnalysisResult::WellFormed;
 }
 
@@ -190,7 +194,7 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
     if (found.unknown)
         held = found.unknown_entity;
     if (held)
-        template_index = class_template_of(held);
+        template_index = class_template_of(declared_or_none(held));
     return AnalysisResult::WellFormed;
 }
 
@@ -230,9 +234,9 @@ AnalysisResult SemanticAnalysis::index_argument(SyntaxRef n,
  */
 AnalysisResult SemanticAnalysis::tuple_trait_member(
     SyntaxRef n, const char *trait, bool indexed, uint32_t i,
-    QualifiedType type, const char *member, EntityIndex &found)
+    QualifiedType type, const char *member, Optional<sema::Declared> &found)
 {
-    found = 0;
+    found = {};
     TemplateRef ct = 0;
     AnalysisResult r = std_class_template(n, trait, ct);
     if (r != AnalysisResult::WellFormed || !ct)
@@ -253,21 +257,21 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         VTRY_SET(r, index_argument(n, ct, i, a[0]));
     }
     a[count - 1].type = type;
-    EntityIndex c = 0;
+    Optional<sema::Declared> c;
     VTRY_SET(r, instantiate_class(n, ct, a.data(), count, c));
-    require_complete(c);
-    if (entity_table[c].kind != Entity::Kind::ClassType ||
-        !entity_table[c].details().size)
+    require_complete(declared_or_none(index_of(c)));
+    if (entity_table[index_of(c)].kind != Entity::Kind::ClassType ||
+        !entity_table[index_of(c)].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
-    found = class_member_lookup(
-        class_of(c), tokens.pp.identifier(member, strlen(member)) + 1,
-        ambiguous);
+    found = declared_or_none(class_member_lookup(
+        class_of(index_of(c)), tokens.pp.identifier(member, strlen(member)) + 1,
+        ambiguous));
     if (ambiguous)
         return not_supported_because(
             n, "class.member.lookup",
             "an ambiguous member of a std trait specialization");
-    if (found && !accessible(declared_of(found)))
+    if (found && !accessible(declared_of(index_of(found))))
         return not_supported_because(
             n, "dcl.struct.bind",
             "an inaccessible member of a std trait specialization");
@@ -283,7 +287,7 @@ AnalysisResult SemanticAnalysis::tuple_size_of(SyntaxRef n, QualifiedType type,
                                                bool &found, uint64_t &value)
 {
     found = false;
-    EntityIndex v = 0;
+    Optional<sema::Declared> v;
     VTRY(r, tuple_trait_member(n, "tuple_size", false, 0, type, "value", v));
     if (!v) {
         /* not complete, or no member value: a specialization of
@@ -303,7 +307,7 @@ AnalysisResult SemanticAnalysis::tuple_size_of(SyntaxRef n, QualifiedType type,
         return AnalysisResult::WellFormed;
     }
     found = true;
-    const Entity &x = entity_table[v];
+    const Entity &x = entity_table[index_of(v)];
     if (x.kind != Entity::Kind::Variable || x.nonstatic_member ||
         !is_integral(x.type) || x.usable != Constness::Constant)
         return not_supported_because(
@@ -318,13 +322,13 @@ AnalysisResult SemanticAnalysis::tuple_element_of(SyntaxRef n, uint32_t i,
                                                   QualifiedType type,
                                                   QualifiedType &element)
 {
-    EntityIndex t = 0;
+    Optional<sema::Declared> t;
     VTRY(r, tuple_trait_member(n, "tuple_element", true, i, type, "type", t));
-    if (!t || entity_table[t].kind != Entity::Kind::TypedefName ||
-        depends_on_template_parameter(entity_table[t].type))
+    if (!t || entity_table[index_of(t)].kind != Entity::Kind::TypedefName ||
+        depends_on_template_parameter(entity_table[index_of(t)].type))
         return not_supported_because(
             n, "dcl.struct.bind", "a tuple_element with no usable type member");
-    element = entity_table[t].type;
+    element = entity_table[index_of(t)].type;
     return AnalysisResult::WellFormed;
 }
 
@@ -362,7 +366,8 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     if (member) {
         OwnedArray<TemplateRef> templates;
         function_template_overloads(
-            declared_or_none(member_templates_of(member)), templates);
+            declared_or_none(member_templates_of(declared_or_none(member))),
+            templates);
         for (TemplateRef t : templates) {
             const FunctionTemplate &f = function_templates[t];
             if (f.parameter_count &&
@@ -387,7 +392,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
         EntityIndex x = entity_table.find(s, name);
         if (!x)
             continue;
-        if (!function_template_of(x))
+        if (!function_template_of(declared_or_none(x)))
             return not_supported_because(n, "dcl.struct.bind",
                                          "a get that is no function template");
         held.append(x);
@@ -453,11 +458,12 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
         r, best_viable_function(n, candidates, none_value, arguments, chosen));
     const FunctionTemplate ft =
         function_templates[candidates[chosen].template_index];
-    EntityIndex specialization = 0;
+    Optional<sema::Declared> specialization;
     VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
                             &all[first_arguments[chosen]], ft.parameter_count,
                             specialization));
-    return call_function(n, at, function_of(specialization), arguments, m);
+    return call_function(n, at, function_of(index_of(specialization)),
+                         arguments, m);
 }
 
 /* /5: the number of non-static data members of class c and its bases */
@@ -482,9 +488,9 @@ uint32_t SemanticAnalysis::binding_member_count(sema::Class c) const
  * of the same base class of E, ... E shall not have an anonymous union
  * member": the class whose members they are
  */
-AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
-                                                       sema::Class c,
-                                                       EntityIndex &holder)
+AnalysisResult
+SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
+                                        Optional<sema::Declared> &holder)
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
@@ -684,7 +690,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                                       "or non-union class type",
                                       "dcl.pre"));
     }
-    EntityIndex e = 0;
+    Optional<sema::Declared> e;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (array && !reference) {
         /* (of static storage duration: the reference the elements are
@@ -712,11 +718,12 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     }
     if (r != AnalysisResult::WellFormed)
         return give_up(r);
-    entity_table.set(entity_table[e], &EntityDetails::first_binding,
+    entity_table.set(entity_table[index_of(e)], &EntityDetails::first_binding,
                      first_binding);
-    entity_table.set(entity_table[e], &EntityDetails::binding_count, count);
+    entity_table.set(entity_table[index_of(e)], &EntityDetails::binding_count,
+                     count);
     /* "The type of the id-expression e is called E." */
-    QualifiedType type = entity_table[e].type;
+    QualifiedType type = entity_table[index_of(e)].type;
     const struct Type &declared = type_table[type.unqualified()];
     if (declared.kind == Type::Kind::LvalueReference ||
         declared.kind == Type::Kind::RvalueReference)
@@ -724,7 +731,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     const struct Type object = type_table[type.unqualified()];
     for (uint32_t k = 0; k < count; k++) {
         entity_table.set(entity_table[first_binding + k],
-                         &EntityDetails::binding_object, e);
+                         &EntityDetails::binding_object, index_of(e));
         entity_table[first_binding + k].field = k;
     }
     if (object.kind == Type::Kind::Array) {
@@ -772,8 +779,8 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 r = tuple_element_of(declaration, k, type, element);
                 if (r == AnalysisResult::WellFormed)
                     r = binding_get_call(declaration, names[k], k,
-                                         variable_of(e), type, call);
-                EntityIndex v = 0;
+                                         variable_of(index_of(e)), type, call);
+                Optional<sema::Declared> v;
                 if (r == AnalysisResult::WellFormed)
                     r = binding_variable(
                         declaration, call,
@@ -783,7 +790,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 if (r != AnalysisResult::WellFormed)
                     return give_up(r);
                 entity_table.set(entity_table[first_binding + k],
-                                 &EntityDetails::binding_target, v);
+                                 &EntityDetails::binding_target, index_of(v));
                 entity_table[first_binding + k].type = element;
             }
             return AnalysisResult::WellFormed;
@@ -795,18 +802,18 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
            lvalue that refers to the member mi of e and whose type is cv Ti,
            where Ti is the declared type of that member; the referenced
            type is cv Ti." */
-        EntityIndex holder = 0;
+        Optional<sema::Declared> holder;
         r = binding_members_class(declaration, class_of(object.entity), holder);
         if (r != AnalysisResult::WellFormed)
             return give_up(r);
         /* named outside the function it is declared in, a member is named
            as e.name in the context of the structured binding declaration
            (/5), not where it is used: only public members of E itself */
-        if (!automatic && holder != object.entity)
+        if (!automatic && index_of(holder) != object.entity)
             return give_up(not_supported_because(
                 declaration, "dcl.struct.bind",
                 "static bindings of members of a base class"));
-        const Entity &h = entity_table[holder];
+        const Entity &h = entity_table[index_of(holder)];
         uint32_t k = 0;
         for (EntityIndex x : members_of(h)) {
             if (!binding_data_member(entity_table[x]))

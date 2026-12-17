@@ -550,18 +550,19 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
         return not_supported_because(
             at, "expr.static.cast",
             "a member pointer cast that also changes the member type or cv");
-    require_complete(b);
-    require_complete(d);
+    require_complete(declared_or_none(b));
+    require_complete(declared_or_none(d));
     if (entity_table[d].details().size &&
-        base_subobjects(class_of(d), b) == 0 &&
-        entity_table[b].details().size && base_subobjects(class_of(b), d)) {
+        base_subobjects(class_of(d), declared_or_none(b)) == 0 &&
+        entity_table[b].details().size &&
+        base_subobjects(class_of(b), declared_or_none(d))) {
         /* [conv.mem]/2; [expr.cast]/4: "a pointer to member of an
            unambiguous non-virtual base class type may be explicitly
            converted to ... a pointer to member of a derived class type"
            even if the base class is inaccessible */
         if (kinds == CastKind::Static)
             return implicit_conversion(at, m, to, true);
-        if (base_subobjects(class_of(b), d) != 1 ||
+        if (base_subobjects(class_of(b), declared_or_none(d)) != 1 ||
             !nonvirtual_subobjects(class_of(b), class_of(d)))
             return ill_formed(at,
                               "if B is an ambiguous or virtual base class of "
@@ -578,11 +579,12 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             member_pointer_qualification(m, to);
         return r;
     }
-    if (!entity_table[d].details().size || !base_subobjects(class_of(d), b))
+    if (!entity_table[d].details().size ||
+        !base_subobjects(class_of(d), declared_or_none(b)))
         return not_supported_because(at, "expr.static.cast",
                                      "a member pointer cast between classes "
                                      "not related as derived and base");
-    if (base_subobjects(class_of(d), b) != 1 ||
+    if (base_subobjects(class_of(d), declared_or_none(b)) != 1 ||
         !nonvirtual_subobjects(class_of(d), class_of(b)))
         return ill_formed(at,
                           "if no valid standard conversion from \"pointer to "
@@ -814,8 +816,8 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
        static_cast or the reinterpret_cast interpretation is used"
        ([impl.clang]: the reinterpret_cast's); a static_cast alone needs
        complete classes ([expr.static.cast]/11, [conv.ptr]/3) */
-    require_complete(fp.entity);
-    require_complete(tp.entity);
+    require_complete(declared_or_none(fp.entity));
+    require_complete(declared_or_none(tp.entity));
     /* a class whose definition was not analysed may derive from the
        other: no cast is ruled out */
     const auto both = std::to_array<const EntityIndex>({fp.entity, tp.entity});
@@ -1173,8 +1175,8 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             EntityIndex source = from.entity, destination = into.entity;
             /* [expr.static.cast]/2: either may be a specialization not yet
                instantiated, whose bases say whether they are related */
-            require_complete(source);
-            require_complete(destination);
+            require_complete(declared_or_none(source));
+            require_complete(declared_or_none(destination));
             related = base_step(class_or_none(source), class_of(destination),
                                 ambiguous) ||
                       base_step(class_or_none(destination), class_of(source),

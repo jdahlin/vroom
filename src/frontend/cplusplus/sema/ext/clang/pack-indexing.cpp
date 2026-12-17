@@ -137,7 +137,8 @@ bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n,
         return false;
     EntityIndex pack = index_of(find_pack(tokens.identifier(name)));
     return pack && element < entity_table[pack].member_count &&
-           class_template_of(pack_elements[entity_table[pack].value + element]);
+           class_template_of(declared_or_none(
+               pack_elements[entity_table[pack].value + element]));
 }
 
 /* [ext:clang_pack_indexing] E...[I] as an expression */

@@ -279,7 +279,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             f.entity != t.entity &&
             entity_table[f.entity].kind == Entity::Kind::ClassType &&
             entity_table[t.entity].kind == Entity::Kind::ClassType) {
-            require_complete(t.entity);
+            require_complete(declared_or_none(t.entity));
             bool ambiguous = false;
             if (!entity_table[t.entity].details().size)
                 return of_form(Sequence::Form::Unknown);
@@ -369,7 +369,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             entity_table[tp.entity].kind != Entity::Kind::ClassType)
             return of_form(Sequence::Form::Unknown);
         bool ambiguous = false;
-        require_complete(fp.entity);
+        require_complete(declared_or_none(fp.entity));
         if (!entity_table[fp.entity].details().size || !cv_kept ||
             !base_step(class_or_none(fp.entity), class_of(tp.entity),
                        ambiguous))
@@ -573,7 +573,7 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
            direct binding, no constructor: libc++'s concepts name
            pair<const string, J>& while J is being defined) */
         if (c1 != c2)
-            require_complete(c2);
+            require_complete(declared_or_none(c2));
         bool related = c1 && c2 &&
                        (c1 == c2 || entity_table[c2].details().size) &&
                        reference_related(t1, t2, ambiguous);

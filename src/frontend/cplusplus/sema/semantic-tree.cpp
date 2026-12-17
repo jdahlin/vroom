@@ -249,7 +249,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                             kind == SemanticNode::Kind::BoundMemberFunction;
             if (overloaded_too || variable ||
                 (function && !x.details().next_overload))
-                note_chosen(entity_index_in(named));
+                note_chosen(declared_or_none(entity_index_in(named)));
         }
     }
     if (!unevaluated) {

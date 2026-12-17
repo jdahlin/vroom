@@ -153,7 +153,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
     implicit_allocation_functions();
     uint32_t name = allocation_function_name(kind);
     in_class = false;
-    require_complete(index_of(c));
+    require_complete(declared_or_none(index_of(c)));
     if (c && !class_complete && !entity_table[index_of(c)].details().size &&
         allocation_names_spelled() != allocation_declarations_analysed)
         /* Before its layout, the class may declare one analysis has not
@@ -196,7 +196,8 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                    a template is never a usual deallocation function
                    ([basic.stc.dynamic.deallocation]/3) */
                 if (templates)
-                    templates.value() = member_templates_of(found.entity);
+                    templates.value() =
+                        member_templates_of(declared_or_none(found.entity));
             }
             overload_set(function_or_none(found.entity), set);
             /* [impl.clang] one whose declaration was in error takes no
@@ -222,7 +223,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
        the arguments candidates too; a lookup that takes no templates (a
        deallocation's) has the functions alone */
     if (found.unknown && !found.ambiguous &&
-        function_template_of(found.unknown_entity)) {
+        function_template_of(declared_or_none(found.unknown_entity))) {
         inline_set_functions(declared_of(found.unknown_entity), set);
         if (templates)
             templates.value() = found.unknown_entity;
@@ -256,9 +257,9 @@ AnalysisResult SemanticAnalysis::allocation_functions(
 AnalysisResult SemanticAnalysis::placement_deallocation(
     SyntaxRef n, sema::Function allocation,
     CheckedSpan<const ExpressionMeaning> placement, sema::Scope scope,
-    bool array, EntityIndex &matched)
+    bool array, Optional<sema::Declared> &matched)
 {
-    matched = EntityIndex();
+    matched = {};
     AllocationFunction kind = AllocationFunction::Delete;
     if (array)
         kind = AllocationFunction::DeleteArray;
@@ -354,11 +355,11 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
             /* [temp.inst]/4: the specialization odr-used is instantiated,
                and an error in its definition is the program's */
             const FunctionTemplate ft = function_templates[chosen_template];
-            EntityIndex specialization;
+            Optional<sema::Declared> specialization;
             VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
                                     &all[chosen_arguments], ft.parameter_count,
                                     specialization));
-            matched = specialization;
+            matched = declared_or_none(index_of(specialization));
             return r;
         }
     }
@@ -369,7 +370,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                           "the placement deallocation function that matches "
                           "the allocation function is a deleted function",
                           "expr.new");
-    matched = found[0];
+    matched = declared_or_none(found[0]);
     return AnalysisResult::WellFormed;
 }
 
@@ -496,7 +497,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         if (ct && !function_templates[ct].is_alias && !bound && init &&
             !init.is_token()) {
             EntityIndex deduced_c{};
-            VTRY(dr, deduced_class(init, ct, deduced_c));
+            Optional<sema::Declared> deduced_c_out =
+                declared_or_none(deduced_c);
+            VTRY(dr, deduced_class(init, ct, deduced_c_out));
+            deduced_c = index_of(deduced_c_out);
             if (deduced_c)
                 type = add_cv(entity_table[deduced_c].type, type.cv());
         }
@@ -884,12 +888,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                           "ill-formed",
                           "over.match");
     }
-    EntityIndex function = candidates[chosen].function;
+    Optional<sema::Declared> function =
+        declared_or_none(candidates[chosen].function);
     /* [ext:gnu_attributes] an unavailable allocation function (clang:
        "'operator new[]' is unavailable") */
-    VTRY_SET(r, unavailable_use(n.first_token(), declared_of(function)));
+    VTRY_SET(r,
+             unavailable_use(n.first_token(), declared_of(index_of(function))));
     /* [expr.new]/24: "... access and ambiguity control are done" */
-    VTRY_SET(r, member_access_allowed(n.first_token(), declared_of(function),
+    VTRY_SET(r, member_access_allowed(n.first_token(),
+                                      declared_of(index_of(function)),
                                       class_or_none(c)));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
@@ -906,10 +913,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        is ill-formed."  A usual deallocation function with a parameter after
        the first is (void*, std::size_t), matching a placement allocation
        function (std::size_t, std::size_t). */
-    if (in_class && placement && !entity_table[function].implicit &&
+    if (in_class && placement && !entity_table[index_of(function)].implicit &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
-        const sema::FunctionType at_type = signature(function);
-        auto allocation_parameters = signature(function).parameters();
+        const sema::FunctionType at_type = signature(index_of(function));
+        auto allocation_parameters = signature(index_of(function)).parameters();
         if (!at_type.variadic() && at_type.parameter_count() == 2 &&
             allocation_parameters[1] == size_type) {
             AllocationFunction free_kind = AllocationFunction::Delete;
@@ -942,12 +949,14 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 }
         }
     }
-    bool reserved = function_of(function).reserved_placement() && !array;
+    bool reserved =
+        function_of(index_of(function)).reserved_placement() && !array;
     /* [abi:array-cookies]: "No cookie is required if the new operator being
        used is ::operator new[](size_t, void*)": the size requested is the
        elements' alone (clang's DeclaratorChunk::getFunction places its
        parameters in the Declarator's InlineParams) */
-    if (array && cookie && function_of(function).reserved_placement()) {
+    if (array && cookie &&
+        function_of(index_of(function)).reserved_placement()) {
         if (semantics[requested.node].kind == SemanticNode::Kind::ArraySize)
             requested.node =
                 semantics.with(requested.node, [&](SemanticNode &changed) {
@@ -968,15 +977,16 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        (clang) */
     bool placement_form =
         placement ||
-        (!over_aligned && signature(function).parameter_count() > 1);
-    EntityIndex placement_free;
+        (!over_aligned && signature(index_of(function)).parameter_count() > 1);
+    Optional<sema::Declared> placement_free;
     if (placement_form && !reserved)
-        VTRY_SET(r, placement_deallocation(n, function_of(function),
+        VTRY_SET(r, placement_deallocation(n, function_of(index_of(function)),
                                            {placement_arguments.data(),
                                             placement_arguments.size()},
                                            scope, array, placement_free));
     ExpressionMeaning call;
-    VTRY_SET(r, call_function(n, at, function_of(function), arguments, call));
+    VTRY_SET(r, call_function(n, at, function_of(index_of(function)), arguments,
+                              call));
     if (reserved) {
         /* [new.delete.placement]/1-/3: the reserved non-allocating form
            "Returns: ptr" and "Intentionally performs no other action",
@@ -1177,13 +1187,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* (value: NewObject's cookie, with may_return_null in bit 63) */
     constexpr uint64_t may_return_null = uint64_t{1} << 63;
     NodeOperands operands;
-    if (value.node && !entity_table[function].implicit && !reserved)
+    if (value.node && !entity_table[index_of(function)].implicit && !reserved)
         operands.value = may_return_null;
     uint8_t form = 0;
     if (array)
         form = 1;
     if (elements) {
-        if (!entity_table[function].implicit && !reserved)
+        if (!entity_table[index_of(function)].implicit && !reserved)
             operands.value |= may_return_null;
         operands.d = element_count.node;
         operands.value |= cookie;
@@ -1201,7 +1211,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* an array's: only where its elements' initialization may throw; its
        size is not known to the unwinding code, so only an unsized one */
     if (value.node && !placement_form && !over_aligned && (!array || c)) {
-        EntityIndex deallocation = 0;
+        Optional<sema::Declared> deallocation;
         bool sized = false;
         /* (an array's cookie, if any, selects between the two forms as for
            delete[]) */
@@ -1225,12 +1235,14 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return AnalysisResult::WellFormed;
         if (deallocation)
-            VTRY_SET(r, member_access_allowed(n.first_token(),
-                                              declared_of(deallocation),
-                                              class_or_none(c)));
+            VTRY_SET(r,
+                     member_access_allowed(n.first_token(),
+                                           declared_of(index_of(deallocation)),
+                                           class_or_none(c)));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
-        if (array && deallocation && entity_table[deallocation].deleted)
+        if (array && deallocation &&
+            entity_table[index_of(deallocation)].deleted)
             return AnalysisResult::WellFormed;
         /* without a cookie a runtime count is not recoverable while
            unwinding */
@@ -1267,8 +1279,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             release.append(integer_constant(size_fundamental_type(), size, at));
         }
         ExpressionMeaning release_call;
-        VTRY_SET(r, call_function(n, at, function_of(deallocation), release,
-                                  release_call));
+        VTRY_SET(r, call_function(n, at, function_of(index_of(deallocation)),
+                                  release, release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
             changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
                 release_call.node);
@@ -1295,7 +1307,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             passed.size() == allocation_call.as<SemanticNode::Kind::Call>()
                                  .arguments_count() &&
             !passed.empty() &&
-            signature(placement_free).parameter_count() == passed.size();
+            signature(index_of(placement_free)).parameter_count() ==
+                passed.size();
     }
     if (releasable) {
         ExpressionMeaning freed;
@@ -1318,8 +1331,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             release.append(e);
         }
         ExpressionMeaning release_call;
-        VTRY_SET(r, call_function(n, at, function_of(placement_free), release,
-                                  release_call));
+        VTRY_SET(r, call_function(n, at, function_of(index_of(placement_free)),
+                                  release, release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
             changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
                 release_call.node);

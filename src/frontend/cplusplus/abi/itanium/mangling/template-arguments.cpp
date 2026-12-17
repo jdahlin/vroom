@@ -160,7 +160,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                 analysis.template_name_of(function), i, inner_pack,
                 value_type) ==
                 SemanticAnalysis::TemplateParameterFormKind::Template) {
-            EntityIndex named = 0;
+            Optional<sema::Declared> named;
             uint32_t own_parameter = 0;
             uint32_t element = 0;
             if (pack)
@@ -168,18 +168,20 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             if ((!pack || pack > 1) && analysis.specialization_template_name(
                                            analysis.declared_of(c), i, named,
                                            own_parameter, element)) {
-                EntityIndex decl_parameter = 0;
+                Optional<sema::Declared> decl_parameter;
                 if (own_parameter ||
                     !analysis.template_argument_declaration(
                         analysis.template_name_of(function), i,
-                        analysis.template_name_of(named), decl_parameter))
+                        analysis.template_name_of(analysis.index_of(named)),
+                        decl_parameter))
                     return refuse("a template template argument that may need "
                                   "a template-param-decl");
                 if (pack && decl_parameter)
                     return refuse("a pack of template template arguments with "
                                   "template-param-decls");
                 if (decl_parameter)
-                    template_template_param_decl(decl_parameter);
+                    template_template_param_decl(
+                        analysis.index_of(decl_parameter));
             }
         }
         if (!pack) {
@@ -518,9 +520,10 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, SemanticIndex node)
     }
     if (x.kind == SemanticNode::Kind::Address ||
         x.kind == SemanticNode::Kind::MemberPointer) {
-        EntityIndex named = {};
+        Optional<sema::Declared> named;
         if (x.kind == SemanticNode::Kind::MemberPointer) {
-            named = x.as<SemanticNode::Kind::MemberPointer>().member();
+            named = analysis.declared_or_none(
+                x.as<SemanticNode::Kind::MemberPointer>().member());
         } else {
             const SemanticNode &operand =
                 analysis
@@ -528,10 +531,11 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, SemanticIndex node)
             if (operand.kind != SemanticNode::Kind::Entity)
                 return refuse("a template parameter object's address of this "
                               "kind");
-            named = operand.as<SemanticNode::Kind::Entity>().entity();
+            named = analysis.declared_or_none(
+                operand.as<SemanticNode::Kind::Entity>().entity());
         }
         enc.write(ItaniumOperator::AdAddressOf);
-        return expr_primary_external(named);
+        return expr_primary_external(analysis.index_of(named));
     }
     if (x.kind != SemanticNode::Kind::Constant)
         return refuse("a template parameter object's value of this kind");
@@ -633,10 +637,10 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (analysis.specialization_template_name(analysis.declared_of(c), i, named,
                                               parameter, element))
-        return template_template_arg(named, parameter);
+        return template_template_arg(analysis.index_of(named), parameter);
     TypeIndex member{};
     if (analysis.specialization_dependent_template_name(analysis.declared_of(c),
                                                         i, member, element))
@@ -656,7 +660,8 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            argument, [conv.array]): the address of the subobject, X ad so
            <element type> L _Z <encoding> E E E ([abi:expressions]' sub-object
            expression, offset 0 left out) */
-        QualifiedType object_type = analysis.entity_table[named].type;
+        QualifiedType object_type =
+            analysis.entity_table[analysis.index_of(named)].type;
         const struct Type &object = record(object_type);
         QualifiedType argument_type =
             analysis.specialization_argument(c, i, element);
@@ -689,7 +694,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
             if (!type(parameter_type.operand))
                 return false;
         }
-        if (!expr_primary_external(named))
+        if (!expr_primary_external(analysis.index_of(named)))
             return false;
         if (element_of)
             enc.write(Terminal::EEnd);
@@ -699,7 +704,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     }
     if (analysis.specialization_parameter_object(analysis.declared_of(c), i,
                                                  named, element))
-        return parameter_object_arg(named);
+        return parameter_object_arg(analysis.index_of(named));
     if (analysis.specialization_dependent_value(analysis.declared_of(c), i,
                                                 element))
         return dependent_value(analysis.specialization_entity(c, i, element),

@@ -307,7 +307,7 @@ namespace cplusplus
  */
 AnalysisResult SemanticAnalysis::enumeration_previously_declared(
     NestedNameSpecifier nested_name_specifier, uint32_t identifier,
-    TokenIndex at, EntityIndex &scope)
+    TokenIndex at, Optional<sema::Declared> &scope)
 {
     /* "the class or namespace to which the nested-name-specifier refers" */
     VTRY_VALUE(refers_to, this->nested_name_specifier(nested_name_specifier));
@@ -360,7 +360,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
             "in a namespace enclosing the previous declaration",
             "dcl.enum");
 
-    scope = entity_table[enumeration].enclosing;
+    scope = declared_or_none(entity_table[enumeration].enclosing);
     return AnalysisResult::WellFormed;
 }
 

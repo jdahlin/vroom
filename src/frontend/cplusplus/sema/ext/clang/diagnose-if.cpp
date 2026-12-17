@@ -88,7 +88,7 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
                 EntityIndex named = {};
                 if (p.id)
                     named = entity_table.find(scope, tokens.identifier(p.id));
-                diagnose_if_parameters.append(named);
+                diagnose_if_parameters.append(declared_or_none(named));
                 d.parameter_count++;
             }
         }

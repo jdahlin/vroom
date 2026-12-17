@@ -71,7 +71,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
                 tokens.identifier(template_name.token()), LookupFilter::Types);
             if (x.entity && !x.ambiguous && !x.unknown &&
                 entity_table[x.entity].kind == Entity::Kind::ClassType &&
-                !class_template_of(x.entity) &&
+                !class_template_of(declared_or_none(x.entity)) &&
                 !entity_table[x.entity].instantiation)
                 return AnalysisResult::WellFormed;
         }
@@ -133,8 +133,9 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
 
 /* [class.dtor]/14, [class.access]/1: the destructor of class c that a use at
    `at` calls, 0 for a trivial one, which is checked as well */
-AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
-                                                   EntityIndex &destructor)
+AnalysisResult
+SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
+                                    Optional<sema::Declared> &destructor)
 {
     if (destructor_inaccessible(c)) {
         VTRY(denied, access_error(at,
@@ -143,10 +144,10 @@ AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
                                   "the class in which it is declared",
                                   "class.access"));
     }
-    destructor = c.destructor();
+    destructor = declared_or_none(c.destructor());
     if (!destructor)
         return AnalysisResult::WellFormed;
-    return deleted_use(at, function_of(destructor));
+    return deleted_use(at, function_of(index_of(destructor)));
 }
 
 /*
@@ -215,7 +216,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     EntityIndex c = {};
     if (!scalar) {
         c = object.entity;
-        require_complete(c);
+        require_complete(declared_or_none(c));
         if (entity_table[c].kind != Entity::Kind::ClassType)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
@@ -373,7 +374,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             arrow = false;
             object_type = qualifier;
             c = base.entity;
-            require_complete(c);
+            require_complete(declared_or_none(c));
         }
     } else {
         bool matches = false;
@@ -413,7 +414,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         type_table.fundamental(FundamentalType::Void), cv_none);
     result.category = ValueCategory::Prvalue;
     result.evaluation = Constness::NotConstant;
-    EntityIndex destructor = 0;
+    Optional<sema::Declared> destructor;
     if (c) {
         VTRY(r2, called_destructor(at, class_of(c), destructor));
     }
@@ -437,7 +438,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         return not_supported_because(
             n, "class.temporary",
             "a destructor call on a class or array prvalue");
-    if (entity_table[destructor].virtual_ && !qualified) {
+    if (entity_table[index_of(destructor)].virtual_ && !qualified) {
         /* [class.virtual]/16: the final overrider */
         ExpressionMeaning address;
         address.type =
@@ -447,12 +448,13 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         address.node =
             expression_node(SemanticNode::Kind::Address, address, at, m.node);
         ExpressionMeaning named_function;
-        named_function.type = entity_table[destructor].type;
+        named_function.type = entity_table[index_of(destructor)].type;
         named_function.category = ValueCategory::Lvalue;
         named_function.evaluation = Constness::Constant;
-        named_function.entity = destructor;
-        SemanticIndex callee = expression_node(
-            SemanticNode::Kind::Entity, named_function, at, destructor.index());
+        named_function.entity = index_of(destructor);
+        SemanticIndex callee =
+            expression_node(SemanticNode::Kind::Entity, named_function, at,
+                            index_of(destructor).index());
         result.node =
             expression_node(SemanticNode::Kind::Call, result, at, callee,
                             address.node, 1 /* a virtual call */);
@@ -460,7 +462,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     result.node = expression_node(SemanticNode::Kind::Destroy, result, at,
-                                  m.node, destructor.index());
+                                  m.node, index_of(destructor).index());
     m = result;
     return AnalysisResult::WellFormed;
 }

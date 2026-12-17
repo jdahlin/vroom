@@ -74,7 +74,7 @@ SemanticAnalysis::builtin_invoke(SyntaxRef n, sema::Function called,
             if (made && c != pointer.entity && named(c, "reference_wrapper") &&
                 has_conversion_functions(c) &&
                 specialization_argument_count(c) == 1 &&
-                !base_subobjects(c, pointer.entity)) {
+                !base_subobjects(c, declared_or_none(pointer.entity))) {
                 QualifiedType referred =
                     specialization_template_argument(c, 0).type;
                 QualifiedType to = QualifiedType::make(
@@ -86,7 +86,8 @@ SemanticAnalysis::builtin_invoke(SyntaxRef n, sema::Function called,
         if (own.kind == Type::Kind::ClassType) {
             arrow = false;
             if (own.entity != pointer.entity &&
-                !base_subobjects(class_of(own.entity), pointer.entity)) {
+                !base_subobjects(class_of(own.entity),
+                                 declared_or_none(pointer.entity))) {
                 /* (1.3, 1.7): any other class is dereferenced, (*t1).*f
                    (a std::unique_ptr) */
                 OwnedArray<SyntaxElement> operand_syntax;

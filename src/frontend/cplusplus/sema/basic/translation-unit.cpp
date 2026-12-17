@@ -418,14 +418,12 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
  * "it contains the extern specifier or a linkage-specification and neither
  * an initializer nor a function-body"); a typedef declaration is none.
  */
-AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
-                                         Entity::Kind kind, QualifiedType type,
-                                         const Specified &s,
-                                         ExceptionSpecification exceptions,
-                                         bool definition, bool initialized,
-                                         EntityIndex &declared_entity)
+AnalysisResult SemanticAnalysis::declare(
+    SyntaxRef declaration, TokenIndex id, Entity::Kind kind, QualifiedType type,
+    const Specified &s, ExceptionSpecification exceptions, bool definition,
+    bool initialized, Optional<sema::Declared> &declared_entity)
 {
-    declared_entity = 0;
+    declared_entity = {};
     if (kind != Entity::Kind::TypedefName) {
         VTRY(r, misplaced_function_qualifiers(declaration, type, false));
     }
@@ -649,7 +647,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         (entity_table[prior].kind == Entity::Kind::ClassType ||
          entity_table[prior].kind == Entity::Kind::Enumeration) &&
         type == entity_table[prior].type) {
-        declared_entity = prior;
+        declared_entity = declared_or_none(prior);
         return AnalysisResult::WellFormed;
     }
     /* [impl.clang] [dcl.typedef]/3 for a typedef-name a using-declaration
@@ -660,7 +658,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         entity_table[prior].kind == Entity::Kind::TypedefName &&
         entity_table[prior].enclosing != scope &&
         type == entity_table[prior].type) {
-        declared_entity = prior;
+        declared_entity = declared_or_none(prior);
         return AnalysisResult::WellFormed;
     }
     /* a name a using-declaration brought into the scope ([namespace.udecl]/12:
@@ -678,7 +676,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             kind == Entity::Kind::Function &&
             entity_table[prior].kind == Entity::Kind::None &&
             entity_table[prior].held_by_template &&
-            function_template_of(prior)) {
+            function_template_of(declared_or_none(prior))) {
             if (EntityIndex e = entity_table.find_c_linkage(name, kind)) {
                 const Entity &x = entity_table[e];
                 bool library = x.gnu_flags.has(GnuFlag::LibraryFunction);
@@ -695,7 +693,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         template_name_functions.append(
                             {.name = prior, .function = function_of(e)});
                     entity_table.add_declaration(e, declaration);
-                    declared_entity = e;
+                    declared_entity = declared_or_none(e);
                     return AnalysisResult::WellFormed;
                 }
             }
@@ -734,7 +732,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     is_namespace(declared_or_none(scope)) &&
                     entity_table[prior].kind == Entity::Kind::None &&
                     entity_table[prior].held_by_template &&
-                    function_template_of(prior);
+                    function_template_of(declared_or_none(prior));
         if (join) {
             const RecordChains &chains = held_templates();
             for (uint32_t i = chains.first(prior); i; i = chains.after(i))
@@ -931,7 +929,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "basic.def");
         }
         if (record.kind == Type::Kind::ClassType) {
-            require_complete(record.entity);
+            require_complete(declared_or_none(record.entity));
             if (definition && !entity_table[record.entity].details().size &&
                 entity_table[record.entity].instantiation &&
                 !entity_table[record.entity].defined) {
@@ -942,7 +940,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 EntityIndex t = instantiations.at_index(k).template_entity;
                 TemplateRef ct = entity_table[t].template_record;
                 if (ct && !instantiations.at_index(k).defining) {
-                    EntityIndex done = record.entity;
+                    Optional<sema::Declared> done =
+                        declared_or_none(record.entity);
                     /* (a copy: instantiate_class may grow template_arguments) */
                     OwnedArray<TemplateArgument> arguments;
                     for (uint32_t i = 0;
@@ -1258,7 +1257,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             type_table[type.unqualified()].bound_known)
             e.type = type;
         entity_table.add_declaration(prior, declaration);
-        declared_entity = prior;
+        declared_entity = declared_or_none(prior);
     } else {
         if (const_object)
             implied = Entity::Linkage::Internal;
@@ -1328,27 +1327,27 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                  using_tail);
             entity_table.bind(scope, name, e);
         }
-        declared_entity = e;
+        declared_entity = declared_or_none(e);
     }
     /* [basic.def.odr]/11: "A definition of an inline function or variable
        shall be reachable from the end of every definition domain in which
        it is odr-used outside of a discarded statement."  So it is emitted
        where it is used; an entity is inline once a declaration says so */
     if (s.inline_)
-        entity_table[declared_entity].inline_ = true;
+        entity_table[index_of(declared_entity)].inline_ = true;
     /* [dcl.constexpr]/1: "A function or static data member declared with
        the constexpr or consteval specifier is implicitly an inline function
        or variable"; the rules on a definition's body are function_body's
        (function-definition.cpp) */
-    if (s.constexpr_ &&
-        entity_table[declared_entity].kind == Entity::Kind::Function) {
-        entity_table[declared_entity].inline_ = true;
-        entity_table[declared_entity].constexpr_ = true;
-        entity_table[declared_entity].immediate = s.consteval_;
+    if (s.constexpr_ && entity_table[index_of(declared_entity)].kind ==
+                            Entity::Kind::Function) {
+        entity_table[index_of(declared_entity)].inline_ = true;
+        entity_table[index_of(declared_entity)].constexpr_ = true;
+        entity_table[index_of(declared_entity)].immediate = s.consteval_;
     }
     /* a qualified name's claim would be looked up where the declaration
        is, not in its namespace */
-    declare_name(declaration, declared_of(declared_entity), id, type,
+    declare_name(declaration, declared_of(index_of(declared_entity)), id, type,
                  declarations_claimable && !qualified);
     return AnalysisResult::WellFormed;
 }
@@ -1683,7 +1682,7 @@ void SemanticAnalysis::declare_name(SyntaxRef declaration,
 AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     SyntaxRef declaration, TokenIndex id, Entity::Kind kind, QualifiedType type,
     const Specified &s, const ExceptionSpecification &exceptions,
-    bool initialized, EntityIndex &declared_entity)
+    bool initialized, Optional<sema::Declared> &declared_entity)
 {
     uint32_t name = tokens.identifier(id);
     sema::Scope block = current_scope;
@@ -1922,7 +1921,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     } else {
         entity_table.bind(block, name, target);
     }
-    declared_entity = target;
+    declared_entity = declared_or_none(target);
     declare_name(declaration, declared_of(target), id, type,
                  declarations_claimable);
     return AnalysisResult::WellFormed;
@@ -2005,11 +2004,9 @@ void SemanticAnalysis::no_claims_after_hiding(uint32_t name)
  * block; it has block scope."  A local variable or typedef-name, its
  * object's rules checked by declare.
  */
-AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
-                                               TokenIndex id, Entity::Kind kind,
-                                               QualifiedType type,
-                                               const Specified &s,
-                                               EntityIndex &declared_entity)
+AnalysisResult SemanticAnalysis::declare_local(
+    SyntaxRef declaration, TokenIndex id, Entity::Kind kind, QualifiedType type,
+    const Specified &s, Optional<sema::Declared> &declared_entity)
 {
     uint32_t name = tokens.identifier(id);
     sema::Scope scope = current_scope;
@@ -2051,7 +2048,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
                                            "type to refer to a different type",
                                            "dcl.typedef");
             entity_table.add_declaration(prior, declaration);
-            declared_entity = prior;
+            declared_entity = declared_or_none(prior);
             return AnalysisResult::WellFormed;
         }
         if (e.kind != kind)
@@ -2124,8 +2121,8 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
         kind == Entity::Kind::Variable && !s.static_ && !s.c11_thread_local;
     entity_table.add_declaration(e, declaration);
     entity_table.bind(scope, name, e);
-    declared_entity = e;
-    declare_name(declaration, declared_of(declared_entity), id, type,
+    declared_entity = declared_or_none(e);
+    declare_name(declaration, declared_of(index_of(declared_entity)), id, type,
                  declarations_claimable);
     return AnalysisResult::WellFormed;
 }

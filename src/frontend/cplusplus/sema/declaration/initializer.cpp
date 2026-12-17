@@ -423,7 +423,7 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
         bool related_ambiguous = false;
         bool class_related = x.kind == y.kind && x.entity == y.entity;
         if (x.kind == y.kind && !class_related) {
-            require_complete(y.entity);
+            require_complete(declared_or_none(y.entity));
             class_related = reference_related(t1, t2, related_ambiguous);
         }
         if (class_related)
@@ -575,7 +575,7 @@ SemanticAnalysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
     /* the same class binds even when incomplete (an lvalue of it); a base
        needs the complete derived class */
     if (c1 != c2)
-        require_complete(c2);
+        require_complete(declared_or_none(c2));
     if (c1 != c2 && !entity_table[c2].details().size)
         return not_supported_because(
             at, "dcl.init.ref",
@@ -2087,7 +2087,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     const EntityIndex named_entity = type_table[type.unqualified()].entity;
     /* [temp.inst]/2: a specialization named where no complete type was
        needed is defined by the initialization of an object of it */
-    require_complete(named_entity);
+    require_complete(declared_or_none(named_entity));
     const Optional<sema::Class> cls = as_class(named_entity);
     if (!cls)
         return not_supported_because(
@@ -3269,7 +3269,7 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
     /* (a class template's specialization may not be instantiated yet:
        whether it is an aggregate is known of the complete class) */
     if (record.kind == Type::Kind::ClassType)
-        require_complete(record.entity);
+        require_complete(declared_or_none(record.entity));
     bool subaggregate =
         record.kind == Type::Kind::Array || is_vector_kind(record.kind) ||
         (record.kind == Type::Kind::ClassType &&
@@ -3457,7 +3457,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
         bound_known = target.bound_known;
     } else if (target.kind == Type::Kind::ClassType &&
                entity_table[target.entity].kind == Entity::Kind::ClassType) {
-        require_complete(target.entity);
+        require_complete(declared_or_none(target.entity));
         if (!entity_table[target.entity].details().size)
             return not_supported_because(
                 list, "dcl.init.list",

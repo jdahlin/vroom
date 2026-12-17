@@ -2440,7 +2440,7 @@ bool SemanticAnalysis::function_pointer_type(QualifiedType t) const
    (member_class_place) */
 Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
                                             SemanticIndex node,
-                                            EntityIndex &member)
+                                            Optional<sema::Declared> &member)
 {
     const SemanticNode x = semantics[node];
     ConstantValue p;
@@ -2469,7 +2469,7 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
         (entity_table[holder].kind == Entity::Kind::ClassType &&
          entity_table[holder].details().anonymous_object))
         return CONST_UNKNOWN;
-    member = p.designator;
+    member = declared_or_none(p.designator);
     return Constness::Constant;
 }
 
@@ -2639,7 +2639,8 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
                 type_table[entity_table[variable].type.unqualified()];
             if (k.kind == Type::Kind::ClassType &&
                 (k.entity == target ||
-                 base_subobjects(class_of(k.entity), target) == 1)) {
+                 base_subobjects(class_of(k.entity),
+                                 declared_or_none(target)) == 1)) {
                 out = root;
                 return Constness::Constant;
             }
@@ -2657,13 +2658,14 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         if (k.kind != Type::Kind::ClassType)
             return CONST_UNKNOWN;
         if (k.entity != target &&
-            base_subobjects(class_of(k.entity), target) == 0) {
+            base_subobjects(class_of(k.entity), declared_or_none(target)) ==
+                0) {
             if (!state.potential)
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
         }
         if (k.entity != target &&
-            base_subobjects(class_of(k.entity), target) != 1)
+            base_subobjects(class_of(k.entity), declared_or_none(target)) != 1)
             return CONST_UNKNOWN;
         out = place;
         return Constness::Constant;
@@ -2674,7 +2676,8 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         const ConstantValue &k = place_value(state, at);
         return k.kind == ConstantValue::Kind::ClassObject &&
                (k.designator == target ||
-                base_subobjects(class_of(k.designator), target) == 1);
+                base_subobjects(class_of(k.designator),
+                                declared_or_none(target)) == 1);
     };
     if (unique(place) &&
         subobject_of_class(state, place, class_of(target), out))
@@ -2689,12 +2692,13 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         return Constness::Constant;
     if (whole != place &&
         place_value(state, whole).kind == ConstantValue::Kind::ClassObject &&
-        base_subobjects(class_of(place_value(state, whole).designator), target))
+        base_subobjects(class_of(place_value(state, whole).designator),
+                        declared_or_none(target)))
         return CONST_UNKNOWN;
     const ConstantValue &o = place_value(state, place);
     if (o.kind == ConstantValue::Kind::ClassObject && o.designator &&
         o.designator != target &&
-        !base_subobjects(class_of(o.designator), target))
+        !base_subobjects(class_of(o.designator), declared_or_none(target)))
         return CONST_NOT_CONSTANT_RULE;
     return CONST_UNKNOWN;
 }
@@ -2811,14 +2815,15 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         c = evaluate_object(state, whole_tree, whole_object);
         if (c != Constness::Constant)
             return c;
-        EntityIndex member;
+        Optional<sema::Declared> member;
         c = accessed_member(state, node, member);
         if (c != Constness::Constant)
             return c;
-        if (entity_table[member].kind == Entity::Kind::Function)
+        if (entity_table[index_of(member)].kind == Entity::Kind::Function)
             return CONST_UNKNOWN;
         c = member_class_place(state, whole_object,
-                               field_or_function_of(member), whole_object);
+                               field_or_function_of(index_of(member)),
+                               whole_object);
         if (c != Constness::Constant)
             return c;
         state.evaluated_node = whole_tree;
@@ -2827,8 +2832,9 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         part.type = x.type;
         part.category = x.category;
         part.evaluation = Constness::Unknown;
-        SemanticIndex part_tree = expression_node(
-            SemanticNode::Kind::Member, part, x.at, whole_tree, member.index());
+        SemanticIndex part_tree =
+            expression_node(SemanticNode::Kind::Member, part, x.at, whole_tree,
+                            index_of(member).index());
         c = evaluate_object(state, part_tree, object);
         state.evaluated_node = {};
         return c;
@@ -3560,7 +3566,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             SemanticIndex address_tree = expression_node(
                 SemanticNode::Kind::Address, address, x.at, part_node);
             if (designate_static_part(state, whole, object, address_tree,
-                                      member_node.member()))
+                                      declared_or_none(member_node.member())))
                 return Constness::Constant;
             /* [expr.const]/5.16: modifying a member of an object whose
                lifetime began outside the evaluation is not a constant
@@ -4563,11 +4569,11 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
    storage duration that is not usable in constant expressions is designated,
    none of it read: its address is a constant whatever the object's value.
    Another object, opaque as the whole, stands for it. */
-bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
-                                             uint32_t whole, uint32_t &part,
-                                             SemanticIndex address_tree,
-                                             EntityIndex key)
+bool SemanticAnalysis::designate_static_part(
+    ConstantEvaluation &state, uint32_t whole, uint32_t &part,
+    SemanticIndex address_tree, Optional<sema::Declared> key_declared)
 {
+    EntityIndex key = index_of(key_declared);
     if (state.reading || state.writing || state.member_call_object ||
         (whole & element_place) || whole >= state.objects.size())
         return false;
@@ -4634,7 +4640,8 @@ bool SemanticAnalysis::opaque_element_place(ConstantEvaluation &state,
     if (!address)
         return false;
     EntityIndex key(opaque_element_key + static_cast<uint32_t>(p.offset));
-    return designate_static_part(state, whole, object, address, key);
+    return designate_static_part(state, whole, object, address,
+                                 declared_or_none(key));
 }
 
 /* whether place is the object evaluate_variable initializes (object 0), a
@@ -4773,7 +4780,8 @@ Constness SemanticAnalysis::base_subobject_place(
             SemanticNode::Kind::Conversion, converted_pointer, at, source_tree,
             base.index(), ConversionKind::DerivedToBase);
     }
-    if (designate_static_part(state, place, out, converted_tree, base))
+    if (designate_static_part(state, place, out, converted_tree,
+                              declared_or_none(base)))
         return Constness::Constant;
     /* [intro.object]/9: an empty base of the static variable under
        initialization, which has no member for it: its address, &variable
@@ -5112,7 +5120,8 @@ bool SemanticAnalysis::subobject_of_class(const ConstantEvaluation &state,
    a pointer to the subobject of g's class that is its `this` */
 Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
                                            const ConstantValue &self,
-                                           sema::Function f, EntityIndex &g,
+                                           sema::Function f,
+                                           Optional<sema::Declared> &g,
                                            ConstantValue &adjusted) const
 {
     uint32_t place = 0;
@@ -5156,7 +5165,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     adjusted.first = sub;
     if (!(sub & element_place))
         adjusted.stamp = state.objects[sub].serial;
-    g = found;
+    g = declared_or_none(found);
     return Constness::Constant;
 }
 
@@ -9077,12 +9086,12 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             return c;
         callee = semantics[callee].as<SemanticNode::Kind::Comma>().right();
     }
-    EntityIndex called = {};
+    Optional<sema::Declared> called;
     /* [class.this]/1: the object's address (the call's object expression
        or a .* operand's) */
     SemanticIndex self_node = x.as<SemanticNode::Kind::Call>().object();
     if (semantics[callee].kind == SemanticNode::Kind::Entity) {
-        called = semantics[callee].entity_a();
+        called = declared_or_none(semantics[callee].entity_a());
     } else if (semantics[callee].kind ==
                SemanticNode::Kind::MemberPointerAccess) {
         /* [expr.mptr.oper]/6: (E1.*E2)(args) calls the member function E2
@@ -9093,8 +9102,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         /* (an immediate function's: [expr.prim.id]/3 on the &C::f it
            came from is not analysed, which clang rejects there
            [impl.clang]) */
-        if (entity_table[called].kind != Entity::Kind::Function ||
-            entity_table[called].immediate)
+        if (entity_table[index_of(called)].kind != Entity::Kind::Function ||
+            entity_table[index_of(called)].immediate)
             return CONST_UNKNOWN;
         self_node = semantics[callee]
                         .as<SemanticNode::Kind::MemberPointerAccess>()
@@ -9125,8 +9134,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                 return oc;
             if ((obj & element_place) || obj >= state.objects.size())
                 return CONST_UNKNOWN;
-            called = state.objects[obj].entity;
-            if (!called || entity_table[called].kind != Entity::Kind::Function)
+            called = declared_or_none(state.objects[obj].entity);
+            if (!called ||
+                entity_table[index_of(called)].kind != Entity::Kind::Function)
                 return CONST_UNKNOWN;
         } else {
             if (!pointer)
@@ -9143,12 +9153,13 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             if (p.count != 1 || (p.first & element_place) ||
                 p.first >= state.objects.size())
                 return CONST_UNKNOWN;
-            called = state.objects[p.first].entity;
-            if (!called || entity_table[called].kind != Entity::Kind::Function)
+            called = declared_or_none(state.objects[p.first].entity);
+            if (!called ||
+                entity_table[index_of(called)].kind != Entity::Kind::Function)
                 return CONST_UNKNOWN;
             TypeIndex pt = type_table[semantics[pointer].type.unqualified()]
                                .operand.unqualified();
-            TypeIndex ct = entity_table[called].type.unqualified();
+            TypeIndex ct = entity_table[index_of(called)].type.unqualified();
             if (pt != ct) {
                 const struct Type &pf = type_table[pt];
                 const struct Type &cf = type_table[ct];
@@ -9174,7 +9185,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     /* [meta.const.eval]/1: true within a manifestly constant-evaluated
        expression ([expr.const]/14), which this evaluation is unless it is
        potential_constant's or the claims' */
-    if (entity_table[called].gnu_flags.has(GnuFlag::IsConstantEvaluated)) {
+    if (entity_table[index_of(called)].gnu_flags.has(
+            GnuFlag::IsConstantEvaluated)) {
         if (state.potential || state.any_expression)
             return CONST_UNKNOWN;
         v = ConstantValue();
@@ -9191,7 +9203,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        alignment */
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() >= 2 &&
-        named(declared_of(called), "__builtin_assume_aligned")) {
+        named(declared_of(index_of(called)), "__builtin_assume_aligned")) {
         auto call = x.as<SemanticNode::Kind::Call>();
         if (call.arguments_count() > 3)
             return CONST_NOT_CONSTANT_RULE;
@@ -9227,7 +9239,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         return Constness::Constant;
     }
     /* [ext:gnu_library_builtins] clang evaluates the bit counts */
-    if (uint16_t row = entity_table[called].details().gnu_builtin_row) {
+    if (uint16_t row =
+            entity_table[index_of(called)].details().gnu_builtin_row) {
         const GnuBuiltin &b = gnu_builtin_at(row);
         /* the fold table says whether it is evaluated at all */
         if (b.fold != BuiltinFold::None && !gnu_builtin_folds(b))
@@ -9239,7 +9252,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         case BuiltinFold::LockFree:
             return evaluate_query_builtin(state, b.which, x, v);
         case BuiltinFold::FloatingConstant:
-            return evaluate_floating_builtin(state, function_of(called), x, v);
+            return evaluate_floating_builtin(
+                state, function_of(index_of(called)), x, v);
         case BuiltinFold::Identity:
             return evaluate_node(
                 state,
@@ -9270,9 +9284,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        char_traits and __constexpr_memmove call in constant evaluation */
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() == 3 &&
-        entity_table[called].c_language_linkage &&
-        (named(declared_of(called), "memmove") ||
-         named(declared_of(called), "memcpy")))
+        entity_table[index_of(called)].c_language_linkage &&
+        (named(declared_of(index_of(called)), "memmove") ||
+         named(declared_of(index_of(called)), "memcpy")))
         return evaluate_memory_copy(state, x, v);
     /* [ext.clang] a C++ library builtin (std::move, std::addressof, ...)
        is evaluated as clang's builtin, without its definition: the result
@@ -9280,9 +9294,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        std::__addressof are constexpr, the others when declared so */
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() == 1 &&
-        cxx_library_builtin(function_or_variable_of(called))) {
-        EntityIndex t = specialized_template(called);
-        if (!entity_table[called].constexpr_ &&
+        cxx_library_builtin(function_or_variable_of(index_of(called)))) {
+        EntityIndex t = specialized_template(index_of(called));
+        if (!entity_table[index_of(called)].constexpr_ &&
             !named(declared_of(t), "addressof") &&
             !named(declared_of(t), "__addressof"))
             return CONST_NOT_CONSTANT_NOTE(
@@ -9308,7 +9322,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     {
         bool handled = false;
         Constness allocation = evaluate_allocation_call(
-            state, function_or_variable_of(called), x, v, handled);
+            state, function_or_variable_of(index_of(called)), x, v, handled);
         if (handled)
             return allocation;
     }
@@ -9357,7 +9371,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                 QualifiedType element =
                     type_table[array.type.unqualified()].operand;
                 c = complete_object_has_member(
-                    element, class_of(entity_table[called].enclosing));
+                    element,
+                    class_of(entity_table[index_of(called)].enclosing));
                 if (c != Constness::Constant)
                     return c;
                 /* (a member of the element's own class: `this` is the
@@ -9366,7 +9381,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                     type_table[element.unqualified()];
                 element_is_self =
                     element_record.kind == Type::Kind::ClassType &&
-                    element_record.entity == entity_table[called].enclosing;
+                    element_record.entity ==
+                        entity_table[index_of(called)].enclosing;
             }
             uint32_t place = 0;
             if (element_is_self)
@@ -9377,7 +9393,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                 return c;
             if (!element_is_self) {
                 c = member_class_place(state, place,
-                                       field_or_function_of(called), place);
+                                       field_or_function_of(index_of(called)),
+                                       place);
                 if (c != Constness::Constant)
                     return c;
                 self = ConstantValue();
@@ -9389,32 +9406,33 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             }
         }
     }
-    EntityIndex function = called;
+    Optional<sema::Declared> function = called;
     /* [expr.const]/5.4 (C++20 allowed it): an invocation of a virtual
        function, called through its dynamic type or not */
-    if (entity_table[function].virtual_ &&
+    if (entity_table[index_of(function)].virtual_ &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus20)
         return CONST_NOT_CONSTANT_RULE;
     if (x.as<SemanticNode::Kind::Call>().virtual_call() &&
         x.as<SemanticNode::Kind::Call>().object()) {
         /* [class.virtual]/16: the final overrider in the object's dynamic
            class, called on its own subobject */
-        Constness c =
-            virtual_target(state, self, function_of(called), function, self);
+        Constness c = virtual_target(state, self, function_of(index_of(called)),
+                                     function, self);
         if (c != Constness::Constant)
             return c;
     }
     bool returned = false;
     ConstantValue result;
     Constness c = evaluate_invocation(
-        state, declared_of(function), self,
+        state, declared_of(index_of(function)), self,
         x.as<SemanticNode::Kind::Call>().arguments_first(),
         x.as<SemanticNode::Kind::Call>().arguments_count(), returned, result);
     if (c != Constness::Constant)
         return c;
     /* [basic.life]/1: an explicit destructor call ends the lifetime, as
        semantic_node::Kind::Destroy does */
-    if (entity_table[function].special == Entity::SpecialMember::Destructor &&
+    if (entity_table[index_of(function)].special ==
+            Entity::SpecialMember::Destructor &&
         self.kind == ConstantValue::Kind::Pointer && self.count == 1)
         place_value(state, self.first) = ConstantValue();
     if (fundamental_of(x.type) == FundamentalType::Void) {
@@ -9433,9 +9451,10 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         return CONST_UNKNOWN;
     /* [class.virtual]/8: a covariant overrider's result converted to the
        class the function called returns */
-    Optional<sema::Class> expected = returned_class(function_of(called));
-    Optional<sema::Class> got = returned_class(function_of(function));
-    if (function != called && expected && got &&
+    Optional<sema::Class> expected =
+        returned_class(function_of(index_of(called)));
+    Optional<sema::Class> got = returned_class(function_of(index_of(function)));
+    if (index_of(function) != index_of(called) && expected && got &&
         got.value() != expected.value() &&
         result.kind == ConstantValue::Kind::Pointer) {
         /* a class two overrides up may be twice in the final overrider's:
@@ -9443,12 +9462,12 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
            expects */
         sema::Class through = expected.value();
         Optional<const DynamicClass &> d =
-            dynamic_of(entity_table[function].enclosing);
+            dynamic_of(entity_table[index_of(function)].enclosing);
         if (d && !single_nonvirtual_path(got.value(), expected.value()))
             for (uint32_t k = 0; k < d->slot_count; k++) {
                 uint32_t slot = d->first_slot + k;
                 Optional<sema::Class> held = as_class(vtable_returns[slot]);
-                if (vtable_slots[slot] == function && held &&
+                if (vtable_slots[slot] == index_of(function) && held &&
                     single_nonvirtual_path(got.value(), held.value()) &&
                     held->derives_from(expected.value()))
                     through = held.value();
@@ -11611,7 +11630,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
            path ([abi:data-member-pointers]: the offsets of its steps) */
         if (!target)
             return {};
-        bool to_base = base_subobjects(owner, target) == 1;
+        bool to_base = base_subobjects(owner, declared_or_none(target)) == 1;
         EntityIndex derived = owner, base = target;
         if (!to_base) {
             if (base_subobjects(class_of(target), owner) != 1)
@@ -12224,7 +12243,7 @@ Constness SemanticAnalysis::potential_constant(SemanticIndex body)
  * that is not a constant expression is not diagnosed").
  */
 SemanticAnalysis::ConditionAnswer SemanticAnalysis::condition_with_arguments(
-    SemanticIndex condition, const EntityIndex *parameters,
+    SemanticIndex condition, const Optional<sema::Declared> *parameters,
     size_t parameter_count, const SemanticIndex *arguments)
 {
     ConstantEvaluation state;
@@ -12253,7 +12272,7 @@ SemanticAnalysis::ConditionAnswer SemanticAnalysis::condition_with_arguments(
             continue;
         ConstantEvaluation::Object o;
         o.value = values[i];
-        o.entity = parameters[i];
+        o.entity = index_of(parameters[i]);
         o.frame = frame;
         o.opaque = !known[i];
         o.outside = not_constant[i] != 0;

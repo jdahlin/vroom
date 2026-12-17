@@ -384,7 +384,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             return false;
         answer = !is_void && ek.kind != Type::Kind::Array;
         if (ek.kind == Type::Kind::ClassType) {
-            require_complete(ek.entity);
+            require_complete(declared_or_none(ek.entity));
             answer = entity_table[ek.entity].details().size != 0;
         }
         break;
@@ -1254,9 +1254,9 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
         EntityIndex e = x.entity;
         if (!e)
             e = x.unknown_entity;
-        TemplateRef t = class_template_of(e);
+        TemplateRef t = class_template_of(declared_or_none(e));
         if (!t)
-            t = alias_template_of(e);
+            t = alias_template_of(declared_or_none(e));
         if (!t || function_templates[t].is_parameter ||
             function_templates[t].primary)
             return not_supported_because(
@@ -1462,9 +1462,9 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     EntityIndex b = x.entity;
     if (!b)
         b = x.unknown_entity;
-    TemplateRef t = class_template_of(b);
+    TemplateRef t = class_template_of(declared_or_none(b));
     if (!t)
-        t = alias_template_of(b);
+        t = alias_template_of(declared_or_none(b));
     if (!t)
         return not_supported_because(id, "ext.clang",
                                      "__make_integer_seq with a name that is "
@@ -1567,10 +1567,10 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     arguments.append(make_pack({values.data(), values.size()}));
     if (ft.is_alias)
         return alias_template_specialization(id, t, arguments, type);
-    EntityIndex c = 0;
+    Optional<sema::Declared> c;
     VTRY_SET(r,
              instantiate_class(id, t, arguments.data(), arguments.size(), c));
-    type = entity_table[c].type.unqualified();
+    type = entity_table[index_of(c)].type.unqualified();
     return AnalysisResult::WellFormed;
 }
 
@@ -1800,9 +1800,9 @@ AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
     }
     if (alias)
         return alias_template_specialization(id, t, arguments, type);
-    EntityIndex c = 0;
+    Optional<sema::Declared> c;
     VTRY(r, instantiate_class(id, t, arguments.data(), arguments.size(), c));
-    type = entity_table[c].type.unqualified();
+    type = entity_table[index_of(c)].type.unqualified();
     return AnalysisResult::WellFormed;
 }
 

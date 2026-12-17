@@ -1022,9 +1022,9 @@ EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
         e = lookup_qualified(scope, tokens.identifier(i), LookupFilter::Any)
                 .entity;
     /* declared in an inline namespace of scope ([namespace.def]/4) */
-    if (!e || !concept_of(e))
+    if (!e || !concept_of(declared_or_none(e)))
         e = constraint_member(scope, i);
-    if (e && concept_of(e))
+    if (e && concept_of(declared_or_none(e)))
         return e;
     return {};
 }
@@ -1135,7 +1135,7 @@ void SemanticAnalysis::constraint_atoms(
             scope_at(index_of(from)), first_element(id.elements()).token());
         TemplateRef ct;
         if (named)
-            ct = concept_of(named);
+            ct = concept_of(declared_or_none(named));
         if (ct) {
             OwnedArray<SyntaxElement> written;
             OwnedArray<bool> expansion;
@@ -1290,7 +1290,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
             EntityIndex named = constraint_member_concept(
                 scope_at(index_of(from)), name.token());
             if (named)
-                ct = concept_of(named);
+                ct = concept_of(declared_or_none(named));
         }
         if (!ct) {
             conjoin_atom(atoms, constraint_mapping(q, env) ^

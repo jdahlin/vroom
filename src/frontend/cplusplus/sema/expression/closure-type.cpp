@@ -327,7 +327,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
                                          "a generic lambda conversion whose "
                                          "template arguments are not deduced");
     VTRY(dr, default_template_arguments(at, ft, values, set));
-    EntityIndex call = 0;
+    Optional<sema::Declared> call;
     VTRY(ir, instantiate(at, template_name_of(call_tpl), values.data(),
                          values.size(), call));
     if (!call)
@@ -335,7 +335,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
             at, "expr.prim.lambda.closure",
             "a generic lambda conversion that instantiated no call operator");
     const struct Type inst_fn =
-        type_table[entity_table[call].type.unqualified()];
+        type_table[entity_table[index_of(call)].type.unqualified()];
     if (inst_fn.kind != Type::Kind::Function ||
         !(inst_fn.operand == to_fn.operand) ||
         inst_fn.parameter_count != to_fn.parameter_count)
@@ -343,7 +343,8 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
                           "an instantiated lambda call operator "
                           "with another type than the target",
                           "expr.prim.lambda.closure");
-    CheckedSpan<const QualifiedType> inst_params = signature(call).parameters();
+    CheckedSpan<const QualifiedType> inst_params =
+        signature(index_of(call)).parameters();
     for (uint32_t i = 0; i < inst_fn.parameter_count; i++)
         if (!(inst_params[i] == to_params[i]))
             return not_supported_because(at, "expr.prim.lambda.closure",
@@ -354,7 +355,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
     AnalysisResult r;
     {
         FunctionScope function(*this);
-        r = closure_conversion(c, function_of(call), at, conversion);
+        r = closure_conversion(c, function_of(index_of(call)), at, conversion);
     }
     if (r != AnalysisResult::WellFormed || !conversion)
         return not_supported_since(

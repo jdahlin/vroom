@@ -271,7 +271,8 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
                 class_of(type_table[px.unqualified()].entity);
             EntityIndex cy = type_table[py.unqualified()].entity;
             bool complete = cx.size() && entity_table[cy].details().size;
-            if (cx == cy || (complete && base_subobjects(cx, cy)))
+            if (cx == cy ||
+                (complete && base_subobjects(cx, declared_or_none(cy))))
                 member_of[n] = cx;
             else if (complete && base_subobjects(class_of(cy), cx))
                 member_of[n] = cy;
@@ -389,10 +390,12 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                     at, "expr.type",
                     "member pointers to different or array member types");
             combined = true;
-        } else if (base_subobjects(class_of(x.entity), y.entity) ||
+        } else if (base_subobjects(class_of(x.entity),
+                                   declared_or_none(y.entity)) ||
                    x.entity == y.entity)
             composite = a.type;
-        else if (base_subobjects(class_of(y.entity), x.entity))
+        else if (base_subobjects(class_of(y.entity),
+                                 declared_or_none(x.entity)))
             composite = b.type;
         else if (entity_table[x.entity].details().size &&
                  entity_table[y.entity].details().size)
@@ -681,7 +684,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                 "an ambiguous lookup of a comparison category type in std");
         category = found.entity;
     }
-    require_complete(category);
+    require_complete(declared_or_none(category));
     if (!category || entity_table[category].kind != Entity::Kind::ClassType ||
         !entity_table[category].details().size)
         return ill_formed(n,
@@ -874,7 +877,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
         /* [temp.inst]/2: a specialization is completed where its size is
            needed */
         if (last.kind == Type::Kind::ClassType)
-            require_complete(last.entity);
+            require_complete(declared_or_none(last.entity));
         return size_of_type(pointee) != 0;
     };
     auto incomplete_class_pointer = [&](const ExpressionMeaning &x) {

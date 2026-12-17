@@ -311,7 +311,8 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                thunk would not know which) */
             Optional<sema::Class> returned = returned_class(e);
             if (returned && vtable_returns[k] &&
-                base_subobjects(returned.value(), vtable_returns[k]) > 1)
+                base_subobjects(returned.value(),
+                                declared_or_none(vtable_returns[k])) > 1)
                 return not_supported_because(
                     declaration, "class.virtual",
                     "a covariant return whose class has an overridden "
@@ -1125,9 +1126,12 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         AnalysisResult dr = AnalysisResult::WellFormed;
         {
             DiagnosticsSuppressedIf hush(diagnostics, !dtor_defined);
+            Optional<sema::Declared> deallocation_out =
+                declared_or_none(d.deallocation);
             dr = usual_deallocation(
                 n, c, {Deallocation::ClassComplete, Deallocation::AtDefinition},
-                d.deallocation, d.deallocation_sized);
+                deallocation_out, d.deallocation_sized);
+            d.deallocation = index_of(deallocation_out);
         }
         /* (before C++11, no usual deallocation function, reported: clang
            [impl.clang] goes on with the class, which stays declared and

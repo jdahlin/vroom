@@ -13,8 +13,10 @@
 namespace cplusplus
 {
 
-TemplateRef SemanticAnalysis::variable_template_of(EntityIndex e) const
+TemplateRef SemanticAnalysis::variable_template_of(
+    Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     return template_of_form(declared_or_none(e),
                             &FunctionTemplate::is_variable);
 }
@@ -144,7 +146,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                                          "a qualified variable template other "
                                          "than a static member definition");
         EntityIndex prior = entity_table.find(m.qualifier, name);
-        TemplateRef vt = variable_template_of(prior);
+        TemplateRef vt = variable_template_of(declared_or_none(prior));
         /* (an in-class initializer of one that is not inline is no
            definition, [class.static.data]/4) */
         bool defined = vt && function_templates[vt].definition;
@@ -190,7 +192,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     if (EntityIndex prior = entity_table.find(outer, name)) {
         /* [basic.def.odr]: a second definition of a variable template.
            A redeclaration without one has no rules yet */
-        TemplateRef vt = variable_template_of(prior);
+        TemplateRef vt = variable_template_of(declared_or_none(prior));
         if (vt && function_templates[vt].definition &&
             (has_init || has_definition))
             return ill_formed(n, "a variable template is defined again",
@@ -459,24 +461,26 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
                                                       ExpressionMeaning &m)
 {
     LookupResult x;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (!template_id_name(n, x, named))
         return not_supported_because(
             n, "temp.names",
             "a variable template-id whose template name is not resolved");
-    if (TemplateRef ct = concept_of(named))
+    if (TemplateRef ct = concept_of(declared_or_none(index_of(named))))
         if (!x.ambiguous)
             return concept_id(n, ct, m);
-    TemplateRef vt = variable_template_of(named);
+    TemplateRef vt = variable_template_of(declared_or_none(index_of(named)));
     if (!vt && !x.ambiguous) {
-        TemplateRef ft = function_template_of(x.unknown_entity);
+        TemplateRef ft =
+            function_template_of(declared_or_none(x.unknown_entity));
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
         EntityIndex of = {};
         if (!ft && x.unknown_entity)
             of = entity_table[x.unknown_entity].enclosing;
         if (of && entity_table[of].kind == Entity::Kind::ClassType) {
-            TemplateRef found = function_template_of(x.unknown_entity, true);
+            TemplateRef found =
+                function_template_of(declared_or_none(x.unknown_entity), true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
                 ft = found;
@@ -489,9 +493,10 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
            before a call */
         bool all_nonstatic =
             n.simple_template_id() &&
-            nonstatic_member_templates_alone(declared_or_none(named));
-        if (all_nonstatic && entity_table[named].kind == Entity::Kind::Function)
-            for (EntityIndex o : overloads_of(named))
+            nonstatic_member_templates_alone(declared_or_none(index_of(named)));
+        if (all_nonstatic &&
+            entity_table[index_of(named)].kind == Entity::Kind::Function)
+            for (EntityIndex o : overloads_of(index_of(named)))
                 all_nonstatic =
                     all_nonstatic && entity_table[o].nonstatic_member;
         if (all_nonstatic)
@@ -517,22 +522,22 @@ AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
     if (dependent_arguments(arguments))
         return not_supported_because(
             n, "temp.dep", "a variable template-id with dependent arguments");
-    EntityIndex e = 0;
+    Optional<sema::Declared> e;
     VTRY_SET(
         r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     size_t uses_before = name_uses.size();
-    r = named_entity(first_element(n.elements()).token(), declared_of(e), m);
+    r = named_entity(first_element(n.elements()).token(),
+                     declared_of(index_of(e)), m);
     /* (clang's lookup of the name finds the template, no claim here) */
     name_uses.resize(uses_before);
     return r;
 }
 
-AnalysisResult
-SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
-                                       const TemplateArgument *arguments,
-                                       uint32_t count, EntityIndex &e)
+AnalysisResult SemanticAnalysis::instantiate_variable(
+    SyntaxRef at, TemplateRef vt, const TemplateArgument *arguments,
+    uint32_t count, Optional<sema::Declared> &e)
 {
-    e = 0;
+    e = {};
     const FunctionTemplate ft = function_templates[vt];
     if (count != ft.parameter_count)
         return not_supported_because(
@@ -547,13 +552,13 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
             return not_supported_because(at, "temp.inst",
                                          "a variable template specialization "
                                          "used by itself or failed before");
-        e = x.specialization;
+        e = declared_or_none(x.specialization);
         /* [temp.inst]/7: one instantiated from the template's declaration
            before its definition (a static data member template's, outside
            its class) is defined by that definition */
-        if (!entity_table[e].defined && entity_table[ft.entity].defined &&
-            !x.explicit_specialization && !x.pattern &&
-            ft.declarator.is(SyntaxKind::SimpleDeclaration))
+        if (!entity_table[index_of(e)].defined &&
+            entity_table[ft.entity].defined && !x.explicit_specialization &&
+            !x.pattern && ft.declarator.is(SyntaxKind::SimpleDeclaration))
             return define_variable_instantiation(at, ft, prior, e);
         return AnalysisResult::WellFormed;
     }
@@ -603,8 +608,8 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
 /* [temp.inst]/7: the specialization's variable, from the template's
    declaration (or definition, once given) with its arguments bound */
 AnalysisResult SemanticAnalysis::define_variable_instantiation(
-    SyntaxRef at, FunctionTemplate definition, uint32_t number, EntityIndex &e,
-    bool partial)
+    SyntaxRef at, FunctionTemplate definition, uint32_t number,
+    Optional<sema::Declared> &e, bool partial)
 {
     uint32_t index = number - 1;
     uint32_t pattern = 0;
@@ -639,7 +644,7 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
             at, "temp.inst", "a variable template instantiation that failed",
             refusals_before);
     instantiations.at_index(index).defined = true;
-    e = instantiations.at_index(index).specialization;
+    e = declared_or_none(instantiations.at_index(index).specialization);
     return AnalysisResult::WellFormed;
 }
 

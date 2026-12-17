@@ -244,7 +244,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     }
     EntityIndex held_templates = {};
     if (found.unknown) {
-        if (!function_template_of(found.unknown_entity))
+        if (!function_template_of(declared_or_none(found.unknown_entity)))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         overload_set(function_or_none(found.entity), set);
     }
     OwnedArray<ExpressionMeaning> arguments;
-    EntityIndex chosen = 0;
+    Optional<sema::Declared> chosen;
     auto with_parameter = [&](FundamentalType p) {
         for (EntityIndex f : set) {
             const sema::FunctionType ft = signature(f);
@@ -370,7 +370,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                              "a user-defined integer literal "
                                              "whose value exceeds 64 bits");
         }
-        chosen = with_parameter(FundamentalType::UnsignedLongLongInt);
+        chosen = declared_or_none(
+            with_parameter(FundamentalType::UnsignedLongLongInt));
         if (chosen) {
             arguments.append(
                 integer_constant(FundamentalType::UnsignedLongLongInt,
@@ -419,7 +420,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             return not_supported_because(current_declaration, "lex.ext",
                                          "a user-defined character literal of "
                                          "unknown value or non-integral type");
-        chosen = with_parameter(k.type);
+        chosen = declared_or_none(with_parameter(k.type));
         if (!chosen)
             return ill_formed_at_token(t,
                                        "S shall contain a literal operator "
@@ -451,13 +452,13 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         size_t index = 0;
         VTRY(r, best_viable_function(current_declaration, candidates,
                                      none_value, arguments, index));
-        chosen = set[index];
+        chosen = declared_or_none(set[index]);
     }
     /* the call's node is the literal's own: its first token */
-    AnalysisResult r = call_function(current_declaration, t,
-                                     function_of(chosen), arguments, m);
+    AnalysisResult r = call_function(
+        current_declaration, t, function_of(index_of(chosen)), arguments, m);
     if (r == AnalysisResult::WellFormed)
-        used(t, chosen);
+        used(t, index_of(chosen));
     return r;
 }
 

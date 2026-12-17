@@ -554,10 +554,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             !owner.instantiated()) {
             EntityIndex chosen{};
             bool sized = false;
+            Optional<sema::Declared> chosen_out = declared_or_none(chosen);
             AnalysisResult dr = usual_deallocation(
                 definition, owner,
                 {Deallocation::ClassComplete, Deallocation::AtDefinition},
-                chosen, sized);
+                chosen_out, sized);
+            chosen = index_of(chosen_out);
             if (dr != AnalysisResult::WellFormed)
                 result = worse(result, dr);
             else if (chosen && entity_table[chosen].deleted)

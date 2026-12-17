@@ -598,13 +598,14 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                    template-argument-list, or as a placeholder where
                    deduction is allowed (clang's "use of class template
                    requires template arguments") */
-                bool alias_without_arguments = cand &&
-                                               alias_template_of(cand) &&
-                                               tokens.files.behavior.edition <
-                                                   StandardEdition::Cplusplus20;
+                bool alias_without_arguments =
+                    cand && alias_template_of(declared_or_none(cand)) &&
+                    tokens.files.behavior.edition <
+                        StandardEdition::Cplusplus20;
                 if (cand &&
                     (alias_without_arguments ||
-                     (!allow_placeholder && class_template_of(cand))) &&
+                     (!allow_placeholder &&
+                      class_template_of(declared_or_none(cand)))) &&
                     type_argument_expected(t))
                     return ill_formed_at_token(t,
                                                "a class template's name is "
@@ -628,7 +629,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     return r;
                 }
                 return not_supported_because(
-                    seq, unknown_name_subclause(unknown, "basic.lookup.unqual"),
+                    seq,
+                    unknown_name_subclause(declared_or_none(unknown),
+                                           "basic.lookup.unqual"),
                     "a name that names no type");
             }
             if (named || !k.first)
@@ -1319,7 +1322,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
        template 'ns::B' requires template arguments") */
     /* (not before ( or {: a functional cast's placeholder, [dcl.type.class.deduct]/2) */
     if (!e && !allow_placeholder && found.unknown_entity &&
-        class_template_of(found.unknown_entity) &&
+        class_template_of(declared_or_none(found.unknown_entity)) &&
         !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftParenthesis) &&
         !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftBrace) &&
         type_argument_expected(t))
@@ -1489,9 +1492,10 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, sema::Declared e,
  * a synonym for another type": one that names a class is the class.
  */
 AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
-                                             EntityIndex &c, TokenIndex &id)
+                                             Optional<sema::Declared> &c,
+                                             TokenIndex &id)
 {
-    c = 0;
+    c = {};
     LookupResult found;
     if (name.is_token()) {
         if (tokens[name.token()].kind != TokenKind::Identifier)
@@ -1572,7 +1576,7 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
                                      "a base name that is no analysed class");
     VTRY(allowed, member_access_allowed(id, declared_of(e)));
     used(id, e);
-    c = named;
+    c = declared_or_none(named);
     return AnalysisResult::WellFormed;
 }
 
@@ -1632,9 +1636,9 @@ bool SemanticAnalysis::type_argument_expected(TokenIndex t) const
     EntityIndex e = found.entity;
     if (!e)
         e = found.unknown_entity;
-    TemplateRef r = class_template_of(e);
+    TemplateRef r = class_template_of(declared_or_none(e));
     if (!r)
-        r = alias_template_of(e);
+        r = alias_template_of(declared_or_none(e));
     if (!r || !function_templates[r].parameter_count)
         return false;
     const FunctionTemplate &f = function_templates[r];

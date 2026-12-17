@@ -937,7 +937,7 @@ bool SemanticAnalysis::ambiguous_injected_base(
     EntityIndex s = outer;
     while (s && !entity_table.find(s, name))
         s = entity_table[s].enclosing;
-    if (!class_template_of(entity_table.find(s, name)))
+    if (!class_template_of(declared_or_none(entity_table.find(s, name))))
         return false;
     /* no member of the class of the name: each use of it in the members
        follows :: */

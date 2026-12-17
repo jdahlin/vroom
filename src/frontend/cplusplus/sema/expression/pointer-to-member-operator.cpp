@@ -98,7 +98,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
     }
     QualifiedType pointee = type_table[object.type.unqualified()].operand;
     const sema::Class u = class_of(type_table[pointee.unqualified()].entity);
-    require_complete(t);
+    require_complete(declared_or_none(t));
     require_complete(u);
     /* (the member pointer's own class, complete or not, needs no
        conversion: CWG1340) */
@@ -107,7 +107,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
             n, "expr.mptr.oper",
             ".* or ->* through a base class where a class is incomplete");
     if (u != t) {
-        if (!base_subobjects(u, t))
+        if (!base_subobjects(u, declared_or_none(t)))
             return ill_formed(n,
                               "the first operand shall be of class T or of a "
                               "class of which T is an unambiguous and "

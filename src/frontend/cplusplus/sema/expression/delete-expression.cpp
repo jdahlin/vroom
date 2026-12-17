@@ -144,7 +144,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     bool incomplete = void_object;
     if (object.kind == Type::Kind::ClassType) {
         c = object.entity;
-        require_complete(c);
+        require_complete(declared_or_none(c));
         if (entity_table[c].kind != Entity::Kind::ClassType ||
             !entity_table[c].details().size) {
             /* /5: "If the object being deleted has incomplete class type at
@@ -251,7 +251,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                                  operand.node, 0, 0, &release);
         return AnalysisResult::WellFormed;
     }
-    EntityIndex destructor;
+    Optional<sema::Declared> destructor;
     if (c)
         VTRY_SET(r, called_destructor(at, class_of(c), destructor));
     if (destructor) {
@@ -267,9 +267,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         call.category = ValueCategory::Prvalue;
         call.evaluation = Constness::NotConstant;
         destroyed = expression_node(SemanticNode::Kind::Destroy, call, at,
-                                    target.node, destructor.index());
+                                    target.node, index_of(destructor).index());
     }
-    EntityIndex function = 0;
+    Optional<sema::Declared> function;
     bool sized = false;
     DeallocationLookup how =
         DeallocationLookup()
@@ -279,8 +279,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             .with(Deallocation::OverAligned, over_aligned)
             .with(Deallocation::UnsizedOnly, incomplete);
     VTRY_SET(r, usual_deallocation(n, class_or_none(c), how, function, sized));
-    VTRY_SET(
-        r, member_access_allowed(at, declared_of(function), class_or_none(c)));
+    VTRY_SET(r, member_access_allowed(at, declared_of(index_of(function)),
+                                      class_or_none(c)));
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
     if (sized)
@@ -314,7 +314,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         /* [expr.delete]/11: "If a deallocation function with a parameter of
            type std::align_val_t is used, the alignment of the type of the
            deleted object is passed as the corresponding argument." */
-        TypeIndex ft = entity_table[function].type.unqualified();
+        TypeIndex ft = entity_table[index_of(function)].type.unqualified();
         uint32_t last = type_table[ft].parameter_count;
         if (last > 1 && type_table.parameters(ft)[last - 1] == align_type) {
             ExpressionMeaning a;
@@ -327,7 +327,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         }
     }
     ExpressionMeaning call;
-    VTRY_SET(r, call_function(n, at, function_of(function), arguments, call));
+    VTRY_SET(r, call_function(n, at, function_of(index_of(function)), arguments,
+                              call));
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.fundamental(FundamentalType::Void),
                                  cv_none);
@@ -416,11 +417,9 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n,
  * class c (0: not a class) calls, ::delete when global, delete[] when
  * array; sized when it takes the size.
  */
-AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n,
-                                                    Optional<sema::Class> c,
-                                                    DeallocationLookup how,
-                                                    EntityIndex &function,
-                                                    bool &is_sized)
+AnalysisResult SemanticAnalysis::usual_deallocation(
+    SyntaxRef n, Optional<sema::Class> c, DeallocationLookup how,
+    Optional<sema::Declared> &function, bool &is_sized)
 {
     bool array = how.has(Deallocation::Array);
     /* /9: "When the keyword delete in a delete-expression is preceded by
@@ -530,12 +529,12 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n,
        parameter of type std::size_t is selected."  [impl.clang] As clang: the
        sized one for a single object and an array with a cookie, the unsized one
        for another array. */
-    function = unsized;
+    function = declared_or_none(unsized);
     if (!how.has(Deallocation::UnsizedOnly) &&
         (!unsized ||
          (sized && !in_class && (!array || how.has(Deallocation::Cookie)))))
-        function = sized;
-    is_sized = function && function == sized;
+        function = declared_or_none(sized);
+    is_sized = function && index_of(function) == sized;
     if (!function && in_class && !how.has(Deallocation::AtDefinition) &&
         all_void_first) {
         if (how.has(Deallocation::NoneIsFine))

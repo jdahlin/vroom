@@ -401,7 +401,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     if (entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(
             current_declaration,
-            unknown_name_subclause(e, "basic.lookup.unqual"),
+            unknown_name_subclause(declared_or_none(e), "basic.lookup.unqual"),
             "a name of an entity of unknown kind");
     /* [over.over]/1: a name of member function templates and functions,
        used without a call (a call weighs them: member_template_call): the
@@ -1019,13 +1019,14 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         EntityIndex named = x.entity;
         if (!named)
             named = x.unknown_entity;
-        if (TemplateRef ct = concept_of(named))
+        if (TemplateRef ct = concept_of(declared_or_none(named)))
             return concept_id(id, ct, m);
-        if (TemplateRef vt = variable_template_of(named))
+        if (TemplateRef vt = variable_template_of(declared_or_none(named)))
             return variable_template_id_of(id, vt, m);
         /* [namespace.qual] N::f<A>: a function template's specialization,
            as f<A> (function_template_id_value) */
-        if (TemplateRef ft = function_template_of(x.unknown_entity))
+        if (TemplateRef ft =
+                function_template_of(declared_or_none(x.unknown_entity)))
             return function_template_id_value(n, ft, m);
         return not_supported_because(
             n, "expr.prim.id.qual",
@@ -1039,13 +1040,14 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
     EntityIndex held = {};
     if (x.unknown && !x.entity && !x.ambiguous) {
-        if (TemplateRef vt = variable_template_of(x.unknown_entity))
+        if (TemplateRef vt =
+                variable_template_of(declared_or_none(x.unknown_entity)))
             return variable_template_id_of(id, vt, m);
         if (member_function_template_of(x.unknown_entity))
             held = x.unknown_entity;
     } else if (x.entity && !x.ambiguous &&
                entity_table[x.entity].details().member_templates)
-        held = member_templates_of(x.entity);
+        held = member_templates_of(declared_or_none(x.entity));
     OwnedArray<TemplateRef> group;
     if (held)
         function_template_overloads(declared_or_none(held), group);
@@ -1064,9 +1066,10 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                           "a qualified name shall name a member of the class "
                           "its nested-name-specifier nominates",
                           "class.qual");
-    EntityIndex e = 0;
+    Optional<sema::Declared> e;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
-    return class_member_value(n, t, declared_of(e), class_of(scope.entity), m);
+    return class_member_value(n, t, declared_of(index_of(e)),
+                              class_of(scope.entity), m);
 }
 
 /*
@@ -1077,7 +1080,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
  */
 AnalysisResult SemanticAnalysis::member_template_specialization(
     SyntaxRef n, SyntaxElement id, TokenIndex t, OwnedArray<TemplateRef> &group,
-    EntityIndex &e, bool class_member_access)
+    Optional<sema::Declared> &e, bool class_member_access)
 {
     AnalysisResult r = AnalysisResult::WellFormed;
     /* [temp.arg.explicit]/3, [over.over]/2: of several templates, those
@@ -1199,7 +1202,7 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
     }
     VTRY_SET(r, instantiate(n, template_name_of(function_templates[ft].entity),
                             specified.data(), specified.size(), e));
-    used(t, e);
+    used(t, index_of(e));
     return AnalysisResult::WellFormed;
 }
 

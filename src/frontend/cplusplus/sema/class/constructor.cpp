@@ -2108,12 +2108,14 @@ AnalysisResult SemanticAnalysis::construct(
     if (no_viable)
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
-    EntityIndex chosen = candidates[best].function;
-    if (entity_table[chosen].conversion_function) {
+    Optional<sema::Declared> chosen =
+        declared_or_none(candidates[best].function);
+    if (entity_table[index_of(chosen)].conversion_function) {
         /* /17.6.3: the call's result, or its base class subobject,
            "is then used to direct-initialize" the object */
-        VTRY(called, call_conversion_function(at, arguments[0],
-                                              function_of(chosen), !copy));
+        VTRY(called,
+             call_conversion_function(at, arguments[0],
+                                      function_of(index_of(chosen)), !copy));
         if (arguments[0].type.unqualified() != type.unqualified())
             VTRY_SET(called, to_base(at.first_token(), cls, arguments[0]));
         /* (no copy elided into a base class subobject or by a delegation; a
@@ -2136,7 +2138,7 @@ AnalysisResult SemanticAnalysis::construct(
                             deduced.data() + first_arguments[k],
                             static_cast<uint32_t>(end - first_arguments[k]),
                             chosen));
-        if (chosen && entity_table[chosen].enclosing != c) {
+        if (chosen && entity_table[index_of(chosen)].enclosing != c) {
             VTRY(inherited, inherit_specialization(at, cls, chosen));
         }
     }
@@ -2145,25 +2147,27 @@ AnalysisResult SemanticAnalysis::construct(
     sema::Scope object_class = scope_at(c);
     if (constructing_base)
         object_class = {};
-    VTRY(allowed, member_access_allowed(at.first_token(), declared_of(chosen),
-                                        class_or_none(object_class)));
+    VTRY(allowed,
+         member_access_allowed(at.first_token(), declared_of(index_of(chosen)),
+                               class_or_none(object_class)));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
-    if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
+    if (entity_table[index_of(chosen)].implicit &&
+        entity_table[index_of(chosen)].deleted &&
         ((arguments.empty() && cxx03_default_used(cls)) ||
          (!arguments.empty() && cxx03_copy_used(cls)))) {
         zero_initialized(type, at.first_token(), result);
         return AnalysisResult::WellFormed;
     }
     /* [dcl.fct.def.delete]/2 */
-    VTRY(deleted, deleted_use(at.first_token(), function_of(chosen)));
-    if (entity_table[chosen].trivial && arguments.empty() &&
-        entity_table[chosen].access == Access::Public) {
+    VTRY(deleted, deleted_use(at.first_token(), function_of(index_of(chosen))));
+    if (entity_table[index_of(chosen)].trivial && arguments.empty() &&
+        entity_table[index_of(chosen)].access == Access::Public) {
         /* [dcl.init]/8.2: value-initialization of a class with a trivial
            default constructor zero-initializes the object */
         zero_initialized(type, at.first_token(), result);
         return AnalysisResult::WellFormed;
     }
-    if (entity_table[chosen].trivial && !arguments.empty()) {
+    if (entity_table[index_of(chosen)].trivial && !arguments.empty()) {
         /* [class.copy.ctor]/11: a trivial copy or move constructor copies
            the object's bytes */
         if (written_arguments && !written_arguments.value().empty() &&
@@ -2201,7 +2205,8 @@ AnalysisResult SemanticAnalysis::construct(
         return AnalysisResult::WellFormed;
     }
     size_t n = arguments.size();
-    CheckedSpan<const QualifiedType> p = signature(chosen).parameters();
+    CheckedSpan<const QualifiedType> p =
+        signature(index_of(chosen)).parameters();
     OwnedArray<SemanticIndex> nodes;
     for (size_t i = 0; i < n; i++) {
         /* [over.match.ctor]: each parameter copy-initialized from its
@@ -2243,9 +2248,9 @@ AnalysisResult SemanticAnalysis::construct(
         nodes.append(one.node);
     }
     /* [dcl.fct.default]/1: the default arguments of the parameters left */
-    size_t count = signature(chosen).parameter_count();
+    size_t count = signature(index_of(chosen)).parameter_count();
     for (size_t i = n; i < count; i++) {
-        const Entity &k = entity_table[chosen];
+        const Entity &k = entity_table[index_of(chosen)];
         bool unknown_here =
             k.unknown_defaults && (!k.details().unknown_defaults_through ||
                                    i < k.details().unknown_defaults_through);
@@ -2270,17 +2275,18 @@ AnalysisResult SemanticAnalysis::construct(
        evaluator's (S6), and so is an implicit one's: it is constexpr when
        its definition would satisfy [dcl.constexpr]'s rules
        ([class.copy.ctor]/12), which is not decided here */
-    if (entity_table[chosen].constexpr_ || entity_table[chosen].implicit) {
+    if (entity_table[index_of(chosen)].constexpr_ ||
+        entity_table[index_of(chosen)].implicit) {
         made.evaluation = Constness::Unknown;
         result.evaluation = Constness::Unknown;
         constexpr_calls++;
     }
     result.value = 0;
-    VTRY(du, diagnose_if_call(at.first_token(), function_of(chosen),
+    VTRY(du, diagnose_if_call(at.first_token(), function_of(index_of(chosen)),
                               nodes.data(), nodes.size()));
     /* an immediate construction is a value, not constructed into object:
        only a caller that stores the value can take it */
-    bool immediate = entity_table[chosen].immediate && !unevaluated &&
+    bool immediate = entity_table[index_of(chosen)].immediate && !unevaluated &&
                      !immediate_function_context();
     bool into_object = immediate && object;
     if (into_object) {
@@ -2290,8 +2296,9 @@ AnalysisResult SemanticAnalysis::construct(
                                          "object");
         object = {};
     }
-    result.node = expression_node(SemanticNode::Kind::Construct, made,
-                                  at.first_token(), object, chosen.index());
+    result.node =
+        expression_node(SemanticNode::Kind::Construct, made, at.first_token(),
+                        object, index_of(chosen).index());
     if (!nodes.empty()) {
         semantics.set_list(result.node, {&nodes[0], nodes.size()});
     }
@@ -2402,9 +2409,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         sole_id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::ClassOrDecltype)) {
         /* (the class sole_id by its template-id, numpunct_byname<char>(...)
            in numpunct_byname<char>'s constructor: the same type) */
-        EntityIndex named_class = {};
+        Optional<sema::Declared> named_class;
         VTRY(r, base_class_name(sole_id, sole, named_class, delegating_id));
-        delegating_item = named_class == c;
+        delegating_item = index_of(named_class) == EntityIndex(c);
     }
     if (delegating_item) {
         if (function_state.function)
@@ -2526,7 +2533,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             EntityIndex e = {};
             /* a class-or-decltype with a nested-name-specifier: the class it
            names ([basic.lookup.qual]) */
-            EntityIndex qualified_class = {};
+            Optional<sema::Declared> qualified_class;
             SyntaxElement written_id = first_element(item.elements());
             if (written_id.is(SyntaxKind::SimpleTemplateId,
                               SyntaxKind::ClassOrDecltype)) {
@@ -2564,7 +2571,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/3: "A mem-initializer-list can initialize
                a base class using any class-or-decltype that denotes that
                base class type" */
-                EntityIndex base = qualified_class;
+                EntityIndex base = index_of(qualified_class);
                 if (!base) {
                     if (!found_name) {
                         /* [class.base.init]/2: skip the parameter scope. */
@@ -2636,7 +2643,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                    [temp.inst]/2) */
                 if (!e && named_base && !templated_class(c) &&
                     entity_table[named_base].kind == Entity::Kind::ClassType)
-                    require_complete(named_base);
+                    require_complete(declared_or_none(named_base));
                 /* [class.base.init]/2: an alias of what is no class names
                    no base */
                 if (!e && !named_base && found_name && !templated_class(c) &&
@@ -2850,7 +2857,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                        it has no tail padding another subobject may use,
                        and else member by member) */
                     if (base) {
-                        require_complete(record.entity);
+                        require_complete(declared_or_none(record.entity));
                         stored =
                             stored && is_aggregate(record_class) &&
                             entity_table[record.entity].details().data_size ==
@@ -2914,7 +2921,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                        constructors; lowering copies only data_size bytes for
                        a class with tail padding so derived members in the
                        base's tail padding are not overwritten */
-                    require_complete(record.entity);
+                    require_complete(declared_or_none(record.entity));
                     set_slot(slot, id,
                              subobject_store(object, type, id, value.node,
                                              semantics[value.node].kind ==
@@ -3987,11 +3994,11 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
  * the rest of c as a defaulted default constructor does, in every class
  * between them
  */
-AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
-                                                        sema::Class c,
-                                                        EntityIndex &chosen)
+AnalysisResult
+SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
+                                         Optional<sema::Declared> &chosen)
 {
-    EntityIndex owner = entity_table[chosen].enclosing;
+    EntityIndex owner = entity_table[index_of(chosen)].enclosing;
     /* the direct base that has it: its own, or one that inherits it */
     EntityIndex through = {};
     for (const InheritingDeclaration &d : inheriting) {
@@ -4007,26 +4014,26 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
     }
     if (!through)
         return AnalysisResult::WellFormed;
-    EntityIndex inner = chosen;
+    Optional<sema::Declared> inner = chosen;
     if (through != owner) {
         VTRY(r, inherit_specialization(at, class_of(through), inner));
-        if (inner == chosen)
+        if (index_of(inner) == index_of(chosen))
             return AnalysisResult::WellFormed;
     }
     for (const InheritedSpecialization &s : inherited_specializations)
-        if (s.c == c && s.inner == inner) {
+        if (s.c == c && s.inner == index_of(inner)) {
             chosen = s.constructor;
             return AnalysisResult::WellFormed;
         }
     const sema::FunctionDeclaration e = new_function(c.name(), c);
-    const Entity from = entity_table[inner];
+    const Entity from = entity_table[index_of(inner)];
     Entity &f = entity_table[e];
     e.declare_type(from.type);
     e.declare_nonstatic_member();
     e.declare_special_member(Entity::SpecialMember::Constructor);
     e.define_implicitly();
     f.constexpr_ = from.constexpr_;
-    entity_table.set(f, &EntityDetails::inherited_constructor, inner);
+    entity_table.set(f, &EntityDetails::inherited_constructor, index_of(inner));
     /* ([abi:mangling]: its name has the specialization's arguments) */
     f.instantiation = from.instantiation;
     e.declare_linkage(c.linkage_of_name());
@@ -4038,7 +4045,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
     entity_table.set(f, &EntityDetails::default_arguments,
                      from.details().default_arguments);
     inherited_specializations.append(
-        {.c = c, .inner = function_of(inner), .constructor = e});
+        {.c = c, .inner = function_of(index_of(inner)), .constructor = e});
     chosen = e;
     if (from.deleted)
         return AnalysisResult::WellFormed;
@@ -4845,15 +4852,15 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         Specified s;
         s.constexpr_ = constexpr_specified;
         s.inline_ = inline_specified;
-        EntityIndex e = {};
+        Optional<sema::Declared> e;
         VTRY_SET(r, declare_specialization(n, m.id, type, s, m.exceptions, e));
         if (!body.plain())
             return not_supported_because(
                 n, "dcl.fct.def.general",
                 "a conversion function specialization whose body is not plain");
-        last_declared = e;
+        last_declared = index_of(e);
         AnalysisResult br = analyse_function_body(n, body.compound_statement());
-        last_declared = e;
+        last_declared = index_of(e);
         return br;
     }
     if (!conversion && instantiating && !m.destructor &&
@@ -4864,11 +4871,11 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         Specified s;
         s.constexpr_ = constexpr_specified;
         s.inline_ = inline_specified;
-        EntityIndex e = {};
+        Optional<sema::Declared> e;
         VTRY_SET(r, declare_specialization(n, m.id, type, s, m.exceptions, e));
-        last_declared = e;
+        last_declared = index_of(e);
         AnalysisResult br = special_member_body(n, body);
-        last_declared = e;
+        last_declared = index_of(e);
         return br;
     }
     EntityIndex e = {};

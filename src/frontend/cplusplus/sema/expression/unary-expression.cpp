@@ -511,7 +511,7 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
         return AnalysisResult::WellFormed;
     case Type::Kind::ClassType: {
         /* [temp.inst]/2: a specialization named only is defined here */
-        require_complete(record.entity);
+        require_complete(declared_or_none(record.entity));
         const Entity &c = entity_table[record.entity];
         if (c.kind == Entity::Kind::None && c.instantiation && !substituting)
             /* [temp.inst]/2: a specialization whose definition failed (the
@@ -701,7 +701,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         /* ([temp.inst]/1: the class is completed, instantiated if it is a
            specialization, where its completeness matters) */
         if (pointee.kind == Type::Kind::ClassType)
-            require_complete(pointee.entity);
+            require_complete(declared_or_none(pointee.entity));
         if (pointee.kind == Type::Kind::ClassType &&
             (!entity_table[pointee.entity].defined ||
              !size_of_type(type_table[m.type.unqualified()].operand)))

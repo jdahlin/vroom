@@ -84,6 +84,10 @@ class Declared : public Node
 {
   public:
     Declared() = default;
+    friend bool operator==(Declared a, Declared b)
+    {
+        return a.id == b.id;
+    }
     uint32_t name() const;
     /* the class, namespace, function or block it is declared in */
     Scope enclosing() const;

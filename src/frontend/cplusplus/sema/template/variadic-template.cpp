@@ -210,9 +210,9 @@ SemanticAnalysis::template_parameter_kind(sema::TemplateName t, uint32_t i,
 
 bool SemanticAnalysis::template_argument_declaration(
     sema::TemplateName t, uint32_t i, sema::TemplateName named,
-    EntityIndex &declared) const
+    Optional<sema::Declared> &declared) const
 {
-    declared = 0;
+    declared = {};
     EntityIndex parameter = template_parameter_entities
         [function_templates[entity_table[t].template_record].first_parameter +
          i];
@@ -245,7 +245,7 @@ bool SemanticAnalysis::template_argument_declaration(
         return true;
     if (!types_only)
         return false;
-    declared = parameter;
+    declared = declared_or_none(parameter);
     return true;
 }
 
@@ -295,11 +295,11 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
         return a;
     canonical_packs_by_key.update(
         canonical_packs, [&](const TemplateArgument &p) {
-            return instantiation_bucket(0, pack_arguments.data() + p.value,
+            return instantiation_bucket({}, pack_arguments.data() + p.value,
                                         p.count);
         });
     for (uint32_t k = canonical_packs_by_key.first(
-             instantiation_bucket(0, elements.data(), count));
+             instantiation_bucket({}, elements.data(), count));
          k; k = canonical_packs_by_key.after(k)) {
         const TemplateArgument &prior = canonical_packs[k - 1];
         if (prior.count != count)

@@ -92,7 +92,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     sema::Scope outer = current_scope;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
-    TemplateRef ct = class_template_of(x.unknown_entity);
+    TemplateRef ct = class_template_of(declared_or_none(x.unknown_entity));
     /* a template-name of a class template, which the guide's simple-template-id
        names too ([temp.deduct.guide]/3) */
     if (!ct || function_templates[ct].is_alias)
@@ -149,7 +149,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
     AnalysisResult r = AnalysisResult::WellFormed;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
-    TemplateRef ct = class_template_of(x.unknown_entity);
+    TemplateRef ct = class_template_of(declared_or_none(x.unknown_entity));
     if (ct && !function_templates[ct].is_alias) {
         OwnedArray<SyntaxRef> parameters;
         uint32_t index = 0, first = 0;
@@ -411,7 +411,7 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
                                       SyntaxRef at, QualifiedType &type)
 {
     TemplateRef ct = ft.guide_of;
-    EntityIndex c = 0;
+    Optional<sema::Declared> c;
     /* [temp.deduct]/8: before the class is instantiated, which declares the
        constructor too and where the same failure would be an error */
     if (guide_parameter_names_no_member(ft, arguments))
@@ -421,7 +421,7 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
                           "temp.deduct");
     VTRY(r, instantiate_class(at, ct, arguments,
                               function_templates[ct].parameter_count, c));
-    type = entity_table[c].type;
+    type = entity_table[index_of(c)].type;
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     function_parameters.clear();
@@ -430,12 +430,12 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
        constructor.  For arguments that choose an explicit or partial
        specialization, that class declares none of the primary's names: the
        guide's own parameter scope stays */
-    uint32_t made_by = entity_table[c].instantiation.number();
+    uint32_t made_by = entity_table[index_of(c)].instantiation.number();
     bool from_primary =
         !made_by ||
         !instantiations[InstantiationRef::from_number(made_by)].pattern;
     if (!ft.guide_of_template && from_primary)
-        current_scope = scope_at(c);
+        current_scope = scope_at(index_of(c));
     else if (!from_primary)
         bind_guide_member_types(function_templates[ft.guide_of].definition,
                                 current_scope);

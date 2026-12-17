@@ -107,7 +107,7 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
     /* [expr.prim.lambda.capture]/10: a class never defined (and of no
        template) is not captured by copy */
     if (o.kind == Type::Kind::ClassType) {
-        require_complete(o.entity);
+        require_complete(declared_or_none(o.entity));
         const Entity &captured = entity_table[o.entity];
         if (captured.kind == Entity::Kind::ClassType && !captured.defined &&
             !templated_class(class_of(o.entity)) &&
@@ -1050,8 +1050,8 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                it as the name's unknown entity */
             bool member_template = false;
             if (!e && !found.ambiguous && found.unknown_entity) {
-                TemplateRef mt =
-                    function_template_of(found.unknown_entity, true);
+                TemplateRef mt = function_template_of(
+                    declared_or_none(found.unknown_entity), true);
                 member_template =
                     mt && entity_table[function_templates[mt].entity]
                               .nonstatic_member;

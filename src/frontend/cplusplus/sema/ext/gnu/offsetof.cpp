@@ -121,7 +121,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                       size_of_type(t);
             continue;
         }
-        require_complete(record.entity);
+        require_complete(declared_or_none(record.entity));
         if (record.kind != Type::Kind::ClassType ||
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",

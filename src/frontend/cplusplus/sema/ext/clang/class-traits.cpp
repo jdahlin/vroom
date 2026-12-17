@@ -133,7 +133,7 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                 /* a class whose definition was refused: for that reason,
                    and held by its declaration */
                 AnalysisResult refused = not_supported_because(
-                    n, unknown_name_subclause(e, "meta.rel"),
+                    n, unknown_name_subclause(declared_or_none(e), "meta.rel"),
                     "a base-of trait on a class type whose entity is not a "
                     "class");
                 unsupported[unsupported.size() - 1].holder =
@@ -169,7 +169,7 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
             /* __builtin_is_virtual_base_of(B, D): B is one of D's virtual
                bases, direct or indirect ([class.mi]/4); a class is none of
                its own */
-            require_complete(dk.entity);
+            require_complete(declared_or_none(dk.entity));
             if (!entity_table[dk.entity].details().size)
                 return not_supported_because(n, "meta.rel",
                                              "a virtual-base-of trait with a "
@@ -685,16 +685,17 @@ void SemanticAnalysis::base_classes_of(sema::Class c,
 /* [class.prop]/3: the class that declares c's (possibly inherited)
    first non-static data member, 0 if none; false when two classes of the
    hierarchy declare some (not standard-layout) */
-bool SemanticAnalysis::first_data_class(sema::Class c, EntityIndex &owner) const
+bool SemanticAnalysis::first_data_class(sema::Class c,
+                                        Optional<sema::Declared> &owner) const
 {
-    owner = 0;
+    owner = {};
     OwnedArray<EntityIndex> all;
     all.append(c);
     base_classes_of(c, all);
     uint32_t declaring = 0;
     for (EntityIndex k : all) {
         if (!class_of(k).data_members().empty()) {
-            owner = k;
+            owner = declared_or_none(k);
             declaring++;
         }
     }
@@ -726,7 +727,7 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
             add(add, field.type());
         return;
     }
-    EntityIndex owner = 0;
+    Optional<sema::Declared> owner;
     first_data_class(c, owner);
     if (!owner)
         return;
@@ -735,7 +736,7 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
        size ([[no_unique_address]] of an empty class) may be at offset zero
        wherever it is declared, and is in M(X) too (clang's IsZeroSize) */
     bool first = true;
-    const auto walked_class = class_of(owner);
+    const auto walked_class = class_of(index_of(owner));
     for (sema::Field field : walked_class.data_members()) {
         if (field.unnamed_bit_field())
             continue;
@@ -790,7 +791,7 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
             return true;
     }
     if (!cls->bases().empty()) {
-        EntityIndex owner = 0;
+        Optional<sema::Declared> owner;
         if (!first_data_class(c, owner))
             return true;
         /* two base class subobjects of one type cannot have different
@@ -846,9 +847,10 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
 /* [impl.clang] HasNonDeletedDefaultedEqualityComparison: the operator==
    that declval<const C&>() == declval<const C&>() selects, as an
    unevaluated operand; known false: ill-formed, or none chosen */
-bool SemanticAnalysis::selected_equality(sema::Class c, EntityIndex &f)
+bool SemanticAnalysis::selected_equality(sema::Class c,
+                                         Optional<sema::Declared> &f)
 {
-    f = EntityIndex();
+    f = {};
     QualifiedType self =
         QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_const)),
@@ -886,7 +888,7 @@ bool SemanticAnalysis::selected_equality(sema::Class c, EntityIndex &f)
     for (int depth = 0; k && depth < 8; depth++) {
         const SemanticNode s = semantics[k];
         if (s.kind == SemanticNode::Kind::Entity) {
-            f = s.entity_a();
+            f = declared_or_none(s.entity_a());
             return true;
         }
         if (s.kind == SemanticNode::Kind::Call ||
@@ -935,14 +937,15 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
         answer = cls->empty();
         return true;
     }
-    EntityIndex chosen;
+    Optional<sema::Declared> chosen;
     if (!selected_equality(c, chosen))
         return false;
-    if (!chosen || entity_table[chosen].kind != Entity::Kind::Function ||
-        function_of(chosen).deleted_as_declared())
+    if (!chosen ||
+        entity_table[index_of(chosen)].kind != Entity::Kind::Function ||
+        function_of(index_of(chosen)).deleted_as_declared())
         return true;
     bool defaulted = false;
-    for (uint32_t d = entity_table[chosen].first_declaration; d;
+    for (uint32_t d = entity_table[index_of(chosen)].first_declaration; d;
          d = entity_table.declaration(d).next) {
         auto definition =
             entity_table.declaration(d).node.function_definition();
@@ -951,7 +954,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     }
     if (!defaulted)
         return true;
-    auto parameters = signature(chosen).parameters();
+    auto parameters = signature(index_of(chosen)).parameters();
     if (parameters.empty())
         return false;
     QualifiedType p = parameters[parameters.size() - 1];
@@ -1235,7 +1238,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     if (a == b) {
         const struct Type &k = type_table[a.unqualified()];
         if (k.kind == Type::Kind::ClassType) {
-            require_complete(k.entity);
+            require_complete(declared_or_none(k.entity));
             if (!entity_table[k.entity].details().size)
                 known = false;
         }
@@ -1252,16 +1255,16 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     }
     if (x.kind == Type::Kind::Enumeration &&
         y.kind == Type::Kind::Enumeration) {
-        require_complete(x.entity);
-        require_complete(y.entity);
+        require_complete(declared_or_none(x.entity));
+        require_complete(declared_or_none(y.entity));
         return as_enumeration(x.entity)->underlying() ==
                as_enumeration(y.entity)->underlying();
     }
     if (x.kind != Type::Kind::ClassType || y.kind != Type::Kind::ClassType)
         return false;
     EntityIndex c = x.entity, d = y.entity;
-    require_complete(c);
-    require_complete(d);
+    require_complete(declared_or_none(c));
+    require_complete(declared_or_none(d));
     Optional<sema::Class> p = as_class(c);
     Optional<sema::Class> q = as_class(d);
     if (!p || !q || !p->size() || !q->size()) {
@@ -1573,7 +1576,8 @@ SemanticAnalysis::returned_variable(SemanticIndex operand) const
 /* [class.copy.elision]/1.1 as clang applies it: every return statement
    names the same variable */
 void SemanticAnalysis::find_named_return(SemanticIndex statement,
-                                         EntityIndex &found, bool &mixed) const
+                                         Optional<sema::Declared> &found,
+                                         bool &mixed) const
 {
     if (!statement || !semantics.contains(statement))
         return;
@@ -1584,9 +1588,9 @@ void SemanticAnalysis::find_named_return(SemanticIndex statement,
     if (n.kind == SemanticNode::Kind::ReturnStatement) {
         EntityIndex e = index_of(returned_variable(
             n.as<SemanticNode::Kind::ReturnStatement>().operand()));
-        if (!e || (found && found != e))
+        if (!e || (found && index_of(found) != e))
             mixed = true;
-        found = e;
+        found = declared_or_none(e);
         return;
     }
     if (n.kind == SemanticNode::Kind::Block ||
@@ -1623,11 +1627,11 @@ Optional<sema::Variable>
 SemanticAnalysis::named_return_variable(SemanticIndex body) const
 {
     bool mixed = false;
-    EntityIndex found;
+    Optional<sema::Declared> found;
     find_named_return(body, found, mixed);
     if (mixed)
         return {};
-    return variable_or_none(found);
+    return variable_or_none(index_of(found));
 }
 
 /* [conv.mem]: a null pointer to data member is -1, not all zero bits */
@@ -1698,7 +1702,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = false;
         return false;
     }
-    require_complete(record.entity);
+    require_complete(declared_or_none(record.entity));
     Optional<sema::Class> cls = as_class(record.entity);
     if (!cls || !cls->size()) {
         known = false;

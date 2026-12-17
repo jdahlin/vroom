@@ -43,7 +43,7 @@ bool SemanticAnalysis::conversion_function_candidates(
     if (source.kind != Type::Kind::ClassType)
         return true;
     OwnedArray<EntityIndex> functions, templates;
-    require_complete(source.entity);
+    require_complete(declared_or_none(source.entity));
     conversion_receiver = source.entity;
     if (!visible_conversion_functions(class_of(source.entity), functions,
                                       templates) ||

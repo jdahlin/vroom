@@ -1052,7 +1052,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
  * keeps its type.
  */
 AnalysisResult
-SemanticAnalysis::complex_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::complex_result(SyntaxRef n, Optional<sema::Declared>,
                                  const OwnedArray<SemanticIndex> &nodes,
                                  QualifiedType &result)
 {

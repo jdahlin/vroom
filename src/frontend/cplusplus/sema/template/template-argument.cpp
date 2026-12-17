@@ -1207,7 +1207,10 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     at, "dcl.type.class.deduct",
                     "class template argument deduction for a template "
                     "argument through an alias template");
-            VTRY(ctad, deduced_class(at, deducing, deduced_c, written));
+            Optional<sema::Declared> deduced_c_out =
+                declared_or_none(deduced_c);
+            VTRY(ctad, deduced_class(at, deducing, deduced_c_out, written));
+            deduced_c = index_of(deduced_c_out);
             if (!deduced_c)
                 return not_supported_because(
                     at, "dcl.type.class.deduct",
@@ -2231,9 +2234,9 @@ AnalysisResult SemanticAnalysis::template_template_argument(
         named = x.unknown_entity;
     /* (an injected-class-name names its class template here,
        [temp.local]/1) */
-    TemplateRef a = class_template_of(named);
+    TemplateRef a = class_template_of(declared_or_none(named));
     if (!a)
-        a = alias_template_of(named);
+        a = alias_template_of(declared_or_none(named));
     /* [temp.arg.template]/1: a class, enumeration or typedef-name that is
        no template (mlir::TypeID::get<Attribute>(), beside get<Trait>) */
     if (!a && named && !x.unknown && !x.ambiguous &&

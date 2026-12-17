@@ -262,7 +262,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
                                  none_value, true, arguments));
     EntityIndex c = set[chosen];
     /* -fcxx-prefix-checked */
-    note_chosen(c);
+    note_chosen(declared_or_none(c));
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&

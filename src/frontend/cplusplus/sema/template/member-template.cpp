@@ -848,7 +848,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
                           "function, and the invocation is ill-formed",
                           "over.match.viable");
     const OverloadCandidate &k = candidates[chosen];
-    EntityIndex f = k.function;
+    Optional<sema::Declared> f = declared_or_none(k.function);
     if (k.template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated (a candidate's declaration only was) */
@@ -858,16 +858,17 @@ AnalysisResult SemanticAnalysis::member_template_call(
                                 ft.parameter_count, f));
     }
     /* [dcl.spec.auto]/12: its return type is needed by the call */
-    if (entity_table[f].kind == Entity::Kind::Function &&
-        contains_placeholder(signature(f).result()))
-        deduce_member_body_now(function_of(f));
-    if (!entity_table[f].nonstatic_member) {
+    if (entity_table[index_of(f)].kind == Entity::Kind::Function &&
+        contains_placeholder(signature(index_of(f)).result()))
+        deduce_member_body_now(function_of(index_of(f)));
+    if (!entity_table[index_of(f)].nonstatic_member) {
         EntityIndex callee;
-        if (explicit_object_pending && entity_table[f].explicit_object)
-            callee = f;
+        if (explicit_object_pending &&
+            entity_table[index_of(f)].explicit_object)
+            callee = index_of(f);
         ScopedValue<EntityIndex> callee_scope(explicit_object_callee, callee);
-        return static_member_call(n, function_of(f), object, arguments, early,
-                                  m, through);
+        return static_member_call(n, function_of(index_of(f)), object,
+                                  arguments, early, m, through);
     }
     if (!object && !current_class() && !defining_class)
         /* [expr.prim.id]/2: "An id-expression that denotes a non-static
@@ -886,8 +887,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
         return ill_formed(
             n, "a non-static member function template called with no object",
             "class.mfct.non-static");
-    return bound_member_call(n, function_of(f), object.value(), arguments,
-                             early, m, through);
+    return bound_member_call(n, function_of(index_of(f)), object.value(),
+                             arguments, early, m, through);
 }
 
 /*

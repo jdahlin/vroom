@@ -118,7 +118,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                               "partial specializations",
                               "temp.class.spec");
     LookupResult x;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (qualifier) {
         SyntaxElement template_name = id.simple_template_id().template_name();
         if (!template_name)
@@ -133,9 +133,9 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         else
             x.entity = entity_table.find(
                 qualifier.value(), tokens.identifier(template_name.token()));
-        named = x.entity;
+        named = declared_or_none(x.entity);
         if (!named)
-            named = x.unknown_entity;
+            named = declared_or_none(x.unknown_entity);
         if (x.ambiguous)
             return not_supported_because(
                 n, "temp.class.spec",
@@ -143,7 +143,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     } else {
         template_id_name(id, x, named);
     }
-    TemplateRef vt = variable_template_of(named);
+    TemplateRef vt = variable_template_of(declared_or_none(index_of(named)));
     if (!vt)
         return not_supported_because(
             n, "temp.class.spec",
@@ -165,7 +165,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     while (primary_home != outer && primary_home &&
            entity_table[primary_home].inline_)
         primary_home = entity_table[primary_home].enclosing;
-    if (parameters.empty() || function_templates[vt].name != named ||
+    if (parameters.empty() || function_templates[vt].name != index_of(named) ||
         primary_home != outer)
         return not_supported_because(n, "temp.class.spec",
                                      "a variable partial specialization with "
@@ -428,8 +428,10 @@ bool SemanticAnalysis::primary_arguments(
 
 /* whether the class is an explicit specialization of a class template (its
    definition is the template<> one), not an implicit instantiation */
-bool SemanticAnalysis::explicitly_specialized_class(EntityIndex c) const
+bool SemanticAnalysis::explicitly_specialized_class(
+    Optional<sema::Declared> c_declared) const
 {
+    EntityIndex c = index_of(c_declared);
     uint32_t record = entity_table[c].instantiation.number();
     if (!record)
         return false;
@@ -501,7 +503,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         instantiations[InstantiationRef::from_number(record)].specialization !=
             ns.entity)
         return false;
-    if (explicitly_specialized_class(ns.entity)) {
+    if (explicitly_specialized_class(declared_or_none(ns.entity))) {
         result = extraneous_template_header(n);
         return true;
     }
@@ -598,7 +600,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         instantiations[InstantiationRef::from_number(record)].specialization !=
             ns.entity)
         return false;
-    if (explicitly_specialized_class(ns.entity)) {
+    if (explicitly_specialized_class(declared_or_none(ns.entity))) {
         result = extraneous_template_header(n);
         return true;
     }
@@ -784,7 +786,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         qualified_head = true;
     }
     LookupResult x;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (qualified_head) {
         if (!written.size() || !first_element(written.elements()).is_token())
             return not_supported_because(n, rule,
@@ -794,15 +796,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             outer, tokens.identifier(first_element(written.elements()).token()),
             LookupFilter::Any);
         if (x.unknown)
-            named = x.unknown_entity;
+            named = declared_or_none(x.unknown_entity);
         else
-            named = x.entity;
+            named = declared_or_none(x.entity);
     } else if (!template_id_name(written, x, named)) {
         return not_supported_because(
             n, rule,
             "a class specialization whose template-id is not resolved");
     }
-    TemplateRef ct = class_template_of(named);
+    TemplateRef ct = class_template_of(declared_or_none(index_of(named)));
     /* [temp.class.spec]/6, [temp.expl.spec]/3: declared where the
        primary template is, by its name (not an injected-class-name) */
     /* [temp.class.spec]/1: what is specialized is a class template; a
@@ -821,12 +823,13 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     }
     /* ... nor an enclosing template's template template-parameter */
     if (!ct && !qualified_head && named &&
-        is_template_template_parameter(declared_of(named)))
+        is_template_template_parameter(declared_of(index_of(named))))
         parameter_named = true;
     /* [temp.alias]/1, [temp.expl.spec]/1: an alias template has no
        specializations of its own (also the one an instantiation bound to
        such a parameter) */
-    if (!ct && !qualified_head && named && alias_template_of(named))
+    if (!ct && !qualified_head && named &&
+        alias_template_of(declared_or_none(index_of(named))))
         return ill_formed(n, "an alias template cannot be specialized",
                           "temp.alias");
     if (!ct && parameter_named)
@@ -843,10 +846,10 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             template_name = first_element(written.elements());
         if (template_name)
             template_name_detail(template_name.token(), x,
-                                 declared_or_none(named));
+                                 declared_or_none(index_of(named)));
         return refused;
     }
-    if (function_templates[ct].name != named)
+    if (function_templates[ct].name != index_of(named))
         return not_supported_because(
             n, rule, "the name is a class template's injected-class-name");
     /* ... or in the namespace its inline namespaces are members of

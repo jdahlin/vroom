@@ -31,7 +31,8 @@ namespace cplusplus
  * template's specialization ([temp.names]/1; decltype has no rules yet)
  */
 AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
-                                                 SyntaxRef n, EntityIndex &base,
+                                                 SyntaxRef n,
+                                                 Optional<sema::Declared> &base,
                                                  TokenIndex &id)
 {
     if (name.is(SyntaxKind::SimpleTemplateId)) {
@@ -42,7 +43,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
             return not_supported_because(
                 n, "class.derived",
                 "a base simple-template-id that does not name a class type");
-        base = type_table[t].entity;
+        base = declared_or_none(type_table[t].entity);
         return AnalysisResult::WellFormed;
     }
     if (name.is(SyntaxKind::ClassOrDecltype) &&
@@ -61,7 +62,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
             return not_supported_because(
                 n, "class.derived",
                 "a qualified base template-id that does not name a class type");
-        base = type_table[t].entity;
+        base = declared_or_none(type_table[t].entity);
         return AnalysisResult::WellFormed;
     }
     /* [class.derived]: class-or-decltype's decltype-specifier */
@@ -81,10 +82,10 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
             return not_supported_because(
                 n, "class.derived",
                 "a base decltype-specifier that does not denote a class type");
-        base = type_table[t.unqualified()].entity;
+        base = declared_or_none(type_table[t.unqualified()].entity);
         /* [impl.clang] a closure type's base (or another unnamed
            class's): its layout is not reported as clang names it yet */
-        if (!entity_table[base].name)
+        if (!entity_table[index_of(base)].name)
             return not_supported_because(n, "class.derived",
                                          "a base that is an unnamed class");
         return AnalysisResult::WellFormed;
@@ -237,11 +238,12 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
         if (name.is(SyntaxKind::BaseSpecifier))
             name = last_element(name.elements());
         TokenIndex id = 0;
-        EntityIndex base = 0;
+        Optional<sema::Declared> base;
         AnalysisResult named = AnalysisResult::WellFormed;
         size_t unsupported_before = unsupported.size();
         if (deduplicated[si].bits) {
-            base = type_table[deduplicated[si].unqualified()].entity;
+            base = declared_or_none(
+                type_table[deduplicated[si].unqualified()].entity);
             id = name.first_token();
         } else {
             ExpansionScope scope(*this, elements[si] != UINT32_MAX,
@@ -265,14 +267,14 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
            entries to class_bases */
         /* ([temp.inst]/2: also a specialization whose instantiation was
            deferred to the end of the class it was named in) */
-        complete_for_trait(class_of(base));
+        complete_for_trait(class_of(index_of(base)));
         /* (a member class declared with its specialization, deferred while
            an argument of that is being defined: a base requires it here,
            V8's struct SavedData : TemporaryRegisterScopeBase<Self>::SavedData)
          */
-        if (base && !entity_table[base].details().size)
-            define_deferred_member_class(class_of(base), true);
-        named_bases.append(base);
+        if (base && !entity_table[index_of(base)].details().size)
+            define_deferred_member_class(class_of(index_of(base)), true);
+        named_bases.append(index_of(base));
         named_ids.append(id);
     }
     entity_table.set(entity_table[c], &EntityDetails::first_base,
@@ -494,9 +496,11 @@ uint32_t SemanticAnalysis::base_subobjects(sema::Class c,
     return count;
 }
 
-uint32_t SemanticAnalysis::base_subobjects(sema::Class c,
-                                           EntityIndex base) const
+uint32_t
+SemanticAnalysis::base_subobjects(sema::Class c,
+                                  Optional<sema::Declared> base_declared) const
 {
+    EntityIndex base = index_of(base_declared);
     Optional<sema::Class> derived = as_class(c), of = as_class(base);
     if (!derived || !of)
         return 0;
@@ -728,7 +732,7 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
         uint32_t i = work.back();
         work.resize(work.size() - 1);
         EntityIndex of = nodes[i].of;
-        require_complete(of);
+        require_complete(declared_or_none(of));
         const Entity &x = entity_table[of];
         uint32_t count = x.details().base_count;
         auto first = edges.size();
@@ -909,11 +913,15 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
             entity_table[one].kind == Entity::Kind::ClassType &&
             entity_table[found].kind == Entity::Kind::ClassType &&
             entity_table[one].name == name &&
-            entity_table[found].name == name && class_template_of(one) &&
-            class_template_of(one) == class_template_of(found);
+            entity_table[found].name == name &&
+            class_template_of(declared_or_none(one)) &&
+            class_template_of(declared_or_none(one)) ==
+                class_template_of(declared_or_none(found));
         /* (direct bases that are the specializations: a name reached through another class has the access error) */
-        if (same_template && class_template_of(of) == class_template_of(one) &&
-            class_template_of(found_of) == class_template_of(found))
+        if (same_template &&
+            class_template_of(of) == class_template_of(declared_or_none(one)) &&
+            class_template_of(declared_or_none(found_of)) ==
+                class_template_of(declared_or_none(found)))
             continue;
         /* [impl.clang] declarations of types in different bases that
            denote the same type (a class, its injected-class-name, a
@@ -1463,7 +1471,8 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                 derived = true;
                 break;
             }
-            if (!derived && base_subobjects(class_of(enc), cur_class) > 0)
+            if (!derived &&
+                base_subobjects(class_of(enc), declared_or_none(cur_class)) > 0)
                 derived = true;
         }
         const auto walked_class = class_of(cur_class);

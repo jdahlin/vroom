@@ -1978,7 +1978,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 return not_supported_because(
                     n, "dcl.type.elab",
                     "an elaborated-type-specifier of an unhandled form");
-            if (alias_template_of(named))
+            if (alias_template_of(declared_or_none(named)))
                 return ill_formed(n,
                                   "an elaborated-type-specifier shall not "
                                   "name an alias template",
@@ -4433,7 +4433,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                defined here, though its argument is the class being defined
                (an incomplete argument is fine: D<E> in E, with D's member
                function bodies instantiated only when used, /4) */
-            EntityIndex done = 0;
+            Optional<sema::Declared> done;
             AnalysisResult r2 = define_class_outside(
                 SyntaxRef(), entity_table[record.entity].instantiation.index(),
                 done);
@@ -4555,7 +4555,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
     entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
     if (overloads) {
         /* another member function of the set, last in its chain */
-        EntityIndex last = last_overload(function_or_none(overloads), c);
+        EntityIndex last =
+            last_overload(function_or_none(overloads), scope_at(c));
         /* before the base's functions, if any */
         entity_table.set(entity_table[e], &EntityDetails::next_overload,
                          entity_table[last].details().next_overload);
@@ -5159,12 +5160,13 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
            static data member with an in-class initializer. */
         TemplateRef ct = class_template_for_deduction(declared_or_none(named));
         if (ct && !function_templates[ct].is_alias && !init.is_token()) {
-            EntityIndex deduced_c = 0;
+            Optional<sema::Declared> deduced_c;
             AnalysisResult cr = deduced_class(init, ct, deduced_c);
             if (cr != AnalysisResult::WellFormed)
                 return cr;
             if (deduced_c) {
-                type = add_cv(entity_table[deduced_c].type, type.cv());
+                type =
+                    add_cv(entity_table[index_of(deduced_c)].type, type.cv());
                 entity_table[e].type = type;
                 if (!declared_names.empty() &&
                     declared_names.back().entity == e)
@@ -5441,9 +5443,9 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
 AnalysisResult SemanticAnalysis::static_member_definition(
     SyntaxRef declaration, TokenIndex id, sema::Class qualifier,
     QualifiedType type, const Specified &s, bool definition,
-    EntityIndex &declared_entity)
+    Optional<sema::Declared> &declared_entity)
 {
-    declared_entity = 0;
+    declared_entity = {};
     if (at_block_scope() || function_state.active)
         return not_supported_because(
             declaration, "class.static.data",
@@ -5518,7 +5520,7 @@ AnalysisResult SemanticAnalysis::static_member_definition(
        of the template's member: its chain starts here */
     if (specialization_declares_member)
         entity_table[e].first_declaration = entity_table[e].last_declaration;
-    declared_entity = e;
+    declared_entity = declared_or_none(e);
     declare_name(declaration, declared_of(e), id, type, declarations_claimable);
     return AnalysisResult::WellFormed;
 }

@@ -522,7 +522,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     s.typedef_ = true;
     s.type = t.type;
     s.has_type = true;
-    EntityIndex declared = {};
+    Optional<sema::Declared> declared;
     return declare(n, t.name, Entity::Kind::TypedefName, t.type, s,
                    ExceptionSpecification{}, false, false, declared);
 }
@@ -649,9 +649,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        here: the same entity bound in this scope */
     if (found.unknown && !found.ambiguous && held && !defining_class &&
         is_namespace(declared_or_none(q.entity)) &&
-        !function_template_of(held) &&
-        (class_template_of(held) || alias_template_of(held) ||
-         variable_template_of(held))) {
+        !function_template_of(declared_or_none(held)) &&
+        (class_template_of(declared_or_none(held)) ||
+         alias_template_of(declared_or_none(held)) ||
+         variable_template_of(declared_or_none(held)))) {
         EntityIndex prior = entity_table.find(current_scope, name);
         /* [namespace.udecl]/14: a declaration of the name in this
            namespace conflicts with the target (no overloading of a class,
@@ -679,8 +680,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (found.unknown && !found.ambiguous && held && defining_class &&
         !is_namespace(declared_or_none(q.entity)) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType &&
-        !function_template_of(held) &&
-        (class_template_of(held) || alias_template_of(held))) {
+        !function_template_of(declared_or_none(held)) &&
+        (class_template_of(declared_or_none(held)) ||
+         alias_template_of(declared_or_none(held)))) {
         bool amb = false;
         if (base_step(class_or_none(scope_of(defining_class)),
                       class_of(q.entity), amb)) {
@@ -723,7 +725,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     if (found.unknown && !found.ambiguous && held &&
         ((!defining_class && is_namespace(declared_or_none(q.entity)) &&
-          function_template_of(held)) ||
+          function_template_of(declared_or_none(held))) ||
          class_base_template_using)) {
         sema::Scope scope = current_scope;
         if (defining_class)
@@ -766,7 +768,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 return not_supported_because(
                     n, "over",
                     "a template name using over a non-function declaration");
-            } else if (!function_template_of(prior) &&
+            } else if (!function_template_of(declared_or_none(prior)) &&
                        !member_function_template_of(prior)) {
                 /* a name whose function templates are all unusable (it
                    also names something calls of them cannot resolve)
@@ -1082,7 +1084,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 /* the name is a base's already (another using-declaration) */
                 return using_join_chains(n, t, c, name, function_of(own),
                                          function_of(e));
-            EntityIndex last = last_overload(function_or_none(own), c);
+            EntityIndex last =
+                last_overload(function_or_none(own), scope_at(c));
             if (entity_table[last].details().next_overload == e) {
                 /* [namespace.udecl]/9: again */
                 used(t, e);
@@ -1145,7 +1148,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         if (kind == Entity::Kind::Function &&
             entity_table[prior].held_by_template &&
             is_namespace(declared_or_none(scope)) &&
-            function_template_of(prior)) {
+            function_template_of(declared_or_none(prior))) {
             OwnedArray<EntityIndex> functions;
             overload_set(function_or_none(e), functions);
             for (EntityIndex f : functions) {

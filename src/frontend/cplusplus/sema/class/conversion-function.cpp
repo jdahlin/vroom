@@ -598,7 +598,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
                     !entity_table[owner].details().size)
                     continue;
             }
-            EntityIndex spec = 0;
+            Optional<sema::Declared> spec;
             SubstitutionMark mark = mark_substitution();
             substituting++;
             unevaluated++;
@@ -658,7 +658,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 continue;
             if (r != AnalysisResult::WellFormed || !spec)
                 return false;
-            candidates.append(spec);
+            candidates.append(index_of(spec));
         }
     }
     return true;

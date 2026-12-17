@@ -1623,7 +1623,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                holds for it, which class_template_of resolves) */
             if (!found.entity && !found.ambiguous && found.unknown_entity &&
                 entity_table[found.unknown_entity].held_by_template &&
-                class_template_of(found.unknown_entity))
+                class_template_of(declared_or_none(found.unknown_entity)))
                 type_specifier_end = after_name;
         }
         for (TokenIndex t = start; t < declaration.end_token(); t++) {
@@ -1854,10 +1854,11 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             if (!declared_by(declared_of(found), declaration) &&
                 !(hold_ill_formed &&
                   (entity_table[found].kind == Entity::Kind::Function ||
-                   variable_template_of(found) ||
+                   variable_template_of(declared_or_none(found)) ||
                    /* [impl.clang] an ill-formed partial specialization
                       leaves the class template as it was */
-                   (class_template && class_template_of(found))))) {
+                   (class_template &&
+                    class_template_of(declared_or_none(found)))))) {
                 entity_table[found].kind = Entity::Kind::None;
                 if (by_template)
                     entity_table[found].held_by_template = true;
@@ -1999,7 +2000,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
         m.namespace_qualifier = scope.entity;
         return AnalysisResult::WellFormed;
     }
-    require_complete(scope.entity);
+    require_complete(declared_or_none(scope.entity));
     const Entity &c = entity_table[scope.entity];
     if (c.kind != Entity::Kind::ClassType ||
         (!entity_table[scope.entity].details().size && !own_member_friend))

@@ -110,11 +110,12 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
     for (sema::Scope k = c; entity_table[k].kind == Entity::Kind::ClassType;
          k = k.parent())
         if (EntityIndex member = entity_table.find(k, name))
-            if (class_template_of(member)) {
+            if (class_template_of(declared_or_none(member))) {
                 befriend_template(
-                    c,
-                    declared_of(
-                        function_templates[class_template_of(member)].entity));
+                    c, declared_of(
+                           function_templates[class_template_of(
+                                                  declared_or_none(member))]
+                               .entity));
                 return AnalysisResult::WellFormed;
             }
     EntityIndex space = c.scope().innermost_namespace();
@@ -136,7 +137,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
     if (EntityIndex prior = entity_table.find(space, name)) {
         /* a class template of the namespace: its name is held
            (class_template_of); anything else bound there is not analysed */
-        if (!class_template_of(prior) ||
+        if (!class_template_of(declared_or_none(prior)) ||
             entity_table.bound_by_using(space, name))
             return not_supported_because(n, "temp.friend",
                                          "a friend class template whose name "
@@ -182,13 +183,15 @@ SemanticAnalysis::friend_member_template(sema::Class c, TemplateDeclaration n,
         prior = entity_table.find(
             ns.entity,
             tokens.identifier(first_element(elaborated.elements(2)).token()));
-    if (!prior || !class_template_of(prior))
+    if (!prior || !class_template_of(declared_or_none(prior)))
         return not_supported_because(n, "temp.friend",
                                      "a friend member template of a class "
                                      "that declares no class template of its "
                                      "name");
     befriend_template(
-        c, declared_of(function_templates[class_template_of(prior)].entity));
+        c, declared_of(
+               function_templates[class_template_of(declared_or_none(prior))]
+                   .entity));
     return AnalysisResult::WellFormed;
 }
 
@@ -254,14 +257,15 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
         EntityIndex found = q.entity;
         if (!found)
             found = q.unknown_entity;
-        if (found && class_template_of(found)) {
+        if (found && class_template_of(declared_or_none(found))) {
             befriend_template(
-                c, declared_of(
-                       function_templates[class_template_of(found)].entity));
+                c, declared_of(function_templates[class_template_of(
+                                                      declared_or_none(found))]
+                                   .entity));
             return AnalysisResult::WellFormed;
         }
     }
-    if (!prior || !class_template_of(prior) ||
+    if (!prior || !class_template_of(declared_or_none(prior)) ||
         entity_table.bound_by_using(scope, name))
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template naming "
@@ -301,12 +305,12 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
                                           SyntaxElement id)
 {
     LookupResult found;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (!template_id_name(id, found, named) || found.ambiguous || !named)
         return not_supported_because(n, "temp.friend",
                                      "a friend member of a dependent type with "
                                      "an unresolved template-id");
-    TemplateRef ct = class_template_of(named);
+    TemplateRef ct = class_template_of(declared_or_none(index_of(named)));
     if (!ct)
         return not_supported_because(
             n, "temp.friend",
@@ -835,7 +839,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                         "a friend template named through a "
                         "using-declaration");
                 if (held && !in_namespace)
-                    held = member_templates_of(held);
+                    held = member_templates_of(declared_or_none(held));
                 if (!held)
                     return not_supported_because(
                         n, "temp.friend",

@@ -105,7 +105,7 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
         lk.kind == Type::Kind::Function || lk.kind == Type::Kind::Array;
     if (!void_operand && !unassignable) {
         if (lk.kind == Type::Kind::ClassType) {
-            require_complete(lk.entity);
+            require_complete(declared_or_none(lk.entity));
             if (!entity_table[lk.entity].details().size)
                 return not_supported_because(n, "expr.ass",
                                              "an assignability trait whose "
@@ -185,7 +185,8 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
         }
         if (from.type.unqualified() &&
             type_table[from.type.unqualified()].kind == Type::Kind::ClassType) {
-            require_complete(type_table[from.type.unqualified()].entity);
+            require_complete(
+                declared_or_none(type_table[from.type.unqualified()].entity));
             const sema::Class uc =
                 class_of(type_table[from.type.unqualified()].entity);
             if (!uc.size())

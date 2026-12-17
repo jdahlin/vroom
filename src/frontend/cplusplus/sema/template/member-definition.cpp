@@ -830,7 +830,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         }
     }
     LookupResult x;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     EntityIndex owner_cls = {};
     if (specialized_owner)
         owner_cls = specialized_owner.value();
@@ -862,9 +862,9 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         x = lookup_qualified(scope_at(owner_cls),
                              tokens.identifier(tname.token()),
                              LookupFilter::Any);
-        named = x.unknown_entity;
+        named = declared_or_none(x.unknown_entity);
         if (!named)
-            named = x.entity;
+            named = declared_or_none(x.entity);
         if (x.ambiguous || !named)
             return not_supported_because(
                 n, "temp.mem.func",
@@ -874,16 +874,16 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             n, "temp.mem.func",
             "a member definition whose template-id is not resolved");
     }
-    TemplateRef ct = class_template_of(named);
+    TemplateRef ct = class_template_of(declared_or_none(index_of(named)));
     if (!ct) {
         AnalysisResult refused = not_supported(n, "temp.mem.func");
         if (SyntaxElement template_name =
                 id.simple_template_id().template_name())
             template_name_detail(template_name.token(), x,
-                                 declared_or_none(named));
+                                 declared_or_none(index_of(named)));
         return refused;
     }
-    if (function_templates[ct].name != named)
+    if (function_templates[ct].name != index_of(named))
         return not_supported_because(
             n, "temp.mem.func",
             "the name is a class template's injected-class-name");
@@ -1887,14 +1887,15 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
        qualifier's X<T> names for these arguments */
     SyntaxRef y_id = path.names[level];
     LookupResult found;
-    EntityIndex held = 0;
+    Optional<sema::Declared> held;
     if (!template_id_name(y_id, found, held, optional_scope(c)))
         return member_definition_unsupported(o.declaration, recorded,
                                              refusals_before);
-    TemplateRef yt = class_template_of(held);
-    if (!yt || function_templates[yt].name != held ||
+    TemplateRef yt = class_template_of(declared_or_none(index_of(held)));
+    if (!yt || function_templates[yt].name != index_of(held) ||
         function_templates[yt].primary || !function_templates[yt].is_class ||
-        !function_templates[yt].definition || entity_table[held].enclosing != c)
+        !function_templates[yt].definition ||
+        entity_table[index_of(held)].enclosing != c)
         return member_definition_unsupported(o.declaration, recorded,
                                              refusals_before);
     /* [temp.expl.spec]/16: Y explicitly specialized for this specialization
@@ -2250,7 +2251,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
                                  first);
     leave_instantiation(context);
     EntityIndex held = entity_table.find(c, name);
-    TemplateRef declared = class_template_of(held);
+    TemplateRef declared = class_template_of(declared_or_none(held));
     if (r != AnalysisResult::WellFormed || !held || !declared ||
         function_templates[declared].name != held ||
         function_templates[declared].primary ||
@@ -2420,7 +2421,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         EntityIndex named = entity_table.find(c, tokens.identifier(m.id));
         held = named;
         if (held)
-            held = member_templates_of(held);
+            held = member_templates_of(declared_or_none(held));
         /* [dcl.meaning]/1: of a defined class, a name it has no member
            template of (none at all, or no template) is no previously
            declared member; one whose declaration was not analysed stays
