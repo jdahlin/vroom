@@ -239,7 +239,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
                           "an anonymous struct or class shall be a class "
                           "member",
                           "class.union.anon");
-    if (in_namespace && !s.static_ && !within_unnamed_namespace(scope_at(c)))
+    if (in_namespace && !s.static_ && !scope_at(c).within_unnamed_namespace())
         return ill_formed(n,
                           "an anonymous union declared in a namespace shall "
                           "be declared static",
@@ -795,7 +795,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     !entity_table.find(q.entity, f.name))
                     friend_introduced = true;
             if (friend_introduced &&
-                namespace_encloses(current_scope, scope_at(q.entity))) {
+                current_scope.encloses(scope_at(q.entity))) {
                 found.entity = {};
                 found.found_in = q.entity;
             }
@@ -809,13 +809,12 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 !entity_table[found.entity].defined &&
                 entity_table.bound_by_using(q.entity,
                                             tokens.identifier(head_name)) &&
-                namespace_encloses(
-                    current_scope,
+                current_scope.encloses(
                     scope_at(entity_table[found.entity].enclosing)))
                 nominated = found.found_in =
                     entity_table[found.entity].enclosing;
             if (friend_introduced &&
-                namespace_encloses(current_scope, scope_at(q.entity))) {
+                current_scope.encloses(scope_at(q.entity))) {
                 scope = q.entity;
             } else {
                 /* [class.pre]/3: in a namespace that does not enclose the
@@ -823,7 +822,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    using-declaration binds there too: clang's "cannot
                    define or redeclare 'H' here") */
                 if (definite && found.entity && is_namespace(current_scope) &&
-                    !namespace_encloses(current_scope, scope_at(q.entity)))
+                    !current_scope.encloses(scope_at(q.entity)))
                     return ill_formed_at_token(head_name,
                                                "a qualified class definition "
                                                "shall appear in a namespace "
@@ -847,8 +846,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 if (directly && current_scope == found.found_in) {
                     VTRY(r, extra_qualification(head_name));
                 } else if (directly &&
-                           !namespace_encloses(current_scope,
-                                               scope_at(found.found_in))) {
+                           !current_scope.encloses(scope_at(found.found_in))) {
                     /* [class.pre]/3: "the class-specifier shall appear in a
                        namespace enclosing the previous declaration" */
                     return ill_formed_at_token(head_name,
@@ -869,8 +867,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                         "nominated namespace",
                         "class.pre");
                 } else if (!directly ||
-                           !namespace_encloses(current_scope,
-                                               scope_at(found.found_in))) {
+                           !current_scope.encloses(scope_at(found.found_in))) {
                     entity_table[found.entity].kind = Entity::Kind::None;
                     note_held(found.entity);
                     entity_table.set(entity_table[found.entity],
@@ -938,7 +935,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         if (!c)
             c = new_class(name, scope_at(scope));
         entity_table[c].linkage_of_name = Entity::Linkage::External;
-        if (within_unnamed_namespace(scope_at(scope)))
+        if (scope_at(scope).within_unnamed_namespace())
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
@@ -1088,7 +1085,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            class's is its enclosing class's */
         /* [basic.link]/4: a named class of namespace scope has the
            linkage of its namespace */
-        if (is_namespace(scope) && within_unnamed_namespace(scope_at(scope)))
+        if (is_namespace(scope) && scope_at(scope).within_unnamed_namespace())
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
         else if (is_namespace(scope))
             entity_table[c].linkage_of_name = Entity::Linkage::External;
@@ -2261,7 +2258,7 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
        linkage; [basic.link]/8: one of a block scope none */
     if (is_namespace(scope)) {
         entity_table[c].linkage_of_name = Entity::Linkage::External;
-        if (within_unnamed_namespace(scope_at(scope)))
+        if (scope_at(scope).within_unnamed_namespace())
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
     } else if (!scope.global() &&
                entity_table[scope].kind == Entity::Kind::ClassType) {

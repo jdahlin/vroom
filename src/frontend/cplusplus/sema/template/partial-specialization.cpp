@@ -769,9 +769,9 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
            (a member's: its class's, [temp.class.spec]/6) */
         EntityIndex home = ns.entity;
         if (is_class_entity(home) && is_namespace(current_scope))
-            home = enclosing_namespace(scope_at(home));
+            home = scope_at(home).innermost_namespace();
         if (is_namespace(home) && is_namespace(current_scope) &&
-            !namespace_encloses(current_scope, scope_at(home)) &&
+            !current_scope.encloses(scope_at(home)) &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(n,
                               "a specialization shall be declared in a "
@@ -852,10 +852,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        may be defined; found through a using-directive) */
     if (!declared_in_scope_of(function_templates[ct].entity, scope_at(outer)) &&
         !(is_namespace(outer) &&
-          namespace_encloses(
-              scope_at(outer),
-              scope_at(
-                  entity_table[function_templates[ct].entity].enclosing)))) {
+          scope_at(outer).encloses(scope_at(
+              entity_table[function_templates[ct].entity].enclosing)))) {
         /* [temp.class.spec]/6, [temp.expl.spec]/2: a member class
            template's specialization in another class, where the primary
            may not be defined (clang: "... not in class 'A' or an

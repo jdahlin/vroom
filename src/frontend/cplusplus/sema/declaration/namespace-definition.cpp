@@ -245,7 +245,7 @@ sema::Namespace SemanticAnalysis::declare_namespace(uint32_t name,
        directly or indirectly within an unnamed namespace has internal
        linkage.  All other namespaces have external linkage." */
     made.declare_linkage(Entity::Linkage::External);
-    if (within_unnamed_namespace(made))
+    if (scope_at(made).within_unnamed_namespace())
         made.declare_linkage(Entity::Linkage::Internal);
     if (name)
         entity_table.bind(scope, name, made);

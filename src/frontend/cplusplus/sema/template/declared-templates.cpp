@@ -2737,7 +2737,7 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
         entity_table.make(Entity::Kind::TemplateEntity, name, outer);
     entity_table[t].template_record = TemplateRef::at(index);
     entity_table[t].linkage_of_name = Entity::Linkage::External;
-    if (within_unnamed_namespace(scope_at(outer)))
+    if (scope_at(outer).within_unnamed_namespace())
         entity_table[t].linkage_of_name = Entity::Linkage::Internal;
     entity_table.add_declaration(t, n);
     FunctionTemplate record;

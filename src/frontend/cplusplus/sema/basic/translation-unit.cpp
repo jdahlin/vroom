@@ -463,7 +463,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            already declared in the namespace and the definition appears
            after the point of declaration in a namespace that encloses the
            declaration's namespace." */
-        if (!namespace_encloses(current_scope, scope_at(scope)))
+        if (!current_scope.encloses(scope_at(scope)))
             return ill_formed_at_token(id,
                                        "a member of a namespace defined "
                                        "outside it shall be defined in a "
@@ -1074,7 +1074,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        internal linkage above and that is the name of a variable; or a
        function; ... has its linkage determined as follows: if the enclosing
        namespace has internal linkage, the name has internal linkage" */
-    bool in_unnamed = within_unnamed_namespace(scope_at(scope));
+    bool in_unnamed = scope_at(scope).within_unnamed_namespace();
     /* [dcl.link]/1 [impl.clang]: a name of C language linkage keeps its
        external linkage there, its symbol the name */
     if (in_unnamed && implied == Entity::Linkage::External && !c_language)
@@ -1419,7 +1419,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     EntityIndex home = scope;
     if (!is_namespace(scope) &&
         entity_table[scope].kind != Entity::Kind::ClassType)
-        home = enclosing_namespace(scope_at(scope));
+        home = scope_at(scope).innermost_namespace();
     OwnedArray<EntityIndex> introduced;
     overload_set(prior, introduced);
     for (EntityIndex f : introduced)
@@ -1675,7 +1675,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
 {
     uint32_t name = tokens.identifier(id);
     EntityIndex block = current_scope;
-    EntityIndex space = enclosing_namespace(scope_at(block));
+    EntityIndex space = scope_at(block).innermost_namespace();
     const bool enable_if =
         (s.gnu_flags | declarator_flags).has(GnuFlag::EnableIf);
     /* [dcl.stc]/4: "There can be no static function declarations within a
@@ -1876,7 +1876,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
            it is the specialization's, as a local variable of such a type */
         made.argument_bound = kind == Entity::Kind::Function && argument_named;
         /* [basic.link]/4: within an unnamed namespace, internal */
-        if (within_unnamed_namespace(scope_at(space)))
+        if (scope_at(space).within_unnamed_namespace())
             made.linkage_of_name = Entity::Linkage::Internal;
         /* [dcl.link]/5 */
         if (c_language && !(kind == Entity::Kind::Function &&

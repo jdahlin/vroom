@@ -349,12 +349,12 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
        namespace) */
     EntityIndex namespace_appeared_in = current_scope;
     if (current_scope == template_member_scope)
-        namespace_appeared_in = enclosing_namespace(current_scope);
+        namespace_appeared_in = current_scope.innermost_namespace();
     EntityIndex namespace_of_previous_declaration =
-        enclosing_namespace(scope_at(entity_table[enumeration].enclosing));
+        scope_at(entity_table[enumeration].enclosing).innermost_namespace();
     if (!appears_in_namespace ||
-        !namespace_encloses(scope_at(namespace_appeared_in),
-                            scope_at(namespace_of_previous_declaration)))
+        !scope_at(namespace_appeared_in)
+             .encloses(scope_at(namespace_of_previous_declaration)))
         return ill_formed_at_token(
             at,
             "an enum-specifier with a qualified enum-head-name shall appear "
@@ -380,7 +380,7 @@ sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
     x.access = declaration_access;
     if (is_namespace(scope)) {
         x.linkage_of_name = Entity::Linkage::External;
-        if (within_unnamed_namespace(scope_at(scope)))
+        if (scope_at(scope).within_unnamed_namespace())
             x.linkage_of_name = Entity::Linkage::Internal;
     } else if (defining_class) {
         x.linkage_of_name =

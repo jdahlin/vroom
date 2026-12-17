@@ -26,6 +26,8 @@ namespace cplusplus::sema
 {
 
 /* what every declared entity has */
+class Scope;
+
 class Declared
 {
   public:
@@ -40,7 +42,7 @@ class Declared
     }
     uint32_t name() const;
     /* the class, namespace, function or block it is declared in */
-    EntityIndex enclosing() const;
+    Scope enclosing() const;
     QualifiedType type() const;
     /* [class.access]: a member's */
     Access access() const;
@@ -174,6 +176,20 @@ class Scope : public Declared
     {
         return !id;
     }
+    /* a default-constructed one is the global scope: nothing here reads
+       the context for it */
+    /* the scope this one is declared in; of the global scope, itself */
+    Scope parent() const;
+    /* [basic.scope.namespace], the global scope included */
+    bool namespace_scope() const;
+    /* [basic.scope.class] */
+    bool class_scope() const;
+    /* this namespace scope, or the innermost namespace enclosing it */
+    Scope innermost_namespace() const;
+    /* whether inner is this scope or one nested in it */
+    bool encloses(Scope inner) const;
+    /* [basic.link]/4 */
+    bool within_unnamed_namespace() const;
 
   protected:
     using Declared::Declared;

@@ -115,7 +115,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
                     c, function_templates[class_template_of(member)].entity);
                 return AnalysisResult::WellFormed;
             }
-    EntityIndex space = enclosing_namespace(c);
+    EntityIndex space = scope_at(c).innermost_namespace();
     /* ([ext.microsoft] clang looks for the template outside the namespace
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
@@ -387,7 +387,8 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
                           "temp.friend");
     uint32_t index = 0, first = 0;
     EntityIndex scope = 0;
-    VTRY(sr, template_parameter_scope(n, parameters, enclosing_namespace(c), 0,
+    VTRY(sr, template_parameter_scope(n, parameters,
+                                      scope_at(c).innermost_namespace(), 0,
                                       index, scope, first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
@@ -497,7 +498,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     /* for a function, a scope in s (whose parameters the declarator then
        analyses there, [basic.lookup.qual]/3, keeping the parameters' names
        as a member template's out-of-class definition does) */
-    EntityIndex outer = enclosing_namespace(scope_at(f.granting));
+    EntityIndex outer = scope_at(f.granting).innermost_namespace();
     if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
         outer = s;
     const sema::ScopeDeclaration scope = new_block_scope(scope_at(outer));
@@ -865,7 +866,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
     size_t records = function_templates.size();
     AnalysisResult r{};
     {
-        ScopedValue in_scope(current_scope, scope_at(enclosing_namespace(c)));
+        ScopedValue in_scope(current_scope,
+                             scope_at(scope_at(c).innermost_namespace()));
         ScopedValue in_class(defining_class, c);
         ScopedValue allowed(friend_allowed, true);
         r = function_template_definition(n, inner);

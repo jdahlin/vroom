@@ -85,7 +85,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     AnalysisResult head{};
     {
         ScopedValue no_class(defining_class, {});
-        ScopedValue in_scope(current_scope, scope_at(enclosing_namespace(c)));
+        ScopedValue in_scope(current_scope,
+                             scope_at(scope_at(c).innermost_namespace()));
         head = template_head_parameters(n, parameters, true, true, true, true);
     }
     if (head != AnalysisResult::WellFormed)

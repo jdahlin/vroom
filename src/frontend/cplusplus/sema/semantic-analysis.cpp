@@ -191,24 +191,23 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
 bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
                                               EntityIndex target) const
 {
-    if (!is_namespace(scope) ||
-        namespace_encloses(scope_at(scope), scope_at(target)))
+    if (!is_namespace(scope) || scope_at(scope).encloses(scope_at(target)))
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
-                           return namespace_encloses(scope_at(scope),
-                                                     scope_at(u.nominated));
+                           return scope_at(scope).encloses(
+                               scope_at(u.nominated));
                        });
 }
 
 bool SemanticAnalysis::unparsed_may_declare_visible(
     uint32_t name, const OwnedArray<EntityIndex> &spaces) const
 {
-    EntityIndex here = enclosing_namespace(current_scope);
+    EntityIndex here = current_scope.innermost_namespace();
     auto visible = [&](EntityIndex scope) {
         return unparsed_scope_reaches(scope_at(scope), here) ||
                std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
-                   return namespace_encloses(scope_at(scope), scope_at(s));
+                   return scope_at(scope).encloses(scope_at(s));
                });
     };
     return std::any_of(
@@ -226,7 +225,7 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
        namespace that defines it) */
     EntityIndex target = nominated;
     if (!is_namespace(target))
-        target = enclosing_namespace(scope_at(target));
+        target = scope_at(target).innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {
         if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
@@ -236,16 +235,15 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            definition, or target reaches its own namespace by a
            using-directive (X::X() at the global scope declares no X of
            N::N) */
-        bool strictly_enclosing =
-            is_namespace(u.scope) && u.scope != target &&
-            namespace_encloses(scope_at(u.scope), scope_at(target));
+        bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
+                                  scope_at(u.scope).encloses(scope_at(target));
         if (!strictly_enclosing)
             return true;
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
-            if (namespace_encloses(scope_at(target), scope_at(d.scope)) &&
-                namespace_encloses(scope_at(u.scope), scope_at(d.nominated)))
+            if (scope_at(target).encloses(scope_at(d.scope)) &&
+                scope_at(u.scope).encloses(scope_at(d.nominated)))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)
             if (tokens[t].kind == TokenKind::Keyword &&

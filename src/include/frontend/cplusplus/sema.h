@@ -4301,7 +4301,6 @@ class SemanticAnalysis
     /* [basic.scope.namespace]: whether s is a namespace (0: the global
        one), and the innermost namespace that encloses the scope s */
     bool is_namespace(EntityIndex s) const;
-    EntityIndex enclosing_namespace(sema::Scope s) const;
     /* whether analysis is at block scope (in a function's body or its
        parameters) */
     bool at_block_scope() const
@@ -4312,8 +4311,6 @@ class SemanticAnalysis
     /* define_template_member's scope of the template-parameters' names,
        which stands for the class template's namespace */
     EntityIndex template_member_scope = 0;
-    /* whether namespace inner is n or is enclosed by it */
-    bool namespace_encloses(sema::Scope n, sema::Scope inner) const;
     /* [namespace.memdef]/3: whether the entity e, a member of namespace n or
        of an inline namespace n contains (transitively), is declared in
        scope (a specialization of a template is declared there) */
@@ -4716,9 +4713,6 @@ class SemanticAnalysis
     /* [basic.link]/4.3: whether t is (an array of) an unnamed class
        without a typedef name for linkage purposes */
     bool unnamed_class_object(QualifiedType t) const;
-    /* [basic.link]/4: whether the namespace n is an unnamed namespace or
-       declared directly or indirectly within one */
-    bool within_unnamed_namespace(sema::Scope n) const;
     /* [namespace.udir]: the using-directives, each in the scope (a
        namespace or a block) it appears in; an unnamed namespace's implied
        one ([namespace.unnamed]/1) and an inline namespace's

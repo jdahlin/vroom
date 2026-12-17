@@ -174,7 +174,7 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
             space = entity_table[named].enclosing;
         if (space &&
             entity_table[space].kind == Entity::Kind::NamespaceEntity &&
-            !namespace_encloses(current_scope, scope_at(space)))
+            !current_scope.encloses(scope_at(space)))
             return ill_formed(n,
                               "an explicit specialization of a variable "
                               "template shall be declared in a namespace "
@@ -202,7 +202,7 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
     EntityIndex space = entity_table[named_class].enclosing;
     while (space && entity_table[space].kind != Entity::Kind::NamespaceEntity)
         space = entity_table[space].enclosing;
-    if (space && !namespace_encloses(current_scope, scope_at(space)))
+    if (space && !current_scope.encloses(scope_at(space)))
         return ill_formed(n,
                           "an explicit specialization of a member shall be "
                           "declared in a namespace that encloses the class",
@@ -1565,7 +1565,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
         home = entity_table[home].enclosing;
     /* (the type and the namespace are still checked, as clang does)
        [impl.clang] */
-    if (specialized && !namespace_encloses(current_scope, scope_at(home)))
+    if (specialized && !current_scope.encloses(scope_at(home)))
         return ill_formed_at_token(
             id.first_token(),
             "an explicit instantiation outside the enclosing namespaces",
@@ -1582,7 +1582,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
              EntityDetails::InstantiationKind::None &&
          entity_table[e].details().explicitly_instantiated !=
              EntityDetails::InstantiationKind::Declaration) ||
-        (!namespace_encloses(current_scope, scope_at(home)) &&
+        (!current_scope.encloses(scope_at(home)) &&
          /* ([impl.clang] anywhere before C++11:
             qualified_variable_specialization_id) */
          tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
@@ -2063,7 +2063,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     bool qualified = false;
     EntityIndex owner_scope = current_scope;
     if (friend_of)
-        owner_scope = enclosing_namespace(scope_at(friend_of));
+        owner_scope = scope_at(friend_of).innermost_namespace();
     /* [temp.expl.spec]/2 (CWG727): in a class's member-specification the
        member templates are the class's own */
     EntityIndex member_of = m.qualifier;
@@ -2109,8 +2109,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         /* [temp.explicit]/3: in an enclosing namespace of the template */
         /* ([impl.clang] before C++11 an instantiation from another
            namespace is accepted) */
-        if (!friend_of &&
-            !namespace_encloses(current_scope, scope_at(owner_scope)) &&
+        if (!friend_of && !current_scope.encloses(scope_at(owner_scope)) &&
             (specialization ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
             return ill_formed_at_token(
@@ -2686,7 +2685,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
         while (home && !is_namespace(home))
             home = entity_table[home].enclosing;
         bool enclosing = is_namespace(current_scope) &&
-                         namespace_encloses(current_scope, scope_at(home));
+                         current_scope.encloses(scope_at(home));
         if (!enclosing && is_namespace(current_scope) &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return ill_formed(n,

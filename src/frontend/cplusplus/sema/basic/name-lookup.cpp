@@ -32,26 +32,6 @@ bool SemanticAnalysis::is_namespace(EntityIndex s) const
     return !s || entity_table[s].kind == Entity::Kind::NamespaceEntity;
 }
 
-EntityIndex SemanticAnalysis::enclosing_namespace(sema::Scope s_scope) const
-{
-    EntityIndex s = s_scope;
-    while (!is_namespace(s))
-        s = entity_table[s].enclosing;
-    return s;
-}
-
-bool SemanticAnalysis::namespace_encloses(sema::Scope n,
-                                          sema::Scope inner_scope) const
-{
-    EntityIndex inner = inner_scope;
-    for (;; inner = entity_table[inner].enclosing) {
-        if (inner == n)
-            return true;
-        if (!inner)
-            return false;
-    }
-}
-
 bool SemanticAnalysis::declared_in_scope_of(EntityIndex e,
                                             sema::Scope scope) const
 {
@@ -67,21 +47,9 @@ bool SemanticAnalysis::declared_in_scope_of(EntityIndex e,
 EntityIndex SemanticAnalysis::common_namespace(EntityIndex a,
                                                EntityIndex b) const
 {
-    while (!namespace_encloses(scope_at(a), scope_at(b)))
+    while (!scope_at(a).encloses(scope_at(b)))
         a = entity_table[a].enclosing;
     return a;
-}
-
-/* [basic.link]/4: "An unnamed namespace or a namespace declared directly
-   or indirectly within an unnamed namespace has internal linkage." */
-bool SemanticAnalysis::within_unnamed_namespace(sema::Scope n_scope) const
-{
-    EntityIndex n = n_scope;
-    for (; n; n = entity_table[n].enclosing)
-        if (entity_table[n].kind == Entity::Kind::NamespaceEntity &&
-            !entity_table[n].name)
-            return true;
-    return false;
 }
 
 /*
@@ -492,7 +460,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (entity_table[s].has_using_directive && !closure_cached) {
-            EntityIndex from = enclosing_namespace(scope_at(s));
+            EntityIndex from = scope_at(s).innermost_namespace();
             /* the directives of s, and of each namespace they nominate
                (visible grows as they are added) */
             size_t next = visible.size();
@@ -967,7 +935,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                                        bool complete) const
 {
     auto add_namespace = [&](EntityIndex scope) {
-        EntityIndex n = enclosing_namespace(scope_at(scope));
+        EntityIndex n = scope_at(scope).innermost_namespace();
         for (EntityIndex other : namespaces)
             if (other == n)
                 return;

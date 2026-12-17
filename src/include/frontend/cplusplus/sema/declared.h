@@ -18,9 +18,46 @@ inline uint32_t Declared::name() const
 {
     return entity().name;
 }
-inline EntityIndex Declared::enclosing() const
+inline Scope Declared::enclosing() const
 {
-    return entity().enclosing;
+    return analysis->scope_at(entity().enclosing);
+}
+inline Scope Scope::parent() const
+{
+    if (global())
+        return *this;
+    return enclosing();
+}
+inline bool Scope::namespace_scope() const
+{
+    return global() || entity().kind == Entity::Kind::NamespaceEntity;
+}
+inline bool Scope::class_scope() const
+{
+    return !global() && entity().kind == Entity::Kind::ClassType;
+}
+inline Scope Scope::innermost_namespace() const
+{
+    Scope at = *this;
+    while (!at.namespace_scope())
+        at = at.parent();
+    return at;
+}
+inline bool Scope::encloses(Scope inner) const
+{
+    for (;; inner = inner.parent()) {
+        if (inner == *this)
+            return true;
+        if (inner.global())
+            return false;
+    }
+}
+inline bool Scope::within_unnamed_namespace() const
+{
+    for (Scope at = *this; !at.global(); at = at.parent())
+        if (at.namespace_scope() && !at.name())
+            return true;
+    return false;
 }
 inline QualifiedType Declared::type() const
 {
@@ -36,8 +73,7 @@ inline bool Declared::defined() const
 }
 inline bool Function::member() const
 {
-    return enclosing() &&
-           analysis->entity_table[enclosing()].kind == Entity::Kind::ClassType;
+    return enclosing().class_scope();
 }
 inline bool Function::nonstatic_member() const
 {
@@ -158,12 +194,12 @@ inline void ScopeDeclaration::declare_template_scope() const
 }
 inline bool Variable::static_member() const
 {
-    return enclosing() &&
-           analysis->entity_table[enclosing()].kind == Entity::Kind::ClassType;
+    return enclosing().class_scope();
 }
 inline bool Variable::parameter() const
 {
-    return enclosing() && analysis->entity_table[enclosing()].parameter_scope;
+    return !enclosing().global() &&
+           analysis->entity_table[enclosing()].parameter_scope;
 }
 inline uint32_t Pack::size() const
 {
