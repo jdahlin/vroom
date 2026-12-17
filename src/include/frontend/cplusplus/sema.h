@@ -3722,7 +3722,7 @@ class SemanticAnalysis
     AnalysisResult template_simple_declaration(TemplateDeclaration t,
                                                SimpleDeclaration s);
     /* [temp.fct]: a function template defined at namespace scope */
-    void bind_specialization_parameters(EntityIndex e, uint32_t record,
+    void bind_specialization_parameters(sema::Scope e, uint32_t record,
                                         uint32_t index);
     AnalysisResult function_template_definition(SyntaxRef n,
                                                 SyntaxRef definition);
@@ -4334,7 +4334,7 @@ class SemanticAnalysis
     bool declared_in_scope_of(EntityIndex e, sema::Scope scope) const;
     /* [namespace.udir]/2: "the nearest enclosing namespace which contains
        both the using-directive and the nominated namespace" */
-    EntityIndex common_namespace(EntityIndex a, EntityIndex b) const;
+    EntityIndex common_namespace(sema::Scope a, sema::Scope b) const;
     /* record a use of a name lookup resolved (name_uses) */
     void used(TokenIndex at, EntityIndex e)
     {
@@ -11766,8 +11766,8 @@ class SemanticAnalysis
                                  const OwnedArray<EntityIndex> &spaces) const;
     /* ... one that may declare it as a member of nominated (a qualified
        name's namespace or class) */
-    bool unparsed_may_declare_in(uint32_t name, EntityIndex nominated) const;
-    bool unparsed_scope_reaches(sema::Scope scope, EntityIndex target) const;
+    bool unparsed_may_declare_in(uint32_t name, sema::Scope nominated) const;
+    bool unparsed_scope_reaches(sema::Scope scope, sema::Scope target) const;
     /* every declaration not parsed that may declare the name is in error
        (UnparsedRange::erroneous), and one of them spells it */
     bool unparsed_declarers_in_error(uint32_t name) const;

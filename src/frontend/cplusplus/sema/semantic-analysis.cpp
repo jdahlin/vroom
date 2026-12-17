@@ -189,9 +189,9 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
    in it), or encloses a namespace a using-directive nominates, or it is in
    no namespace */
 bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
-                                              EntityIndex target) const
+                                              sema::Scope target) const
 {
-    if (!is_namespace(scope) || scope.encloses(scope_at(target)))
+    if (!is_namespace(scope) || scope.encloses(target))
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
@@ -204,7 +204,7 @@ bool SemanticAnalysis::unparsed_may_declare_visible(
 {
     EntityIndex here = current_scope.innermost_namespace();
     auto visible = [&](EntityIndex scope) {
-        return unparsed_scope_reaches(scope_at(scope), here) ||
+        return unparsed_scope_reaches(scope_at(scope), scope_at(here)) ||
                std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
                    return scope_at(scope).encloses(scope_at(s));
                });
@@ -218,11 +218,11 @@ bool SemanticAnalysis::unparsed_may_declare_visible(
 }
 
 bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
-                                               EntityIndex nominated) const
+                                               sema::Scope nominated) const
 {
     /* (a class's members are declared in it, or by a declaration in its
        namespace that defines it) */
-    sema::Scope target = scope_at(nominated);
+    sema::Scope target = nominated;
     if (!is_namespace(target))
         target = target.innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {

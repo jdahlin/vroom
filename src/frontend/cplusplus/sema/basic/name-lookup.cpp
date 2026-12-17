@@ -44,11 +44,11 @@ bool SemanticAnalysis::declared_in_scope_of(EntityIndex e,
 /* [namespace.udir]/2: "During unqualified name lookup, the names appear as
    if they were declared in the nearest enclosing namespace which contains
    both the using-directive and the nominated namespace." */
-EntityIndex SemanticAnalysis::common_namespace(EntityIndex a,
-                                               EntityIndex b) const
+EntityIndex SemanticAnalysis::common_namespace(sema::Scope a,
+                                               sema::Scope b) const
 {
-    while (!scope_at(a).encloses(scope_at(b)))
-        a = entity_table[a].enclosing;
+    while (!a.encloses(b))
+        a = a.parent();
     return a;
 }
 
@@ -477,9 +477,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 if (lookup_horizon && u.at && u.at > lookup_horizon &&
                     is_namespace(s))
                     continue;
-                visible.append(
-                    {.nominated = u.nominated,
-                     .appears_in = common_namespace(from, u.nominated)});
+                visible.append({.nominated = u.nominated,
+                                .appears_in = common_namespace(scope_at(from),
+                                                               u.nominated)});
             }
             for (; next < visible.size(); next++) {
                 EntityIndex n = visible[next].nominated;
@@ -490,9 +490,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     const UsingDirectiveRecord &u = using_directives[i - 1];
                     if (lookup_horizon && u.at && u.at > lookup_horizon)
                         continue;
-                    VisibleNamespace v = {
-                        .nominated = u.nominated,
-                        .appears_in = common_namespace(from, u.nominated)};
+                    VisibleNamespace v = {.nominated = u.nominated,
+                                          .appears_in = common_namespace(
+                                              scope_at(from), u.nominated)};
                     bool seen = false;
                     for (const VisibleNamespace &other : visible)
                         if (other.nominated == v.nominated &&

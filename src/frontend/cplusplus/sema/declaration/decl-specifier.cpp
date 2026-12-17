@@ -1396,7 +1396,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
         if (!e && naming && (!instantiation_depth || complete_class) &&
             (!defining_class || complete_class) &&
             !n.is(SyntaxKind::TypeRequirement) &&
-            !unparsed_may_declare_in(tokens.identifier(t), naming)) {
+            !unparsed_may_declare_in(tokens.identifier(t), scope_at(naming))) {
             LookupResult any = lookup_qualified(
                 scope_at(naming), tokens.identifier(t), LookupFilter::Any);
             if (!any.entity && !any.unknown && !any.ambiguous &&

@@ -2335,7 +2335,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
 /* the template parameters of function template record bound to the arguments
    of instantiation index in specialization e's scope: a definition may rename
    a declaration's */
-void SemanticAnalysis::bind_specialization_parameters(EntityIndex e,
+void SemanticAnalysis::bind_specialization_parameters(sema::Scope e,
                                                       uint32_t record,
                                                       uint32_t index)
 {
@@ -2344,7 +2344,7 @@ void SemanticAnalysis::bind_specialization_parameters(EntityIndex e,
     const InstantiationRecord x = instantiations.at_index(index);
     for (uint32_t i = 0; i < ft.parameter_count && i < x.argument_count; i++)
         bind_template_argument(
-            scope_at(e), template_parameter_entities[ft.first_parameter + i],
+            e, template_parameter_entities[ft.first_parameter + i],
             template_arguments[x.first_argument + i]);
 }
 
@@ -2371,7 +2371,7 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
            instantiated before */
         declared_entity = record.specialization;
         bind_specialization_parameters(
-            declared_entity,
+            scope_at(declared_entity),
             entity_table[record.template_entity].template_record.number(),
             index);
         return AnalysisResult::WellFormed;
