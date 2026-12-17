@@ -42,8 +42,9 @@ void SemanticAnalysis::function_candidates(
         c.function = f;
         c.type = entity_table[f].type;
         c.member = member;
-        c.late = late_candidates_in &&
-                 declared_past_horizon(f, scope_at(late_candidates_in));
+        c.late =
+            late_candidates_in &&
+            declared_past_horizon(function_of(f), scope_at(late_candidates_in));
         candidates.append(c);
         if (first_arguments)
             first_arguments.value().append(0);
@@ -264,7 +265,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&
         contains_placeholder(signature(c).result()))
-        deduce_member_body_now(c);
+        deduce_member_body_now(function_of(c));
     /* [class.mfct.non-static]/1: with
        no object and no this, a non-static member function chosen is
        called without an object */

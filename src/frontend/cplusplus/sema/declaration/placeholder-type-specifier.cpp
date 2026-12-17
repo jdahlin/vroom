@@ -595,7 +595,7 @@ bool SemanticAnalysis::initializer_form(SyntaxElement init,
  * expression-list shall be a single assignment-expression."
  */
 AnalysisResult SemanticAnalysis::deduced_initializer(SyntaxElement init,
-                                                     EntityIndex e,
+                                                     sema::Variable e,
                                                      QualifiedType &type,
                                                      InitializedValue &value)
 {
@@ -701,8 +701,8 @@ AnalysisResult SemanticAnalysis::deduced_initializer(SyntaxElement init,
  * variable of plain (cv) auto only; done is false for what is left.
  */
 AnalysisResult
-SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
-                                          QualifiedType &type,
+SemanticAnalysis::deduce_initializer_list(SyntaxElement braced,
+                                          sema::Variable e, QualifiedType &type,
                                           InitializedValue &value, bool &done)
 {
     done = false;
@@ -819,8 +819,8 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
 /* ... the initializer's expression analysed as m (named: names_entity of
    it) */
 AnalysisResult SemanticAnalysis::deduced_initialization(
-    SyntaxRef n, ExpressionMeaning &m, bool named, InitForm form, EntityIndex e,
-    QualifiedType &type, InitializedValue &value)
+    SyntaxRef n, ExpressionMeaning &m, bool named, InitForm form,
+    sema::Variable e, QualifiedType &type, InitializedValue &value)
 {
     QualifiedType replacement;
     VTRY(r, deduce_placeholder(n, type, m, named, type, replacement));
@@ -958,7 +958,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
  * alias-declaration naming decltype(f())): its body, which waits for the
  * closing brace, is analysed now.  Whether the type is deduced after it.
  */
-bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
+bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
 {
     const Entity &x = entity_table[e];
     if (x.kind != Entity::Kind::Function)
@@ -1054,7 +1054,7 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
     const Entity &x = entity_table[e];
     if (x.kind == Entity::Kind::Function &&
         !(function_state.active && index_of(function_state.function) == e)) {
-        if (deduce_member_body_now(e))
+        if (deduce_member_body_now(function_of(e)))
             return AnalysisResult::WellFormed;
         /* [dcl.spec.auto]/12: return type deduction for a function template
            specialization occurs when its definition is instantiated, even

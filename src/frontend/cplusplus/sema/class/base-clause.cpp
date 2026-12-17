@@ -1072,7 +1072,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
  * no conversion, so no [conv.ptr]/3 ambiguity (a direct non-virtual base A
  * beside a virtual A, [class.base.init]/4's Example 2)
  */
-AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, EntityIndex e,
+AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, sema::Field e,
                                                    ExpressionMeaning &m)
 {
     const sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);

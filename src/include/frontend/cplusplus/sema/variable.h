@@ -9,26 +9,6 @@
 namespace cplusplus::sema
 {
 
-/* [basic.pre]/6: a variable or a static data member */
-class Variable : public Declared
-{
-  public:
-    Variable() = default;
-    friend bool operator==(Variable a, Variable b)
-    {
-        return a.id == b.id;
-    }
-    bool static_member() const;
-    /* [basic.scope.param]: it is a function's parameter */
-    bool parameter() const;
-
-  protected:
-    using Declared::Declared;
-
-  private:
-    friend class cplusplus::SemanticAnalysis;
-};
-
 /* a variable; a Field once declare_nonstatic_member has made it one */
 class VariableDeclaration : public Declaring<Variable>
 {

@@ -348,7 +348,7 @@ SemanticAnalysis::try_special_member(QualifiedType type, ImplicitMember kind,
    corresponding assignment operator", chooses for subobject e of class c, in
    c's context, from a source with the qualifiers source_cv */
 SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
-    sema::Class c, EntityIndex e, ImplicitMember kind, Qualifiers source_cv)
+    sema::Class c, sema::Field e, ImplicitMember kind, Qualifiers source_cv)
 {
     const Entity &subobject = entity_table[e];
     Optional<sema::Class> k = element_class(subobject.type);
@@ -480,7 +480,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
         if (defaults && (initialized || variant_initialized))
             continue;
         SpecialMemberChoice choice =
-            choose_special_member(c, e, kind, source_cv);
+            choose_special_member(c, field_of(e), kind, source_cv);
         /* "a variant member with a non-trivial corresponding" member */
         if (choice.use == SpecialMemberChoice::Use::Deleted ||
             (union_ && !choice.trivial))

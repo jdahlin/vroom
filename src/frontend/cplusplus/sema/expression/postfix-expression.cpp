@@ -2290,7 +2290,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 }
                 for (EntityIndex o = x.entity; o && !first_early;
                      o = entity_table[o].details().next_overload)
-                    if (!declared_past_horizon(o, x.found_in))
+                    if (!declared_past_horizon(function_of(o), x.found_in))
                         first_early = o;
             }
             if (!held.empty()) {
@@ -2576,7 +2576,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     if (hiding_late) {
         size_t kept = 0;
         for (EntityIndex e : set)
-            if (!declared_past_horizon(e, hides_late))
+            if (!declared_past_horizon(function_of(e), hides_late))
                 set[kept++] = e;
         set.resize(kept);
     }
@@ -4239,7 +4239,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                               "expr.call");
         argument_nodes.append(bind_call_site(used, n.first_token()));
     }
-    if (called && bit_count_builtin(called)) {
+    if (called && bit_count_builtin(function_of(called))) {
         VTRY_SET(r, bit_count_arguments(n, called, argument_nodes));
     }
     /* [expr.call]/14: "A function call is an lvalue if the result type is

@@ -502,7 +502,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                after the function is found, by either lookup */
             size_t kept = 0;
             for (EntityIndex e : others)
-                if (!declared_after_source_order(e))
+                if (!declared_after_source_order(function_of(e)))
                     others[kept++] = e;
             others.resize(kept);
         } else if (found.past_horizon) {

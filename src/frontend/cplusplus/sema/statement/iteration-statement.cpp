@@ -141,8 +141,8 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     EntityIndex v = make_automatic_variable(current_scope, 0, QualifiedType());
     InitializedValue value;
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
-    VTRY(r,
-         deduced_initialization(n, m, named, InitForm::Copy, v, type, value));
+    VTRY(r, deduced_initialization(n, m, named, InitForm::Copy, variable_of(v),
+                                   type, value));
     entity_table[v].definition = value.node;
     declaration = statement_node(SemanticNode::Kind::DeclarationStatement, at,
                                  v.index(), value.node);
@@ -177,7 +177,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                 "a begin or end member that is no plain function");
         for (EntityIndex overload : overloads_of(e))
             if (contains_placeholder(signature(overload).result()))
-                deduce_member_body_now(overload);
+                deduce_member_body_now(function_of(overload));
         overloaded_callee = at;
         r = member_access(at, e, f);
         overloaded_callee = {};

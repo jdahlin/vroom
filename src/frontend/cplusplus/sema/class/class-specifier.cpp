@@ -3681,7 +3681,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         EntityIndex e = last_declared;
         if (e && entity_table[e].kind == Entity::Kind::Variable &&
             !entity_table[e].nonstatic_member)
-            return static_member_initializer(d, e, initializer, s);
+            return static_member_initializer(d, variable_of(e), initializer, s);
         if (e && entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].pure)
             return AnalysisResult::WellFormed;
@@ -5079,7 +5079,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    return defines_member(declaration, id, e,
+    return defines_member(declaration, id, function_of(e),
                           resolved_exceptions(exceptions, type, s.gnu_flags),
                           s.constexpr_, s.inline_);
 }
@@ -5087,7 +5087,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
 /* [class.mfct]/2: declaration, at id, defines outside its class the member
    function e declared in it */
 AnalysisResult SemanticAnalysis::defines_member(
-    SyntaxRef declaration, TokenIndex id, EntityIndex e,
+    SyntaxRef declaration, TokenIndex id, sema::Function e,
     ExceptionSpecification exceptions, bool constexpr_specified,
     bool inline_specified)
 {
@@ -5119,7 +5119,7 @@ AnalysisResult SemanticAnalysis::defines_member(
  * (an inline variable, R9) is not analysed.
  */
 AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
-                                                           EntityIndex e,
+                                                           sema::Variable e,
                                                            SyntaxElement init,
                                                            const Specified &s)
 {

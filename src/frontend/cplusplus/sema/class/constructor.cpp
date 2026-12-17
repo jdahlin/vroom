@@ -618,7 +618,7 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
     /* (the bound and element read before subobject and the pointer type
        add types, which may move record) */
     ExpressionMeaning arr;
-    VTRY(r, subobject(at, m, arr));
+    VTRY(r, subobject(at, field_of(m), arr));
     ExpressionMeaning elem =
         array_element_at_index(at, arr.node, et, ValueCategory::Lvalue);
     OwnedArray<ExpressionMeaning> none;
@@ -697,7 +697,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
                             current_declaration, "expr.prim.this",
                             "this in a default member initializer of a member "
                             "of an anonymous struct");
-            VTRY(r, default_member_initializer(at, m, made));
+            VTRY(r, default_member_initializer(at, field_of(m), made));
         } else if (inner) {
             VTRY(r, anonymous_member_initializers(at, class_of(inner),
                                                   designated, made));
@@ -708,7 +708,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             /* [class.base.init]/9.3: default-initialized, constructed in
                place as an ordinary member is (clang's unnamed struct) */
             ExpressionMeaning object;
-            VTRY(r, subobject(at, m, object));
+            VTRY(r, subobject(at, field_of(m), object));
             OwnedArray<ExpressionMeaning> none;
             InitializedValue value;
             VTRY(r2, construct(current_declaration, entity_table[m].type, none,
@@ -734,7 +734,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
  * (aggregate_value_stored), stored; an array has no rules here yet.
  */
 AnalysisResult
-SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
+SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
                                              SemanticIndex &statement)
 {
     QualifiedType type = entity_table[e].type;
@@ -1514,7 +1514,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
             return AnalysisResult::WellFormed;
         }
         virt_override = virt_final = virt_pure = false;
-        return virtual_member(c, e, n, m.id, true);
+        return virtual_member(c, function_of(e), n, m.id, true);
     }
     ImplicitMember kind = ImplicitMember::DefaultConstructor;
     bool nonconst = false;
@@ -2313,7 +2313,7 @@ AnalysisResult SemanticAnalysis::construct(
  * mem-initializers)."  /9: a member not named is default-initialized: no
  * initialization for the members analysis has.
  */
-bool SemanticAnalysis::exclusive_initializers(EntityIndex e,
+bool SemanticAnalysis::exclusive_initializers(sema::Field e,
                                               EntityIndex p) const
 {
     for (EntityIndex x = e; x;
@@ -2713,7 +2713,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            struct's distinct members share one unnamed object */
             bool repeated = initialized[slot] && target == e;
             for (size_t k = 0; k < designated.size() && !repeated; k++)
-                repeated = exclusive_initializers(e, designated[k].member);
+                repeated =
+                    exclusive_initializers(field_of(e), designated[k].member);
             if (repeated)
                 return ill_formed_at_token(
                     id,
@@ -2741,7 +2742,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "braced-init-list or () of scalars");
             }
             ExpressionMeaning object;
-            VTRY(r, subobject(id, e, object));
+            VTRY(r, subobject(id, field_of(e), object));
             /* [impl.clang] a union's variant members are no potentially
                constructed subobjects ([class.base.init]/12), but clang
                uses the destructor of the one a mem-initializer
@@ -3139,8 +3140,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                constructor's class is not a union ... the entity is
                initialized from its default member initializer as
                specified in [dcl.init]" */
-            VTRY(r,
-                 default_member_initializer(at, subobjects[i], initialized[i]));
+            VTRY(r, default_member_initializer(at, field_of(subobjects[i]),
+                                               initialized[i]));
             continue;
         }
         QualifiedType declared = entity_table[subobjects[i]].type;
@@ -3231,7 +3232,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             constructs_nothing(class_of(record.entity)))
             continue;
         ExpressionMeaning object;
-        VTRY(r, subobject(at, subobjects[i], object));
+        VTRY(r, subobject(at, field_of(subobjects[i]), object));
         OwnedArray<ExpressionMeaning> none;
         InitializedValue value;
         constructing_base = entity_table[subobjects[i]].base_subobject;
@@ -3282,7 +3283,7 @@ TokenIndex SemanticAnalysis::default_constructor_location(EntityIndex f,
 
 /* the subobject e (a base or a non-static data member) of *this, an lvalue
    ([expr.prim.this], [expr.unary.op]/1, [expr.ref]/6.2) */
-AnalysisResult SemanticAnalysis::subobject(TokenIndex at, EntityIndex e,
+AnalysisResult SemanticAnalysis::subobject(TokenIndex at, sema::Field e,
                                            ExpressionMeaning &m)
 {
     if (!entity_table[e].base_subobject) {
@@ -4057,7 +4058,7 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
     SemanticIndex &statement)
 {
     ExpressionMeaning object;
-    VTRY(r, subobject(at, base, object));
+    VTRY(r, subobject(at, field_of(base), object));
     QualifiedType base_type = entity_table[base].type;
     EntityIndex chosen = call.constructor;
     QualifiedType function = entity_table[chosen].type;
@@ -4394,7 +4395,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
                                     source.index());
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject)
-            r = base_subobject_of(at, e, from);
+            r = base_subobject_of(at, field_of(e), from);
         else
             r = member_access(at, e, from);
         if (r != AnalysisResult::WellFormed)
@@ -4404,7 +4405,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
         if (move)
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
-        VTRY_SET(r, subobject(at, e, object));
+        VTRY_SET(r, subobject(at, field_of(e), object));
         QualifiedType type = entity_table[e].type;
         const struct Type &record = type_table[type.unqualified()];
         uint64_t elements = 0;
@@ -4557,7 +4558,8 @@ SemanticIndex SemanticAnalysis::subobject_destructions(sema::Class c,
                     .details()
                     .destructor;
             ExpressionMeaning arr;
-            if (subobject(at, order[i], arr) != AnalysisResult::WellFormed)
+            if (subobject(at, field_of(order[i]), arr) !=
+                AnalysisResult::WellFormed)
                 return {};
             /* [class.dtor]/13: "the elements of an array are destroyed in
                reverse order of their construction" */
@@ -4589,7 +4591,8 @@ SemanticIndex SemanticAnalysis::subobject_destructions(sema::Class c,
         /* read before subobject adds types, which may move r */
         EntityIndex destructor = entity_table[r.entity].details().destructor;
         ExpressionMeaning object;
-        if (subobject(at, order[i], object) != AnalysisResult::WellFormed)
+        if (subobject(at, field_of(order[i]), object) !=
+            AnalysisResult::WellFormed)
             return {};
         ExpressionMeaning call;
         call.type = QualifiedType::make(
@@ -4909,7 +4912,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    VTRY_SET(r, defines_member(n, m.id, e,
+    VTRY_SET(r, defines_member(n, m.id, function_of(e),
                                resolved_exceptions(m.exceptions, type, {}),
                                constexpr_specified, inline_specified));
     if (added_defaults && !conversion && !m.destructor) {

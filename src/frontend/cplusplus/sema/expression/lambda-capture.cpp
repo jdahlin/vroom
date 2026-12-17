@@ -562,8 +562,8 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
             ScopedValue<bool> in_default(
                 init_capture_in_default,
                 static_cast<bool>(default_argument_function));
-            r = deduced_initializer(first_element(n.elements(i + 1)), v, type,
-                                    value);
+            r = deduced_initializer(first_element(n.elements(i + 1)),
+                                    variable_of(v), type, value);
         }
         enclosing_captures_before(l, own_end);
         if (r != AnalysisResult::WellFormed)

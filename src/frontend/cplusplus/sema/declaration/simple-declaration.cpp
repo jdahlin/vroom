@@ -1326,7 +1326,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
 }
 
 AnalysisResult SemanticAnalysis::default_initialize_variable(
-    SyntaxRef declaration, EntityIndex e, QualifiedType type,
+    SyntaxRef declaration, sema::Variable e, QualifiedType type,
     bool constexpr_variable, bool &constructed)
 {
     /* [dcl.init]/12: "If no initializer is specified for an object,
@@ -2213,7 +2213,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (object_alignment > x.details().alignment)
             entity_table.set(x, &EntityDetails::alignment, object_alignment);
         if (gnu_flags.has(GnuFlag::DiagnoseIf))
-            diagnose_if_declared(declaration, declared_entity);
+            diagnose_if_declared(declaration, function_of(declared_entity));
     }
     /* [ext:clang_c11_thread_local] _Thread_local: a variable of thread
        storage duration; clang: "'_Thread_local' variables must have global
@@ -2378,9 +2378,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (r == AnalysisResult::WellFormed && !initialized &&
         !initialized_in_class && kind == Entity::Kind::Variable &&
         entity_table[declared_entity].defined && !s.extern_) {
-        VTRY(r2,
-             default_initialize_variable(declaration, declared_entity, type,
-                                         s.constexpr_, default_constructed));
+        VTRY(r2, default_initialize_variable(
+                     declaration, variable_of(declared_entity), type,
+                     s.constexpr_, default_constructed));
         /* (a constexpr object of a class whose default constructor is
            trivial: no value, nothing to construct) */
         if (s.constexpr_ && !default_constructed)
@@ -2497,15 +2497,16 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         ExpressionMeaning given = supplied.value();
         ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
         if (placeholder)
-            r = deduced_initialization(declaration, given, false,
-                                       InitForm::Copy, declared_entity, type,
-                                       value);
+            r = deduced_initialization(
+                declaration, given, false, InitForm::Copy,
+                variable_of(declared_entity), type, value);
         else
             r = initialize_with(declaration, given, type, InitForm::Copy)
                     .into(value);
     } else if (placeholder) {
         ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
-        r = deduced_initializer(init, declared_entity, type, value);
+        r = deduced_initializer(init, variable_of(declared_entity), type,
+                                value);
     }
     if (!placeholder && !supplied) {
         /* (a constexpr reference to a static temporary: the evaluator has
@@ -2728,7 +2729,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                     value.node = data;
             }
         } else if (s.constexpr_ &&
-                   keep_wide_value(declared_entity, value.node)) {
+                   keep_wide_value(variable_of(declared_entity), value.node)) {
             /* (a 128-bit value: the evaluator's, the initializer as
                written) */
         } else if (type_table[type.unqualified()].kind ==

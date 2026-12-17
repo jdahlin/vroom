@@ -367,7 +367,8 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
 
 /* t names the overload set of e unqualified, inside a non-static member
    function, and every function of the set is a non-static member */
-bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t, EntityIndex e)
+bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t,
+                                                    sema::Function e)
 {
     if (!has_this_object() || t == TokenIndex{})
         return false;
@@ -447,7 +448,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        not analysed; the name of a function called is [over.call.func]'s */
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen && t &&
-        nonstatic_overload_set_alone(t, e))
+        nonstatic_overload_set_alone(t, function_of(e)))
         /* [expr.prim.id]/2 with [class.mfct.non-static]/2: an unqualified
            name of member functions all non-static is this->name, which
            [expr.ref]/6.3.2 allows only before a call */

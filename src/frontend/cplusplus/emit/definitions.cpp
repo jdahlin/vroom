@@ -1344,7 +1344,8 @@ bool CEmitter::variable_definition(EntityIndex e)
     if (x.wide_value) {
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
-        common::UInt128 value = analysis.wide_variable_value(e);
+        common::UInt128 value =
+            analysis.wide_variable_value(analysis.variable_of(e));
         /* its bytes, as the target stores them */
         std::array<uint8_t, 16> bytes = {};
         for (uint32_t i = 0; i < 16; i++)

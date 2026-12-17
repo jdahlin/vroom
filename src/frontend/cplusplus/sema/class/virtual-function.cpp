@@ -29,7 +29,7 @@ namespace cplusplus
 
 /* (CWG2553, C++23) whether explicit object member function e has the
    name and the parameters but the object's of virtual function g */
-VNOINLINE bool SemanticAnalysis::overrides_but_for_object(EntityIndex e,
+VNOINLINE bool SemanticAnalysis::overrides_but_for_object(sema::Function e,
                                                           EntityIndex g) const
 {
     const Entity &gx = entity_table[g];
@@ -47,7 +47,7 @@ VNOINLINE bool SemanticAnalysis::overrides_but_for_object(EntityIndex e,
 
 /* [class.virtual]/2: whether member function e has the name,
    parameter-type-list and cv-qualification of virtual function g */
-bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
+bool SemanticAnalysis::overrides_function(sema::Function e, EntityIndex g) const
 {
     const Entity &gx = entity_table[g];
     /* [class.virtual]/7: "Even though destructors are not inherited, a
@@ -75,7 +75,7 @@ bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
  * from both could make the parameter of its implicit assignment operator.
  */
 bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
-    sema::Class c, EntityIndex e) const
+    sema::Class c, sema::Function e) const
 {
     CheckedSpan<const QualifiedType> p = signature(e).parameters();
     Optional<sema::Class> cls = as_class(c);
@@ -259,7 +259,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
  * class"), with the virt-specifiers and pure-specifier its
  * member-declarator had (virt_override, virt_final, virt_pure).
  */
-AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
+AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                                                 SyntaxRef declaration,
                                                 TokenIndex id,
                                                 bool virtual_specified)

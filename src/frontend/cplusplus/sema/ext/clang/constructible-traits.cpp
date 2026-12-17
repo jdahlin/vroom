@@ -68,7 +68,7 @@ bool SemanticAnalysis::class_destructible(sema::Class c, bool &throws) const
 /* [except.spec]/7: whether the default member initializer of member e can
    throw, as default_member_initializer found it when the constructor that
    uses it was defined; false when it was not analysed or has no rule */
-bool SemanticAnalysis::default_initializer_throws(EntityIndex e, bool &throws)
+bool SemanticAnalysis::default_initializer_throws(sema::Field e, bool &throws)
 {
     switch (entity_table[e].details().initializer_throws) {
     case EntityDetails::InitializerException::CannotThrow:
@@ -116,7 +116,7 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
         if (!entity_table[e].details().default_initializer)
             continue;
         bool throws = false;
-        known = default_initializer_throws(e, throws);
+        known = default_initializer_throws(field_of(e), throws);
         if (throws || !known)
             return throws;
     }

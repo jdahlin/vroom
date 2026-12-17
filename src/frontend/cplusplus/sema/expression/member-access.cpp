@@ -387,7 +387,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         for (EntityIndex fn = e; fn && !next_overload;
              fn = entity_table[fn].details().next_overload)
             if (contains_placeholder(signature(fn).result()))
-                deduce_member_body_now(fn);
+                deduce_member_body_now(function_of(fn));
         ExpressionMeaning result;
         result.type = entity_table[e].type;
         result.category = ValueCategory::Prvalue;

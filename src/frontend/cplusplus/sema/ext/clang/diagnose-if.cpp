@@ -62,7 +62,7 @@ AnalysisResult SemanticAnalysis::diagnose_if_attribute(SyntaxRef at,
    (function_parameters), as a trial: false where analysis cannot follow */
 bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
                                                DiagnoseIfCondition &d,
-                                               EntityIndex e,
+                                               sema::Function e,
                                                Optional<uint32_t &> chain)
 {
     if (names_dependent_entity(d.source.first_token(), d.source.end_token()))
@@ -111,7 +111,7 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
    say) leaves the function undiagnosed, as one that is not a constant
    expression does */
 void SemanticAnalysis::diagnose_if_declared(SyntaxRef declaration,
-                                            EntityIndex e)
+                                            sema::Function e)
 {
     if (!entity_table[e].gnu_flags.has(GnuFlag::DiagnoseIf))
         return;

@@ -192,7 +192,8 @@ void VtableLayout::vcall_functions(EntityIndex v,
             bool repeated = false;
             for (const VcallEntry &e : out)
                 repeated =
-                    repeated || e.f == f || analysis.overrides_function(f, e.f);
+                    repeated || e.f == f ||
+                    analysis.overrides_function(analysis.function_of(f), e.f);
             if (repeated)
                 continue;
             VcallEntry e;
@@ -277,7 +278,8 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
         vcall_functions(a, entries);
         for (uint32_t j = 0; j < entries.size(); j++)
             if (entries[j].f == own ||
-                analysis.overrides_function(own, entries[j].f))
+                analysis.overrides_function(analysis.function_of(own),
+                                            entries[j].f))
                 return -static_cast<int64_t>(analysis.pointer_size()) *
                        (3 + static_cast<int64_t>(ad->vbase_entry_count) + j);
         return 0;
@@ -291,8 +293,8 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
     vcall_functions(g.in_virtual_base, entries);
     Optional<const DynamicClass &> sd = analysis.dynamic_of(g.subobject_class);
     for (uint32_t j = 0; j < entries.size(); j++)
-        if (entries[j].f == own ||
-            analysis.overrides_function(own, entries[j].f))
+        if (entries[j].f == own || analysis.overrides_function(
+                                       analysis.function_of(own), entries[j].f))
             return -static_cast<int64_t>(analysis.pointer_size()) *
                    (3 + static_cast<int64_t>(sd->vbase_entry_count) + j);
     return 0;

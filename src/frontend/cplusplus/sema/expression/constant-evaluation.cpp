@@ -1338,7 +1338,7 @@ Constness SemanticAnalysis::evaluate_object_initializer(
     return evaluate_initialization(state, t, init, false, 0);
 }
 
-common::UInt128 SemanticAnalysis::wide_variable_value(EntityIndex e) const
+common::UInt128 SemanticAnalysis::wide_variable_value(sema::Variable e) const
 {
     for (const WideVariable &w : wide_variables)
         if (w.entity == e)
@@ -1346,7 +1346,7 @@ common::UInt128 SemanticAnalysis::wide_variable_value(EntityIndex e) const
     return 0;
 }
 
-bool SemanticAnalysis::keep_wide_value(EntityIndex e, SemanticIndex node)
+bool SemanticAnalysis::keep_wide_value(sema::Variable e, SemanticIndex node)
 {
     if (!node || !wide_integer(evaluated_type(entity_table[e].type)))
         return false;
@@ -4344,7 +4344,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         if (e.wide_value) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::Integer;
-            v.integer = wide_variable_value(x.entity_a());
+            v.integer = wide_variable_value(variable_of(x.entity_a()));
             return Constness::Constant;
         }
         /* [basic.life]/7, [expr.const]/5.8: reading a variable during its
@@ -5121,7 +5121,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     for (uint32_t k = first.first_slot; k < last.first_slot + last.slot_count;
          k++) {
         EntityIndex slot = vtable_slots[k];
-        if (slot == f || overrides_function(slot, f)) {
+        if (slot == f || overrides_function(function_of(slot), f)) {
             found = slot;
             break;
         }
@@ -9521,7 +9521,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
     /* (its body still among the class's, taken out and analysed now, as a
        placeholder return type's is) */
     if (on_demand && defining_bodies && of == defining_bodies_class) {
-        deduce_member_body_now(f);
+        deduce_member_body_now(function_of(f));
         /* (a specialization of a member function template has its
            definition from the template's, below) */
         if (!entity_table[f].instantiation)

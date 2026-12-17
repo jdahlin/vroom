@@ -473,7 +473,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
                                     source.index());
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject) {
-            VTRY_SET(r, base_subobject_of(at, e, from));
+            VTRY_SET(r, base_subobject_of(at, field_of(e), from));
         } else {
             VTRY_SET(r, member_access(at, e, from));
         }
@@ -481,7 +481,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         if (move)
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
-        VTRY_SET(r, subobject(at, e, object));
+        VTRY_SET(r, subobject(at, field_of(e), object));
         QualifiedType type = entity_table[e].type;
         const struct Type &record = type_table[type.unqualified()];
         Optional<sema::Class> k = element_class(type);

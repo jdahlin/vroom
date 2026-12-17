@@ -93,7 +93,8 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
     if (contains_placeholder(type)) {
         ScopedValue<QualifiedType> deduced(declaration_deduced,
                                            QualifiedType());
-        r = deduced_initialization(n, m, named, form, v, type, value);
+        r = deduced_initialization(n, m, named, form, variable_of(v), type,
+                                   value);
     } else {
         entity_table[v].type = type;
         r = initialize_with(n, m, type, form).into(value);
@@ -340,7 +341,7 @@ AnalysisResult SemanticAnalysis::tuple_element_of(SyntaxRef n, uint32_t i,
  * template argument i ([temp.over]/1).
  */
 AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
-                                                  uint32_t i, EntityIndex e,
+                                                  uint32_t i, sema::Variable e,
                                                   QualifiedType type,
                                                   ExpressionMeaning &m)
 {
@@ -768,8 +769,8 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 ExpressionMeaning call;
                 r = tuple_element_of(declaration, k, type, element);
                 if (r == AnalysisResult::WellFormed)
-                    r = binding_get_call(declaration, names[k], k, e, type,
-                                         call);
+                    r = binding_get_call(declaration, names[k], k,
+                                         variable_of(e), type, call);
                 EntityIndex v = 0;
                 if (r == AnalysisResult::WellFormed)
                     r = binding_variable(

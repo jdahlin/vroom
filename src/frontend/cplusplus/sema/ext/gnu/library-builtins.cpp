@@ -1879,7 +1879,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
     return Constness::Constant;
 }
 
-int SemanticAnalysis::bit_count_builtin(EntityIndex e) const
+int SemanticAnalysis::bit_count_builtin(sema::Function e) const
 {
     if (!entity_table[e].details().gnu_builtin_row)
         return 0;
@@ -1898,7 +1898,7 @@ AnalysisResult
 SemanticAnalysis::bit_count_arguments(SyntaxRef n, EntityIndex called,
                                       const OwnedArray<SemanticIndex> &nodes)
 {
-    int which = bit_count_builtin(called);
+    int which = bit_count_builtin(function_of(called));
     size_t most = 2;
     if (which == 1 || which >= 4)
         most = 1;

@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
                                                    TokenIndex t, EntityIndex c,
                                                    uint32_t name,
                                                    EntityIndex head,
-                                                   EntityIndex e)
+                                                   sema::Function e)
 {
     auto plain = [&](EntityIndex f) {
         const Entity &x = entity_table[f];
@@ -828,8 +828,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                         n, "namespace.udecl",
                         "a using-declaration of functions of several "
                         "namespaces over another kind of name");
-                VTRY(joined,
-                     using_join_chains(n, t, current_scope, name, prior, d));
+                VTRY(joined, using_join_chains(n, t, current_scope, name, prior,
+                                               function_of(d)));
             }
             used(t, declared[0]);
             return AnalysisResult::WellFormed;
@@ -1057,7 +1057,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     "function");
             if (entity_table[own].enclosing != c)
                 /* the name is a base's already (another using-declaration) */
-                return using_join_chains(n, t, c, name, own, e);
+                return using_join_chains(n, t, c, name, own, function_of(e));
             EntityIndex last = last_overload(own, c);
             if (entity_table[last].details().next_overload == e) {
                 /* [namespace.udecl]/9: again */
@@ -1065,7 +1065,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 return AnalysisResult::WellFormed;
             }
             if (entity_table[last].details().next_overload)
-                return using_join_chains(n, t, c, name, own, e);
+                return using_join_chains(n, t, c, name, own, function_of(e));
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             if (entity_table[e].details().member_templates)
@@ -1108,7 +1108,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     EntityIndex prior = entity_table.find(scope, name);
     if (kind == Entity::Kind::Function) {
         entity_table[e].named_by_using = true;
-        record_using_defaults(e, q.entity, name);
+        record_using_defaults(function_of(e), q.entity, name);
     }
     if (!prior) {
         entity_table.bind(scope, name, e, true);
@@ -1163,7 +1163,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         prior_kind == Entity::Kind::Function) {
         if (is_namespace(scope)) {
             if (entity_table[prior].enclosing != scope)
-                return using_join_chains(n, t, scope, name, prior, e);
+                return using_join_chains(n, t, scope, name, prior,
+                                         function_of(e));
             /* (a chain that ends with this scope's own function, which an
                earlier using-declaration of it appended to the other
                namespace's overloads: <cmath>'s std::abs after ::abs, then
@@ -1171,14 +1172,16 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                chain on itself) */
             for (EntityIndex o : overloads_of(e))
                 if (o == prior && o != e)
-                    return using_join_chains(n, t, scope, name, prior, e);
+                    return using_join_chains(n, t, scope, name, prior,
+                                             function_of(e));
             EntityIndex last = last_overload(prior, scope);
             if (entity_table[last].details().next_overload == e) {
                 used(t, e);
                 return AnalysisResult::WellFormed;
             }
             if (entity_table[last].details().next_overload)
-                return using_join_chains(n, t, scope, name, prior, e);
+                return using_join_chains(n, t, scope, name, prior,
+                                         function_of(e));
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             used(t, e);
@@ -1187,7 +1190,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/12, [basic.scope.block]/2: in a block the
            functions of the name are the block's: copies of those the
            name had and of those it now names, as a class's */
-        return using_join_chains(n, t, scope, name, prior, e);
+        return using_join_chains(n, t, scope, name, prior, function_of(e));
     }
     /* [basic.scope.hiding]/2: a variable or function a using-declaration
        names hides the class or enumeration the name has in the block: kept
