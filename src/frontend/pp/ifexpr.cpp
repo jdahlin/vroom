@@ -383,10 +383,6 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
         {
             uint32_t id = e->lookahead.id, loc = e->lookahead.loc;
 
-            if (live && id != cc::KW_true && id != cc::KW_false &&
-                pp::warning_is_possible(p, pp::PpWarningUndef)) [[unlikely]]
-                pp::undefined_identifier_report(p, id, loc);
-
             pp::if_token_advance(e); /* an identifier that is not a macro: 0 */
             if (p->options->c23 &&
                 e->lookahead.kind == lex::LexTokenCharacter &&
@@ -399,6 +395,13 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                 pp::if_token_advance(e);
                 return r;
             }
+            /* (C17: true and false are identifiers like any other) */
+            bool boolean = (p->options->c23 || p->options->cxx) &&
+                           (id == cc::KW_true || id == cc::KW_false);
+
+            if (live && !boolean &&
+                pp::warning_is_possible(p, pp::PpWarningUndef)) [[unlikely]]
+                pp::undefined_identifier_report(p, id, loc);
             if (e->lookahead.kind == lex::LexTokenLeftParen && !e->failed) {
                 PP_ERROR(p, loc, "function-like macro '%.*s' is not defined",
                          (int)common::intern_ents[id].len,

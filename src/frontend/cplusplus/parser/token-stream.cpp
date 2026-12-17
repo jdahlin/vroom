@@ -77,8 +77,15 @@ void TokenStream::resume()
     if (c_source) {
         /* the end's spelling goes with it: the next token is in its place */
         c_token_end.resize(c_token_end.size() - 1);
-        c_piece_end.resize(c_token_end.back());
-        c_spellings.resize(c_piece_end.back());
+        /* (a prefix of no tokens leaves nothing) */
+        size_t pieces = 0, bytes = 0;
+
+        if (!c_token_end.empty())
+            pieces = c_token_end.back();
+        c_piece_end.resize(pieces);
+        if (!c_piece_end.empty())
+            bytes = c_piece_end.back();
+        c_spellings.resize(bytes);
     }
     if (!expansion_runs.empty() &&
         expansion_runs.back().first.index() == tokens.size())

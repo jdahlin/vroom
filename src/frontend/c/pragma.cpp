@@ -1,4 +1,5 @@
 /* vcc front end: #pragma pack, weak, visibility and ms_struct */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -20,7 +21,7 @@ static int pragma_pack_word_parse(const char **ps, const char *e,
         s++;
     *w = s;
     while (s < e && (((*s | 32) >= 'a' && (*s | 32) <= 'z') ||
-                     (*s >= '0' && *s <= '9') || *s == '_'))
+                     (*s >= '0' && *s <= '9') || *s == '_' || *s == '\''))
         s++, n++;
     *ps = s;
     return n;
@@ -64,8 +65,14 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
             char *x = nullptr;
             if (v >= 0)
                 return;
-            v = strtol(it[i], &x, 0);
-            if (x != it[i] + len[i] ||
+            std::array<char, 32> digits{};
+            size_t used = 0;
+
+            for (int k = 0; k < len[i] && used < digits.size() - 1; k++)
+                if (it[i][k] != '\'') /* a C23 digit separator */
+                    digits[used++] = it[i][k];
+            v = strtol(digits.data(), &x, 0);
+            if (x != digits.data() + used ||
                 (v && (v < 0 || v > 16 ||
                        !std::has_single_bit(static_cast<unsigned long>(v)))))
                 return;

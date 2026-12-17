@@ -131,7 +131,9 @@ static void header_cache_tokens_collect(pp::Context *p,
                              (uint16_t)t.len);
             /* (a clean identifier is spelled as its id: --vcc-tokhash checks both) */
             if (t.kind == lex::LexTokenIdentifier && t.id &&
-                !(t.flags & lex::LexTokenFlagSpliced) && t.len <= 0xffff) {
+                !(t.flags & lex::LexTokenFlagSpliced) && t.len <= 0xffff &&
+                /* (C++'s module and import marks are spelled longer) */
+                t.len == common::intern_ents[t.id].len) {
                 h->spelling = t.id;
                 continue;
             }

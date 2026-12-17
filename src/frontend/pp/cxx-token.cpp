@@ -66,9 +66,23 @@ static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
     return &p->cxx_ahead;
 }
 
+/* "::" with the padding every spelling has */
+static constexpr std::array<char, 32> colon_colon{"::"};
+
 /* the token ahead becomes part of t */
 static void cxx_join(pp::Context *p, pp::Ptok *t)
 {
+    if (p->cxx_ahead.s != t->s + t->len) [[unlikely]] {
+        /* replayed: each spelling apart, so the joined one is made */
+        uint32_t len = t->len + p->cxx_ahead.len;
+        char *s = static_cast<char *>(
+            common::arena_alloc(&p->permanent_region, len + 17));
+
+        memcpy(s, t->s, t->len);
+        memcpy(s + t->len, p->cxx_ahead.s, p->cxx_ahead.len);
+        memset(s + len, 0, 17);
+        t->s = s;
+    }
     t->len += p->cxx_ahead.len;
     t->flags |= p->cxx_ahead.flags & lex::LexTokenFlagSpliced;
     p->cxx_has_ahead = false;
@@ -162,9 +176,6 @@ static VNOINLINE VCOLD void cxx_invalid_report(pp::Context *p, pp::Ptok *k)
 
     if (s[0] == '/' && s[1] == '*') {
         PP_ERROR(p, k->loc, "unterminated /* comment");
-        /* it runs to the end of the file: nothing more to say of it */
-        k->kind = lex::LexTokenEof;
-        k->len = 0;
         return;
     }
     if (s[0] == '\\') {
@@ -188,6 +199,11 @@ static VNOINLINE VCOLD void cxx_invalid_report(pp::Context *p, pp::Ptok *k)
     else if (s[d + n] == '(')
         PP_ERROR(p, k->loc, "raw string missing terminating delimiter )%.*s\"",
                  (int)n, s + d);
+    else
+        PP_ERROR(p, k->loc + d + n,
+                 "invalid character '%c' in raw string delimiter; use PREFIX( "
+                 ")PREFIX to delimit raw string",
+                 s[d + n]);
 }
 
 void cxx_token_next(pp::Context *p, pp::CxxToken *t)
@@ -197,6 +213,12 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     t->punct = CxxPunct::None;
     t->suffix_length = 0;
     pp::cxx_read(p, k);
+    /* an unterminated comment runs to its file's end: said once, and on */
+    while (k->kind == lex::LexTokenUnknown && k->len >= 2 && k->s[0] == '/' &&
+           k->s[1] == '*') [[unlikely]] {
+        pp::cxx_invalid_report(p, k);
+        pp::cxx_read(p, k);
+    }
     if (k->kind == lex::LexTokenUnknown) [[unlikely]]
         pp::cxx_invalid_report(p, k);
     else if (k->kind == lex::LexTokenIdentifier) {
@@ -232,11 +254,13 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
         return;
     case lex::LexTokenLeftSquare:
         /* [lex.pptoken]/3.2: <:: not followed by : or > is < and :: */
-        if (k->len == 2 && k->s[0] == '<' && end[0] == ':' && end[1] != ':' &&
-            end[1] != '>' && (n = pp::cxx_touching(p, k)) &&
-            n->kind == lex::LexTokenColon) {
+        /* (replayed: what follows says, a :: or :> being its own token) */
+        if (k->len == 2 && k->s[0] == '<' &&
+            (pp::cxx_replayed(p) ||
+             (end[0] == ':' && end[1] != ':' && end[1] != '>')) &&
+            (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenColon) {
             p->cxx_ahead.kind = lex::LexTokenColonColon;
-            p->cxx_ahead.s = k->s + 1;
+            p->cxx_ahead.s = pp::colon_colon.data();
             p->cxx_ahead.len = 2;
             p->cxx_ahead.loc = k->loc + 1;
             k->kind = lex::LexTokenLess;
@@ -299,6 +323,18 @@ const char *cxx_pragma_text(const pp::CxxToken *t, size_t *len)
 
     while (i < k->len && (k->s[i] == ' ' || k->s[i] == '\t'))
         i++;
+    /* a written #pragma GCC warning or error is said already (pragma_run;
+       a _Pragma's is not) */
+    if ((k->flags & pp::PpTokenFlagSourceText) && k->len - i > 3 &&
+        !memcmp(k->s + i, "GCC", 3)) {
+        const char *r = k->s + i + 3, *e = k->s + k->len;
+
+        while (r < e && (*r == ' ' || *r == '\t'))
+            r++;
+        if ((e - r >= 7 && !memcmp(r, "warning", 7)) ||
+            (e - r >= 5 && !memcmp(r, "error", 5)))
+            return nullptr;
+    }
     *len = k->len - i;
     return k->s + i;
 }

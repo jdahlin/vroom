@@ -213,7 +213,8 @@ static void job_pp_options_finish(driver::Job *job,
         const char *prefix =
             cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
 
-        prefix_read = *prefix != 0;
+        /* (-E prints the main file: nothing would enter it after P) */
+        prefix_read = *prefix != 0 && job->syntax_only;
         if (prefix_read) {
             driver::buffer_append_string(&job->predefines, "#include \"");
             driver::buffer_append_string(&job->predefines, prefix);

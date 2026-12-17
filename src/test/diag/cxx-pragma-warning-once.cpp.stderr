@@ -1,0 +1,4 @@
+cxx-pragma-warning-once.cpp:1:13: warning: once [-W#pragma-messages]
+    1 | #pragma GCC warning "once"
+      |             ^
+1 warning generated.

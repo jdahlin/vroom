@@ -125,6 +125,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                 } else if (kd == lex::LexTokenComma && !depth &&
                            !(va && k + 1 >= np)) {
                     if (k + 1 >= slots) {
+                        if (k + 1 == slots)
+                            excess = i + 1;
                         k++; /* too many: counted, reported below */
                         continue;
                     }
@@ -226,7 +228,7 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                    !(va && k + 1 >= np)) {
             if (k + 1 >= slots) {
                 if (k + 1 == slots)
-                    excess = p->scratch_token_count;
+                    excess = p->scratch_token_count - base;
                 k++;
                 continue; /* too many: counted, reported below */
             }
@@ -250,8 +252,8 @@ done:
     if (k >= slots) {
         uint32_t at = name->loc; /* clang: the first token too many */
 
-        if (p->scratch_token_count > excess)
-            at = p->scratch_tokens[excess].loc;
+        if (end > excess)
+            at = tok[excess].loc; /* (tok: the collected or the slice) */
         PP_ERROR(
             p, at,
             "too many arguments provided to function-like macro invocation");
@@ -277,7 +279,7 @@ done:
         a->variadic_elided = true; /* F() for F(...): no arguments at all */
     } else if (np == 0 && a->lengths[0]) {
         PP_ERROR(
-            p, p->scratch_tokens[base].loc,
+            p, tok[0].loc,
             "too many arguments provided to function-like macro invocation");
         p->scratch_token_count = base;
         return false;

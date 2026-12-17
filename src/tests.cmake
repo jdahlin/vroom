@@ -47,7 +47,16 @@ set_tests_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups
 add_test(NAME driver-preprocess-cxx-skip COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-skip.cpp)
 set_tests_properties(driver-preprocess-cxx-skip PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION
-  "int reached;.*int taken;.*int after;")
+  "^int reached;\nint taken;\nint after;\n$")
+# -fcxx-prefix= with a prefix of no tokens, and one that includes the guarded
+# main file
+file(WRITE ${OUT}/cxx-prefix-empty.h "")
+file(WRITE ${OUT}/cxx-prefix-main.cpp "#ifndef MAIN\n#define MAIN\nint main() {}\n#endif\n")
+file(WRITE ${OUT}/cxx-prefix-main.h "#include \"cxx-prefix-main.cpp\"\n")
+foreach(prefix empty main)
+  add_test(NAME driver-cxx-prefix-${prefix} COMMAND ${OUT}/v++ -x c++ -fsyntax-only -fcxx-prefix=${OUT}/cxx-prefix-${prefix}.h ${OUT}/cxx-prefix-main.cpp)
+  set_tests_properties(driver-cxx-prefix-${prefix} PROPERTIES LABELS "x86;fast")
+endforeach()
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
 add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
 set_tests_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")

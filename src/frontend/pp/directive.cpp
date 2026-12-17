@@ -443,6 +443,10 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
                 if (p->markers_on)
                     pp::line_marker_file_rename(p, nullptr, 0,
                                                 pp::location_line(p, loc) + 1);
+                else /* the pragma says more than a marker before it */
+                    for (uint32_t i = 0; i < p->line_mark_count; i++)
+                        if (p->line_marks[i].file == fc->file_index)
+                            p->line_marks[i].system = pp::LineMarkSystem::None;
             }
             return 0;
         }

@@ -796,14 +796,18 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     pp::PpContext *c;
 
     sys = pp::include_system_kind(p, sdir);
-    if (fi->guard_macro && pp::macro_guard_is_defined(p, fi->guard_macro) &&
+    /* (the main file is entered whatever a prefix has defined or marked) */
+    if (p->file_context_count && fi->guard_macro &&
+        pp::macro_guard_is_defined(p, fi->guard_macro) &&
         !((p->options->show_includes || p->output_text_mode) &&
           !pp::include_guard_is_known(p, f))) [[unlikely]] {
         if (p->options->deps)
             pp::dependency_add(p, path, sys);
         return;
     }
-    oi = pp::once_file_find(p, f);
+    oi = -1;
+    if (p->file_context_count)
+        oi = pp::once_file_find(p, f);
     if (p->recording.on &&
         p->recording.once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX &&
         (oi < 0 ||
