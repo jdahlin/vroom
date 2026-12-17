@@ -328,9 +328,15 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
        fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
     const Attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);
     bool interrupt = fattrs && fattrs->interrupt;
+    bool has_musttail = false;
+    for (const auto &insn : common::vspan(f->insns, f->insn_count))
+        if (insn.op == vir::Op::Call &&
+            (insn.flags & vir::VirInsnFlagCallMusttail))
+            has_musttail = true;
     bool spframe = !interrupt && e->unit->options->omit_frame_pointer &&
                    !guarded && !variadic && !e->unit->cleanups_disabled &&
-                   !ms && !moves_stack && !(f->flags & vir::VirFunctionFlagEh);
+                   !ms && !moves_stack && !has_musttail &&
+                   !(f->flags & vir::VirFunctionFlagEh);
     bool r10 = true;
     uint64_t cs =
         (1u << Rbx) | (1u << R12) | (1u << R13) | (1u << R14) | (1u << R15);

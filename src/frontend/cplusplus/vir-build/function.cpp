@@ -9425,6 +9425,59 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         }
         return true;
     }
+    if (is_vector_kind(record(t).kind) &&
+        is_vector_kind(record(source_type).kind)) {
+        Wide to_w = wide_kind(record(t).operand);
+        Wide from_w = wide_kind(record(source_type).operand);
+        if ((from_w == Wide::Half || from_w == Wide::Bfloat) &&
+            scalar_of(record(t).operand, to)) {
+            Address source;
+            if (!materialize(operand, source))
+                return false;
+            bool floating = ::codegen::gen::scalar_is_float(to);
+            uint64_t out = ::codegen::gen::scalar_size(to);
+            for (uint64_t i = 0; i < record(t).bound; i++) {
+                Address lane_in = {
+                    .at = b->offset(source.at, static_cast<int64_t>(i * 2)),
+                    .align = align_at(source.align, i * 2)};
+                Scalar target_scalar = Scalar::F32;
+                if (floating)
+                    target_scalar = to;
+                Value v = half_to_float(from_w, lane_in, target_scalar);
+                if (!v)
+                    return false;
+                if (!floating)
+                    v = b->convert(v, Scalar::F32, to);
+                b->store(
+                    {.address = b->offset(x.at, static_cast<int64_t>(i * out)),
+                     .scalar = to,
+                     .align = align_at(x.align, i * out)},
+                    v);
+            }
+            return true;
+        }
+        if ((to_w == Wide::Half || to_w == Wide::Bfloat) &&
+            scalar_of(record(source_type).operand, from)) {
+            Address source;
+            if (!materialize(operand, source))
+                return false;
+            bool floating = ::codegen::gen::scalar_is_float(from);
+            Scalar src_s = Scalar::F32;
+            if (floating)
+                src_s = from;
+            for (uint64_t i = 0; i < record(t).bound; i++) {
+                Value v = load_lane(source, from, i);
+                if (!floating)
+                    v = b->convert(v, from, Scalar::F32);
+                Address lane_out = {
+                    .at = b->offset(x.at, static_cast<int64_t>(i * 2)),
+                    .align = align_at(x.align, i * 2)};
+                if (!round_half(lane_out, to_w, v, src_s))
+                    return false;
+            }
+            return true;
+        }
+    }
     if (!vector(t) || !vector(source_type) ||
         !scalar_of(record(t).operand, to) ||
         !scalar_of(record(source_type).operand, from))
@@ -10723,7 +10776,8 @@ bool Emitter::tail_possible(QualifiedType function_type, const Argument &result,
     /* (Windows x64: the stack arguments go to the caller's own words, and a
        parameter by the address of a copy to the caller's own copy) */
     if (record(function_type).variadic ||
-        (!r.windows && !arguments_in_registers(parameters, with_this, vtt)))
+        (!r.windows && r.target != vir::Target::X8664linux &&
+         !arguments_in_registers(parameters, with_this, vtt)))
         return refuse("a musttail call with arguments on the stack");
     if (returns && result.aggregate &&
         result.passing.kind != Passing::Kind::Registers)

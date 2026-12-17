@@ -1545,10 +1545,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         if (callms)
             outgoing_align = 16;
         total = (total + outgoing_align - 1) & -outgoing_align;
-        /* (Windows x64: a musttail call jumps past the epilogue as clang's; the shadow space is
-           the caller's caller's, stack arguments go to the caller's own incoming words) */
-        if (musttail && total && !callms) /* the direct emitter says why */
-            x64_vir_fail(context, VIRBUILD_FAILURE(musttail));
+        /* (x86-64 System V and Windows x64: a musttail call jumps past the
+           epilogue as clang's; stack arguments are staged below rsp and copied
+           to the caller's own incoming argument slots at (%rbp + off)) */
         /* a sibling call: nothing on the stack, and al free for the callee's
            address (a variadic call through a pointer needs both) */
         const vir::Insn *target = &context->function->insns[i->a];
@@ -1640,24 +1639,40 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                    x64_vir_register_number(r), &at, false);
         }
         if (musttail && stacked) {
-            /* Windows x64: the stack arguments, stored below rsp first (a value may still be
-               read from an incoming one), go to the caller's own incoming words, where the
+            /* x86-64 (System V & Windows): the stack arguments, stored below
+               rsp first (a value may still be read from an incoming one), go
+               to the caller's own incoming words at (%rbp + off), where the
                callee finds them after the jump (as clang) */
             for (uint32_t k = 0; k < ng; k++) {
                 int off = 0;
                 if (x64_vir_argument_register(context->function, i->b, k, &off,
                                               callms) != vir::VirRegisterNone)
                     continue;
-                CodegenLvalue from = {.kind = CodegenLvalueRegister,
-                                      .register_number = Rsp,
-                                      .offset = off - 16},
-                              to = {.kind = CodegenLvalueRegister,
-                                    .register_number = Rbp,
-                                    .offset = off};
-                x64_record_emit_memory(
-                    e, X64OpLd, 8, context->general_temporary, &from, false);
-                x64_record_emit_memory(e, X64OpSt, 8,
-                                       context->general_temporary, &to, false);
+                uint32_t value = context->function->extra[i->c + 1 + k];
+                uint32_t bytes = x64_vir_stack_object_size(context->function,
+                                                           i->b, k, callms);
+                uint32_t width = 8;
+                if (bytes)
+                    width = bytes;
+                vir::Type vt = context->function->insns[value].type;
+                if (!bytes && vir::type_is_vector(vt))
+                    width = vir::type_size(vt);
+                for (uint32_t pos = 0; pos < width; pos += 8) {
+                    CodegenLvalue from = {.kind = CodegenLvalueRegister,
+                                          .register_number = Rsp,
+                                          .offset =
+                                              static_cast<uint32_t>(off - 16) +
+                                              pos},
+                                  to = {.kind = CodegenLvalueRegister,
+                                        .register_number = Rbp,
+                                        .offset =
+                                            static_cast<uint32_t>(off) + pos};
+                    x64_record_emit_memory(e, X64OpLd, 8,
+                                           context->general_temporary, &from,
+                                           false);
+                    x64_record_emit_memory(
+                        e, X64OpSt, 8, context->general_temporary, &to, false);
+                }
             }
             x64_record_emit(e, X64OpAdjsp)->immediate = total;
         }
