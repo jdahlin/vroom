@@ -1641,7 +1641,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             DeferredBody nested = nested_bodies[i];
             if (nested.implicit) {
                 AnalysisResult implicit =
-                    implicit_definitions(class_of(nested.c), nested.body);
+                    implicit_definitions(nested.c, nested.body);
                 if (result == AnalysisResult::WellFormed ||
                     implicit != AnalysisResult::WellFormed)
                     result = worse(result, implicit);
@@ -1656,10 +1656,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 return;
             if (quiet)
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(class_of(nested.c), nested.body);
+                (void)instantiated_member_body(nested.c, nested.body);
             else
-                result = worse(result, member_function_body(class_of(nested.c),
-                                                            nested.body));
+                result =
+                    worse(result, member_function_body(nested.c, nested.body));
             current_declaration = outer_declaration;
         };
         for (SyntaxRef &queued : bodies) {
@@ -2348,7 +2348,7 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
     for (size_t i = lambdas.size(); i-- > 0;)
         if (lambdas[i].call == f) {
             f = lambdas[i].enclosing_function;
-            in_class = lambdas[i].enclosing_class;
+            in_class = index_of(lambdas[i].enclosing_class);
         }
     if (!f)
         return class_or_none(in_class);

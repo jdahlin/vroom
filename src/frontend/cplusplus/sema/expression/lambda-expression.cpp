@@ -209,7 +209,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     LambdaContext l;
     l.at = n;
     l.enclosing_function = function_state.function;
-    l.enclosing_class = scope_of(function_state.this_class);
+    l.enclosing_class = function_state.this_class;
     /* the type of this where the lambda-expression is: in an enclosing
        lambda's body, the one it captured (a copy of *this is that
        lambda's member, const unless it is mutable) */
@@ -448,7 +448,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     LambdaContext l;
     l.at = n;
     l.enclosing_function = function_state.function;
-    l.enclosing_class = scope_of(function_state.this_class);
+    l.enclosing_class = function_state.this_class;
     l.default_capture = CaptureDefault::Copy;
     if (function_state.this_entity)
         l.enclosing_this = entity_table[function_state.this_entity].type;
@@ -888,7 +888,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
                                                 bool has_capture,
                                                 ExpressionMeaning &m)
 {
-    const sema::Class c = class_of(l.closure);
+    const sema::Class c = l.closure;
     OwnedArray<SyntaxElement> list_items;
     if (!list)
         ;
@@ -1061,9 +1061,10 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
             declarator = x;
     LambdaContext l;
     l.at = n;
-    l.closure = entity_table[current_scope].enclosing;
-    while (entity_table[l.closure].kind != Entity::Kind::ClassType)
-        l.closure = entity_table[l.closure].enclosing;
+    EntityIndex around = entity_table[current_scope].enclosing;
+    while (entity_table[around].kind != Entity::Kind::ClassType)
+        around = entity_table[around].enclosing;
+    l.closure = class_of(around);
     l.call = specialization;
     l.first_capture = lambda_captures.size();
     /* the closure's captures, made where the lambda-expression is */

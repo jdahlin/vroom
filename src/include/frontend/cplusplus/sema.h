@@ -5549,7 +5549,8 @@ class SemanticAnalysis
     /* the virtual functions declared, with their class, in order: a
        class's are its new slots at its closing } (dynamic_class_record) */
     struct DeclaredVirtual {
-        EntityIndex c = 0, f = 0;
+        sema::Class c;
+        EntityIndex f = 0;
         /* the slot of a base's virtual table it overrides, or ~0u */
         uint32_t overrides = ~0u;
         SyntaxRef declaration = 0;
@@ -5718,10 +5719,11 @@ class SemanticAnalysis
        context (none if it has no this) and its captures,
        lambda_captures[first_capture ..] */
     struct LambdaContext {
-        EntityIndex closure = 0, call = 0, enclosing_function = 0;
+        sema::Class closure;
+        EntityIndex call = 0, enclosing_function = 0;
         /* with no enclosing function: the class of the default member
            initializer it appears in (function_context::this_class) */
-        EntityIndex enclosing_class = 0;
+        Optional<sema::Class> enclosing_class;
         CaptureDefault default_capture = CaptureDefault::None;
         bool mutable_ = false, constexpr_ = false, immediate = false;
         /* [temp.variadic]/2: the name of a parameter pack of no elements */
@@ -5749,7 +5751,8 @@ class SemanticAnalysis
        uses (one type, [class.mem]/10) and the captures it made (this) */
     struct MemberClosure {
         SyntaxRef lambda = 0;
-        EntityIndex closure = 0, member = 0;
+        sema::Class closure;
+        EntityIndex member = 0;
         uint32_t first_capture = 0, capture_count = 0;
     };
     OwnedArray<MemberClosure> member_closures;
@@ -5797,7 +5800,8 @@ class SemanticAnalysis
     /* a generic lambda's closure: what its specializations' bodies need of
        the lambda-expression, and the captures it made */
     struct GenericClosure {
-        EntityIndex closure = 0, enclosing_function = 0, enclosing_class = 0;
+        EntityIndex closure = 0, enclosing_function = 0;
+        Optional<sema::Class> enclosing_class;
         CaptureDefault default_capture = CaptureDefault::None;
         bool mutable_ = false, static_ = false;
         QualifiedType enclosing_this;
@@ -8093,14 +8097,16 @@ class SemanticAnalysis
     /* [namespace.udecl]/3: the using-declarations of constructors of class
        c's direct bases, kept until its closing } (inherit_constructors) */
     struct InheritingDeclaration {
-        EntityIndex c = 0, base = 0;
+        sema::Class c;
+        EntityIndex base = 0;
         TokenIndex at = 0;
     };
     OwnedArray<InheritingDeclaration> inheriting;
     /* the inheriting constructors made for the specializations of inherited
        constructor templates (inherit_specialization) */
     struct InheritedSpecialization {
-        EntityIndex c = 0, inner = 0, constructor = 0;
+        sema::Class c;
+        EntityIndex inner = 0, constructor = 0;
     };
     OwnedArray<InheritedSpecialization> inherited_specializations;
     AnalysisResult inherit_specialization(SyntaxRef at, sema::Class c,
@@ -10425,7 +10431,7 @@ class SemanticAnalysis
     /* [class.mem]/6: member function bodies of nested classes, analysed
        at the closing } of the outermost class being defined */
     struct DeferredBody {
-        EntityIndex c;
+        sema::Class c;
         SyntaxRef body;
         /* the class's implicit definitions (body: its class-specifier),
            whose default member initializers are a complete-class context
