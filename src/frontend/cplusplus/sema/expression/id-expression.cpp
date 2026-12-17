@@ -519,8 +519,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         return implicit_member_access(t, e, m);
     /* [class.access]/4: of an overload set called, the function selected
        is checked (call_function) */
-    if (!overload_set_called(t, e)) {
-        VTRY(allowed, member_access_allowed(t, e));
+    if (!overload_set_called(t, declared_of(e))) {
+        VTRY(allowed, member_access_allowed(t, declared_of(e)));
     }
     if (x.bound_unknown)
         /* (the initializer analysis has no rules for yet) */
@@ -819,7 +819,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (t && t == overload_target_token) {
         if (is_namespace(c))
             return named_entity(t, overload_target_choice, m);
-        return class_member_value(n, t, overload_target_choice, class_of(c), m);
+        return class_member_value(n, t, declared_of(overload_target_choice),
+                                  class_of(c), m);
     }
     if (!is_namespace(c) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
@@ -955,7 +956,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (entity_table[e].kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
-        VTRY(allowed, member_access_allowed(t, e, c));
+        VTRY(allowed, member_access_allowed(t, declared_of(e), c));
         m = ExpressionMeaning();
         return enumerator_value(t, e, m);
     }
@@ -971,7 +972,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return not_supported_because(
             n, "over.over",
             "a qualified overloaded function name without a call");
-    return class_member_value(n, t, e, class_of(c), m);
+    return class_member_value(n, t, declared_of(e), class_of(c), m);
 }
 
 /*
@@ -1062,7 +1063,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                           "class.qual");
     EntityIndex e = 0;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
-    return class_member_value(n, t, e, class_of(scope.entity), m);
+    return class_member_value(n, t, declared_of(e), class_of(scope.entity), m);
 }
 
 /*
@@ -1210,7 +1211,7 @@ Optional<sema::Class> SemanticAnalysis::using_naming_class(TokenIndex t) const
 /* the member e of the class naming a qualified-id names (at its token t): a pointer
    to member's operand, (*this)'s member, or the static member itself */
 AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
-                                                    EntityIndex e,
+                                                    sema::Declared e,
                                                     sema::Class naming,
                                                     ExpressionMeaning &m)
 {
@@ -1359,7 +1360,8 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
                           "a qualified name shall name a member of the "
                           "class its nested-name-specifier nominates",
                           "basic.lookup.qual");
-    return class_member_value(n, conversion.first_token(), found, c, m);
+    return class_member_value(n, conversion.first_token(), declared_of(found),
+                              c, m);
 }
 
 } // namespace cplusplus

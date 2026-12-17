@@ -101,7 +101,7 @@ bool SemanticAnalysis::address_parameter_type(QualifiedType t) const
 /* [temp.dep.type]/9: a pack bound to the arguments of a specialization
    (make_bound_pack) one of which names a dependent type, as when an alias
    template is used with an enclosing template's parameters */
-bool SemanticAnalysis::bound_pack_is_dependent(EntityIndex e) const
+bool SemanticAnalysis::bound_pack_is_dependent(sema::Declared e) const
 {
     const Entity &p = entity_table[e];
     if (p.kind != Entity::Kind::Pack)
@@ -229,7 +229,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
         /* [temp.arg.template]: the class or alias template's name */
         if (EntityIndex named = template_name_of_argument(a)) {
             entity_table.bind(scope, name, named);
-            if (is_template_template_parameter(parameter))
+            if (is_template_template_parameter(declared_of(parameter)))
                 bound_template_templates.append(
                     {.name = name, .target = named, .parameter = parameter});
         }
@@ -493,9 +493,9 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
     /* (or an alias template's parameter bound to such an argument) */
     if ((named.kind == Entity::Kind::None && named.template_record &&
          !named.held_by_template) ||
-        is_template_template_parameter(e) ||
+        is_template_template_parameter(declared_of(e)) ||
         named.kind == Entity::Kind::DependentValue ||
-        bound_pack_is_dependent(e))
+        bound_pack_is_dependent(declared_of(e)))
         return e;
     if (named.kind != Entity::Kind::None &&
         depends_on_template_parameter(named.type))

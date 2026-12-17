@@ -278,7 +278,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             .with(Deallocation::OverAligned, over_aligned)
             .with(Deallocation::UnsizedOnly, incomplete);
     VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
-    VTRY_SET(r, member_access_allowed(at, function, c));
+    VTRY_SET(r, member_access_allowed(at, declared_of(function), c));
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
     if (sized)

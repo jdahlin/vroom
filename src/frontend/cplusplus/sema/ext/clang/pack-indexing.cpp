@@ -129,7 +129,8 @@ bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n,
     TokenIndex name = first_element(n.elements()).token();
     LookupResult found =
         lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
-    if (found.entity && is_template_template_parameter(found.entity))
+    if (found.entity &&
+        is_template_template_parameter(declared_of(found.entity)))
         return true;
     /* (in an instantiation the pack is bound: its element's kind) */
     if (dependent)

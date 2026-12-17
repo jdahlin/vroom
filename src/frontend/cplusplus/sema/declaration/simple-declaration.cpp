@@ -268,7 +268,7 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
     return alias;
 }
 
-void SemanticAnalysis::set_typedef_alignment(EntityIndex declared,
+void SemanticAnalysis::set_typedef_alignment(sema::Declared declared,
                                              uint32_t alignment)
 {
     if (!alignment)
@@ -377,7 +377,7 @@ AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
         n, alias.name, Entity::Kind::TypedefName, alias.type,
         alias.specifiers(), ExceptionSpecification{}, false, false, declared);
     if (r == AnalysisResult::WellFormed)
-        set_typedef_alignment(declared, alias.alignment);
+        set_typedef_alignment(declared_of(declared), alias.alignment);
     /* [ext:clang_vla] the bound is evaluated where the alias is declared */
     if (r == AnalysisResult::WellFormed && function_state.active &&
         has_variable_bound(alias.type)) {
@@ -2017,7 +2017,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* (lowered from here: clang defines it, internal in an unnamed
            namespace, whether it is used or not) */
         if (!entity_table[m.qualifier].instantiation)
-            declare_name(declaration, declared_entity, m.id, type,
+            declare_name(declaration, declared_of(declared_entity), m.id, type,
                          declarations_claimable);
         current_scope = m.qualifier;
     } else if (!m.qualifier.global() &&
@@ -2130,7 +2130,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         kind == Entity::Kind::Function)
         entity_table[function.value()].placeholder_return = true;
     if (r == AnalysisResult::WellFormed)
-        set_typedef_alignment(declared_entity, typedef_alignment);
+        set_typedef_alignment(declared_of(declared_entity), typedef_alignment);
     if (r == AnalysisResult::WellFormed && g.gnu_priority && !s.typedef_ &&
         !(gnu_flags & (GnuFlag::Constructor | GnuFlag::Destructor))) {
         /* [ext:gnu_attributes] init_priority(N): "the order of dynamic

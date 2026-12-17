@@ -2612,7 +2612,7 @@ bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
     /* std::forward<T &>(an rvalue), the overload of an rvalue reference
        parameter for an lvalue reference: clang calls the function (whose
        definition [forward]/3 has diagnose it) */
-    if (named(t, "forward") &&
+    if (named(declared_of(t), "forward") &&
         type_table[shape.operand.unqualified()].kind ==
             Type::Kind::LvalueReference &&
         type_table[type_table.parameters(x.type.unqualified())[0].unqualified()]
@@ -2622,7 +2622,7 @@ bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
         {"move", "move_if_noexcept", "forward", "forward_like", "as_const",
          "addressof", "__addressof"});
     for (const char *name : names)
-        if (named(t, name))
+        if (named(declared_of(t), name))
             return true;
     return false;
 }

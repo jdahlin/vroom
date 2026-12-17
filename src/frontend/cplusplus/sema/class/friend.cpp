@@ -138,7 +138,7 @@ bool SemanticAnalysis::friend_names_class(const FriendRecord &f,
 /* whether class k declares e its friend.  [class.friend]/10: "Friendship is
    neither inherited nor transitive": only k's own friend declarations
    count, never those of k's bases or of k's friends. */
-bool SemanticAnalysis::grants(sema::Class k, EntityIndex e) const
+bool SemanticAnalysis::grants(sema::Class k, sema::Declared e) const
 {
     for (const FriendRecord &f : friends)
         if (f.granting == k && friend_names(f, e))
@@ -165,7 +165,7 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
     for (EntityIndex start : starts)
         for (sema::Scope here = scope_at(start); !here.namespace_scope();
              here = here.parent())
-            if (grants(k, here))
+            if (grants(k, declared_of(here)))
                 return true;
     return false;
 }
@@ -1127,7 +1127,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             made.linkage_of_name = Entity::Linkage::Internal;
         block_declared.append(befriended);
     }
-    apply_instantiation_visibility(befriended,
+    apply_instantiation_visibility(declared_of(befriended),
                                    (s.gnu_flags | leading_written.gnu_flags) &
                                        gnu_visibility_flags);
     VTRY(rf, befriend_function(c, n, function_of(befriended), s, m, defines,
@@ -1796,7 +1796,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
 /* the scope unqualified lookup goes to after s: its enclosing one, or for
    a friend function defined in a class, the class (/7: "in the (lexical)
    scope of the class in which it is defined") */
-EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
+EntityIndex SemanticAnalysis::lexical_parent(sema::Declared s) const
 {
     if (entity_table[s].kind == Entity::Kind::Function &&
         entity_table[s].inline_) {
@@ -1808,9 +1808,9 @@ EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
                 return d.function.index();
             });
         /* (withdraw_friend_equality clears a record the chain keeps) */
-        for (uint32_t i = friends_by_function.first(s); i;
+        for (uint32_t i = friends_by_function.first(s.index()); i;
              i = friends_by_function.after(i))
-            if (friend_definitions[i - 1].function == s)
+            if (friend_definitions[i - 1].function.index() == s)
                 return friend_definitions[i - 1].granting;
     }
     if (entity_table[s].kind == Entity::Kind::Function &&

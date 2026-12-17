@@ -1465,7 +1465,7 @@ int SemanticAnalysis::deduce_from_braced_list(
     if (pr.kind == Type::Kind::Dependent &&
         entity_table[pr.entity].instantiation) {
         EntityIndex t = specialized_template(pr.entity);
-        if (!named(t, "initializer_list") ||
+        if (!named(declared_of(t), "initializer_list") ||
             !declaring_scope(t).std_namespace() ||
             specialization_argument_count(pr.entity) != 1)
             return 0;

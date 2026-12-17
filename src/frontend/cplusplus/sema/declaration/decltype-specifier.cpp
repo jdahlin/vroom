@@ -264,7 +264,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
              (entity_table[e].template_record ||
               (entity_table[e].argument_bound &&
                depends_on_template_parameter(entity_table[e].type)))) ||
-            is_template_template_parameter(e))
+            is_template_template_parameter(declared_of(e)))
             return true;
         if ((k == Entity::Kind::Variable || k == Entity::Kind::TypedefName) &&
             depends_on_template_parameter(entity_table[e].type))

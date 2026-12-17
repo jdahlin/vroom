@@ -1413,8 +1413,8 @@ AnalysisResult SemanticAnalysis::named_member_type(
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        (!accessible(e, class_or_none(naming)) ||
-         !accessible_through(e, class_or_none(naming)))) {
+        (!accessible(declared_of(e), class_or_none(naming)) ||
+         !accessible_through(declared_of(e), class_or_none(naming)))) {
         const char *rule = "a private or protected member's name can be used "
                            "only by members and friends of the class in "
                            "which it is declared";
@@ -1559,7 +1559,7 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
     if (entity_table[named].kind != Entity::Kind::ClassType)
         return not_supported_because(at, "basic.lookup.qual",
                                      "a base name that is no analysed class");
-    VTRY(allowed, member_access_allowed(id, e));
+    VTRY(allowed, member_access_allowed(id, declared_of(e)));
     used(id, e);
     c = named;
     return AnalysisResult::WellFormed;

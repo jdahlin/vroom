@@ -179,7 +179,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             if (contains_placeholder(signature(overload).result()))
                 deduce_member_body_now(function_of(overload));
         overloaded_callee = at;
-        r = member_access(at, e, f);
+        r = member_access(at, declared_of(e), f);
         overloaded_callee = {};
         if (r != AnalysisResult::WellFormed)
             return r;

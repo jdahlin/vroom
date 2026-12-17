@@ -2142,8 +2142,8 @@ AnalysisResult SemanticAnalysis::construct(
     sema::Scope object_class = scope_at(c);
     if (constructing_base)
         object_class = {};
-    VTRY(allowed,
-         member_access_allowed(at.first_token(), chosen, object_class));
+    VTRY(allowed, member_access_allowed(at.first_token(), declared_of(chosen),
+                                        object_class));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
     if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(cls)) ||
@@ -3507,7 +3507,7 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
            members and friends of its class ([class.friend]/2), and of a
            class nested in it ([class.access.nest]/1) */
         for (sema::Scope e = c; !e.namespace_scope(); e = e.parent())
-            if (e == k || grants(k, e))
+            if (e == k || grants(k, declared_of(e)))
                 return false;
         return true;
     }
@@ -4401,7 +4401,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
         if (entity_table[e].base_subobject)
             r = base_subobject_of(at, field_of(e), from);
         else
-            r = member_access(at, e, from);
+            r = member_access(at, declared_of(e), from);
         if (r != AnalysisResult::WellFormed)
             return r;
         /* [class.copy.ctor]/14: the move constructor initializes each

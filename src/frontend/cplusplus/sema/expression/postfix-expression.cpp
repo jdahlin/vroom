@@ -497,7 +497,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                        kind == Entity::Kind::Enumeration;
             }
             if (type) {
-                VTRY(allowed, member_access_allowed(at, e));
+                VTRY(allowed, member_access_allowed(at, declared_of(e)));
                 used(at, e);
                 if (entity_table[e].kind == Entity::Kind::ClassType) {
                     class_named = e;
@@ -4285,7 +4285,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         /* (the evaluator answers __builtin_is_constant_evaluated) */
         !entity_table[called].gnu_flags.has(GnuFlag::IsConstantEvaluated) &&
         /* (and __builtin_assume_aligned: its pointer) */
-        !named(called, "__builtin_assume_aligned"))
+        !named(declared_of(called), "__builtin_assume_aligned"))
         m.evaluation = Constness::NotConstant;
     /* a constexpr member function's invocation is the evaluator's */
     if (called && entity_table[called].constexpr_) {
@@ -4464,8 +4464,8 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                 if (copy_or_move_constructor(argument_type_class,
                                              function_of(k))) {
                     any = true;
-                    usable =
-                        usable || (!entity_table[k].deleted && accessible(k));
+                    usable = usable || (!entity_table[k].deleted &&
+                                        accessible(declared_of(k)));
                 }
             if (any && !usable)
                 return ill_formed(n,

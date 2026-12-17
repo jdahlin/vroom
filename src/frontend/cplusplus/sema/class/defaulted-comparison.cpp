@@ -500,7 +500,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             if (r == AnalysisResult::WellFormed && is_base)
                 r = to_base(at, class_of(base_class_of(e)), sides[k]);
             else if (r == AnalysisResult::WellFormed)
-                r = member_access(at, e, sides[k]);
+                r = member_access(at, declared_of(e), sides[k]);
             VTRY(side, r);
         }
         Optional<OwnedArray<SemanticIndex> &> collected;

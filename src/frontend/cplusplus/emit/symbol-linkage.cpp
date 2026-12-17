@@ -117,7 +117,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
                                table[x.enclosing].type, true, true))))) &&
         !visible_local_class(table, x.enclosing))
         out = {.storage = SymbolStorage::Local};
-    if (x.defined && analysis.unit_local(e))
+    if (x.defined && analysis.unit_local(analysis.declared_of(e)))
         out.storage = SymbolStorage::Local;
     /* a local symbol is nothing another unit's replaces */
     if (out.storage == SymbolStorage::Local)

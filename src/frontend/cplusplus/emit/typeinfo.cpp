@@ -14,7 +14,7 @@ bool CEmitter::class_internal(EntityIndex k) const
 {
     const Entity &x = analysis.entity_table[k];
     return x.linkage_of_name == Entity::Linkage::Internal ||
-           analysis.unit_local(k) ||
+           analysis.unit_local(analysis.declared_of(k)) ||
            (x.linkage_of_name == Entity::Linkage::None &&
             !visible_local_class(analysis.entity_table, k)) ||
            (x.instantiation &&

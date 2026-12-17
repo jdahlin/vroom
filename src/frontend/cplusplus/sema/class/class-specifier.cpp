@@ -1511,7 +1511,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                asks for (deduce_member_body_now) */
             if (member.kind != Entity::Kind::Function ||
                 member.enclosing != owner || member.virtual_ ||
-                !declared_by(f, body))
+                !declared_by(declared_of(f), body))
                 continue;
             if (ordinary &&
                 (member.constexpr_ || member.placeholder_return ||
@@ -1566,7 +1566,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                  f.index() < entity_table.size(); f++) {
                 const Entity &member = entity_table[f];
                 if (member.kind != Entity::Kind::Function ||
-                    !declared_by(f, body))
+                    !declared_by(declared_of(f), body))
                     continue;
                 /* a specialization instantiated while the members were
                    declared (A<A<T>> in A<A<A<T>>>) has its functions in
@@ -2171,7 +2171,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             if (all.entity && !all.unknown && !all.ambiguous &&
                 entity_table[all.entity].kind == Entity::Kind::ClassType &&
                 declarable && entity_table[all.entity].enclosing == target &&
-                declaring_token(all.entity) >= horizon)
+                declaring_token(declared_of(all.entity)) >= horizon)
                 found = all;
         }
         if (found.unknown)
@@ -2396,7 +2396,7 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
    the current instantiation, A<int> in A<T>), what may be accessed
    depends on the arguments, so clang checks it at the instantiation: an
    access error there is the instantiation's (argument_named) */
-bool SemanticAnalysis::accessible(EntityIndex member,
+bool SemanticAnalysis::accessible(sema::Declared member,
                                   Optional<sema::Class> object_class) const
 {
     if (accessible_here(member, object_class))
@@ -2702,7 +2702,7 @@ bool SemanticAnalysis::friend_of_using_class(sema::Class naming,
    accessed by a member or friend of a class derived from object_class
    only through an object of that class */
 bool SemanticAnalysis::accessible_through(
-    EntityIndex member, Optional<sema::Class> object_class) const
+    sema::Declared member, Optional<sema::Class> object_class) const
 {
     const Entity &x = entity_table[member];
     bool ambiguous = false;
@@ -4252,7 +4252,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            is the call site's, a default argument's use too, and its class
            value is not kept as constant data: it stays a call made at run
            time, which passes the site's __builtin_source_location() */
-        if (entity_table[function].name && named(e, "current") &&
+        if (entity_table[function].name && named(declared_of(e), "current") &&
             named(c, "source_location")) {
             EntityIndex around = c.enclosing();
             while (around && entity_table[around].inline_)
@@ -4628,7 +4628,7 @@ AnalysisResult SemanticAnalysis::member_typedef(sema::Class c,
     if (hides)
         entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
     entity_table[e].access = access;
-    set_typedef_alignment(e, t.alignment);
+    set_typedef_alignment(declared_of(e), t.alignment);
     entity_table.add_declaration(e, declaration);
     last_declared = e;
     /* [dcl.typedef]/9: the first typedef-name of an unnamed class (or
@@ -4799,7 +4799,8 @@ SemanticAnalysis::member_function_definition(sema::Class c,
         if (m.destructor) {
             last_declared = index_of(destructor_of(c));
             /* (a prospective destructor not selected, select_destructor) */
-            if (last_declared && !declared_by(last_declared, definition))
+            if (last_declared &&
+                !declared_by(declared_of(last_declared), definition))
                 return AnalysisResult::WellFormed;
         } else {
             for (sema::Function ctor : c.constructors())
@@ -4856,7 +4857,8 @@ SemanticAnalysis::member_function_definition(sema::Class c,
     last_declared = 0;
     for (EntityIndex o :
          overloads_of(entity_table.find(c, tokens.identifier(m.id))))
-        if (entity_table[o].enclosing == c && declared_by(o, definition))
+        if (entity_table[o].enclosing == c &&
+            declared_by(declared_of(o), definition))
             last_declared = o;
     /* (a definition dropped as a member declared twice,
        member_declared_twice: no function of its own) */
@@ -5499,7 +5501,7 @@ AnalysisResult SemanticAnalysis::static_member_definition(
     if (specialization_declares_member)
         entity_table[e].first_declaration = entity_table[e].last_declaration;
     declared_entity = e;
-    declare_name(declaration, e, id, type, declarations_claimable);
+    declare_name(declaration, declared_of(e), id, type, declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 

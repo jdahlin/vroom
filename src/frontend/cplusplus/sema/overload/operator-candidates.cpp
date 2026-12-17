@@ -810,7 +810,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     if (c.member) {
         /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
-        VTRY(allowed, member_access_allowed(n.first_token(), f, object_class));
+        VTRY(allowed, member_access_allowed(n.first_token(), declared_of(f),
+                                            object_class));
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY_SET(r, deleted_use(at, function_of(f)));

@@ -476,7 +476,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         if (entity_table[e].base_subobject) {
             VTRY_SET(r, base_subobject_of(at, field_of(e), from));
         } else {
-            VTRY_SET(r, member_access(at, e, from));
+            VTRY_SET(r, member_access(at, declared_of(e), from));
         }
         /* /13: "an xvalue referring to the parameter" for the move */
         if (move)

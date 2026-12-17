@@ -630,7 +630,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        attribute (libc++'s _LIBCPP_EXPORTED_FROM_ABI on
                        template<> R C<T>::f()) is the symbol's */
                     apply_instantiation_visibility(
-                        match,
+                        declared_of(match),
                         (ms.gnu_flags | m.gnu_flags | lead_written.gnu_flags) &
                             gnu_visibility_flags);
                     entity_table[match].gnu_flags |=
@@ -1047,15 +1047,16 @@ AnalysisResult SemanticAnalysis::function_explicit_instantiation(SyntaxRef n,
     if (instantiations.at_index(index).explicit_specialization)
         return AnalysisResult::WellFormed;
     EntityIndex e = instantiations.at_index(index).specialization;
-    mark_explicit_instantiation(e, extern_);
+    mark_explicit_instantiation(declared_of(e), extern_);
     /* [ext:gnu_attributes] [impl.clang]: a visibility attribute on the
        explicit instantiation (libc++'s _LIBCPP_EXPORTED_FROM_ABI on an extern
        template of a hidden function template) decides the specialization's
        symbol, over the template's own */
     GnuAttributeSet written;
     VTRY(leading, leading_gnu_attribute_set(d, written));
-    apply_instantiation_visibility(e, (s.gnu_flags | written.gnu_flags) &
-                                          gnu_visibility_flags);
+    apply_instantiation_visibility(declared_of(e),
+                                   (s.gnu_flags | written.gnu_flags) &
+                                       gnu_visibility_flags);
     return AnalysisResult::WellFormed;
 }
 
@@ -1606,7 +1607,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
                           "explicit instantiation of an undefined variable "
                           "template",
                           "temp.explicit");
-    mark_explicit_instantiation(e, extern_);
+    mark_explicit_instantiation(declared_of(e), extern_);
     return AnalysisResult::WellFormed;
 }
 
@@ -2622,8 +2623,8 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
         if (entity_table[e].gnu_flags.has(
                 GnuFlag::ExcludeFromExplicitInstantiation))
             continue;
-        mark_explicit_instantiation(e, false);
-        declare_name(n, e, 0, entity_table[e].type, false, n);
+        mark_explicit_instantiation(declared_of(e), false);
+        declare_name(n, declared_of(e), 0, entity_table[e].type, false, n);
     }
 }
 
@@ -3046,8 +3047,8 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                 return not_supported_because(
                     n, "temp.explicit",
                     "a member instantiation declaration after the definition");
-            mark_explicit_instantiation(f, true);
-            apply_instantiation_visibility(f, member_visibility);
+            mark_explicit_instantiation(declared_of(f), true);
+            apply_instantiation_visibility(declared_of(f), member_visibility);
             return AnalysisResult::WellFormed;
         }
         /* [temp.explicit]/10: an explicit instantiation definition of the
@@ -3072,9 +3073,10 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
             return not_supported_because(n, "temp.explicit",
                                          "a static data member the template "
                                          "does not define");
-        mark_explicit_instantiation(f, false);
-        apply_instantiation_visibility(f, member_visibility);
-        declare_name(declaration, f, 0, entity_table[f].type, false, n);
+        mark_explicit_instantiation(declared_of(f), false);
+        apply_instantiation_visibility(declared_of(f), member_visibility);
+        declare_name(declaration, declared_of(f), 0, entity_table[f].type,
+                     false, n);
         return AnalysisResult::WellFormed;
     }
     /* clang's "explicit instantiation of undefined function" (a
@@ -3103,8 +3105,8 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a repeated explicit instantiation definition of a member");
-    mark_explicit_instantiation(f, extern_);
-    apply_instantiation_visibility(f, member_visibility);
+    mark_explicit_instantiation(declared_of(f), extern_);
+    apply_instantiation_visibility(declared_of(f), member_visibility);
     return AnalysisResult::WellFormed;
 }
 
@@ -3145,7 +3147,7 @@ EntityIndex SemanticAnalysis::sole_member_pattern(EntityIndex f, sema::Class c,
 
 /* an explicit instantiation's own visibility attribute decides the
    entity's symbol; a later one without leaves it */
-void SemanticAnalysis::apply_instantiation_visibility(EntityIndex e,
+void SemanticAnalysis::apply_instantiation_visibility(sema::Declared e,
                                                       GnuFlags visibility)
 {
     if (!visibility)
@@ -3154,7 +3156,8 @@ void SemanticAnalysis::apply_instantiation_visibility(EntityIndex e,
     entity_table[e].gnu_flags |= visibility;
 }
 
-void SemanticAnalysis::mark_explicit_instantiation(EntityIndex e, bool extern_)
+void SemanticAnalysis::mark_explicit_instantiation(sema::Declared e,
+                                                   bool extern_)
 {
     /* [temp.explicit]/10: a member explicitly specialized before is not
        explicitly instantiated; its definition is the specialization's */

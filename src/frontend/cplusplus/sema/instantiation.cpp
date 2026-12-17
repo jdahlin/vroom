@@ -2539,7 +2539,7 @@ bool SemanticAnalysis::enumerator_value(EntityIndex e,
     return true;
 }
 
-bool SemanticAnalysis::specialization_value(EntityIndex e, uint32_t i,
+bool SemanticAnalysis::specialization_value(sema::Declared e, uint32_t i,
                                             uint64_t &magnitude, bool &negative,
                                             uint32_t &parameter,
                                             uint32_t element) const
@@ -2567,7 +2567,8 @@ bool SemanticAnalysis::specialization_value(EntityIndex e, uint32_t i,
     return true;
 }
 
-bool SemanticAnalysis::specialization_dependent_value(EntityIndex e, uint32_t i,
+bool SemanticAnalysis::specialization_dependent_value(sema::Declared e,
+                                                      uint32_t i,
                                                       uint32_t element) const
 {
     const TemplateArgument &a = specialization_template_argument(e, i, element);
@@ -2618,7 +2619,8 @@ SyntaxRef SemanticAnalysis::parameter_type_constraint(EntityIndex t,
     return 0;
 }
 
-bool SemanticAnalysis::specialization_template_name(EntityIndex e, uint32_t i,
+bool SemanticAnalysis::specialization_template_name(sema::Declared e,
+                                                    uint32_t i,
                                                     EntityIndex &named,
                                                     uint32_t &parameter,
                                                     uint32_t element) const
@@ -2640,7 +2642,7 @@ bool SemanticAnalysis::specialization_template_name(EntityIndex e, uint32_t i,
 }
 
 bool SemanticAnalysis::specialization_dependent_template_name(
-    EntityIndex e, uint32_t i, TypeIndex &member, uint32_t element) const
+    sema::Declared e, uint32_t i, TypeIndex &member, uint32_t element) const
 {
     const TemplateArgument &a = specialization_template_argument(e, i, element);
     member = {};
@@ -2651,7 +2653,7 @@ bool SemanticAnalysis::specialization_dependent_template_name(
     return true;
 }
 
-bool SemanticAnalysis::specialization_address(EntityIndex e, uint32_t i,
+bool SemanticAnalysis::specialization_address(sema::Declared e, uint32_t i,
                                               EntityIndex &object,
                                               bool &reference,
                                               uint32_t element) const

@@ -819,7 +819,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     }
     /* ... nor an enclosing template's template template-parameter */
     if (!ct && !qualified_head && named &&
-        is_template_template_parameter(named))
+        is_template_template_parameter(declared_of(named)))
         parameter_named = true;
     /* [temp.alias]/1, [temp.expl.spec]/1: an alias template has no
        specializations of its own (also the one an instantiation bound to

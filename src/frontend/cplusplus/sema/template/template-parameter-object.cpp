@@ -329,7 +329,7 @@ bool SemanticAnalysis::names_internal_object(SemanticIndex node) const
         return false;
     EntityIndex named = x.entity_a();
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
-           unit_local(named);
+           unit_local(declared_of(named));
 }
 
 /* whether the integer or enumeration type t is signed */
@@ -342,7 +342,7 @@ bool SemanticAnalysis::signed_literal(QualifiedType t) const
 
 /* whether the i-th argument of the specialization e (the element'th of a
    pack) is a template parameter object, object */
-bool SemanticAnalysis::specialization_parameter_object(EntityIndex e,
+bool SemanticAnalysis::specialization_parameter_object(sema::Declared e,
                                                        uint32_t i,
                                                        EntityIndex &object,
                                                        uint32_t element) const

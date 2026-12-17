@@ -1828,7 +1828,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         if (found &&
             (entity_table[found].kind == Entity::Kind::ClassType ||
              entity_table[found].kind == Entity::Kind::Enumeration) &&
-            declared_by(found, declaration)) {
+            declared_by(declared_of(found), declaration)) {
             /* a declarator-id never names the class or enumeration its
                declaration's specifier defines (typedef struct S {...} S
                __attribute__((aligned(8)))): the name is the declarator's
@@ -1850,7 +1850,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                what the name denotes is not known from here on */
             /* (an ill-formed redeclaration of a function or a variable
                template leaves it what its first declaration declared) */
-            if (!declared_by(found, declaration) &&
+            if (!declared_by(declared_of(found), declaration) &&
                 !(hold_ill_formed &&
                   (entity_table[found].kind == Entity::Kind::Function ||
                    variable_template_of(found) ||
@@ -1879,7 +1879,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
 }
 
 /* whether the node is one of the entity's declarations */
-bool SemanticAnalysis::declared_by(EntityIndex e, SyntaxRef node) const
+bool SemanticAnalysis::declared_by(sema::Declared e, SyntaxRef node) const
 {
     for (uint32_t d = entity_table[e].first_declaration; d;
          d = entity_table.declaration(d).next)

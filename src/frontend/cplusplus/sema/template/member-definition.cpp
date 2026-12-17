@@ -1380,10 +1380,12 @@ SemanticAnalysis::defined_special_member(sema::Class specialization,
     if (tokens.identifier(name) != entity_table[specialization].name)
         return {};
     EntityIndex d = entity_table[specialization].details().destructor;
-    if (d && (declared_by(d, o.definition) || declared_by(d, o.declaration)))
+    if (d && (declared_by(declared_of(d), o.definition) ||
+              declared_by(declared_of(d), o.declaration)))
         return function_or_none(d);
     for (EntityIndex k : constructors_of(class_of(specialization)))
-        if (declared_by(k, o.definition) || declared_by(k, o.declaration))
+        if (declared_by(declared_of(k), o.definition) ||
+            declared_by(declared_of(k), o.declaration))
             return function_or_none(k);
     return {};
 }
@@ -1745,7 +1747,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             EntityIndex v =
                 entity_table.find(index_of(holder), tokens.identifier(name));
             if (v && entity_table[v].kind == Entity::Kind::Variable &&
-                (declared_by(v, o.definition) || declared_by(v, o.declaration)))
+                (declared_by(declared_of(v), o.definition) ||
+                 declared_by(declared_of(v), o.declaration)))
                 defined = v;
             if (!defined)
                 r = AnalysisResult::Unsupported;
@@ -1777,8 +1780,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                  f && !defined &&
                  entity_table[f].kind == Entity::Kind::Function;
                  f = entity_table[f].details().next_overload)
-                if (declared_by(f, o.definition) ||
-                    declared_by(f, o.declaration))
+                if (declared_by(declared_of(f), o.definition) ||
+                    declared_by(declared_of(f), o.declaration))
                     defined = f;
         }
         if (!defined)

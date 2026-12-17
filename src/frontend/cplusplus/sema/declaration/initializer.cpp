@@ -2052,7 +2052,7 @@ bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
             p->kind == Type::Kind::RvalueReference)
             p = &type_table[p->operand.unqualified()];
         if (p->kind == Type::Kind::ClassType &&
-            named(p->entity, "initializer_list") &&
+            named(declared_of(p->entity), "initializer_list") &&
             declaring_scope(p->entity).std_namespace())
             initializer_list_constructor = true;
     }
@@ -2290,7 +2290,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             first = p.operand;
         const struct Type &p0 = type_table[first.unqualified()];
         if (p0.kind == Type::Kind::ClassType && p0.entity != c &&
-            named(p0.entity, "initializer_list") &&
+            named(declared_of(p0.entity), "initializer_list") &&
             declaring_scope(p0.entity).std_namespace()) {
             ilist_ctors.append(ctor);
             ilist_types.append(
@@ -2316,7 +2316,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
                 first = p.operand;
             const struct Type &p0 = type_table[first.unqualified()];
             if (p0.kind != Type::Kind::ClassType ||
-                !named(p0.entity, "initializer_list") ||
+                !named(declared_of(p0.entity), "initializer_list") ||
                 !declaring_scope(p0.entity).std_namespace())
                 continue;
             ilist_ctors.append(k);
@@ -3168,8 +3168,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         /* [dcl.init.list]/3.6: an initializer_list without a default
            constructor (not the library's) has a backing array of no
            elements, which is not made */
-        bool backed = named(of_element.entity, "initializer_list") &&
-                      declaring_scope(of_element.entity).std_namespace();
+        bool backed =
+            named(declared_of(of_element.entity), "initializer_list") &&
+            declaring_scope(of_element.entity).std_namespace();
         for (EntityIndex k =
                  entity_table[of_element.entity].details().first_constructor;
              k; k = entity_table[k].details().next_constructor)

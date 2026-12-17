@@ -439,10 +439,10 @@ void SemanticAnalysis::declaration_seq_in(SyntaxRef container)
 bool sema::Scope::std_namespace() const
 {
     return !global() && namespace_scope() && parent().global() &&
-           analysis->named(id, "std");
+           analysis->named(analysis->declared_of(id), "std");
 }
 
-bool SemanticAnalysis::named(EntityIndex e, const char *text) const
+bool SemanticAnalysis::named(sema::Declared e, const char *text) const
 {
     if (!entity_table[e].name)
         return false;

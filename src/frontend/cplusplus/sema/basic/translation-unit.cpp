@@ -82,7 +82,8 @@ bool SemanticAnalysis::specialization_visible(EntityIndex e) const
                 .explicit_specialization &&
            entity_table[specialized_template(e)].linkage_of_name ==
                Entity::Linkage::External &&
-           !unit_local(e) && !type_without_external_linkage(x.type, true, true);
+           !unit_local(declared_of(e)) &&
+           !type_without_external_linkage(x.type, true, true);
 }
 
 /* [basic.link]/4: whether a template argument names an entity that no
@@ -136,7 +137,7 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
             }
             return entity_table[named].linkage_of_name ==
                        Entity::Linkage::Internal ||
-                   unit_local(named);
+                   unit_local(declared_of(named));
         }
     case TemplateArgument::KindT::TemplateName: {
         if (a.template_entity)
@@ -144,7 +145,7 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
         EntityIndex named = entity_index_in(a.value);
         return entity_table[named].linkage_of_name ==
                    Entity::Linkage::Internal ||
-               unit_local(named);
+               unit_local(declared_of(named));
     }
     case TemplateArgument::KindT::Pack:
         /* (a pack's elements are not packs; one still standing for a
@@ -170,10 +171,10 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
  * of internal linkage.  Its symbols are local: another unit's of the same
  * name (a $_0, a _GLOBAL__N_1) is another entity.
  */
-bool SemanticAnalysis::unit_local(EntityIndex e) const
+bool SemanticAnalysis::unit_local(sema::Declared e) const
 {
     UnitLocalQuery query(*this);
-    uint32_t i = e.index();
+    uint32_t i = e.index().index();
     while (unit_local_memo.size() <= i)
         unit_local_memo.append(0);
     if (unit_local_memo[i])
@@ -225,7 +226,7 @@ SemanticAnalysis::default_argument_closure_context(EntityIndex function) const
     return 2;
 }
 
-bool SemanticAnalysis::unit_local_uncached(EntityIndex e) const
+bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
 {
     for (EntityIndex k = e; k; k = entity_table[k].enclosing) {
         const Entity &x = entity_table[k];
@@ -284,11 +285,11 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
             return false;
         if (visible && x.linkage_of_name == Entity::Linkage::None &&
             visible_local_class(entity_table, record.entity) &&
-            !unit_local(record.entity))
+            !unit_local(declared_of(record.entity)))
             return false;
         /* (also a member class of a unit's own specialization, and a
            closure type of namespace scope) */
-        if (arguments && unit_local(record.entity))
+        if (arguments && unit_local(declared_of(record.entity)))
             return true;
         if (x.linkage_of_name != Entity::Linkage::External)
             return true;
@@ -1188,8 +1189,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     }
     if (prior) {
         Entity &e = entity_table[prior];
-        VTRY(same_entity, redeclares(declaration, id, prior, kind, type,
-                                     exceptions, s.constexpr_));
+        VTRY(same_entity, redeclares(declaration, id, declared_of(prior), kind,
+                                     type, exceptions, s.constexpr_));
         /* [basic.def.odr]/1: "No translation unit shall contain more than
            one definition of any variable, function" ([ext.clang] a
            function's versions, target_version, each defined once) */
@@ -1342,7 +1343,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     }
     /* a qualified name's claim would be looked up where the declaration
        is, not in its namespace */
-    declare_name(declaration, declared_entity, id, type,
+    declare_name(declaration, declared_of(declared_entity), id, type,
                  declarations_claimable && !qualified);
     return AnalysisResult::WellFormed;
 }
@@ -1445,9 +1446,9 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
  * declarations may differ.
  */
 AnalysisResult SemanticAnalysis::redeclares(
-    SyntaxRef declaration, TokenIndex id, EntityIndex prior, Entity::Kind kind,
-    QualifiedType &type, const ExceptionSpecification &exceptions,
-    bool constexpr_specified)
+    SyntaxRef declaration, TokenIndex id, sema::Declared prior,
+    Entity::Kind kind, QualifiedType &type,
+    const ExceptionSpecification &exceptions, bool constexpr_specified)
 {
     Entity &e = entity_table[prior];
     /* declared by a declaration not analysed (hold_names): the
@@ -1638,9 +1639,10 @@ EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
 }
 
 /* declaration declares entity, named at id (0: no name to claim) */
-void SemanticAnalysis::declare_name(SyntaxRef declaration, EntityIndex entity,
-                                    TokenIndex id, QualifiedType type,
-                                    bool claimable, SyntaxRef outermost)
+void SemanticAnalysis::declare_name(SyntaxRef declaration,
+                                    sema::Declared entity, TokenIndex id,
+                                    QualifiedType type, bool claimable,
+                                    SyntaxRef outermost)
 {
     if (!outermost)
         outermost = current_declaration;
@@ -1861,8 +1863,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
        has in this scope only (block_types) */
     bool rebound = false;
     if (target) {
-        VTRY(same_entity, redeclares(declaration, id, target, kind, type,
-                                     exceptions, s.constexpr_));
+        VTRY(same_entity, redeclares(declaration, id, declared_of(target), kind,
+                                     type, exceptions, s.constexpr_));
         rebound =
             kind == Entity::Kind::Variable && entity_table[target].type != type;
     }
@@ -1913,7 +1915,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         entity_table.bind(block, name, target);
     }
     declared_entity = target;
-    declare_name(declaration, target, id, type, declarations_claimable);
+    declare_name(declaration, declared_of(target), id, type,
+                 declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 
@@ -2113,7 +2116,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     entity_table.add_declaration(e, declaration);
     entity_table.bind(scope, name, e);
     declared_entity = e;
-    declare_name(declaration, declared_entity, id, type,
+    declare_name(declaration, declared_of(declared_entity), id, type,
                  declarations_claimable);
     return AnalysisResult::WellFormed;
 }

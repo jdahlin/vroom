@@ -150,7 +150,8 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
     bool negative = false;
     uint32_t parameter = 0;
     EntityIndex named = 0;
-    if (a.specialization_template_name(spec, i, named, parameter, element)) {
+    if (a.specialization_template_name(a.declared_of(spec), i, named, parameter,
+                                       element)) {
         /* a template template-argument: the template's name */
         if (!named) {
             a.pretty_sugar_lost = true;
@@ -160,7 +161,8 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
         append_identifier(a, a.entity_table[named].name, out);
         return;
     }
-    if (!a.specialization_value(spec, i, v, negative, parameter, element)) {
+    if (!a.specialization_value(a.declared_of(spec), i, v, negative, parameter,
+                                element)) {
         OwnedBuffer none;
         spell_type(a, a.specialization_argument(spec, i, element), none, out);
         return;

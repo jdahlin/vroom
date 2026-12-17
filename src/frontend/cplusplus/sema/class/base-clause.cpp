@@ -649,7 +649,7 @@ EntityIndex SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
  * specialization's may, and is its own member.
  */
 bool SemanticAnalysis::names_template_argument(sema::Class c, uint32_t name,
-                                               EntityIndex e) const
+                                               sema::Declared e) const
 {
     if (!c.instantiated())
         return false;
@@ -673,7 +673,7 @@ EntityIndex SemanticAnalysis::class_member_lookup(sema::Class c, uint32_t name,
 {
     require_complete(c);
     if (EntityIndex e = declared_in(c, name, filter))
-        if (!names_template_argument(c, name, e))
+        if (!names_template_argument(c, name, declared_of(e)))
             return e;
     return base_member_lookup(c, name, ambiguous, filter);
 }
@@ -813,7 +813,7 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
                 (k != Entity::Kind::None || entity_table[e].held_by_template);
             if (filter == LookupFilter::Types && non_type)
                 e = entity_table[e].details().hidden_type;
-            if (e && !names_template_argument(of, name, e))
+            if (e && !names_template_argument(of, name, declared_of(e)))
                 declares[i] = e;
             continue;
         }

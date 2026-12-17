@@ -397,7 +397,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
                                      "a conversion function name with no "
                                      "single exactly matching function");
     VTRY_SET(r, need_specialization_definition(e, function_of(f)));
-    return member_access(e.first_token(), f, m);
+    return member_access(e.first_token(), declared_of(f), m);
 }
 
 } // namespace cplusplus

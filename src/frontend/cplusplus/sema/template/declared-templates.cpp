@@ -769,7 +769,7 @@ uint32_t SemanticAnalysis::own_type_parameter_position(QualifiedType t,
 
 /* whether e is a template template-parameter ([temp.param]/1): a template
    of its own parameters whose record is_parameter */
-bool SemanticAnalysis::is_template_template_parameter(EntityIndex e) const
+bool SemanticAnalysis::is_template_template_parameter(sema::Declared e) const
 {
     const Entity &named = entity_table[e];
     return named.kind == Entity::Kind::TemplateEntity &&
@@ -1927,8 +1927,8 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
        (A<short>::C::B<int*>) is access-checked like any member's name */
     if (qualified && named && !scope.global() && !is_namespace(scope) &&
         entity_table[scope].kind == Entity::Kind::ClassType) {
-        VTRY(allowed,
-             member_access_allowed(template_name.token(), named, scope));
+        VTRY(allowed, member_access_allowed(template_name.token(),
+                                            declared_of(named), scope));
     }
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);

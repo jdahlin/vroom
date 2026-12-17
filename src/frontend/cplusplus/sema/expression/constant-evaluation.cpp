@@ -8973,7 +8973,7 @@ SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
         {"move", "move_if_noexcept", "forward", "forward_like", "as_const"});
     bool found = false;
     for (const char *name : names)
-        if (named(f, name))
+        if (named(declared_of(f), name))
             found = true;
     if (!found)
         return {};
@@ -9174,7 +9174,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        alignment */
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() >= 2 &&
-        named(called, "__builtin_assume_aligned")) {
+        named(declared_of(called), "__builtin_assume_aligned")) {
         auto call = x.as<SemanticNode::Kind::Call>();
         if (call.arguments_count() > 3)
             return CONST_NOT_CONSTANT_RULE;
@@ -9254,7 +9254,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() == 3 &&
         entity_table[called].c_language_linkage &&
-        (named(called, "memmove") || named(called, "memcpy")))
+        (named(declared_of(called), "memmove") ||
+         named(declared_of(called), "memcpy")))
         return evaluate_memory_copy(state, x, v);
     /* [ext.clang] a C++ library builtin (std::move, std::addressof, ...)
        is evaluated as clang's builtin, without its definition: the result
@@ -9264,8 +9265,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         x.as<SemanticNode::Kind::Call>().arguments_count() == 1 &&
         cxx_library_builtin(called)) {
         EntityIndex t = specialized_template(called);
-        if (!entity_table[called].constexpr_ && !named(t, "addressof") &&
-            !named(t, "__addressof"))
+        if (!entity_table[called].constexpr_ &&
+            !named(declared_of(t), "addressof") &&
+            !named(declared_of(t), "__addressof"))
             return CONST_NOT_CONSTANT_NOTE(
                 rule_note::call_non_constexpr_function);
         uint32_t object = 0;
@@ -9833,9 +9835,10 @@ Constness SemanticAnalysis::evaluate_allocation_call(ConstantEvaluation &state,
         const char *wanted = "allocate";
         if (kind == AllocationFunction::Delete)
             wanted = "deallocate";
-        if (!state.function || !named(state.function, wanted) ||
+        if (!state.function || !named(declared_of(state.function), wanted) ||
             !caller.enclosing ||
-            !named(specialized_template(caller.enclosing), "allocator")) {
+            !named(declared_of(specialized_template(caller.enclosing)),
+                   "allocator")) {
             /* (a potential evaluation of a constexpr function's body does
                not decide it) */
             if (state.potential)

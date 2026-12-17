@@ -427,7 +427,7 @@ SemanticAnalysis::find_prior_declaration(sema::Scope scope, uint32_t name)
    class through, or in that class, 0: neither) is an error unless it is
    accessible */
 AnalysisResult SemanticAnalysis::member_access_allowed(TokenIndex t,
-                                                       EntityIndex e,
+                                                       sema::Declared e,
                                                        EntityIndex through)
 {
     EntityIndex enclosing = entity_table[e].enclosing;
@@ -546,7 +546,7 @@ AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t, EntityIndex e,
                                                   ExpressionMeaning &m)
 {
     const Entity &x = entity_table[e];
-    VTRY(allowed, member_access_allowed(t, e));
+    VTRY(allowed, member_access_allowed(t, declared_of(e)));
     m.category = ValueCategory::Prvalue;
     m.type = x.type;
     m.evaluation = Constness::Constant;

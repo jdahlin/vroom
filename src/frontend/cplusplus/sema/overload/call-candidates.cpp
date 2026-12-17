@@ -323,8 +323,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
         access_class_of = scope_of(using_naming_class(callee_at));
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed,
-         member_access_allowed(n.first_token(), c, index_of(access_class_of)));
+    VTRY(allowed, member_access_allowed(n.first_token(), declared_of(c),
+                                        index_of(access_class_of)));
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */

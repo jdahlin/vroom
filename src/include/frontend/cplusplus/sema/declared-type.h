@@ -94,6 +94,9 @@ class Declared : public Node
 
   protected:
     using Node::Node;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
 };
 
 /*

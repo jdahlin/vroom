@@ -161,9 +161,9 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             uint32_t element = 0;
             if (pack)
                 element = 1;
-            if ((!pack || pack > 1) &&
-                analysis.specialization_template_name(c, i, named,
-                                                      own_parameter, element)) {
+            if ((!pack || pack > 1) && analysis.specialization_template_name(
+                                           analysis.declared_of(c), i, named,
+                                           own_parameter, element)) {
                 EntityIndex decl_parameter = 0;
                 if (own_parameter || !analysis.template_argument_declaration(
                                          function, i, named, decl_parameter))
@@ -628,13 +628,16 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     bool negative = false;
     uint32_t parameter = 0;
     EntityIndex named = 0;
-    if (analysis.specialization_template_name(c, i, named, parameter, element))
+    if (analysis.specialization_template_name(analysis.declared_of(c), i, named,
+                                              parameter, element))
         return template_template_arg(named, parameter);
     TypeIndex member{};
-    if (analysis.specialization_dependent_template_name(c, i, member, element))
+    if (analysis.specialization_dependent_template_name(analysis.declared_of(c),
+                                                        i, member, element))
         return dependent_template_name_arg(member);
     bool reference = false;
-    if (analysis.specialization_address(c, i, named, reference, element)) {
+    if (analysis.specialization_address(analysis.declared_of(c), i, named,
+                                        reference, element)) {
         /* [abi:expressions]: an object or function,
 
                <expr-primary> ::= L _Z <encoding> E
@@ -688,12 +691,15 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
             enc.write(Terminal::EEnd);
         return true;
     }
-    if (analysis.specialization_parameter_object(c, i, named, element))
+    if (analysis.specialization_parameter_object(analysis.declared_of(c), i,
+                                                 named, element))
         return parameter_object_arg(named);
-    if (analysis.specialization_dependent_value(c, i, element))
+    if (analysis.specialization_dependent_value(analysis.declared_of(c), i,
+                                                element))
         return dependent_value(analysis.specialization_entity(c, i, element),
                                true);
-    if (!analysis.specialization_value(c, i, v, negative, parameter, element))
+    if (!analysis.specialization_value(analysis.declared_of(c), i, v, negative,
+                                       parameter, element))
         return type(analysis.specialization_argument(c, i, element));
     if (parameter) {
         /* [abi:mangle.template-arg]: a parameter's name, as an

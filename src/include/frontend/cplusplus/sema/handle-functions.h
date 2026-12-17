@@ -33,7 +33,13 @@ SemanticAnalysis::destructor_of(sema::Class c) const
 inline bool SemanticAnalysis::destructor_inaccessible(sema::Class c) const
 {
     return destructor_of(c) &&
-           !accessible(index_of(destructor_of(c)), class_or_none(c));
+           !accessible(declared_of(index_of(destructor_of(c))),
+                       class_or_none(c));
+}
+inline sema::Declared SemanticAnalysis::declared_of(EntityIndex e) const
+{
+    VCHECK(e);
+    return {*this, e};
 }
 inline Optional<sema::Pack> SemanticAnalysis::pack_or_none(EntityIndex e) const
 {

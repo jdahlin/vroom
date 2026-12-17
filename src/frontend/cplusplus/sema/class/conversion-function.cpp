@@ -253,7 +253,7 @@ SemanticAnalysis::conversion_function_declared_by(sema::Class c,
                                                   SyntaxRef definition)
 {
     for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
-        if (declared_by(overload, definition))
+        if (declared_by(declared_of(overload), definition))
             return function_or_none(overload);
     return {};
 }
@@ -712,8 +712,8 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     if (x.kind != Type::Kind::ClassType)
         return true;
     EntityIndex d = entity_table[x.entity].details().destructor;
-    return !d ||
-           (accessible(d, class_or_none(x.entity)) && !entity_table[d].deleted);
+    return !d || (accessible(declared_of(d), class_or_none(x.entity)) &&
+                  !entity_table[d].deleted);
 }
 
 /* whether a class is among c's bases more than once (by two paths,
