@@ -46,13 +46,14 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
     const Optional<sema::Scope> std_ = std_scope();
     if (std_) {
         EntityIndex named = index_of(
-            lookup_in_namespace(std_.value(),
-                                tokens.pp.identifier("source_location", 15) + 1,
-                                LookupFilter::Types)
+            lookup_in_namespace(
+                std_.value(),
+                tokens.files.identifiers.intern("source_location", 15) + 1,
+                LookupFilter::Types)
                 .entity);
         if (named && entity_table[named].kind == Entity::Kind::ClassType)
             impl = declared_in(scope_at(named),
-                               tokens.pp.identifier("__impl", 6) + 1,
+                               tokens.files.identifiers.intern("__impl", 6) + 1,
                                LookupFilter::Types);
     }
     if (!impl || entity_table[impl].kind != Entity::Kind::ClassType)

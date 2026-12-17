@@ -251,6 +251,7 @@ VPRIV void predef_build(driver::Job *job)
         !job->undefine_predefined)
         driver::buffer_append_string(&job->predefines,
                                      "#define __EXCEPTIONS 1\n");
+    job->pp_options.ms_pragma = job->cxx && job->target_msvc;
     if (job->darwin) {
         job->pp_options.target = pp::PpDarwin;
     } else if (job->target_win64) {

@@ -85,6 +85,10 @@ else()
     LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
 endif()
 endif()
+# pp-cxx-token-test: the preprocessor's C++ token call (ctest pp-cxx-token)
+vcc_objects(pp_cxx_token_test_main SOURCES test/pp/cxx-token-test.cpp)
+vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)

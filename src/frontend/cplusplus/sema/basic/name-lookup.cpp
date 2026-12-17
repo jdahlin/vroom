@@ -427,7 +427,8 @@ void SemanticAnalysis::note_hidden(Optional<sema::Declared> e_declared) const
         return;
     }
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling =
+        tokens.pp.files.identifiers.spelling(name - 1, &length);
     tokens.pp.note_hidden_use(spelling, length);
 }
 
@@ -472,7 +473,8 @@ void SemanticAnalysis::note_binding(
     }
     if (brought) {
         size_t length = 0;
-        const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+        const char *spelling =
+            tokens.pp.files.identifiers.spelling(name - 1, &length);
         tokens.pp.note_hidden_use(spelling, length);
     }
 }
@@ -494,7 +496,8 @@ void SemanticAnalysis::note_visibility(
             return;
         }
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling =
+        tokens.pp.files.identifiers.spelling(name - 1, &length);
     /* an operator's name, not an identifier that begins like one */
     bool operator_name =
         length > 8 && !memcmp(spelling, "operator", 8) && spelling[8] != '_' &&
@@ -1879,7 +1882,7 @@ namespace cplusplus
 Optional<sema::Scope> SemanticAnalysis::std_scope() const
 {
     const EntityIndex found =
-        entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     if (!found || !is_namespace(declared_or_none(found)) ||
         !scope_at(found).std_namespace(*this))
         return {};

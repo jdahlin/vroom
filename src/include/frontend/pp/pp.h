@@ -31,6 +31,9 @@ enum {
 };
 
 enum {
+    /* a PpTokenKindDirectiveLine whose text is the source's own, at loc (the
+       bit of LexTokenFlagRawString, which a line has no use for) */
+    PpTokenFlagSourceText = 8,
     PpTokenFlagNoExpand = 16,  /* painted: never expand (C11 6.10.3.4p2) */
     PpTokenFlagNoPaste = 32,   /* a ## that came from an argument */
     PpTokenFlagFromMacro = 64, /* from a macro expansion (diagnostics) */
@@ -74,6 +77,10 @@ struct Opts {
     int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
     int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
+    /* a front end reads the tokens: a replayed header's lose which of them
+       touch ([lex.pptoken]'s .* and <::) */
+    int no_header_cache;
+    int ms_pragma; /* C++ for MSVC: __pragma(...) is an operator */
     int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
@@ -134,6 +141,21 @@ struct Context;
 
 /* NULL if the main file cannot be read or has a fatal error (reported) */
 pp::Context *pp_open(const pp::Opts *o);
+/* A main file that is not there yet (-fcxx-prefix=): open with main_src ""
+   and main_len 0, read to the end (what <built-in> and -include say), then
+   main_enter */
+struct LaterMain {
+    const char *path;
+    const char *text; /* the file's bytes (standard input), or NULL */
+    size_t text_length;
+    const char *definitions; /* lines of #define and #undef, run first */
+    size_t definitions_length;
+    const pp::Opts
+        *search; /* the search path from here on, or NULL: the same */
+};
+bool main_enter(pp::Context *p, const pp::LaterMain &main);
+/* after main_enter's search path is gone: the unit's own options again */
+void options_restore(pp::Context *p, const pp::Opts *o);
 void pp_close(pp::Context *p);
 /* fatal errors (missing #include) longjmp here instead of exiting */
 void fatal_jump_set(pp::Context *p, jmp_buf *jb);
@@ -184,6 +206,8 @@ int location_is_in_main_file(const pp::Context *p, uint32_t loc);
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col);
 /* a diagnostic at loc ("error", "warning", "note", "fatal error": longjmp/exit) */
+/* an error whose text has no place in the source */
+void diag_report_placeless_va(pp::Context *p, const char *fmt, va_list ap);
 void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
                     const char *fmt, va_list ap);
 
@@ -310,6 +334,9 @@ struct DiagRecord {
     uint8_t
         level; /* VDL_* as rendered (a -Werror warning is DIAG_LEVEL_ERROR) */
     uint8_t werror; /* a warning promoted by -Werror */
+    /* the text has no place in the source (the assembler's): loc names the
+       file, and no line of it shows */
+    uint8_t no_snippet;
     uint8_t emitted;
     uint8_t
         dup; /* a header warning another TU of this build printed: not rendered */

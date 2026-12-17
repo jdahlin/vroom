@@ -19,7 +19,7 @@ int option_spell_limit(const pp::Context *p)
 
 uint32_t main_file_end(const pp::Context *p)
 {
-    const pp::FileEntry *e = &p->files[0];
+    const pp::FileEntry *e = &p->files[p->main_file_index];
     uint32_t n = e->lex_file->size;
 
     return e->location_base +

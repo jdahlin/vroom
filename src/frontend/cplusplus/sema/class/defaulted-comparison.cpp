@@ -278,9 +278,12 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     if (comparison_category(category) == 1)
         name = "equal";
     bool ambiguous = false;
-    EntityIndex e = class_member_lookup(
-        c, tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
-        ambiguous);
+    EntityIndex e =
+        class_member_lookup(c,
+                            tokens.files.identifiers.intern(
+                                name, static_cast<uint32_t>(strlen(name))) +
+                                1,
+                            ambiguous);
     if (!e || ambiguous)
         return not_supported_because(
             current_declaration, "class.spaceship",
@@ -356,7 +359,7 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
         return 0;
     const sema::Class c = class_of(k.entity);
     sema::Scope scope = c.enclosing(*this);
-    uint32_t std_name = tokens.pp.identifier("std", 3) + 1;
+    uint32_t std_name = tokens.files.identifiers.intern("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
     while (!scope.global() && is_namespace(declared_or_none(scope)) &&
            entity_table[scope].name && entity_table[scope].name != std_name)
@@ -364,10 +367,10 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     if (scope.global() || !scope.namespace_scope(*this))
         return 0;
     uint32_t n = c.name(*this);
-    if (n == tokens.pp.identifier("strong_ordering", 15) + 1)
+    if (n == tokens.files.identifiers.intern("strong_ordering", 15) + 1)
         return 1;
-    if (n == tokens.pp.identifier("weak_ordering", 13) + 1 ||
-        n == tokens.pp.identifier("partial_ordering", 16) + 1)
+    if (n == tokens.files.identifiers.intern("weak_ordering", 13) + 1 ||
+        n == tokens.files.identifiers.intern("partial_ordering", 16) + 1)
         return 2;
     return 0;
 }
@@ -464,16 +467,17 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                 if (is_floating(entity_table[mem].type))
                     cname = "partial_ordering";
             }
-            EntityIndex std_ns =
-                entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+            EntityIndex std_ns = entity_table.find(
+                0, tokens.files.identifiers.intern("std", 3) + 1);
             EntityIndex cat_e = {};
             if (std_ns && is_namespace(declared_or_none(std_ns)))
-                cat_e =
-                    index_of(lookup_in_namespace(
-                                 scope_at(std_ns),
-                                 tokens.pp.identifier(cname, strlen(cname)) + 1,
-                                 LookupFilter::Types)
-                                 .entity);
+                cat_e = index_of(
+                    lookup_in_namespace(
+                        scope_at(std_ns),
+                        tokens.files.identifiers.intern(cname, strlen(cname)) +
+                            1,
+                        LookupFilter::Types)
+                        .entity);
             if (!cat_e || entity_table[cat_e].kind != Entity::Kind::ClassType)
                 return not_supported_because(
                     current_declaration, "class.spaceship",

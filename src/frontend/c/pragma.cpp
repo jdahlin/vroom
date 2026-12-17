@@ -20,7 +20,7 @@ static int pragma_pack_word_parse(const char **ps, const char *e,
         s++;
     *w = s;
     while (s < e && (((*s | 32) >= 'a' && (*s | 32) <= 'z') ||
-                     (*s >= '0' && *s <= '9') || *s == '_'))
+                     (*s >= '0' && *s <= '9') || *s == '_' || *s == '\''))
         s++, n++;
     *ps = s;
     return n;
@@ -64,8 +64,15 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
             char *x = nullptr;
             if (v >= 0)
                 return;
-            v = strtol(it[i], &x, 0);
-            if (x != it[i] + len[i] ||
+            char *digits = VALLOCA(char, len[i] + 1);
+            size_t used = 0;
+
+            for (int k = 0; k < len[i]; k++)
+                if (it[i][k] != '\'') /* a C23 digit separator */
+                    digits[used++] = it[i][k];
+            digits[used] = 0;
+            v = strtol(digits, &x, 0);
+            if (x != digits + used ||
                 (v && (v < 0 || v > 16 ||
                        !std::has_single_bit(static_cast<unsigned long>(v)))))
                 return;

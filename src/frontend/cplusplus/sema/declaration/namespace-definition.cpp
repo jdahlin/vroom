@@ -452,7 +452,7 @@ bool SemanticAnalysis::named(sema::Declared e, const char *text) const
         return false;
     size_t length = 0;
     const char *spelling =
-        tokens.pp.identifier_spelling(entity_table[e].name - 1, &length);
+        tokens.files.identifiers.spelling(entity_table[e].name - 1, &length);
     return length == strlen(text) && !memcmp(spelling, text, length);
 }
 

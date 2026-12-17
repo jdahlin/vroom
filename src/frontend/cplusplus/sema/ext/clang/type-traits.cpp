@@ -125,7 +125,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
         /* (the keyword's name as an identifier: a keyword token has
            none of its own) */
         uint32_t name =
-            tokens.pp.identifier(written.data(), written.size()) + 1;
+            tokens.files.identifiers.intern(written.data(), written.size()) + 1;
         /* the operand: its type and cv-qualifiers */
         uint64_t operand = (static_cast<uint64_t>(t.cv().raw()) << 32) |
                            t.unqualified().index();
@@ -1133,7 +1133,8 @@ QualifiedType SemanticAnalysis::decayed(QualifiedType t)
 bool SemanticAnalysis::is_builtin_common_type(uint32_t name) const
 {
     static constexpr char spelled[] = "__builtin_common_type";
-    return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
+    return name ==
+           tokens.files.identifiers.intern(spelled, sizeof spelled - 1) + 1;
 }
 
 /* a builtin template's template-arguments as written, each with whether
@@ -1305,7 +1306,8 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
 bool SemanticAnalysis::is_builtin_dedup_pack(uint32_t name) const
 {
     static constexpr char spelled[] = "__builtin_dedup_pack";
-    return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
+    return name ==
+           tokens.files.identifiers.intern(spelled, sizeof spelled - 1) + 1;
 }
 
 SyntaxElement SemanticAnalysis::dedup_pack_pattern(SyntaxElement x) const
@@ -1364,7 +1366,8 @@ AnalysisResult SemanticAnalysis::dedup_pack_types(
 bool SemanticAnalysis::is_builtin_type_pack_element(uint32_t name) const
 {
     static constexpr char spelled[] = "__type_pack_element";
-    return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
+    return name ==
+           tokens.files.identifiers.intern(spelled, sizeof spelled - 1) + 1;
 }
 
 AnalysisResult
@@ -1436,7 +1439,8 @@ SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
 bool SemanticAnalysis::is_builtin_make_integer_seq(uint32_t name) const
 {
     static constexpr char spelled[] = "__make_integer_seq";
-    return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
+    return name ==
+           tokens.files.identifiers.intern(spelled, sizeof spelled - 1) + 1;
 }
 
 AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,

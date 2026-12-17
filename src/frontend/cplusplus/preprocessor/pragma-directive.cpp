@@ -388,6 +388,24 @@ void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
         diagnostics.issue(DiagnosticId::WarnPragmaIgnored, t[0].location);
 }
 
+void Preprocessor::pragma_text(const char *text, size_t length,
+                               SourceLocation origin, bool exact)
+{
+    SourceFiles::Entry &e =
+        files.add_text("<scratch space>", text, length, true);
+    e.c_origin = origin;
+    e.c_origin_exact = exact;
+    OwnedArray<PreprocessingToken> tokens;
+
+    for (PreprocessingToken p = files.next(e);
+         p.kind != PreprocessingTokenKind::EndOfFile; p = files.next(e))
+        tokens.append(p);
+    if (tokens.empty())
+        return;
+    pragma_end = tokens.back().location + tokens.back().extent;
+    execute_pragma(tokens.data(), tokens.size(), tokens[0].location);
+}
+
 void Preprocessor::directive_pragma(const PreprocessingToken &name)
 {
     OwnedArray<PreprocessingToken> tokens;

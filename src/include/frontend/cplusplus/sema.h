@@ -11295,7 +11295,7 @@ class SemanticAnalysis
     bool builtin_spelled(uint32_t name) const;
     const char *identifier_text(uint32_t id, size_t *length) const
     {
-        return tokens.pp.identifier_spelling(id - 1, length);
+        return tokens.files.identifiers.spelling(id - 1, length);
     }
     uint32_t token_identifier(TokenIndex i) const
     {

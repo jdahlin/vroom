@@ -72,6 +72,7 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
     uint32_t np = m->parameter_count, slots = np ? np : 1, k = 0, depth = 0,
              end;
     size_t base = p->scratch_token_count;
+    size_t excess = 0; /* where the first argument too many starts */
     bool va = m->flags & pp::PpMacroFlagVariadic;
     const pp::Ptok *tok;
     pp::Ptok t;
@@ -124,6 +125,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                 } else if (kd == lex::LexTokenComma && !depth &&
                            !(va && k + 1 >= np)) {
                     if (k + 1 >= slots) {
+                        if (k + 1 == slots)
+                            excess = i + 1;
                         k++; /* too many: counted, reported below */
                         continue;
                     }
@@ -224,6 +227,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
         } else if (t.kind == lex::LexTokenComma && !depth &&
                    !(va && k + 1 >= np)) {
             if (k + 1 >= slots) {
+                if (k + 1 == slots)
+                    excess = p->scratch_token_count - base;
                 k++;
                 continue; /* too many: counted, reported below */
             }
@@ -245,8 +250,12 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
     end = static_cast<uint32_t>(p->scratch_token_count - base);
 done:
     if (k >= slots) {
+        uint32_t at = name->loc; /* clang: the first token too many */
+
+        if (end > excess)
+            at = tok[excess].loc; /* (tok: the collected or the slice) */
         PP_ERROR(
-            p, name->loc,
+            p, at,
             "too many arguments provided to function-like macro invocation");
         p->scratch_token_count = base;
         return false;
@@ -270,7 +279,7 @@ done:
         a->variadic_elided = true; /* F() for F(...): no arguments at all */
     } else if (np == 0 && a->lengths[0]) {
         PP_ERROR(
-            p, name->loc,
+            p, tok[0].loc,
             "too many arguments provided to function-like macro invocation");
         p->scratch_token_count = base;
         return false;
@@ -710,7 +719,7 @@ static bool paste_is_valid(const pp::Ptok *l, const pp::Ptok *r)
            0;
 }
 
-static pp::Ptok paste_tokens(pp::Context *p, const pp::Ptok *l,
+static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
                              const pp::Ptok *r)
 {
     char *b = static_cast<char *>(
@@ -732,7 +741,7 @@ static pp::Ptok paste_tokens(pp::Context *p, const pp::Ptok *l,
          (w - b == 4 && !memcmp(b, "%:%:", 4))))
         k = -1;
     if (k < 0) {
-        PP_ERROR(p, l->loc,
+        PP_ERROR(p, eloc,
                  "pasting formed '%.*s', an invalid preprocessing token",
                  (int)(w - b), b);
         return *l;
@@ -809,7 +818,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
                                         bool *ngsp)
 {
     const lex::Token *body = m->body;
-    const uint8_t *pidx = m->parameter_indices;
+    const uint32_t *pidx = m->parameter_indices;
     uint32_t np = m->parameter_count;
     bool ngs = *ngsp, va = m->flags & pp::PpMacroFlagVariadic;
     pp::Ptok t;
@@ -947,7 +956,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
 }
 
 /* the ## operators of the scratch tokens from base on, left to right */
-static void scratch_tokens_paste(pp::Context *p, size_t base)
+static void scratch_tokens_paste(pp::Context *p, size_t base, uint32_t eloc)
 {
     size_t w = base, e = p->scratch_token_count;
 
@@ -974,7 +983,7 @@ static void scratch_tokens_paste(pp::Context *p, size_t base)
                 i += 2;
                 continue;
             }
-            r2 = pp::paste_tokens(p, &cur, &p->scratch_tokens[i + 1]);
+            r2 = pp::paste_tokens(p, eloc, &cur, &p->scratch_tokens[i + 1]);
             cur = r2;
             if (cur.kind == lex::LexTokenHashHash)
                 cur.flags |= pp::PpTokenFlagNoPaste;
@@ -1042,7 +1051,7 @@ static uint32_t va_opt_expand(pp::Context *p, const pp::Macro *m,
         pp::macro_body_substitute_range(p, m, a, b, e, start, eloc, &ngs);
         /* its ## operators are applied before # and an outer ## see it */
         if (m->flags & pp::PpMacroFlagPaste)
-            pp::scratch_tokens_paste(p, start);
+            pp::scratch_tokens_paste(p, start, eloc);
         /* a placemarker at either end: the outer ## has nothing to paste */
         if (!str && before && p->scratch_token_count > start &&
             pp::placemarker_at(m, a, b, 1, b, e) && start > base &&
@@ -1108,7 +1117,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
                                          uint32_t eloc)
 {
     const lex::Token *body = m->body;
-    const uint8_t *pidx = m->parameter_indices;
+    const uint32_t *pidx = m->parameter_indices;
     const char *src = m->source;
     uint32_t nb = m->body_count, n = 0;
     bool ngs = false;
@@ -1194,7 +1203,7 @@ static int macro_body_substitute(pp::Context *p, const pp::Macro *m,
                                  uint32_t eloc)
 {
     const lex::Token *body = m->body;
-    const uint8_t *pidx = m->parameter_indices;
+    const uint32_t *pidx = m->parameter_indices;
     uint32_t nb = m->body_count, n;
     uint8_t nf = name->flags &
                  (lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore);
@@ -1226,7 +1235,7 @@ static int macro_body_substitute(pp::Context *p, const pp::Macro *m,
     pp::macro_body_substitute_range(p, m, a, 0, nb, base, eloc, &ngs);
     /* token pasting, left to right */
     if (m->flags & pp::PpMacroFlagPaste)
-        pp::scratch_tokens_paste(p, base);
+        pp::scratch_tokens_paste(p, base, name->loc);
     r = pp::scratch_tokens_take(p, base, &n);
     if (!n) {
         p->owed_spacing |= nf,
@@ -1325,6 +1334,8 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         p->line_start_location = t->loc, p->line_start_name_active = 1,
         p->line_start_context_depth = p->context_depth;
 
+    if (p->unused_macro_count) [[unlikely]]
+        pp::unused_macro_used(p, m->name);
     if (m->kind == pp::PpMacroBuiltin)
         return pp::builtin_macro_expand(p, m, t);
     if (m->kind == pp::PpMacroObjectLike) {

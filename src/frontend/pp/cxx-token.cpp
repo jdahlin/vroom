@@ -1,0 +1,359 @@
+/*
+ * cxx-token.cpp: [lex.pptoken] C++'s preprocessing tokens from C's.  The
+ * lexer, shared by every translation unit, knows C's; the few that C++ adds
+ * are put together here, from tokens whose characters touch in the source.
+ * So the look ahead crosses no new-line, and no directive runs early.
+ */
+#include <array>
+#include <string.h>
+#include <bit>
+#include "frontend/pp/cxx.h"
+#include "pp-internal.h"
+
+namespace pp
+{
+
+/* [lex.ext]/10 and the library's literals: a suffix without '_' that clang
+   reads as one token with its literal; any other is a macro's or a mistake,
+   and stays apart ([ext:clang_reserved_user_defined_literal]) */
+static bool library_suffix(const char *s, size_t n)
+{
+    static constexpr std::array<const char *, 9> suffixes = {
+        "s", "sv", "h", "min", "ms", "us", "ns", "y", "d"};
+
+    bool found = false;
+
+    for (const char *u : suffixes)
+        found |= strlen(u) == n && !memcmp(u, s, n);
+    return found;
+}
+
+static void cxx_read(pp::Context *p, pp::Ptok *t)
+{
+    if (p->cxx_has_ahead) {
+        *t = p->cxx_ahead;
+        p->cxx_has_ahead = false;
+        return;
+    }
+    pp::token_next(p, t);
+}
+
+/* whether the last token came from a cached header's record: its spellings
+   are copies, so only the locations say which tokens touch */
+static bool cxx_replayed(const pp::Context *p)
+{
+    return p->context_depth &&
+           p->contexts[p->context_depth - 1].type == pp::PpContextServed;
+}
+
+/* the token after t, if it starts where t ends; it stays ahead */
+static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
+{
+    int held = p->temporary_held;
+    bool replayed = pp::cxx_replayed(p);
+
+    pp::temporary_hold(p, 1); /* t's spelling stays */
+    pp::cxx_read(p, &p->cxx_ahead);
+    pp::temporary_hold(p, held);
+    p->cxx_has_ahead = true;
+    bool apart = p->cxx_ahead.s != t->s + t->len;
+
+    if (replayed)
+        apart = p->cxx_ahead.loc != t->loc + t->len;
+    if (apart || (p->cxx_ahead.flags &
+                  (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)))
+        return nullptr;
+    return &p->cxx_ahead;
+}
+
+/* "::" with the padding every spelling has */
+static constexpr std::array<char, 32> colon_colon{"::"};
+
+/* the token ahead becomes part of t */
+static void cxx_join(pp::Context *p, pp::Ptok *t)
+{
+    if (p->cxx_ahead.s != t->s + t->len) [[unlikely]] {
+        /* replayed: each spelling apart, so the joined one is made */
+        uint32_t len = t->len + p->cxx_ahead.len;
+        char *s = static_cast<char *>(
+            common::arena_alloc(&p->permanent_region, len + 17));
+
+        memcpy(s, t->s, t->len);
+        memcpy(s + t->len, p->cxx_ahead.s, p->cxx_ahead.len);
+        memset(s + len, 0, 17);
+        t->s = s;
+    }
+    t->len += p->cxx_ahead.len;
+    t->flags |= p->cxx_ahead.flags & lex::LexTokenFlagSpliced;
+    p->cxx_has_ahead = false;
+}
+
+/* [lex.pptoken]/2, [lex.comment], [lex.string]: what the lexer could not
+   make a token of, said as clang says it; out of line, rare */
+/* [lex.charset]: a universal-character-name outside a literal may not stand
+   for a character that can be written itself, or for a control character */
+static VNOINLINE VCOLD void cxx_ucn_report(pp::Context *p, const pp::Ptok *k)
+{
+    const char *s = k->s;
+
+    for (uint32_t i = 0; i + 2 < k->len; i++) {
+        if (s[i] != '\\' || (s[i + 1] != 'u' && s[i + 1] != 'U'))
+            continue;
+        uint32_t j = i + 2, value = 0, digits = 4;
+        bool braced = s[j] == '{';
+
+        if (s[i + 1] == 'U')
+            digits = 8;
+        if (braced)
+            j++, digits = k->len;
+        for (uint32_t n = 0; n < digits && j < k->len; n++, j++) {
+            int c = static_cast<unsigned char>(s[j]), d = 0;
+
+            if (c >= '0' && c <= '9')
+                d = c - '0';
+            else if ((c | 0x20) >= 'a' && (c | 0x20) <= 'f')
+                d = (c | 0x20) - 'a' + 10;
+            else
+                break;
+            if (value < 0x1000000)
+                value = value * 16 + static_cast<uint32_t>(d);
+        }
+        if (value >= 0xa0 || value == '$' || value == '@' || value == '`')
+            continue;
+        if (value >= 0x20 && value < 0x7f)
+            PP_ERROR(p, k->loc + i,
+                     "character '%c' cannot be specified by a universal "
+                     "character name",
+                     static_cast<int>(value));
+        else
+            PP_ERROR(p, k->loc + i,
+                     "universal character name refers to a control character");
+        return;
+    }
+}
+
+/* [cpp.import]: no header is a header unit here; clang's words for one that
+   is not */
+static VNOINLINE VCOLD void cxx_import_report(pp::Context *p)
+{
+    pp::cxx_read(p, &p->cxx_ahead);
+    p->cxx_has_ahead = true;
+
+    const pp::Ptok *n = &p->cxx_ahead;
+    bool angled = n->kind == lex::LexTokenLess;
+
+    if (!angled && n->kind != lex::LexTokenString)
+        return;
+    const char *name = n->s + 1;
+    char close = '"', open = '"';
+
+    if (angled)
+        open = '<', close = '>';
+    const char *end =
+        static_cast<const char *>(memchr(name, close, strcspn(name, "\n")));
+    int32_t directory = -1;
+    const char *path = nullptr;
+    const pp::IncludeAnswer *answer = nullptr;
+    std::array<char, 1024> written{};
+    size_t length = 0;
+
+    if (!end || (length = static_cast<size_t>(end - name)) >= written.size())
+        return;
+    memcpy(written.data(), name, length);
+    if (!pp::include_find(p, pp::file_context_current(p), written.data(),
+                          length, angled, false, &directory, &path, &answer)) {
+        PP_ERROR(p, n->loc, "'%s' file not found", written.data());
+        return;
+    }
+    PP_ERROR(p, n->loc,
+             "header file %c%s%c (aka '%s') cannot be imported because it is "
+             "not known to be a header unit",
+             open, written.data(), close, path);
+}
+
+static VNOINLINE VCOLD void cxx_invalid_report(pp::Context *p, pp::Ptok *k)
+{
+    const char *s = k->s;
+    uint32_t i = 0;
+
+    if (s[0] == '/' && s[1] == '*') {
+        PP_ERROR(p, k->loc, "unterminated /* comment");
+        return;
+    }
+    if (s[0] == '\\') {
+        pp::cxx_ucn_report(p, k);
+        return;
+    }
+    while (i < 3 && (s[i] == 'u' || s[i] == '8' || s[i] == 'U' || s[i] == 'L'))
+        i++;
+    if (s[i] != 'R' || s[i + 1] != '"') {
+        pp::token_invalid_report(p, s, k->len, k->loc);
+        return;
+    }
+    uint32_t d = i + 2, n = 0;
+
+    while (n <= 16 && s[d + n] && !strchr("( )\\\t\n\v\f\r\"", s[d + n]))
+        n++;
+    if (n > 16)
+        PP_ERROR(p, k->loc + d + 16,
+                 "raw string delimiter longer than 16 characters; use "
+                 "PREFIX( )PREFIX to delimit raw string");
+    else if (s[d + n] == '(')
+        PP_ERROR(p, k->loc, "raw string missing terminating delimiter )%.*s\"",
+                 (int)n, s + d);
+    else
+        PP_ERROR(p, k->loc + d + n,
+                 "invalid character '%c' in raw string delimiter; use PREFIX( "
+                 ")PREFIX to delimit raw string",
+                 s[d + n]);
+}
+
+void cxx_token_next(pp::Context *p, pp::CxxToken *t)
+{
+    pp::Ptok *k = &t->token;
+
+    t->punct = CxxPunct::None;
+    t->suffix_length = 0;
+    pp::cxx_read(p, k);
+    /* an unterminated comment runs to its file's end: said once, and on */
+    while (k->kind == lex::LexTokenUnknown && k->len >= 2 && k->s[0] == '/' &&
+           k->s[1] == '*') [[unlikely]] {
+        pp::cxx_invalid_report(p, k);
+        pp::cxx_read(p, k);
+    }
+    if (k->kind == lex::LexTokenUnknown) [[unlikely]]
+        pp::cxx_invalid_report(p, k);
+    else if (k->kind == lex::LexTokenIdentifier) {
+        if (memchr(k->s, '\\', k->len)) [[unlikely]]
+            pp::cxx_ucn_report(p, k);
+        if (k->len == sizeof "__preprocessed_import" - 1 &&
+            !memcmp(k->s, "__preprocessed_import", k->len)) [[unlikely]]
+            pp::cxx_import_report(p);
+    }
+    /* the source is zero padded: the character after a token is readable,
+       and says whether there is anything to look ahead for */
+    const char *end = k->s + k->len;
+    const pp::Ptok *n = nullptr;
+
+    switch (k->kind) {
+    case lex::LexTokenLessEqual:
+        if ((*end == '>' || pp::cxx_replayed(p)) &&
+            (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenGreater) {
+            t->punct = CxxPunct::Spaceship;
+            pp::cxx_join(p, k);
+        }
+        return;
+    case lex::LexTokenPeriod:
+    case lex::LexTokenArrow:
+        if ((*end == '*' || pp::cxx_replayed(p)) &&
+            (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenStar) {
+            if (k->kind == lex::LexTokenPeriod)
+                t->punct = CxxPunct::PeriodStar;
+            else
+                t->punct = CxxPunct::ArrowStar;
+            pp::cxx_join(p, k);
+        }
+        return;
+    case lex::LexTokenLeftSquare:
+        /* [lex.pptoken]/3.2: <:: not followed by : or > is < and :: */
+        /* (replayed: what follows says, a :: or :> being its own token) */
+        if (k->len == 2 && k->s[0] == '<' &&
+            (pp::cxx_replayed(p) ||
+             (end[0] == ':' && end[1] != ':' && end[1] != '>')) &&
+            (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenColon) {
+            p->cxx_ahead.kind = lex::LexTokenColonColon;
+            p->cxx_ahead.s = pp::colon_colon.data();
+            p->cxx_ahead.len = 2;
+            p->cxx_ahead.loc = k->loc + 1;
+            k->kind = lex::LexTokenLess;
+            k->len = 1;
+        }
+        return;
+    default:
+        break;
+    }
+    if (k->kind < lex::LexTokenCharacter ||
+        k->kind > lex::LexTokenUtf32String ||
+        (!pp::character_is_identifier(static_cast<unsigned char>(*end)) &&
+         !pp::cxx_replayed(p)) ||
+        !(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
+        return;
+    if (n->s[0] != '_' && !pp::library_suffix(n->s, n->len))
+        return;
+    t->suffix_length = n->len;
+    pp::cxx_join(p, k);
+}
+
+const char *cxx_token_spell(const pp::CxxToken *t, char *buf, size_t *len)
+{
+    const pp::Ptok *k = &t->token;
+    const char *s = k->s;
+
+    if (!(k->flags & lex::LexTokenFlagRawString) ||
+        !(k->flags & lex::LexTokenFlagSpliced))
+        return pp::token_spell(k, buf, len);
+    size_t first = 0;
+    size_t last = k->len - 1;
+    while (first < last && s[first] != '"')
+        first++;
+    while (last > first && s[last] != '"')
+        last--;
+    size_t n = 0;
+    for (size_t i = 0; i < k->len;) {
+        size_t splice = 0;
+
+        if (i < first || i > last)
+            splice = pp::splice_length(s, i, k->len);
+        if (splice) {
+            i += splice;
+            continue;
+        }
+        buf[n++] = s[i++];
+    }
+    *len = n;
+    return buf;
+}
+
+const char *cxx_pragma_text(const pp::CxxToken *t, size_t *len)
+{
+    const pp::Ptok *k = &t->token;
+
+    if (k->kind != pp::PpTokenKindDirectiveLine || k->len < 6 ||
+        memcmp(k->s, "pragma", 6))
+        return nullptr;
+    size_t i = 6;
+
+    while (i < k->len && (k->s[i] == ' ' || k->s[i] == '\t'))
+        i++;
+    /* a written #pragma GCC warning or error is said already (pragma_run;
+       a _Pragma's is not) */
+    if ((k->flags & pp::PpTokenFlagSourceText) && k->len - i > 3 &&
+        !memcmp(k->s + i, "GCC", 3)) {
+        const char *r = k->s + i + 3, *e = k->s + k->len;
+
+        while (r < e && (*r == ' ' || *r == '\t'))
+            r++;
+        if ((e - r >= 7 && !memcmp(r, "warning", 7)) ||
+            (e - r >= 5 && !memcmp(r, "error", 5)))
+            return nullptr;
+    }
+    *len = k->len - i;
+    return k->s + i;
+}
+
+uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t)
+{
+    auto s = std::bit_cast<uintptr_t>(t->token.s);
+
+    for (uint32_t i = 0; i < p->file_count; i++) {
+        const pp::FileEntry *e = &p->files[i];
+        /* addresses as numbers: s may be in no file's text */
+        auto src = std::bit_cast<uintptr_t>(e->lex_file->src);
+
+        if (s >= src && s < src + e->lex_file->size)
+            return e->location_base + static_cast<uint32_t>(s - src);
+    }
+    return 0;
+}
+
+} // namespace pp

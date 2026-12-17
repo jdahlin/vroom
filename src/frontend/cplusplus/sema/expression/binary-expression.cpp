@@ -674,10 +674,12 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
     EntityIndex category = {};
     if (std_) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
-        LookupResult found = lookup_qualified(
-            std_.value(),
-            tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
-            LookupFilter::Any);
+        LookupResult found =
+            lookup_qualified(std_.value(),
+                             tokens.files.identifiers.intern(
+                                 name, static_cast<uint32_t>(strlen(name))) +
+                                 1,
+                             LookupFilter::Any);
         if (found.ambiguous)
             return not_supported_because(
                 n, "namespace.qual",

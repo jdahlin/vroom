@@ -990,7 +990,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* (the expression may name a function type, whose declarator
            takes function_parameters for its own: libc++'s equal_to<void>
            over optionals, through a nested instantiation) */
-        AnalysisResult specified;
+        AnalysisResult specified{};
         {
             FunctionParameterGuard guard(*this, false);
             specified = parameter_scope_noexcept(exceptions, may_qualify,
@@ -1330,7 +1330,8 @@ uint32_t SemanticAnalysis::invented_parameter_name(SyntaxRef seq) const
     std::array<char, 24> spelling;
     int length = snprintf(spelling.data(), sizeof spelling, "auto:%u",
                           seq.index().index());
-    return tokens.pp.identifier(spelling.data(), static_cast<size_t>(length)) +
+    return tokens.files.identifiers.intern(spelling.data(),
+                                           static_cast<size_t>(length)) +
            1;
 }
 

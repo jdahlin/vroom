@@ -333,9 +333,7 @@ bool DiagnosticConsumer::system_header_suppressed(DiagnosticId id,
         return false;
     if (!files)
         return false;
-    Optional<const SourceFiles::Entry &> e =
-        files->find(location + location_base);
-    return e && e->system_header;
+    return files->in_system_header(location + location_base);
 }
 
 DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,

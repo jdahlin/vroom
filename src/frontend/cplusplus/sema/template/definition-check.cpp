@@ -567,7 +567,7 @@ void SemanticAnalysis::undeclared_operands(SyntaxRef body)
                 is(t + 1, PreprocessingOpOrPunc::Less))
                 continue;
             size_t length = 0;
-            const char *spelling = tokens.pp.identifier_spelling(
+            const char *spelling = tokens.files.identifiers.spelling(
                 tokens.identifier(t) - 1, &length);
             if (!length || spelling[0] == '_' ||
                 !spelled_once(tokens.identifier(t)))

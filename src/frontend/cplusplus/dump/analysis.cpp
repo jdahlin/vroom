@@ -625,7 +625,7 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
     if (spelled_name) {
         size_t length = 0;
         const char *spelled =
-            tokens.pp.identifier_spelling(spelled_name - 1, &length);
+            tokens.files.identifiers.spelling(spelled_name - 1, &length);
         common::buffer_append(out, spelled, length);
     } else if (x.kind == Entity::Kind::ClassType && x.defined) {
         SourcePosition at = tokens.position(x.details().class_key);
@@ -729,7 +729,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             if (m.name) {
                 size_t length = 0;
                 const char *spelled =
-                    tokens.pp.identifier_spelling(m.name - 1, &length);
+                    tokens.files.identifiers.spelling(m.name - 1, &length);
                 common::buffer_append(lines.get(), spelled, length);
             }
             common::buffer_string_append(lines.get(), "\n");
@@ -800,7 +800,7 @@ static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
             } else if (member.name) {
                 size_t length = 0;
                 const char *spelled =
-                    tokens.pp.identifier_spelling(member.name - 1, &length);
+                    tokens.files.identifiers.spelling(member.name - 1, &length);
                 common::buffer_append(out, spelled, length);
             }
             print(out, "\n");

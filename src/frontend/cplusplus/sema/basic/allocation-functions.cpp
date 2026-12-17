@@ -133,7 +133,7 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     if (!std_)
         return;
     LookupResult found = lookup_in_namespace(
-        std_.value(), tokens.pp.identifier("align_val_t", 11) + 1,
+        std_.value(), tokens.files.identifiers.intern("align_val_t", 11) + 1,
         LookupFilter::Any);
     if (found.ambiguous || !found.entity ||
         entity_table[found.entity].kind != Entity::Kind::Enumeration)
@@ -175,7 +175,7 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
         return false;
     const Optional<sema::Scope> std_ = std_scope();
     LookupResult found = lookup_in_namespace(
-        std_.value(), tokens.pp.identifier("align_val_t", 11) + 1,
+        std_.value(), tokens.files.identifiers.intern("align_val_t", 11) + 1,
         LookupFilter::Any);
     type = QualifiedType::make(entity_table[found.entity].type.unqualified(),
                                cv_none);
@@ -195,7 +195,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return {};
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(name - 1, &length);
     AllocationFunction kind{};
     if (length == 22 && !memcmp(spelling, "__builtin_operator_new", 22))
         kind = AllocationFunction::New;
@@ -242,8 +242,9 @@ bool SemanticAnalysis::usual_global_allocation(sema::Function f,
         const struct Type &k = type_table[t];
         if (!k.entity || entity_table[k.entity].kind != kind)
             return false;
-        uint32_t wanted =
-            tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1;
+        uint32_t wanted = tokens.files.identifiers.intern(
+                              name, static_cast<uint32_t>(strlen(name))) +
+                          1;
         return entity_table[k.entity].name == wanted &&
                declaring_scope(k.entity).std_namespace(*this);
     };
@@ -505,7 +506,8 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     if (!std_)
         return false;
     LookupResult found = lookup_in_namespace(
-        std_.value(), tokens.pp.identifier("destroying_delete_t", 19) + 1,
+        std_.value(),
+        tokens.files.identifiers.intern("destroying_delete_t", 19) + 1,
         LookupFilter::Any);
     return !found.ambiguous && found.entity &&
            index_of(found.entity) == c.entity;

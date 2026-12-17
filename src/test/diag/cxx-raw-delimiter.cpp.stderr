@@ -1,0 +1,7 @@
+cxx-raw-delimiter.cpp:1:35: error: raw string delimiter longer than 16 characters; use PREFIX( )PREFIX to delimit raw string
+    1 | const char *s = R"abcdefghijklmnopq(x)abcdefghijklmnopq";
+      |                                   ^
+cxx-raw-delimiter.cpp:1:17: error: expected an expression ([expr.prim])
+    1 | const char *s = R"abcdefghijklmnopq(x)abcdefghijklmnopq";
+      |                 ^
+2 errors generated.

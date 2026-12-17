@@ -441,8 +441,9 @@ bool SemanticAnalysis::has_visibility_attribute(SyntaxElement c) const
         return false;
     /* (by identifier number: visibility or __visibility__, attribute_name's
        two spellings of it) */
-    uint32_t plain = tokens.pp.identifier("visibility", 10) + 1;
-    uint32_t reserved = tokens.pp.identifier("__visibility__", 14) + 1;
+    uint32_t plain = tokens.files.identifiers.intern("visibility", 10) + 1;
+    uint32_t reserved =
+        tokens.files.identifiers.intern("__visibility__", 14) + 1;
     for (TokenIndex t = c.first_token(); t < c.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;

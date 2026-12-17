@@ -1,0 +1,7 @@
+cxx-paste-invalid.cpp:2:5: error: pasting formed '+-', an invalid preprocessing token
+    2 | int P(+, -);
+      |     ^
+cxx-paste-invalid.cpp:2:11: error: expected a declarator ([dcl.decl])
+    2 | int P(+, -);
+      |           ^
+2 errors generated.

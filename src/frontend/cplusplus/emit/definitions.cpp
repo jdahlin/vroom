@@ -760,7 +760,8 @@ bool CEmitter::stencil(const SemanticNode &n, EntityIndex e,
     if (!f.name || operands.count > 32)
         return false;
     size_t length = 0;
-    const char *name = l->tokens.pp.identifier_spelling(f.name - 1, &length);
+    const char *name =
+        l->tokens.files.identifiers.spelling(f.name - 1, &length);
     if (!memmem(name, length, "_ia32_", 6))
         return false;
     NodeList items = l->analysis.semantics.nodes(operands.first);

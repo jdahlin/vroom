@@ -1637,3 +1637,20 @@ Each found on a small file; validate with `vtest suite cxx-sema`.
   unqualified `A` is, so the two can name different types.  Validate:
   `requires { typename Same<A, typename C::A>::yes; }` holds (today its symbol
   does not mangle).
+
+## The C preprocessor under the C++ front end (review of #1442)
+
+Each is validated by a test in `src/test/diag` or `src/test/pp` against clang.
+
+- vbuild's in-process prefix still uses the C++ front end's preprocessor: the C
+  one needs state threads can share; then delete the old one.
+- `1e+R"(??=)"`: the trigraph scan must take a whole pp-number.
+- A literal's suffix that names a macro (`"a"_x`) is expanded first.
+- Line splices between the parts of `.*`, `->*`, `<=>`, `<::` and a suffix.
+- `.*=`, `->*=`, `<=>=`: the joining takes only the next C token.
+- The spelling location of a token from a header included twice.
+- `-fno-dollars-in-identifiers` is not passed to the C preprocessor.
+- `module`/`import` marks after a macro of that name, or an empty macro.
+- `x ## __VA_OPT__(.) ## y` with an empty `x` keeps a space (also on main).
+- A test that an assembler error quotes no source line.
+- `#pragma/**/push_macro` and a spliced `pragma` keyword are not recognized.

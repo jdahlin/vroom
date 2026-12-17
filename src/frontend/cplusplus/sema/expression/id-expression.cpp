@@ -197,7 +197,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        have: not known to be undeclared */
     size_t spelled_length = 0;
     const char *spelled =
-        tokens.pp.identifier_spelling(name - 1, &spelled_length);
+        tokens.files.identifiers.spelling(name - 1, &spelled_length);
     bool implementation_name =
         !e &&
         (builtin_spelled(name) ||

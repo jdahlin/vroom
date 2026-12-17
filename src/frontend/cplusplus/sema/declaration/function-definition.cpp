@@ -183,10 +183,10 @@ void SemanticAnalysis::record_target_features(SyntaxRef definition,
     }
     /* (a token compared without its spelling: an identifier by its
        number, the punctuators by kind) */
-    uint32_t gnu = tokens.pp.identifier("gnu", 3) + 1;
-    uint32_t gnu_ = tokens.pp.identifier("__gnu__", 7) + 1;
-    uint32_t target = tokens.pp.identifier("target", 6) + 1;
-    uint32_t target_ = tokens.pp.identifier("__target__", 10) + 1;
+    uint32_t gnu = tokens.files.identifiers.intern("gnu", 3) + 1;
+    uint32_t gnu_ = tokens.files.identifiers.intern("__gnu__", 7) + 1;
+    uint32_t target = tokens.files.identifiers.intern("target", 6) + 1;
+    uint32_t target_ = tokens.files.identifiers.intern("__target__", 10) + 1;
     auto word = [&](TokenIndex i, uint32_t a, uint32_t b) {
         if (tokens[i].kind != TokenKind::Identifier)
             return false;

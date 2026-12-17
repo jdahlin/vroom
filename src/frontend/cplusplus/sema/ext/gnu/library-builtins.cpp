@@ -447,9 +447,10 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
         if (known && !types_of.empty() && form == BuiltinForm::LibraryAlias) {
             /* the library function's own symbol, noexcept as clang's
                declaration of a library function */
-            uint32_t symbol = tokens.pp.identifier(registered->symbol,
-                                                   strlen(registered->symbol)) +
-                              1;
+            uint32_t symbol =
+                tokens.files.identifiers.intern(registered->symbol,
+                                                strlen(registered->symbol)) +
+                1;
             e = declare_builtin(name, symbol, types_of[0],
                                 {types_of.data() + 1, types_of.size() - 1},
                                 variadic, GnuFlag::LibraryFunction, true);
@@ -475,7 +476,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
 bool SemanticAnalysis::builtin_spelled(uint32_t name) const
 {
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(name - 1, &length);
     return length > 10 && !memcmp(spelling, "__builtin_", 10);
 }
 
@@ -560,9 +561,10 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
         }
     }
     if (symbol)
-        library = tokens.pp.identifier(symbol, strlen(symbol)) + 1;
+        library = tokens.files.identifiers.intern(symbol, strlen(symbol)) + 1;
     else
-        library = tokens.pp.identifier(spelling + 10, length - 10) + 1;
+        library =
+            tokens.files.identifiers.intern(spelling + 10, length - 10) + 1;
     /* bound under its __builtin_ name: the program's own declaration of the
        library function is another */
     EntityIndex e = declare_builtin(name, library, types_of[0],
@@ -579,7 +581,7 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
         return {};
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(name - 1, &length);
     /* [ext:gnu_library_builtins] x86-64: __rdtsc, which clang declares
        itself; a call lowers to the instruction */
     if (length == 7 && !memcmp(spelling, "__rdtsc", 7) && x86_64_target())
@@ -811,8 +813,8 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                                         QualifiedType &result)
 {
     size_t length = 0;
-    const char *spelling =
-        tokens.pp.identifier_spelling(entity_table[called].name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(
+        entity_table[called].name - 1, &length);
     const GnuBuiltin &row =
         gnu_builtin_at(entity_table[called].details().gnu_builtin_row);
     switch (row.form) {
@@ -1709,8 +1711,8 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
                                                       ConstantValue &v)
 {
     size_t length = 0;
-    const char *name =
-        tokens.pp.identifier_spelling(entity_table[builtin].name - 1, &length);
+    const char *name = tokens.files.identifiers.spelling(
+        entity_table[builtin].name - 1, &length);
     FloatingBuiltin kind = floating_builtin_kind(name, length);
     auto invocation = call.as<SemanticNode::Kind::Call>();
     if (kind == FloatingBuiltin::InfinitySign ||
@@ -2055,7 +2057,8 @@ bool SemanticAnalysis::builtin_addressof_call(SyntaxRef n)
         return false;
     static constexpr char spelled[] = "__builtin_addressof";
     uint32_t name = tokens.identifier(first_element(n.elements()).token());
-    if (name != tokens.pp.identifier(spelled, sizeof spelled - 1) + 1)
+    if (name !=
+        tokens.files.identifiers.intern(spelled, sizeof spelled - 1) + 1)
         return false;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
     return !x.entity && !x.unknown && !x.ambiguous;
@@ -2186,42 +2189,52 @@ int SemanticAnalysis::vector_builtin_kind_of(uint32_t name)
     static constexpr char red_and[] = "__builtin_reduce_and";
     static constexpr char red_or[] = "__builtin_reduce_or";
     static constexpr char red_xor[] = "__builtin_reduce_xor";
-    if (name == tokens.pp.identifier(shuffle, sizeof shuffle - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(shuffle, sizeof shuffle - 1) + 1)
         return 1;
-    if (name == tokens.pp.identifier(minimum, sizeof minimum - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(minimum, sizeof minimum - 1) + 1)
         return 2;
-    if (name == tokens.pp.identifier(maximum, sizeof maximum - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(maximum, sizeof maximum - 1) + 1)
         return 3;
-    if (name == tokens.pp.identifier(add_sat, sizeof add_sat - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(add_sat, sizeof add_sat - 1) + 1)
         return 4;
-    if (name == tokens.pp.identifier(sub_sat, sizeof sub_sat - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(sub_sat, sizeof sub_sat - 1) + 1)
         return 5;
-    if (name == tokens.pp.identifier(store, sizeof store - 1) + 1)
+    if (name == tokens.files.identifiers.intern(store, sizeof store - 1) + 1)
         return 6;
-    if (name == tokens.pp.identifier(load, sizeof load - 1) + 1)
+    if (name == tokens.files.identifiers.intern(load, sizeof load - 1) + 1)
         return 7;
-    if (name == tokens.pp.identifier(abs, sizeof abs - 1) + 1)
+    if (name == tokens.files.identifiers.intern(abs, sizeof abs - 1) + 1)
         return 8;
-    if (name == tokens.pp.identifier(red_add, sizeof red_add - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(red_add, sizeof red_add - 1) + 1)
         return 9;
-    if (name == tokens.pp.identifier(red_max, sizeof red_max - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(red_max, sizeof red_max - 1) + 1)
         return 10;
-    if (name == tokens.pp.identifier(red_min, sizeof red_min - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(red_min, sizeof red_min - 1) + 1)
         return 11;
-    if (name == tokens.pp.identifier(red_and, sizeof red_and - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(red_and, sizeof red_and - 1) + 1)
         return 12;
-    if (name == tokens.pp.identifier(red_or, sizeof red_or - 1) + 1)
+    if (name == tokens.files.identifiers.intern(red_or, sizeof red_or - 1) + 1)
         return 13;
-    if (name == tokens.pp.identifier(red_xor, sizeof red_xor - 1) + 1)
+    if (name ==
+        tokens.files.identifiers.intern(red_xor, sizeof red_xor - 1) + 1)
         return 14;
     /* (min and max are kinds 2 and 3 until the operands' type is known) */
     for (int i = 0; i < 9; i++) {
         const char *s = x86_generic_builtins[static_cast<size_t>(i)];
-        if (name == tokens.pp.identifier(s, strlen(s)) + 1)
+        if (name == tokens.files.identifiers.intern(s, strlen(s)) + 1)
             return 15 + i;
     }
     static constexpr char any[] = "__builtin_nondeterministic_value";
-    if (name == tokens.pp.identifier(any, sizeof any - 1) + 1)
+    if (name == tokens.files.identifiers.intern(any, sizeof any - 1) + 1)
         return 26;
     return 0;
 }
@@ -2512,7 +2525,7 @@ bool SemanticAnalysis::builtin_complex_call(SyntaxRef n)
         return false;
     uint32_t name = tokens.identifier(first_element(n.elements()).token());
     size_t len = 0;
-    const char *s = tokens.pp.identifier_spelling(name - 1, &len);
+    const char *s = tokens.files.identifiers.spelling(name - 1, &len);
     if (!complex_builtin_kind(s, len))
         return false;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
@@ -2524,7 +2537,7 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
 {
     uint32_t name = tokens.identifier(first_element(n.elements()).token());
     size_t len = 0;
-    const char *s = tokens.pp.identifier_spelling(name - 1, &len);
+    const char *s = tokens.files.identifiers.spelling(name - 1, &len);
     int kind = complex_builtin_kind(s, len);
     OwnedArray<SyntaxElement> clauses;
     if (first_element(n.elements(2)).is(SyntaxKind::InitializerList)) {

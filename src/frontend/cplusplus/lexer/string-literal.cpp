@@ -329,6 +329,12 @@ static FundamentalType element_type(const ImplementationDefinedBehavior &b,
 Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
                                      size_t count)
 {
+    return concatenate({.pieces = pieces, .c_first = {}}, count);
+}
+
+Token Lexer::concatenate(const SpellingSource &source, size_t count)
+{
+    const PreprocessingToken *pieces = source.pieces;
     Token out;
     out.kind = TokenKind::Literal;
     out.literal = LiteralKind::StringLiteral;
@@ -357,7 +363,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
     for (size_t k = 0; k < count; k++) {
         const PreprocessingToken &piece = pieces[k];
         spelling_buffer.clear();
-        Lexer::spelling(piece, spelling_buffer.get());
+        spelled(source, k, spelling_buffer.get());
         size_t length = spelling_buffer.size();
         if (piece.kind == PreprocessingTokenKind::UserDefinedStringLiteral) {
             /* the ud-suffix follows the closing quote */
