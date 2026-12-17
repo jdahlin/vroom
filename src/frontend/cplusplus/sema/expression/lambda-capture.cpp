@@ -201,7 +201,7 @@ QualifiedType SemanticAnalysis::enclosing_capture_type(EntityIndex e,
                 cv |= cv_const;
             return QualifiedType::make(t.unqualified(), cv);
         }
-        if (l.enclosing_function == owner)
+        if (index_of(l.enclosing_function) == owner)
             break;
     }
     return t;
@@ -753,7 +753,7 @@ bool SemanticAnalysis::local_reachable(sema::Scope owner) const
         if (f == owner)
             return true;
         for (size_t k = lambdas.size(); k-- > 0;)
-            if (lambdas[k].enclosing_function == owner)
+            if (index_of(lambdas[k].enclosing_function) == owner)
                 return true;
         EntityIndex c = entity_table[f].enclosing;
         while (c && entity_table[c].kind != Entity::Kind::ClassType)
@@ -761,7 +761,7 @@ bool SemanticAnalysis::local_reachable(sema::Scope owner) const
         sema::Scope outer;
         for (const GenericClosure &g : generic_closures)
             if (g.closure == c)
-                outer = scope_at(g.enclosing_function);
+                outer = scope_at(index_of(g.enclosing_function));
         f = outer;
     }
     return false;

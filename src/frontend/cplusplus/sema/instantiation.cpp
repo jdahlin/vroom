@@ -209,7 +209,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                 ft.friend_defined_in_class && ft.definition) {
                 entity_table[e].inline_ = true;
                 friend_definitions.append({.definition = ft.definition,
-                                           .function = e,
+                                           .function = function_of(e),
                                            .granting = ft.friend_class});
             }
         }

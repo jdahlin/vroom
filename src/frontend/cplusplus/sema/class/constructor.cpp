@@ -4026,7 +4026,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
     entity_table.set(f, &EntityDetails::default_arguments,
                      from.details().default_arguments);
     inherited_specializations.append(
-        {.c = c, .inner = inner, .constructor = e});
+        {.c = c, .inner = function_of(inner), .constructor = e});
     chosen = e;
     if (from.deleted)
         return AnalysisResult::WellFormed;

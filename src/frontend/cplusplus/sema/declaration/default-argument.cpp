@@ -467,7 +467,7 @@ void SemanticAnalysis::defer_default_arguments(
 {
     PendingDefaultArguments p;
     p.complete_class = complete_class;
-    p.function = f;
+    p.function = function_of(f);
     p.declaration = declaration;
     p.first = member_default_parameters.size();
     p.count = list.size();

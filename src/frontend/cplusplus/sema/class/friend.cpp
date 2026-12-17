@@ -1238,7 +1238,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         entity_table[f].inline_ = true;
         bodies.append(n);
         friend_definitions.append(
-            {.definition = n, .function = f, .granting = c});
+            {.definition = n, .function = function_of(f), .granting = c});
     }
     /* [dcl.inline]: a function is inline once a declaration says so;
        [dcl.constexpr]/1: constexpr implies inline, and every declaration
@@ -1800,7 +1800,7 @@ EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
         friends_by_function.update(
             friend_definitions,
             [](const SemanticAnalysis::FriendDefinition &d) {
-                return d.function;
+                return d.function.index();
             });
         /* (withdraw_friend_equality clears a record the chain keeps) */
         for (uint32_t i = friends_by_function.first(s); i;
@@ -1819,9 +1819,10 @@ EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
 bool SemanticAnalysis::defined_again_by_friend(EntityIndex f, SyntaxRef n,
                                                sema::Class c) const
 {
-    friends_by_function.update(
-        friend_definitions,
-        [](const SemanticAnalysis::FriendDefinition &d) { return d.function; });
+    friends_by_function.update(friend_definitions,
+                               [](const SemanticAnalysis::FriendDefinition &d) {
+                                   return d.function.index();
+                               });
     for (uint32_t i = friends_by_function.first(f); i;
          i = friends_by_function.after(i)) {
         const SemanticAnalysis::FriendDefinition &d = friend_definitions[i - 1];
@@ -1835,7 +1836,9 @@ bool sema::Function::defined_by_friend() const
 {
     analysis->friends_by_function.update(
         analysis->friend_definitions,
-        [](const SemanticAnalysis::FriendDefinition &d) { return d.function; });
+        [](const SemanticAnalysis::FriendDefinition &d) {
+            return d.function.index();
+        });
     return analysis->friends_by_function.first(id) != 0;
 }
 

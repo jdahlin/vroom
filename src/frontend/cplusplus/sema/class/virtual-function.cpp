@@ -575,7 +575,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
     entity_table[e].final_function = virt_final;
     DeclaredVirtual v;
     v.c = c;
-    v.f = e;
+    v.f = function_of(e);
     v.overrides = overrides;
     v.declaration = declaration;
     declared_virtuals.append(v);
@@ -766,7 +766,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             entity_table[e].virtual_ = true;
             DeclaredVirtual v;
             v.c = c;
-            v.f = e;
+            v.f = function_of(e);
             v.declaration = n;
             declared_virtuals.append(v);
         }
@@ -1050,7 +1050,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     auto declares_overrider = [&](EntityIndex k, EntityIndex g) {
         for (const DeclaredVirtual &v : declared_virtuals)
             if (v.c == k && (v.f == g || overrides_function(v.f, g)))
-                return v.f;
+                return v.f.index();
         return EntityIndex{};
     };
     OwnedArray<SubobjectNode> graph;

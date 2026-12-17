@@ -2347,7 +2347,7 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
     EntityIndex f = function_state.function, in_class = 0;
     for (size_t i = lambdas.size(); i-- > 0;)
         if (lambdas[i].call == f) {
-            f = lambdas[i].enclosing_function;
+            f = index_of(lambdas[i].enclosing_function);
             in_class = index_of(lambdas[i].enclosing_class);
         }
     if (!f)

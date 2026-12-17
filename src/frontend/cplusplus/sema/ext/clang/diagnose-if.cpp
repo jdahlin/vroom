@@ -82,7 +82,7 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
             r = contextual_bool(declaration, m);
         if (r == AnalysisResult::WellFormed) {
             d.condition = m.node;
-            d.function = e;
+            d.function = function_of(e);
             d.first_parameter = diagnose_if_parameters.size();
             for (const ParameterMeaning &p : function_parameters) {
                 EntityIndex named = {};

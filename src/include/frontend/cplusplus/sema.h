@@ -2740,6 +2740,7 @@ struct MemberTail {
 #include "frontend/cplusplus/sema/declared-type.h"
 #include "frontend/cplusplus/sema/scope-type.h"
 #include "frontend/cplusplus/sema/class-type.h"
+#include "frontend/cplusplus/sema/function-type.h"
 #include "frontend/cplusplus/sema/compound-type.h"
 
 namespace cplusplus
@@ -4576,7 +4577,8 @@ class SemanticAnalysis
     /* [class.friend]/6: the functions friend declarations define */
     struct FriendDefinition {
         SyntaxRef definition = 0;
-        EntityIndex function = 0, granting = 0;
+        sema::Function function;
+        EntityIndex granting = 0;
     };
     OwnedArray<FriendDefinition> friend_definitions;
     /* [dcl.link]/6: a function with C language linkage defined in a
@@ -5177,7 +5179,7 @@ class SemanticAnalysis
        arguments wait for the class to be complete ([class.mem]/6): their
        parameters are member_default_parameters[first .. first + count) */
     struct PendingDefaultArguments {
-        EntityIndex function = 0;
+        sema::Function function;
         SyntaxRef declaration = 0;
         uint32_t first = 0, count = 0;
         /* (defer_default_arguments: a friend's) */
@@ -5550,7 +5552,7 @@ class SemanticAnalysis
        class's are its new slots at its closing } (dynamic_class_record) */
     struct DeclaredVirtual {
         sema::Class c;
-        EntityIndex f = 0;
+        sema::Function f;
         /* the slot of a base's virtual table it overrides, or ~0u */
         uint32_t overrides = ~0u;
         SyntaxRef declaration = 0;
@@ -5720,7 +5722,8 @@ class SemanticAnalysis
        lambda_captures[first_capture ..] */
     struct LambdaContext {
         sema::Class closure;
-        EntityIndex call = 0, enclosing_function = 0;
+        EntityIndex call = 0;
+        Optional<sema::Function> enclosing_function;
         /* with no enclosing function: the class of the default member
            initializer it appears in (function_context::this_class) */
         Optional<sema::Class> enclosing_class;
@@ -5800,7 +5803,8 @@ class SemanticAnalysis
     /* a generic lambda's closure: what its specializations' bodies need of
        the lambda-expression, and the captures it made */
     struct GenericClosure {
-        EntityIndex closure = 0, enclosing_function = 0;
+        EntityIndex closure = 0;
+        Optional<sema::Function> enclosing_function;
         Optional<sema::Class> enclosing_class;
         CaptureDefault default_capture = CaptureDefault::None;
         bool mutable_ = false, static_ = false;
@@ -6653,7 +6657,7 @@ class SemanticAnalysis
     /* implicit_guide_type's declarator: no exception specification */
     bool forming_guide_type = false;
     struct PendingNoexcept {
-        EntityIndex function = 0;
+        sema::Function function;
         SyntaxRef specifier = 0;
         /* the declarator's parameters, which the specifier may name: a
            range of pending_noexcept_parameters */
@@ -8106,7 +8110,7 @@ class SemanticAnalysis
        constructor templates (inherit_specialization) */
     struct InheritedSpecialization {
         sema::Class c;
-        EntityIndex inner = 0, constructor = 0;
+        sema::Function inner, constructor;
     };
     OwnedArray<InheritedSpecialization> inherited_specializations;
     AnalysisResult inherit_specialization(SyntaxRef at, sema::Class c,
@@ -8140,7 +8144,8 @@ class SemanticAnalysis
        its parameter scope, the scope it is in, its parameters (with a
        this_type, the this parameter first) */
     struct SynthesizedFunction {
-        EntityIndex function = 0, scope = 0, outer_scope = 0;
+        sema::Function function;
+        EntityIndex scope = 0, outer_scope = 0;
         OwnedArray<uint32_t> parameters;
     };
     TokenIndex default_constructor_location(EntityIndex f,
@@ -11705,7 +11710,7 @@ class SemanticAnalysis
         SemanticIndex condition;
         TokenIndex message = 0;
         bool error = false;
-        EntityIndex function = 0;
+        sema::Function function;
         uint32_t first_parameter = 0, parameter_count = 0;
     };
     OwnedArray<DiagnoseIfCondition> pending_diagnose_ifs;

@@ -208,7 +208,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
 
     LambdaContext l;
     l.at = n;
-    l.enclosing_function = function_state.function;
+    l.enclosing_function = function_or_none(function_state.function);
     l.enclosing_class = function_state.this_class;
     /* the type of this where the lambda-expression is: in an enclosing
        lambda's body, the one it captured (a copy of *this is that
@@ -447,7 +447,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
         }
     LambdaContext l;
     l.at = n;
-    l.enclosing_function = function_state.function;
+    l.enclosing_function = function_or_none(function_state.function);
     l.enclosing_class = function_state.this_class;
     l.default_capture = CaptureDefault::Copy;
     if (function_state.this_entity)
@@ -481,7 +481,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     if (l.enclosing_function) {
         BlockFunction b;
         b.call = f;
-        b.outer = l.enclosing_function;
+        b.outer = index_of(l.enclosing_function);
         block_functions.append(b);
     }
     /* ([dcl.fct.default]/3: the parameters' default arguments, as a

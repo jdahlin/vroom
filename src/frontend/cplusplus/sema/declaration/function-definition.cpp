@@ -888,7 +888,7 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
     function_state.active = true;
     function_state.function = f;
     function_state.returns = returns;
-    s.function = f;
+    s.function = function_of(f);
     s.outer_scope = current_scope;
     s.scope = open_scope(0, true);
     entity_table[s.scope].enclosing = f;
