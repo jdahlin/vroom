@@ -3148,14 +3148,14 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             virt_override = override_;
             virt_final = final_;
             virt_pure = pure_;
-            const EntityIndex prior = destructor_of(c);
+            const EntityIndex prior = entity_ref(destructor_of(c));
             AnalysisResult r = special_member_declarator(
                 c, node, special(member.declarator), access, false,
                 constexpr_specified, virtual_specified, explicit_specified,
                 inline_specified);
             virt_override = virt_final = virt_pure = false;
             if (r == AnalysisResult::WellFormed && prior &&
-                destructor_of(c) != prior)
+                entity_ref(destructor_of(c)) != entity_ref(prior))
                 return select_destructor(c, node, prior, last_declared);
             return r;
         }
@@ -3183,7 +3183,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             VTRY(r, constraint_satisfied(member.constraint(), current_scope,
                                          lookup_horizon, satisfied));
         }
-        const EntityIndex prior = destructor_of(c);
+        const EntityIndex prior = entity_ref(destructor_of(c));
         const bool plain = !body.defaulted() && !body.deleted();
         AnalysisResult r = AnalysisResult::WellFormed;
         if (satisfied && !plain)
@@ -3208,7 +3208,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             entity_table[last_declared].constraint_unsatisfied = true;
         else if (plain)
             bodies.append(node);
-        if (prior && destructor_of(c) != prior)
+        if (prior && entity_ref(destructor_of(c)) != entity_ref(prior))
             return select_destructor(c, node, prior, last_declared);
         return r;
     }
@@ -4794,7 +4794,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
             return r;
         last_declared = 0;
         if (m.destructor) {
-            last_declared = destructor_of(c);
+            last_declared = entity_ref(destructor_of(c));
             /* (a prospective destructor not selected, select_destructor) */
             if (last_declared && !declared_by(last_declared, definition))
                 return AnalysisResult::WellFormed;

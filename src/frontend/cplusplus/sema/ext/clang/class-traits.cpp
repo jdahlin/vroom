@@ -1534,7 +1534,8 @@ bool SemanticAnalysis::destroyed_by_callee(QualifiedType t) const
 /* the automatic variable a return statement's operand copies (a copy
    constructor's call on it, as [class.copy.elision]/1.1 allows to omit),
    0 if it is not one */
-sema::EntityRef SemanticAnalysis::returned_variable(SemanticIndex operand) const
+Optional<sema::Variable>
+SemanticAnalysis::returned_variable(SemanticIndex operand) const
 {
     if (!operand)
         return {};
@@ -1565,7 +1566,7 @@ sema::EntityRef SemanticAnalysis::returned_variable(SemanticIndex operand) const
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         entity_table[x.enclosing].parameter_scope)
         return {};
-    return entity_ref(named.entity_a());
+    return variable_or_none(named.entity_a());
 }
 
 /* [class.copy.elision]/1.1 as clang applies it: every return statement
@@ -1580,8 +1581,8 @@ void SemanticAnalysis::find_named_return(SemanticIndex statement,
         n.kind > SemanticNode::Kind::NullStatement)
         return;
     if (n.kind == SemanticNode::Kind::ReturnStatement) {
-        EntityIndex e = returned_variable(
-            n.as<SemanticNode::Kind::ReturnStatement>().operand());
+        EntityIndex e = entity_ref(returned_variable(
+            n.as<SemanticNode::Kind::ReturnStatement>().operand()));
         if (!e || (found && found != e))
             mixed = true;
         found = e;
@@ -1617,7 +1618,7 @@ void SemanticAnalysis::find_named_return(SemanticIndex statement,
         find_named_return(child, found, mixed);
 }
 
-sema::EntityRef
+Optional<sema::Variable>
 SemanticAnalysis::named_return_variable(SemanticIndex body) const
 {
     bool mixed = false;
@@ -1625,7 +1626,7 @@ SemanticAnalysis::named_return_variable(SemanticIndex body) const
     find_named_return(body, found, mixed);
     if (mixed)
         return {};
-    return entity_ref(found);
+    return variable_or_none(found);
 }
 
 /* [conv.mem]: a null pointer to data member is -1, not all zero bits */

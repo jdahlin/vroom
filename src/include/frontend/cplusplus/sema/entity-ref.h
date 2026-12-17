@@ -44,4 +44,37 @@ inline Optional<Scope> EntityRef::as_scope() const
 
 } // namespace cplusplus::sema
 
+namespace cplusplus
+{
+
+inline Optional<sema::Function>
+SemanticAnalysis::function_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return function_of(e);
+}
+inline Optional<sema::Variable>
+SemanticAnalysis::variable_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return variable_of(e);
+}
+inline Optional<sema::Function>
+SemanticAnalysis::destructor_of(EntityIndex c) const
+{
+    const EntityDetails &d = entity_table[c].details();
+    if (d.destructor)
+        return function_or_none(d.destructor);
+    return function_or_none(d.uncalled_destructor);
+}
+inline bool SemanticAnalysis::destructor_inaccessible(EntityIndex c) const
+{
+    return destructor_of(c) &&
+           !accessible(entity_ref(destructor_of(c)), class_or_none(c));
+}
+
+} // namespace cplusplus
+
 #endif

@@ -595,7 +595,7 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
             overload_of_type(own_conversion_functions(s), type, cv, ref));
     sema::EntityRef member = entity_ref({});
     if (no_type)
-        return constructor_with_parameters(s, type);
+        return entity_ref(constructor_with_parameters(s, type));
     for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)

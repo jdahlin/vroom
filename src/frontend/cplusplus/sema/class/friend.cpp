@@ -626,7 +626,7 @@ static bool microsoft_friend_redeclares(const SemanticAnalysis &analysis,
    or operator, only the function specified by the parameter types becomes a
    friend": the function of the overload set starting at first whose
    parameter-type-list is type's, 0 if none */
-sema::EntityRef
+Optional<sema::Function>
 SemanticAnalysis::overload_with_parameters(EntityIndex first,
                                            QualifiedType type) const
 {
@@ -634,7 +634,7 @@ SemanticAnalysis::overload_with_parameters(EntityIndex first,
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)
         if (same_signature(o, type))
-            return entity_ref(o);
+            return function_or_none(o);
     return {};
 }
 
@@ -657,13 +657,13 @@ bool SemanticAnalysis::same_signature(EntityIndex f, QualifiedType type) const
                            type.unqualified());
 }
 
-sema::EntityRef
+Optional<sema::Function>
 SemanticAnalysis::constructor_with_parameters(sema::Class c,
                                               QualifiedType type) const
 {
     for (sema::Function ctor : c.constructors())
         if (same_signature(ctor, type))
-            return ctor;
+            return function_or_none(ctor);
     return {};
 }
 
@@ -998,7 +998,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
        using-declaration brought to the namespace conflicts with it */
     if (using_bound && !templates_held && !entity_table[space].unknown_names &&
         prior && entity_table[prior].kind == Entity::Kind::Function) {
-        EntityIndex same = overload_with_parameters(prior, type);
+        EntityIndex same = entity_ref(overload_with_parameters(prior, type));
         if (same && entity_table[same].enclosing != space)
             return ill_formed_at_token(m.id,
                                        "a friend function conflicts with the "
@@ -1765,7 +1765,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
             return not_supported_because(n, "dcl.meaning",
                                          "a qualified friend naming a member "
                                          "of a non-inline nested namespace");
-    EntityIndex befriended = overload_with_parameters(prior, type);
+    EntityIndex befriended = entity_ref(overload_with_parameters(prior, type));
     if (!befriended)
         return ill_formed_at_token(m.id,
                                    "a qualified friend declaration shall "

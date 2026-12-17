@@ -2891,6 +2891,16 @@ class SemanticAnalysis
     /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
     /* the other handles (sema/function.h, variable.h, ...) */
+    /* temporary, while callers take an entity of any kind */
+    template <class Handle>
+    sema::EntityRef entity_ref(const Optional<Handle> &handle) const
+    {
+        if (!handle)
+            return entity_ref(EntityIndex{});
+        return handle.value();
+    }
+    Optional<sema::Function> function_or_none(EntityIndex e) const;
+    Optional<sema::Variable> variable_or_none(EntityIndex e) const;
     sema::EntityRef entity_ref(EntityIndex e) const
     {
         return {*this, e};
@@ -3285,8 +3295,9 @@ class SemanticAnalysis
     /* [class.copy.elision]/1.1 as clang applies it (its NRVO): the automatic
        variable a return statement's operand copies, 0 if none; the one
        every return statement of a function body returns, 0 if none */
-    sema::EntityRef returned_variable(SemanticIndex return_operand) const;
-    sema::EntityRef named_return_variable(SemanticIndex body) const;
+    Optional<sema::Variable>
+    returned_variable(SemanticIndex return_operand) const;
+    Optional<sema::Variable> named_return_variable(SemanticIndex body) const;
     void find_named_return(SemanticIndex statement, EntityIndex &found,
                            bool &mixed) const;
     bool trivial_for_calls(sema::Class c) const;
@@ -3380,21 +3391,11 @@ class SemanticAnalysis
     bool destructor_deleted_in(sema::Class c,
                                OwnedArray<sema::Class> &seen) const;
     /* ~X() as declared, or an implicit one that is called (0: neither) */
-    sema::EntityRef destructor_of(EntityIndex c) const
-    {
-        const EntityDetails &d = entity_table[c].details();
-        if (d.destructor)
-            return entity_ref(d.destructor);
-        return entity_ref(d.uncalled_destructor);
-    }
+    Optional<sema::Function> destructor_of(EntityIndex c) const;
     bool redeclares_destructor(sema::Class c, bool constrained) const;
     AnalysisResult select_destructor(sema::Class c, SyntaxRef n,
                                      EntityIndex prior, EntityIndex made);
-    bool destructor_inaccessible(EntityIndex c) const
-    {
-        return destructor_of(c) &&
-               !accessible(destructor_of(c), class_or_none(c));
-    }
+    bool destructor_inaccessible(EntityIndex c) const;
     bool temporary_destructor_unusable(sema::Class c) const;
     AnalysisResult temporary_destroyed(TokenIndex at,
                                        const ExpressionMeaning &m);
@@ -3975,8 +3976,8 @@ class SemanticAnalysis
                                   QualifiedType declared) const;
     /* [dcl.typedef]: a typedef-name name of scope for type, declared and
        bound there */
-    sema::EntityRef make_typedef_name(sema::Scope scope, uint32_t name,
-                                      QualifiedType type);
+    sema::Typedef make_typedef_name(sema::Scope scope, uint32_t name,
+                                    QualifiedType type);
     AnalysisResult decl_specifier_seq(SyntaxRef seq, Specified &s,
                                       bool parameter);
     /* [temp.explicit], [temp.expl.spec]: the function template's
@@ -4532,8 +4533,8 @@ class SemanticAnalysis
     /* f is a function with the parameter-type-list of type */
     bool same_signature(EntityIndex f, QualifiedType type) const;
     /* class c's constructor with type's parameters, 0 if none */
-    sema::EntityRef constructor_with_parameters(sema::Class c,
-                                                QualifiedType type) const;
+    Optional<sema::Function>
+    constructor_with_parameters(sema::Class c, QualifiedType type) const;
     /* the non-template function with type's parameters of the name that
        function templates hold ([temp.over]/1), 0 if none */
     sema::EntityRef
@@ -4555,8 +4556,8 @@ class SemanticAnalysis
                                   ExceptionSpecification exceptions,
                                   bool constexpr_specified,
                                   bool inline_specified);
-    sema::EntityRef overload_with_parameters(EntityIndex first,
-                                             QualifiedType type) const;
+    Optional<sema::Function> overload_with_parameters(EntityIndex first,
+                                                      QualifiedType type) const;
     AnalysisResult befriend_function(sema::Class c, SyntaxRef n, EntityIndex f,
                                      const Specified &s,
                                      const DeclaratorMeaning &m, bool defines,
@@ -5936,8 +5937,8 @@ class SemanticAnalysis
                                  QualifiedType type);
     /* [basic.stc.auto]: a variable of scope with automatic storage duration
        (a parameter, a local the analysis makes), name 0 if unnamed */
-    sema::EntityRef make_automatic_variable(sema::Scope scope, uint32_t name,
-                                            QualifiedType type);
+    sema::Variable make_automatic_variable(sema::Scope scope, uint32_t name,
+                                           QualifiedType type);
     /* the entity e of an enclosing function named at t in the body: its
        capture's member ([expr.prim.lambda.capture]/11) */
     bool captured_by_name(EntityIndex e);
@@ -8034,8 +8035,8 @@ class SemanticAnalysis
     AnalysisResult
     define_defaulted_special_member(sema::Class c, EntityIndex f, SyntaxRef n,
                                     bool after_declaration = false);
-    sema::EntityRef declare_assignment(sema::Class c, ImplicitMember kind,
-                                       Qualifiers source_cv);
+    sema::Function declare_assignment(sema::Class c, ImplicitMember kind,
+                                      Qualifiers source_cv);
     bool implicit_is_bytewise(sema::Class c, bool constructs) const;
     bool old_microsoft_moves() const;
     bool copy_deleted_by_move(sema::Class c, ImplicitMember kind) const;
@@ -8081,8 +8082,8 @@ class SemanticAnalysis
     bool user_declared_destructor(sema::Class c) const;
     bool bytewise_member(sema::Class c, ImplicitMember kind) const;
     bool ignored_by_overload_resolution(EntityIndex f) const;
-    sema::EntityRef user_declared_member(sema::Class c,
-                                         ImplicitMember kind) const;
+    Optional<sema::Function> user_declared_member(sema::Class c,
+                                                  ImplicitMember kind) const;
     bool defaults_member(sema::Class c, ImplicitMember kind) const;
     bool copies_from_const(sema::Class c, ImplicitMember kind) const;
     bool subobjects_copy_from_const(sema::Class c, ImplicitMember kind) const;
@@ -8145,8 +8146,8 @@ class SemanticAnalysis
     void begin_synthesized(SynthesizedFunction &s, EntityIndex f,
                            QualifiedType returns, QualifiedType this_type);
     /* a variable of the parameter scope; a parameter is appended */
-    sema::EntityRef synthesized_variable(SynthesizedFunction &s,
-                                         QualifiedType t, bool parameter);
+    sema::Variable synthesized_variable(SynthesizedFunction &s, QualifiedType t,
+                                        bool parameter);
     /* the function-body of block (with a constructor's member
        initializations and a destructor's destructions), the definition
        recorded, the function's state left */

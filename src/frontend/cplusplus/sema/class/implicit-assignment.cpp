@@ -86,9 +86,9 @@ bool sema::Function::deleted_as_declared() const
  * source_cv) or X& operator=(X&&), as the implicit one is: the last of c's
  * own, before a base's functions a using-declaration brought in.
  */
-sema::EntityRef SemanticAnalysis::declare_assignment(sema::Class c,
-                                                     ImplicitMember kind,
-                                                     Qualifiers source_cv)
+sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
+                                                    ImplicitMember kind,
+                                                    Qualifiers source_cv)
 {
     TypeIndex self = entity_table[c].type.unqualified();
     TypeIndex source =
@@ -118,18 +118,18 @@ sema::EntityRef SemanticAnalysis::declare_assignment(sema::Class c,
         entity_table.set(entity_table[e], &EntityDetails::member_templates,
                          head);
         entity_table.bind(c, name, e);
-        return e;
+        return function_of(e);
     }
     if (!head || entity_table[head].enclosing != c) {
         entity_table.set(entity_table[e], &EntityDetails::next_overload, head);
         entity_table.bind(c, name, e);
-        return e;
+        return function_of(e);
     }
     EntityIndex last = last_overload(head, c);
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
-    return e;
+    return function_of(e);
 }
 
 /* whether the implicit assignment of class c, which declares no operator=,
@@ -181,10 +181,10 @@ bool SemanticAnalysis::old_microsoft_moves() const
 bool SemanticAnalysis::copy_deleted_by_move(sema::Class c,
                                             ImplicitMember kind) const
 {
-    bool constructor = user_declared_member(
-                           c, ImplicitMember::MoveConstructor) != EntityIndex{};
-    bool assignment = user_declared_member(c, ImplicitMember::MoveAssignment) !=
-                      EntityIndex{};
+    bool constructor =
+        user_declared_member(c, ImplicitMember::MoveConstructor).has_value();
+    bool assignment =
+        user_declared_member(c, ImplicitMember::MoveAssignment).has_value();
     if (old_microsoft_moves()) {
         constructor &= kind == ImplicitMember::CopyConstructor;
         assignment = false;

@@ -3617,7 +3617,7 @@ bool Emitter::build(vir::Function *f)
         result_argument.passing.kind == Passing::Kind::Result)
         result_object = b->result_pointer();
     if (has_result && result_argument.aggregate) {
-        named_return = a.named_return_variable(parts.block());
+        named_return = a.entity_ref(a.named_return_variable(parts.block()));
         /* (one in an inner block with a destructor is destroyed when its
            block is left without a return) */
         QualifiedType destructible;
@@ -6308,7 +6308,8 @@ bool Emitter::statement(SemanticIndex index)
         if (!operand)
             return refuse("a return without a value");
         if (result_argument.aggregate && named_return &&
-            a.returned_variable(operand) == named_return)
+            a.entity_ref(a.returned_variable(operand)) ==
+                a.entity_ref(named_return))
             return return_named();
         if (result_argument.aggregate)
             return return_object(operand);
@@ -15351,7 +15352,8 @@ bool Emitter::inline_return(const SemanticNode &n)
         QualifiedType returned =
             record(a.entity_table[x.function].type).operand;
         if (x.in_object && x.named &&
-            a.returned_variable(return_statement_node.operand()) == x.named) {
+            a.entity_ref(a.returned_variable(
+                return_statement_node.operand())) == a.entity_ref(x.named)) {
             if (named_flag)
                 b->store(
                     {.address = named_flag, .scalar = Scalar::U8, .align = 1},
@@ -15515,8 +15517,8 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         frame.result = {
             .address = x.at, .scalar = Scalar::I8, .align = x.align};
         frame.in_object = true;
-        frame.named = a.named_return_variable(
-            body.as<SemanticNode::Kind::FunctionBody>().block());
+        frame.named = a.entity_ref(a.named_return_variable(
+            body.as<SemanticNode::Kind::FunctionBody>().block()));
         /* (one in an inner block with a destructor is destroyed when its
            block is left without a return: not built yet) */
         QualifiedType destructible;
