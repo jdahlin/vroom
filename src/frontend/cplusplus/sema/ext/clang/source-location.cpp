@@ -43,10 +43,10 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
     EntityIndex impl = 0;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (std_ && is_namespace(std_)) {
+    const Optional<sema::Scope> std_ = std_scope();
+    if (std_) {
         EntityIndex named =
-            lookup_in_namespace(scope_at(std_),
+            lookup_in_namespace(std_.value(),
                                 tokens.pp.identifier("source_location", 15) + 1,
                                 LookupFilter::Types)
                 .entity;

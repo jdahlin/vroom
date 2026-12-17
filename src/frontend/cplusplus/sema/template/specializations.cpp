@@ -100,7 +100,7 @@ bool SemanticAnalysis::missing_template_headers(SyntaxElement n)
     if (nested_name_specifier(d.qualifier()).into(q) !=
         AnalysisResult::WellFormed)
         return false;
-    EntityIndex c = q.entity;
+    sema::Scope c = q.entity;
     if (!is_class_entity(c))
         return false;
     /* a member function, no member template of the name */
@@ -109,7 +109,7 @@ bool SemanticAnalysis::missing_template_headers(SyntaxElement n)
         member_templates_of(f) || entity_table[f].held_by_template)
         return false;
     unsigned needed = 0;
-    for (sema::Scope k = scope_at(c); is_class_entity(k); k = k.parent()) {
+    for (sema::Scope k = c; is_class_entity(k); k = k.parent()) {
         if (!entity_table[k].instantiation || explicitly_specialized_class(k))
             continue;
         if (entity_table[k].details().explicitly_instantiated ==
@@ -262,7 +262,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         inner = last_element(n.elements());
     /* ([temp.expl.spec]/2, CWG727: in a class, of its member class
        template, as a member partial specialization is) */
-    EntityIndex member_of = {};
+    sema::Scope member_of;
     if (defining_class && inner &&
         inner.is(SyntaxKind::MemberDeclaration,
                  SyntaxKind::TemplateDeclaration))
@@ -279,7 +279,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             /* (in the class's scope, not its definition's) */
             if (in_class) {
                 defining_class = {};
-                current_scope = scope_at(member_of);
+                current_scope = member_of;
             }
             return class_specialization_definition(n, only, none);
         }
@@ -302,7 +302,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 OwnedArray<SyntaxRef> none;
                 if (in_class) {
                     defining_class = {};
-                    current_scope = scope_at(member_of);
+                    current_scope = member_of;
                 }
                 return class_specialization_definition(n, only, none);
             }
@@ -377,7 +377,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     !explicitly_specialized_class(ns.entity)) {
                     if (in_class) {
                         defining_class = {};
-                        current_scope = scope_at(member_of);
+                        current_scope = member_of;
                     }
                     return define_member_class_template_of(
                         class_of(ns.entity), n, inner, def, false, true);

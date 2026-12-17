@@ -324,12 +324,11 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     if (shape.kind == Type::Kind::ClassType &&
         !entity_table[shape.entity].details().size)
         return ill_formed(n, "typeid of an incomplete class", "expr.typeid");
-    EntityIndex std_ =
-        entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
+    const Optional<sema::Scope> std_ = std_scope();
     EntityIndex info = typeid_class;
-    if (!info && std_ && is_namespace(std_) && scope_at(std_).std_namespace()) {
+    if (!info && std_) {
         LookupResult found = lookup_in_namespace(
-            scope_at(std_), tokens.pp.identifier("type_info", 9) + 1,
+            std_.value(), tokens.pp.identifier("type_info", 9) + 1,
             LookupFilter::Any);
         if (found.ambiguous)
             return not_supported_because(
@@ -427,11 +426,11 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (nested_name_specifier(head_parts.first, false).into(qscope) ==
                 AnalysisResult::WellFormed &&
             !qscope.dependent) {
-            EntityIndex scope = qscope.entity;
+            sema::Scope scope = qscope.entity;
             if (qscope.global)
                 scope = {};
             LookupResult qf = lookup_qualified(
-                scope_at(scope), tokens.identifier(head_parts.second.token()),
+                scope, tokens.identifier(head_parts.second.token()),
                 LookupFilter::Any);
             if (!qf.entity && !qf.ambiguous)
                 deduced_ct = class_template_for_deduction(qf.unknown_entity);
@@ -481,12 +480,12 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (nested_name_specifier(head_parts.first, false).into(qscope) ==
                 AnalysisResult::WellFormed &&
             !qscope.dependent) {
-            EntityIndex scope = qscope.entity;
+            sema::Scope scope = qscope.entity;
             if (qscope.global)
                 scope = {};
             TokenIndex at = head_parts.second.token();
-            LookupResult found = lookup_qualified(
-                scope_at(scope), tokens.identifier(at), LookupFilter::Any);
+            LookupResult found = lookup_qualified(scope, tokens.identifier(at),
+                                                  LookupFilter::Any);
             EntityIndex e = found.entity;
             if (found.ambiguous || found.unknown)
                 e = {};

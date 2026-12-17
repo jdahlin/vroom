@@ -170,7 +170,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     ScopedValue outer_scope(current_scope);
     ScopedValue outer_claims(claim_scope);
     bool claims = claim_scope == current_scope;
-    sema::Scope param_scope = scope_at(open_scope({}, true));
+    sema::Scope param_scope = open_scope({}, true);
     if (claims)
         claim_scope = param_scope;
     ScopedValue<EntityIndex> default_params(default_argument_param_scope,

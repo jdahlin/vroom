@@ -172,11 +172,11 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
                                                     TemplateRef &template_index)
 {
     template_index = 0;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !scope_at(std_).std_namespace())
+    const Optional<sema::Scope> std_ = std_scope();
+    if (!std_)
         return AnalysisResult::WellFormed;
     LookupResult found = lookup_in_namespace(
-        scope_at(std_), tokens.pp.identifier(name, strlen(name)) + 1,
+        std_.value(), tokens.pp.identifier(name, strlen(name)) + 1,
         LookupFilter::Any);
     /* a class template's name is held with no entity of its own
        (unknown_entity); a name of a declaration analysis did not follow

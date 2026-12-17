@@ -373,7 +373,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        declaration is evaluated leaves that declaration's claims placeable) */
     ScopedValue outer_claim_scope(claim_scope);
     ScopedValue outer_claim_place(claim_place);
-    EntityIndex parameters = open_scope(0, true);
+    sema::Scope parameters = open_scope(0, true);
     /* the scope the parameters are declared in is the function's
        (entity::enclosing), and its blocks' local names are the function's
        ([abi:mangling-scope]) */
@@ -393,7 +393,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         /* ([ext:gnu_restrict] a __restrict member function's this is a
            restrict pointer, X *__restrict) */
         EntityIndex t = make_automatic_variable(
-            scope_at(parameters), 0,
+            parameters, 0,
             QualifiedType::make(type_table.pointer_to(object),
                                 entity_table[f].member_cv & cv_restrict));
         entity_table[t].argument_bound =
@@ -413,12 +413,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                bound under its own name) */
             if (pack_name && pack_name != parameter.pack_name &&
                 !entity_table.find(parameters, pack_name)) {
-                make_bound_pack(scope_at(parameters), pack_name,
+                make_bound_pack(parameters, pack_name,
                                 {pack.data(), pack.size()});
                 pack.clear();
             }
             EntityIndex e = make_automatic_variable(
-                scope_at(parameters), parameter.pack_name, parameter.type);
+                parameters, parameter.pack_name, parameter.type);
             entity_table[e].argument_bound = true;
             entity_table.add_declaration(e, definition);
             parameter_entities.back() = e.index();
@@ -443,7 +443,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             continue;
         }
         EntityIndex e =
-            make_automatic_variable(scope_at(parameters), name, parameter.type);
+            make_automatic_variable(parameters, name, parameter.type);
         entity_table[e].argument_bound =
             parameter.argument_dependent && argument_bound_type(parameter.type);
         entity_table.add_declaration(e, definition);
@@ -454,20 +454,19 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         parameter_entities.back() = e.index();
     }
     if (current_lambda()) /* [expr.prim.lambda.capture]/6 */
-        result = worse(result, bind_init_captures(scope_at(parameters)));
+        result = worse(result, bind_init_captures(parameters));
     if (pack_name && !entity_table.find(parameters, pack_name))
-        make_bound_pack(scope_at(parameters), pack_name,
-                        {pack.data(), pack.size()});
+        make_bound_pack(parameters, pack_name, {pack.data(), pack.size()});
     /* (a pack of no parameters beside one of some: sizeof...(us) of
        `Ts &&...ts, Us &&...us` with Us empty) */
     if (function_empty_pack &&
         !entity_table.find(parameters, function_empty_pack))
-        make_bound_pack(scope_at(parameters), function_empty_pack, {});
+        make_bound_pack(parameters, function_empty_pack, {});
     /* [class.base.init]/2: "Lookup for an unqualified name in a
        mem-initializer-id ignores the constructor's function parameter
        scope" (the name is looked up in the class); the expressions are in
        the function parameter scope */
-    current_scope = scope_at(parameters);
+    current_scope = parameters;
     SemanticIndex members = {};
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
@@ -504,7 +503,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        into the handlers of a function-try-block" */
     SemanticIndex handled = {};
     if (handlers) {
-        current_scope = scope_at(parameters);
+        current_scope = parameters;
         ScopedValue<bool> in_handler(function_state.constructor_handler,
                                      entity_table[f].special ==
                                          Entity::SpecialMember::Constructor);

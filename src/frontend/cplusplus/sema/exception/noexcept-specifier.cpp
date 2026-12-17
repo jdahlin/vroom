@@ -533,8 +533,8 @@ void SemanticAnalysis::open_parameter_scope(
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
     if (current_scope.namespace_scope() && defining_class)
-        current_scope = scope_at(scope_of(defining_class));
-    sema::Scope scope = scope_at(open_scope({}, true));
+        current_scope = scope_of(defining_class);
+    sema::Scope scope = open_scope({}, true);
     OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
     for (const ParameterMeaning &parameter : list) {
@@ -595,7 +595,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         inside = k == scope_of(defining_class);
     if (member && defining_class && !inside &&
         !entity_table[scope_of(defining_class)].details().size)
-        current_scope = scope_at(scope_of(defining_class));
+        current_scope = scope_of(defining_class);
     open_parameter_scope();
     /* [expr.prim.this]/2: this "between the optional cv-qualifier-seq and
        the end of the function-definition", so also in a member's

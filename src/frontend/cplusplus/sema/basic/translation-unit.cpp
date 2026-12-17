@@ -552,7 +552,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             }
         } else {
             prior = found.entity;
-            EntityIndex in = entity_table[prior].enclosing;
+            sema::Scope in = scope_at(entity_table[prior].enclosing);
             if (entity_table.find(found.found_in, name) != prior ||
                 found.found_in != in)
                 /* named by a using-declaration there, or found through a
@@ -561,7 +561,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     declaration, "dcl.meaning",
                     "a qualified redeclaration through a "
                     "using declaration or directive");
-            for (sema::Scope y = scope_at(in); y != scope; y = y.parent())
+            for (sema::Scope y = in; y != scope; y = y.parent())
                 if (y.global() || !entity_table[y].inline_)
                     return ill_formed_at_token(
                         id,
@@ -569,7 +569,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         "nominate the namespace the declared name is a "
                         "member of (not one of a nested namespace)",
                         "dcl.meaning");
-            scope = scope_at(in);
+            scope = in;
         }
     } else {
         prior = entity_table.find(scope, name);
@@ -2111,7 +2111,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     return AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
+sema::Scope SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
 {
     const sema::ScopeDeclaration s = new_block_scope(current_scope);
     entity_table[s].conflicts = conflicts;

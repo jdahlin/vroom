@@ -265,7 +265,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     } else if (defining_class && !current_lambda() && !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
            (e.g. a static data member's initializer) is in the class's scope */
-        scope = scope_at(scope_of(defining_class));
+        scope = scope_of(defining_class);
     }
     /* the key of the closures kept: the member's, or a deduction's */
     EntityIndex kept_key = member;

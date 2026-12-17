@@ -222,9 +222,9 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
 {
     /* (a class's members are declared in it, or by a declaration in its
        namespace that defines it) */
-    EntityIndex target = nominated;
+    sema::Scope target = scope_at(nominated);
     if (!is_namespace(target))
-        target = scope_at(target).innermost_namespace();
+        target = target.innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {
         if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
@@ -235,13 +235,13 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            using-directive (X::X() at the global scope declares no X of
            N::N) */
         bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
-                                  scope_at(u.scope).encloses(scope_at(target));
+                                  scope_at(u.scope).encloses(target);
         if (!strictly_enclosing)
             return true;
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
-            if (scope_at(target).encloses(scope_at(d.scope)) &&
+            if (target.encloses(scope_at(d.scope)) &&
                 scope_at(u.scope).encloses(scope_at(d.nominated)))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)

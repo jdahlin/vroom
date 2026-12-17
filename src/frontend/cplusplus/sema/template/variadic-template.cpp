@@ -335,7 +335,7 @@ SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
 EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
 {
     /* (as lookup_unqualified: a member-specification's names first) */
-    EntityIndex start = current_scope;
+    sema::Scope start = current_scope;
     if (is_namespace(start) && defining_class)
         start = scope_of(defining_class);
     /* (a member class template's specialization, defined in its enclosing
@@ -347,7 +347,7 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
             start = scope_of(defining_class);
             break;
         }
-    for (sema::Scope s = scope_at(start);; s = s.parent()) {
+    for (sema::Scope s = start;; s = s.parent()) {
         EntityIndex e = entity_table.find(s, name);
         if (e) {
             if (entity_table[e].kind != Entity::Kind::Pack)

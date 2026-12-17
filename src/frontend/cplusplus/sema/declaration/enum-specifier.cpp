@@ -85,7 +85,7 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
             scoped = true;
         sema::Scope scope = current_scope;
         if (defining_class)
-            scope = scope_at(scope_of(defining_class));
+            scope = scope_of(defining_class);
         if (!scoped)
             note_unknown_scope(scope);
     }

@@ -666,12 +666,12 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                           "or pointer type",
                           "expr.spaceship");
     }
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    const Optional<sema::Scope> std_ = std_scope();
     EntityIndex category = 0;
-    if (std_ && is_namespace(std_) && scope_at(std_).std_namespace()) {
+    if (std_) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
         LookupResult found = lookup_qualified(
-            scope_at(std_),
+            std_.value(),
             tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
             LookupFilter::Any);
         if (found.ambiguous)

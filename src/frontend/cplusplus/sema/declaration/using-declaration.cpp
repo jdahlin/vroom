@@ -385,7 +385,7 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
 {
     sema::Scope scope = current_scope;
     if (defining_class)
-        scope = scope_at(scope_of(defining_class));
+        scope = scope_of(defining_class);
     EntityIndex prior = entity_table.find(scope, name);
     if (prior && prior != e && entity_table[prior].enclosing == scope) {
         Entity::Kind kind = entity_table[prior].kind;
@@ -716,7 +716,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
          class_base_template_using)) {
         sema::Scope scope = current_scope;
         if (defining_class)
-            scope = scope_at(scope_of(defining_class));
+            scope = scope_of(defining_class);
         EntityIndex prior = entity_table.find(scope, name);
         if (!prior) {
             /* [namespace.udecl]/19: the base's member function templates

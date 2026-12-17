@@ -1665,3 +1665,17 @@ bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 }
 
 } // namespace cplusplus
+
+namespace cplusplus
+{
+
+Optional<sema::Scope> SemanticAnalysis::std_scope() const
+{
+    const EntityIndex found =
+        entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    if (!found || !is_namespace(found) || !scope_at(found).std_namespace())
+        return {};
+    return scope_at(found);
+}
+
+} // namespace cplusplus

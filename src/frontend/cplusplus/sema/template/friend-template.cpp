@@ -764,7 +764,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
             bool in_namespace = inner.is(SyntaxKind::MemberDeclaration) &&
                                 is_namespace(ns.entity);
             if (is_class_entity(ns.entity) || in_namespace) {
-                EntityIndex target = ns.entity;
+                sema::Scope target = ns.entity;
                 OwnedArray<SyntaxRef> parameters;
                 AnalysisResult hr = with_value(defining_class, {}, [&] {
                     return template_head_parameters(n, parameters, true, true,
@@ -781,9 +781,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                     return closure_member_friend(n, c, class_of(target));
                 uint32_t number = 0, first = 0;
                 sema::Scope scope;
-                VTRY(tr,
-                     template_parameter_scope(n, parameters, scope_at(target),
-                                              0, number, scope, first));
+                VTRY(tr, template_parameter_scope(n, parameters, target, 0,
+                                                  number, scope, first));
                 Specified s;
                 DeclaratorMeaning m;
                 QualifiedType type;

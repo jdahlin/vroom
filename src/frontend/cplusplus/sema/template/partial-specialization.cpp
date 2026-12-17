@@ -767,11 +767,11 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                 n, rule, "a specialization qualified by no class or namespace");
         /* [temp.expl.spec]/2: in a namespace enclosing the primary's
            (a member's: its class's, [temp.class.spec]/6) */
-        EntityIndex home = ns.entity;
+        sema::Scope home = ns.entity;
         if (is_class_entity(home) && current_scope.namespace_scope())
-            home = scope_at(home).innermost_namespace();
+            home = home.innermost_namespace();
         if (is_namespace(home) && current_scope.namespace_scope() &&
-            !current_scope.encloses(scope_at(home)) &&
+            !current_scope.encloses(home) &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(n,
                               "a specialization shall be declared in a "

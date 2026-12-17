@@ -129,11 +129,11 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     if (aligned_allocation_declared ||
         !tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         return;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !scope_at(std_).std_namespace())
+    const Optional<sema::Scope> std_ = std_scope();
+    if (!std_)
         return;
     LookupResult found = lookup_in_namespace(
-        scope_at(std_), tokens.pp.identifier("align_val_t", 11) + 1,
+        std_.value(), tokens.pp.identifier("align_val_t", 11) + 1,
         LookupFilter::Any);
     if (found.ambiguous || !found.entity ||
         entity_table[found.entity].kind != Entity::Kind::Enumeration)
@@ -173,9 +173,9 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
     implicit_aligned_allocation_functions();
     if (!aligned_allocation_declared)
         return false;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    const Optional<sema::Scope> std_ = std_scope();
     LookupResult found = lookup_in_namespace(
-        scope_at(std_), tokens.pp.identifier("align_val_t", 11) + 1,
+        std_.value(), tokens.pp.identifier("align_val_t", 11) + 1,
         LookupFilter::Any);
     type = QualifiedType::make(entity_table[found.entity].type.unqualified(),
                                cv_none);
@@ -500,11 +500,11 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     const struct Type &c = type_table[t.unqualified()];
     if (c.kind != Type::Kind::ClassType)
         return false;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    if (!std_ || !is_namespace(std_) || !scope_at(std_).std_namespace())
+    const Optional<sema::Scope> std_ = std_scope();
+    if (!std_)
         return false;
     LookupResult found = lookup_in_namespace(
-        scope_at(std_), tokens.pp.identifier("destroying_delete_t", 19) + 1,
+        std_.value(), tokens.pp.identifier("destroying_delete_t", 19) + 1,
         LookupFilter::Any);
     return !found.ambiguous && found.entity && found.entity == c.entity;
 }

@@ -245,11 +245,11 @@ SemanticAnalysis::class_or_none(EntityIndex e) const
     return class_of(e);
 }
 
-inline EntityIndex SemanticAnalysis::scope_of(Optional<sema::Class> c)
+inline sema::Scope SemanticAnalysis::scope_of(Optional<sema::Class> c) const
 {
     if (!c)
-        return {};
-    return c.value();
+        return global_scope();
+    return c.value().scope();
 }
 
 inline sema::Class SemanticAnalysis::base_class_of(EntityIndex base_spec) const

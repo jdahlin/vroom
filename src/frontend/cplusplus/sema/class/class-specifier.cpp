@@ -1153,7 +1153,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (has_bases) {
         /* [basic.lookup.unqual]/7: the names of a class defined outside its
            class or namespace are looked up there (struct Y::X : B<X>) */
-        EntityIndex bases_scope = current_scope;
+        sema::Scope bases_scope = current_scope;
         /* (not for a template's member class: [temp.dep]'s bases are not
            looked into here) */
         bool templated = specialization != 0;
@@ -1162,8 +1162,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             templated = entity_table[k].instantiation != 0;
         if (head_qualifier && !templated)
             bases_scope = cls.enclosing();
-        ScopedValue<sema::Scope> nominated(current_scope,
-                                           scope_at(bases_scope));
+        ScopedValue<sema::Scope> nominated(current_scope, bases_scope);
         require_complete_class++;
         result = base_clause(cls, head_children[next], key);
         require_complete_class--;
@@ -2067,8 +2066,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                a nested class Y may be declared in class X and later defined
                in the definition of class X or be later defined in a
                namespace scope enclosing the definition of class X." */
-            c = declare_class(scope_at(scope_of(defining_class)), name,
-                              is_union, n.first_token());
+            c = declare_class(scope_of(defining_class), name, is_union,
+                              n.first_token());
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
                 entity_table[scope_of(defining_class)].linkage_of_name;

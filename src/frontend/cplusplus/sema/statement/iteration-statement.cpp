@@ -47,7 +47,8 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     if (k == StandardKeyword::None)
         return not_supported_because(
             n, "stmt.iter", "an iteration statement with no leading keyword");
-    EntityIndex outer = current_scope, statement_scope = {};
+    const sema::Scope outer = current_scope;
+    EntityIndex statement_scope = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     ExpressionMeaning m;
     TokenIndex at = first_element(n.elements()).token();
@@ -120,7 +121,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     result = worse(result, substatement(n.body(), statement_scope, body));
     function_state.loops--;
     function_state.breakable--;
-    current_scope = scope_at(outer);
+    current_scope = outer;
     if (k == StandardKeyword::While)
         built = statement_node(SemanticNode::Kind::WhileStatement, at, m.node,
                                body);

@@ -145,7 +145,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         parts.has_otherwise = true;
         parts.otherwise = part[i + 3];
     }
-    EntityIndex outer = current_scope, statement_scope = 0;
+    const sema::Scope outer = current_scope;
+    EntityIndex statement_scope = 0;
     if ((parts.has_init && !parts.init.is(SyntaxKind::ExpressionStatement)) ||
         parts.condition.is(SyntaxKind::Condition))
         statement_scope = open_scope(0, false);
@@ -190,7 +191,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
            deduces; which substatement is discarded is not known when the
            condition is not analysed (or not constant yet): neither is */
         if (result == AnalysisResult::Unsupported && function_state.deducing) {
-            current_scope = scope_at(outer);
+            current_scope = outer;
             built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
                                    0, 0, init);
             return worse(result, AnalysisResult::Unsupported);
@@ -236,7 +237,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
            reported in place of the refusal, LLVM's
            if constexpr (HasCachedHash<NodeTy>::value) N->recalculateHash()) */
         if (!known && templated && result == AnalysisResult::Unsupported) {
-            current_scope = scope_at(outer);
+            current_scope = outer;
             built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
                                    0, 0, init);
             return result;
@@ -246,7 +247,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         if (parts.has_otherwise)
             result = worse(result, substatement_of(parts.otherwise,
                                                    known && taken, otherwise));
-        current_scope = scope_at(outer);
+        current_scope = outer;
         /* the substatement the condition selects, as for a constant condition below: code
            generation emits only it, no test of the condition at run time (not a declaration,
            whose variable the substatement may name) */
@@ -263,7 +264,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         if (parts.has_otherwise)
             result = worse(result, substatement(parts.otherwise,
                                                 statement_scope, otherwise));
-        current_scope = scope_at(outer);
+        current_scope = outer;
         /* [impl.clang]: CodeGen folds a condition that evaluates to a
            constant (CodeGenFunction::EmitIfStmt's
            ConstantFoldsToSimpleInteger) and emits only the substatement
@@ -295,7 +296,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     function_state.breakable--;
     function_state.case_values.resize(sw.first_value);
     function_state.switches.resize(function_state.switches.size() - 1);
-    current_scope = scope_at(outer);
+    current_scope = outer;
     built = statement_node(SemanticNode::Kind::SwitchStatement, at, m.node,
                            body, 0, init);
     /* [impl.clang]: CodeGen folds a switch's condition as an if's

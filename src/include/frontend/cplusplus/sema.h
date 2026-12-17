@@ -2959,6 +2959,8 @@ class SemanticAnalysis
     {
         return {*this, e};
     }
+    /* [namespace.std]: namespace std, where it has been declared */
+    Optional<sema::Scope> std_scope() const;
     sema::Scope global_scope() const
     {
         return scope_at(EntityIndex{});
@@ -2984,7 +2986,7 @@ class SemanticAnalysis
     void abandon(sema::Class c);
     Optional<sema::Class> class_or_none(EntityIndex e) const;
     /* the scope c is, for a lookup; EntityIndex{}, no scope, for none */
-    static EntityIndex scope_of(Optional<sema::Class> c);
+    sema::Scope scope_of(Optional<sema::Class> c) const;
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
@@ -4947,7 +4949,7 @@ class SemanticAnalysis
     bool collect_written_expansion(SyntaxElement a,
                                    OwnedArray<WrittenBinding> &found);
     /* a block scope in the current one, made current */
-    EntityIndex open_scope(EntityIndex conflicts, bool parameters);
+    sema::Scope open_scope(EntityIndex conflicts, bool parameters);
     AnalysisResult pointer_operator(SyntaxRef op, QualifiedType &type,
                                     DeclaratorMeaning &m);
     /* [ext:clang_vla] the declarator being analysed is a block-scope
@@ -9679,7 +9681,7 @@ class SemanticAnalysis
      * specialization keeps as its own is not one of these.  forwarded[i], if
      * not 0, is what parameter i's name is bound to instead.
      */
-    EntityIndex argument_scope(uint32_t first, uint32_t count,
+    sema::Scope argument_scope(uint32_t first, uint32_t count,
                                const TemplateArgument *arguments,
                                EntityIndex outer,
                                CheckedSpan<const EntityIndex> forwarded = {});
