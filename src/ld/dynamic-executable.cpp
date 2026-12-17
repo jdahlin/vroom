@@ -548,7 +548,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
 /* in the relocation pass: R_X86_64_64's dynamic relocation (the count dyn_scan_reloc gave) */
 VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
                        const ld::InputSection *is, const ld::ElfRela *rl,
-                       const ld::RelocationTarget *t, uint64_t P,
+                       const ld::RelocationTarget *t, uint64_t p,
                        ld::ElfRela *dyn, uint32_t *nd)
 {
     uint32_t symi = rl->r_info >> 32;
@@ -557,7 +557,7 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
     if (!dyn || !(is->flags & ld::ShfAlloc) || !(is->flags & ld::ShfWrite))
         return;
     if (s) {
-        dyn[*nd].r_offset = P;
+        dyn[*nd].r_offset = p;
         dyn[*nd].r_info = static_cast<uint64_t>(s->dynamic_index) << 32 |
                           ld::dyn_reloc_type(ctx, ld::DynRelocKind::Abs64);
         dyn[*nd].r_addend = rl->r_addend;
@@ -567,7 +567,7 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
     if (!ctx->relocations.pic || t->is_absolute || t->is_undefined ||
         t->discarded)
         return;
-    dyn[*nd].r_offset = P;
+    dyn[*nd].r_offset = p;
     dyn[*nd].r_info = RX8664Relative;
     dyn[*nd].r_addend = static_cast<int64_t>(t->address);
     (*nd)++;

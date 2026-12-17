@@ -121,10 +121,10 @@ uint32_t function_compact(vir::Function *f)
                 break;
             if (nl && f->locations[nl - 1].first == tmp[q])
                 nl--; /* the earlier run lost all its instructions */
-            if (nl && f->locations[nl - 1].SourceLocation == r.SourceLocation)
+            if (nl && f->locations[nl - 1].source_location == r.source_location)
                 continue;
             f->locations[nl].first = tmp[q];
-            f->locations[nl].SourceLocation = r.SourceLocation;
+            f->locations[nl].source_location = r.source_location;
             nl++;
         }
         f->location_count = nl;

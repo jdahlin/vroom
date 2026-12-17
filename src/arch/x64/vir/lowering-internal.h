@@ -85,15 +85,15 @@ struct X64VirContext {
         drv; /* the shared driver's inputs (codegen/vir/lowering-driver.h) */
 };
 
-VPRIV void x64_vir_landing_pad_enter(X64VirContext *L, uint32_t b);
+VPRIV void x64_vir_landing_pad_enter(X64VirContext *context, uint32_t b);
 
 /* the function cannot be lowered: back to x64_vir_function_lower's _setjmp with the reason */
-static inline VNORETURN VCOLD void x64_vir_fail(X64VirContext *L,
+static inline VNORETURN VCOLD void x64_vir_fail(X64VirContext *x64_vir_context,
                                                 const char *why)
 {
-    L->context->vir_failure_reason =
+    x64_vir_context->context->vir_failure_reason =
         why; /* (in ecx: L is not volatile across the jump) */
-    VLONGJMP(L->context->bail_jump, 3);
+    VLONGJMP(x64_vir_context->context->bail_jump, 3);
 }
 
 } // namespace codegen
@@ -124,15 +124,15 @@ namespace x64
 /* value is a stack slot's address (x64_vir_is_frame_operand) or a symbol's that is
    reached rip-relative (not through the GOT, not thread-local, an addend that fits
    disp32): a load or store takes it as its memory operand, with no register */
-VPRIV bool vir_is_direct_operand(const X64VirContext *L, const vir::Function *f,
-                                 uint32_t value);
+VPRIV bool vir_is_direct_operand(const X64VirContext *context,
+                                 const vir::Function *f, uint32_t value);
 /* store i stores a constant that is its instruction's immediate (X64OpSti), *value (when
    not null) truncated to the store's width */
 VPRIV bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
                                int64_t *value);
 } // namespace x64
-VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
-                                           int reg);
+VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *context,
+                                           uint32_t value, int reg);
 VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
                                          const vir::Insn *i);
 VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
@@ -140,62 +140,68 @@ VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
                                               vir::TargetRegisters *regs);
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx);
-VPRIV void x64_vir_text_append(X64VirContext *L, const char *s);
-VPRIV void vx_mark(X64VirContext *L, bool begin, unsigned bit, uint32_t b,
+VPRIV void x64_vir_text_append(X64VirContext *x64_vir_context, const char *s);
+VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
                    uint32_t pos, uint32_t v, uint32_t dst, uint32_t src,
                    uint32_t to);
-VPRIV void vx_probe(X64VirContext *L, unsigned bit);
-VPRIV void x64_vir_simd_emit(X64VirContext *L, const char *op, int d, int a,
-                             int b);
-VPRIV void x64_vir_x86_emit(X64VirContext *L, uint32_t code, int d, int a,
+VPRIV void vx_probe(X64VirContext *l_context, unsigned bit);
+VPRIV void x64_vir_simd_emit(X64VirContext *l_x64_vir_context, const char *op,
+                             int d, int a, int b);
+VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
                             int b);
 /* the same on 256-bit values: the VEX form of the instruction */
-VPRIV void x64_vir_x86_wide_emit(X64VirContext *L, uint32_t code, int d, int a,
-                                 int b, vir::Type type, const char *memory);
-VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
+VPRIV void x64_vir_x86_wide_emit(X64VirContext *context, uint32_t code, int d,
+                                 int a, int b, vir::Type type,
+                                 const char *memory);
+VPRIV void x64_vir_constant_materialize(X64VirContext *context2, uint8_t dst,
                                         uint32_t v);
-VPRIV void x64_vir_slot_access(X64VirContext *L, bool load, uint8_t reg,
+VPRIV void x64_vir_slot_access(X64VirContext *context3, bool load, uint8_t reg,
                                uint32_t s);
-VPRIV void vx_edit(X64VirContext *L, const vir::Edit *x);
-VPRIV void x64_vir_edge_emit(X64VirContext *L, uint32_t b, uint32_t k);
-VPRIV void vx_edge_moves(X64VirContext *L, uint32_t g);
-VPRIV uint32_t x64_vir_edge_target(X64VirContext *L, uint32_t b, uint32_t k,
-                                   uint32_t target);
-VPRIV uint32_t x64_vir_block_next(const X64VirContext *L);
-VPRIV void x64_vir_goto_emit(X64VirContext *L, uint32_t b, uint32_t target);
+VPRIV void vx_edit(X64VirContext *context4, const vir::Edit *x);
+VPRIV void x64_vir_edge_emit(X64VirContext *context5, uint32_t b, uint32_t k);
+VPRIV void vx_edge_moves(X64VirContext *context6, uint32_t g);
+VPRIV uint32_t x64_vir_edge_target(X64VirContext *context7, uint32_t b,
+                                   uint32_t k, uint32_t target);
+VPRIV uint32_t x64_vir_block_next(const X64VirContext *context8);
+VPRIV void x64_vir_goto_emit(X64VirContext *context9, uint32_t b,
+                             uint32_t target);
 VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v);
-VPRIV void x64_vir_constant_compare_emit(X64VirContext *L, int reg, int size,
-                                         uint64_t value);
-VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
+VPRIV void x64_vir_constant_compare_emit(X64VirContext *context10, int reg,
+                                         int size, uint64_t value);
+VPRIV void x64_vir_switch_lower(X64VirContext *context11, uint32_t block,
                                 const vir::Insn *in, int selector);
-VPRIV bool x64_vir_fold_edits_check(X64VirContext *L, uint32_t b, uint32_t pos,
-                                    int keep);
-VPRIV uint32_t x64_vir_float_extremum(X64VirContext *L, uint32_t b,
+VPRIV bool x64_vir_fold_edits_check(X64VirContext *context12, uint32_t b,
+                                    uint32_t pos, int keep);
+VPRIV uint32_t x64_vir_float_extremum(X64VirContext *context13, uint32_t b,
                                       uint32_t cmp, const char **name,
                                       uint32_t *dst, uint32_t *src);
-VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
-                                    int base, int index);
-VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v);
+VPRIV bool x64_vir_vector_load_fold(X64VirContext *context14, uint32_t b,
+                                    uint32_t v, int base, int index);
+VPRIV bool x64_vir_memory_next_fold(X64VirContext *context15, uint32_t b,
+                                    uint32_t v);
 VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
                                        unsigned width);
-VPRIV bool x64_vir_memory_address_fold(X64VirContext *L, uint32_t b, uint32_t v,
-                                       int base, int index);
-VPRIV bool x64_vir_memory_cast_fold(X64VirContext *L, uint32_t b, uint32_t v);
-VPRIV unsigned x64_vir_word_read_match(X64VirContext *L, uint32_t b, uint32_t v,
-                                       uint32_t *end);
-VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *L, uint32_t b,
-                                                uint32_t v, uint32_t *end);
-VPRIV bool x64_vir_address_memory_fold(X64VirContext *L, uint32_t b,
+VPRIV bool x64_vir_memory_address_fold(X64VirContext *context16, uint32_t b,
+                                       uint32_t v, int base, int index);
+VPRIV bool x64_vir_memory_cast_fold(X64VirContext *context17, uint32_t b,
+                                    uint32_t v);
+VPRIV unsigned x64_vir_word_read_match(X64VirContext *context18, uint32_t b,
+                                       uint32_t v, uint32_t *end);
+VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *context19,
+                                                uint32_t b, uint32_t v,
+                                                uint32_t *end);
+VPRIV bool x64_vir_address_memory_fold(X64VirContext *context20, uint32_t b,
                                        uint32_t v);
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
                                              uint32_t v);
-VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v);
-VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
-                                      int dst, int src);
-VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size);
-VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
-                                      uint32_t value, int reg);
-VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
+VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context21, uint32_t v);
+VPRIV void x64_vir_memory_block_lower(X64VirContext *context22,
+                                      const vir::Insn *i, int dst, int src);
+VPRIV bool x64_vir_flags_are_of_and(X64VirContext *context23, int reg,
+                                    int size);
+VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context24, uint32_t b,
+                                      uint32_t v, uint32_t value, int reg);
+VPRIV void x64_vir_insn_lower(X64VirContext *context25, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res);
 namespace x64
 {
@@ -205,28 +211,32 @@ VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
                                             uint32_t sig);
 /* a variadic function (System V): the unnamed argument registers into the register save
    area at the entry, as x64_params; va_start's va_list */
-VPRIV void vir_variadic_save_area_store(X64VirContext *L);
-VPRIV void vir_va_start_lower(X64VirContext *L, int ap);
+VPRIV void vir_variadic_save_area_store(X64VirContext *context26);
+VPRIV void vir_va_start_lower(X64VirContext *context27, int ap);
 /* folds.cpp: an indexed address, then a constant, then the access: one operand */
-VPRIV bool vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
-                                  int base, int index, int64_t *k);
+VPRIV bool vir_memory_offset_fold(X64VirContext *context28, uint32_t b,
+                                  uint32_t v, int base, int index, int64_t *k);
 /* folds.cpp: v is read once, as the first operand of the next instruction, with nothing the
    allocator adds between: the contract of every fold into the next instruction */
-VPRIV bool vir_folds_into_next(X64VirContext *L, uint32_t b, uint32_t v);
+VPRIV bool vir_folds_into_next(X64VirContext *context29, uint32_t b,
+                               uint32_t v);
 /* folds.cpp: k added to an index's constant still fits a displacement */
-VPRIV bool vir_offset_sum_fits(X64VirContext *L, uint32_t index, int64_t k);
+VPRIV bool vir_offset_sum_fits(X64VirContext *context30, uint32_t index,
+                               int64_t k);
 /* folds.cpp: an i64 lshr whose one use, the next and, keeps no bit past 31: 32-bit */
-VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
+VPRIV bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
                                int64_t *k);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */
-VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v);
+VPRIV uint32_t vir_rmw_match(X64VirContext *context32, uint32_t b, uint32_t v);
 /* folds.cpp: value v's register is read by one instruction alone (its one use, or the one use
    of the trunc that is its one use), never from a spill slot */
-VPRIV bool vir_value_dies_at_reader(X64VirContext *L, uint32_t b, uint32_t v);
+VPRIV bool vir_value_dies_at_reader(X64VirContext *context33, uint32_t b,
+                                    uint32_t v);
 } // namespace x64
 /* inline-assembly.cpp */
-VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
-                             const uint8_t *p, uint32_t n, uint8_t res);
+VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
+                             const vir::Insn *in, const uint8_t *p, uint32_t n,
+                             uint8_t res);
 
 } // namespace codegen
 #endif

@@ -199,19 +199,19 @@ static bool x64_asm_immediate_fits(int ch, I128 v)
 /* a callee-saved register the asm uses: saved by the prologue */
 VPRIV void x64_callee_save_use(CodegenContext *e, int r)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
 
-    X->csmask |= UINT64_C(1) << r;
+    context->csmask |= UINT64_C(1) << r;
     if (r == R12 && e->walk_state->frame_alignment > 16)
         codegen_fatal_report(e, e->current_location,
                              "x86-64: asm using r12 in a function with locals "
                              "aligned above 16 is not supported");
-    if (X->winframe)
+    if (context->winframe)
         return; /* (print.c saves what the body writes) */
-    if (r == Rbx || (r == Rbp && X->stack_pointer_frame) ||
+    if (r == Rbx || (r == Rbp && context->stack_pointer_frame) ||
         (r >= R12 && r <= R15)) {
-        if (!X->callee_save_slots[r])
-            X->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
+        if (!context->callee_save_slots[r])
+            context->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
     }
 }
 
@@ -221,7 +221,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                                    const uint32_t *labels, uint32_t serial)
 {
     cc::Context *c = e->compile_context;
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = !a->extended;
@@ -387,9 +387,10 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                     break;
                 }
                 case X64AsmOperandMemory:
-                    x64_asm_memory_append(
-                        c, rb, &o->lvalue,
-                        X->winframe && e->walk_state->frame_alignment <= 16);
+                    x64_asm_memory_append(c, rb, &o->lvalue,
+                                          context->winframe &&
+                                              e->walk_state->frame_alignment <=
+                                                  16);
                     break;
                 case X64AsmOperandX87: {
                     const char *selected_6 = nullptr;

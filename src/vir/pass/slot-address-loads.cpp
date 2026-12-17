@@ -64,7 +64,7 @@ struct State {
     uint32_t *list; /* a br's new argument list */
 };
 
-thread_local State S;
+thread_local State state;
 
 template <typename T> void reserve(T *&p, uint64_t n)
 {
@@ -75,13 +75,13 @@ template <typename T> void reserve(T *&p, uint64_t n)
 
 void state_reserve()
 {
-    reserve(S.block_of, VIR_MAX_INS);
-    reserve(S.action, VIR_MAX_BLK);
-    reserve(S.live, VIR_MAX_INS);
-    reserve(S.stack, VIR_MAX_INS);
-    reserve(S.select_round, VIR_MAX_INS);
-    reserve(S.made, VIR_MAX_BLK);
-    reserve(S.list, VIR_MAX_BPARAM + 1);
+    reserve(state.block_of, VIR_MAX_INS);
+    reserve(state.action, VIR_MAX_BLK);
+    reserve(state.live, VIR_MAX_INS);
+    reserve(state.stack, VIR_MAX_INS);
+    reserve(state.select_round, VIR_MAX_INS);
+    reserve(state.made, VIR_MAX_BLK);
+    reserve(state.list, VIR_MAX_BPARAM + 1);
 }
 
 /* v without the pointer/integer round trip of an inlined call's pointer argument */
@@ -99,7 +99,7 @@ bool parameter_of(const vir::Function *f, uint32_t v, uint32_t *j)
     if (v < f->constant_count || v >= f->insn_count ||
         f->insns[v].op != vir::Op::Bparam)
         return false;
-    const vir::Block *k = &f->blocks[S.block_of[v]];
+    const vir::Block *k = &f->blocks[state.block_of[v]];
 
     *j = v - k->first;
     return *j < k->parameter_count && k->predecessor_count;
@@ -165,7 +165,7 @@ bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
     if (!parameter_of(f, v, &j))
         return false;
     /* back from the load to the parameter's block, nothing writing */
-    uint32_t merge = S.block_of[v];
+    uint32_t merge = state.block_of[v];
     for (int steps = 0;; steps++) {
         if (!unwritten(f, b, at))
             return false;
@@ -207,27 +207,27 @@ bool candidates(const vir::Function *f)
 /* whether block b is free this round (claimed by no rewrite yet) */
 bool block_free(uint32_t b, uint32_t round)
 {
-    return S.action[b].round != round + 1;
+    return state.action[b].round != round + 1;
 }
 
 void block_claim(uint32_t b, uint32_t round)
 {
-    if (S.action[b].round != round + 1)
-        S.action[b] = Action{.load = 0,
-                             .merge = 0,
-                             .parameter = 0,
-                             .pred_load = 0,
-                             .pred_arg = 0,
-                             .pred_count = 0,
-                             .round = round + 1,
-                             .selects = false};
+    if (state.action[b].round != round + 1)
+        state.action[b] = Action{.load = 0,
+                                 .merge = 0,
+                                 .parameter = 0,
+                                 .pred_load = 0,
+                                 .pred_arg = 0,
+                                 .pred_count = 0,
+                                 .round = round + 1,
+                                 .selects = false};
 }
 
 /* whether block b takes another load through a select this round: free, or claimed by such
    loads alone */
 bool block_takes_select(uint32_t b, uint32_t round)
 {
-    const Action &a = S.action[b];
+    const Action &a = state.action[b];
 
     return block_free(b, round) ||
            (a.selects && !a.load && !a.parameter && !a.pred_load);
@@ -242,7 +242,7 @@ bool round_plan(vir::Function *f, uint32_t round)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            S.block_of[i] = b;
+            state.block_of[i] = b;
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
@@ -268,13 +268,13 @@ bool round_plan(vir::Function *f, uint32_t round)
                 continue;
             if (select) {
                 block_claim(b, round);
-                S.action[b].selects = true;
-                S.select_round[q] = round + 1;
+                state.action[b].selects = true;
+                state.select_round[q] = round + 1;
                 any = true;
                 continue;
             }
             /* the parameter's block and its predecessors, all free (b may be among them) */
-            uint32_t merge = S.block_of[pointer];
+            uint32_t merge = state.block_of[pointer];
             const vir::Block *m = &f->blocks[merge];
             bool free = block_free(merge, round);
 
@@ -284,18 +284,18 @@ bool round_plan(vir::Function *f, uint32_t round)
             if (!free || m->parameter_count >= VIR_MAX_BPARAM)
                 continue;
             block_claim(b, round);
-            S.action[b].load = q;
-            S.action[b].merge = merge + 1;
+            state.action[b].load = q;
+            state.action[b].merge = merge + 1;
             block_claim(merge, round);
-            S.action[merge].parameter = q;
+            state.action[merge].parameter = q;
             for (uint32_t e = 0; e < m->predecessor_count; e++) {
                 uint32_t p = f->extra[m->predecessor_first + e],
                          br = br_of(f, p);
 
                 block_claim(p, round);
-                S.action[p].pred_load = q;
-                S.action[p].pred_arg = f->extra[f->insns[br].c + j];
-                S.action[p].pred_count = m->parameter_count;
+                state.action[p].pred_load = q;
+                state.action[p].pred_arg = f->extra[f->insns[br].c + j];
+                state.action[p].pred_count = m->parameter_count;
             }
             any = true;
         }
@@ -326,7 +326,7 @@ uint32_t load_of(vir::Editor &ed, const vir::Function *f, const vir::Insn &load,
 void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
                    uint32_t round)
 {
-    const Action a = S.action[b];
+    const Action a = state.action[b];
     const vir::Block old = f->blocks[b];
     uint32_t i = old.first, end = old.first + old.insn_count;
 
@@ -334,14 +334,14 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
     for (; i < old.first + old.parameter_count; i++)
         ed.copy(i);
     if (a.parameter)
-        S.made[b] = ed.insert(vir::Insn{.op = vir::Op::Bparam,
-                                        .type = f->insns[a.parameter].type},
-                              old.first);
+        state.made[b] = ed.insert(vir::Insn{.op = vir::Op::Bparam,
+                                            .type = f->insns[a.parameter].type},
+                                  old.first);
     for (; i < end; i++) {
         const vir::Insn x = f->insns[i];
 
         if (a.selects && x.op == vir::Op::Load &&
-            S.select_round[i] == round + 1) {
+            state.select_round[i] == round + 1) {
             const vir::Insn &select = f->insns[pointer_of(f, x.a)];
             vir::Insn y = select;
 
@@ -357,16 +357,16 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
             continue;
         }
         if (i == a.load) {
-            ed.replace(i, S.made[a.merge - 1]);
+            ed.replace(i, state.made[a.merge - 1]);
             continue;
         }
         if (a.pred_load && x.op == vir::Op::Br) {
             uint32_t v = load_of(ed, f, f->insns[a.pred_load], a.pred_arg, i);
 
             for (uint32_t k = 0; k < a.pred_count; k++)
-                S.list[k] = f->extra[x.c + k];
-            S.list[a.pred_count] = v;
-            uint32_t list = vir::extra_add(f, S.list, a.pred_count + 1),
+                state.list[k] = f->extra[x.c + k];
+            state.list[a.pred_count] = v;
+            uint32_t list = vir::extra_add(f, state.list, a.pred_count + 1),
                      br = ed.copy(i);
 
             if (br)
@@ -385,10 +385,10 @@ bool round_edit(vir::Function *f, uint32_t round)
     uint32_t nb = f->block_count;
 
     for (uint32_t b = 0; b < nb; b++)
-        if (S.action[b].round == round + 1 && S.action[b].parameter)
+        if (state.action[b].round == round + 1 && state.action[b].parameter)
             block_rebuild(ed, f, b, round);
     for (uint32_t b = 0; b < nb; b++)
-        if (S.action[b].round == round + 1 && !S.action[b].parameter)
+        if (state.action[b].round == round + 1 && !state.action[b].parameter)
             block_rebuild(ed, f, b, round);
     return ed.finish();
 }
@@ -402,9 +402,9 @@ bool passes_on(vir::Op op)
 
 void mark(uint32_t *n, uint32_t v)
 {
-    if (!S.live[v]) {
-        S.live[v] = 1;
-        S.stack[(*n)++] = v;
+    if (!state.live[v]) {
+        state.live[v] = 1;
+        state.stack[(*n)++] = v;
     }
 }
 
@@ -437,12 +437,12 @@ bool sweep(vir::Function *f, uint64_t *changes)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-            S.block_of[i] = b;
-            S.live[i] = 0;
+            state.block_of[i] = b;
+            state.live[i] = 0;
         }
     }
     for (uint32_t v = 0; v < f->constant_count; v++)
-        S.live[v] = 1;
+        state.live[v] = 1;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
 
@@ -452,7 +452,7 @@ bool sweep(vir::Function *f, uint64_t *changes)
     }
     auto propagate = [&] {
         while (n) {
-            uint32_t x = S.stack[--n], j = 0;
+            uint32_t x = state.stack[--n], j = 0;
 
             if (f->insns[x].op != vir::Op::Bparam) {
                 if (passes_on(f->insns[x].op))
@@ -461,7 +461,7 @@ bool sweep(vir::Function *f, uint64_t *changes)
             }
             if (!parameter_of(f, x, &j))
                 continue;
-            const vir::Block *m = &f->blocks[S.block_of[x]];
+            const vir::Block *m = &f->blocks[state.block_of[x]];
 
             for (uint32_t e = 0; e < m->predecessor_count; e++) {
                 uint32_t br = br_of(f, f->extra[m->predecessor_first + e]);
@@ -480,7 +480,7 @@ bool sweep(vir::Function *f, uint64_t *changes)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            if (f->insns[i].op == vir::Op::I2p && S.live[i])
+            if (f->insns[i].op == vir::Op::I2p && state.live[i])
                 keep_exposures = true;
     }
     if (keep_exposures) {
@@ -495,13 +495,13 @@ bool sweep(vir::Function *f, uint64_t *changes)
     }
     /* the blocks with a dead value, and those whose br passes to a dead parameter */
     for (uint32_t b = 0; b < f->block_count; b++)
-        S.made[b] = 0;
+        state.made[b] = 0;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            if (!S.live[i] && passes_on(f->insns[i].op)) {
-                S.made[b] = 1;
+            if (!state.live[i] && passes_on(f->insns[i].op)) {
+                state.made[b] = 1;
                 any = true;
             }
     }
@@ -510,27 +510,27 @@ bool sweep(vir::Function *f, uint64_t *changes)
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t br = br_of(f, b);
 
-        if (!br || !S.made[f->insns[br].a])
+        if (!br || !state.made[f->insns[br].a])
             continue;
         const vir::Block *t = &f->blocks[f->insns[br].a];
         uint32_t kept = 0;
 
         for (uint32_t j = 0; j < t->parameter_count; j++)
-            if (S.live[t->first + j])
-                S.list[kept++] = f->extra[f->insns[br].c + j];
-        f->insns[br].c = vir::extra_add(f, S.list, kept);
-        S.made[b] = 1;
+            if (state.live[t->first + j])
+                state.list[kept++] = f->extra[f->insns[br].c + j];
+        f->insns[br].c = vir::extra_add(f, state.list, kept);
+        state.made[b] = 1;
     }
     vir::Editor ed(f);
 
     for (uint32_t b = 0; b < f->block_count; b++) {
-        if (!S.made[b])
+        if (!state.made[b])
             continue;
         uint32_t first = f->blocks[b].first, count = f->blocks[b].insn_count;
 
         ed.block_restart(b);
         for (uint32_t i = first; i < first + count; i++) {
-            if (!S.live[i] && passes_on(f->insns[i].op)) {
+            if (!state.live[i] && passes_on(f->insns[i].op)) {
                 (*changes)++;
                 continue;
             }
@@ -553,7 +553,7 @@ bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx)
     using vir::slot_address_loads::round_edit;
     using vir::slot_address_loads::round_plan;
     using vir::slot_address_loads::ROUNDS;
-    using vir::slot_address_loads::S;
+    using vir::slot_address_loads::state;
     using vir::slot_address_loads::state_reserve;
     using vir::slot_address_loads::sweep;
     bool changed = false;
@@ -566,16 +566,16 @@ bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx)
         if (!vir::cfg_build(f))
             return changed;
         for (uint32_t b = 0; b < f->block_count; b++)
-            S.action[b].round = 0;
+            state.action[b].round = 0;
         for (uint32_t i = 0; i < f->insn_count; i++)
-            S.select_round[i] = 0;
+            state.select_round[i] = 0;
         if (!round_plan(f, round))
             break;
         for (uint32_t b = 0; b < f->block_count; b++)
-            if (S.action[b].round == round + 1 && S.action[b].load)
+            if (state.action[b].round == round + 1 && state.action[b].load)
                 ctx->changes++;
         for (uint32_t i = 0; i < f->insn_count; i++)
-            if (S.select_round[i] == round + 1)
+            if (state.select_round[i] == round + 1)
                 ctx->changes++;
         changed = true;
         if (!round_edit(f, round))

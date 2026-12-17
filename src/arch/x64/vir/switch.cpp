@@ -7,8 +7,8 @@ namespace codegen
 
 /* Switch edges retain their allocator edits in separate stubs. Dense tables use
  * signed offsets from a RIP-relative base, so the dispatch stays position independent. */
-VPRIV void x64_vir_constant_compare_emit(X64VirContext *L, int reg, int size,
-                                         uint64_t value)
+VPRIV void x64_vir_constant_compare_emit(X64VirContext *context, int reg,
+                                         int size, uint64_t value)
 {
     int64_t k = 0;
     if (size == 4) {
@@ -17,21 +17,21 @@ VPRIV void x64_vir_constant_compare_emit(X64VirContext *L, int reg, int size,
         k = static_cast<int64_t>(value);
     }
     if (k == static_cast<int32_t>(k))
-        x64_record_emit_three_registers(L->context, X64OpCmpi, size,
+        x64_record_emit_three_registers(context->context, X64OpCmpi, size,
                                         X64RegisterNone, reg, X64RegisterNone)
             ->immediate = k;
     else {
-        x64_record_emit_move_immediate(L->context, R11, k);
-        x64_record_emit_three_registers(L->context, X64OpCmp, size,
+        x64_record_emit_move_immediate(context->context, R11, k);
+        x64_record_emit_three_registers(context->context, X64OpCmp, size,
                                         X64RegisterNone, reg, R11);
     }
 }
 
-VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
+VPRIV void x64_vir_switch_lower(X64VirContext *context, uint32_t block,
                                 const vir::Insn *in, int selector)
 {
-    CodegenContext *e = L->context;
-    vir::Function *f = L->function;
+    CodegenContext *e = context->context;
+    vir::Function *f = context->function;
     bool wide = f->insns[in->a].type == vir::Type::I64;
     uint32_t size = wide ? 8 : 4, n = vir::switch_count(f, in);
     auto *labels = static_cast<uint32_t *>(
@@ -40,7 +40,8 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
         common::out_of_memory();
     for (uint32_t k = 0; k <= n; k++)
         labels[k] = x64_vir_edge_target(
-            L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);
+            context, block, k,
+            k ? vir::switch_case_get(f, in, k - 1).block : in->b);
     uint64_t lo = 0, span = 0;
     uint32_t first = 0;
     if (vir::switch_is_dense(f, in, &lo, &span, &first)) {
@@ -59,7 +60,8 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
             x64_record_emit_three_registers(e, X64OpSub, static_cast<int>(size),
                                             R10, R10, R11);
         }
-        x64_vir_constant_compare_emit(L, R10, static_cast<int>(size), span);
+        x64_vir_constant_compare_emit(context, R10, static_cast<int>(size),
+                                      span);
         Record *r = x64_record_emit(e, X64OpJcc);
         r->condition = X64ConditionA;
         r->label = labels[0];
@@ -106,7 +108,7 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
             } else {
                 value = h - a;
             }
-            x64_vir_constant_compare_emit(L, reg, static_cast<int>(size),
+            x64_vir_constant_compare_emit(context, reg, static_cast<int>(size),
                                           value);
             Record *r = x64_record_emit(e, X64OpJcc);
             if (a == h) {

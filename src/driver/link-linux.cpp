@@ -287,7 +287,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         }
     }
 
-    line[nl++] = const_cast<char *>("vlink");
+    line[nl++] = const_cast<char *>("ld.vlink");
     line[nl++] = const_cast<char *>("-z");
     line[nl++] = const_cast<char *>("relro");
     line[nl++] = const_cast<char *>("--hash-style=gnu");

@@ -150,7 +150,7 @@ bool join_blocks_in_place(vir::Function *f, const uint32_t *taken)
         l.first -= join_blocks_below(gone, ngone, l.first);
         if (nl && f->locations[nl - 1].first == l.first)
             nl--;
-        if (nl && f->locations[nl - 1].SourceLocation == l.SourceLocation)
+        if (nl && f->locations[nl - 1].source_location == l.source_location)
             continue;
         if (l.first < to)
             f->locations[nl++] = l;

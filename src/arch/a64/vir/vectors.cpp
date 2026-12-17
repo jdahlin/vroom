@@ -14,11 +14,11 @@ namespace codegen
 
 /* instruction i if it makes or consumes a vector: true when it was lowered here.  v31 is the
  * scratch of the two compares that need one */
-VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
+VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                                 uint8_t res)
 {
-    CodegenContext *e = L->context;
-    vir::Function *f = L->function;
+    CodegenContext *e = context->context;
+    vir::Function *f = context->function;
     int vd = 0;
     if (res == vir::VirRegisterNone) {
         vd = 31;
@@ -26,36 +26,36 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         vd = a64_vir_vector_register(res);
     }
     /* two 64-bit lanes: the size bit of every lane-wise instruction used here */
-    uint32_t D = 0;
+    uint32_t d_value = 0;
     if (in->type == vir::Type::F64x2 || in->type == vir::Type::I64x2 ||
         (in->op == vir::Op::Vreduce &&
          f->insns[in->a].type == vir::Type::I64x2)) {
-        D = 0x00400000u;
+        d_value = 0x00400000u;
     } else {
-        D = 0;
+        d_value = 0;
     }
 
     switch (in->op) {
     case vir::Op::Bitcast:
         if (!vir::type_is_vector(in->type))
             return false;
-        A64_VIR_VECTOR_WORD3(0x4ea01c00u, a64_vir_operand_float_register(L, 0),
-                             a64_vir_operand_float_register(L, 0),
-                             vd); /* mov v.16b */
+        A64_VIR_VECTOR_WORD3(
+            0x4ea01c00u, a64_vir_operand_float_register(context, 0),
+            a64_vir_operand_float_register(context, 0), vd); /* mov v.16b */
         return true;
     case vir::Op::Load:
         if (!vir::type_is_vector(in->type))
             return false;
         A64_VIR_VECTOR_WORD2(0x3dc00000u,
-                             a64_vir_operand_general_register(L, 0, RX16),
+                             a64_vir_operand_general_register(context, 0, RX16),
                              vd); /* ldr q, [x] */
         return true;
     case vir::Op::Store:
         if (!vir::type_is_vector(f->insns[in->b].type))
             return false;
         A64_VIR_VECTOR_WORD2(
-            0x3d800000u, a64_vir_operand_general_register(L, 0, RX16),
-            a64_vir_operand_float_register(L, 1)); /* str q, [x] */
+            0x3d800000u, a64_vir_operand_general_register(context, 0, RX16),
+            a64_vir_operand_float_register(context, 1)); /* str q, [x] */
         return true;
     case vir::Op::Fadd:
     case vir::Op::Fsub:
@@ -68,9 +68,9 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
             return false;
         A64_VIR_VECTOR_WORD3(
             op[std::to_underlying(in->op) - std::to_underlying(vir::Op::Fadd)] |
-                D,
-            a64_vir_operand_float_register(L, 1),
-            a64_vir_operand_float_register(L, 0), vd);
+                d_value,
+            a64_vir_operand_float_register(context, 1),
+            a64_vir_operand_float_register(context, 0), vd);
         return true;
     }
     case vir::Op::
@@ -79,9 +79,9 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
 
         if (!vir::type_is_vector(in->type))
             return false;
-        a = a64_vir_operand_float_register(L, 0),
-        b = a64_vir_operand_float_register(L, 1),
-        c = a64_vir_operand_float_register(L, 2);
+        a = a64_vir_operand_float_register(context, 0),
+        b = a64_vir_operand_float_register(context, 1),
+        c = a64_vir_operand_float_register(context, 2);
         if (vd == c) {
             t = vd;
         } else if (vd == a || vd == b) {
@@ -90,16 +90,17 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
             t = vd;
         }
         if (t == 31 && (a == 31 || b == 31))
-            a64_vir_fail(L, VIRBUILD_FAILURE(vector_fma_without_register));
+            a64_vir_fail(context,
+                         VIRBUILD_FAILURE(vector_fma_without_register));
         if (t != c)
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, c, c, t);
         if (in->flags & vir::VirInsnFlagNegc)
-            A64_VIR_VECTOR_WORD2(0x6ea0f800u | D, t, t);
+            A64_VIR_VECTOR_WORD2(0x6ea0f800u | d_value, t, t);
         A64_VIR_VECTOR_WORD3((!(in->flags & vir::VirInsnFlagNegp) !=
                                       !(in->flags & vir::VirInsnFlagNegc)
                                   ? 0x4ea0cc00u
                                   : 0x4e20cc00u) |
-                                 D,
+                                 d_value,
                              b, a, t);
         if (t != vd)
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, t, t, vd);
@@ -113,8 +114,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         A64_VIR_VECTOR_WORD2((in->op == vir::Op::Fneg   ? 0x6ea0f800u
                               : in->op == vir::Op::Fabs ? 0x4ea0f800u
                                                         : 0x6ea1f800u) |
-                                 D,
-                             a64_vir_operand_float_register(L, 0), vd);
+                                 d_value,
+                             a64_vir_operand_float_register(context, 0), vd);
         return true;
     case vir::Op::Add:
     case vir::Op::Sub:
@@ -138,54 +139,56 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         uint32_t word = op[std::to_underlying(in->op)];
 
         if (in->op == vir::Op::Add || in->op == vir::Op::Sub) {
-            word |= D;
+            word |= d_value;
             if (in->type == vir::Type::I16x8)
                 word ^= 0x00c00000u; /* .4s to .8h */
         }
-        A64_VIR_VECTOR_WORD3(word, a64_vir_operand_float_register(L, 1),
-                             a64_vir_operand_float_register(L, 0), vd);
+        A64_VIR_VECTOR_WORD3(word, a64_vir_operand_float_register(context, 1),
+                             a64_vir_operand_float_register(context, 0), vd);
         return true;
     }
     case vir::Op::Neg:
     case vir::Op::Not:
         if (!vir::type_is_vector(in->type))
             return false;
-        A64_VIR_VECTOR_WORD2(in->op == vir::Op::Neg ? 0x6ea0b800u | D
+        A64_VIR_VECTOR_WORD2(in->op == vir::Op::Neg ? 0x6ea0b800u | d_value
                                                     : 0x6e205800u,
-                             a64_vir_operand_float_register(L, 0), vd);
+                             a64_vir_operand_float_register(context, 0), vd);
         return true;
     case vir::Op::Select:
         if (!vir::type_is_vector(in->type))
             return false;
-        a64_vir_fail(L, VIRBUILD_FAILURE(vector_select));
+        a64_vir_fail(context, VIRBUILD_FAILURE(vector_select));
     case vir::Op::Vsplat:
         if (in->type == vir::Type::I16x8) {
-            if (L->operand_registers[0] != vir::VirRegisterNone &&
-                a64_vir_register_is_float(L->operand_registers[0]))
+            if (context->operand_registers[0] != vir::VirRegisterNone &&
+                a64_vir_register_is_float(context->operand_registers[0]))
                 A64_VIR_VECTOR_WORD2(
                     0x4e020400u,
-                    a64_vir_vector_register(L->operand_registers[0]),
+                    a64_vir_vector_register(context->operand_registers[0]),
                     vd); /* dup v.8h, v.h[0] */
             else
                 A64_VIR_VECTOR_WORD2(
-                    0x4e020c00u, a64_vir_operand_general_register(L, 0, RX16),
+                    0x4e020c00u,
+                    a64_vir_operand_general_register(context, 0, RX16),
                     vd); /* dup v.8h, w */
             return true;
         }
-        if (L->operand_registers[0] != vir::VirRegisterNone &&
-            a64_vir_register_is_float(L->operand_registers[0]))
+        if (context->operand_registers[0] != vir::VirRegisterNone &&
+            a64_vir_register_is_float(context->operand_registers[0]))
             A64_VIR_VECTOR_WORD2(
-                D ? 0x4e080400u : 0x4e040400u,
-                a64_vir_vector_register(L->operand_registers[0]),
+                d_value ? 0x4e080400u : 0x4e040400u,
+                a64_vir_vector_register(context->operand_registers[0]),
                 vd); /* dup v.4s, v.s[0] (.2d, .d[0]) */
         else         /* (a constant: its bits, an fconst's too, through x16) */
-            A64_VIR_VECTOR_WORD2(D ? 0x4e080c00u : 0x4e040c00u,
-                                 a64_vir_operand_general_register(L, 0, RX16),
-                                 vd); /* dup v.4s, w (.2d, x) */
+            A64_VIR_VECTOR_WORD2(
+                d_value ? 0x4e080c00u : 0x4e040c00u,
+                a64_vir_operand_general_register(context, 0, RX16),
+                vd); /* dup v.4s, w (.2d, x) */
         return true;
     case vir::Op::Vseries: {
         int64_t selected = 0;
-        if (D) {
+        if (d_value) {
             selected = 0;
         } else {
             selected = 0x0000000100000000ll;
@@ -195,7 +198,7 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         a64_record_emit_word(e, a64_word_fmov_to_vector(1, vd, RX16));
         {
             int64_t selected_2 = 0;
-            if (D) {
+            if (d_value) {
                 selected_2 = 1;
             } else {
                 selected_2 = 0x0000000300000002ll;
@@ -221,10 +224,10 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
             {.op = 0x6ea03400u, .sw = 0, .inv = 0},
             {.op = 0x6ea03c00u, .sw = 0, .inv = 0},
         };
-        int a = a64_vir_operand_float_register(L, 0),
-            b = a64_vir_operand_float_register(L, 1), c = in->flags & 15;
+        int a = a64_vir_operand_float_register(context, 0),
+            b = a64_vir_operand_float_register(context, 1), c = in->flags & 15;
 
-        uint32_t word = t[c].op | D;
+        uint32_t word = t[c].op | d_value;
         if (in->type == vir::Type::I16x8) /* size 01 in place of 10 */
             word ^= 0x00c00000u;
         A64_VIR_VECTOR_WORD3(word, t[c].sw ? a : b, t[c].sw ? b : a, vd);
@@ -233,41 +236,41 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         return true;
     }
     case vir::Op::Vfcmp: {
-        int a = a64_vir_operand_float_register(L, 0),
-            b = a64_vir_operand_float_register(L, 1);
+        int a = a64_vir_operand_float_register(context, 0),
+            b = a64_vir_operand_float_register(context, 1);
 
         switch (in->flags & 15) {
         case 0:
-            A64_VIR_VECTOR_WORD3(0x4e20e400u | D, b, a, vd);
+            A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, b, a, vd);
             break; /* oeq */
         case 1:
-            A64_VIR_VECTOR_WORD3(0x4e20e400u | D, b, a, vd);
+            A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, b, a, vd);
             A64_VIR_VECTOR_WORD2(0x6e205800u, vd, vd);
             break; /* une */
         case 2:
-            A64_VIR_VECTOR_WORD3(0x6ea0e400u | D, a, b, vd);
+            A64_VIR_VECTOR_WORD3(0x6ea0e400u | d_value, a, b, vd);
             break; /* olt: b > a */
         case 3:
-            A64_VIR_VECTOR_WORD3(0x6e20e400u | D, a, b, vd);
+            A64_VIR_VECTOR_WORD3(0x6e20e400u | d_value, a, b, vd);
             break; /* ole: b >= a */
         case 4:
-            A64_VIR_VECTOR_WORD3(0x6ea0e400u | D, b, a, vd);
+            A64_VIR_VECTOR_WORD3(0x6ea0e400u | d_value, b, a, vd);
             break; /* ogt */
         case 5:
-            A64_VIR_VECTOR_WORD3(0x6e20e400u | D, b, a, vd);
+            A64_VIR_VECTOR_WORD3(0x6e20e400u | d_value, b, a, vd);
             break; /* oge */
         default:   /* uno: not (a == a and b == b); one: a > b or b > a */
             if (a == 31 || b == 31 || vd == 31)
-                a64_vir_fail(L,
+                a64_vir_fail(context,
                              VIRBUILD_FAILURE(vector_compare_without_scratch));
             if ((in->flags & 15) == 6) {
-                A64_VIR_VECTOR_WORD3(0x4e20e400u | D, a, a, 31);
-                A64_VIR_VECTOR_WORD3(0x4e20e400u | D, b, b, vd);
+                A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, a, a, 31);
+                A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, b, b, vd);
                 A64_VIR_VECTOR_WORD3(0x4e201c00u, 31, vd, vd);
                 A64_VIR_VECTOR_WORD2(0x6e205800u, vd, vd);
             } else {
-                A64_VIR_VECTOR_WORD3(0x6ea0e400u | D, b, a, 31);
-                A64_VIR_VECTOR_WORD3(0x6ea0e400u | D, a, b, vd);
+                A64_VIR_VECTOR_WORD3(0x6ea0e400u | d_value, b, a, 31);
+                A64_VIR_VECTOR_WORD3(0x6ea0e400u | d_value, a, b, vd);
                 A64_VIR_VECTOR_WORD3(0x4ea01c00u, 31, vd, vd);
             }
             break;
@@ -275,9 +278,9 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         return true;
     }
     case vir::Op::Vbitsel: {
-        int m = a64_vir_operand_float_register(L, 0),
-            b = a64_vir_operand_float_register(L, 1),
-            c = a64_vir_operand_float_register(L, 2);
+        int m = a64_vir_operand_float_register(context, 0),
+            b = a64_vir_operand_float_register(context, 1),
+            c = a64_vir_operand_float_register(context, 2);
 
         if (vd == c && vd != m) {
             A64_VIR_VECTOR_WORD3(0x6ea01c00u, m, b,
@@ -293,22 +296,22 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         return true;
     }
     case vir::Op::Vs2f:
-        A64_VIR_VECTOR_WORD2(0x4e21d800u | D,
-                             a64_vir_operand_float_register(L, 0),
+        A64_VIR_VECTOR_WORD2(0x4e21d800u | d_value,
+                             a64_vir_operand_float_register(context, 0),
                              vd); /* scvtf */
         return true;
     case vir::Op::Vinsert: {
         uint32_t wide =
             in->type == vir::Type::F64x2 || in->type == vir::Type::I64x2;
         uint32_t imm5 = (wide ? 8u : 4u) | (in->c << (wide ? 4 : 3));
-        int a = a64_vir_operand_float_register(L, 0);
-        bool fp = L->operand_registers[1] != vir::VirRegisterNone &&
-                  a64_vir_register_is_float(L->operand_registers[1]);
+        int a = a64_vir_operand_float_register(context, 0);
+        bool fp = context->operand_registers[1] != vir::VirRegisterNone &&
+                  a64_vir_register_is_float(context->operand_registers[1]);
         int b = 0;
         if (fp) {
-            b = a64_vir_operand_float_register(L, 1);
+            b = a64_vir_operand_float_register(context, 1);
         } else {
-            b = a64_vir_operand_general_register(L, 1, RX16);
+            b = a64_vir_operand_general_register(context, 1, RX16);
         }
         if (fp && b == vd && a != vd) {
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, b, b, 31);
@@ -326,18 +329,19 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
         uint32_t imm5 = (wide ? 8u : 4u) | (in->b << (wide ? 4 : 3));
         if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
             A64_VIR_VECTOR_WORD2(0x5e000400u | imm5 << 16,
-                                 a64_vir_operand_float_register(L, 0), vd);
+                                 a64_vir_operand_float_register(context, 0),
+                                 vd);
         else
             A64_VIR_VECTOR_WORD2(
                 (wide ? 0x4e003c00u : 0x0e003c00u) | imm5 << 16,
-                a64_vir_operand_float_register(L, 0),
+                a64_vir_operand_float_register(context, 0),
                 res == vir::VirRegisterNone ? RX16
                                             : a64_vir_general_register(res));
         return true;
     }
     case vir::Op::Vrev:
-        if (D) { /* (two lanes: the halves swapped) */
-            int a = a64_vir_operand_float_register(L, 0);
+        if (d_value) { /* (two lanes: the halves swapped) */
+            int a = a64_vir_operand_float_register(context, 0);
 
             a64_record_emit_word(e, 0x6e004000u |
                                         static_cast<unsigned>(a) << 16 |
@@ -346,18 +350,18 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
             return true;
         }
         A64_VIR_VECTOR_WORD2(
-            0x4ea00800u, a64_vir_operand_float_register(L, 0),
+            0x4ea00800u, a64_vir_operand_float_register(context, 0),
             vd); /* rev64 .4s, then the halves swapped: ext #8 */
         a64_record_emit_word(e, 0x6e004000u | static_cast<unsigned>(vd) << 16 |
                                     static_cast<unsigned>(vd) << 5 |
                                     static_cast<unsigned>(vd));
         return true;
     case vir::Op::Vreduce:
-        A64_VIR_VECTOR_WORD2(D ? 0x5ef1b800u : 0x4eb1b800u,
-                             a64_vir_operand_float_register(L, 0),
+        A64_VIR_VECTOR_WORD2(d_value ? 0x5ef1b800u : 0x4eb1b800u,
+                             a64_vir_operand_float_register(context, 0),
                              31); /* addv s31, v.4s (addp d31, v.2d) */
         a64_record_emit_word(
-            e, a64_word_fmov_from_vector(D != 0,
+            e, a64_word_fmov_from_vector(d_value != 0,
                                          res == vir::VirRegisterNone
                                              ? RX16
                                              : a64_vir_general_register(res),

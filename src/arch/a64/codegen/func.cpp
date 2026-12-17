@@ -89,22 +89,24 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
 #define PUT(...) (in[n++] = VCC_LITERAL(A64Record, __VA_ARGS__))
     memcpy(in, e->records, static_cast<size_t>(pre) * sizeof(A64Record));
     n = pre;
-    if (ctor & 8)
-        ;
-    else if (a64_frame_shape.is_stack_pointer_leaf)
-        PUT(.opcode = A64OpSubi, .size = 1, .rd = Sp, .rn = Sp,
-            .immediate = a64_frame_shape.frame_size);
-    else if (PUT(.opcode = A64OpStp, .size = 1, .rd = RFp, .rn = Sp, .ra = RLr,
-                 .condition = 1, .immediate = -16),
-             PUT(.opcode = A64OpMov, .size = 1, .rd = RFp, .rn = Sp),
-             e->frame_alignment > 16) { /* sp = (sp - frame) & -falign */
-        PUT(.opcode = A64OpSubi, .size = 1, .rd = RX16, .rn = Sp,
-            .immediate = total - 16);
-        PUT(.opcode = A64OpAndi, .size = 1, .rd = Sp, .rn = RX16,
-            .immediate = -(int64_t)e->frame_alignment);
-    } else if (total > 16) {
-        PUT(.opcode = A64OpSubi, .size = 1, .rd = Sp, .rn = Sp,
-            .immediate = total - 16);
+    if (!(ctor & 8)) {
+        if (a64_frame_shape.is_stack_pointer_leaf) {
+            PUT(.opcode = A64OpSubi, .size = 1, .rd = Sp, .rn = Sp,
+                .immediate = a64_frame_shape.frame_size);
+        } else {
+            PUT(.opcode = A64OpStp, .size = 1, .rd = RFp, .rn = Sp, .ra = RLr,
+                .condition = 1, .immediate = -16);
+            PUT(.opcode = A64OpMov, .size = 1, .rd = RFp, .rn = Sp);
+            if (e->frame_alignment > 16) { /* sp = (sp - frame) & -falign */
+                PUT(.opcode = A64OpSubi, .size = 1, .rd = RX16, .rn = Sp,
+                    .immediate = total - 16);
+                PUT(.opcode = A64OpAndi, .size = 1, .rd = Sp, .rn = RX16,
+                    .immediate = -(int64_t)e->frame_alignment);
+            } else if (total > 16) {
+                PUT(.opcode = A64OpSubi, .size = 1, .rd = Sp, .rn = Sp,
+                    .immediate = total - 16);
+            }
+        }
     }
     for (int k = 0; k + 1 < ncs; k += 2)
         PUT(.opcode = A64OpStp, .size = 1, .rd = (uint8_t)cs[k],
@@ -134,16 +136,16 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
         PUT(.opcode = A64OpLd, .size = 3, .rd = (uint8_t)cs[ncs - 1],
             .rn = (uint8_t)a64_frame_save_base(),
             .immediate = a64_frame_save_offset(csave, ncs - 1));
-    if (ctor & 8)
-        ;
-    else if (a64_frame_shape.is_stack_pointer_leaf) {
-        PUT(.opcode = A64OpAddi, .size = 1, .rd = Sp, .rn = Sp,
-            .immediate = a64_frame_shape.frame_size);
-    } else {
-        if (!a64_frame_shape.no_move)
-            PUT(.opcode = A64OpMov, .size = 1, .rd = Sp, .rn = RFp);
-        PUT(.opcode = A64OpLdp, .size = 1, .rd = RFp, .rn = Sp, .ra = RLr,
-            .condition = 2, .immediate = 16);
+    if (!(ctor & 8)) {
+        if (a64_frame_shape.is_stack_pointer_leaf) {
+            PUT(.opcode = A64OpAddi, .size = 1, .rd = Sp, .rn = Sp,
+                .immediate = a64_frame_shape.frame_size);
+        } else {
+            if (!a64_frame_shape.no_move)
+                PUT(.opcode = A64OpMov, .size = 1, .rd = Sp, .rn = RFp);
+            PUT(.opcode = A64OpLdp, .size = 1, .rd = RFp, .rn = Sp, .ra = RLr,
+                .condition = 2, .immediate = 16);
+        }
     }
     if (tail)
         PUT(.opcode = A64OpTail, .condition = 1, .reference = tail);
@@ -943,7 +945,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
     if (eh)
-        a64_eh_table(e, b, s);
+        a64_lsda_append(e, b, s);
     if (a->constructor) {
         codegen_constructor_entry_append(c, b, s, false);
     }

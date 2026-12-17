@@ -6779,7 +6779,7 @@ class SemanticAnalysis
             bool literal = false;
             /* [ext:clang_source_location] __builtin_source_location()'s
                object, of static storage: no data the lowering has */
-            bool SourceLocation = false;
+            bool source_location = false;
             /* ... or an object whose lifetime began outside the evaluation
                and is not usable in it ([expr.const]/5.8, /5.16): designated
                (its address is a constant), a read or a write is not a

@@ -67,16 +67,16 @@ struct Hoist : vir::LoopFinder {
     uint32_t writer_count;
 };
 
-uint32_t hoist_home(const Hoist *H, uint32_t v)
+uint32_t hoist_home(const Hoist *hoist, uint32_t v)
 {
-    return H->home[v] & ~HOIST_MOVED;
+    return hoist->home[v] & ~HOIST_MOVED;
 }
 
-bool hoist_is_inside(const Hoist *H, uint32_t v)
+bool hoist_is_inside(const Hoist *hoist, uint32_t v)
 {
-    uint32_t b = hoist_home(H, v);
+    uint32_t b = hoist_home(hoist, v);
 
-    return b != HOIST_NO_HOME && H->in_loop[b] == H->stamp;
+    return b != HOIST_NO_HOME && hoist->in_loop[b] == hoist->stamp;
 }
 
 /* v is an iconst: its value */
@@ -122,13 +122,13 @@ bool hoist_address(const vir::Function *f, uint32_t v, uint32_t *root,
 }
 
 /* the loop's stores into H->writers; false: something else may write memory, or too many stores */
-bool hoist_writers_collect(Hoist *H, uint32_t count)
+bool hoist_writers_collect(Hoist *hoist, uint32_t count)
 {
-    const vir::Function *f = H->f;
+    const vir::Function *f = hoist->f;
 
-    H->writer_count = 0;
+    hoist->writer_count = 0;
     for (uint32_t i = 0; i < count; i++) {
-        const vir::Block *k = &f->blocks[H->queue[i]];
+        const vir::Block *k = &f->blocks[hoist->queue[i]];
 
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
             vir::Op op = f->insns[v].op;
@@ -138,22 +138,23 @@ bool hoist_writers_collect(Hoist *H, uint32_t count)
                 op != vir::Op::Barrier && op != vir::Op::VaArg &&
                 op != vir::Op::VaStart)
                 continue;
-            if (op != vir::Op::Store || H->writer_count == HOIST_WRITERS_MAX)
+            if (op != vir::Op::Store ||
+                hoist->writer_count == HOIST_WRITERS_MAX)
                 return false;
-            H->writers[H->writer_count++] = v;
+            hoist->writers[hoist->writer_count++] = v;
         }
     }
     return true;
 }
 
 /* no store of the loop may write the w bytes at root + off that a load reads */
-bool hoist_bytes_unwritten(const Hoist *H, uint32_t root, int64_t off,
+bool hoist_bytes_unwritten(const Hoist *hoist, uint32_t root, int64_t off,
                            int64_t w, uint32_t tag)
 {
-    const vir::Function *f = H->f;
+    const vir::Function *f = hoist->f;
 
-    for (uint32_t i = 0; i < H->writer_count; i++) {
-        const vir::Insn *in = &f->insns[H->writers[i]];
+    for (uint32_t i = 0; i < hoist->writer_count; i++) {
+        const vir::Insn *in = &f->insns[hoist->writers[i]];
         uint32_t r = 0;
         int64_t o = 0, sw = hoist_access_bytes(f, in);
 
@@ -168,15 +169,15 @@ bool hoist_bytes_unwritten(const Hoist *H, uint32_t root, int64_t off,
 
 /* load v's address as constant offsets from a value outside the loop: the additions inside the
    loop into chain; false: it is not */
-bool hoist_chain(const Hoist *H, uint32_t v,
+bool hoist_chain(const Hoist *hoist, uint32_t v,
                  std::array<uint32_t, HOIST_CHAIN_MAX> *chain, uint32_t *n)
 {
-    const vir::Function *f = H->f;
+    const vir::Function *f = hoist->f;
     uint32_t x = f->insns[v].a;
     int64_t k = 0;
 
     *n = 0;
-    while (hoist_is_inside(H, x)) {
+    while (hoist_is_inside(hoist, x)) {
         const vir::Insn *in = &f->insns[x];
 
         if (in->op != vir::Op::Ptradd || *n == chain->size() ||
@@ -189,25 +190,26 @@ bool hoist_chain(const Hoist *H, uint32_t v,
 }
 
 /* v leaves its block for the end of block pre (the block it is in then is where it came from) */
-void hoist_move(Hoist *H, uint32_t v, uint32_t pre)
+void hoist_move(Hoist *hoist, uint32_t v, uint32_t pre)
 {
-    if (!(H->home[v] & HOIST_MOVED))
-        H->rebuild[hoist_home(H, v)] |= HOIST_OUT;
-    H->home[v] = pre | HOIST_MOVED;
-    H->rebuild[pre] |= HOIST_IN;
+    if (!(hoist->home[v] & HOIST_MOVED))
+        hoist->rebuild[hoist_home(hoist, v)] |= HOIST_OUT;
+    hoist->home[v] = pre | HOIST_MOVED;
+    hoist->rebuild[pre] |= HOIST_IN;
 }
 
 /* the loads of the loop (H->queue[0..count)) that move, into pre */
-bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
+bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
+                     uint32_t count)
 {
-    vir::Function *f = H->f;
+    vir::Function *f = hoist->f;
     uint32_t ncd = VIR_BLOCK_NONE;
     bool any = false, inner_cycle = false;
 
     /* the blocks that dominate every block with a back edge, an exit edge or no successor: the
        dominator chain from their common dominator up to the header */
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t b = H->queue[i], t = vir::block_terminator(f, b);
+        uint32_t b = hoist->queue[i], t = vir::block_terminator(f, b);
         vir::OperandIterator it;
         const uint32_t *o = nullptr;
         bool leaves = false, successors = false;
@@ -217,11 +219,12 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
         vir::operand_iterator_init(&it, f, &f->insns[t], true);
         while ((o = vir::operand_iterator_next(&it))) {
             successors = true;
-            leaves = leaves || *o == header || H->in_loop[*o] != H->stamp;
+            leaves =
+                leaves || *o == header || hoist->in_loop[*o] != hoist->stamp;
             /* (blocks are numbered so that an edge to a lower or the same number closes a cycle) */
             inner_cycle =
                 inner_cycle ||
-                (*o != header && H->in_loop[*o] == H->stamp && *o <= b);
+                (*o != header && hoist->in_loop[*o] == hoist->stamp && *o <= b);
         }
         if (!leaves && successors)
             continue;
@@ -240,18 +243,18 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
     if (ncd == VIR_BLOCK_NONE)
         return false;
     for (uint32_t x = ncd;; x = f->blocks[x].immediate_dominator) {
-        H->runs[x] = H->stamp;
+        hoist->runs[x] = hoist->stamp;
         if (x == header || x == f->blocks[x].immediate_dominator)
             break;
     }
-    std::copy(H->queue, H->queue + count, H->order);
-    std::sort(H->order, H->order + count,
+    std::copy(hoist->queue, hoist->queue + count, hoist->order);
+    std::sort(hoist->order, hoist->order + count,
               [](uint32_t a, uint32_t b) { return a < b; });
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t b = H->order[i];
+        uint32_t b = hoist->order[i];
         const vir::Block *k = &f->blocks[b];
 
-        if (H->runs[b] != H->stamp)
+        if (hoist->runs[b] != hoist->stamp)
             continue;
         /* an inner cycle may never end (`while (k != 7) k = k * 3 + 1;`): a load behind it is
            not one the program certainly reaches, so only the header's loads move */
@@ -265,15 +268,16 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
             int64_t off = 0, w = 0;
 
             if (in->op != vir::Op::Load || (in->flags & vir::VirInsnFlagVol) ||
-                (H->home[v] & HOIST_MOVED) ||
+                (hoist->home[v] & HOIST_MOVED) ||
                 !(w = hoist_access_bytes(f, in)) ||
-                !hoist_chain(H, v, &chain, &nc) ||
+                !hoist_chain(hoist, v, &chain, &nc) ||
                 !hoist_address(f, in->a, &root, &off) ||
-                !hoist_bytes_unwritten(H, root, off, w, vir::access_tag(in)))
+                !hoist_bytes_unwritten(hoist, root, off, w,
+                                       vir::access_tag(in)))
                 continue;
             for (uint32_t c = 0; c < nc; c++)
-                hoist_move(H, chain[c], pre);
-            hoist_move(H, v, pre);
+                hoist_move(hoist, chain[c], pre);
+            hoist_move(hoist, v, pre);
             any = true;
         }
     }
@@ -284,34 +288,34 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
 bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
 {
     vir::Context *x = vir::context_get();
-    Hoist H = {};
+    Hoist hoist = {};
     uint32_t nb = f->block_count;
     bool any = false;
 
     if (!vir::dominators_build(f))
         return false;
-    H.f = f;
-    H.home = f->scratch;
-    H.in_loop = x->bs[6];
-    H.queue = x->bs[7];
-    H.order = x->bs[8];
-    H.runs = x->bs[9];
-    H.rebuild = x->bs[10];
+    hoist.f = f;
+    hoist.home = f->scratch;
+    hoist.in_loop = x->bs[6];
+    hoist.queue = x->bs[7];
+    hoist.order = x->bs[8];
+    hoist.runs = x->bs[9];
+    hoist.rebuild = x->bs[10];
     for (uint32_t b = 0; b < nb; b++)
-        H.in_loop[b] = H.runs[b] = H.rebuild[b] = 0;
+        hoist.in_loop[b] = hoist.runs[b] = hoist.rebuild[b] = 0;
     for (uint32_t v = 0; v < f->insn_count; v++)
-        H.home[v] = HOIST_NO_HOME;
+        hoist.home[v] = HOIST_NO_HOME;
     for (uint32_t b = 0; b < nb; b++)
         for (uint32_t v = f->blocks[b].first;
              v < f->blocks[b].first + f->blocks[b].insn_count; v++)
-            H.home[v] = b;
+            hoist.home[v] = b;
     /* a later header is the inner one */
     for (uint32_t h = nb; h-- > 1;) {
-        uint32_t pre = 0, count = H.find(h, &pre);
+        uint32_t pre = 0, count = hoist.find(h, &pre);
 
-        if (!count || !hoist_writers_collect(&H, count))
+        if (!count || !hoist_writers_collect(&hoist, count))
             continue;
-        any = hoist_loop_move(&H, h, pre, count) || any;
+        any = hoist_loop_move(&hoist, h, pre, count) || any;
     }
     if (!any)
         return false;
@@ -323,17 +327,17 @@ bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
         uint32_t first = k->first, np = k->parameter_count,
                  t = vir::block_terminator(f, b);
 
-        if (!H.rebuild[b])
+        if (!hoist.rebuild[b])
             continue;
         ed.block_restart(b);
         for (uint32_t v = first; v < first + np; v++)
             ed.copy(v);
         for (uint32_t v = first + np; v < t; v++)
-            if (!(H.home[v] & HOIST_MOVED))
+            if (!(hoist.home[v] & HOIST_MOVED))
                 ed.copy(v);
-        if (H.rebuild[b] & HOIST_IN)
+        if (hoist.rebuild[b] & HOIST_IN)
             for (uint32_t v = f->constant_count; v < values; v++)
-                if ((H.home[v] & HOIST_MOVED) && hoist_home(&H, v) == b)
+                if ((hoist.home[v] & HOIST_MOVED) && hoist_home(&hoist, v) == b)
                     ed.copy(v);
         ed.copy(t);
     }

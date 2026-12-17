@@ -69,25 +69,29 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x);
 VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v);
 VPRIV int x64_keepsym(uint32_t t, int *tls);
 /* platform/linux/elf.cpp: a relocation record for fixup x */
-VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t P,
+VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t p,
                      uint32_t type, obj::ElfSym *a, uint32_t aid, int64_t add);
 VPRIV int x64_pcrel(uint32_t t);
 
 /* COFF (platform/win): what an object keeps besides the model, created on first use in the arena
  * (so elf_reset drops it): the .file names, the .drectve section, and the SEH frames with their unwind
  * codes in order (a frame's codes are contiguous: frames do not nest). */
+/* one UNWIND_CODE, before it is encoded: UnwindOp (a UWOP_), the register for OpInfo, the label
+   that gives CodeOffset, the allocation size or save offset */
 struct CoffSehCode {
-    uint8_t op, reg;
+    uint8_t unwind_op, reg;
     uint32_t label;
     uint64_t offset;
 };
+/* one function: its RUNTIME_FUNCTION (begin_address, end_address, unwind_data) and UNWIND_INFO */
 struct CoffSehFrame {
-    uint32_t function, begin, end,
-        prolog_end;   /* the .seh_proc symbol and the labels */
+    uint32_t function;                               /* the .seh_proc symbol */
+    uint32_t begin_address, end_address, prolog_end; /* labels */
     uint32_t section; /* the function's section */
-    uint32_t handler,
-        info; /* .seh_handler symbol; the UNWIND_INFO's label once written */
-    uint32_t first, count; /* its codes */
+    uint32_t exception_handler,
+        unwind_data; /* .seh_handler's symbol; the UNWIND_INFO's label once written */
+    uint32_t first,
+        count_of_ops; /* its codes: operations, not UNWIND_INFO's 16-bit slots */
     int32_t frame_code; /* the SET_FPREG code (index in the frame), -1 none */
     uint8_t handles_unwind, handles_except, in_epilogue;
 };
@@ -113,7 +117,7 @@ VPRIV void *coff_grow(obj::ElfObj *o, void *old, uint32_t count,
 VPRIV uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec);
 VPRIV uint32_t coff_label_here(obj::ElfObj *o, uint32_t frag);
 /* platform/win/unwind.cpp: .pdata for every frame (coff_finish, before the layout) */
-VPRIV void coff_unwind_finish(obj::ElfObj *o);
+VPRIV void coff_pdata_write(obj::ElfObj *o);
 
 } // namespace obj
 #endif

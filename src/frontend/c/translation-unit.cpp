@@ -181,9 +181,9 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         common::intern_copy("__func__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
     c->id_ms_va_start =
         common::intern_copy("__va_start\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10);
-    c->id_FUNCTION =
+    c->id_function =
         common::intern_copy("__FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 12);
-    c->id_PRETTY = common::intern_copy(
+    c->id_pretty = common::intern_copy(
         "__PRETTY_FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 19);
     c->id_null[0] =
         common::intern_copy("_Nonnull\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);

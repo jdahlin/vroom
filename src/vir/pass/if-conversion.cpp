@@ -347,37 +347,37 @@ bool Pass::convert(uint32_t b)
 
     if (!t || f->insns[t].op != vir::Op::Brif)
         return false;
-    uint32_t T = f->insns[t].b, F = f->insns[t].c,
+    uint32_t t_value = f->insns[t].b, f_value = f->insns[t].c,
              cond = resolve(f->insns[t].a);
-    if (T == F)
+    if (t_value == f_value)
         return false;
-    uint32_t nt = 0, nf = 0, J = 0;
-    arm_values_reuse(T, b);
-    arm_values_reuse(F, b);
-    bool et = arm_is_hoistable(T, b, cond, &nt),
-         ef = arm_is_hoistable(F, b, cond, &nf);
+    uint32_t nt = 0, nf = 0, j = 0;
+    arm_values_reuse(t_value, b);
+    arm_values_reuse(f_value, b);
+    bool et = arm_is_hoistable(t_value, b, cond, &nt),
+         ef = arm_is_hoistable(f_value, b, cond, &nf);
     uint32_t tj = NONE, fj = NONE;
     if (et)
-        tj = f->insns[terminator(f, T)].a;
+        tj = f->insns[terminator(f, t_value)].a;
     if (ef)
-        fj = f->insns[terminator(f, F)].a;
+        fj = f->insns[terminator(f, f_value)].a;
     if (et && ef && tj == fj)
-        J = tj;
-    else if (et && tj == F)
-        J = F, ef = false;
-    else if (ef && fj == T)
-        J = T, et = false;
+        j = tj;
+    else if (et && tj == f_value)
+        j = f_value, ef = false;
+    else if (ef && fj == t_value)
+        j = t_value, et = false;
     else
         return false;
-    if (J == b || (et && ef && (J == T || J == F)))
+    if (j == b || (et && ef && (j == t_value || j == f_value)))
         return false;
     /* the values J gets along each way: an arm's br arguments (a direct edge passes none) */
-    const vir::Block *jb = &blocks[J];
+    const vir::Block *jb = &blocks[j];
     uint32_t tbr = 0, fbr = 0;
     if (et)
-        tbr = terminator(f, T);
+        tbr = terminator(f, t_value);
     if (ef)
-        fbr = terminator(f, F);
+        fbr = terminator(f, f_value);
     if (jb->parameter_count && (!tbr || !fbr))
         return false; /* (a direct edge into parameters: not on VIR) */
     std::array<uint32_t, SELECTS_MAX> sel, tv, fv;
@@ -421,9 +421,9 @@ bool Pass::convert(uint32_t b)
     std::array<uint32_t, 2> arms;
     uint32_t narms = 0;
     if (et)
-        arms[narms++] = T;
+        arms[narms++] = t_value;
     if (ef)
-        arms[narms++] = F;
+        arms[narms++] = f_value;
     uint32_t nargs = np;
     std::array<uint32_t, 64> args;
     if (np > args.size())
@@ -504,7 +504,7 @@ bool Pass::convert(uint32_t b)
     if (nargs)
         c = vir::extra_add(f, args.data(), nargs);
     ed->insert(
-        vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = J, .c = c},
+        vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = j, .c = c},
         t);
     return true;
 }
@@ -539,19 +539,19 @@ bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
     vir::Editor ed(f);
     uint32_t *reused = vir::context_get()->bs[0],
              *rebuilt = vir::context_get()->bs[1];
-    Pass P{.f = f,
-           .ed = &ed,
-           .block_of = block_of,
-           .reused = reused,
-           .rebuilt = rebuilt,
-           .value_count = f->insn_count};
+    Pass pass{.f = f,
+              .ed = &ed,
+              .block_of = block_of,
+              .reused = reused,
+              .rebuilt = rebuilt,
+              .value_count = f->insn_count};
     bool any = false;
     uint32_t n = f->block_count;
 
     for (uint32_t b = 0; b < n; b++)
         reused[b] = rebuilt[b] = 0;
     for (uint32_t b = 0; b < n; b++)
-        any |= P.convert(b);
+        any |= pass.convert(b);
     /* a block whose values read b's now, without them (an arm that went is not reached) */
     for (uint32_t b = 0; b < n; b++) {
         uint32_t first = blocks[b].first, end = first + blocks[b].insn_count;

@@ -23,19 +23,19 @@ namespace codegen
 /* at the start of a function's build: nothing kept from the last one */
 VPRIV void virbuild_eh_function_begin(CodegenContext *e)
 {
-    VirbuildContext *V =
+    VirbuildContext *context =
         virbuild_context_get(e); /* (made on a thread's first function) */
 
-    if (V->eh_used && V->eh_node_count) {
-        memset(V->eh_pad_blocks, 0,
-               V->eh_node_count * sizeof *V->eh_pad_blocks);
-        memset(V->eh_node_slots, 0,
-               V->eh_node_count * sizeof *V->eh_node_slots);
-        memset(V->eh_run_blocks, 0,
-               V->eh_node_count * sizeof *V->eh_run_blocks);
+    if (context->eh_used && context->eh_node_count) {
+        memset(context->eh_pad_blocks, 0,
+               context->eh_node_count * sizeof *context->eh_pad_blocks);
+        memset(context->eh_node_slots, 0,
+               context->eh_node_count * sizeof *context->eh_node_slots);
+        memset(context->eh_run_blocks, 0,
+               context->eh_node_count * sizeof *context->eh_run_blocks);
     }
-    V->eh_terminate_block = 0;
-    V->eh_used = false;
+    context->eh_terminate_block = 0;
+    context->eh_used = false;
 }
 
 namespace
@@ -43,27 +43,27 @@ namespace
 
 /* the per-node arrays for nodes 0 .. count - 1, the new entries zero (no limit: a function of thousands of
    cleanup variables) */
-void virbuild_eh_nodes_reserve(VirbuildContext *V, uint32_t count)
+void virbuild_eh_nodes_reserve(VirbuildContext *context, uint32_t count)
 {
-    if (count <= V->eh_node_count)
+    if (count <= context->eh_node_count)
         return;
-    V->eh_pad_blocks = static_cast<uint32_t *>(
-        common::vector_reserve(V->eh_pad_blocks, &V->eh_pad_block_capacity,
-                               count, sizeof *V->eh_pad_blocks));
-    V->eh_node_slots = static_cast<uint32_t *>(
-        common::vector_reserve(V->eh_node_slots, &V->eh_node_slot_capacity,
-                               count, sizeof *V->eh_node_slots));
-    V->eh_run_blocks = static_cast<uint32_t *>(
-        common::vector_reserve(V->eh_run_blocks, &V->eh_run_block_capacity,
-                               count, sizeof *V->eh_run_blocks));
-    uint32_t added = count - V->eh_node_count;
-    memset(V->eh_pad_blocks + V->eh_node_count, 0,
-           added * sizeof *V->eh_pad_blocks);
-    memset(V->eh_node_slots + V->eh_node_count, 0,
-           added * sizeof *V->eh_node_slots);
-    memset(V->eh_run_blocks + V->eh_node_count, 0,
-           added * sizeof *V->eh_run_blocks);
-    V->eh_node_count = count;
+    context->eh_pad_blocks = static_cast<uint32_t *>(common::vector_reserve(
+        context->eh_pad_blocks, &context->eh_pad_block_capacity, count,
+        sizeof *context->eh_pad_blocks));
+    context->eh_node_slots = static_cast<uint32_t *>(common::vector_reserve(
+        context->eh_node_slots, &context->eh_node_slot_capacity, count,
+        sizeof *context->eh_node_slots));
+    context->eh_run_blocks = static_cast<uint32_t *>(common::vector_reserve(
+        context->eh_run_blocks, &context->eh_run_block_capacity, count,
+        sizeof *context->eh_run_blocks));
+    uint32_t added = count - context->eh_node_count;
+    memset(context->eh_pad_blocks + context->eh_node_count, 0,
+           added * sizeof *context->eh_pad_blocks);
+    memset(context->eh_node_slots + context->eh_node_count, 0,
+           added * sizeof *context->eh_node_slots);
+    memset(context->eh_run_blocks + context->eh_node_count, 0,
+           added * sizeof *context->eh_run_blocks);
+    context->eh_node_count = count;
 }
 
 } // namespace
@@ -82,44 +82,46 @@ static uint32_t virbuild_eh_node_variable(CodegenContext *e, uint32_t node)
 /* a cleanup node's variables: their slots, now, while they are in scope */
 static void virbuild_eh_node_slots_note(CodegenContext *e, uint32_t node)
 {
-    VirbuildContext *V = e->vir_builder;
-    WalkState *W = e->walk_state;
+    VirbuildContext *context = e->vir_builder;
+    WalkState *state = e->walk_state;
 
-    codegen::virbuild_eh_nodes_reserve(V, W->cleanup_node_count + 1);
-    for (uint32_t m = node; m && !V->eh_node_slots[m];
-         m = W->cleanup_nodes[m].parent) {
+    codegen::virbuild_eh_nodes_reserve(context, state->cleanup_node_count + 1);
+    for (uint32_t m = node; m && !context->eh_node_slots[m];
+         m = state->cleanup_nodes[m].parent) {
         int64_t rel = 0;
         uint32_t s = virbuild_slot_find(
             e, virbuild_walk_local_slot(e, virbuild_eh_node_variable(e, m)), 1,
             &rel);
 
-        V->eh_node_slots[m] = s + 1;
+        context->eh_node_slots[m] = s + 1;
     }
 }
 
 /* the block a call made now unwinds to (VIRBUILD_BLOCK_NONE: it is a plain call) */
 VPRIV uint32_t virbuild_eh_unwind_block(CodegenContext *e)
 {
-    VirbuildContext *V = e->vir_builder;
+    VirbuildContext *context = e->vir_builder;
     uint32_t node = virbuild_walk_eh_call_node(e);
 
     if (!node)
         return VIRBUILD_BLOCK_NONE;
-    V->eh_used = true;
+    context->eh_used = true;
     if (node == UINT32_MAX) {
-        if (!V->eh_terminate_block) {
-            V->eh_terminate_block = virbuild_block_new(e);
-            V->f.blocks[V->eh_terminate_block].flags |= vir::VirBlockFlagLpad;
+        if (!context->eh_terminate_block) {
+            context->eh_terminate_block = virbuild_block_new(e);
+            context->f.blocks[context->eh_terminate_block].flags |=
+                vir::VirBlockFlagLpad;
         }
-        return V->eh_terminate_block;
+        return context->eh_terminate_block;
     }
-    codegen::virbuild_eh_nodes_reserve(V, node + 1);
-    if (!V->eh_pad_blocks[node]) {
-        V->eh_pad_blocks[node] = virbuild_block_new(e);
-        V->f.blocks[V->eh_pad_blocks[node]].flags |= vir::VirBlockFlagLpad;
+    codegen::virbuild_eh_nodes_reserve(context, node + 1);
+    if (!context->eh_pad_blocks[node]) {
+        context->eh_pad_blocks[node] = virbuild_block_new(e);
+        context->f.blocks[context->eh_pad_blocks[node]].flags |=
+            vir::VirBlockFlagLpad;
     }
     virbuild_eh_node_slots_note(e, node);
-    return V->eh_pad_blocks[node];
+    return context->eh_pad_blocks[node];
 }
 
 /* in a landing pad (the current block): its landingpad with the clauses of chain k (the catch types, a cleanup
@@ -170,12 +172,12 @@ static uint32_t virbuild_eh_landingpad(CodegenContext *e,
    cleanup flag when a cleanup runs on the way */
 static void virbuild_eh_chain(CodegenContext *e, uint32_t m, CodegenEhChain *k)
 {
-    WalkState *W = e->walk_state;
+    WalkState *state = e->walk_state;
 
     memset(k, 0, sizeof *k);
-    for (; m; m = W->cleanup_nodes[m].parent)
+    for (; m; m = state->cleanup_nodes[m].parent)
         codegen_eh_chain_node(k, e->compile_context,
-                              W->cleanup_nodes[m].symbol);
+                              state->cleanup_nodes[m].symbol);
 }
 
 static void virbuild_eh_runtime_call(CodegenContext *e, uint32_t fn,
@@ -204,23 +206,23 @@ static void virbuild_eh_runtime_call(CodegenContext *e, uint32_t fn,
 /* the landing pads, at the end of the body (in front of the return label, which the body jumps to) */
 VPRIV void virbuild_eh_pads(CodegenContext *e)
 {
-    VirbuildContext *V = e->vir_builder;
-    WalkState *W = e->walk_state;
+    VirbuildContext *context = e->vir_builder;
+    WalkState *state = e->walk_state;
     cc::Context *c = e->compile_context;
-    uint32_t n = W->cleanup_node_count, resume = 0;
+    uint32_t n = state->cleanup_node_count, resume = 0;
     bool any = false, catches = false;
 
-    if (!V->eh_used)
+    if (!context->eh_used)
         return;
-    codegen::virbuild_eh_nodes_reserve(V, n + 1);
-    uint32_t *run = V->eh_run_blocks;
+    codegen::virbuild_eh_nodes_reserve(context, n + 1);
+    uint32_t *run = context->eh_run_blocks;
     for (uint32_t m = 1; m <= n; m++)
-        if (V->eh_pad_blocks[m])
+        if (context->eh_pad_blocks[m])
             for (uint32_t k = m; k && k <= n && !run[k];
-                 k = W->cleanup_nodes[k].parent) {
+                 k = state->cleanup_nodes[k].parent) {
                 uint32_t count = 0;
-                const uint32_t *h =
-                    codegen_catch_scope(c, W->cleanup_nodes[k].symbol, &count);
+                const uint32_t *h = codegen_catch_scope(
+                    c, state->cleanup_nodes[k].symbol, &count);
                 bool closes = false;
 
                 run[k] = virbuild_block_new(e), any = true;
@@ -235,20 +237,20 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
             }
     /* (unreachable too: the block after a noreturn call, which the walker
        leaves open, as a label after it would close it with a branch) */
-    virbuild_jump(e, W->return_label);
-    W->eh_in_pads = 1;
+    virbuild_jump(e, state->return_label);
+    state->eh_in_pads = 1;
     resume = virbuild_block_new(e);
     /* the pads: the exception kept, then the node's cleanups */
     for (uint32_t m = 1; m <= n; m++) {
-        if (!V->eh_pad_blocks[m])
+        if (!context->eh_pad_blocks[m])
             continue;
         CodegenEhChain chain;
 
-        V->current_block = V->eh_pad_blocks[m];
+        context->current_block = context->eh_pad_blocks[m];
         e->is_reachable = true;
         virbuild_eh_chain(e, m, &chain);
         virbuild_variable_write(e, VIRBUILD_EXCEPTION_VARIABLE,
-                                V->current_block,
+                                context->current_block,
                                 virbuild_eh_landingpad(e, &chain, catches));
         virbuild_branch_emit(e, run[m]);
     }
@@ -256,19 +258,20 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
     for (uint32_t m = n; any && m >= 1; m--) {
         if (!run[m])
             continue;
-        uint32_t p = W->cleanup_nodes[m].parent, next = resume, count = 0;
+        uint32_t p = state->cleanup_nodes[m].parent, next = resume, count = 0;
         const uint32_t *h =
-            codegen_catch_scope(c, W->cleanup_nodes[m].symbol, &count);
+            codegen_catch_scope(c, state->cleanup_nodes[m].symbol, &count);
 
         if (p && p <= n && run[p])
             next = run[p];
-        V->current_block = run[m];
+        context->current_block = run[m];
         e->is_reachable = true;
         /* the variable's own slot, whatever owns its offset now */
-        VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
-                            V->active_slot_capacity, 1);
-        V->active_slots[V->active_slot_count++] = V->eh_node_slots[m] - 1;
-        uint32_t depth = V->active_slot_count;
+        VIRBUILD_ARRAY_GROW(context->active_slots, context->active_slot_count,
+                            context->active_slot_capacity, 1);
+        context->active_slots[context->active_slot_count++] =
+            context->eh_node_slots[m] - 1;
+        uint32_t depth = context->active_slot_count;
 
         if (h) { /* a catch scope: the exception to its variable, then each handler whose type the selector names */
             CodegenLvalue var = {.kind = CodegenLvalueFrame,
@@ -298,7 +301,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
                     uint32_t sel = virbuild_value_convert(
                         e,
                         virbuild_variable_read(e, VIRBUILD_SELECTOR_VARIABLE,
-                                               V->current_block,
+                                               context->current_block,
                                                vir::Type::I32),
                         vir::Type::I32);
                     uint32_t zero =
@@ -321,7 +324,8 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
                 uint32_t sel = virbuild_value_convert(
                     e,
                     virbuild_variable_read(e, VIRBUILD_SELECTOR_VARIABLE,
-                                           V->current_block, vir::Type::I32),
+                                           context->current_block,
+                                           vir::Type::I32),
                     vir::Type::I32);
                 uint32_t cond =
                     virbuild_insn_append(e, vir::Op::Icmp, vir::Type::I32,
@@ -331,20 +335,20 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
 
                 virbuild_branch_if(e, cond, target, true);
             }
-            if (V->active_slot_count == depth)
-                V->active_slot_count--;
+            if (context->active_slot_count == depth)
+                context->active_slot_count--;
             if (!all)
                 virbuild_branch_emit(e, next);
             continue;
         }
-        W->eh_in_pads = 2;
-        virbuild_walk_cleanup_call(e, W->cleanup_nodes[m].symbol);
-        W->eh_in_pads = 1;
-        if (V->active_slot_count == depth)
-            V->active_slot_count--;
+        state->eh_in_pads = 2;
+        virbuild_walk_cleanup_call(e, state->cleanup_nodes[m].symbol);
+        state->eh_in_pads = 1;
+        if (context->active_slot_count == depth)
+            context->active_slot_count--;
         virbuild_branch_emit(e, next);
     }
-    V->current_block = resume;
+    context->current_block = resume;
     e->is_reachable = true;
     virbuild_block_terminate(e, vir::Op::Resume,
                              virbuild_variable_read(e,
@@ -352,8 +356,8 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
                                                     resume, vir::Type::Ptr),
                              0, 0, 0);
     /* the terminate pad, of a cleanup's call that throws ([except.terminate]) */
-    if (V->eh_terminate_block) {
-        V->current_block = V->eh_terminate_block;
+    if (context->eh_terminate_block) {
+        context->current_block = context->eh_terminate_block;
         e->is_reachable = true;
         CodegenEhChain all;
 
@@ -368,6 +372,6 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         virbuild_block_terminate(e, vir::Op::Trap, 0, 0, 0, 0);
     }
     e->is_reachable = false;
-    W->eh_in_pads = 0;
+    state->eh_in_pads = 0;
 }
 } // namespace codegen

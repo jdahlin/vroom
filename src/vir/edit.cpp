@@ -75,7 +75,7 @@ uint32_t Editor::location_of(uint32_t v) const
     }
     if (!lo)
         return EDIT_NO_LOCATION;
-    return f->locations[lo - 1].SourceLocation;
+    return f->locations[lo - 1].source_location;
 }
 
 uint32_t Editor::append(vir::Insn y, uint32_t location)
@@ -100,13 +100,13 @@ uint32_t Editor::append(vir::Insn y, uint32_t location)
     k->insn_count++;
     if (location != EDIT_NO_LOCATION &&
         (!f->location_count ||
-         f->locations[f->location_count - 1].SourceLocation != location)) {
+         f->locations[f->location_count - 1].source_location != location)) {
         if (f->location_count >= VIR_MAX_LOC) {
             failed = true;
             return v;
         }
         f->locations[f->location_count].first = v;
-        f->locations[f->location_count].SourceLocation = location;
+        f->locations[f->location_count].source_location = location;
         f->location_count++;
     }
     changes++;

@@ -167,11 +167,11 @@ static void header_cache_entry_apply(pp::Context *p,
 {
     unsigned c0 = p->counter_value;
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheLevel *L;
+    pp::HeaderCacheLevel *level;
     if (r->level_count) {
-        L = &r->levels[r->level_count - 1];
+        level = &r->levels[r->level_count - 1];
     } else {
-        L = nullptr;
+        level = nullptr;
     }
 
     p->header_cache_last_entry = e;
@@ -185,7 +185,7 @@ static void header_cache_entry_apply(pp::Context *p,
 			 */
             bool reserve = false;
 
-            if (L) {
+            if (level) {
                 if (r->segment_count < PP_HEADER_CACHE_SEGMENT_MAX &&
                     r->token_count + e->total_length <
                         PP_HEADER_CACHE_TOKEN_MAX) {
@@ -205,7 +205,7 @@ static void header_cache_entry_apply(pp::Context *p,
     } else if (e->has_content) {
         size_t st;
 
-        if (L)
+        if (level)
             pp::header_cache_text_start(p, e->first_at_line_start);
         pp::output_reserve(p, e->total_length + 16 * static_cast<size_t>(
                                                          e->counter_run_count));
@@ -217,7 +217,7 @@ static void header_cache_entry_apply(pp::Context *p,
         p->previous_is_wide_prefix = e->previous_is_wide_prefix,
         p->previous_after_period = e->previous_after_period,
         p->previous_end = nullptr;
-        if (L) {
+        if (level) {
             if (r->segment_count < PP_HEADER_CACHE_SEGMENT_MAX)
                 r->segments[r->segment_count++] =
                     VCC_LITERAL(pp::HeaderCacheRecordedSegment, st,
@@ -228,7 +228,7 @@ static void header_cache_entry_apply(pp::Context *p,
     }
     if (p->output_mode != 2 && p->output_text_mode)
         pp::output_file_change(p, pp::file_context_current(p), 0);
-    if (L) {
+    if (level) {
         /* the entry's inputs and writes are the enclosing level's too */
         for (int i = 0; i < r->level_count; i++) {
             if (e->include_level >= 0)
@@ -241,7 +241,7 @@ static void header_cache_entry_apply(pp::Context *p,
         for (uint32_t i = 0; i < e->once_mark_count; i++) {
             if (e->once_marks[i].was_present &&
                 pp::once_file_find(p, e->once_marks[i].f) >=
-                    static_cast<int>(L->once_files_at_start))
+                    static_cast<int>(level->once_files_at_start))
                 continue; /* marked by this level itself */
             if (r->once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX)
                 r->once_marks[r->once_mark_count++] = e->once_marks[i];

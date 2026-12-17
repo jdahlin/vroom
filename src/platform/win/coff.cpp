@@ -221,7 +221,7 @@ static int coff_in_table(const obj::ElfSym *y)
 }
 
 static void coff_relocation(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x,
-                            uint64_t P, uint16_t type, obj::ElfSym *a,
+                            uint64_t p, uint16_t type, obj::ElfSym *a,
                             uint32_t aid, int64_t c)
 {
     uint32_t sec = obj::elf_frag(o, x->frag)->sec;
@@ -243,15 +243,15 @@ static void coff_relocation(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x,
         c += 4; /* relative to the end of the field */
     obj::x64_patch(o, x, c);
     w->relocations[w->relocation_count++] =
-        VCC_LITERAL(CoffRelocation, (uint32_t)P, target, type);
+        VCC_LITERAL(CoffRelocation, (uint32_t)p, target, type);
     obj::elf_sec(o, sec)->nfix_reloc++;
 }
 
 static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
 {
     obj::ElfFrag *f = obj::elf_frag(o, x->frag);
-    uint32_t S = f->sec;
-    uint64_t P = f->base + x->off;
+    uint32_t s = f->sec;
+    uint64_t p = f->base + x->off;
     uint32_t aid = x->v.add;
     obj::ElfSym *a;
     if (aid) {
@@ -315,8 +315,8 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
             obj::elf_error(o, "Cannot represent this expression");
             return;
         }
-        coff_relocation(o, w, x, P, ImageRelAmd64Rel32, a, aid,
-                        static_cast<int64_t>(P) -
+        coff_relocation(o, w, x, p, ImageRelAmd64Rel32, a, aid,
+                        static_cast<int64_t>(p) -
                             static_cast<int64_t>(obj::symoff(o, b)) + c);
         return;
     }
@@ -324,18 +324,18 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
     if (!a) {
         int64_t selected;
         if (pcrel) {
-            selected = c - static_cast<int64_t>(P);
+            selected = c - static_cast<int64_t>(p);
         } else {
             selected = c;
         }
         obj::x64_patch(o, x, selected);
         return;
     }
-    if (pcrel && !x->pad && obj::insec(a) && obj::symsec(o, a) == S &&
+    if (pcrel && !x->pad && obj::insec(a) && obj::symsec(o, a) == s &&
         obj::pcrel_resolves_locally(o, a)) {
         obj::x64_patch(o, x,
                        static_cast<int64_t>(obj::symoff(o, a)) + c -
-                           static_cast<int64_t>(P));
+                           static_cast<int64_t>(p));
         return;
     }
     uint16_t type;
@@ -379,7 +379,7 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
         obj::elf_error(o, "unsupported relocation type");
         return;
     }
-    coff_relocation(o, w, x, P, type, a, aid, c);
+    coff_relocation(o, w, x, p, type, a, aid, c);
 }
 
 /* ---- symbols and strings ---- */
@@ -647,7 +647,7 @@ size_t coff_finish(obj::ElfObj *o)
         return 0;
     }
     if (o->coff && o->coff->frame_count)
-        obj::coff_unwind_finish(o);
+        obj::coff_pdata_write(o);
     if (o->has_err)
         return 0;
     if (o->has_addrsig)

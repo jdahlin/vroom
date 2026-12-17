@@ -45,14 +45,14 @@ struct Work {
 };
 
 /* the loop's reads of a constant worth a register, into W (the loop's pins first) */
-void hoist_loop_collect(const LoopFinder &L, bool x64, uint32_t pre,
-                        uint32_t count, Work *W)
+void hoist_loop_collect(const LoopFinder &finder, bool x64, uint32_t pre,
+                        uint32_t count, Work *work)
 {
-    const vir::Function *f = L.f;
-    uint32_t first_pin = W->pin_count, first_read = W->read_count;
+    const vir::Function *f = finder.f;
+    uint32_t first_pin = work->pin_count, first_read = work->read_count;
 
     for (uint32_t i = 0; i < count; i++) {
-        const vir::Block *k = &f->blocks[L.queue[i]];
+        const vir::Block *k = &f->blocks[finder.queue[i]];
 
         for (uint32_t q = k->first + k->parameter_count;
              q < k->first + k->insn_count; q++) {
@@ -65,20 +65,20 @@ void hoist_loop_collect(const LoopFinder &L, bool x64, uint32_t pre,
                 if (!(m >> s & 1) || v >= f->constant_count ||
                     !vir::constant_is_pinned(x64, in, f->insns[v]))
                     continue;
-                while (j < W->pin_count && W->pins[j].constant != v)
+                while (j < work->pin_count && work->pins[j].constant != v)
                     j++;
-                if (j == W->pin_count) {
+                if (j == work->pin_count) {
                     if (j - first_pin == HOIST_PINS || j == HOIST_WORK)
                         continue;
-                    W->pins[j] = Pin{.pre = pre, .constant = v, .made = 0};
-                    W->pin_count++;
+                    work->pins[j] = Pin{.pre = pre, .constant = v, .made = 0};
+                    work->pin_count++;
                 }
-                if (W->read_count == W->reads.size()) {
-                    W->read_count = first_read;
-                    W->pin_count = first_pin;
+                if (work->read_count == work->reads.size()) {
+                    work->read_count = first_read;
+                    work->pin_count = first_pin;
                     return;
                 }
-                W->reads[W->read_count++] =
+                work->reads[work->read_count++] =
                     Read{.insn = q, .slot = s, .pin = j};
             }
         }
@@ -125,19 +125,20 @@ uint32_t hoist_pin_make(vir::Editor &ed, const vir::Function *f, uint32_t c,
 }
 
 /* the blocks that change rebuilt, the preheaders in front of their loops (a lower number) */
-bool hoist_apply(vir::Function *f, vir::PassContext *ctx, Work *W,
+bool hoist_apply(vir::Function *f, vir::PassContext *ctx, Work *work,
                  uint32_t *rebuild)
 {
     uint32_t nb = f->block_count;
 
     for (uint32_t b = 0; b < nb; b++)
         rebuild[b] = 0;
-    for (uint32_t i = 0; i < W->pin_count; i++)
-        rebuild[W->pins[i].pre] = 1;
-    for (uint32_t i = 0; i < W->read_count; i++)
+    for (uint32_t i = 0; i < work->pin_count; i++)
+        rebuild[work->pins[i].pre] = 1;
+    for (uint32_t i = 0; i < work->read_count; i++)
         for (uint32_t b = 0; b < nb; b++)
-            if (W->reads[i].insn >= f->blocks[b].first &&
-                W->reads[i].insn < f->blocks[b].first + f->blocks[b].insn_count)
+            if (work->reads[i].insn >= f->blocks[b].first &&
+                work->reads[i].insn <
+                    f->blocks[b].first + f->blocks[b].insn_count)
                 rebuild[b] = 1;
     vir::Editor ed(f);
 
@@ -155,14 +156,15 @@ bool hoist_apply(vir::Function *f, vir::PassContext *ctx, Work *W,
             /* (a copy keeps the instruction's debug anchor; its operands are read afterwards) */
             uint32_t c = ed.copy(v);
 
-            for (uint32_t i = 0; i < W->read_count; i++)
-                if (W->reads[i].insn == v)
-                    (&f->insns[c].a)[W->reads[i].slot] =
-                        W->pins[W->reads[i].pin].made;
+            for (uint32_t i = 0; i < work->read_count; i++)
+                if (work->reads[i].insn == v)
+                    (&f->insns[c].a)[work->reads[i].slot] =
+                        work->pins[work->reads[i].pin].made;
         }
-        for (uint32_t i = 0; i < W->pin_count; i++)
-            if (W->pins[i].pre == b && !W->pins[i].made)
-                W->pins[i].made = hoist_pin_make(ed, f, W->pins[i].constant, t);
+        for (uint32_t i = 0; i < work->pin_count; i++)
+            if (work->pins[i].pre == b && !work->pins[i].made)
+                work->pins[i].made =
+                    hoist_pin_make(ed, f, work->pins[i].constant, t);
         ed.copy(t);
     }
     ctx->changes += ed.changes;
@@ -176,26 +178,29 @@ bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
     if (ctx->no_hoist_loop_constants || !vir::dominators_build(f))
         return false;
     vir::Context *x = vir::context_get();
-    static thread_local Work W;
-    LoopFinder L = {.f = f, .in_loop = x->bs[6], .queue = x->bs[7], .stamp = 0};
+    static thread_local Work work;
+    LoopFinder finder = {
+        .f = f, .in_loop = x->bs[6], .queue = x->bs[7], .stamp = 0};
     uint32_t nb = f->block_count;
     bool x64 = f->target == vir::Target::X8664linux;
 
-    W.pin_count = W.read_count = 0;
+    work.pin_count = work.read_count = 0;
     for (uint32_t b = 0; b < nb; b++)
-        L.in_loop[b] = 0;
+        finder.in_loop[b] = 0;
     for (uint32_t h = nb; h-- > 1;) {
         uint32_t pre = 0, count = 0, t = vir::block_terminator(f, h);
 
         if (f->blocks[h].predecessor_count != 2 || !t ||
-            f->insns[t].op != vir::Op::Brif || !(count = L.find(h, &pre)) ||
-            !loop_is_innermost(L, h, count) || !loop_is_plain(f, L, count))
+            f->insns[t].op != vir::Op::Brif ||
+            !(count = finder.find(h, &pre)) ||
+            !loop_is_innermost(finder, h, count) ||
+            !loop_is_plain(f, finder, count))
             continue;
-        hoist_loop_collect(L, x64, pre, count, &W);
+        hoist_loop_collect(finder, x64, pre, count, &work);
     }
-    if (!W.read_count)
+    if (!work.read_count)
         return false;
-    hoist_apply(f, ctx, &W, x->bs[10]); /* (a failure is vir::is_failed) */
+    hoist_apply(f, ctx, &work, x->bs[10]); /* (a failure is vir::is_failed) */
     return true;
 }
 

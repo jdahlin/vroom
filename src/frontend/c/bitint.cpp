@@ -499,23 +499,23 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
     }
     return false;
 }
-CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t NodeIndex)
+CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
 {
-    const cc::Node *x = AST_NODE(NodeIndex);
+    const cc::Node *x = AST_NODE(node_index);
     cc::AstQualifiedType to = x->ty;
     bool large = cc::type_is_bitint(c, to);
     cc::Value a, b, v;
     if (x->op != cc::AstNodeCast && x->op != cc::AstNodeUnary &&
         x->op != cc::AstNodeBinary)
-        return NodeIndex;
+        return node_index;
     if (!large && !cc::type_is_bitint(c, AST_NODE(x->a)->ty) &&
         (x->op != cc::AstNodeBinary ||
          !cc::type_is_bitint(c, AST_NODE(x->b)->ty)))
-        return NodeIndex;
+        return node_index;
     bool grammar = cc::constexpr_initializer_is_ok(c, x->a) &&
                    (x->op != cc::AstNodeBinary ||
                     cc::constexpr_initializer_is_ok(c, x->b));
-    if (cc::bitint_read_eval(c, NodeIndex, &v) &&
+    if (cc::bitint_read_eval(c, node_index, &v) &&
         v.kind == cc::CcValueInteger) {
         uint32_t result = cc::node_integer_new(c, v.i, to, x->loc);
         AST_NODE(result)->aux |= (!v.ice ? cc::AstNumberNotIce : 0) |
@@ -525,7 +525,7 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t NodeIndex)
     if (!large || !cc::constant_eval(c, x->a, &a) ||
         (a.kind != cc::CcValueInteger && a.kind != cc::CcValueBitint &&
          !(x->op == cc::AstNodeCast && a.kind == cc::CcValueFloat)))
-        return NodeIndex;
+        return node_index;
     auto n = static_cast<size_t>(cc::type_size(c, to) / 4);
     auto *buf = static_cast<uint32_t *>(calloc(n * 4 + 2, 4));
     if (!buf)
@@ -667,7 +667,7 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t NodeIndex)
         grammar = false;
     }
     (void)scratch;
-    uint32_t result = NodeIndex;
+    uint32_t result = node_index;
     if (ok) {
         cc::bitint_result_store(c, &v, out, n, to, ice);
         result = cc::node_new(c, cc::AstNodeBitintNumber, to, x->loc);

@@ -19,10 +19,10 @@
 #include "common/literal.h"
 #include "ld-internal.h"
 
-constexpr auto SHT_GNU_VERDEF_ = 0x6ffffffdu;
-constexpr auto SHT_GNU_VERSYM_ = 0x6fffffffu;
-constexpr auto SHT_DYNSYM_ = 11u;
-constexpr auto SHT_DYNAMIC_ = 6u;
+constexpr auto sht_gnu_verdef = 0x6ffffffdu;
+constexpr auto sht_gnu_versym = 0x6fffffffu;
+constexpr auto sht_dynsym = 11u;
+constexpr auto sht_dynamic = 6u;
 
 namespace ld
 {
@@ -145,13 +145,13 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
         if (sh[s].sh_type != ld::ShtNobits && sh[s].sh_type != ld::ShtNull &&
             !common::checked_range(sh[s].sh_offset, sh[s].sh_size, n))
             DBAD("%s: section %u goes past the end of the file", d->path, s);
-        if (sh[s].sh_type == SHT_DYNSYM_)
+        if (sh[s].sh_type == sht_dynsym)
             ds = &sh[s];
-        else if (sh[s].sh_type == SHT_GNU_VERSYM_)
+        else if (sh[s].sh_type == sht_gnu_versym)
             vs = &sh[s];
-        else if (sh[s].sh_type == SHT_GNU_VERDEF_)
+        else if (sh[s].sh_type == sht_gnu_verdef)
             vd = &sh[s];
-        else if (sh[s].sh_type == SHT_DYNAMIC_)
+        else if (sh[s].sh_type == sht_dynamic)
             dy = &sh[s];
     }
     if (!ds)

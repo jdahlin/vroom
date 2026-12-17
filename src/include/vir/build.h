@@ -172,12 +172,13 @@ template <typename A, uint8_t Kind> constexpr bool operand_fits()
 {
     using T = std::remove_cvref_t<A>;
     constexpr OperandClass C = operand_class(Kind);
-    if constexpr (C == OperandClass::Value && StaticallyTyped<T>)
-        return std::derived_from<T, vir::TypedValue> &&
-               kind_may_take(Kind, T::fixed_type);
-    else if constexpr (C == OperandClass::Value)
-        return std::derived_from<T, vir::TypedValue>;
-    else if constexpr (C == OperandClass::Immediate)
+    if constexpr (C == OperandClass::Value) {
+        if constexpr (StaticallyTyped<T>)
+            return std::derived_from<T, vir::TypedValue> &&
+                   kind_may_take(Kind, T::fixed_type);
+        else
+            return std::derived_from<T, vir::TypedValue>;
+    } else if constexpr (C == OperandClass::Immediate)
         return std::integral<T> && !std::same_as<T, bool>;
     else if constexpr (C == OperandClass::Block)
         return std::convertible_to<T, vir::BlockId>;

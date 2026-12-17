@@ -108,44 +108,44 @@ static bool layout_block_is_rotatable(const vir::Function *f, uint32_t b)
     return vir::layout_block_is_plain(f, b, vir::Op::Brif);
 }
 
-static void layout_order_range(vir::LayoutState *L, uint32_t lo, uint32_t hi,
-                               uint32_t *n)
+static void layout_order_range(vir::LayoutState *state, uint32_t lo,
+                               uint32_t hi, uint32_t *n)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = state->function;
 
     for (uint32_t b = lo; b <= hi;) {
-        uint32_t l = L->rotation[b], at = *n, last = 0;
+        uint32_t l = state->rotation[b], at = *n, last = 0;
         const vir::Insn *t = nullptr;
 
-        if (l == VIR_BLOCK_NONE || !b || L->loops->loops[l].end <= b ||
-            L->loops->loops[l].end > hi ||
+        if (l == VIR_BLOCK_NONE || !b || state->loops->loops[l].end <= b ||
+            state->loops->loops[l].end > hi ||
             !vir::layout_block_is_rotatable(f, b)) {
-            L->rotation[b] = VIR_BLOCK_NONE;
-            L->order[(*n)++] = b++;
+            state->rotation[b] = VIR_BLOCK_NONE;
+            state->order[(*n)++] = b++;
             continue;
         }
-        vir::layout_order_range(L, b + 1, L->loops->loops[l].end, n);
-        for (last = *n;
-             last > at && (L->order[last - 1] &&
-                           L->chase[L->order[last - 1]] != L->order[last - 1]);
+        vir::layout_order_range(state, b + 1, state->loops->loops[l].end, n);
+        for (last = *n; last > at && (state->order[last - 1] &&
+                                      state->chase[state->order[last - 1]] !=
+                                          state->order[last - 1]);
              last--)
             ;
         if (last > at) {
-            t = &f->insns[f->blocks[L->order[last - 1]].first +
-                          f->blocks[L->order[last - 1]].insn_count - 1];
+            t = &f->insns[f->blocks[state->order[last - 1]].first +
+                          f->blocks[state->order[last - 1]].insn_count - 1];
         } else {
             t = nullptr;
         }
-        if (t && t->op == vir::Op::Br && L->chase[t->a] == b) {
-            L->order[(*n)++] = b;
+        if (t && t->op == vir::Op::Br && state->chase[t->a] == b) {
+            state->order[(*n)++] = b;
         } else {
-            memmove(&L->order[at + 1], &L->order[at],
-                    static_cast<size_t>(*n - at) * sizeof *L->order);
-            L->order[at] = b;
-            L->rotation[b] = VIR_BLOCK_NONE;
+            memmove(&state->order[at + 1], &state->order[at],
+                    static_cast<size_t>(*n - at) * sizeof *state->order);
+            state->order[at] = b;
+            state->rotation[b] = VIR_BLOCK_NONE;
             ++*n;
         }
-        b = L->loops->loops[l].end + 1;
+        b = state->loops->loops[l].end + 1;
     }
 }
 
@@ -153,11 +153,11 @@ void layout_order(const vir::Function *f, const vir::Loops *lp,
                   const uint32_t *chase, bool rotate, uint32_t *order,
                   uint32_t *position, uint32_t *rotation)
 {
-    vir::LayoutState L = {.function = f,
-                          .loops = lp,
-                          .chase = chase,
-                          .order = order,
-                          .rotation = rotation};
+    vir::LayoutState state = {.function = f,
+                              .loops = lp,
+                              .chase = chase,
+                              .order = order,
+                              .rotation = rotation};
     uint32_t n = 0;
 
     for (uint32_t b = 0; b < f->block_count; b++)
@@ -172,7 +172,7 @@ void layout_order(const vir::Function *f, const vir::Loops *lp,
                 rotation[h] = l;
         }
     if (f->block_count)
-        vir::layout_order_range(&L, 0, f->block_count - 1, &n);
+        vir::layout_order_range(&state, 0, f->block_count - 1, &n);
     for (uint32_t p = 0; p < n; p++)
         position[order[p]] = p;
 }

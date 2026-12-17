@@ -21,15 +21,15 @@ namespace vir::vector_elements
 {
 
 /* v as an i32: a float's bits, a wider integer's low half */
-uint32_t as_i32(const Builder &W, uint32_t v)
+uint32_t as_i32(const Builder &builder, uint32_t v)
 {
-    vir::Type type = W.type(v);
+    vir::Type type = builder.type(v);
 
     if (type == vir::Type::I32)
         return v;
     if (type == vir::Type::F32)
-        return W.insn(vir::Op::Bitcast, vir::Type::I32, v, 0, 0);
-    return W.insn(vir::Op::Trunc, vir::Type::I32, v, 0, 0);
+        return builder.insn(vir::Op::Bitcast, vir::Type::I32, v, 0, 0);
+    return builder.insn(vir::Op::Trunc, vir::Type::I32, v, 0, 0);
 }
 
 /* whether two values are the same one: the same instruction, or a pure conversion or constant
@@ -52,111 +52,119 @@ namespace
 {
 
 /* a slot a memset has zeroed: the 8-byte half no store has touched holds 0 */
-void zero_half(const Builder &W, Elements *E)
+void zero_half(const Builder &builder, Elements *elements)
 {
     for (uint32_t at = 0; at < 16; at += 8)
-        if (!(E->covered & 0xffu << at)) {
-            E->value[at] = W.constant(vir::Type::I64, 0);
-            E->width[at] = 8;
-            E->covered |= 0xffu << at;
+        if (!(elements->covered & 0xffu << at)) {
+            elements->value[at] = builder.constant(vir::Type::I64, 0);
+            elements->width[at] = 8;
+            elements->covered |= 0xffu << at;
         }
 }
 
 /* the 32-bit word at byte `at` is made of the same values as the one at 0 */
-bool word_repeats(const Elements *E, uint32_t at)
+bool word_repeats(const Elements *elements, uint32_t at)
 {
     for (uint32_t i = 0; i < 4; i++)
-        if (E->width[at + i] != E->width[i] ||
-            (E->width[i] && E->value[at + i] != E->value[i]))
+        if (elements->width[at + i] != elements->width[i] ||
+            (elements->width[i] &&
+             elements->value[at + i] != elements->value[i]))
             return false;
     return true;
 }
 
 /* one value stored at every element */
-bool one_value(const Elements *E, uint32_t width)
+bool one_value(const Elements *elements, uint32_t width)
 {
     for (uint32_t i = 0; i < 16; i += width)
-        if (E->width[i] != width || E->value[i] != E->value[0])
+        if (elements->width[i] != width ||
+            elements->value[i] != elements->value[0])
             return false;
     return true;
 }
 
 /* the 32-bit word at byte `at`, made of its 1-, 2- or 4-byte stores */
-uint32_t word_at(const Builder &W, const Elements *E, uint32_t at)
+uint32_t word_at(const Builder &builder, const Elements *elements, uint32_t at)
 {
-    uint32_t width = E->width[at];
+    uint32_t width = elements->width[at];
 
     if (width == 4)
-        return as_i32(W, E->value[at]);
+        return as_i32(builder, elements->value[at]);
     uint32_t word = 0;
     uint32_t mask = 0xffff;
 
     if (width == 1)
         mask = 0xff;
     for (uint32_t i = 0; i < 4; i += width) {
-        uint32_t part =
-            W.insn(vir::Op::And, vir::Type::I32, as_i32(W, E->value[at + i]),
-                   W.constant(vir::Type::I32, mask), 0);
+        uint32_t part = builder.insn(vir::Op::And, vir::Type::I32,
+                                     as_i32(builder, elements->value[at + i]),
+                                     builder.constant(vir::Type::I32, mask), 0);
 
         if (i)
-            part = W.insn(vir::Op::Shl, vir::Type::I32, part,
-                          W.constant(vir::Type::I32, 8 * i), 0);
+            part = builder.insn(vir::Op::Shl, vir::Type::I32, part,
+                                builder.constant(vir::Type::I32, 8 * i), 0);
         if (word)
-            part = W.insn(vir::Op::Or, vir::Type::I32, word, part, 0);
+            part = builder.insn(vir::Op::Or, vir::Type::I32, word, part, 0);
         word = part;
     }
     return word;
 }
 
 /* the vector of type ty that E's stores make; 0 when they do not make one */
-uint32_t vector_of(const Builder &W, const Elements *E, vir::Type ty)
+uint32_t vector_of(const Builder &builder, const Elements *elements,
+                   vir::Type ty)
 {
     uint32_t built = 0;
     vir::Type made = vir::Type::Void;
 
-    if (E->covered != 0xffff)
+    if (elements->covered != 0xffff)
         return 0;
-    if (E->width[0] == 8) {
-        if (E->width[8] != 8 || W.type(E->value[0]) != vir::Type::I64 ||
-            W.type(E->value[8]) != vir::Type::I64)
+    if (elements->width[0] == 8) {
+        if (elements->width[8] != 8 ||
+            builder.type(elements->value[0]) != vir::Type::I64 ||
+            builder.type(elements->value[8]) != vir::Type::I64)
             return 0;
         made = vir::Type::I64x2;
-        built = W.insn(vir::Op::Vsplat, made, E->value[0], 0, 0);
-        if (E->value[8] != E->value[0])
-            built = W.insn(vir::Op::Vinsert, made, built, E->value[8], 1);
-    } else if (one_value(E, 4) && W.type(E->value[0]) == vir::Type::F32) {
+        built = builder.insn(vir::Op::Vsplat, made, elements->value[0], 0, 0);
+        if (elements->value[8] != elements->value[0])
+            built = builder.insn(vir::Op::Vinsert, made, built,
+                                 elements->value[8], 1);
+    } else if (one_value(elements, 4) &&
+               builder.type(elements->value[0]) == vir::Type::F32) {
         made = vir::Type::F32x4;
-        built = W.insn(vir::Op::Vsplat, made, E->value[0], 0, 0);
-    } else if (one_value(E, 2)) {
+        built = builder.insn(vir::Op::Vsplat, made, elements->value[0], 0, 0);
+    } else if (one_value(elements, 2)) {
         made = vir::Type::I16x8;
-        built = W.insn(vir::Op::Vsplat, made, as_i32(W, E->value[0]), 0, 0);
+        built = builder.insn(vir::Op::Vsplat, made,
+                             as_i32(builder, elements->value[0]), 0, 0);
     } else {
         /* four words, each wholly of stores of one width */
         for (uint32_t at = 0; at < 16; at += 4) {
-            uint32_t width = E->width[at];
+            uint32_t width = elements->width[at];
 
             if (width != 1 && width != 2 && width != 4)
                 return 0;
             for (uint32_t i = 0; i < 4; i += width) {
-                if (E->width[at + i] != width)
+                if (elements->width[at + i] != width)
                     return 0;
-                vir::Type vt = W.type(E->value[at + i]);
+                vir::Type vt = builder.type(elements->value[at + i]);
 
                 if (vt != vir::Type::I32 && vt != vir::Type::I64)
                     return 0;
             }
         }
         made = vir::Type::I32x4;
-        built = W.insn(vir::Op::Vsplat, made, word_at(W, E, 0), 0, 0);
-        bool one =
-            word_repeats(E, 4) && word_repeats(E, 8) && word_repeats(E, 12);
+        built = builder.insn(vir::Op::Vsplat, made,
+                             word_at(builder, elements, 0), 0, 0);
+        bool one = word_repeats(elements, 4) && word_repeats(elements, 8) &&
+                   word_repeats(elements, 12);
 
         for (uint32_t lane = 1; lane < 4 && !one; lane++)
-            built = W.insn(vir::Op::Vinsert, made, built,
-                           word_at(W, E, 4 * lane), lane);
+            built = builder.insn(vir::Op::Vinsert, made, built,
+                                 word_at(builder, elements, 4 * lane), lane);
     }
     if (made != ty)
-        built = W.insn(vir::Op::Bitcast, ty, built, 0, 0);
+        built = builder.insn(vir::Op::Bitcast, ty, built, 0, 0);
     return built;
 }
 
@@ -175,9 +183,9 @@ uint32_t slot_of(const vir::Function *f, uint32_t v, uint64_t *offset)
 
 /* every byte of a vector of `bytes` bytes stored, a memset's zeros filling the halves no store
    touched as zero_half does */
-bool covered_all(const Elements *E, uint32_t bytes, bool zeroed)
+bool covered_all(const Elements *elements, uint32_t bytes, bool zeroed)
 {
-    uint64_t all = ~0ull, covered = E->covered;
+    uint64_t all = ~0ull, covered = elements->covered;
 
     if (bytes < 64)
         all = (1ull << bytes) - 1;
@@ -198,7 +206,7 @@ uint32_t block_scan(vir::Function *f, vir::Editor *ed, const Target &target,
                     uint32_t b)
 {
     const vir::Block k = f->blocks[b];
-    Elements E = {};
+    Elements elements = {};
     uint32_t zeroed = 0; /* slot + 1 of the last 16-byte memset of 0 */
     uint32_t replaced = 0;
 
@@ -214,7 +222,7 @@ uint32_t block_scan(vir::Function *f, vir::Editor *ed, const Target &target,
 
             if (!slot || size > 8 || offset + size > 64) {
                 /* a vector store, or one that may write any slot */
-                E.slot = 0;
+                elements.slot = 0;
                 zeroed = 0;
             } else {
                 uint64_t bytes = (1u << size) - 1;
@@ -223,33 +231,36 @@ uint32_t block_scan(vir::Function *f, vir::Editor *ed, const Target &target,
                     zeroed = 0;
                 /* a byte stored twice: what the slot holds is no longer tracked, its zeros
                    neither */
-                if (E.slot == slot && (E.covered & bytes << offset))
+                if (elements.slot == slot &&
+                    (elements.covered & bytes << offset))
                     zeroed = 0;
-                if (E.slot != slot || (E.covered & bytes << offset)) {
-                    E = {};
-                    E.slot = slot;
+                if (elements.slot != slot ||
+                    (elements.covered & bytes << offset)) {
+                    elements = {};
+                    elements.slot = slot;
                 }
-                E.covered |= bytes << offset;
-                E.value[offset] = in.b;
-                E.width[offset] = static_cast<uint8_t>(size);
+                elements.covered |= bytes << offset;
+                elements.value[offset] = in.b;
+                elements.width[offset] = static_cast<uint8_t>(size);
             }
         } else if (in.op == vir::Op::Load && vir::type_is_vector(in.type)) {
             /* (a pinned slot is memory as the source wrote it, SPEC 6.4a: its loads stay) */
             uint32_t bytes = vir::type_size(in.type);
 
             if (bytes >= target.min_bytes && bytes <= target.max_bytes &&
-                E.slot && slot_of(f, in.a, &offset) == E.slot && !offset &&
-                !(in.flags & vir::VirInsnFlagVol) &&
-                !(f->slot[E.slot - 1].flags & vir::VirSlotFlagPinned)) {
+                elements.slot && slot_of(f, in.a, &offset) == elements.slot &&
+                !offset && !(in.flags & vir::VirInsnFlagVol) &&
+                !(f->slot[elements.slot - 1].flags & vir::VirSlotFlagPinned)) {
                 if (!ed) {
-                    replaced += covered_all(&E, bytes, zeroed == E.slot);
+                    replaced +=
+                        covered_all(&elements, bytes, zeroed == elements.slot);
                     continue;
                 }
-                Builder W{.f = f, .ed = ed, .at = q};
+                Builder builder{.f = f, .ed = ed, .at = q};
 
-                if (zeroed == E.slot)
-                    zero_half(W, &E);
-                uint32_t value = target.build(W, &E, in.type);
+                if (zeroed == elements.slot)
+                    zero_half(builder, &elements);
+                uint32_t value = target.build(builder, &elements, in.type);
 
                 if (value) {
                     replaced++;
@@ -263,7 +274,7 @@ uint32_t block_scan(vir::Function *f, vir::Editor *ed, const Target &target,
             /* a memset before the stores begins again; anything else may write */
             int64_t value = 0, bytes = 0;
 
-            E.slot = 0;
+            elements.slot = 0;
             zeroed = 0;
             if (in.op == vir::Op::Memset &&
                 vir::alias::integer_constant(f, in.b, &value) && !value &&

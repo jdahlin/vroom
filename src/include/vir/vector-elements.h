@@ -23,9 +23,9 @@ struct Elements {
 
 /* where new instructions go: before instruction `at` of the open block */
 struct Builder {
-    vir::Function *f;
-    vir::Editor *ed;
-    uint32_t at;
+    vir::Function *f{};
+    vir::Editor *ed{};
+    uint32_t at{};
 
     uint32_t insn(vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
                   uint32_t c) const
@@ -58,14 +58,14 @@ struct Builder {
 };
 
 /* v as an i32: a float's bits, a wider integer's low half */
-uint32_t as_i32(const Builder &W, uint32_t v);
+uint32_t as_i32(const Builder &builder, uint32_t v);
 /* whether two values are the same one: the same instruction, or a pure conversion or constant
    made twice from the same operands */
 bool same(const vir::Function *f, uint32_t x, uint32_t y);
 
 /* what one pass builds: vectors of min_bytes to max_bytes from E's stores; 0 when it cannot */
 struct Target {
-    uint32_t (*build)(const Builder &W, const Elements *E, vir::Type ty);
+    uint32_t (*build)(const Builder &w, const Elements *elements, vir::Type ty);
     uint32_t min_bytes, max_bytes;
 };
 

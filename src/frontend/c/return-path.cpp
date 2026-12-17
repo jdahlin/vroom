@@ -422,16 +422,17 @@ struct ReturnPath {
     const char *brk; /* what a break leaves: "loop", "switch" */
 };
 
-static void return_path_step_add(cc::Context *c, cc::ReturnPath *P, uint32_t b,
-                                 uint32_t e, const char *what, uint32_t q)
+static void return_path_step_add(cc::Context *c, cc::ReturnPath *path,
+                                 uint32_t b, uint32_t e, const char *what,
+                                 uint32_t q)
 {
     cc::ReturnPathStep *s = nullptr;
 
-    if (P->n == static_cast<int>(std::size(P->st))) {
-        P->fail = true;
+    if (path->n == static_cast<int>(std::size(path->st))) {
+        path->fail = true;
         return;
     }
-    s = &P->st[static_cast<size_t>(P->n++)];
+    s = &path->st[static_cast<size_t>(path->n++)];
     s->b = b, s->e = e, s->what = what, s->tb = s->te = 0;
     if (q) {
         pp::DiagSpan r = cc::node_range(c, q);
@@ -453,7 +454,7 @@ static bool return_path_end_of(cc::Context *c, uint32_t n, bool reach,
 }
 
 static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
-                             cc::ReturnPath *P);
+                             cc::ReturnPath *path);
 
 /* statement i of a block entered: from the block's start or a case/label on the way */
 static bool return_path_self_entry(cc::Context *c, uint32_t n,
@@ -469,7 +470,7 @@ static bool return_path_self_entry(cc::Context *c, uint32_t n,
 
 /* the block's statements from the latest entry before i up to i, the last one to brk */
 static bool return_path_sequence(cc::Context *c, const cc::Node *x, uint32_t i,
-                                 bool reach, bool brk, cc::ReturnPath *P)
+                                 bool reach, bool brk, cc::ReturnPath *path)
 {
     uint32_t j = i;
     uint8_t small[64],
@@ -477,14 +478,15 @@ static bool return_path_sequence(cc::Context *c, const cc::Node *x, uint32_t i,
     bool r = reach;
 
     if (!end) {
-        P->fail = true;
+        path->fail = true;
         return false;
     }
     for (uint32_t k = 0; k < i; k++) /* each statement's end, once */
         end[k] = r =
-            cc::return_path_end_of(c, c->lists[x->b + k], r, P->f, nullptr);
+            cc::return_path_end_of(c, c->lists[x->b + k], r, path->f, nullptr);
     /* back through statements whose end falls into the next, to an entry */
-    while (j > 0 && !cc::return_path_self_entry(c, c->lists[x->b + j], P->f) &&
+    while (j > 0 &&
+           !cc::return_path_self_entry(c, c->lists[x->b + j], path->f) &&
            end[j - 1])
         j--;
     if (end != small)
@@ -495,7 +497,8 @@ static bool return_path_sequence(cc::Context *c, const cc::Node *x, uint32_t i,
         r = false;
     }
     for (uint32_t k = j; k <= i; k++) {
-        if (!cc::return_path_walk(c, c->lists[x->b + k], r, k == i && brk, P))
+        if (!cc::return_path_walk(c, c->lists[x->b + k], r, k == i && brk,
+                                  path))
             return false;
         r = true;
     }
@@ -503,14 +506,14 @@ static bool return_path_sequence(cc::Context *c, const cc::Node *x, uint32_t i,
 }
 
 static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
-                             cc::ReturnPath *P)
+                             cc::ReturnPath *path)
 {
     const cc::Node *x = nullptr;
-    int mark = P->n, k = 0;
+    int mark = path->n, k = 0;
 
     if (!n)
         return reach && !brk;
-    if (P->fail)
+    if (path->fail)
         return false;
     x = AST_NODE(n);
     switch (x->op) {
@@ -520,44 +523,44 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
         if (!x->c)
             return reach && !brk;
         if (!brk)
-            return cc::return_path_end_of(c, n, reach, P->f, nullptr) &&
-                   cc::return_path_sequence(c, x, x->c - 1, reach, false, P);
+            return cc::return_path_end_of(c, n, reach, path->f, nullptr) &&
+                   cc::return_path_sequence(c, x, x->c - 1, reach, false, path);
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t s = c->lists[x->b + i];
             bool b = false;
 
-            in = in || cc::return_path_self_entry(c, s, P->f);
-            cc::return_path_end_of(c, s, in, P->f, &b);
+            in = in || cc::return_path_self_entry(c, s, path->f);
+            cc::return_path_end_of(c, s, in, path->f, &b);
             if (b) {
-                if (cc::return_path_sequence(c, x, i, reach, true, P))
+                if (cc::return_path_sequence(c, x, i, reach, true, path))
                     return true;
-                P->n = mark;
+                path->n = mark;
             }
-            in = cc::return_path_end_of(c, s, in, P->f, nullptr);
+            in = cc::return_path_end_of(c, s, in, path->f, nullptr);
         }
         return false;
     }
     case cc::AstNodeLabel:
-        if (!reach && cc::return_path_label_is_reached(P->f, x->a))
-            P->fail = true; /* reached by a goto */
-        return cc::return_path_walk(c, x->c, true, brk, P);
+        if (!reach && cc::return_path_label_is_reached(path->f, x->a))
+            path->fail = true; /* reached by a goto */
+        return cc::return_path_walk(c, x->c, true, brk, path);
     case cc::AstNodeCase:
     case cc::AstNodeDefault:
-        if (!reach && P->f->sw)
+        if (!reach && path->f->sw)
             cc::return_path_step_add(
-                c, P, x->loc, pp::token_end_find(c->p, x->loc),
+                c, path, x->loc, pp::token_end_find(c->p, x->loc),
                 x->op == cc::AstNodeCase ? "the switch jumps to this case"
                                          : "the switch jumps to 'default'",
                 0);
-        return cc::return_path_walk(c, x->c, true, brk, P);
+        return cc::return_path_walk(c, x->c, true, brk, path);
     case cc::AstNodeBreak:
         if (!reach || !brk)
             return false;
-        cc::return_path_step_add(c, P, x->loc, pp::token_end_find(c->p, x->loc),
-                                 P->brk && P->brk[0] == 's'
-                                     ? "this 'break' leaves the switch"
-                                     : "this 'break' leaves the loop",
-                                 0);
+        cc::return_path_step_add(
+            c, path, x->loc, pp::token_end_find(c->p, x->loc),
+            path->brk && path->brk[0] == 's' ? "this 'break' leaves the switch"
+                                             : "this 'break' leaves the loop",
+            0);
         return true;
     case cc::AstNodeIf: {
         bool t = false, e = false, tb = false, eb = false;
@@ -565,9 +568,9 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
         k = cc::condition_value(c, x->a);
         if (!reach)
             return false;
-        t = cc::return_path_end_of(c, x->b, k != 0, P->f, &tb);
+        t = cc::return_path_end_of(c, x->b, k != 0, path->f, &tb);
         if (x->c) {
-            e = cc::return_path_end_of(c, x->c, k != 1, P->f, &eb);
+            e = cc::return_path_end_of(c, x->c, k != 1, path->f, &eb);
         } else {
             e = (eb = false, k != 1);
         }
@@ -575,17 +578,17 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
             return true; /* both arms go on: this if decides nothing */
         if (k != 0 && (brk ? tb : t)) {
             if (k < 0)
-                cc::return_path_step_add(c, P, 0, 0, "is true", x->a);
-            if (cc::return_path_walk(c, x->b, true, brk, P))
+                cc::return_path_step_add(c, path, 0, 0, "is true", x->a);
+            if (cc::return_path_walk(c, x->b, true, brk, path))
                 return true;
-            P->n = mark;
+            path->n = mark;
         }
         if (k != 1 && (brk ? eb : e)) {
             if (k < 0)
-                cc::return_path_step_add(c, P, 0, 0, "is false", x->a);
-            if (x->c ? cc::return_path_walk(c, x->c, true, brk, P) : !brk)
+                cc::return_path_step_add(c, path, 0, 0, "is false", x->a);
+            if (x->c ? cc::return_path_walk(c, x->c, true, brk, path) : !brk)
                 return true;
-            P->n = mark;
+            path->n = mark;
         }
         return false;
     }
@@ -594,7 +597,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
     case cc::AstNodeDo: {
         uint32_t cnd = x->op == cc::AstNodeFor ? x->b : x->a,
                  body = x->op == cc::AstNodeFor ? c->lists[x->c + 1] : x->b;
-        const char *ob = P->brk;
+        const char *ob = path->brk;
         bool ok = false, b = false;
 
         if (brk || !reach)
@@ -603,53 +606,53 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
         if (x->op == cc::AstNodeFor && x->a &&
             (AST_NODE(x->a)->op == cc::AstNodeBlock ||
              AST_NODE(x->a)->op == cc::AstNodeDeclaration) &&
-            !cc::return_path_end_of(c, x->a, true, P->f, nullptr))
+            !cc::return_path_end_of(c, x->a, true, path->f, nullptr))
             return false;
         if (k != 1 && x->op != cc::AstNodeDo) { /* the first test fails */
             if (k < 0)
-                cc::return_path_step_add(c, P, 0, 0,
+                cc::return_path_step_add(c, path, 0, 0,
                                          "is false, so the loop ends", cnd);
             return true;
         }
         if (k != 1 &&
             cc::return_path_walk(c, body, true, false,
-                                 P)) { /* do: once round, then the test */
+                                 path)) { /* do: once round, then the test */
             if (k < 0)
-                cc::return_path_step_add(c, P, 0, 0,
+                cc::return_path_step_add(c, path, 0, 0,
                                          "is false, so the loop ends", cnd);
             return true;
         }
-        P->n = mark;
-        cc::return_path_end_of(c, body, true, P->f, &b);
+        path->n = mark;
+        cc::return_path_end_of(c, body, true, path->f, &b);
         if (b) {
-            P->brk = "loop";
-            ok = cc::return_path_walk(c, body, true, true, P);
-            P->brk = ob;
+            path->brk = "loop";
+            ok = cc::return_path_walk(c, body, true, true, path);
+            path->brk = ob;
         }
         if (!ok)
-            P->n = mark;
+            path->n = mark;
         return ok;
     }
     case cc::AstNodeSwitch: {
-        const char *ob = P->brk;
-        bool os = P->f->sw, ok = false;
+        const char *ob = path->brk;
+        bool os = path->f->sw, ok = false;
 
         if (brk || !reach)
             return false;
         if (!cc::switch_has_default(c, x->b) &&
             !cc::switch_is_enum_covered(c, x)) {
-            cc::return_path_step_add(c, P, 0, 0, "matches no case", x->a);
+            cc::return_path_step_add(c, path, 0, 0, "matches no case", x->a);
             return true;
         }
-        P->f->sw = true, P->brk = "switch";
-        ok = cc::return_path_walk(c, x->b, false, false, P);
+        path->f->sw = true, path->brk = "switch";
+        ok = cc::return_path_walk(c, x->b, false, false, path);
         if (!ok) {
-            P->n = mark;
-            ok = cc::return_path_walk(c, x->b, false, true, P);
+            path->n = mark;
+            ok = cc::return_path_walk(c, x->b, false, true, path);
         }
-        P->f->sw = os, P->brk = ob;
+        path->f->sw = os, path->brk = ob;
         if (!ok)
-            P->n = mark;
+            path->n = mark;
         return ok;
     }
     case cc::AstNodeReturn:
@@ -658,7 +661,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
     case cc::AstNodeContinue:
         return false;
     default:
-        return !brk && cc::return_path_end_of(c, n, reach, P->f, nullptr);
+        return !brk && cc::return_path_end_of(c, n, reach, path->f, nullptr);
     }
 }
 
@@ -675,21 +678,22 @@ static void return_path_report(cc::Context *c, uint32_t body,
                                cc::ReturnPathReachState *f, pp::DiagRecord *d,
                                uint32_t rbrace, const cc::Sym *y)
 {
-    cc::ReturnPath P = {.f = f};
+    cc::ReturnPath path = {.f = f};
     std::array<char, 160> buf;
     int i = 0;
 
     f->sw = false;
-    if (!cc::return_path_walk(c, body, true, false, &P) || P.fail || !P.n)
+    if (!cc::return_path_walk(c, body, true, false, &path) || path.fail ||
+        !path.n)
         return;
     std::sort(
-        P.st, P.st + P.n,
+        path.st, path.st + path.n,
         [](const cc::ReturnPathStep &left, const cc::ReturnPathStep &right) {
             return cc::return_path_step_at(left) <
                    cc::return_path_step_at(right);
         });
-    for (i = 0; i < P.n; i++) {
-        const cc::ReturnPathStep *s = &P.st[static_cast<size_t>(i)];
+    for (i = 0; i < path.n; i++) {
+        const cc::ReturnPathStep *s = &path.st[static_cast<size_t>(i)];
 
         if (s->te > s->tb) {
             size_t len = 0;

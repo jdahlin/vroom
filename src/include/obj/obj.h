@@ -482,17 +482,20 @@ int pcrel_resolves_locally(obj::ElfObj *o, const obj::ElfSym *y);
  * any other section but .text); coff_finish writes .pdata.  The functions return 0 or a message (MC's
  * wording) and change nothing on error.
  */
-enum {
-    SehPushNonvol = 0,
-    SehAllocLarge = 1,
-    SehAllocSmall = 2,
-    SehSetFpreg = 3,
-    SehSaveNonvol = 4,
-    SehSaveNonvolFar = 5,
-    SehSaveXmm128 = 8,
-    SehSaveXmm128Far = 9,
-    SehPushMachframe = 10
-};
+/* Microsoft, "x64 exception handling": the names are the page's (UNWIND_OP_CODES, the UNW_FLAG_
+   values), https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64 */
+inline constexpr uint8_t UWOP_PUSH_NONVOL = 0;
+inline constexpr uint8_t UWOP_ALLOC_LARGE = 1;
+inline constexpr uint8_t UWOP_ALLOC_SMALL = 2;
+inline constexpr uint8_t UWOP_SET_FPREG = 3;
+inline constexpr uint8_t UWOP_SAVE_NONVOL = 4;
+inline constexpr uint8_t UWOP_SAVE_NONVOL_FAR = 5;
+inline constexpr uint8_t UWOP_SAVE_XMM128 = 8;
+inline constexpr uint8_t UWOP_SAVE_XMM128_FAR = 9;
+inline constexpr uint8_t UWOP_PUSH_MACHFRAME = 10;
+/* (the spec's UNW_FLAG_EHANDLER and UHANDLER, which <winnt.h> defines as macros) */
+inline constexpr uint8_t UNW_FLAG_EHANDLER_VALUE = 0x01;
+inline constexpr uint8_t UNW_FLAG_UHANDLER_VALUE = 0x02;
 const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym,
                           uint32_t label);
 /* .seh_pushreg reg; .seh_stackalloc size; .seh_setframe reg, off; .seh_savereg reg, off;

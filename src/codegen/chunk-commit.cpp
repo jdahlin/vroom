@@ -15,9 +15,9 @@
 namespace codegen
 {
 
-VPRIV int codegen_commit_fail(CodegenCommitContext *R, const char *msg)
+VPRIV int codegen_commit_fail(CodegenCommitContext *context, const char *msg)
 {
-    obj::elf_error(R->object, "%s", msg);
+    obj::elf_error(context->object, "%s", msg);
     return -1;
 }
 
@@ -60,31 +60,34 @@ VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n)
 }
 
 /* the assembler's symbol for a reference (named as the printer names it) */
-VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *R, uint32_t ref)
+VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *context,
+                                          uint32_t ref)
 {
     uint32_t *slot = nullptr, i = CODEGEN_REFERENCE_INDEX(ref), y = 0;
 
     switch (CODEGEN_REFERENCE_KIND(ref)) {
     case CodegenReferenceSymbol:
-        slot =
-            &R->symbol_cache[codegen_symbol_canonical(R->compile_context, i)];
+        slot = &context->symbol_cache[codegen_symbol_canonical(
+            context->compile_context, i)];
         break;
     case CodegenReferenceString:
-        slot = &R->string_cache[i];
+        slot = &context->string_cache[i];
         break;
     case CodegenReferenceLabel:
-        slot = &R->label_cache[i];
+        slot = &context->label_cache[i];
         break;
     }
     if (slot && *slot)
         return *slot;
-    R->name_buffer.n = 0;
-    codegen_reference_name_append(R->compile_context, &R->name_buffer, ref);
+    context->name_buffer.n = 0;
+    codegen_reference_name_append(context->compile_context,
+                                  &context->name_buffer, ref);
     /* codegen_reference_name_append quotes non-ASCII x86 symbols for the text printer. */
-    bool quoted = R->name_buffer.n >= 2 && R->name_buffer.p[0] == '"' &&
-                  R->name_buffer.p[R->name_buffer.n - 1] == '"';
-    y = as::symbol_by_name(R->assembler, R->name_buffer.p + quoted,
-                           R->name_buffer.n - 2 * quoted);
+    bool quoted = context->name_buffer.n >= 2 &&
+                  context->name_buffer.p[0] == '"' &&
+                  context->name_buffer.p[context->name_buffer.n - 1] == '"';
+    y = as::symbol_by_name(context->assembler, context->name_buffer.p + quoted,
+                           context->name_buffer.n - 2 * quoted);
     if (slot)
         *slot = y;
     return y;
@@ -97,14 +100,14 @@ static void codegen_commit_zero_append(obj::ElfObj *o, uint32_t frag,
         obj::elf_fill(o, frag, n, 0);
 }
 
-static int codegen_commit_data(CodegenCommitContext *R,
+static int codegen_commit_data(CodegenCommitContext *context,
                                const CodegenDataHeader *h)
 {
     const auto *rel = reinterpret_cast<const CodegenItemRelocation *>(h + 1);
     const auto *d =
         reinterpret_cast<const uint8_t *>(rel + h->relocation_count);
-    obj::ElfObj *o = R->object;
-    uint32_t frag = as::fragment_current(R->assembler);
+    obj::ElfObj *o = context->object;
+    uint32_t frag = as::fragment_current(context->assembler);
     uint64_t at = 0;
 
     if (!h->size)
@@ -146,13 +149,15 @@ static int codegen_commit_data(CodegenCommitContext *R,
             uint64_t off = obj::elf_frag(o, frag)->size;
             uint8_t *p = obj::elf_grow(o, frag, sz);
             obj::ElfVal v = as::symbol_value(
-                R->assembler, codegen_commit_symbol_find(R, rel[k].reference),
+                context->assembler,
+                codegen_commit_symbol_find(context, rel[k].reference),
                 rel[k].addend);
 
             if (rel[k].subtrahend) {
                 obj::ElfVal s = as::symbol_value(
-                    R->assembler,
-                    codegen_commit_symbol_find(R, rel[k].subtrahend - 1), 0);
+                    context->assembler,
+                    codegen_commit_symbol_find(context, rel[k].subtrahend - 1),
+                    0);
 
                 v.sub = s.add, v.c -= s.c;
             }
@@ -165,7 +170,7 @@ static int codegen_commit_data(CodegenCommitContext *R,
                 uint32_t kind = RAarch64Abs64;
                 if (rel[k].image_relative)
                     kind = RVccCoffImgrel32;
-                else if (!CODEGEN_IS_X64(R->compile_context)) {
+                else if (!CODEGEN_IS_X64(context->compile_context)) {
                     if (sz == 4)
                         kind = RAarch64Abs32;
                 } else if (sz == 1)
@@ -184,12 +189,13 @@ static int codegen_commit_data(CodegenCommitContext *R,
     return 0;
 }
 
-static int codegen_commit_symbol_header(CodegenCommitContext *R,
+static int codegen_commit_symbol_header(CodegenCommitContext *context,
                                         const CodegenSymbolHeader *h)
 {
-    obj::ElfObj *o = R->object;
+    obj::ElfObj *o = context->object;
     uint32_t y = codegen_commit_symbol_find(
-                 R, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, h->symbol)),
+                 context,
+                 CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, h->symbol)),
              frag = 0;
 
     if (h->bind) {
@@ -202,15 +208,15 @@ static int codegen_commit_symbol_header(CodegenCommitContext *R,
         obj::elf_vis(o, y, h->visibility);
         obj::elf_symp(o, y)->flags &= ~obj::EsymTemp;
     }
-    frag = as::fragment_current(R->assembler);
-    if (CODEGEN_IS_X64(R->compile_context)) {
+    frag = as::fragment_current(context->assembler);
+    if (CODEGEN_IS_X64(context->compile_context)) {
         /* x86 alignment participates in branch relaxation, including when
 		 * an earlier branch has split the current subsection into frags. */
-        R->name_buffer.n = 0;
-        common::vtext_format_append(&R->name_buffer, "\t.p2align %u\n",
+        context->name_buffer.n = 0;
+        common::vtext_format_append(&context->name_buffer, "\t.p2align %u\n",
                                     h->alignment_log2);
-        if (as::snippet_assemble(R->assembler, R->name_buffer.p,
-                                 R->name_buffer.n))
+        if (as::snippet_assemble(context->assembler, context->name_buffer.p,
+                                 context->name_buffer.n))
             return -1;
     } else
         obj::elf_align(o, frag, h->alignment_log2,
@@ -225,37 +231,40 @@ static int codegen_commit_symbol_header(CodegenCommitContext *R,
         type = obj::SttObject;
     }
     obj::elf_type(o, y, type);
-    if (as::label_define_symbol(R->assembler, y))
+    if (as::label_define_symbol(context->assembler, y))
         return -1;
-    if (!h->is_function || !R->compile_context->o->debug)
+    if (!h->is_function || !context->compile_context->o->debug)
         return 0;
-    R->name_buffer.n = 0;
-    codegen::function_begin_append(R->compile_context, &R->name_buffer,
-                                   h->symbol);
-    return as::label_define_symbol(
-        R->assembler,
-        as::symbol_by_name(R->assembler, R->name_buffer.p, R->name_buffer.n));
+    context->name_buffer.n = 0;
+    codegen::function_begin_append(context->compile_context,
+                                   &context->name_buffer, h->symbol);
+    return as::label_define_symbol(context->assembler,
+                                   as::symbol_by_name(context->assembler,
+                                                      context->name_buffer.p,
+                                                      context->name_buffer.n));
 }
 
-static int codegen_commit_function_end(CodegenCommitContext *R, uint32_t s)
+static int codegen_commit_function_end(CodegenCommitContext *context,
+                                       uint32_t s)
 {
-    obj::ElfObj *o = R->object;
+    obj::ElfObj *o = context->object;
     uint32_t y = codegen_commit_symbol_find(
-                 R, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s)),
+                 context, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s)),
              l = 0;
     obj::ElfVal a, b;
 
-    R->name_buffer.n = 0;
-    common::vtext_string_append(&R->name_buffer, ".Lfe");
-    common::vtext_unsigned_append(&R->name_buffer, s);
-    l = as::symbol_by_name(R->assembler, R->name_buffer.p, R->name_buffer.n);
-    if (as::label_define_symbol(R->assembler, l))
+    context->name_buffer.n = 0;
+    common::vtext_string_append(&context->name_buffer, ".Lfe");
+    common::vtext_unsigned_append(&context->name_buffer, s);
+    l = as::symbol_by_name(context->assembler, context->name_buffer.p,
+                           context->name_buffer.n);
+    if (as::label_define_symbol(context->assembler, l))
         return -1;
     /* .size s, .Lfe<s>-s: the operands as the expression parser sees them, then folded */
-    a = as::symbol_value(R->assembler, l, 0);
-    b = as::symbol_value(R->assembler, y, 0);
+    a = as::symbol_value(context->assembler, l, 0);
+    b = as::symbol_value(context->assembler, y, 0);
     if (a.sub || b.sub || (!b.add && b.c))
-        return codegen_commit_fail(R, "vcc: unexpected .size operands");
+        return codegen_commit_fail(context, "vcc: unexpected .size operands");
     {
         obj::ElfVal v = {.add = a.add, .sub = b.add, .c = a.c - b.c};
         obj::ElfSym *x = v.add ? obj::elf_symp(o, v.add) : nullptr,
@@ -280,7 +289,8 @@ static int codegen_commit_function_end(CodegenCommitContext *R, uint32_t s)
 }
 
 /* replay one chunk's items */
-VPRIV int codegen_commit_chunk(CodegenCommitContext *R, const char *p, size_t n)
+VPRIV int codegen_commit_chunk(CodegenCommitContext *context, const char *p,
+                               size_t n)
 {
     const char *e = p + n;
 
@@ -291,38 +301,40 @@ VPRIV int codegen_commit_chunk(CodegenCommitContext *R, const char *p, size_t n)
 
         switch (it->kind) {
         case CodegenItemText:
-            r = as::snippet_assemble(R->assembler, q, it->length);
+            r = as::snippet_assemble(context->assembler, q, it->length);
             break;
         case CodegenItemX64:
-            r = x64_function_commit(R, q, it->length);
+            r = x64_function_commit(context, q, it->length);
             break;
         case CodegenItemCode:
             r = a64_function_commit(
-                R, reinterpret_cast<const CodegenCodeHeader *>(q));
+                context, reinterpret_cast<const CodegenCodeHeader *>(q));
             break;
         case CodegenItemData:
             r = codegen_commit_data(
-                R, reinterpret_cast<const CodegenDataHeader *>(q));
+                context, reinterpret_cast<const CodegenDataHeader *>(q));
             break;
         case CodegenItemLabel:
             r = as::label_define_symbol(
-                R->assembler, codegen_commit_symbol_find(
-                                  R, *reinterpret_cast<const uint32_t *>(q)));
+                context->assembler,
+                codegen_commit_symbol_find(
+                    context, *reinterpret_cast<const uint32_t *>(q)));
             break;
         case CodegenItemSymbolHeader:
             r = codegen_commit_symbol_header(
-                R, reinterpret_cast<const CodegenSymbolHeader *>(q));
+                context, reinterpret_cast<const CodegenSymbolHeader *>(q));
             break;
         case CodegenItemFunctionEnd:
             r = codegen_commit_function_end(
-                R, *reinterpret_cast<const uint32_t *>(q));
+                context, *reinterpret_cast<const uint32_t *>(q));
             break;
         case CodegenItemObjectSize: {
             const auto *z = reinterpret_cast<const CodegenObjectSize *>(q);
             obj::ElfSym *y = obj::elf_symp(
-                R->object, codegen_commit_symbol_find(
-                               R, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                                         z->symbol)));
+                context->object,
+                codegen_commit_symbol_find(
+                    context,
+                    CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, z->symbol)));
 
             y->size = z->size;
             y->flags &= ~obj::EsymSizeExpr;
@@ -330,13 +342,15 @@ VPRIV int codegen_commit_chunk(CodegenCommitContext *R, const char *p, size_t n)
         }
         case CodegenItemBytes:
             if (it->length) {
-                obj::elf_data(R->object, as::fragment_current(R->assembler));
-                obj::elf_bytes(R->object, as::fragment_current(R->assembler), q,
+                obj::elf_data(context->object,
+                              as::fragment_current(context->assembler));
+                obj::elf_bytes(context->object,
+                               as::fragment_current(context->assembler), q,
                                it->length);
             }
             break;
         }
-        if (r || R->object->has_err || as::is_failed(R->assembler))
+        if (r || context->object->has_err || as::is_failed(context->assembler))
             return -1;
         p = q + ((it->length + 7) & ~7u);
     }

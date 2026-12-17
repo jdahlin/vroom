@@ -238,7 +238,7 @@ at E2 (needs clang++ and qemu, which CI has).
   one LSDA module: type table in first-use order (indirect pc-relative
   sdata4, cells in `.data.rel.ro`), an action chain per call site (catch
   types innermost first up to the first `catch (...)`, then a filter-0
-  record if a cleanup runs on the way), `codegen_eh_vir_action` for VIR's
+  record if a cleanup runs on the way), `codegen_eh_vir_action_record` for VIR's
   landingpad clauses.  VIR: landingpad clauses from the chain, selector
   variable, `proj 1` in x1/rdx, `ehtypeid` lowered to the index,
   catch-all pads no longer special.  Found on the way: C++'s personality

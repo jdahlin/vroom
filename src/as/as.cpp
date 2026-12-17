@@ -1073,7 +1073,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         return as::directive_dispatch(a, w, w.text + w.length, e);
     int generated = (a->gen_dwarf) && as::gen_dwarf_instruction(a);
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     if (a->object->machine == obj::EmX8664) {
         int r = as::x64_as_instruction_assemble(a, w.text, e, w.length);
         if (generated && !r)
@@ -1367,11 +1367,11 @@ int as_end(as::Context *a)
     if (!a->failed && a->variable_item_count)
         as::variable_items_finish(a);
     if (!a->failed && a->frame_description_count)
-        as::cfi_frame_emit(a);
+        as::eh_frame_emit(a);
     if (!a->failed && a->gen_dwarf)
         as::gen_dwarf_finish(a);
     if (!a->failed && a->dwarf_table_is_due)
-        as::dwarf_line_finish(a);
+        as::dwarf_line_program_finish(a);
     if (!a->failed && a->symver_count)
         as::symver_finish(a);
     if (!a->failed && a->addrsig_symbol_count) {

@@ -6,13 +6,13 @@ namespace codegen
 
 VPRIV uint32_t x64_tail_ref(const CodegenContext *e)
 {
-    const X64LoweringContext *X = e->x64_context;
+    const X64LoweringContext *context = e->x64_context;
 
     /* Only the common return label may follow this slice's terminal marker. */
-    for (uint32_t k = X->record_count; k-- > 0;)
-        if (X->records[k].opcode != X64OpLabel) {
-            if (X->records[k].opcode == X64OpTail) {
-                return X->records[k].reference;
+    for (uint32_t k = context->record_count; k-- > 0;)
+        if (context->records[k].opcode != X64OpLabel) {
+            if (context->records[k].opcode == X64OpTail) {
+                return context->records[k].reference;
             }
             return 0;
         }

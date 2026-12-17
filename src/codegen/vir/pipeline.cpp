@@ -56,24 +56,27 @@ static void virbuild_empty_blocks_thread(CodegenContext *e)
    one filled, the address-taken labels, the joins */
 VPRIV bool virbuild_function_finish(CodegenContext *e)
 {
-    VirbuildContext *V = e->vir_builder;
+    VirbuildContext *context = e->vir_builder;
     cc::Context *c = e->compile_context;
-    vir::Function *f = &V->f;
+    vir::Function *f = &context->f;
 
-    if (V->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
+    if (context
+            ->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
         f->flags |= vir::VirFunctionFlagEh;
         f->personality = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                                 c->eh_personality_sym);
     }
-    f->signature = V->function_signature;
+    f->signature = context->function_signature;
     codegen::debug_locals_in_memory(e);
-    V->current_block = VIRBUILD_BLOCK_NONE; /* (no more records) */
-    if (V->indirect_count && V->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
-        uint32_t list = f->insns[f->blocks[V->indirect_dispatch].first +
-                                 f->blocks[V->indirect_dispatch].insn_count - 1]
-                            .c;
+    context->current_block = VIRBUILD_BLOCK_NONE; /* (no more records) */
+    if (context->indirect_count &&
+        context->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
+        uint32_t list =
+            f->insns[f->blocks[context->indirect_dispatch].first +
+                     f->blocks[context->indirect_dispatch].insn_count - 1]
+                .c;
 
-        for (uint32_t k = 0; k < V->indirect_count; k++)
+        for (uint32_t k = 0; k < context->indirect_count; k++)
             f->blocks[f->extra[list + 1 + k]].flags |= vir::VirBlockFlagAddr;
     }
     /* a label nothing defines: its block is reached by nothing, and canon drops it */
@@ -97,7 +100,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     }
     virbuild_empty_blocks_thread(e);
     /* the joins' predecessors, and what is reached where that matters */
-    bool check = unfilled || V->indirect_count;
+    bool check = unfilled || context->indirect_count;
 
     if (check) {
         if (!vir::dominators_build(f))
@@ -112,12 +115,13 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
 
             if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
                 virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
-            if (!reached && V->indirect_count && b == V->indirect_dispatch)
+            if (!reached && context->indirect_count &&
+                b == context->indirect_dispatch)
                 virbuild_fail(e, VIRBUILD_FAILURE(label_address));
         }
     for (auto &block : common::vspan(f->blocks, f->block_count))
         block.pad = 0;
-    V->is_walked = true;
+    context->is_walked = true;
     return virbuild_joins_store(e) && !vir::is_failed();
 }
 

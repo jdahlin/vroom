@@ -258,7 +258,7 @@ enum {
 };
 VPRIV void rp_snap(CodegenContext *e);
 VPRIV void rp_count(CodegenContext *e, int pass);
-VPRIV void rp_print(CodegenUnit *E);
+VPRIV void rp_print(CodegenUnit *unit);
 /* a counter increment behind the statistics flag: without the switch, one untaken branch */
 #define A64_RECORD_PASS_BEGIN(e)                                               \
     do {                                                                       \

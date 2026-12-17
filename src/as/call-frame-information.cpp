@@ -6,11 +6,21 @@
  * written once, by as_cfi_frame_emit from as_end, after variable items are relaxed, because FDE
  * ranges are label differences that need the final layout.  Errors (an unfinished .cfi_startproc,
  * CFI across sections, more than 8 distinct CIEs, .debug_frame) fail the assembly.  DWARF register
- * numbers follow the object's machine (arm64 or x86-64). */
+ * numbers follow the object's machine (arm64 or x86-64).
+ *
+ * The directives: https://sourceware.org/binutils/docs/as/CFI-directives.html
+ * The CIE and FDE fields and the DW_CFA_ instructions: DWARF5 6.4.1, 6.4.2 and 7.24
+ *   (https://dwarfstd.org/doc/DWARF5.pdf)
+ * .eh_frame's differences from .debug_frame (CIE_id 0, the FDE's CIE_pointer relative, the 'z'
+ *   augmentation, DW_EH_PE_ pointers): Linux Standard Base Core, "Exception Frames",
+ *   https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/ehframechpt.html
+ * DWARF register numbers: x86-64 psABI https://gitlab.com/x86-psABIs/x86-64-ABI ; arm64
+ *   https://github.com/ARM-software/abi-aa/blob/main/aadwarf64/aadwarf64.rst */
 #include "port/strings.h"
 #include <array>
 #include "common/literal.h"
 #include "as-internal.h"
+#include "common/dwarf.h"
 #include "common/span.h"
 
 namespace as
@@ -18,6 +28,8 @@ namespace as
 
 /* ---------------------------------------------------------------- CFI */
 
+/* the recorded directives, each named after its .cfi_ directive; eh_frame_emit picks the
+   DW_CFA_ instruction */
 enum {
     AsCfiDefCfa,
     AsCfiDefCfaOffset,
@@ -36,7 +48,8 @@ enum {
 };
 
 /* a DWARF register: x0-x30/w0-w30, sp/wsp, fp, lr, v/b/h/s/d/q 0-31 (64+), or a number */
-/* x86-64's DWARF register numbers (the SysV psABI's) */
+/* x86-64's DWARF register numbers (the SysV psABI's)
+   DWARF register numbers: x86-64 psABI, figure "DWARF Register Number Mapping" */
 static int cfi_register_x64_parse(const char *s, size_t n)
 {
     static std::array<const char *const, 17> nm = {
@@ -60,6 +73,7 @@ static int cfi_register_x64_parse(const char *s, size_t n)
     return -1;
 }
 
+/* DWARF register numbers: x86-64 psABI; arm64: aadwarf64 4.1 */
 static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
                               uint32_t *r)
 {
@@ -160,6 +174,7 @@ static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
     return c;
 }
 
+/* the .cfi_ directives: https://sourceware.org/binutils/docs/as/CFI-directives.html */
 VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
                         const char *e)
 {
@@ -217,9 +232,9 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         f->start = as::label_temporary_define(a);
         f->first_instruction = a->cfi_instruction_count;
         if (a->object->machine == obj::EmX8664) {
-            f->return_register = 16;
+            f->return_address_register = 16;
         } else {
-            f->return_register = 30;
+            f->return_address_register = 30;
         }
         a->in_frame_description = 1;
         return 0;
@@ -241,8 +256,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_personality") ||
         AS_CFI_DIRECTIVE_IS("cfi_lsda")) {
-        /* .cfi_personality ENCODING, SYMBOL and .cfi_lsda ENCODING, SYMBOL: pc-relative sdata4 (0x1b), the
-		   personality indirect too (0x9b) */
+        /* .cfi_personality ENCODING, SYMBOL and .cfi_lsda ENCODING, SYMBOL: DW_EH_PE_pcrel | DW_EH_PE_sdata4, the
+		   personality DW_EH_PE_indirect too */
         int is_lsda = AS_CFI_DIRECTIVE_IS("cfi_lsda");
         int64_t enc;
         as::Value v;
@@ -254,7 +269,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         p = as::whitespace_skip(p + 1, e);
         if (as::expression_value_parse(a, &p, e, &v))
             return -1;
-        if ((enc & 0x7f) != 0x1b)
+        if ((enc & 0x7f) != (dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4))
             return as::error_report(
                 a, "unsupported pointer encoding (only pc-relative sdata4)");
         if (is_lsda)
@@ -271,7 +286,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_return_column"))
-        return as::cfi_register_parse(a, &p, e, &f->return_register);
+        return as::cfi_register_parse(a, &p, e, &f->return_address_register);
     if (AS_CFI_DIRECTIVE_IS("cfi_remember_state")) {
         as::cfi_instruction_push(a, as::AsCfiRemember);
         return 0;
@@ -357,8 +372,10 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
 }
 
 /* .eh_frame as MC's FrameEmitterImpl writes it: per FDE, its CIE first when
- * it is new; entries padded to 4 with DW_CFA_nop */
-VPRIV void cfi_frame_emit(as::Context *a)
+ * it is new; entries padded to 4 with DW_CFA_nop
+   DWARF5 6.4.1 (CIE and FDE), 6.4.2 (instructions: 6.4.2.1 row creation, 6.4.2.2 CFA,
+   6.4.2.3 register rules, 6.4.2.4 row state) */
+VPRIV void eh_frame_emit(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     if (a->in_frame_description) {
@@ -369,11 +386,11 @@ VPRIV void cfi_frame_emit(as::Context *a)
         return;
     int x86 = o->machine == obj::EmX8664, coff = o->format == obj::ObjCoff;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
-    int daf;
+    int data_alignment_factor;
     if (x86 && !coff) {
-        daf = -8;
+        data_alignment_factor = -8;
     } else {
-        daf = -4;
+        data_alignment_factor = -4;
     }
     uint32_t sec;
     if (coff) {
@@ -453,7 +470,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
             encodings |= f->lsda_encoding;
         uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
                        static_cast<uint32_t>(f->is_simple) << 29 |
-                       f->return_register << 1 | f->uses_b_key;
+                       f->return_address_register << 1 | f->uses_b_key;
         rank[i] = personality << 47 | encodings << 31 | key;
         uint32_t k = i;
         while (k > 0 && rank[ord[k - 1]] > rank[i]) {
@@ -467,7 +484,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
         as::FrameDescription *f = &a->frame_descriptions[i];
         uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
                        static_cast<uint32_t>(f->is_simple) << 29 |
-                       f->return_register << 1 | f->uses_b_key;
+                       f->return_address_register << 1 | f->uses_b_key;
         uint32_t ci;
         for (ci = 0; ci < ncie; ci++)
             if (cies[ci].key == key &&
@@ -491,10 +508,12 @@ VPRIV void cfi_frame_emit(as::Context *a)
                 cies[ncie].personality = 0;
             }
             ncie++;
+            /* the CIE (DWARF5 6.4.1): length (patched below), CIE_id,
+               version, augmentation */
             size_t st = b.n;
             b.n += 4;
             memset(b.p + b.n, 0, 4);
-            b.n += 4;       /* CIE id */
+            b.n += 4;       /* CIE_id: 0 in .eh_frame */
             b.p[b.n++] = 1; /* version */
             b.p[b.n++] = 'z';
             if (f->has_personality)
@@ -507,9 +526,11 @@ VPRIV void cfi_frame_emit(as::Context *a)
             if (f->uses_b_key)
                 b.p[b.n++] = 'B';
             b.p[b.n++] = 0;
-            as::leb128_unsigned_append(&b, 1);
-            as::leb128_signed_append(&b, daf);
-            b.p[b.n++] = static_cast<uint8_t>(f->return_register);
+            as::leb128_unsigned_append(&b, 1); /* code_alignment_factor */
+            as::leb128_signed_append(&b, data_alignment_factor);
+            /* return_address_register */
+            b.p[b.n++] = static_cast<uint8_t>(f->return_address_register);
+            /* augmentation_data_length, augmentation_data */
             as::leb128_unsigned_append(&b, 1u + (f->has_personality ? 5 : 0) +
                                                (f->has_lsda ? 1 : 0));
             if (f->has_personality) { /* P: its encoding, then the pointer */
@@ -521,32 +542,36 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
             if (f->has_lsda)
                 b.p[b.n++] = f->lsda_encoding; /* L */
-            if (coff) {
-                b.p[b.n++] = 0;
+            if (coff) { /* R: the encoding of initial_location */
+                b.p[b.n++] = dwarf::DW_EH_PE_absptr;
             } else {
-                b.p[b.n++] = 0x1b;
-            } /* R: absptr / pcrel sdata4 */
+                b.p[b.n++] = dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4;
+            }
+            /* initial_instructions */
             if (!f->is_simple &&
                 x86) { /* cfa = rsp + 8, the return address at cfa - 8 */
-                b.p[b.n++] = 0x0c;
+                b.p[b.n++] = dwarf::DW_CFA_def_cfa;
                 as::leb128_unsigned_append(&b, 7);
                 as::leb128_unsigned_append(&b, 8);
-                b.p[b.n++] = 0x80 | 16;
-                as::leb128_unsigned_append(&b, static_cast<uint64_t>(8 / -daf));
+                b.p[b.n++] = dwarf::DW_CFA_offset | 16;
+                as::leb128_unsigned_append(
+                    &b, static_cast<uint64_t>(8 / -data_alignment_factor));
             } else if (!f->is_simple) {
-                b.p[b.n++] = 0x0c;
+                b.p[b.n++] = dwarf::DW_CFA_def_cfa;
                 as::leb128_unsigned_append(&b, 31);
                 as::leb128_unsigned_append(&b, 0);
             }
             while ((b.n - st) & 3)
-                b.p[b.n++] = 0;
+                b.p[b.n++] = dwarf::DW_CFA_nop;
             auto len = static_cast<uint32_t>(b.n - st - 4);
             memcpy(b.p + st, &len, 4);
         }
+        /* the FDE: length, CIE_pointer, initial_location, address_range,
+           augmentation_data, instructions */
         size_t st = b.n;
         b.n += 4;
-        auto cptr = static_cast<uint32_t>(b.n - cies[ci].off);
-        memcpy(b.p + b.n, &cptr, 4);
+        auto cie_pointer = static_cast<uint32_t>(b.n - cies[ci].off);
+        memcpy(b.p + b.n, &cie_pointer, 4);
         b.n += 4;
         size_t pcb = b.n;
         size_t selected;
@@ -560,7 +585,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
             b.n += 16;
         } else {
             b.n += 8;
-        } /* pc_begin, pc_range: fixups */
+        } /* initial_location, address_range: fixups */
         uint64_t selected_2;
         if (f->has_lsda) {
             selected_2 = 4;
@@ -600,16 +625,17 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
             if (d) {
                 if (d < 0x40)
-                    b.p[b.n++] = static_cast<uint8_t>(0x40 | d);
+                    b.p[b.n++] =
+                        static_cast<uint8_t>(dwarf::DW_CFA_advance_loc | d);
                 else if (d <= 0xff) {
-                    b.p[b.n++] = 2;
+                    b.p[b.n++] = dwarf::DW_CFA_advance_loc1;
                     b.p[b.n++] = static_cast<uint8_t>(d);
                 } else if (d <= 0xffff) {
-                    b.p[b.n++] = 3;
+                    b.p[b.n++] = dwarf::DW_CFA_advance_loc2;
                     b.p[b.n++] = static_cast<uint8_t>(d);
                     b.p[b.n++] = static_cast<uint8_t>(d >> 8);
                 } else {
-                    b.p[b.n++] = 4;
+                    b.p[b.n++] = dwarf::DW_CFA_advance_loc4;
                     auto d4 = static_cast<uint32_t>(d);
                     memcpy(b.p + b.n, &d4, 4);
                     b.n += 4;
@@ -618,7 +644,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
             switch (c->operation) {
             case as::AsCfiDefCfa:
-                b.p[b.n++] = 0x0c;
+                b.p[b.n++] = dwarf::DW_CFA_def_cfa;
                 as::leb128_unsigned_append(&b, c->register_first);
                 cfa = c->offset;
                 as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
@@ -633,11 +659,11 @@ VPRIV void cfi_frame_emit(as::Context *a)
                     cfa = c->offset;
                 }
             }
-                b.p[b.n++] = 0x0e;
+                b.p[b.n++] = dwarf::DW_CFA_def_cfa_offset;
                 as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
                 break;
             case as::AsCfiDefCfaRegister:
-                b.p[b.n++] = 0x0d;
+                b.p[b.n++] = dwarf::DW_CFA_def_cfa_register;
                 as::leb128_unsigned_append(&b, c->register_first);
                 break;
             case as::AsCfiOffset:
@@ -648,16 +674,17 @@ VPRIV void cfi_frame_emit(as::Context *a)
                         static_cast<uint64_t>(v) -
                         static_cast<uint64_t>(
                             cfa)); /* (wraps on absurd input) */
-                v /= daf;
+                v /= data_alignment_factor;
                 if (v < 0) {
-                    b.p[b.n++] = 0x11;
+                    b.p[b.n++] = dwarf::DW_CFA_offset_extended_sf;
                     as::leb128_unsigned_append(&b, c->register_first);
                     as::leb128_signed_append(&b, v);
                 } else if (c->register_first < 64) {
-                    b.p[b.n++] = static_cast<uint8_t>(0x80 | c->register_first);
+                    b.p[b.n++] = static_cast<uint8_t>(dwarf::DW_CFA_offset |
+                                                      c->register_first);
                     as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
                 } else {
-                    b.p[b.n++] = 0x05;
+                    b.p[b.n++] = dwarf::DW_CFA_offset_extended;
                     as::leb128_unsigned_append(&b, c->register_first);
                     as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
                 }
@@ -665,33 +692,34 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
             case as::AsCfiRestore:
                 if (c->register_first < 64)
-                    b.p[b.n++] = static_cast<uint8_t>(0xc0 | c->register_first);
+                    b.p[b.n++] = static_cast<uint8_t>(dwarf::DW_CFA_restore |
+                                                      c->register_first);
                 else {
-                    b.p[b.n++] = 0x06;
+                    b.p[b.n++] = dwarf::DW_CFA_restore_extended;
                     as::leb128_unsigned_append(&b, c->register_first);
                 }
                 break;
             case as::AsCfiUndefined:
-                b.p[b.n++] = 0x07;
+                b.p[b.n++] = dwarf::DW_CFA_undefined;
                 as::leb128_unsigned_append(&b, c->register_first);
                 break;
             case as::AsCfiSame:
-                b.p[b.n++] = 0x08;
+                b.p[b.n++] = dwarf::DW_CFA_same_value;
                 as::leb128_unsigned_append(&b, c->register_first);
                 break;
             case as::AsCfiRegister:
-                b.p[b.n++] = 0x09;
+                b.p[b.n++] = dwarf::DW_CFA_register;
                 as::leb128_unsigned_append(&b, c->register_first);
                 as::leb128_unsigned_append(&b, c->register_second);
                 break;
             case as::AsCfiRemember:
-                b.p[b.n++] = 0x0a;
+                b.p[b.n++] = dwarf::DW_CFA_remember_state;
                 break;
             case as::AsCfiRestoreState:
-                b.p[b.n++] = 0x0b;
+                b.p[b.n++] = dwarf::DW_CFA_restore_state;
                 break;
             case as::AsCfiNegateRa:
-                b.p[b.n++] = 0x2d;
+                b.p[b.n++] = dwarf::DW_CFA_AARCH64_negate_ra_state;
                 break;
             case as::AsCfiEscape:
                 memcpy(b.p + b.n, c->escape_bytes,
@@ -701,7 +729,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
         }
         while ((b.n - st) & 3)
-            b.p[b.n++] = 0;
+            b.p[b.n++] = dwarf::DW_CFA_nop;
         if (oi == a->frame_description_count - 1)
             while (b.n & 7)
                 b.p[b.n++] = 0; /* the section ends 8-aligned (MC) */

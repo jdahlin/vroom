@@ -1417,22 +1417,23 @@ fast:
     ENSURE((p >> 6) + 1);
     {
         /* N: [A-Za-z0-9_$.], P: punctuator characters and '.' */
-        const uint64_t N = lex::mask_window(m[LEX_MASK_IDENTIFIER], p),
-                       W = lex::mask_window(m[LEX_MASK_WHITESPACE], p),
-                       NL = lex::mask_window(m[LEX_MASK_NEWLINE], p);
-        const uint64_t D = lex::mask_window(m[LEX_MASK_DIGIT], p),
-                       P = lex::mask_window(m[LEX_MASK_PREFIX], p), DOT = N & P;
-        const uint64_t PR = lex::mask_window(m[LEX_MASK_PAIR], p);
+        const uint64_t n_value = lex::mask_window(m[LEX_MASK_IDENTIFIER], p),
+                       w_value = lex::mask_window(m[LEX_MASK_WHITESPACE], p),
+                       nl = lex::mask_window(m[LEX_MASK_NEWLINE], p);
+        const uint64_t d = lex::mask_window(m[LEX_MASK_DIGIT], p),
+                       p_value = lex::mask_window(m[LEX_MASK_PREFIX], p),
+                       dot = n_value & p_value;
+        const uint64_t pr = lex::mask_window(m[LEX_MASK_PAIR], p);
         /* the bits past the valid ones are an X: the window is 57..64 bytes */
         const unsigned valid = 64 - static_cast<unsigned>(p & 7);
-        uint64_t X =
+        uint64_t x =
             lex::mask_window(m[LEX_MASK_HANDLER], p) | ~(~0ull >> (p & 7));
         /* pp-numbers: from a digit starting a run of [A-Za-z0-9_$.], or
 		 * from a '.' before a digit, to the end of that run */
-        const uint64_t A = (D & ~(N << 1)) | (DOT & (D >> 1));
-        const uint64_t NUM = (N & ~(N + A)) | A;
-        const uint64_t IDp = N & ~(NUM | P);
-        const uint64_t NS = lex::mask_window(m[LEX_MASK_SIGN_NEXT], p);
+        const uint64_t a_value = (d & ~(n_value << 1)) | (dot & (d >> 1));
+        const uint64_t num = (n_value & ~(n_value + a_value)) | a_value;
+        const uint64_t idp = n_value & ~(num | p_value);
+        const uint64_t ns = lex::mask_window(m[LEX_MASK_SIGN_NEXT], p);
 
         /*
 		 * Left to the handlers (besides the X of lex_bytes_classify(), which has
@@ -1440,17 +1441,17 @@ fast:
 		 * overlapping pairs (<<=, ->=) and a number before + or -: in
 		 * 1e+5 the sign belongs to it (numbers before a sign are rare).
 		 */
-        X |= (PR & (PR >> 1)) | (NS & NUM);
+        x |= (pr & (pr >> 1)) | (ns & num);
 
-        const uint64_t IDs = IDp & ~(IDp << 1), NUMs = NUM & ~(NUM << 1);
-        const uint64_t S = IDs | NUMs | (P & ~NUM & ~(PR << 1));
-        const uint64_t B = S | W | X;
+        const uint64_t ids = idp & ~(idp << 1), nums = num & ~(num << 1);
+        const uint64_t s_value = ids | nums | (p_value & ~num & ~(pr << 1));
+        const uint64_t b_value = s_value | w_value | x;
         /* whitespace runs that contain a newline, filled to their end */
-        const uint64_t NLF = (W & ~(W + NL)) | NL;
-        const uint64_t SP = W << 1, SOL = NLF << 1;
+        const uint64_t nlf = (w_value & ~(w_value + nl)) | nl;
+        const uint64_t sp = w_value << 1, sol = nlf << 1;
         unsigned int selected = 0;
-        if (X) {
-            selected = static_cast<unsigned>(std::countr_zero(X));
+        if (x) {
+            selected = static_cast<unsigned>(std::countr_zero(x));
         } else {
             selected = 64;
         }
@@ -1467,10 +1468,10 @@ fast:
 		 * finds the lowest set bit directly. Reverse the masks for CLZ on M1.
 		 */
 #if defined(__x86_64__)
-        uint64_t rs = S, re = B & ~((W << 1) | 1);
+        uint64_t rs = s_value, re = b_value & ~((w_value << 1) | 1);
 #else
-        uint64_t rs = vbits_reverse_u64(S);
-        uint64_t re = vbits_reverse_u64(B & ~((W << 1) | 1));
+        uint64_t rs = vbits_reverse_u64(s_value);
+        uint64_t re = vbits_reverse_u64(b_value & ~((w_value << 1) | 1));
 #endif
         unsigned pend = fl;
         lex::Token *const t0 = t;
@@ -1502,8 +1503,8 @@ fast:
                 (unsigned)std::countl_zero(static_cast<uint64_t>(rs));
 #endif
             const size_t at = p + o;
-            const unsigned f = ((SP >> o) & 1) * lex::LexTokenFlagSpaceBefore |
-                               ((SOL >> o) & 1) * lex::LexTokenFlagLineStart;
+            const unsigned f = ((sp >> o) & 1) * lex::LexTokenFlagSpaceBefore |
+                               ((sol >> o) & 1) * lex::LexTokenFlagLineStart;
             uint16_t c01 = 0;
 
             memcpy(&c01, s + at, 2);
@@ -1540,10 +1541,11 @@ fast:
 			 * Only whitespace up to the X: take it and go to the
 			 * handler, instead of a window that finds just that.
 			 */
-            if (lim < valid && !(~W & (~0ull << last) & ~(~0ull << lim))) {
+            if (lim < valid &&
+                !(~w_value & (~0ull << last) & ~(~0ull << lim))) {
                 if (lim > last)
                     fl |= lex::LexTokenFlagSpaceBefore |
-                          (NL & (~0ull << last) & ~(~0ull << lim)
+                          (nl & (~0ull << last) & ~(~0ull << lim)
                                ? lex::LexTokenFlagLineStart
                                : 0);
                 p = gap = p + lim;
@@ -1552,20 +1554,20 @@ fast:
             p = gap = p + last;
             goto fast;
         }
-        if (S && static_cast<unsigned>(std::countr_zero(S)) < lim) {
+        if (s_value && static_cast<unsigned>(std::countr_zero(s_value)) < lim) {
             /* the first token needs a handler (or is longer than the window) */
-            const auto o = static_cast<unsigned>(std::countr_zero(S));
+            const auto o = static_cast<unsigned>(std::countr_zero(s_value));
 
-            fl |= ((SP >> o) & 1) * lex::LexTokenFlagSpaceBefore |
-                  ((SOL >> o) & 1) * lex::LexTokenFlagLineStart;
+            fl |= ((sp >> o) & 1) * lex::LexTokenFlagSpaceBefore |
+                  ((sol >> o) & 1) * lex::LexTokenFlagLineStart;
             p = gap = p + o;
             DISPATCH();
         }
         /* whitespace, then an X or the next window */
         {
             unsigned int selected_3 = 0;
-            if (~W) {
-                selected_3 = static_cast<unsigned>(std::countr_zero(~W));
+            if (~w_value) {
+                selected_3 = static_cast<unsigned>(std::countr_zero(~w_value));
             } else {
                 selected_3 = 64;
             }
@@ -1573,7 +1575,7 @@ fast:
 
             if (o) {
                 fl |= lex::LexTokenFlagSpaceBefore |
-                      (NL & (o == 64 ? ~0ull : (1ull << o) - 1)
+                      (nl & (o == 64 ? ~0ull : (1ull << o) - 1)
                            ? lex::LexTokenFlagLineStart
                            : 0);
                 p = gap = p + o;

@@ -3,7 +3,7 @@
  * gets an exception table: x64_call brackets every call with marks (.Lvcceh<fn>_<n>) and notes the
  * innermost cleanup node live there; here, before the return label (jumped over), one landing pad per
  * node reached: it keeps the exception (in %rax at the pad) in a slot, then runs the node's cleanup and
- * its enclosing nodes' to the outermost, then _Unwind_Resume(exception).  x64_eh_table (print.c) writes
+ * its enclosing nodes' to the outermost, then _Unwind_Resume(exception).  x64_lsda_append (print.c) writes
  * .gcc_except_table, each call a call site, its landing pad that node's (0: none), action 0: a cleanup.
  */
 #include "common/vector.h"
@@ -14,89 +14,94 @@ namespace codegen
 
 /* the index of a new call site (no limit: a function without all of them in its table would let an
    exception pass its handlers and destructors, [except.ctor]) */
-VPRIV uint32_t x64_eh_site_new(WalkState *W)
+VPRIV uint32_t x64_eh_call_site_new(WalkState *state)
 {
-    VVECTOR_NEED(W->eh_sites, W->eh_nsites, W->eh_site_capacity, 1);
-    return W->eh_nsites++;
+    VVECTOR_NEED(state->eh_sites, state->eh_nsites, state->eh_site_capacity, 1);
+    return state->eh_nsites++;
 }
 
 /* the function's exception table, after its code: .cfi_lsda named it (print.c, with .cfi_personality) */
 VPRIV bool x64_eh_wanted(CodegenContext *e)
 {
-    WalkState *W = e->walk_state;
+    WalkState *state = e->walk_state;
 
-    if (!W || !W->eh_fn)
+    if (!state || !state->eh_fn)
         return false;
-    for (const auto &eh_site : common::vspan(W->eh_sites, W->eh_nsites)) {
+    for (const auto &eh_site :
+         common::vspan(state->eh_sites, state->eh_nsites)) {
         uint32_t m = eh_site.node;
 
         if (m ==
             UINT32_MAX) { /* (a call in a landing pad: the terminate pad) */
-            if (W->eh_term)
+            if (state->eh_term)
                 return true;
-        } else if (m && W->eh_pad[m])
+        } else if (m && state->eh_pad[m])
             return true;
     }
     return false;
 }
 
 /* a call site's action: its node's chain of catch types, a cleanup flag */
-static uint32_t x64_eh_site_action(CodegenContext *e, uint32_t node)
+static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
 {
-    WalkState *W = e->walk_state;
+    WalkState *state = e->walk_state;
     cc::Context *c = e->compile_context;
     CodegenEhChain k;
 
     memset(&k, 0, sizeof k);
-    if (W->eh_vir)
-        return W->eh_action[node];
-    if (node == UINT32_MAX) { /* (the terminate pad: catch (...)) */
+    if (state->eh_vir)
+        return state->eh_action[node];
+    if (node == UINT32_MAX) { /* (the terminate pad: catch (...)) .
+   Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
+   landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
+   the layout and names: codegen/eh-table.cpp */
         k.types[k.count++] = 0;
         k.closed = true;
     } else
-        for (uint32_t m = node; m; m = W->cleanup_nodes[m].parent)
-            codegen_eh_chain_node(&k, c, W->cleanup_nodes[m].symbol);
-    return codegen_eh_action(e, &W->eh_lsda, &k);
+        for (uint32_t m = node; m; m = state->cleanup_nodes[m].parent)
+            codegen_eh_chain_node(&k, c, state->cleanup_nodes[m].symbol);
+    return codegen_eh_action_record(e, &state->eh_lsda, &k);
 }
 
-VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
+VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
-    WalkState *W = e->walk_state;
+    WalkState *state = e->walk_state;
     cc::Context *c = e->compile_context;
-    uint32_t f = W->function_symbol;
-    auto *action = static_cast<uint32_t *>(
-        calloc(2 * static_cast<size_t>(W->eh_nsites) + 1, sizeof(uint32_t)));
-    uint32_t *pads = nullptr;
-    if (action) {
-        pads = action + W->eh_nsites;
+    uint32_t f = state->function_symbol;
+    auto *cs_action = static_cast<uint32_t *>(calloc(
+        2 * static_cast<size_t>(state->eh_nsites) + 1, sizeof(uint32_t)));
+    uint32_t *landing_pads = nullptr;
+    if (cs_action) {
+        landing_pads = cs_action + state->eh_nsites;
     } else {
-        pads = nullptr;
+        landing_pads = nullptr;
     }
-    bool term = W->eh_term && W->eh_seen && W->eh_seen[W->eh_term];
+    bool term =
+        state->eh_term && state->eh_seen && state->eh_seen[state->eh_term];
 
-    if (!action)
+    if (!cs_action)
         common::out_of_memory();
 
-    for (uint32_t k = 0; k < W->eh_nsites; k++) {
-        uint32_t m = W->eh_sites[k].node, pad = m == UINT32_MAX
-                                                    ? (term ? W->eh_term : 0)
-                                                : m ? W->eh_pad[m]
-                                                    : 0;
+    for (uint32_t k = 0; k < state->eh_nsites; k++) {
+        uint32_t m = state->eh_sites[k].node,
+                 pad = m == UINT32_MAX ? (term ? state->eh_term : 0)
+                       : m             ? state->eh_pad[m]
+                                       : 0;
 
         /* (a call a later pass removed: not a call site; a pad that is gone: none) */
-        if (!W->eh_seen || !W->eh_seen[W->eh_sites[k].begin] ||
-            !W->eh_seen[W->eh_sites[k].end])
+        if (!state->eh_seen || !state->eh_seen[state->eh_sites[k].cs_start] ||
+            !state->eh_seen[state->eh_sites[k].cs_end])
             pad = 0, m = 0;
-        if (pad && !W->eh_seen[pad])
+        if (pad && !state->eh_seen[pad])
             pad = 0;
-        pads[k] = pad;
+        landing_pads[k] = pad;
         if (pad) {
-            action[k] = x64_eh_site_action(e, m);
+            cs_action[k] = x64_eh_call_site_action(e, m);
         } else {
-            action[k] = 0;
+            cs_action[k] = 0;
         }
     }
-    codegen_eh_table_begin(b, &W->eh_lsda, f);
+    codegen_lsda_header_append(b, &state->eh_lsda, f);
     /* every address of the function is in the table: C++'s personality
        routine terminates at a call in none.  Between the sites listed, one
        without a pad (a throw outside every try, which the VIR lowering
@@ -122,30 +127,30 @@ VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
             codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
     };
-    for (uint32_t k = 0; k < W->eh_nsites; k++) {
+    for (uint32_t k = 0; k < state->eh_nsites; k++) {
         /* (a call a later pass removed: not a call site) */
-        if (!W->eh_seen || !W->eh_seen[W->eh_sites[k].begin] ||
-            !W->eh_seen[W->eh_sites[k].end])
+        if (!state->eh_seen || !state->eh_seen[state->eh_sites[k].cs_start] ||
+            !state->eh_seen[state->eh_sites[k].cs_end])
             continue;
-        gap(W->eh_sites[k].begin);
-        after = W->eh_sites[k].end;
+        gap(state->eh_sites[k].cs_start);
+        after = state->eh_sites[k].cs_end;
         common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
-                                    W->eh_sites[k].begin);
+                                    state->eh_sites[k].cs_start);
         codegen_symbol_name_append(c, b, s);
         common::vtext_format_append(
             b, "\n\t.uleb128 .Lvcceh%u_%u-.Lvcceh%u_%u\n", f,
-            W->eh_sites[k].end, f, W->eh_sites[k].begin);
-        if (pads[k]) {
+            state->eh_sites[k].cs_end, f, state->eh_sites[k].cs_start);
+        if (landing_pads[k]) {
             common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
-                                        pads[k]);
+                                        landing_pads[k]);
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else
             common::vtext_string_append(b, "\t.byte\t0\n");
-        common::vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
+        common::vtext_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
     }
     gap(0);
-    codegen_eh_table_end(b, c, &W->eh_lsda, f);
-    free(action);
+    codegen_lsda_tables_append(b, c, &state->eh_lsda, f);
+    free(cs_action);
 }
 } // namespace codegen

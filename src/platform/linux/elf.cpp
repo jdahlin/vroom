@@ -63,7 +63,7 @@ static Out out_of(obj::ElfObj *o)
     return z;
 }
 
-VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t P,
+VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t p,
                      uint32_t type, obj::ElfSym *a, uint32_t aid, int64_t add)
 {
     uint32_t s = obj::elf_frag(o, x->frag)->sec;
@@ -94,7 +94,7 @@ VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t P,
         a->flags |= obj::EsymUsed;
     }
     Rel *r = &w->rel[w->nrel++];
-    r->off = P;
+    r->off = p;
     r->sym = aid;
     r->type = type;
     r->addend = add;

@@ -376,8 +376,13 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
                 return {.use = SpecialMemberChoice::Use::Deleted,
                         .trivial = trivially_declared(k_class, kind)};
     }
-    ScopedValue<Optional<sema::Class>> in_class(defining_class,
-                                                class_or_none(c));
+    /* [class.access]: c's context alone, not the friendships of whatever
+       happens to ask (std::variant used in a friend of its alternative) */
+    ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
+    ScopedValue<sema::Scope> scope(current_scope, scope_at(c));
+    ScopedValue<EntityIndex> names(access_class, c);
+    ScopedValue<EntityIndex> argument(default_argument_function, {});
+    ScopedValue<bool> outside_body(function_state.active, false);
     ScopedValue<bool> of_base(special_member_of_base, subobject.base_subobject);
     ScopedValue<bool> base(constructing_base, subobject.base_subobject);
     SpecialMemberChoice choice = try_special_member(type, kind, source_cv);

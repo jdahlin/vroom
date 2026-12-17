@@ -22,17 +22,17 @@ VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
 
 VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
 {
-    CodegenUnit *E = e->unit;
+    CodegenUnit *unit = e->unit;
     cc::Context *c = e->compile_context;
 
     codegen_log_append(e, CodegenLogReference, ref);
     if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceString) {
         uint32_t i = CODEGEN_REFERENCE_INDEX(ref);
 
-        if (!std::atomic_load_explicit(&E->strings_done[i],
+        if (!std::atomic_load_explicit(&unit->strings_done[i],
                                        std::memory_order_relaxed) &&
-            !std::atomic_exchange(&E->strings_done[i], 1))
-            codegen_work_enqueue(E, 0x80000000u | i);
+            !std::atomic_exchange(&unit->strings_done[i], 1))
+            codegen_work_enqueue(unit, 0x80000000u | i);
         return;
     }
     if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
@@ -47,11 +47,11 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
             ((y.flags & cc::AstSymbolFlagWeak) ||
              (!(y.flags & cc::AstSymbolFlagTentative) &&
               codegen_symbol_attributes(c, s)->visibility)) &&
-            !std::atomic_load_explicit(&E->symbol_referenced[s],
+            !std::atomic_load_explicit(&unit->symbol_referenced[s],
                                        std::memory_order_relaxed) &&
-            !std::atomic_exchange(&E->symbol_referenced[s], 1))
+            !std::atomic_exchange(&unit->symbol_referenced[s], 1))
             e->weak_references[e->weak_reference_count++] = s;
-        if (std::atomic_load_explicit(&E->claimed[s],
+        if (std::atomic_load_explicit(&unit->claimed[s],
                                       std::memory_order_relaxed))
             return;
         if (y.kind == cc::AstSymbolFunction) {
@@ -81,8 +81,8 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
         }
         if (codegen_symbol_attributes(c, s)->alias) [[unlikely]]
             return; /* a .set in the tail (codegen_unit_emit keeps its target), not storage */
-        if (!std::atomic_exchange(&E->claimed[s], 1))
-            codegen_work_enqueue(E, s);
+        if (!std::atomic_exchange(&unit->claimed[s], 1))
+            codegen_work_enqueue(unit, s);
     }
 }
 

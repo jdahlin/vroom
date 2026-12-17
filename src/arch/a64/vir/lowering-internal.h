@@ -242,9 +242,10 @@ static inline bool a64_vir_register_is_float(uint8_t r)
            (r != vir::VirRegisterScratch0 && r < 128 && VIR_REGISTER_CLASS(r));
 }
 
-static inline int a64_vir_slot_size_log2(const A64VirContext *L, uint32_t s)
+static inline int a64_vir_slot_size_log2(const A64VirContext *context,
+                                         uint32_t s)
 {
-    if (L->allocation->slot_sizes[s] == 4) {
+    if (context->allocation->slot_sizes[s] == 4) {
         return 2;
     }
     return 3;
@@ -256,9 +257,11 @@ struct A64VirCondition {
 }; /* bit >= 0: of r (tbz, tbnz) */
 
 /* a folded value: used once, by the next instruction, never in a slot */
-static inline bool a64_vir_value_is_folded(const A64VirContext *L, uint32_t v)
+static inline bool a64_vir_value_is_folded(const A64VirContext *context,
+                                           uint32_t v)
 {
-    return L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE;
+    return context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE;
 }
 
 struct A64VirChain;
@@ -268,7 +271,8 @@ extern const uint8_t a64_vir_integer_condition_codes[10];
 extern const int8_t a64_vir_float_condition_codes[8];
 extern const uint8_t a64_vir_condition_swapped[10];
 
-VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *L, const char *why);
+VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *context,
+                                        const char *why);
 } // namespace codegen
 #include "common/vector.h"
 namespace codegen
@@ -280,7 +284,7 @@ VPRIV uint32_t vir_signature_word_count(const uint32_t *w);
 VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in);
 /* a variadic function (AAPCS64, not Apple's): the unnamed x and q registers into their
    save areas, first thing in the body; the va_list fields va_start writes */
-VPRIV void vir_variadic_save_areas_store(A64VirContext *L);
+VPRIV void vir_variadic_save_areas_store(A64VirContext *context);
 VPRIV void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
                                   int t);
 } // namespace a64
@@ -294,68 +298,79 @@ VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in);
 VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
                                       bool fcs);
-VPRIV int a64_vir_operand_general_register(A64VirContext *L, uint32_t k, int t);
-VPRIV int a64_vir_operand_float_register(A64VirContext *L, uint32_t k);
-VPRIV void a64_vir_register_spill(A64VirContext *L, uint8_t src, uint32_t s,
-                                  int t);
-VPRIV void vl_edit(A64VirContext *L, const vir::Edit *x);
-VPRIV void a64_vir_edge_moves_emit(A64VirContext *L, uint32_t g);
-VPRIV uint32_t a64_vir_block_label(A64VirContext *L, uint32_t t);
-VPRIV bool a64_vir_block_is_skipped(A64VirContext *L, uint32_t b);
-VPRIV uint32_t a64_vir_block_fallthrough(A64VirContext *L);
-VPRIV uint32_t a64_vir_successor_label(A64VirContext *L, uint32_t b, uint32_t k,
-                                       uint32_t to);
-VPRIV bool a64_vir_edge_is_plain(A64VirContext *L, uint32_t b, uint32_t k);
-VPRIV int a64_vir_integer_compare_lower(A64VirContext *L, const vir::Insn *in);
-VPRIV void a64_vir_float_compare_lower(A64VirContext *L, const vir::Insn *in);
-VPRIV bool a64_vir_compare_chain_lower(A64VirContext *L, uint32_t b,
+VPRIV int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
+                                           int t);
+VPRIV int a64_vir_operand_float_register(A64VirContext *a64_vir_context,
+                                         uint32_t k);
+VPRIV void a64_vir_register_spill(A64VirContext *l_context, uint8_t src,
+                                  uint32_t s, int t);
+VPRIV void vl_edit(A64VirContext *context, const vir::Edit *x);
+VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g);
+VPRIV uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t);
+VPRIV bool a64_vir_block_is_skipped(A64VirContext *context2, uint32_t b);
+VPRIV uint32_t a64_vir_block_fallthrough(A64VirContext *context3);
+VPRIV uint32_t a64_vir_successor_label(A64VirContext *context4, uint32_t b,
+                                       uint32_t k, uint32_t to);
+VPRIV bool a64_vir_edge_is_plain(A64VirContext *context5, uint32_t b,
+                                 uint32_t k);
+VPRIV int a64_vir_integer_compare_lower(A64VirContext *context6,
+                                        const vir::Insn *in);
+VPRIV void a64_vir_float_compare_lower(A64VirContext *context7,
+                                       const vir::Insn *in);
+VPRIV bool a64_vir_compare_chain_lower(A64VirContext *context8, uint32_t b,
                                        uint32_t i);
-VPRIV void a64_vir_compare_chained_lower(A64VirContext *L, const vir::Insn *in,
-                                         bool isor);
-VPRIV int a64_vir_condition_flags_get(A64VirContext *L, const vir::Insn *in);
-VPRIV A64VirCondition a64_vir_branch_condition_get(A64VirContext *L,
+VPRIV void a64_vir_compare_chained_lower(A64VirContext *context9,
+                                         const vir::Insn *in, bool isor);
+VPRIV int a64_vir_condition_flags_get(A64VirContext *context10,
+                                      const vir::Insn *in);
+VPRIV A64VirCondition a64_vir_branch_condition_get(A64VirContext *context11,
                                                    const vir::Insn *in);
 VPRIV void a64_vir_branch_conditional_emit(CodegenContext *e, A64VirCondition c,
                                            bool inv, uint32_t l);
-VPRIV bool a64_vir_register_is_kept(const A64VirContext *L, uint8_t r,
+VPRIV bool a64_vir_register_is_kept(const A64VirContext *context12, uint8_t r,
                                     uint32_t upto);
-VPRIV bool a64_vir_test_branch_fold(A64VirContext *L, uint32_t b, uint32_t i);
-VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *L, uint32_t w, int t);
-VPRIV void a64_vir_load_lower(A64VirContext *L, uint32_t i, const vir::Insn *in,
-                              uint8_t res);
-VPRIV void a64_vir_store_lower(A64VirContext *L, const vir::Insn *in);
-VPRIV void a64_vir_memory_block_lower(A64VirContext *L, const vir::Insn *in);
-VPRIV void a64_vir_call_lower(A64VirContext *L, uint32_t b, uint32_t i,
+VPRIV bool a64_vir_test_branch_fold(A64VirContext *context13, uint32_t b,
+                                    uint32_t i);
+VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *context14, uint32_t w,
+                                        int t);
+VPRIV void a64_vir_load_lower(A64VirContext *context15, uint32_t i,
+                              const vir::Insn *in, uint8_t res);
+VPRIV void a64_vir_store_lower(A64VirContext *context16, const vir::Insn *in);
+VPRIV void a64_vir_memory_block_lower(A64VirContext *context17,
+                                      const vir::Insn *in);
+VPRIV void a64_vir_call_lower(A64VirContext *context18, uint32_t b, uint32_t i,
                               const vir::Insn *in);
-VPRIV void a64_vir_parameter_lower(A64VirContext *L, const vir::Insn *in,
-                                   uint8_t res);
-VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
+VPRIV void a64_vir_parameter_lower(A64VirContext *context19,
+                                   const vir::Insn *in, uint8_t res);
+VPRIV void a64_vir_switch_lower(A64VirContext *context20, uint32_t b,
                                 const vir::Insn *in);
-VPRIV bool a64_vir_pointer_fold(A64VirContext *L, uint32_t b, uint32_t i);
-VPRIV bool a64_vir_chain_info_get(const A64VirContext *L, uint32_t b,
+VPRIV bool a64_vir_pointer_fold(A64VirContext *context21, uint32_t b,
+                                uint32_t i);
+VPRIV bool a64_vir_chain_info_get(const A64VirContext *context22, uint32_t b,
                                   uint32_t c, A64VirChain *x);
-VPRIV bool a64_vir_chain_fold(A64VirContext *L, uint32_t b, uint32_t i,
+VPRIV bool a64_vir_chain_fold(A64VirContext *context23, uint32_t b, uint32_t i,
                               uint8_t res);
-VPRIV uint32_t a64_vir_block_chase(A64VirContext *L, uint32_t t);
-VPRIV void a64_vir_callee_saved_float_save(A64VirContext *L, bool restore,
-                                           int t);
-VPRIV void a64_vir_return_lower(A64VirContext *L);
-VPRIV void a64_vir_goto_emit(A64VirContext *L, uint32_t b, uint32_t t);
-VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *L, uint32_t b,
-                                             uint32_t i);
-VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
+VPRIV uint32_t a64_vir_block_chase(A64VirContext *context24, uint32_t t);
+VPRIV void a64_vir_callee_saved_float_save(A64VirContext *context25,
+                                           bool restore, int t);
+VPRIV void a64_vir_return_lower(A64VirContext *context26);
+VPRIV void a64_vir_goto_emit(A64VirContext *context27, uint32_t b, uint32_t t);
+VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *context28,
+                                             uint32_t b, uint32_t i);
+VPRIV bool a64_vir_vector_lower(A64VirContext *context29, const vir::Insn *in,
                                 uint8_t res);
-VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
+VPRIV void a64_vir_insn_lower(A64VirContext *context30, uint32_t b, uint32_t i,
                               uint8_t res);
-VPRIV void a64_vir_function_body_lower(A64VirContext *L);
+VPRIV void a64_vir_function_body_lower(A64VirContext *context31);
 
 /* inline-assembly.cpp */
-VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
-                             uint8_t res);
+VPRIV void a64_vir_asm_lower(A64VirContext *context32, uint32_t b,
+                             const vir::Insn *in, uint8_t res);
 VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d);
 VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d);
 /* moves.cpp: a move between VIR register bytes of one class */
-VPRIV void a64_vir_register_copy(A64VirContext *L, uint8_t dst, uint8_t src);
+VPRIV void a64_vir_register_copy(A64VirContext *context33, uint8_t dst,
+                                 uint8_t src);
 
 } // namespace codegen
 #endif

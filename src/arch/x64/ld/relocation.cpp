@@ -207,7 +207,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         uint32_t type = static_cast<uint32_t>(rl->r_info),
                  symi = rl->r_info >> 32;
         uint8_t *loc = buf + rl->r_offset;
-        uint64_t P = secva + rl->r_offset;
+        uint64_t p = secva + rl->r_offset;
         int64_t v = 0;
 
         if (rl->r_offset >= is->size + (type == RX8664None)) {
@@ -234,10 +234,10 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         case RX866464:
             ld::u64_store(loc, t.address);
             if (dyn)
-                ld::dyn_reloc64(ctx, o, is, rl, &t, P, dyn, &nd);
+                ld::dyn_reloc64(ctx, o, is, rl, &t, p, dyn, &nd);
             break;
         case RX8664Pc64:
-            ld::u64_store(loc, t.address - P);
+            ld::u64_store(loc, t.address - p);
             break;
         case RX866432:
             if (t.address > UINT32_MAX)
@@ -259,7 +259,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             if (type == RX866416) {
                 selected = static_cast<uint16_t>(t.address);
             } else {
-                selected = static_cast<uint16_t>(t.address - P);
+                selected = static_cast<uint16_t>(t.address - p);
             }
             auto x = selected;
 
@@ -272,13 +272,13 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             if (type == RX86648) {
                 selected_2 = static_cast<uint8_t>(t.address);
             } else {
-                selected_2 = static_cast<uint8_t>(t.address - P);
+                selected_2 = static_cast<uint8_t>(t.address - p);
             }
             *loc = selected_2;
         } break;
         case RX8664Pc32:
         case RX8664Plt32:
-            v = static_cast<int64_t>(t.address - P);
+            v = static_cast<int64_t>(t.address - p);
             if (!ld::value_fits_signed(v, 32))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
@@ -311,7 +311,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             if (k == 1) {
                 uint8_t op = loc[-2], modrm = loc[-1];
 
-                v = static_cast<int64_t>(t.address - P);
+                v = static_cast<int64_t>(t.address - p);
                 if (op == 0x8b) {
                     loc[-2] = 0x8d; /* mov -> lea */
                     ld::u32_store(loc, static_cast<uint32_t>(v));
@@ -352,7 +352,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     ctx, ctx->output.got_section, 8 * selected_3);
 
                 v = static_cast<int64_t>(
-                    slot + static_cast<uint64_t>(rl->r_addend) - P);
+                    slot + static_cast<uint64_t>(rl->r_addend) - p);
                 ld::u32_store(loc, static_cast<uint32_t>(v));
             }
             break;
@@ -388,7 +388,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
 
                 ld::u32_store(
                     loc, static_cast<uint32_t>(
-                             slot + static_cast<uint64_t>(rl->r_addend) - P));
+                             slot + static_cast<uint64_t>(rl->r_addend) - p));
                 break;
             }
             /* initial-exec -> local-exec (lld's relaxTlsIeToLe) */

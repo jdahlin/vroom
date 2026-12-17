@@ -140,24 +140,25 @@ static void x64_encode_immediate(as::XOp *operand, int64_t v)
     operand->hasv = 1;
 }
 
-static uint32_t x64_encode_label(CodegenCommitContext *R, uint32_t fid,
+static uint32_t x64_encode_label(CodegenCommitContext *context, uint32_t fid,
                                  uint32_t label)
 {
-    size_t index = label % (std::size(R->x64_labels));
-    if (R->x64_labels[index].symbol && R->x64_labels[index].function == fid &&
-        R->x64_labels[index].label == label)
-        return R->x64_labels[index].symbol;
-    R->name_buffer.n = 0;
-    x64_label_name_append(&R->name_buffer, fid, label);
-    uint32_t symbol =
-        as::symbol_by_name(R->assembler, R->name_buffer.p, R->name_buffer.n);
-    R->x64_labels[index].function = fid;
-    R->x64_labels[index].label = label;
-    R->x64_labels[index].symbol = symbol;
+    size_t index = label % (std::size(context->x64_labels));
+    if (context->x64_labels[index].symbol &&
+        context->x64_labels[index].function == fid &&
+        context->x64_labels[index].label == label)
+        return context->x64_labels[index].symbol;
+    context->name_buffer.n = 0;
+    x64_label_name_append(&context->name_buffer, fid, label);
+    uint32_t symbol = as::symbol_by_name(
+        context->assembler, context->name_buffer.p, context->name_buffer.n);
+    context->x64_labels[index].function = fid;
+    context->x64_labels[index].label = label;
+    context->x64_labels[index].symbol = symbol;
     return symbol;
 }
 
-static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *R,
+static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *context,
                               const Record *i)
 {
     memset(operand, 0, sizeof *operand);
@@ -169,8 +170,8 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *R,
     if (i->registers[1] == Rip) {
         operand->base = 16;
         operand->v = as::symbol_value(
-            R->assembler, codegen_commit_symbol_find(R, i->reference),
-            i->offset);
+            context->assembler,
+            codegen_commit_symbol_find(context, i->reference), i->offset);
     } else {
         operand->v.c = i->offset;
     }
@@ -181,8 +182,8 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *R,
     }
 }
 
-static int x64_encode_instruction(CodegenCommitContext *R, const char *name,
-                                  int sz, as::XOp *o, int n)
+static int x64_encode_instruction(CodegenCommitContext *context,
+                                  const char *name, int sz, as::XOp *o, int n)
 {
     char mn[32];
     size_t k = strlen(name);
@@ -199,10 +200,11 @@ static int x64_encode_instruction(CodegenCommitContext *R, const char *name,
         }
     }
     mn[k] = 0;
-    return as::x64_insn(R->assembler, mn, o, n);
+    return as::x64_insn(context->assembler, mn, o, n);
 }
 
-VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
+VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
+                              size_t n)
 {
     uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
     const auto *in = reinterpret_cast<const Record *>(p + 8);
@@ -237,37 +239,39 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         char name[24];
         as::XOp o[3];
         if (i->opcode == X64OpLabel) {
-            if (as::label_define_symbol(R->assembler,
-                                        x64_encode_label(R, fid, i->label)))
+            if (as::label_define_symbol(
+                    context->assembler,
+                    x64_encode_label(context, fid, i->label)))
                 return -1;
             continue;
         }
         if (i->opcode == X64OpJmp || i->opcode == X64OpJcc) {
-            uint32_t target = x64_encode_label(R, fid, i->label);
+            uint32_t target = x64_encode_label(context, fid, i->label);
             int condition_2 = 0;
             if (i->opcode == X64OpJmp) {
                 condition_2 = 16;
             } else {
                 condition_2 = static_cast<int>(i->condition);
             }
-            if (as::x64_direct_branch(R->assembler, condition_2, target,
+            if (as::x64_direct_branch(context->assembler, condition_2, target,
                                       as::XmNone))
                 return -1;
             continue;
         }
         if (i->opcode == X64OpCall) {
-            uint32_t target = codegen_commit_symbol_find(R, i->reference);
+            uint32_t target = codegen_commit_symbol_find(context, i->reference);
             bool plt =
-                R->compile_context->o->pic &&
+                context->compile_context->o->pic &&
                 (CODEGEN_REFERENCE_KIND(i->reference) == CodegenReferenceName ||
-                 codegen_symbol_needs_got(R->compile_context, i->reference));
+                 codegen_symbol_needs_got(context->compile_context,
+                                          i->reference));
             int selected = 0;
             if (plt) {
                 selected = as::XmPlt;
             } else {
                 selected = as::XmNone;
             }
-            if (as::x64_direct_branch(R->assembler, -1, target, selected))
+            if (as::x64_direct_branch(context->assembler, -1, target, selected))
                 return -1;
             continue;
         }
@@ -296,7 +300,8 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             }
             break;
         case X64OpMovi:
-            if (as::x64_mov_immediate(R->assembler, dst, sz, i->immediate))
+            if (as::x64_mov_immediate(context->assembler, dst, sz,
+                                      i->immediate))
                 return -1;
             continue;
         case X64OpLd:
@@ -312,7 +317,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             } else if (i->opcode == X64OpExt)
                 x64_encode_register(&o[0], i->registers[1], sz);
             else
-                x64_encode_memory(&o[0], R, i);
+                x64_encode_memory(&o[0], context, i);
             if (X64_REGISTER_IS_XMM(i->registers[0])) {
                 if (sz == 4) {
                     mn = "movss";
@@ -342,7 +347,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             mn = "mov";
             op = as::X64oMov;
             x64_encode_immediate(&o[0], codegen::x64_store_immediate(i));
-            x64_encode_memory(&o[1], R, i);
+            x64_encode_memory(&o[1], context, i);
             break;
         case X64OpStxi:
             dst = -1; /* memory destination */
@@ -350,14 +355,14 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             op = as::X64oMov;
             x64_encode_immediate(&o[0],
                                  codegen::x64_indexed_store_immediate(i));
-            x64_encode_memory(&o[1], R, i);
+            x64_encode_memory(&o[1], context, i);
             break;
         case X64OpSt:
         case X64OpStx:
             dst = -1; /* memory destination */
             mn = "mov";
             x64_encode_register(&o[0], i->registers[2], sz);
-            x64_encode_memory(&o[1], R, i);
+            x64_encode_memory(&o[1], context, i);
             if (!X64_REGISTER_IS_XMM(i->registers[2]))
                 op = as::X64oMov;
             if (X64_REGISTER_IS_XMM(i->registers[2])) {
@@ -373,7 +378,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             break;
         case X64OpLea:
             op = as::X64oLea;
-            x64_encode_memory(&o[0], R, i);
+            x64_encode_memory(&o[0], context, i);
             break;
         case X64OpLeascale:
             op = as::X64oLea;
@@ -452,14 +457,14 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         case X64OpCmov:
             x64_encode_register(&o[0], i->registers[2], sz);
             x64_encode_register(&o[1], dst, sz);
-            if (as::x64_condition(R->assembler, as::X64oCmov, i->condition, sz,
-                                  o))
+            if (as::x64_condition(context->assembler, as::X64oCmov,
+                                  i->condition, sz, o))
                 return -1;
             continue;
         case X64OpSetcc:
             x64_encode_register(&o[0], i->registers[0], 1);
-            if (as::x64_condition(R->assembler, as::X64oSetcc, i->condition, 1,
-                                  o))
+            if (as::x64_condition(context->assembler, as::X64oSetcc,
+                                  i->condition, 1, o))
                 return -1;
             dst_size = 4;
             op = as::X64oMovzx;
@@ -470,8 +475,9 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             sz = 8;
             o[0] = VCC_LITERAL(
                 as::XOp, .kind = as::XkMem, .base = 16, .index = -1, .scale = 1,
-                .v = as::symbol_value(R->assembler,
-                                      x64_encode_label(R, fid, i->label), 0),
+                .v = as::symbol_value(context->assembler,
+                                      x64_encode_label(context, fid, i->label),
+                                      0),
                 .hasv = 1);
             break;
         case X64OpCallr:
@@ -592,9 +598,10 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
             } else {
                 size_2 = static_cast<int>(o[1].size);
             }
-            if (as::x64_op(R->assembler, static_cast<as::X64Op>(op), size_2, o))
+            if (as::x64_op(context->assembler, static_cast<as::X64Op>(op),
+                           size_2, o))
                 return -1;
-        } else if (x64_encode_instruction(R, mn, sz, o, count))
+        } else if (x64_encode_instruction(context, mn, sz, o, count))
             return -1;
     }
     return 0;

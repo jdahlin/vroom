@@ -339,7 +339,7 @@ VPRIV void virbuild_branch_if(
     bool nz); /* to the walker's label lbl if c (an i32 or i64) is nonzero */
 
 /* variables.cpp */
-VPRIV void virbuild_variable_table_clear(VirbuildContext *V);
+VPRIV void virbuild_variable_table_clear(VirbuildContext *context);
 VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
                                        uint32_t var, bool add);
 struct VirbuildLowering;
@@ -350,7 +350,7 @@ struct SlotAtOffset {
     int64_t off;
     uint32_t slot;
 };
-VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *V);
+VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *context);
 /* the latest slot below limit at offset off that accept(slot) takes, VIRBUILD_BLOCK_NONE none */
 template <class Accept>
 uint32_t slot_at_offset_find(const SlotAtOffset *index, uint32_t count,
