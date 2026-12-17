@@ -31,6 +31,9 @@ enum {
 };
 
 enum {
+    /* a PpTokenKindDirectiveLine whose text is the source's own, at loc (the
+       bit of LexTokenFlagRawString, which a line has no use for) */
+    PpTokenFlagSourceText = 8,
     PpTokenFlagNoExpand = 16,  /* painted: never expand (C11 6.10.3.4p2) */
     PpTokenFlagNoPaste = 32,   /* a ## that came from an argument */
     PpTokenFlagFromMacro = 64, /* from a macro expansion (diagnostics) */

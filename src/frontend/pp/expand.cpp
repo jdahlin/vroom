@@ -1332,6 +1332,8 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         p->line_start_location = t->loc, p->line_start_name_active = 1,
         p->line_start_context_depth = p->context_depth;
 
+    if (p->unused_macro_count) [[unlikely]]
+        pp::unused_macro_used(p, m->name);
     if (m->kind == pp::PpMacroBuiltin)
         return pp::builtin_macro_expand(p, m, t);
     if (m->kind == pp::PpMacroObjectLike) {

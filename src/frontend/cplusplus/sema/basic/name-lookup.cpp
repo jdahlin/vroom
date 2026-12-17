@@ -444,7 +444,8 @@ void SemanticAnalysis::note_hidden(EntityIndex e) const
         return;
     }
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling =
+        tokens.pp.files.identifiers.spelling(name - 1, &length);
     tokens.pp.note_hidden_use(spelling, length);
 }
 
@@ -486,7 +487,8 @@ void SemanticAnalysis::note_binding(EntityIndex found, uint32_t name,
     }
     if (brought) {
         size_t length = 0;
-        const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+        const char *spelling =
+            tokens.pp.files.identifiers.spelling(name - 1, &length);
         tokens.pp.note_hidden_use(spelling, length);
     }
 }
@@ -504,7 +506,8 @@ void SemanticAnalysis::note_visibility(EntityIndex found, uint32_t name,
             return;
         }
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling =
+        tokens.pp.files.identifiers.spelling(name - 1, &length);
     /* an operator's name, not an identifier that begins like one */
     bool operator_name =
         length > 8 && !memcmp(spelling, "operator", 8) && spelling[8] != '_' &&

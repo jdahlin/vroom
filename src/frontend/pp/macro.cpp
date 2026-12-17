@@ -210,6 +210,74 @@ static bool va_opt_check(pp::Context *p, const pp::PpContext *c,
     return true;
 }
 
+static VNOINLINE VCOLD void unused_macro_add(pp::Context *p, uint32_t id,
+                                             uint32_t loc)
+{
+    if (p->unused_macro_count == p->unused_macro_capacity) {
+        uint32_t capacity = p->unused_macro_capacity * 2 + 32;
+        auto *grown = static_cast<pp::UnusedMacro *>(common::arena_alloc(
+            &p->permanent_region, capacity * sizeof(pp::UnusedMacro)));
+
+        if (p->unused_macro_count)
+            memcpy(grown, p->unused_macros,
+                   p->unused_macro_count * sizeof(pp::UnusedMacro));
+        p->unused_macros = grown;
+        p->unused_macro_capacity = capacity;
+    }
+    p->unused_macros[p->unused_macro_count++] = {.id = id, .loc = loc};
+}
+
+/* the candidate of id, taken off the list: its place in the source, or 0 */
+static uint32_t unused_macro_take(pp::Context *p, uint32_t id)
+{
+    for (uint32_t i = 0; i < p->unused_macro_count; i++)
+        if (p->unused_macros[i].id == id) {
+            uint32_t loc = p->unused_macros[i].loc;
+
+            p->unused_macro_count--;
+            memmove(p->unused_macros + i, p->unused_macros + i + 1,
+                    (p->unused_macro_count - i) * sizeof(pp::UnusedMacro));
+            return loc;
+        }
+    return 0;
+}
+
+static void unused_macro_warn(pp::Context *p, uint32_t loc)
+{
+    pp::DiagInfo d = {.what = "warning",
+                      .loc = loc,
+                      .r = nullptr,
+                      .nr = 0,
+                      .fx = nullptr,
+                      .nfx = 0,
+                      .ms = nullptr,
+                      .mlen = 0};
+
+    /* (the level is the one where the macro is defined) */
+    pp::diag_warning_report(p, "unused-macros", false, nullptr, &d,
+                            "macro is not used");
+}
+
+VPRIV VNOINLINE void unused_macro_used(pp::Context *p, uint32_t id)
+{
+    pp::unused_macro_take(p, id);
+}
+
+VPRIV VNOINLINE void unused_macro_end(pp::Context *p, uint32_t id)
+{
+    if (uint32_t loc = pp::unused_macro_take(p, id))
+        pp::unused_macro_warn(p, loc);
+}
+
+VPRIV VNOINLINE VCOLD void unused_macros_report(pp::Context *p)
+{
+    uint32_t n = p->unused_macro_count;
+
+    p->unused_macro_count = 0;
+    for (uint32_t i = 0; i < n; i++)
+        pp::unused_macro_warn(p, p->unused_macros[i].loc);
+}
+
 VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e)
 {
@@ -361,7 +429,13 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                 pp::macro_note_at(p, om, nloc, "previous definition is here");
         }
     }
+    if (p->unused_macro_count) [[unlikely]]
+        pp::unused_macro_end(p, m->name);
     pp::macro_define_record(p, m->name, m);
+    if (c->type == pp::PpContextFile && c->file_index == p->main_file_index &&
+        c->lex_file != &p->builtin_file &&
+        pp::warning_is_possible(p, pp::PpWarningUnusedMacros)) [[unlikely]]
+        pp::unused_macro_add(p, m->name, c->location + vt[b].off);
     if (p->options->dump_defines) [[unlikely]]
         pp::macro_define_event_record(p, m->name, m,
                                       c->lex_file == &p->builtin_file);

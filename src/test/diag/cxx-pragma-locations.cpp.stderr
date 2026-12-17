@@ -1,0 +1,7 @@
+cxx-pragma-locations.cpp:2:32: warning: unknown warning group '-Wnosuch', ignored [-Wunknown-warning-option]
+    2 | #pragma GCC diagnostic ignored "-Wnosuch"
+      |                                ^
+cxx-pragma-locations.cpp:4:3: warning: unknown warning group '-Wnosuch2', ignored [-Wunknown-warning-option]
+    4 |   _Pragma("clang diagnostic ignored \"-Wnosuch2\"")
+      |   ^
+2 warnings generated.

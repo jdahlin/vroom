@@ -164,6 +164,8 @@ pp::Context *pp_open(const pp::Opts *o)
     p->identifier_hooks = o->asm_mode || (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
+    p->unused_macros = nullptr;
+    p->unused_macro_count = p->unused_macro_capacity = 0;
     {
         const char *t = getenv("VCC_TRACK_DIAG");
 

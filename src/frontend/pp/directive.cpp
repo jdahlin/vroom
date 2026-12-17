@@ -431,15 +431,18 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
             /* -E with line markers: clang's FileChanged(SystemHeaderPragma), a marker for the
 			   next line with the system flag (from here on the file is a system header) */
             const pp::PpContext *fc =
-                p->markers_on && sloc ? pp::file_context_current(p) : nullptr;
+                sloc ? pp::file_context_current(p) : nullptr;
 
             if (fc && fc->lex_file != &p->builtin_file &&
                 !pp::location_is_in_main_file(p, loc)) {
-                if (!p->files[fc->file_index].is_system)
-                    p->files[fc->file_index].is_system = 1,
-                    p->marker_is_system = 1;
-                pp::line_marker_file_rename(p, nullptr, 0,
-                                            pp::location_line(p, loc) + 1);
+                if (!p->files[fc->file_index].is_system) {
+                    p->files[fc->file_index].is_system = 1;
+                    if (p->markers_on)
+                        p->marker_is_system = 1;
+                }
+                if (p->markers_on)
+                    pp::line_marker_file_rename(p, nullptr, 0,
+                                                pp::location_line(p, loc) + 1);
             }
             return 0;
         }
@@ -486,6 +489,11 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     out->len = static_cast<uint32_t>(n);
     out->loc = loc;
     out->flags = lex::LexTokenFlagLineStart;
+    /* C++: where the text is, for what its pragma handling says */
+    if (p->options->cxx && sloc) {
+        out->loc = sloc;
+        out->flags |= pp::PpTokenFlagSourceText;
+    }
     return 1;
 }
 
@@ -677,6 +685,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
                  static_cast<bool>(
                      pp::macro_table_get(p, c->lexed_tokens[b + 1].id)));
 
+            if (p->unused_macro_count) [[unlikely]]
+                pp::unused_macro_end(p, c->lexed_tokens[b + 1].id);
             pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
                 pp::macro_define_event_record(p, c->lexed_tokens[b + 1].id,

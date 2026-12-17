@@ -122,8 +122,16 @@ pp::CxxToken TokenStream::read_c()
             return t;
         size_t length = 0;
         const char *text = pp::cxx_pragma_text(&t, &length);
-        if (text)
-            pp.pragma_text(text, length);
+        if (text) {
+            /* (a directive's text is the source's, at t's location; a
+               _Pragma's is made, and placed at it) */
+            bool exact = (t.token.flags & pp::PpTokenFlagSourceText) != 0;
+            uint32_t offset = 0;
+
+            if (exact)
+                offset = static_cast<uint32_t>(text - t.token.s);
+            pp.pragma_text(text, length, t.token.loc + offset, exact);
+        }
     }
 }
 

@@ -423,15 +423,29 @@ void SourceFiles::mark_system_header(SourceLocation location, bool system)
 bool SourceFiles::in_main_file(SourceLocation location) const
 {
     if (c_preprocessor)
-        return pp::location_is_in_main_file(&*c_preprocessor, location);
+        return pp::location_is_in_main_file(&*c_preprocessor,
+                                            c_location(location));
     Optional<const Entry &> file = find(location);
     return !file || file->main;
+}
+
+SourceLocation SourceFiles::c_location(SourceLocation location) const
+{
+    if (location < OWN_LOCATIONS)
+        return location;
+    Optional<const Entry &> e = find(location);
+    if (!e || !e->c_origin)
+        return 0;
+    if (!e->c_origin_exact)
+        return e->c_origin;
+    return e->c_origin + (location - e->base);
 }
 
 bool SourceFiles::in_system_header(SourceLocation location) const
 {
     if (c_preprocessor)
-        return pp::location_is_in_system_header(&*c_preprocessor, location);
+        return pp::location_is_in_system_header(&*c_preprocessor,
+                                                c_location(location));
     Optional<const Entry &> e = find(location);
     if (!e)
         return false;
@@ -478,8 +492,8 @@ SourcePosition SourceFiles::position(SourceLocation location) const
         uint32_t length = 0;
         SourcePosition p = {};
 
-        if (!pp::location_describe(&*c_preprocessor, location, &name, &length,
-                                   &p.line, &p.column))
+        if (!pp::location_describe(&*c_preprocessor, c_location(location),
+                                   &name, &length, &p.line, &p.column))
             return {.file_name = "<unknown>", .line = 0, .column = 0};
         p.file_name = name; /* (NUL terminated) */
         return p;

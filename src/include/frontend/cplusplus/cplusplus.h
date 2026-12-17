@@ -875,7 +875,22 @@ class SourceFiles
         bool system_header = false;
         /* the translation unit's main source file ([lex.phases]/1) */
         bool main = false;
+        /* with c_preprocessor, a copy of a #pragma's text: where it is in
+           the preprocessor's locations, 0 if none; exact: character for
+           character */
+        SourceLocation c_origin = 0;
+        bool c_origin_exact = false;
     };
+    /* with c_preprocessor, locations of this class's own texts start here,
+       above the preprocessor's */
+    static constexpr SourceLocation OWN_LOCATIONS = 0x80000000u;
+    void use_c_preprocessor(const pp::Context &p)
+    {
+        c_preprocessor = p;
+        next_base = OWN_LOCATIONS;
+    }
+    /* location as the C preprocessor names it */
+    SourceLocation c_location(SourceLocation location) const;
 
     SourceFiles(const ImplementationDefinedBehavior &behavior,
                 DiagnosticConsumer &diagnostics);
@@ -1190,7 +1205,9 @@ struct Preprocessor {
   public:
     /* a pragma the C preprocessor passed on, the text after #pragma: the
        same handlers act on it */
-    void pragma_text(const char *text, size_t length);
+    /* a #pragma's text from the C preprocessor, at origin there */
+    void pragma_text(const char *text, size_t length, SourceLocation origin,
+                     bool exact);
     Preprocessor(SourceFiles &files, const PreprocessorOptions &options);
     Preprocessor(const Preprocessor &) = delete;
     Preprocessor &operator=(const Preprocessor &) = delete;

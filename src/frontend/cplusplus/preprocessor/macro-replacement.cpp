@@ -194,8 +194,8 @@ uint32_t Preprocessor::identifier(const PreprocessingToken &t)
     uint32_t id = files.identifiers.intern_written(spelling_buffer.data(),
                                                    spelling_buffer.size());
 
-    while (identifiers.size() <= id)
-        identifiers.append({.macro = -1, .poisoned = false});
+    while (identifier_states.size() <= id)
+        identifier_states.append(IdentifierState{});
     return id;
 }
 

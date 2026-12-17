@@ -57,7 +57,7 @@ class TokenStream
     void read_c_preprocessor(pp::Context &p)
     {
         c_source = p;
-        files.c_preprocessor = p;
+        files.use_c_preprocessor(p);
     }
 
     /* the token at i; every index from the end of the translation unit on is

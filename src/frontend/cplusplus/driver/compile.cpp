@@ -232,7 +232,7 @@ class Reporter
     uint32_t place(SourceLocation location)
     {
         if (files.c_preprocessor)
-            return location; /* the engine's own */
+            return files.c_location(location); /* the engine's own */
         Optional<const SourceFiles::Entry &> e = files.find(location);
         if (!e)
             return 0;

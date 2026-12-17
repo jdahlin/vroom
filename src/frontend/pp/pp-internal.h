@@ -309,7 +309,13 @@ namespace pp
 
 /* warnings on hot paths (__COUNTER__, every #define of a variadic macro, -Wundef): their
    command-line state, once per TU, so the common case (off, no pragmas) is one test */
-enum { PpWarningC2y, PpWarningVariadicMacro, PpWarningUndef, PpWarningCount };
+enum {
+    PpWarningC2y,
+    PpWarningVariadicMacro,
+    PpWarningUndef,
+    PpWarningUnusedMacros,
+    PpWarningCount
+};
 
 struct Recording {
     int on; /* n > 0 */
@@ -362,10 +368,16 @@ struct DiagnosticNode {
 };
 
 struct MacroDefineRecord;
+/* -Wunused-macros: a macro of the main file that nothing has used yet */
+struct UnusedMacro {
+    uint32_t id, loc;
+};
 struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
     uint32_t main_file_index; /* files[] of the main file (main_enter) */
+    pp::UnusedMacro *unused_macros;
+    uint32_t unused_macro_count, unused_macro_capacity;
     /* assembler mode or C++20: identifiers that are no macro have more to
        do (identifier_hooks_run); one test for C */
     bool identifier_hooks;
@@ -534,6 +546,12 @@ VPRIV void diag_pragma_file_end(pp::Context *p, uint32_t fe);
     } while (0)
 
 VPRIV void diag_warning_cache_fill(pp::Context *p);
+
+/* macro.cpp: called while unused_macro_count is not 0 */
+VPRIV void unused_macro_used(pp::Context *p, uint32_t id);
+/* id's definition ends (#undef, another #define): warn if nothing used it */
+VPRIV void unused_macro_end(pp::Context *p, uint32_t id);
+VPRIV void unused_macros_report(pp::Context *p);
 
 /* false: warning k cannot be reported in this TU (off on the command line, no pragmas) */
 static inline bool warning_is_possible(pp::Context *p, int k)
@@ -975,6 +993,8 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 1);
+    if (p->unused_macro_count) [[unlikely]]
+        pp::unused_macro_used(p, id);
     return static_cast<bool>(e);
 }
 

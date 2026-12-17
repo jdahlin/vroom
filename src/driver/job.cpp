@@ -203,8 +203,13 @@ static void job_pp_options_finish(driver::Job *job,
     /* -fcxx-prefix=P: the C preprocessor reads P as an -include and pauses
        before the main file (main_enter) */
     bool prefix_read = false;
-    if (job->cxx && cplusplus_reads_c_preprocessor(job->cxx_arguments,
-                                                   job->cxx_argument_count)) {
+    /* vbuild's in-process prefix snapshot (env) is built and used by the C++
+       front end's own preprocessor, which can share one between threads */
+    bool c_preprocessor =
+        job->cxx && !env->cxx_prefix && !env->cxx_prefix_out &&
+        cplusplus_reads_c_preprocessor(job->cxx_arguments,
+                                       job->cxx_argument_count);
+    if (c_preprocessor) {
         const char *prefix =
             cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
 
@@ -230,9 +235,7 @@ static void job_pp_options_finish(driver::Job *job,
         job->pp_options.main_src = "";
         job->pp_options.main_len = 0;
     }
-    if (job->cxx && job->syntax_only &&
-        !cplusplus_reads_c_preprocessor(job->cxx_arguments,
-                                        job->cxx_argument_count)) {
+    if (job->cxx && job->syntax_only && !c_preprocessor) {
         /* a C++ compile: the C++ front end reads the file and the
            predefines itself (driver_job_compile_cplusplus); C's
            preprocessor only reports the code generator's diagnostics, so it
