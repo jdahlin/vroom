@@ -1061,7 +1061,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
                 }
             }
         }
-        VTRY(r, nonvirtual_base_subobject(at, derived, step, m));
+        VTRY(r, nonvirtual_base_subobject(at, derived, field_of(step), m));
     }
 }
 
@@ -1093,7 +1093,7 @@ AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, sema::Field e,
    subobject step */
 AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                                                            sema::Class c,
-                                                           EntityIndex step,
+                                                           sema::Field step,
                                                            ExpressionMeaning &m)
 {
     {
@@ -1255,7 +1255,7 @@ SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
    non-virtual base step of class c */
 AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
                                                      sema::Class c,
-                                                     EntityIndex step)
+                                                     sema::Field step)
 {
     if (entity_table[step].access == Access::Public ||
         access_enclosing_class() == c || in_friend_of(c))
@@ -1384,8 +1384,9 @@ AnalysisResult SemanticAnalysis::accessible_path(TokenIndex at,
             current_declaration, label,
             "a path to a base for which no non-virtual route is found");
     for (size_t i = 0; access && i < steps.size(); i++) {
-        VTRY(r, base_pointer_access(
-                    at, class_of(entity_table[steps[i]].enclosing), steps[i]));
+        VTRY(r,
+             base_pointer_access(at, class_of(entity_table[steps[i]].enclosing),
+                                 field_of(steps[i])));
     }
     return AnalysisResult::WellFormed;
 }

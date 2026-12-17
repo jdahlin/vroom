@@ -45,7 +45,7 @@ bool SemanticAnalysis::is_special_member(sema::Class c, EntityIndex f,
     case ImplicitMember::CopyConstructor:
     case ImplicitMember::MoveConstructor:
         return !entity_table[f].details().inherited_constructor &&
-               copy_or_move_constructor(c, f) &&
+               copy_or_move_constructor(c, function_of(f)) &&
                function_of(f).first_parameter_rvalue_reference() ==
                    (kind == ImplicitMember::MoveConstructor);
     case ImplicitMember::Destructor:
@@ -115,7 +115,7 @@ void SemanticAnalysis::keep_most_constrained(
                 same_parameters(type_table, x.type.unqualified(),
                                 y.type.unqualified()) &&
                 (!x.trailing_requires ||
-                 member_constraint_order(function_of(o), f) > 0))
+                 member_constraint_order(function_of(o), function_of(f)) > 0))
                 entity_table[f].constraint_unsatisfied = true;
         }
 }

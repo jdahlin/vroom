@@ -9002,7 +9002,7 @@ bool Emitter::three_way(const Address &x, QualifiedType t,
     auto binary_node = n.as<SemanticNode::Kind::Binary>();
     EntityIndex category = record(t).entity;
     Optional<const SemanticAnalysis::OrderingCategory &> known =
-        a.ordering_category_values(category);
+        a.ordering_category_values(a.class_of(category));
     if (!known || !known->known)
         return refuse("a three-way comparison of this category");
     const Entity &c = a.entity_table[category];
@@ -9607,7 +9607,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             chosen = n.entity_a();
         else
             for (EntityIndex m : a.members_of(c))
-                if (!chosen && a.initializer_member(m))
+                if (!chosen && a.initializer_member(a.field_of(m)))
                     chosen = m;
         if (initializer_list_node.elements_count() != 1 || !chosen ||
             a.entity_table[chosen].bit_field || a.holds_data_member_pointer(t))
@@ -9629,7 +9629,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     for (EntityIndex m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         /* [class.bit]/2: an unnamed bit-field is no member */
-        if (member.bit_field && !a.initializer_member(m))
+        if (member.bit_field && !a.initializer_member(a.field_of(m)))
             continue;
         if (i >= initializer_list_node.elements_count())
             return refuse("a list shorter than the class");
@@ -11023,9 +11023,9 @@ Value Emitter::value(SemanticIndex index)
     case SemanticNode::Kind::MemberPointer: {
         if (!data_member_pointer(n.type))
             return refused("a pointer to member function");
-        return b->integer(
-            ::codegen::gen::scalar_type(s),
-            static_cast<int64_t>(a.member_pointer_offset(n.entity_a())));
+        return b->integer(::codegen::gen::scalar_type(s),
+                          static_cast<int64_t>(a.member_pointer_offset(
+                              a.field_of(n.entity_a()))));
     }
     case SemanticNode::Kind::Unary: {
         auto unary_node = n.as<SemanticNode::Kind::Unary>();

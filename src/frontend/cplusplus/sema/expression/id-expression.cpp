@@ -535,7 +535,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     /* [dcl.array]/8: the type an unqualified name has in this block */
     if (x.kind == Entity::Kind::Variable && !block_types.empty() && t &&
         !is_operator(tokens[t - 1], PreprocessingOpOrPunc::ColonColon))
-        m.type = block_type_of(e);
+        m.type = block_type_of(variable_of(e));
     m.entity = e;
     /* the address of an object or function with static storage duration
        is a constant ([expr.const]/11) */
@@ -667,7 +667,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         /* [expr.prim.lambda.capture]/6: an init-capture's name designates
            its member */
         if (x.details().capture_member)
-            return closure_member(t, x.details().capture_member, m);
+            return closure_member(t, field_of(x.details().capture_member), m);
         /* in the lambda-declarator, of the lambda-expression in the body
            of which the name will be a member's: the type as captured */
         if (declaring_lambda && unevaluated &&
@@ -819,7 +819,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (t && t == overload_target_token) {
         if (is_namespace(c))
             return named_entity(t, overload_target_choice, m);
-        return class_member_value(n, t, overload_target_choice, c, m);
+        return class_member_value(n, t, overload_target_choice, class_of(c), m);
     }
     if (!is_namespace(c) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
@@ -971,7 +971,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return not_supported_because(
             n, "over.over",
             "a qualified overloaded function name without a call");
-    return class_member_value(n, t, e, c, m);
+    return class_member_value(n, t, e, class_of(c), m);
 }
 
 /*
@@ -1062,7 +1062,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                           "class.qual");
     EntityIndex e = 0;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
-    return class_member_value(n, t, e, scope.entity, m);
+    return class_member_value(n, t, e, class_of(scope.entity), m);
 }
 
 /*
@@ -1211,7 +1211,7 @@ Optional<sema::Class> SemanticAnalysis::using_naming_class(TokenIndex t) const
    to member's operand, (*this)'s member, or the static member itself */
 AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                                     EntityIndex e,
-                                                    EntityIndex naming,
+                                                    sema::Class naming,
                                                     ExpressionMeaning &m)
 {
     complete_static_member_array(e);

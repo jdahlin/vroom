@@ -29,8 +29,9 @@ namespace cplusplus
 
 /* (CWG2553, C++23) whether explicit object member function e has the
    name and the parameters but the object's of virtual function g */
-VNOINLINE bool SemanticAnalysis::overrides_but_for_object(sema::Function e,
-                                                          EntityIndex g) const
+VNOINLINE bool
+SemanticAnalysis::overrides_but_for_object(sema::Function e,
+                                           sema::Function g) const
 {
     const Entity &gx = entity_table[g];
     const struct Type &gt = type_table[gx.type.unqualified()];
@@ -47,7 +48,8 @@ VNOINLINE bool SemanticAnalysis::overrides_but_for_object(sema::Function e,
 
 /* [class.virtual]/2: whether member function e has the name,
    parameter-type-list and cv-qualification of virtual function g */
-bool SemanticAnalysis::overrides_function(sema::Function e, EntityIndex g) const
+bool SemanticAnalysis::overrides_function(sema::Function e,
+                                          sema::Function g) const
 {
     const Entity &gx = entity_table[g];
     /* [class.virtual]/7: "Even though destructors are not inherited, a
@@ -92,7 +94,7 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
 /* [class.virtual]/8: whether a direct base step is accessible where the
    overrider is declared: public, or its derived class declares it or is
    a friend of the step's class */
-bool SemanticAnalysis::base_step_accessible(EntityIndex step)
+bool SemanticAnalysis::base_step_accessible(sema::Field step)
 {
     sema::Scope c = scope_at(entity_table[step].enclosing);
     return entity_table[step].access == Access::Public ||
@@ -166,7 +168,7 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
     for (EntityIndex step : steps) {
         /* "unambiguous and accessible": a private or protected base is not
            analysed */
-        accessible = accessible && base_step_accessible(step);
+        accessible = accessible && base_step_accessible(field_of(step));
     }
     return accessible;
 }
@@ -291,7 +293,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                    parameters of a virtual function of a base would
                    override it were it not for its object parameter:
                    ill-formed */
-                bool same = overrides_but_for_object(e, g);
+                bool same = overrides_but_for_object(e, function_of(g));
                 if (same)
                     return ill_formed_at_token(
                         id,
@@ -300,7 +302,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                         "class.virtual");
                 continue;
             }
-            if (!overrides_function(e, g))
+            if (!overrides_function(e, function_of(g)))
                 continue;
             /* (the slot's class, maybe two overrides up, may be twice
                in the overrider's though the one between is once: its
@@ -457,8 +459,8 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                         nonvirtual_path(dc.value(), bc.value(), steps)) {
                         bool accessible = true;
                         for (EntityIndex step : steps)
-                            accessible =
-                                accessible && base_step_accessible(step);
+                            accessible = accessible &&
+                                         base_step_accessible(field_of(step));
                         if (!accessible)
                             return ill_formed_at_token(
                                 id,
@@ -886,7 +888,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         uint32_t first = ~0u, last = ~0u;
         for (uint32_t k = 0; k < d.slot_count; k++) {
             uint32_t s = d.first_slot + k;
-            if (!overrides_function(v.f, vtable_slots[s]))
+            if (!overrides_function(v.f, function_of(vtable_slots[s])))
                 continue;
             vtable_slots[s] = v.f;
             vtable_adjustments[s] = 0;
@@ -997,7 +999,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                         cls, class_of(virtual_class), bg, k, ambiguous);
                 }
                 for (const DeclaredVirtual &v : declared_virtuals)
-                    if (v.c == c && overrides_function(v.f, own)) {
+                    if (v.c == c && overrides_function(v.f, function_of(own))) {
                         vtable_slots.back() = v.f;
                         vtable_own.back() = !virtual_class;
                         ambiguous = false;
@@ -1050,7 +1052,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        one (c's own overrider decides it) */
     auto declares_overrider = [&](EntityIndex k, EntityIndex g) {
         for (const DeclaredVirtual &v : declared_virtuals)
-            if (v.c == k && (v.f == g || overrides_function(v.f, g)))
+            if (v.c == k &&
+                (v.f == g || overrides_function(v.f, function_of(g))))
                 return v.f.index();
         return EntityIndex{};
     };

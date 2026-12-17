@@ -26,9 +26,11 @@ namespace cplusplus
 
 /* the expression a __builtin_invoke call stands for, of the arguments'
    meanings ops (the callable first) */
-AnalysisResult SemanticAnalysis::builtin_invoke(
-    SyntaxRef n, EntityIndex called, const OwnedArray<SyntaxElement> &written,
-    const OwnedArray<ExpressionMeaning> &ops, ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::builtin_invoke(SyntaxRef n, sema::Function called,
+                                 const OwnedArray<SyntaxElement> &written,
+                                 const OwnedArray<ExpressionMeaning> &ops,
+                                 ExpressionMeaning &m)
 {
     if (ops.empty())
         return ill_formed(n,

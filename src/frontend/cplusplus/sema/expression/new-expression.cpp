@@ -254,7 +254,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
  * arguments with the allocation's parameter types.
  */
 AnalysisResult SemanticAnalysis::placement_deallocation(
-    SyntaxRef n, EntityIndex allocation,
+    SyntaxRef n, sema::Function allocation,
     CheckedSpan<const ExpressionMeaning> placement, sema::Scope scope,
     bool array, EntityIndex &matched)
 {
@@ -967,7 +967,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         (!over_aligned && signature(function).parameter_count() > 1);
     EntityIndex placement_free;
     if (placement_form && !reserved)
-        VTRY_SET(r, placement_deallocation(n, function,
+        VTRY_SET(r, placement_deallocation(n, function_of(function),
                                            {placement_arguments.data(),
                                             placement_arguments.size()},
                                            scope, array, placement_free));

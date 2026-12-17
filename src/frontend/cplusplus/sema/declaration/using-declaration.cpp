@@ -175,7 +175,7 @@ AnalysisResult SemanticAnalysis::using_declarator_pack(UsingDeclarator n,
 AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
                                                    TokenIndex t, EntityIndex c,
                                                    uint32_t name,
-                                                   EntityIndex head,
+                                                   sema::Function head,
                                                    sema::Function e)
 {
     auto plain = [&](EntityIndex f) {
@@ -357,7 +357,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
    class c's own: all brought in by using-declarations (a pack's elements,
    one base each) */
 bool SemanticAnalysis::no_own_member_templates(sema::Class c,
-                                               EntityIndex head) const
+                                               sema::Function head) const
 {
     EntityIndex held = entity_table[head].details().member_templates;
     if (!held)
@@ -727,12 +727,14 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         } else if (prior != held && class_base_template_using &&
                    entity_table[prior].kind == Entity::Kind::Function &&
                    entity_table[prior].enclosing == scope &&
-                   no_own_member_templates(class_of(scope), prior)) {
+                   no_own_member_templates(class_of(scope),
+                                           function_of(prior))) {
             /* [namespace.udecl]/14: the base's member function templates
                beside the class's own functions of the name, which keep
                it (as one declared after the using-declaration,
                introduce_member_templates) */
-            introduce_member_templates(class_of(scope), prior, held);
+            introduce_member_templates(class_of(scope), function_of(prior),
+                                       held);
         } else if (prior != held) {
             bool poisoned = false;
             if (entity_table[prior].kind == Entity::Kind::Function) {
@@ -828,8 +830,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                         n, "namespace.udecl",
                         "a using-declaration of functions of several "
                         "namespaces over another kind of name");
-                VTRY(joined, using_join_chains(n, t, current_scope, name, prior,
-                                               function_of(d)));
+                VTRY(joined,
+                     using_join_chains(n, t, current_scope, name,
+                                       function_of(prior), function_of(d)));
             }
             used(t, declared[0]);
             return AnalysisResult::WellFormed;
@@ -1040,7 +1043,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                      templates);
                     if (entity_table[e].details().member_templates)
                         introduce_member_templates(
-                            class_of(c), head,
+                            class_of(c), function_of(head),
                             entity_table[e].details().member_templates);
                     entity_table.bind(c, name, head, true, declaration_access);
                 }
@@ -1057,7 +1060,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     "function");
             if (entity_table[own].enclosing != c)
                 /* the name is a base's already (another using-declaration) */
-                return using_join_chains(n, t, c, name, own, function_of(e));
+                return using_join_chains(n, t, c, name, function_of(own),
+                                         function_of(e));
             EntityIndex last = last_overload(own, c);
             if (entity_table[last].details().next_overload == e) {
                 /* [namespace.udecl]/9: again */
@@ -1065,12 +1069,13 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 return AnalysisResult::WellFormed;
             }
             if (entity_table[last].details().next_overload)
-                return using_join_chains(n, t, c, name, own, function_of(e));
+                return using_join_chains(n, t, c, name, function_of(own),
+                                         function_of(e));
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             if (entity_table[e].details().member_templates)
                 introduce_member_templates(
-                    class_of(c), own,
+                    class_of(c), function_of(own),
                     entity_table[e].details().member_templates);
             used(t, e);
             return AnalysisResult::WellFormed;
@@ -1163,7 +1168,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         prior_kind == Entity::Kind::Function) {
         if (is_namespace(scope)) {
             if (entity_table[prior].enclosing != scope)
-                return using_join_chains(n, t, scope, name, prior,
+                return using_join_chains(n, t, scope, name, function_of(prior),
                                          function_of(e));
             /* (a chain that ends with this scope's own function, which an
                earlier using-declaration of it appended to the other
@@ -1172,15 +1177,15 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                chain on itself) */
             for (EntityIndex o : overloads_of(e))
                 if (o == prior && o != e)
-                    return using_join_chains(n, t, scope, name, prior,
-                                             function_of(e));
+                    return using_join_chains(
+                        n, t, scope, name, function_of(prior), function_of(e));
             EntityIndex last = last_overload(prior, scope);
             if (entity_table[last].details().next_overload == e) {
                 used(t, e);
                 return AnalysisResult::WellFormed;
             }
             if (entity_table[last].details().next_overload)
-                return using_join_chains(n, t, scope, name, prior,
+                return using_join_chains(n, t, scope, name, function_of(prior),
                                          function_of(e));
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
@@ -1190,7 +1195,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/12, [basic.scope.block]/2: in a block the
            functions of the name are the block's: copies of those the
            name had and of those it now names, as a class's */
-        return using_join_chains(n, t, scope, name, prior, function_of(e));
+        return using_join_chains(n, t, scope, name, function_of(prior),
+                                 function_of(e));
     }
     /* [basic.scope.hiding]/2: a variable or function a using-declaration
        names hides the class or enumeration the name has in the block: kept

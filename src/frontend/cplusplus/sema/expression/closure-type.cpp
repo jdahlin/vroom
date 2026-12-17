@@ -50,7 +50,7 @@ AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
        declared) */
     EntityIndex call = entity_table[c].details().call_operator;
     if (!has_capture && entity_table[call].kind == Entity::Kind::Function)
-        r = closure_conversion(c, call, n);
+        r = closure_conversion(c, function_of(call), n);
     if (r == AnalysisResult::WellFormed)
         r = implicit_definitions(c, n);
     return r;
@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
  * own (the closure has no members), its parameters forwarded.
  */
 AnalysisResult
-SemanticAnalysis::closure_conversion(sema::Class c, EntityIndex call,
+SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
                                      SyntaxRef n,
                                      Optional<EntityIndex &> out_conversion)
 {
@@ -353,7 +353,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
     AnalysisResult r;
     {
         FunctionScope function(*this);
-        r = closure_conversion(c, call, at, conversion);
+        r = closure_conversion(c, function_of(call), at, conversion);
     }
     if (r != AnalysisResult::WellFormed || !conversion)
         return not_supported_since(

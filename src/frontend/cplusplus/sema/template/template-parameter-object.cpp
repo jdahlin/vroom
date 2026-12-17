@@ -180,7 +180,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                  enumerate(state.elements.run(v.first, v.count))) {
                 EntityIndex member =
                     class_members[entity_table[c].first_member + i];
-                if (!initializer_member(member))
+                if (!initializer_member(field_of(member)))
                     continue;
                 QualifiedType member_type = entity_table[member].type;
                 SemanticIndex item =

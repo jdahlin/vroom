@@ -1673,7 +1673,8 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                                    "declared member of the class",
                                    "dcl.meaning");
     if (!entity_table[befriended].implicit) {
-        VTRY(cr, constexpr_redeclaration(m.id, befriended, is_constexpr));
+        VTRY(cr, constexpr_redeclaration(m.id, function_of(befriended),
+                                         is_constexpr));
         entity_table.add_declaration(befriended, n);
     }
     befriend(c, befriended);

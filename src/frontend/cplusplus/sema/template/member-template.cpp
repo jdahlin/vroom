@@ -589,7 +589,7 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
  * called.
  */
 void SemanticAnalysis::introduce_member_templates(sema::Class c,
-                                                  EntityIndex head,
+                                                  sema::Function head,
                                                   EntityIndex from)
 {
     EntityIndex held = entity_table[head].details().member_templates;

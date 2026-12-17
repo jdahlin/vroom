@@ -427,7 +427,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
                     Type::Kind::RvalueReference &&
                 tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     OwnedArray<SemanticIndex> statements;
-    AnalysisResult r = implicit_assignment(c, n, source, move, statements);
+    AnalysisResult r =
+        implicit_assignment(c, n, variable_of(source), move, statements);
     if (r == AnalysisResult::WellFormed) {
         /* return *this; */
         ExpressionMeaning object;
@@ -445,7 +446,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
 
 AnalysisResult
 SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
-                                      EntityIndex source, bool move,
+                                      sema::Variable source, bool move,
                                       OwnedArray<SemanticIndex> &statements)
 {
     TokenIndex at = n.first_token();

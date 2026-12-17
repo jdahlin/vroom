@@ -593,7 +593,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
    constructor to call, each element default-initialized, first to last
    ([dcl.init]/7.2); statement is left 0 for any other member */
 AnalysisResult
-SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
+SemanticAnalysis::default_array_initialization(TokenIndex at, sema::Field m,
                                                SemanticIndex &statement)
 {
     const struct Type &record = type_table[entity_table[m].type.unqualified()];
@@ -634,7 +634,7 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
 /* whether a mem-initializer designates m, or, m being an anonymous union or
    struct, one of its members */
 bool SemanticAnalysis::member_designated(
-    EntityIndex m, const OwnedArray<DesignatedInitialization> &designated) const
+    sema::Field m, const OwnedArray<DesignatedInitialization> &designated) const
 {
     for (const DesignatedInitialization &d : designated)
         for (EntityIndex target = d.member; target;
@@ -659,7 +659,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
     bool variant_designated = false;
     if (anonymous.is_union())
         for (auto &member : class_members.run(first, count))
-            if (member_designated(member, designated))
+            if (member_designated(field_of(member), designated))
                 variant_designated = true;
     for (EntityIndex m : class_members.run(first, count)) {
         if (entity_table[m].kind != Entity::Kind::Variable ||
@@ -679,7 +679,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             statements.append(made);
             continue;
         }
-        bool partly_designated = member_designated(m, designated);
+        bool partly_designated = member_designated(field_of(m), designated);
         if (variant_designated && !partly_designated)
             continue;
         if (entity_table[m].details().default_initializer &&
@@ -716,7 +716,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             made = statement_node(SemanticNode::Kind::ExpressionStatement, at,
                                   value.node);
         } else if (!anonymous.is_union()) {
-            VTRY(r, default_array_initialization(at, m, made));
+            VTRY(r, default_array_initialization(at, field_of(m), made));
         }
         if (made)
             statements.append(made);
@@ -906,7 +906,7 @@ uint32_t sema::Function::trailing_default_arguments() const
    there are no other parameters or else all other parameters have default
    arguments" */
 bool SemanticAnalysis::copy_or_move_constructor(sema::Class c,
-                                                EntityIndex k) const
+                                                sema::Function k) const
 {
     const sema::FunctionType f = signature(k);
     if (!f.parameter_count() ||
@@ -1379,8 +1379,8 @@ bool SemanticAnalysis::redeclares_destructor(sema::Class c,
    selects its destructor: the satisfied, most constrained one of prior (the
    others' selected one) and made, declared at n */
 AnalysisResult SemanticAnalysis::select_destructor(sema::Class c, SyntaxRef n,
-                                                   EntityIndex prior,
-                                                   EntityIndex made)
+                                                   sema::Function prior,
+                                                   sema::Function made)
 {
     OwnedArray<EntityIndex> prospective;
     prospective.append(prior);
@@ -3133,7 +3133,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             /* [class.inhctor.init]/1: the base the constructor was
                inherited from, initialized by it */
             VTRY(r, inherited_base_construct(at, inherited.value(),
-                                             subobjects[i], initialized[i]));
+                                             field_of(subobjects[i]),
+                                             initialized[i]));
             continue;
         }
         if (entity_table[subobjects[i]].details().default_initializer) {
@@ -3185,8 +3186,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                               "deleted, is called by the constructor",
                               "dcl.fct.def.delete");
         }
-        VTRY(ra,
-             default_array_initialization(at, subobjects[i], initialized[i]));
+        VTRY(ra, default_array_initialization(at, field_of(subobjects[i]),
+                                              initialized[i]));
         if (initialized[i])
             continue;
         if (record.kind == Type::Kind::ClassType &&
@@ -3217,7 +3218,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     if (other.kind == Type::Kind::ClassType &&
                         entity_table[other.entity].details().anonymous_object ==
                             subobject &&
-                        !variant_initialized(subobject))
+                        !variant_initialized(field_of(subobject)))
                         return not_supported_because(
                             current_declaration, "dcl.constexpr",
                             "a constexpr constructor that leaves an anonymous "
@@ -4056,7 +4057,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
  * move, and the original caller destroys it.
  */
 AnalysisResult SemanticAnalysis::inherited_base_construct(
-    TokenIndex at, const struct InheritedCall &call, EntityIndex base,
+    TokenIndex at, const struct InheritedCall &call, sema::Field base,
     SemanticIndex &statement)
 {
     ExpressionMeaning object;
@@ -4297,7 +4298,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                            .parameters(entity_table[f].type.unqualified())[0]
                            .unqualified()]
                 .kind == Type::Kind::RvalueReference;
-        r = implicit_copy(c, n, source, members, move);
+        r = implicit_copy(c, n, variable_of(source), members, move);
     } else
         r = ctor_initializer(SyntaxElement(), members);
     finish_synthesized(sf, n, at, statement_node(SemanticNode::Kind::Block, at),
@@ -4372,7 +4373,7 @@ AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
 /* [class.copy.ctor]/14: each base and member of *this direct-initialized
    from the corresponding one of the source (the parameter, a const X&) */
 AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
-                                               EntityIndex source,
+                                               sema::Variable source,
                                                SemanticIndex &built, bool move)
 {
     TokenIndex at = n.first_token();
@@ -4920,7 +4921,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
                                resolved_exceptions(m.exceptions, type, {}),
                                constexpr_specified, inline_specified));
     if (added_defaults && !conversion && !m.destructor) {
-        VTRY_SET(r, added_special_defaults(n, class_of(c), e));
+        VTRY_SET(r, added_special_defaults(n, class_of(c), function_of(e)));
     }
     return special_member_body(n, body);
 }
@@ -4938,7 +4939,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
  */
 AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
                                                         sema::Class c,
-                                                        EntityIndex k)
+                                                        sema::Function k)
 {
     const sema::FunctionType f = signature(k);
     bool was_default =

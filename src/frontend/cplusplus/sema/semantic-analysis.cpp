@@ -465,7 +465,7 @@ void SemanticAnalysis::instantiation_detail(const UnsupportedConstruct &in)
 
 AnalysisResult SemanticAnalysis::not_supported_builtin(SyntaxRef n,
                                                        const char *subclause,
-                                                       EntityIndex called,
+                                                       sema::Function called,
                                                        const char *what,
                                                        CallSite where)
 {

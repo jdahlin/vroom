@@ -1240,7 +1240,7 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
 
 /* a cleanup function takes one parameter, a pointer ("a pointer to a type
    compatible with the variable": the conversion is C's) */
-bool SemanticAnalysis::gnu_cleanup_takes_pointer(EntityIndex function) const
+bool SemanticAnalysis::gnu_cleanup_takes_pointer(sema::Function function) const
 {
     TypeIndex f = entity_table[function].type.unqualified();
     return type_table[f].kind == Type::Kind::Function &&

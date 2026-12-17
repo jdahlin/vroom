@@ -404,7 +404,8 @@ bool ItaniumMangler::zero_object_value(SemanticIndex node) const
         /* a union: zero only with its first member active */
         EntityIndex c = analysis.type_table[x.type.unqualified()].entity;
         uint32_t i = analysis.entity_table[c].first_member;
-        while (!analysis.initializer_member(analysis.class_members[i]))
+        while (!analysis.initializer_member(
+            analysis.field_of(analysis.class_members[i])))
             i++;
         if (analysis.class_members[i] !=
             x.as<SemanticNode::Kind::InitializerList>().union_member())
@@ -447,7 +448,7 @@ void ItaniumMangler::parameter_object_elements(
     }
     while (item < count) {
         while (!analysis.initializer_member(
-            analysis.class_members[c.first_member + member]))
+            analysis.field_of(analysis.class_members[c.first_member + member])))
             member++;
         elements.append(ObjectElement{
             .type = analysis

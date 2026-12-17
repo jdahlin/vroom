@@ -348,11 +348,11 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     if (!u.is_union()) {
         VTRY(struct_members, cxx03_union_members(class_of(u), n));
     }
-    if (entity_table[c].union_ && variant_initialized(e))
+    if (entity_table[c].union_ && variant_initialized(field_of(e)))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
         for (EntityIndex member : members_of(class_of(c)))
-            if (member != e && variant_initialized(member))
+            if (member != e && variant_initialized(field_of(member)))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
     return bind_anonymous_members(c, n, u);
@@ -392,7 +392,7 @@ bool SemanticAnalysis::default_initializer_names_later_member(
 
 /* whether member m has a default member initializer, or is an anonymous
    union's (or struct's) object holding a member that has one */
-bool SemanticAnalysis::variant_initialized(EntityIndex m) const
+bool SemanticAnalysis::variant_initialized(sema::Field m) const
 {
     if (entity_table[m].details().default_initializer)
         return true;
@@ -402,7 +402,7 @@ bool SemanticAnalysis::variant_initialized(EntityIndex m) const
         return false;
     const Entity &x = entity_table[t.entity];
     return std::ranges::any_of(members_of(x), [&](EntityIndex member_index) {
-        return variant_initialized(member_index);
+        return variant_initialized(field_of(member_index));
     });
 }
 
@@ -1604,7 +1604,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    before the end of the translation unit finds it (V8's
                    TimeTicks : TimeBase<TimeTicks>, whose base TimeConstants'
                    == was found instead: every two times were equal) */
-                (void)implicit_member_equality(cls, body_fn);
+                (void)implicit_member_equality(cls, function_of(body_fn));
                 body_fn = {};
             }
             postponed_bodies.append(
@@ -3153,7 +3153,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             virt_override = virt_final = virt_pure = false;
             if (r == AnalysisResult::WellFormed && prior &&
                 index_of(destructor_of(c)) != prior)
-                return select_destructor(c, node, prior, last_declared);
+                return select_destructor(c, node, function_of(prior),
+                                         function_of(last_declared));
             return r;
         }
         override_ = override_ || member.override_;
@@ -3206,7 +3207,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
         else if (plain)
             bodies.append(node);
         if (prior && index_of(destructor_of(c)) != prior)
-            return select_destructor(c, node, prior, last_declared);
+            return select_destructor(c, node, function_of(prior),
+                                     function_of(last_declared));
         return r;
     }
     /* [ext:gnu_attributes] before the decl-specifier-seq: what follows
@@ -3706,7 +3708,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                have a default member initializer" */
             const Entity &x = entity_table[c];
             for (EntityIndex o : members_of(x)) {
-                if (o != e && variant_initialized(o))
+                if (o != e && variant_initialized(field_of(o)))
                     return ill_formed(declaration,
                                       "initializing multiple members of "
                                       "union",
@@ -4555,10 +4557,11 @@ AnalysisResult SemanticAnalysis::member_declarator(
         /* the member function templates of the base's name */
         if (introduced && entity_table[introduced].details().member_templates)
             introduce_member_templates(
-                c, e, entity_table[introduced].details().member_templates);
+                c, function_of(e),
+                entity_table[introduced].details().member_templates);
     }
     if (introduced_templates)
-        introduce_member_templates(c, e, introduced_templates);
+        introduce_member_templates(c, function_of(e), introduced_templates);
     last_declared = e;
     return AnalysisResult::WellFormed;
 }
@@ -4879,7 +4882,8 @@ SemanticAnalysis::member_function_definition(sema::Class c,
         /* [class.spaceship]/3: a defaulted operator<=> implicitly declares a
            defaulted operator== if the class does not declare one */
         /* (declared when the body was put off, or now; defined here) */
-        if (EntityIndex eq = index_of(implicit_member_equality(c, fn))) {
+        if (EntityIndex eq =
+                index_of(implicit_member_equality(c, function_of(fn)))) {
             last_declared = eq;
             VTRY(eq_r, analyse_function_body(definition, body));
         }
@@ -4900,7 +4904,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
  * the translation unit); 0 when c declares its own == or it is defined.
  */
 Optional<sema::Function>
-SemanticAnalysis::implicit_member_equality(sema::Class c, EntityIndex fn)
+SemanticAnalysis::implicit_member_equality(sema::Class c, sema::Function fn)
 {
     if (entity_table[fn].details().implemented !=
         PreprocessingOpOrPunc::Spaceship)

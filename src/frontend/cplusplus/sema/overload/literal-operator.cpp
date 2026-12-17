@@ -308,7 +308,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         }
         if (floating && with_parameter(FundamentalType::LongDouble))
             return floating_literal_call(
-                t, s, length, with_parameter(FundamentalType::LongDouble), m);
+                t, s, length,
+                function_of(with_parameter(FundamentalType::LongDouble)), m);
         /* /3: "Otherwise, S shall contain a raw literal operator or a
            numeric literal operator template but not both.  If S contains a
            raw literal operator, the literal L is treated as a call of the
@@ -465,7 +466,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
 AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
                                                        const char *s,
                                                        size_t length,
-                                                       EntityIndex chosen,
+                                                       sema::Function chosen,
                                                        ExpressionMeaning &m)
 {
     OwnedBuffer digits;

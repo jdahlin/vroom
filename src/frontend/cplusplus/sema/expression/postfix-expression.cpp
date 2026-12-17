@@ -2465,7 +2465,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 ops.append(e);
             }
         }
-        return builtin_invoke(n, f.entity, arguments, ops, m);
+        return builtin_invoke(n, function_of(f.entity), arguments, ops, m);
     }
     if (type_table[f.type.unqualified()].kind == Type::Kind::ClassType) {
         /* [over.call]/1: "where the postfix-expression is of class type,
@@ -2624,8 +2624,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
                    function chosen, [class.derived]/1 */
-                VTRY_SET(r, object_to_member_class(semantics[f.node].at, member,
-                                                   object));
+                VTRY_SET(r,
+                         object_to_member_class(semantics[f.node].at,
+                                                function_of(member), object));
             } else {
                 /* [expr.ref]/1: the object of a static member function
                    chosen is evaluated, as a comma's left operand */
@@ -3981,7 +3982,7 @@ SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, sema::Function f,
 /* the address node object converted to a pointer to the class of the
    non-static member function member, when that is a base of its class */
 AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
-                                                        EntityIndex member,
+                                                        sema::Function member,
                                                         SemanticIndex &object)
 {
     if (!object || !entity_table[member].nonstatic_member)
@@ -4241,7 +4242,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         argument_nodes.append(bind_call_site(used, n.first_token()));
     }
     if (called && bit_count_builtin(function_of(called))) {
-        VTRY_SET(r, bit_count_arguments(n, called, argument_nodes));
+        VTRY_SET(r,
+                 bit_count_arguments(n, function_of(called), argument_nodes));
     }
     /* [expr.call]/14: "A function call is an lvalue if the result type is
        an lvalue reference type or an rvalue reference to function type, an
@@ -4262,8 +4264,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     /* [ext:gnu_library_builtins] the call's type is by its arguments */
     if (called && entity_table[called].details().gnu_builtin_row &&
         gnu_builtin_untyped(entity_table[called].details().gnu_builtin_row))
-        VTRY_SET(r,
-                 atomic_builtin_result(n, called, argument_nodes, result_type));
+        VTRY_SET(r, atomic_builtin_result(n, function_of(called),
+                                          argument_nodes, result_type));
     call_result(result_type, m);
     /* [expr.const]/5.2: "an invocation of a non-constexpr function"; a
        constexpr function's invocation is the evaluator's
@@ -4459,7 +4461,8 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                 class_of(argument_type.entity);
             every_constructor(argument_type_class, constructors);
             for (EntityIndex k : constructors)
-                if (copy_or_move_constructor(argument_type_class, k)) {
+                if (copy_or_move_constructor(argument_type_class,
+                                             function_of(k))) {
                     any = true;
                     usable =
                         usable || (!entity_table[k].deleted && accessible(k));

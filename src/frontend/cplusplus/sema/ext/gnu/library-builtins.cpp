@@ -645,7 +645,7 @@ static bool spelled_with(const char *spelling, size_t length, const char *text)
  * variadic is ill-formed, as in clang.
  */
 AnalysisResult
-SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::va_list_builtin_result(SyntaxRef n, sema::Function called,
                                          int which,
                                          const OwnedArray<SemanticIndex> &nodes)
 {
@@ -730,7 +730,7 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
  * their unsigned ones; the operands are converted to it when lowered.
  */
 AnalysisResult SemanticAnalysis::overflow_builtin_result(
-    SyntaxRef n, EntityIndex called, const char *spelling, size_t length,
+    SyntaxRef n, sema::Function called, const char *spelling, size_t length,
     const OwnedArray<SemanticIndex> &nodes, QualifiedType &result)
 {
     if (nodes.size() != 3)
@@ -807,7 +807,7 @@ AnalysisResult SemanticAnalysis::overflow_builtin_result(
  * What these rules do not cover is not supported.
  */
 AnalysisResult
-SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                                         const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result)
 {
@@ -1091,7 +1091,7 @@ SemanticAnalysis::complex_result(SyntaxRef n, EntityIndex called,
  * function pointer, a void pointer).  The call has the argument's type.
  */
 AnalysisResult
-SemanticAnalysis::launder_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::launder_result(SyntaxRef n, sema::Function called,
                                  const OwnedArray<SemanticIndex> &nodes,
                                  QualifiedType &result)
 {
@@ -1121,7 +1121,7 @@ SemanticAnalysis::launder_result(SyntaxRef n, EntityIndex called,
 
 /* [ext:clang_builtin_functions] void __builtin_clear_padding(T *) */
 AnalysisResult
-SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::clear_padding_result(SyntaxRef n, sema::Function called,
                                        const OwnedArray<SemanticIndex> &nodes,
                                        QualifiedType &result)
 {
@@ -1181,7 +1181,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
  * of 8 bits in the opposite order; the call has the argument's type.
  */
 AnalysisResult
-SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::bswapg_result(SyntaxRef n, sema::Function called,
                                 const OwnedArray<SemanticIndex> &nodes,
                                 QualifiedType &result)
 {
@@ -1239,7 +1239,7 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
  * (clang's errors).
  */
 AnalysisResult
-SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::align_result(SyntaxRef n, sema::Function called,
                                const OwnedArray<SemanticIndex> &nodes,
                                QualifiedType &result)
 {
@@ -1311,7 +1311,7 @@ SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
  * table pointer stored in the object, a `const void *`.
  */
 AnalysisResult
-SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::vtable_pointer_result(SyntaxRef n, sema::Function called,
                                         const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result)
 {
@@ -1366,7 +1366,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
  * (bit_ceil, bit_floor, the rotations, bitreverseg).
  */
 AnalysisResult
-SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::stdc_bits_result(SyntaxRef n, sema::Function called,
                                    const OwnedArray<SemanticIndex> &nodes,
                                    QualifiedType &result)
 {
@@ -1650,7 +1650,7 @@ static bool lock_free_decided(common::UInt128 size, bool &free)
  * is not supported (lock_free_decided).
  */
 AnalysisResult SemanticAnalysis::query_builtin_result(
-    SyntaxRef n, EntityIndex called, int which,
+    SyntaxRef n, sema::Function called, int which,
     const OwnedArray<SemanticIndex> &nodes, QualifiedType &result)
 {
     size_t expected = 2;
@@ -1705,7 +1705,7 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
 }
 
 Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
-                                                      EntityIndex builtin,
+                                                      sema::Function builtin,
                                                       const SemanticNode &call,
                                                       ConstantValue &v)
 {
@@ -1895,7 +1895,7 @@ int SemanticAnalysis::bit_count_builtin(sema::Function e) const
    argument must be a scalar unsigned integer type", and the fallback "must
    have type int after integer promotion" */
 AnalysisResult
-SemanticAnalysis::bit_count_arguments(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::bit_count_arguments(SyntaxRef n, sema::Function called,
                                       const OwnedArray<SemanticIndex> &nodes)
 {
     int which = bit_count_builtin(function_of(called));

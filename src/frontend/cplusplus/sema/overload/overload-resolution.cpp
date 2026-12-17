@@ -977,7 +977,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             return entity_table[k].special ==
                        Entity::SpecialMember::Constructor &&
                    copy_or_move_constructor(class_of(entity_table[k].enclosing),
-                                            k);
+                                            function_of(k));
         };
         if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
             !converting_copy(f2))
@@ -1170,8 +1170,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         if (x.function && y.function && !x.template_index &&
             !y.template_index && entity_table[x.function].trailing_requires &&
             (!entity_table[y.function].trailing_requires ||
-             member_constraint_order(function_of(x.function), y.function) >
-                 0) &&
+             member_constraint_order(function_of(x.function),
+                                     function_of(y.function)) > 0) &&
             /* ([impl.clang]: the object parameter's qualifiers aside) */
             entity_table[x.function].nonstatic_member ==
                 entity_table[y.function].nonstatic_member) {

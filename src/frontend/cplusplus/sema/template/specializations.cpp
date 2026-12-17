@@ -648,8 +648,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         return AnalysisResult::WellFormed;
                     }
                     if (!defines) {
-                        VTRY(cr, constexpr_redeclaration(m.id, match,
-                                                         ms.constexpr_));
+                        VTRY(cr, constexpr_redeclaration(
+                                     m.id, function_of(match), ms.constexpr_));
                         if (ms.inline_ || ms.constexpr_)
                             entity_table[match].inline_ = true;
                         entity_table.add_declaration(match, inner);
@@ -753,7 +753,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     const struct Type &now =
                         type_table[entity_table[v].type.unqualified()];
                     if (now.kind == Type::Kind::Array &&
-                        declared_unknown_bound(v, member_name))
+                        declared_unknown_bound(variable_of(v), member_name))
                         entity_table[v].type = QualifiedType::make(
                             type_table.array_of_unknown_bound_of(now.operand),
                             entity_table[v].type.cv());
@@ -3223,7 +3223,8 @@ EntityIndex SemanticAnalysis::most_constrained_of_type(EntityIndex first,
             best = o;
         else if (entity_table[o].trailing_requires &&
                  (!entity_table[best].trailing_requires ||
-                  member_constraint_order(function_of(o), best) > 0))
+                  member_constraint_order(function_of(o), function_of(best)) >
+                      0))
             best = o;
     }
     if (!best)
@@ -3233,7 +3234,7 @@ EntityIndex SemanticAnalysis::most_constrained_of_type(EntityIndex first,
 
 /* whether the first declaration of the static data member v, named
    name, declares it an array of unknown bound: name [ ] */
-bool SemanticAnalysis::declared_unknown_bound(EntityIndex v,
+bool SemanticAnalysis::declared_unknown_bound(sema::Variable v,
                                               TokenIndex name) const
 {
     uint32_t d = entity_table[v].first_declaration;

@@ -1042,7 +1042,7 @@ AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
  * base type": a variant member of an anonymous union or struct is at its
  * unnamed objects' offsets plus its own ([class.union.anon]/1).
  */
-uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
+uint64_t SemanticAnalysis::member_pointer_offset(sema::Field member) const
 {
     uint64_t offset = entity_table[member].details().offset;
     for (EntityIndex c = entity_table[member].enclosing;
@@ -1067,7 +1067,7 @@ uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
 AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
                                                          EntityIndex e,
                                                          ExpressionMeaning &m,
-                                                         EntityIndex naming)
+                                                         sema::Class naming)
 {
     const Entity &x = entity_table[e];
     EntityIndex c = x.enclosing;

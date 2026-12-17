@@ -1427,7 +1427,8 @@ bool SemanticAnalysis::copy_or_move_available(sema::Class c) const
     every_constructor(c, constructors);
     bool available = entity_table[c].bytewise_construction;
     for (EntityIndex k : constructors)
-        available |= !entity_table[k].deleted && copy_or_move_constructor(c, k);
+        available |= !entity_table[k].deleted &&
+                     copy_or_move_constructor(c, function_of(k));
     return available;
 }
 
@@ -1485,7 +1486,7 @@ bool SemanticAnalysis::passable_through_ellipsis(sema::Class c) const
         if ((entity_table[k].deleted ||
              entity_table[k].access != Access::Public) &&
             !ignored_by_overload_resolution(function_of(k)) &&
-            copy_or_move_constructor(c, k))
+            copy_or_move_constructor(c, function_of(k)))
             return false;
     return true;
 }

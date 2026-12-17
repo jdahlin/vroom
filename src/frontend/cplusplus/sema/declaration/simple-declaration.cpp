@@ -1249,7 +1249,7 @@ bool SemanticAnalysis::static_thread_local(EntityIndex variable) const
 }
 
 AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration,
-                                                   EntityIndex variable)
+                                                   sema::Variable variable)
 {
     if (static_thread_local(variable) && !entity_table[variable].constinit_)
         return ill_formed(declaration,
@@ -1320,7 +1320,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
         }
     }
     if (value.evaluation == Constness::NotConstant)
-        return dynamic_constinit(declaration, variable);
+        return dynamic_constinit(declaration, variable_of(variable));
     if (value.evaluation != Constness::Constant)
         return not_supported_because(
             declaration, "dcl.constinit",
@@ -1457,7 +1457,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
  * made by constructors, is one where the evaluator finds the construction
  * constant.  Its value is then data; otherwise it stays dynamic.
  */
-void SemanticAnalysis::constant_construction(EntityIndex variable,
+void SemanticAnalysis::constant_construction(sema::Variable variable,
                                              QualifiedType type,
                                              InitializedValue &value)
 {
@@ -2203,7 +2203,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (gnu_flags.has(GnuFlag::Cleanup)) {
             Optional<sema::Class> k = element_class(x.type);
             if (!x.automatic_variable() || (k && !trivial_class(k.value())) ||
-                !gnu_cleanup_takes_pointer(g.gnu_cleanup))
+                !gnu_cleanup_takes_pointer(function_of(g.gnu_cleanup)))
                 return not_supported_because(
                     declaration, "ext.gnu",
                     "a cleanup attribute on this variable or function");
@@ -2828,7 +2828,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         }
     }
     if (!s.constexpr_ && !constinit_here)
-        constant_construction(declared_entity, type, value);
+        constant_construction(variable_of(declared_entity), type, value);
     /* (a value not folded, a 128-bit one, is lowered as written, with the
        temporaries constant_only let through; one the evaluator calls not
        constant may be an error of ours) */

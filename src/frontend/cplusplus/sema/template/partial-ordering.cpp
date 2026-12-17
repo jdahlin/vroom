@@ -927,7 +927,8 @@ int SemanticAnalysis::constraint_subsumption_order(TemplateRef f, TemplateRef g)
  * pattern's, so a name of the enclosing template stands for the same
  * parameter in both and needs no mapping.
  */
-int SemanticAnalysis::member_constraint_order(sema::Function f, EntityIndex g)
+int SemanticAnalysis::member_constraint_order(sema::Function f,
+                                              sema::Function g)
 {
     SyntaxElement cf(entity_table[f].details().trailing_constraint);
     SyntaxElement cg(entity_table[g].details().trailing_constraint);

@@ -690,7 +690,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                           "expr.spaceship");
     /* (the category's values, computed here once: the evaluator and the
        lowering read them) */
-    ordering_values(category);
+    ordering_values(class_of(category));
     m = ExpressionMeaning();
     m.type =
         QualifiedType::make(entity_table[category].type.unqualified(), cv_none);

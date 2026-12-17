@@ -390,7 +390,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
             entity_table[own.entity].details().anonymous_object == member &&
             entity_table[own.entity].union_) {
             /* (7.6): an anonymous union member has an initialized member */
-            if (variant_initialized(member))
+            if (variant_initialized(field_of(member)))
                 continue;
             return false;
         }
@@ -1601,13 +1601,14 @@ AnalysisResult SemanticAnalysis::redeclares(
                                    "basic.link");
     }
     if (kind == Entity::Kind::Function)
-        return constexpr_redeclaration(id, prior, constexpr_specified);
+        return constexpr_redeclaration(id, function_of(prior),
+                                       constexpr_specified);
     return AnalysisResult::WellFormed;
 }
 
 /* [dcl.constexpr]/1: every redeclaration must repeat constexpr. */
 AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
-                                                         EntityIndex prior,
+                                                         sema::Function prior,
                                                          bool specified)
 {
     if (entity_table[prior].constexpr_ != specified)
@@ -1892,7 +1893,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                    "a block scope declaration",
                                    "dcl.inline");
     if (rebound) {
-        VTRY(r, block_array_type(id, block, target, type));
+        VTRY(r, block_array_type(id, block, variable_of(target), type));
     }
     entity_table.add_declaration(target, declaration);
     if (kind == Entity::Kind::Function) {
@@ -1925,7 +1926,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
  */
 AnalysisResult SemanticAnalysis::block_array_type(TokenIndex id,
                                                   EntityIndex block,
-                                                  EntityIndex variable,
+                                                  sema::Variable variable,
                                                   QualifiedType type)
 {
     bool bounded = type_table[type.unqualified()].bound_known;
@@ -1959,7 +1960,7 @@ AnalysisResult SemanticAnalysis::block_array_type(TokenIndex id,
     return AnalysisResult::WellFormed;
 }
 
-QualifiedType SemanticAnalysis::block_type_of(EntityIndex variable) const
+QualifiedType SemanticAnalysis::block_type_of(sema::Variable variable) const
 {
     QualifiedType type = entity_table[variable].type;
     if (block_types.empty())

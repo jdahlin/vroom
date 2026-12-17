@@ -1040,7 +1040,7 @@ AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
             continue;
         }
         if (p.kind == Type::Kind::RvalueReference &&
-            copy_or_move_constructor(c, k))
+            copy_or_move_constructor(c, function_of(k)))
             known_move = true;
     }
     if (!failed || known_move)

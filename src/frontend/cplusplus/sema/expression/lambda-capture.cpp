@@ -656,7 +656,7 @@ bool SemanticAnalysis::reference_entity(EntityIndex e) const
  * the member being a reference to that.
  */
 AnalysisResult SemanticAnalysis::closure_member(TokenIndex t,
-                                                EntityIndex member,
+                                                sema::Field member,
                                                 ExpressionMeaning &m)
 {
     ExpressionMeaning object;
@@ -701,7 +701,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
     LambdaContext &l = *current_lambda();
     for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
         if (lambda_captures[i].variable == e)
-            return closure_member(t, lambda_captures[i].member, m);
+            return closure_member(t, field_of(lambda_captures[i].member), m);
     /* [basic.def.odr]/4: an unevaluated operand odr-uses nothing */
     if (unevaluated) {
         plain = true;
@@ -827,7 +827,7 @@ AnalysisResult SemanticAnalysis::capture_variable(LambdaContext &l,
     entity_table[record.member].captures_object =
         record.by_reference && !reference_entity(e);
     lambda_captures.append(record);
-    return closure_member(t, record.member, m);
+    return closure_member(t, field_of(record.member), m);
 }
 
 /*
@@ -868,7 +868,7 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
                 member = lambda_captures[k].member;
         AnalysisResult r = AnalysisResult::WellFormed;
         if (member)
-            r = closure_member(u.at, member, access);
+            r = closure_member(u.at, field_of(member), access);
         else
             r = capture_variable(l, u.at, u.variable, access);
         function_state.this_entity = outer_this;
@@ -1208,7 +1208,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
         lambda_captures.append(record);
         member = record.member;
     }
-    VTRY(r, closure_member(t, member, m));
+    VTRY(r, closure_member(t, field_of(member), m));
     if (!star) {
         QualifiedType variable = m.type;
         VTRY_SET(r, operand_value(current_declaration, m));

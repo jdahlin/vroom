@@ -1306,7 +1306,8 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
             o.pattern != record.pattern)
             continue;
         TokenIndex name = 0;
-        Optional<sema::Class> holder = member_class_definition(o, outer, name);
+        Optional<sema::Class> holder =
+            member_class_definition(o, class_of(outer), name);
         if (!holder || tokens.identifier(name) != entity_table[c].name ||
             holder.value() != entity_table[c].enclosing)
             continue;
@@ -1552,7 +1553,8 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
     EntityIndex holder = {};
     if (!now)
         holder = scope_of(member_class_definition(
-            o, instantiations.at_index(index).specialization, class_name));
+            o, class_of(instantiations.at_index(index).specialization),
+            class_name));
     if (holder) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */
@@ -1748,7 +1750,8 @@ void SemanticAnalysis::define_waiting_members(sema::Class scope,
         /* (a member of a member class, X<T>::Y::f, is Y's) */
         if (member_definition_owner(
                 template_member_definitions[b.member_definition - 1],
-                instantiations.at_index(b.instantiation).specialization) !=
+                class_of(
+                    instantiations.at_index(b.instantiation).specialization)) !=
             scope)
             continue;
         TokenIndex n = member_definition_name(
@@ -2046,7 +2049,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
    here by the deleting destructor, which the class's virtual table names.
    Whether it became needed */
 bool SemanticAnalysis::deleting_destructor_needs(sema::Class c,
-                                                 EntityIndex destructor)
+                                                 sema::Function destructor)
 {
     Optional<const DynamicClass &> d = c.dynamic_record();
     /* (a destructor defined here is emitted with its deleting destructor,
@@ -2099,8 +2102,9 @@ bool SemanticAnalysis::emitted_functions_needed()
         }
         if (x.kind == Entity::Kind::Function && x.virtual_ &&
             x.special == Entity::SpecialMember::Destructor)
-            marked =
-                deleting_destructor_needs(class_of(x.enclosing), f) || marked;
+            marked = deleting_destructor_needs(class_of(x.enclosing),
+                                               function_of(f)) ||
+                     marked;
         if (x.kind != Entity::Kind::Function || !x.defined ||
             x.member_definition_needed || x.member_body_deferred ||
             x.details().unsupported_body || x.deleted || x.implicit ||
