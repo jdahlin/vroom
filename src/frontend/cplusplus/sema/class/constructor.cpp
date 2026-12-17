@@ -221,13 +221,12 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     }
     /* [temp.mem]/2: a local class shall not have member templates; a nested
        class of a namespace-scope class may */
-    EntityIndex top = c.enclosing(*this);
+    Optional<sema::Declared> top = declared_or_none(c.enclosing(*this));
     while (top && entity_table[top].kind == Entity::Kind::ClassType)
-        top = entity_table[top].enclosing;
+        top = declared_or_none(entity_table[top].enclosing);
     /* [temp.alias]/1: a member alias template, of a class of namespace
        scope: an alias template declared in the class's scope */
-    if (inner.is(SyntaxKind::AliasDeclaration) &&
-        is_namespace(declared_or_none(top))) {
+    if (inner.is(SyntaxKind::AliasDeclaration) && is_namespace(top)) {
         ScopedValue saved(current_scope, c);
         return alias_template_definition(n, inner);
     }
@@ -260,8 +259,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         }
     }
     /* [temp.deduct.guide]: a deduction guide for a member class template */
-    if (inner.is(SyntaxKind::DeductionGuide) &&
-        is_namespace(declared_or_none(top))) {
+    if (inner.is(SyntaxKind::DeductionGuide) && is_namespace(top)) {
         ScopedValue in_class(current_scope, c);
         ScopedValue not_defining(defining_class, {});
         return deduction_guide(n.template_declaration(),
@@ -269,7 +267,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     }
     if ((!inner.is(SyntaxKind::FunctionDefinition,
                    SyntaxKind::MemberDeclaration)) ||
-        !is_namespace(declared_or_none(top)))
+        !is_namespace(top))
         return not_supported_because(
             n, "temp.mem",
             "a member template that is no function or member declaration, or "

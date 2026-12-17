@@ -172,12 +172,12 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
 TemplateRef SemanticAnalysis::class_template_for_deduction(
     Optional<sema::Declared> e_declared)
 {
-    EntityIndex e = index_of(e_declared);
+    Optional<sema::Declared> e = e_declared;
     deduction_through_alias = false;
-    TemplateRef ct = class_template_of(declared_or_none(e));
+    TemplateRef ct = class_template_of(e);
     if (ct)
         return ct;
-    TemplateRef alias = alias_template_of(declared_or_none(e));
+    TemplateRef alias = alias_template_of(e);
     if (!alias)
         return 0;
     ct = forwarded_class_template(alias);

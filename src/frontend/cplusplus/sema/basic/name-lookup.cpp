@@ -29,7 +29,7 @@ namespace cplusplus
 
 bool SemanticAnalysis::is_namespace(Optional<sema::Declared> s_declared) const
 {
-    EntityIndex s = index_of(s_declared);
+    Optional<sema::Declared> s = s_declared;
     return !s || entity_table[s].kind == Entity::Kind::NamespaceEntity;
 }
 
@@ -131,7 +131,7 @@ const char *
 SemanticAnalysis::unknown_name_subclause(Optional<sema::Declared> e_declared,
                                          const char *otherwise) const
 {
-    EntityIndex e = index_of(e_declared);
+    Optional<sema::Declared> e = e_declared;
     /* a name a refused declaration held: that declaration's reason (a
        use of it must not hide it), else, for a template's name, [temp.names]/1: "A
        template specialization ... can be referred to by a template-id" */
@@ -193,7 +193,7 @@ void SemanticAnalysis::mark_unknown(LookupResult &r, const char *because,
 const char *SemanticAnalysis::unknown_scope_subclause(
     Optional<sema::Declared> s_declared) const
 {
-    EntityIndex s = index_of(s_declared);
+    Optional<sema::Declared> s = s_declared;
     if (entity_table[s].details().unknown_because[0])
         return entity_table[s].details().unknown_because;
     return "namespace.udir";
@@ -418,7 +418,7 @@ bool SemanticAnalysis::in_hidden_code() const
 
 void SemanticAnalysis::note_hidden(Optional<sema::Declared> e_declared) const
 {
-    EntityIndex e = index_of(e_declared);
+    Optional<sema::Declared> e = e_declared;
     if (in_hidden_code())
         return;
     uint32_t name = entity_table[e].name;
@@ -439,7 +439,7 @@ void SemanticAnalysis::note_binding(
     Optional<sema::Declared> found_declared, uint32_t name,
     Optional<sema::Declared> from_declared) const
 {
-    EntityIndex found = index_of(found_declared);
+    Optional<sema::Declared> found = found_declared;
     EntityIndex from = index_of(from_declared);
     /* found where it is declared (or through an inline or unnamed
        namespace): no using brought it */
@@ -484,15 +484,14 @@ void SemanticAnalysis::note_visibility(
     Optional<sema::Declared> from_declared) const
 {
     EntityIndex found = index_of(found_declared);
-    EntityIndex from = index_of(from_declared);
+    Optional<sema::Declared> from = from_declared;
     if (!found || found.index() >= prefix_entities || !tokens.pp.hides() ||
         instantiation_depth || finishing || querying)
         return;
     for (EntityIndex e : overloads_of(found))
         if (declaration_visible(declared_or_none(e))) {
             if (!in_hidden_code())
-                note_binding(declared_or_none(found), name,
-                             declared_or_none(from));
+                note_binding(declared_or_none(found), name, from);
             return;
         }
     size_t length = 0;
@@ -512,7 +511,7 @@ void SemanticAnalysis::note_visibility(
    must be visible, not only some overload of its name */
 void SemanticAnalysis::note_chosen(Optional<sema::Declared> e_declared) const
 {
-    EntityIndex e = index_of(e_declared);
+    Optional<sema::Declared> e = e_declared;
     if (!e || !tokens.pp.hides())
         return;
     /* (in an instantiation, many of them ones the prefix began: a member
@@ -533,18 +532,17 @@ void SemanticAnalysis::note_chosen(Optional<sema::Declared> e_declared) const
         implicit =
             !instantiations.at_index(entity_table[e].instantiation.index())
                  .explicit_specialization;
-    if (!implicit && e.index() < prefix_entities &&
-        !declaration_visible(declared_or_none(e))) {
-        note_hidden(declared_or_none(e));
+    if (!implicit && index_of(e).index() < prefix_entities &&
+        !declaration_visible(e)) {
+        note_hidden(e);
         return;
     }
     /* (a template's specialization: the template chosen) */
     if (entity_table[e].instantiation)
-        if (EntityIndex pattern = specialized_template(e))
-            e = pattern;
-    if (e.index() < prefix_entities &&
-        !declaration_visible(declared_or_none(e)))
-        note_hidden(declared_or_none(e));
+        if (EntityIndex pattern = specialized_template(index_of(e)))
+            e = declared_or_none(pattern);
+    if (index_of(e).index() < prefix_entities && !declaration_visible(e))
+        note_hidden(e);
 }
 
 SemanticAnalysis::LookupResult

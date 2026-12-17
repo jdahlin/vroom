@@ -552,14 +552,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            is the class's, virtual-function.cpp) */
         if (entity_table[f].virtual_ && !entity_table[f].deleted &&
             !owner.instantiated(*this)) {
-            EntityIndex chosen{};
+            Optional<sema::Declared> chosen;
             bool sized = false;
-            Optional<sema::Declared> chosen_out = declared_or_none(chosen);
+            Optional<sema::Declared> chosen_out = chosen;
             AnalysisResult dr = usual_deallocation(
                 definition, owner,
                 {Deallocation::ClassComplete, Deallocation::AtDefinition},
                 chosen_out, sized);
-            chosen = index_of(chosen_out);
+            chosen = declared_or_none(index_of(chosen_out));
             if (dr != AnalysisResult::WellFormed)
                 result = worse(result, dr);
             else if (chosen && entity_table[chosen].deleted)
@@ -570,7 +570,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                "the deallocation function of a virtual "
                                "destructor",
                                "dcl.fct.def.delete"));
-            else if (chosen && !accessible(declared_of(chosen), owner) &&
+            else if (chosen &&
+                     !accessible(declared_of(index_of(chosen)), owner) &&
                      entity_table[chosen].enclosing != owner)
                 result =
                     worse(result, not_supported_because(

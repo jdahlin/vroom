@@ -242,14 +242,14 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         found = LookupResult();
         found.entity = declared_or_none(set[0]);
     }
-    EntityIndex held_templates = {};
+    Optional<sema::Declared> held_templates = {};
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
                 "declaration");
-        held_templates = index_of(found.unknown_entity);
+        held_templates = declared_or_none(index_of(found.unknown_entity));
     }
     /* [ext:gnu_complex] clang reads 2il with no operator""il as the
        imaginary constant */
@@ -380,8 +380,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             /* [lex.ext]/3: a numeric literal operator template:
                operator "" X<'c1', 'c2', ...>() */
             OwnedArray<TemplateRef> group;
-            function_template_overloads(declared_or_none(held_templates),
-                                        group);
+            function_template_overloads(held_templates, group);
             if (group.size() != 1)
                 return not_supported_because(
                     current_declaration, "lex.ext",

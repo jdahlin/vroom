@@ -106,12 +106,12 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                                    "be chosen from those found in the "
                                    "namespaces",
                                    "namespace.qual");
-    EntityIndex e = index_of(found.entity);
+    Optional<sema::Declared> e = found.entity;
     if (!e && !found.unknown) {
         VTRY(m, missing_member(t, scope.entity));
     }
-    return named_member_type(n, t, declared_or_none(e), "temp.res", type, cv,
-                             false, declared_or_none(scope.entity));
+    return named_member_type(n, t, e, "temp.res", type, cv, false,
+                             declared_or_none(scope.entity));
 }
 
 /* [temp.deduct]/11: "Attempting to use a type in a nested-name-specifier
