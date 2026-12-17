@@ -156,7 +156,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
        ([dcl.constexpr]/3, C++17's [basic.types]/10.5.1); one with a body
        is constexpr only if declared so ([dcl.constexpr]/1) */
     Constness result = Constness::Constant;
-    EntityIndex dtor = cls->destructor();
+    sema::EntityRef dtor = entity_ref(cls->destructor());
     if (dtor && !entity_table[dtor].implicit) {
         const Entity &d = entity_table[dtor];
         bool provided = d.definition && semantics[d.definition].kind ==

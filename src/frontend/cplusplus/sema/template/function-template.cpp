@@ -56,9 +56,9 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     ClassHeadContext head;
     if (!member_of && !defining_class && !function_state.active) {
         SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
-        EntityIndex around = scope;
+        sema::EntityRef around = entity_ref(scope);
         while (!is_namespace(around))
-            around = entity_table[around].enclosing;
+            around = entity_ref(entity_table[around].enclosing);
         if (id && id.is_identifier()) {
             head.scope = around;
             head.name = tokens.identifier(id.token());
@@ -211,7 +211,7 @@ AnalysisResult
 SemanticAnalysis::function_template_definition(SyntaxRef n,
                                                SyntaxRef definition)
 {
-    EntityIndex outer = current_scope;
+    sema::EntityRef outer = entity_ref(current_scope);
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a function template's pack may be followed by
        parameters that are deduced or have defaults */
@@ -247,7 +247,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             "a function template declaration of an unhandled form");
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    EntityIndex lookup_outer = outer;
+    sema::EntityRef lookup_outer = entity_ref(outer);
     if (defining_class)
         lookup_outer = scope_of(defining_class);
     VTRY(declared,
@@ -290,9 +290,9 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     if (m.allocation != AllocationFunction::None)
         VTRY_SET(r, allocation_template_form(n, m, type, "temp.fct"));
     if (m.literal_operator) {
-        EntityIndex tp = 0;
+        sema::EntityRef tp = entity_ref({});
         if (parameters.size() == 1)
-            tp = template_parameter_entities[first];
+            tp = entity_ref(template_parameter_entities[first]);
         bool char_pack =
             tp && template_parameter_is_pack(first) &&
             entity_table[tp].kind == Entity::Kind::None &&
@@ -625,7 +625,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     record.hidden_friend = s.friend_ && defines;
     record.abi_tag = attributes.abi_tag;
     record.default_arguments = defaults;
-    EntityIndex t = record.entity;
+    sema::EntityRef t = entity_ref(record.entity);
     entity_table[t].type = type;
     entity_table[t].defined = defines;
     entity_table[t].exceptions =

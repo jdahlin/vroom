@@ -196,7 +196,8 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        protected one is named from the function, even when copy elision
        leaves it uncalled */
     if (is_class_type(returns)) {
-        EntityIndex record = type_table[returns.unqualified()].entity;
+        sema::EntityRef record =
+            entity_ref(type_table[returns.unqualified()].entity);
         if (is_class_entity(record) && require_complete(returns) &&
             destructor_inaccessible(record))
             return ill_formed(n,
@@ -206,7 +207,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                               "stmt.return");
     }
     Type::Kind result_kind = type_table[returns.unqualified()].kind;
-    EntityIndex movable = implicitly_movable(operand);
+    sema::EntityRef movable = entity_ref(implicitly_movable(operand));
     bool reference_result = result_kind == Type::Kind::LvalueReference ||
                             result_kind == Type::Kind::RvalueReference;
     /* a dependent reference type is bound when instantiated, and clang
@@ -386,7 +387,7 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
         ConversionSequence first =
             implicit_conversion_sequence(rvalue, returns, true);
-        EntityIndex f = first.function;
+        sema::EntityRef f = entity_ref(first.function);
         if (first.kind == ConversionSequence::Form::UserDefined && f &&
             entity_table[f].conversion_function) {
             if (entity_table[f].member_ref != RefQualifier::None)
@@ -446,15 +447,15 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
     if (!named.is_token() ||
         tokens[named.token()].kind != TokenKind::Identifier)
         return 0;
-    EntityIndex e = lookup(tokens.identifier(named.token()));
+    sema::EntityRef e = entity_ref(lookup(tokens.identifier(named.token())));
     if (!e || !entity_table[e].automatic)
         return 0;
     /* [class.copy.elision]/3: the variable must be declared in the
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
-    EntityIndex owner = entity_table[e].enclosing;
+    sema::EntityRef owner = entity_ref(entity_table[e].enclosing);
     while (owner && entity_table[owner].kind != Entity::Kind::Function)
-        owner = entity_table[owner].enclosing;
+        owner = entity_ref(entity_table[owner].enclosing);
     if (owner != function_state.function)
         return 0;
     QualifiedType t = entity_table[e].type;

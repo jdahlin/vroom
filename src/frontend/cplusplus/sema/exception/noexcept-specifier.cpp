@@ -603,7 +603,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     ScopedValue<Optional<sema::Class>> around(function_state.this_class,
                                               function_state.this_class);
-    EntityIndex member_of = {};
+    sema::EntityRef member_of = entity_ref({});
     if (member && !function_state.active && !function_explicit_object)
         member_of = scope_of(declarator_member_class(current_declaration, {}));
     if (member_of) {
@@ -773,12 +773,12 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
         if (member && xt.kind == Type::Kind::PointerToMember &&
             qualification_convertible(x, u))
             return 1;
-        EntityIndex derived = {};
-        EntityIndex base = {};
+        sema::EntityRef derived = entity_ref({});
+        sema::EntityRef base = entity_ref({});
         if (ut.kind == Type::Kind::ClassType &&
             xt.kind == Type::Kind::ClassType) {
-            derived = xt.entity;
-            base = ut.entity;
+            derived = entity_ref(xt.entity);
+            base = entity_ref(ut.entity);
         } else if (ut.kind == Type::Kind::Pointer &&
                    xt.kind == Type::Kind::Pointer) {
             /* [conv.qual], at every level */
@@ -800,8 +800,8 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
                 return 1;
             if (upt.kind == Type::Kind::ClassType &&
                 xpt.kind == Type::Kind::ClassType) {
-                derived = xpt.entity;
-                base = upt.entity;
+                derived = entity_ref(xpt.entity);
+                base = entity_ref(upt.entity);
             }
         }
         if (!derived || !base || derived == base)
@@ -847,7 +847,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
         tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType))
         return AnalysisResult::WellFormed;
-    EntityIndex f = {};
+    sema::EntityRef f = entity_ref({});
     while (node && !f) {
         const SemanticNode &s = semantics[node];
         switch (s.kind) {
@@ -857,7 +857,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
             continue;
         case SemanticNode::Kind::Entity:
         case SemanticNode::Kind::MemberPointer:
-            f = s.entity_a();
+            f = entity_ref(s.entity_a());
             continue;
         default:
             node = {};

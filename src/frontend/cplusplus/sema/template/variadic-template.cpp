@@ -197,7 +197,7 @@ SemanticAnalysis::template_parameter_kind(EntityIndex t, uint32_t i, bool &pack,
     uint32_t index =
         function_templates[entity_table[t].template_record].first_parameter + i;
     pack = template_parameter_is_pack(index);
-    EntityIndex e = template_parameter_entities[index];
+    sema::EntityRef e = entity_ref(template_parameter_entities[index]);
     value_type = QualifiedType();
     if (entity_table[e].kind == Entity::Kind::TypedefName)
         return TemplateParameterFormKind::Type;
@@ -474,7 +474,7 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
              token_is(tokens, t - 1, PreprocessingOpOrPunc::Arrow) ||
              token_is(tokens, t - 1, PreprocessingOpOrPunc::ColonColon)))
             continue;
-        EntityIndex e = find_pack(tokens.identifier(t));
+        sema::EntityRef e = entity_ref(find_pack(tokens.identifier(t)));
         if (!e) {
             if (own && own_pack_parameter(tokens.identifier(t)))
                 own.value() = true;
@@ -554,7 +554,8 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
     for (auto seq : d.elements()) {
         if (!seq.decl_specifier_seq())
             continue;
-        EntityIndex pack = find_pack(invented_parameter_name(seq));
+        sema::EntityRef pack =
+            entity_ref(find_pack(invented_parameter_name(seq)));
         if (pack) {
             uint32_t n = entity_table[pack].member_count;
             if (in_before && before != n)

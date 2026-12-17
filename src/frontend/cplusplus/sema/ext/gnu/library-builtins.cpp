@@ -380,7 +380,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
     QualifiedType void_type = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     GnuFlags flags = GnuFlag::CompilerBuiltin;
-    EntityIndex e = 0;
+    sema::EntityRef e = entity_ref({});
     BuiltinForm form = BuiltinForm::Signature;
     if (registered)
         form = registered->form;
@@ -397,14 +397,15 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
         /* (the type-generic ones have the signature's result type) */
         if (form == BuiltinForm::Generic || form == BuiltinForm::BitCount)
             builtin_letter_type(signature[0], result);
-        e = declare_builtin(name, name, result, {}, true, flags);
+        e = entity_ref(declare_builtin(name, name, result, {}, true, flags));
     } else if (form == BuiltinForm::FloatingConstant) {
         QualifiedType result;
         builtin_letter_type(signature[0], result);
         QualifiedType parameter =
             builtin_pointer(FundamentalType::Char, cv_const);
-        e = declare_builtin(name, name, result,
-                            {&parameter, signature[1] == 'S'}, false, flags);
+        e = entity_ref(declare_builtin(name, name, result,
+                                       {&parameter, signature[1] == 'S'}, false,
+                                       flags));
     } else {
         OwnedArray<QualifiedType> types_of;
         bool known = static_cast<bool>(signature);
@@ -450,20 +451,22 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
             uint32_t symbol = tokens.pp.identifier(registered->symbol,
                                                    strlen(registered->symbol)) +
                               1;
-            e = declare_builtin(name, symbol, types_of[0],
+            e = entity_ref(
+                declare_builtin(name, symbol, types_of[0],
                                 {types_of.data() + 1, types_of.size() - 1},
-                                variadic, GnuFlag::LibraryFunction, true);
+                                variadic, GnuFlag::LibraryFunction, true));
             entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row,
                              row);
             return e;
         }
         if (known && !types_of.empty()) {
-            e = declare_builtin(name, name, types_of[0],
-                                {types_of.data() + 1, types_of.size() - 1},
-                                variadic, flags);
+            e = entity_ref(declare_builtin(
+                name, name, types_of[0],
+                {types_of.data() + 1, types_of.size() - 1}, variadic, flags));
         } else {
             form = BuiltinForm::Unsupported;
-            e = declare_builtin(name, name, void_type, {}, true, flags);
+            e = entity_ref(
+                declare_builtin(name, name, void_type, {}, true, flags));
         }
     }
     if (form == BuiltinForm::Unsupported)
@@ -2598,11 +2601,11 @@ bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
     const Entity &x = entity_table[f];
     if (x.kind != Entity::Kind::Function || !x.instantiation)
         return false;
-    EntityIndex t = specialized_template(f);
+    sema::EntityRef t = entity_ref(specialized_template(f));
     /* (std itself or an inline namespace of it, libc++'s std::__1) */
-    EntityIndex around = entity_table[t].enclosing;
+    sema::EntityRef around = entity_ref(entity_table[t].enclosing);
     while (around && entity_table[around].inline_)
-        around = entity_table[around].enclosing;
+        around = entity_ref(entity_table[around].enclosing);
     if (!scope_at(around).std_namespace())
         return false;
     const struct Type &shape = type_table[x.type.unqualified()];

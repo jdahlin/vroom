@@ -153,7 +153,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     if (record.kind == Type::Kind::ClassType ||
         record.kind == Type::Kind::Array) {
         OwnedArray<SemanticIndex> items;
-        EntityIndex active = {};
+        sema::EntityRef active = entity_ref({});
         if (record.kind == Type::Kind::Array) {
             if (v.kind != ConstantValue::Kind::Array)
                 return {};
@@ -165,7 +165,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                 items.append(item);
             }
         } else if (v.kind == ConstantValue::Kind::UnionObject) {
-            active = v.member;
+            active = entity_ref(v.member);
             if (active) {
                 SemanticIndex item =
                     parameter_object_node(state, entity_table[active].type,
@@ -207,11 +207,11 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
             return {};
-        EntityIndex target = v.designator;
+        sema::EntityRef target = entity_ref(v.designator);
         if (v.count) {
             if (v.first & element_place)
                 return {};
-            target = state.objects[v.first].entity;
+            target = entity_ref(state.objects[v.first].entity);
             if (!target)
                 return {};
         }
@@ -326,7 +326,7 @@ bool SemanticAnalysis::names_internal_object(SemanticIndex node) const
     if (x.kind != SemanticNode::Kind::Entity &&
         x.kind != SemanticNode::Kind::MemberPointer)
         return false;
-    EntityIndex named = x.entity_a();
+    sema::EntityRef named = entity_ref(x.entity_a());
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
            unit_local(named);
 }

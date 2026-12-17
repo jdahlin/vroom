@@ -216,7 +216,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         has_this_object()) {
         const Optional<sema::Class> from = current_class();
         for (EntityIndex e : set) {
-            EntityIndex in = entity_table[e].enclosing;
+            sema::EntityRef in = entity_ref(entity_table[e].enclosing);
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
                 (in != from->index() &&
@@ -259,7 +259,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         implied_object = implied;
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
                                  none_value, true, arguments));
-    EntityIndex c = set[chosen];
+    sema::EntityRef c = entity_ref(set[chosen]);
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&
@@ -285,9 +285,10 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* a copy: deleted_use may define an implicit member, adding entities
        that may move entity_table's */
     const Entity x = entity_table[c];
-    EntityIndex object_class = {};
+    sema::EntityRef object_class = entity_ref({});
     if (object)
-        object_class = type_table[implied.type.unqualified()].entity;
+        object_class =
+            entity_ref(type_table[implied.type.unqualified()].entity);
     /* [namespace.udecl]/16, [class.member.lookup]: the function chosen may
        be a base class's, found through a using-declaration of the object's
        class; the implicit object argument converts to that base class, which
@@ -313,11 +314,11 @@ AnalysisResult SemanticAnalysis::resolve_call(
         semantics[f.node]
             .as<SemanticNode::Kind::BoundMemberFunction>()
             .accessed_through())
-        object_class =
+        object_class = entity_ref(
             entity_index_in(semantics[f.node]
                                 .as<SemanticNode::Kind::BoundMemberFunction>()
-                                .accessed_through());
-    EntityIndex access_class_of = object_class;
+                                .accessed_through()));
+    sema::EntityRef access_class_of = entity_ref(object_class);
     if (!access_class_of)
         access_class_of = scope_of(using_naming_class(callee_at));
     /* [class.access]/4: "access control is applied to the function

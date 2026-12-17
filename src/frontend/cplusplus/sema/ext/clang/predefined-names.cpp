@@ -1152,7 +1152,7 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
         if (!spelled_token(*this, i + 1, "("))
             return false;
         TokenIndex k = i + 2;
-        EntityIndex found = 0;
+        sema::EntityRef found = entity_ref({});
         TokenIndex close = 0;
         /* N or ns::N, then ) */
         if (tokens[k].kind != TokenKind::Identifier)
@@ -1164,13 +1164,15 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
                     .entity;
             if (!scope || !is_namespace(scope))
                 return false;
-            found = lookup_qualified(scope_at(scope), tokens.identifier(k + 2),
-                                     LookupFilter::Any)
-                        .entity;
+            found = entity_ref(lookup_qualified(scope_at(scope),
+                                                tokens.identifier(k + 2),
+                                                LookupFilter::Any)
+                                   .entity);
             close = k + 3;
         } else {
-            found = lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
-                        .entity;
+            found = entity_ref(
+                lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
+                    .entity);
             close = k + 1;
         }
         if (close >= end || !spelled_token(*this, close, ")"))
@@ -1200,10 +1202,10 @@ EntityIndex SemanticAnalysis::function_around_block(EntityIndex f) const
 {
     /* (a nested block's record follows the one around it, so one walk
        from the end reaches the function) */
-    EntityIndex at = f;
+    sema::EntityRef at = entity_ref(f);
     for (uint32_t i = block_functions.size(); i > 0; i--)
         if (block_functions[i - 1].call == at)
-            at = block_functions[i - 1].outer;
+            at = entity_ref(block_functions[i - 1].outer);
     if (at == f)
         return EntityIndex();
     return at;
@@ -1282,7 +1284,7 @@ bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
 uint32_t SemanticAnalysis::shown_template_arguments(sema::Class c)
 {
     uint32_t count = specialization_argument_count(c);
-    EntityIndex t = specialized_template(c);
+    sema::EntityRef t = entity_ref(specialized_template(c));
     /* (a template entity's record: function_templates' index plus one) */
     TemplateRef ct = entity_table[t].template_record;
     if (!ct || entity_table[c].kind != Entity::Kind::ClassType ||
@@ -1330,10 +1332,10 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
         form = PredefinedNameForm::Function;
     if (spelling.size() == 19)
         form = PredefinedNameForm::Pretty;
-    EntityIndex f = function_state.function;
-    EntityIndex named = f;
+    sema::EntityRef f = entity_ref(function_state.function);
+    sema::EntityRef named = entity_ref(f);
     if (EntityIndex outer = function_around_block(f))
-        named = outer;
+        named = entity_ref(outer);
     if (f && form == PredefinedNameForm::Pretty && !keep_pretty_function(named))
         return not_supported_because(current_declaration, "ext.clang",
                                      "__PRETTY_FUNCTION__ in a function whose "

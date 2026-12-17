@@ -107,9 +107,9 @@ void SemanticAnalysis::declare_implicit_allocation_function(
         entity_table.bind(0, name, e);
         return;
     }
-    EntityIndex last = first;
+    sema::EntityRef last = entity_ref(first);
     for (EntityIndex overload : overloads_of(first)) {
-        last = overload;
+        last = entity_ref(overload);
         if (overload != e && entity_table[overload].type == x.type)
             /* the program declared it already: the same function */
             return;

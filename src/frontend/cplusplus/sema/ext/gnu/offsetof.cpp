@@ -149,7 +149,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                 "offsetof of a member name not found once in the class and "
                 "its non-virtual bases");
         }
-        EntityIndex member = found[0];
+        sema::EntityRef member = entity_ref(found[0]);
         offset += base_offset;
         const Entity &e = entity_table[member];
         if (e.kind != Entity::Kind::Variable || !e.nonstatic_member ||
@@ -161,12 +161,12 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         /* [class.union.anon]/1: a member of an anonymous union is one of the
            class whose member its unnamed object is, at that object's offset
            (and so on, outwards) */
-        EntityIndex member_of = e.enclosing;
+        sema::EntityRef member_of = entity_ref(e.enclosing);
         while (entity_table[member_of].details().anonymous_object) {
             const Entity &object = entity_table
                 [entity_table[member_of].details().anonymous_object];
             offset += object.details().offset;
-            member_of = object.enclosing;
+            member_of = entity_ref(object.enclosing);
         }
         t = e.type;
     }

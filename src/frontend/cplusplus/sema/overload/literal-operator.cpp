@@ -240,14 +240,14 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         found = LookupResult();
         found.entity = set[0];
     }
-    EntityIndex held_templates = 0;
+    sema::EntityRef held_templates = entity_ref({});
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
                 "declaration");
-        held_templates = found.unknown_entity;
+        held_templates = entity_ref(found.unknown_entity);
     }
     /* [ext:gnu_complex] clang reads 2il with no operator""il as the
        imaginary constant */
@@ -313,7 +313,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
            numeric literal operator template but not both.  If S contains a
            raw literal operator, the literal L is treated as a call of the
            form operator "" X("n")" */
-        EntityIndex raw = {};
+        sema::EntityRef raw = entity_ref({});
         for (EntityIndex f : set) {
             const sema::FunctionType ft = signature(f);
             if (ft.parameter_count() != 1)
@@ -322,7 +322,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             const struct Type &pr = type_table[p0.unqualified()];
             if (pr.kind == Type::Kind::Pointer && pr.operand.cv() == cv_const &&
                 fundamental_of(pr.operand) == FundamentalType::Char)
-                raw = f;
+                raw = entity_ref(f);
         }
         if (raw && !with_parameter(FundamentalType::UnsignedLongLongInt)) {
             const QualifiedType element = QualifiedType::make(

@@ -96,7 +96,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
             new_block_scope(declaring_scope(c.entity));
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
-            EntityIndex p = template_parameters_of(c)[i];
+            sema::EntityRef p = entity_ref(template_parameters_of(c)[i]);
             bind_template_argument(scope, p, arguments[i]);
             if (i < failed.size() && failed[i]) {
                 EntityIndex bound =
@@ -151,7 +151,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     if (q.is_token() || (rest != 1 && rest < 3) || !concept_name.is_token())
         return not_supported_because(q, "temp.param",
                                      "a type-constraint of an unhandled form");
-    EntityIndex named = 0;
+    sema::EntityRef named = entity_ref({});
     if (name_at) {
         VTRY_VALUE(ns, nested_name_specifier(written.first));
         if (ns.entity.global())
@@ -162,12 +162,13 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
                              LookupFilter::Any);
         if (!found.ambiguous) {
             if (found.entity)
-                named = found.entity;
+                named = entity_ref(found.entity);
             else if (found.unknown && found.unknown_entity)
-                named = found.unknown_entity;
+                named = entity_ref(found.unknown_entity);
         }
     } else {
-        named = constraint_concept(current_scope, concept_name.token());
+        named =
+            entity_ref(constraint_concept(current_scope, concept_name.token()));
     }
     TemplateRef ct = 0;
     if (named)
@@ -759,7 +760,7 @@ SemanticAnalysis::constraint_own_type_parameter(EntityIndex t,
         return 0;
     const struct FunctionTemplate &f = function_templates[ft];
     for (EntityIndex parameter : template_parameters_of(f)) {
-        EntityIndex pe = parameter;
+        sema::EntityRef pe = entity_ref(parameter);
         if (type_table[entity_table[pe].type.unqualified()].kind ==
                 Type::Kind::TemplateParameter &&
             entity_table[pe].value == position)
@@ -778,7 +779,7 @@ SemanticAnalysis::constraint_own_value_parameter(EntityIndex t,
         return {};
     const struct FunctionTemplate &f = function_templates[ft];
     for (EntityIndex parameter : template_parameters_of(f)) {
-        EntityIndex pe = parameter;
+        sema::EntityRef pe = entity_ref(parameter);
         if (entity_table[pe].kind == Entity::Kind::None &&
             entity_table[pe].value == position)
             return pe;
@@ -902,7 +903,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
             }
             if (!aliased)
                 continue;
-            EntityIndex before_scope = rebind_scope;
+            sema::EntityRef before_scope = entity_ref(rebind_scope);
             size_t before_entities = entity_table.size();
             constraint_rebind(t, aliased, depth + 1, rebind_scope);
             /* (one that names nothing of the class template's stays; a
@@ -1147,7 +1148,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
         if (ft) {
             const struct FunctionTemplate &f = function_templates[ft];
             for (EntityIndex parameter : template_parameters_of(f)) {
-                EntityIndex pe = parameter;
+                sema::EntityRef pe = entity_ref(parameter);
                 if (entity_table[pe].name == name)
                     return pe;
             }
@@ -1242,9 +1243,9 @@ EntityIndex SemanticAnalysis::constraint_member(EntityIndex ns,
     if (e)
         return e;
     LookupResult x = lookup_qualified(scope_at(ns), name, LookupFilter::Any);
-    EntityIndex found = x.entity;
+    sema::EntityRef found = entity_ref(x.entity);
     if (!found)
-        found = x.unknown_entity;
+        found = entity_ref(x.unknown_entity);
     if (found)
         e = entity_table.find(entity_table[found].enclosing, name);
     return e;
@@ -1373,17 +1374,18 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 x.constraint, "temp.param",
                 "a constrained parameter's type-constraint of an unhandled "
                 "form");
-        EntityIndex named = 0;
+        sema::EntityRef named = entity_ref({});
         if (qualified) {
             LookupResult found = lookup_qualified(
                 lookup_scope, tokens.identifier(concept_name.token()),
                 LookupFilter::Any);
             if (found.entity)
-                named = found.entity;
+                named = entity_ref(found.entity);
             else if (found.unknown_entity)
-                named = found.unknown_entity;
+                named = entity_ref(found.unknown_entity);
         } else {
-            named = constraint_concept(lookup_scope, concept_name.token());
+            named = entity_ref(
+                constraint_concept(lookup_scope, concept_name.token()));
         }
         TemplateRef ct = 0;
         if (named)
@@ -1497,8 +1499,8 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
         ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
                                               horizon_of(ft.declaration));
-        EntityIndex owner = entity_table[ft.entity].enclosing;
-        EntityIndex member_of = 0;
+        sema::EntityRef owner = entity_ref(entity_table[ft.entity].enclosing);
+        sema::EntityRef member_of = entity_ref({});
         if (is_class_entity(owner))
             member_of = owner;
         uint32_t lead = leading_gnu_attributes(ft.declarator);
@@ -1586,7 +1588,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
         if (r.kind != Type::Kind::Dependent ||
             !entity_table[r.entity].instantiation)
             continue;
-        EntityIndex tt = specialized_template(r.entity);
+        sema::EntityRef tt = entity_ref(specialized_template(r.entity));
         if (!template_template_parameter(tt))
             continue;
         const struct FunctionTemplate head =

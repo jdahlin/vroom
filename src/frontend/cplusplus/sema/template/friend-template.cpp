@@ -115,7 +115,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
                     c, function_templates[class_template_of(member)].entity);
                 return AnalysisResult::WellFormed;
             }
-    EntityIndex space = c.scope().innermost_namespace();
+    sema::EntityRef space = entity_ref(c.scope().innermost_namespace());
     /* ([ext.microsoft] clang looks for the template outside the namespace
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
@@ -173,13 +173,13 @@ SemanticAnalysis::friend_member_template(sema::Class c, TemplateDeclaration n,
 {
     VTRY_VALUE(ns,
                nested_name_specifier(first_element(elaborated.elements(1))));
-    EntityIndex prior = 0;
+    sema::EntityRef prior = entity_ref({});
     if (!ns.entity.global() && !ns.dependent && elaborated.size() == 3 &&
         first_element(elaborated.elements(2)).is_identifier() &&
         entity_table[ns.entity].kind == Entity::Kind::ClassType)
-        prior = entity_table.find(
+        prior = entity_ref(entity_table.find(
             ns.entity,
-            tokens.identifier(first_element(elaborated.elements(2)).token()));
+            tokens.identifier(first_element(elaborated.elements(2)).token())));
     if (!prior || !class_template_of(prior))
         return not_supported_because(n, "temp.friend",
                                      "a friend member template of a class "
@@ -248,9 +248,9 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
            namespace is found by a qualified name of it
            (::nlohmann::json_pointer, declared in an inline namespace) */
         LookupResult q = lookup_qualified(scope, name, LookupFilter::Any);
-        EntityIndex found = q.entity;
+        sema::EntityRef found = entity_ref(q.entity);
         if (!found)
-            found = q.unknown_entity;
+            found = entity_ref(q.unknown_entity);
         if (found && class_template_of(found)) {
             befriend_template(
                 c, function_templates[class_template_of(found)].entity);
@@ -421,7 +421,8 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     /* the specializations complete already */
     auto added = (member_friends.size() - 1);
     for (uint32_t i = 0; i < instantiations.size(); i++) {
-        EntityIndex s = instantiations.at_index(i).specialization;
+        sema::EntityRef s =
+            entity_ref(instantiations.at_index(i).specialization);
         if (instantiations.at_index(i).template_entity == f.template_entity &&
             s && entity_table[s].kind == Entity::Kind::ClassType &&
             entity_table[s].defined)
@@ -505,7 +506,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
     size_t issued = diagnostics.messages.size();
     size_t refused = unsupported.size();
-    EntityIndex member = 0;
+    sema::EntityRef member = entity_ref({});
     bool member_class = false;
     {
         ScopedValue in_scope(current_scope, scope);
@@ -523,7 +524,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         if (f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
             member_class = redeclares_member_class(f.member, s);
         else
-            member = redeclared_member_function(f.member, s);
+            member = entity_ref(redeclared_member_function(f.member, s));
     }
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
@@ -591,7 +592,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return overload_of_type(own_conversion_functions(s), type, cv, ref);
-    EntityIndex member = 0;
+    sema::EntityRef member = entity_ref({});
     if (no_type)
         return constructor_with_parameters(s, type);
     for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
@@ -600,7 +601,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
         if (same_signature(o, type) &&
             entity_table[o].has_qualifiers(cv, ref) &&
             signature(o).result() == type_table[type.unqualified()].operand)
-            member = o;
+            member = entity_ref(o);
     return member;
 }
 
@@ -790,9 +791,9 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                                                       scope);
                 ScopedValue<bool> declarator_of_friend(friend_declarator,
                                                        in_namespace);
-                EntityIndex member_of = target;
+                sema::EntityRef member_of = entity_ref(target);
                 if (in_namespace)
-                    member_of = 0;
+                    member_of = entity_ref(0);
                 AnalysisResult dr{};
                 Qualifiers cv;
                 RefQualifier ref{};
@@ -809,7 +810,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                 }
                 if (dr != AnalysisResult::WellFormed)
                     return dr;
-                EntityIndex named_in = m.qualifier;
+                sema::EntityRef named_in = entity_ref(m.qualifier);
                 if (in_namespace)
                     named_in = m.namespace_qualifier;
                 if (!m.has_id || named_in != target)

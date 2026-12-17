@@ -146,7 +146,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         parts.otherwise = part[i + 3];
     }
     const sema::Scope outer = current_scope;
-    EntityIndex statement_scope = 0;
+    sema::EntityRef statement_scope = entity_ref({});
     if ((parts.has_init && !parts.init.is(SyntaxKind::ExpressionStatement)) ||
         parts.condition.is(SyntaxKind::Condition))
         statement_scope = open_scope(0, false);

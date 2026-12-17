@@ -81,7 +81,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         index = function_templates.size();
         for (auto &parameter :
              template_parameter_entities.run(first, parameters.size())) {
-            EntityIndex e = parameter;
+            sema::EntityRef e = entity_ref(parameter);
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
@@ -365,13 +365,14 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     bool opaque = false;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         const TemplateArgument &a = arguments[i];
-        EntityIndex whole = 0;
+        sema::EntityRef whole = entity_ref({});
         if (a.kind == TemplateArgument::KindT::Pack)
             for (const TemplateArgument &x :
                  pack_arguments.run(a.value, a.count)) {
                 if (x.count != UINT32_MAX)
                     continue;
-                EntityIndex parameter = template_parameters_of(ft)[i];
+                sema::EntityRef parameter =
+                    entity_ref(template_parameters_of(ft)[i]);
                 bool same_non_type =
                     entity_table[x.template_entity].kind ==
                         Entity::Kind::None &&
@@ -394,7 +395,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                     type = dependent_specialization(ft.entity, arguments);
                     return AnalysisResult::WellFormed;
                 }
-                whole = x.template_entity;
+                whole = entity_ref(x.template_entity);
             }
         forwarded.append(whole);
     }
@@ -420,7 +421,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
         argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),
                        entity_table[ft.entity].enclosing,
                        {forwarded.data(), forwarded.size()});
-    EntityIndex saved_scope = current_scope;
+    sema::EntityRef saved_scope = entity_ref(current_scope);
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
@@ -490,9 +491,9 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
         type_table[t.unqualified()].kind == Type::Kind::ClassType) {
         const sema::Class c = class_of(type_table[t.unqualified()].entity);
         if (c.is_lambda() && c.index().index() >= entities_before) {
-            EntityIndex fn = saved_scope;
+            sema::EntityRef fn = entity_ref(saved_scope);
             while (fn && entity_table[fn].kind != Entity::Kind::Function)
-                fn = entity_table[fn].enclosing;
+                fn = entity_ref(entity_table[fn].enclosing);
             if (fn)
                 entity_table[c].enclosing = saved_scope;
         }
