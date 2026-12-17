@@ -42830,6 +42830,7 @@ E	330:13-330:24	prvalue	bool
 E	330:18-330:24	prvalue	long	0
 E	398:11-398:27	prvalue	<bound member function type>
 E	398:11-398:29	prvalue	int
+E	462:13-462:22	prvalue	<dependent type>
 E	538:17-538:26	prvalue	int
 E	538:17-538:31	prvalue	bool
 E	538:30-538:31	prvalue	int	5
@@ -42875,6 +42876,7 @@ E	330:13-330:24	prvalue	bool
 E	330:18-330:24	prvalue	long	0
 E	398:11-398:27	prvalue	<bound member function type>
 E	398:11-398:29	prvalue	int
+E	462:13-462:22	prvalue	<dependent type>
 E	538:17-538:26	prvalue	int
 E	538:17-538:31	prvalue	bool
 E	538:30-538:31	prvalue	int	5
@@ -42916,6 +42918,7 @@ E	330:13-330:24	prvalue	bool
 E	330:18-330:24	prvalue	long	0
 E	398:11-398:27	prvalue	<bound member function type>
 E	398:11-398:29	prvalue	int
+E	462:13-462:22	prvalue	<dependent type>
 @	SemaCXX/conversion-function.cpp	-std=c++98 -Wbind-to-temporary-copy
 D	26:13	int (int)
 D	27:13	int[10]
@@ -42948,6 +42951,7 @@ E	330:13-330:24	prvalue	bool
 E	330:18-330:24	prvalue	long
 E	398:11-398:27	prvalue	<bound member function type>
 E	398:11-398:29	prvalue	int
+E	462:13-462:22	prvalue	<dependent type>
 @	SemaCXX/conversion.cpp	-Wconversion -std=c++11 -isystem @RESOURCE@
 D	6:24	signed char
 D	7:24	short

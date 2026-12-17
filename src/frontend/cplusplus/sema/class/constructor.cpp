@@ -2526,6 +2526,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         }
         for (uint32_t exp_k = 0; exp_k < times; exp_k++) {
             ExpansionScope scope(*this, item_expands[idx], exp_k);
+            /* [temp.res]/6: as a statement's, whether it names a template
+               argument is its own */
+            ScopedValue<bool> named(argument_named, false);
             TokenIndex id = {};
             uint32_t name = 0;
             EntityIndex e = {};

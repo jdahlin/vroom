@@ -4215,10 +4215,40 @@ E	47:31-47:33	prvalue	int	42
 @	SemaTemplate/ms-unqualified-base-class.cpp	-std=c++17 -fms-compatibility
 D	69:5	int ()
 D	70:7	int
+E	73:28-73:29	prvalue	int	2
+E	74:3-74:22	lvalue	int
+E	74:3-74:26	lvalue	int
+E	74:25-74:26	prvalue	int	3
+E	75:3-75:4	lvalue	int
+E	75:3-75:13	lvalue	int
+E	75:7-75:11	prvalue	<bound member function type>
+E	75:7-75:13	prvalue	int
+E	79:18-79:19	-
+E	81:29-81:30	prvalue	int	2
+E	82:3-82:4	lvalue	int
+E	82:3-82:13	lvalue	int
+E	82:7-82:11	prvalue	<bound member function type>
+E	82:7-82:13	prvalue	int
+E	84:10-84:11	lvalue	int
 E	94:22-94:23	prvalue	int	0
 @	SemaTemplate/ms-unqualified-base-class.cpp	-std=c++20 -fms-compatibility
 D	69:5	int ()
 D	70:7	int
+E	73:28-73:29	-
+E	74:3-74:22	lvalue	<dependent type>
+E	74:3-74:26	prvalue	<dependent type>
+E	74:25-74:26	prvalue	int	3
+E	75:3-75:4	lvalue	int
+E	75:3-75:13	prvalue	<dependent type>
+E	75:7-75:11	lvalue	<dependent type>
+E	75:7-75:13	prvalue	<dependent type>
+E	79:18-79:19	-
+E	81:29-81:30	prvalue	int	2
+E	82:3-82:4	lvalue	int
+E	82:3-82:13	lvalue	int
+E	82:7-82:11	prvalue	<bound member function type>
+E	82:7-82:13	prvalue	int
+E	84:10-84:11	lvalue	int
 E	94:22-94:23	prvalue	int	0
 @	SemaTemplate/nested-deduction-guides.cpp	-std=c++17
 E	10:16-10:19	prvalue	int	123
