@@ -692,7 +692,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                   declaration_access);
             if (entity_table[held].access != declaration_access)
                 using_accesses.append({.member = held,
-                                       .c = scope_of(defining_class),
+                                       .c = defining_class.value(),
                                        .access = declaration_access});
             used(t, held);
             return AnalysisResult::WellFormed;

@@ -2573,12 +2573,12 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
         bool ambiguous = false;
         if (r.member != member || !object_class ||
             (object_class->index() != r.c &&
-             !base_step(object_class->index(), class_of(r.c), ambiguous)))
+             !base_step(object_class->index(), r.c, ambiguous)))
             continue;
         const Optional<sema::Class> here = current_class();
         if (r.access == Access::Public ||
             (here && (here->index() == r.c ||
-                      base_step(here->index(), class_of(r.c), ambiguous))))
+                      base_step(here->index(), r.c, ambiguous))))
             return true;
     }
     return false;

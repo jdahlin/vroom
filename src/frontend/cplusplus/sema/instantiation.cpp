@@ -208,9 +208,10 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             if (r == AnalysisResult::WellFormed && ft.friend_class &&
                 ft.friend_defined_in_class && ft.definition) {
                 entity_table[e].inline_ = true;
-                friend_definitions.append({.definition = ft.definition,
-                                           .function = function_of(e),
-                                           .granting = ft.friend_class});
+                friend_definitions.append(
+                    {.definition = ft.definition,
+                     .function = function_of(e),
+                     .granting = class_of(ft.friend_class)});
             }
         }
         /* [dcl.fct.def.delete]/2: a specialization of a deleted template

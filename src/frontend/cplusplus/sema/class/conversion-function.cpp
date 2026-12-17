@@ -894,8 +894,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         for (const UsingAccess &u : using_accesses) {
             bool twice = false;
             if (u.member == f &&
-                (u.c == c ||
-                 base_step(c, class_of(u.c), twice) != EntityIndex{}))
+                (u.c == c || base_step(c, u.c, twice) != EntityIndex{}))
                 introduced = true;
         }
         bool repeated = false;

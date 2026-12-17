@@ -1197,7 +1197,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
        class, in declaration order: a scan of every friend was 4% of a V8
        TU's analysis) */
     friends_by_granting.update(
-        friends, [](const FriendRecord &f) { return f.granting; });
+        friends, [](const FriendRecord &f) { return f.granting.index(); });
     OwnedArray<uint32_t> granted;
     for (EntityIndex k : classes)
         for (uint32_t i = friends_by_granting.first(k); i;

@@ -528,10 +528,10 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
     if (member)
-        befriend(class_of(f.granting), member);
+        befriend(f.granting, member);
     if (member_class)
         befriend_by_name(
-            class_of(f.granting), s,
+            f.granting, s,
             tokens.identifier(first_element(f.member.elements(2)).token()));
 }
 

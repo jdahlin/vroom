@@ -4424,7 +4424,7 @@ class SemanticAnalysis
        there, and found by argument-dependent lookup through the
        granting class ([basic.lookup.argdep]/4.3) */
     struct FriendRecord {
-        EntityIndex granting = 0;
+        sema::Class granting;
         EntityIndex befriended = 0;
         EntityIndex scope = 0;
         uint32_t name = 0;
@@ -4440,7 +4440,7 @@ class SemanticAnalysis
        accessible than it is declared ([namespace.udecl]/19) */
     struct UsingAccess {
         EntityIndex member = 0;
-        EntityIndex c = 0;
+        sema::Class c;
         Access access = Access::Public;
     };
     OwnedArray<UsingAccess> using_accesses;
@@ -4449,7 +4449,7 @@ class SemanticAnalysis
        other bases' to the same type */
     struct UsingConversion {
         EntityIndex member;
-        EntityIndex c;
+        sema::Class c;
     };
     OwnedArray<UsingConversion> using_conversions;
     /* function_template_definition: the function_templates index plus one
@@ -4477,7 +4477,8 @@ class SemanticAnalysis
        .. + pattern_count), the parameters
        template_parameter_entities[first_parameter .. + parameter_count) */
     struct MemberFriend {
-        EntityIndex granting = 0, template_entity = 0;
+        sema::Class granting;
+        EntityIndex template_entity = 0;
         TemplateDeclaration declaration;
         /* the elaborated-type-specifier, or the function's
            member-declaration */
@@ -4578,7 +4579,7 @@ class SemanticAnalysis
     struct FriendDefinition {
         SyntaxRef definition = 0;
         sema::Function function;
-        EntityIndex granting = 0;
+        sema::Class granting;
     };
     OwnedArray<FriendDefinition> friend_definitions;
     /* [dcl.link]/6: a function with C language linkage defined in a
