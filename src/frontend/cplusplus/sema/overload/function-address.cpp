@@ -802,11 +802,12 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
        when that is the same or derived from it (&While::children to a
        parameter of Stmt::*: no conversion, the candidate not viable) */
     if (function && member_class && entity_table[function].nonstatic_member) {
-        EntityIndex declaring = entity_table[function].enclosing;
+        const sema::Class declaring =
+            class_of(entity_table[function].enclosing);
         if (declaring != member_class &&
             entity_table[declaring].kind == Entity::Kind::ClassType &&
             entity_table[member_class].kind == Entity::Kind::ClassType &&
-            !derived_from(class_of(member_class), class_of(declaring)))
+            !derived_from(class_of(member_class), declaring))
             return s;
     }
     s.kind = ConversionSequence::Form::Standard;

@@ -379,14 +379,14 @@ bool SemanticAnalysis::visible_conversion_functions(
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(templates.value()[k], own_templates);
     for (EntityIndex base_index : bases_of(c)) {
-        EntityIndex b = base_class_of(base_index);
+        const sema::Class b = base_class_of(base_index);
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
         OwnedArray<EntityIndex> inherited;
         size_t templates_before = 0;
         if (templates)
             templates_before = templates.value().size();
-        if (!visible_conversion_functions(class_of(b), inherited, templates))
+        if (!visible_conversion_functions(b, inherited, templates))
             return false;
         /* [class.member.lookup]: a conversion function template of the
            class hides a base's that converts to the same type: the same
@@ -883,7 +883,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
     /* [over.match.funcs]/4-5, [class.conv.fct]/4: a function of a base class
        takes the object's base class subobject (the implied object argument's
        derived-to-base conversion) */
-    EntityIndex owner = x.enclosing;
+    const sema::Class owner = class_of(x.enclosing);
     if (owner != c) {
         QualifiedType base_type = QualifiedType::make(
             entity_table[owner].type.unqualified(), m.type.cv());
@@ -900,7 +900,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
                 introduced = true;
         }
         bool repeated = false;
-        const sema::Class owner_class = class_of(owner);
+        const sema::Class owner_class = owner;
         base_step(c, owner_class, repeated);
         if (introduced && !repeated &&
             nonvirtual_subobjects(class_of(c), owner_class)) {

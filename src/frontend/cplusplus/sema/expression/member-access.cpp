@@ -1458,7 +1458,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     for (const MsPropertyAccessors &a : ms_properties)
         if (a.property == property)
             accessors = a;
-    EntityIndex c = entity_table[property].enclosing;
+    const sema::Class c = class_of(entity_table[property].enclosing);
     /* (the token after it: there is one, the end of the file's) */
     bool written = is_operator(tokens[end], PreprocessingOpOrPunc::Equal);
     uint32_t accessor = accessors.get;
@@ -1511,7 +1511,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     }
     EntityIndex setter, getter;
     if (operand) {
-        const sema::Class cls = class_of(c);
+        const sema::Class cls = c;
         setter = property_accessor(cls, accessors.put);
         getter = property_accessor(cls, accessors.get);
     }
@@ -1578,7 +1578,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
                                  m);
     }
     if (read) {
-        getter = property_accessor(class_of(c), accessor);
+        getter = property_accessor(c, accessor);
         if (getter) {
             ExpressionMeaning object = m;
             OwnedArray<SyntaxElement> arguments;

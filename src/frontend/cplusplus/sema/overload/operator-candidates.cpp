@@ -216,7 +216,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 members_looked_up = false;
         }
         if (members_looked_up) {
-            EntityIndex c = t1.entity;
+            const sema::Class c = class_of(t1.entity);
             /* ([temp.inst]/1: a specialization whose implicit
                instantiation this declaration found ill-formed) */
             InstantiationRef made = entity_table[c].instantiation;
@@ -319,7 +319,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         "function");
                 overload_set(found.entity, members);
                 if (op == PreprocessingOpOrPunc::Equal)
-                    remove_hidden_assignments(class_of(c), members);
+                    remove_hidden_assignments(c, members);
             }
         }
         /* /3.2: "The set of non-member candidates is the result of the

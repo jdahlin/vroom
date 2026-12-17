@@ -3868,10 +3868,10 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
         size_t current = scanned++;
         if (inheriting[current].c != c)
             continue;
-        EntityIndex base_class =
-            type_table[entity_table[inheriting[current].base]
-                           .type.unqualified()]
-                .entity;
+        const sema::Class base_class =
+            class_of(type_table[entity_table[inheriting[current].base]
+                                    .type.unqualified()]
+                         .entity);
         if (entity_table[base_class].details().constructor_template)
             return not_supported_because(n, "temp.mem",
                                          "inherited constructors from a base "
@@ -3905,7 +3905,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
         for (EntityIndex k : constructors_of(base_class)) {
             const struct Type base_type =
                 type_table[entity_table[k].type.unqualified()];
-            if (copy_or_move_constructor(class_of(base_class), k) ||
+            if (copy_or_move_constructor(base_class, k) ||
                 (!base_type.parameter_count && !user_declared))
                 continue;
             OwnedArray<QualifiedType> parameters;
@@ -4648,7 +4648,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         /* [dcl.fct.def.default]/1: out-of-class = default for a constructor
            or destructor (e.g. X::X() = default; X::~X() = default;) */
         EntityIndex f = last_declared;
-        EntityIndex c = entity_table[f].enclosing;
+        const sema::Class c = class_of(entity_table[f].enclosing);
         /* [dcl.fct.def.default]/2: of the implicit declaration's type */
         if (type_table[entity_table[f].type.unqualified()].variadic)
             return ill_formed(definition,
@@ -4657,8 +4657,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                               "dcl.fct.def.default");
         if (entity_table[f].special == Entity::SpecialMember::Constructor ||
             entity_table[f].special == Entity::SpecialMember::Destructor)
-            return define_defaulted_special_member(class_of(c), f, definition,
-                                                   true);
+            return define_defaulted_special_member(c, f, definition, true);
     }
     if (body.deleted() && entity_table[last_declared].first_declaration !=
                               entity_table[last_declared].last_declaration)
@@ -4726,8 +4725,8 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            exception, the object's destructor is invoked": the class's own
            destructor is potentially invoked, not its subobjects'
            ([class.base.init]/12) */
-        EntityIndex owner = g.enclosing;
-        if (destructor_deleted(class_of(owner)))
+        const sema::Class owner = class_of(g.enclosing);
+        if (destructor_deleted(owner))
             return worse(result,
                          ill_formed(definition,
                                     "the destructor of the class is "
@@ -4768,11 +4767,11 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         for (EntityIndex sub : subobjects)
             pending.append(sub);
         for (size_t i = 0; i < pending.size(); i++) {
-            EntityIndex sub = pending[i];
+            const sema::Class sub = class_of(pending[i]);
             if (entity_table[sub].kind != Entity::Kind::ClassType)
                 continue;
             if (entity_table[sub].details().anonymous_object)
-                subobject_classes(class_of(sub), pending);
+                subobject_classes(sub, pending);
             EntityIndex dtor = entity_table[sub].details().destructor;
             if (!dtor || instantiation_depth)
                 continue;

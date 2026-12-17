@@ -274,14 +274,13 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     QualifiedType category, OwnedArray<SemanticIndex> &statements,
     bool constant, bool equality_compatible, SemanticIndex &block)
 {
-    EntityIndex c = type_table[category.unqualified()].entity;
+    const sema::Class c = class_of(type_table[category.unqualified()].entity);
     const char *name = "equivalent";
     if (comparison_category(category) == 1)
         name = "equal";
     bool ambiguous = false;
     EntityIndex e = class_member_lookup(
-        class_of(c),
-        tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
+        c, tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
         ambiguous);
     if (!e || ambiguous)
         return not_supported_because(
@@ -418,11 +417,11 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
 AnalysisResult SemanticAnalysis::defaulted_equality(
     TokenIndex at, const OwnedArray<uint32_t> &parameters, SemanticIndex &block)
 {
-    EntityIndex compared = defaulted_comparison;
+    const sema::Class compared = class_of(defaulted_comparison);
     ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
     const Entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
-    const sema::Class compared_class = class_of(compared);
+    const sema::Class compared_class = compared;
     entity_table[last_declared].compares_scalars =
         cannot_throw_comparison(compared_class);
     declared_constexpr = entity_table[last_declared].constexpr_;

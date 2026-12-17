@@ -56,10 +56,11 @@ bool SemanticAnalysis::parameter_destructor_unusable(
 {
     if (type_table[parameter.unqualified()].kind != Type::Kind::ClassType)
         return false;
-    EntityIndex sub = type_table[parameter.unqualified()].entity;
+    const sema::Class sub =
+        class_of(type_table[parameter.unqualified()].entity);
     if (entity_table[sub].kind != Entity::Kind::ClassType)
         return false;
-    return temporary_destructor_unusable(class_of(sub));
+    return temporary_destructor_unusable(sub);
 }
 
 AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
@@ -2584,9 +2585,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         /* [over.call.func]/3: an unqualified call in a member function:
            the implied object argument is (*this) */
         EntityIndex from = entity_of(current_class());
-        EntityIndex in = entity_table[set[0]].enclosing;
+        const sema::Class in = class_of(entity_table[set[0]].enclosing);
         bool ambiguous = false;
-        if (from && (in == from || base_step(from, class_of(in), ambiguous)) &&
+        if (from && (in == from || base_step(from, in, ambiguous)) &&
             !ambiguous) {
             ExpressionMeaning self;
             VTRY_SET(r, this_pointer(semantics[f.node].at, self));

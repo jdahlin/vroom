@@ -1098,13 +1098,14 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     bool pieces_in_union = false;
     for (EntityIndex base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
-        EntityIndex bc = type_table[b.type.unqualified()].entity;
+        const sema::Class bc =
+            class_of(type_table[b.type.unqualified()].entity);
         /* an empty base has no bytes of its own */
-        if (empty_class(class_of(bc)))
+        if (empty_class(bc))
             continue;
         bool sub = false;
         uint64_t covered = 0;
-        if (!unique_class_extent(class_of(bc), sub, covered, check_copyable))
+        if (!unique_class_extent(bc, sub, covered, check_copyable))
             return false;
         /* clang: a base without unique representations has the class
            without */

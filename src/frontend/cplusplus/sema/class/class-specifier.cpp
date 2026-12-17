@@ -2254,7 +2254,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
 sema::Class SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
                                             bool is_union, TokenIndex class_key)
 {
-    EntityIndex c = entity_table.make(Entity::Kind::ClassType, name, scope);
+    const sema::Class c =
+        class_of(entity_table.make(Entity::Kind::ClassType, name, scope));
     /* [basic.link]/4: a named class of namespace scope has its namespace's
        linkage; [basic.link]/8: one of a block scope none */
     if (is_namespace(scope)) {
@@ -2276,7 +2277,7 @@ sema::Class SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
         entity_table.set(entity_table[hider], &EntityDetails::hidden_type, c);
     else
         entity_table.bind(scope, name, c);
-    return class_of(c);
+    return c;
 }
 
 /*
@@ -2683,13 +2684,13 @@ bool SemanticAnalysis::friend_of_using_class(EntityIndex naming,
                                              uint32_t name) const
 {
     for (EntityIndex base_index : bases_of(entity_table[naming])) {
-        EntityIndex of = base_class_of(base_index);
+        const sema::Class of = base_class_of(base_index);
         bool ambiguous = false;
         if (of == declared || !base_step(of, class_of(declared), ambiguous))
             continue;
         Access by_using = Access::Public;
         if (entity_table.bound_by_using_access(of, name, by_using) &&
-            in_friend_of(class_of(of)))
+            in_friend_of(of))
             return true;
         if (friend_of_using_class(of, declared, name))
             return true;
@@ -2953,7 +2954,7 @@ bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
     if (!clause)
         return false;
     SyntaxElement constraint = clause.requires_clause().clause().constraint();
-    EntityIndex c = entity_table[f].enclosing;
+    const sema::Class c = class_of(entity_table[f].enclosing);
     ScopedValue<EntityIndex> scope(current_scope, c);
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     declarator_this =
@@ -2977,7 +2978,7 @@ bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
         lazy_noexcepts.clear();
         for (const PendingNoexcept &p : keep)
             lazy_noexcepts.append(p);
-        (void)member_noexcept_specifiers(class_of(c));
+        (void)member_noexcept_specifiers(c);
     }
     return !satisfied;
 }

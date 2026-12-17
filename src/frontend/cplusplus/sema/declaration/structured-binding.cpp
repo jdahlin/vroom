@@ -344,9 +344,9 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
                                                   ExpressionMeaning &m)
 {
     uint32_t name = tokens.pp.identifier("get", 3) + 1;
-    EntityIndex c = type_table[type.unqualified()].entity;
+    const sema::Class c = class_of(type_table[type.unqualified()].entity);
     bool ambiguous = false;
-    EntityIndex member = class_member_lookup(class_of(c), name, ambiguous);
+    EntityIndex member = class_member_lookup(c, name, ambiguous);
     /* a member template ([temp.mem]): not analysed */
     if (ambiguous ||
         (member && entity_table[member].kind != Entity::Kind::Function))

@@ -186,7 +186,8 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
         if (from.type.unqualified() &&
             type_table[from.type.unqualified()].kind == Type::Kind::ClassType) {
             require_complete(type_table[from.type.unqualified()].entity);
-            EntityIndex uc = type_table[from.type.unqualified()].entity;
+            const sema::Class uc =
+                class_of(type_table[from.type.unqualified()].entity);
             if (!entity_table[uc].details().size)
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
@@ -196,7 +197,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             if (!u_reference)
                 for (EntityIndex k : constructors_of(uc))
                     if (entity_table[k].deleted &&
-                        copy_or_move_constructor(class_of(uc), k))
+                        copy_or_move_constructor(uc, k))
                         return not_supported_because(
                             n, "dcl.init.ref",
                             "a reference-temporary trait of a class with a "
@@ -206,7 +207,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                not */
             QualifiedType target_referred = type_table[t.unqualified()].operand;
             for (EntityIndex overload :
-                 overloads_of(own_conversion_functions(class_of(uc)))) {
+                 overloads_of(own_conversion_functions(uc))) {
                 if (which != 2 && entity_table[overload].explicit_) {
                     QualifiedType ret =
                         type_table[entity_table[overload].type.unqualified()]

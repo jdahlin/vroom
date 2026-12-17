@@ -369,11 +369,11 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
        conversion functions to T alone; with none to T and no template
        among the class's, it names nothing ("use of undeclared 'operator
        float'", whatever converts to T) */
-    EntityIndex c = type_table[m.type.unqualified()].entity;
+    const sema::Class c = class_of(type_table[m.type.unqualified()].entity);
     OwnedArray<EntityIndex> functions, templates;
     if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
         entity_table[c].details().size &&
-        visible_conversion_functions(class_of(c), functions, templates) &&
+        visible_conversion_functions(c, functions, templates) &&
         templates.empty()) {
         size_t named = 0;
         EntityIndex exact;

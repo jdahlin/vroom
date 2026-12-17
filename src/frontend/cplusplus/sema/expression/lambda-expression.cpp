@@ -280,7 +280,8 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                     again.append(member_closure_captures[k.first_capture + i]);
                 return closure_object(l, again, m);
             }
-    EntityIndex c = entity_table.make(Entity::Kind::ClassType, 0, scope);
+    const sema::Class c =
+        class_of(entity_table.make(Entity::Kind::ClassType, 0, scope));
     entity_table.set(entity_table[c], &EntityDetails::closure_variable, member);
     entity_table.set(entity_table[c],
                      &EntityDetails::default_argument_parameter,
@@ -394,7 +395,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     OwnedArray<CaptureRecord> captures;
     r = lambda_body(n, body, l, parameters, captures);
     if (r == AnalysisResult::WellFormed)
-        r = closure_class(class_of(c), n, has_capture);
+        r = closure_class(c, n, has_capture);
     if (r != AnalysisResult::WellFormed) {
         entity_table[c].kind = Entity::Kind::None;
         note_held(c);
@@ -454,8 +455,8 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     l.default_capture = CaptureDefault::Copy;
     if (function_state.this_entity)
         l.enclosing_this = entity_table[function_state.this_entity].type;
-    EntityIndex c =
-        entity_table.make(Entity::Kind::ClassType, 0, current_scope);
+    const sema::Class c =
+        class_of(entity_table.make(Entity::Kind::ClassType, 0, current_scope));
     entity_table[c].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table[c].defined = true;
@@ -498,7 +499,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     if (r == AnalysisResult::WellFormed)
         r = lambda_body(n, n.compound_statement(), l, parameters, captures);
     if (r == AnalysisResult::WellFormed)
-        r = closure_class(class_of(c), n, true);
+        r = closure_class(c, n, true);
     if (r == AnalysisResult::WellFormed)
         r = closure_object(l, captures, m);
     if (r != AnalysisResult::WellFormed) {
@@ -894,7 +895,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
                                                 bool has_capture,
                                                 ExpressionMeaning &m)
 {
-    EntityIndex c = l.closure;
+    const sema::Class c = class_of(l.closure);
     OwnedArray<SyntaxElement> list_items;
     if (!list)
         ;
@@ -1014,7 +1015,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     for (const CaptureRecord &x : captures)
         generic_closure_captures.append(x);
     generic_closures.append(g);
-    VTRY_SET(r, closure_class(class_of(c), n, has_capture));
+    VTRY_SET(r, closure_class(c, n, has_capture));
     return closure_object(l, captures, m);
 }
 

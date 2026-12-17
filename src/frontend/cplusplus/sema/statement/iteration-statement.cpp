@@ -166,8 +166,9 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member) {
         bool ambiguous = false;
-        EntityIndex c = type_table[range.type.unqualified()].entity;
-        EntityIndex e = class_member_lookup(class_of(c), name, ambiguous);
+        const sema::Class c =
+            class_of(type_table[range.type.unqualified()].entity);
+        EntityIndex e = class_member_lookup(c, name, ambiguous);
         if (ambiguous || entity_table[e].kind != Entity::Kind::Function)
             /* a member template, a data member, a type */
             return not_supported_because(
@@ -462,7 +463,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                ([basic.lookup.classref]), and if both find at least one
                declaration, begin-expr and end-expr are range.begin() and
                range.end(), respectively;" */
-            EntityIndex c = record.entity;
+            const sema::Class c = class_of(record.entity);
             require_complete(c);
             if (entity_table[c].kind != Entity::Kind::ClassType ||
                 !entity_table[c].details().size)
@@ -470,7 +471,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                     n, "stmt.ranged",
                     "a range of an incomplete or unanalysed class");
             bool ambiguous = false;
-            const sema::Class cls = class_of(c);
+            const sema::Class cls = c;
             member = class_member_lookup(cls, begin_name, ambiguous) &&
                      class_member_lookup(cls, end_name, ambiguous);
             if (ambiguous)

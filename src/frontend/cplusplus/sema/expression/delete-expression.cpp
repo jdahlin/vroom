@@ -55,13 +55,13 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
            function to a pointer to object type"; /2: "the operand is
            converted to a pointer type by calling the above-mentioned
            conversion function" */
-        EntityIndex cls = type_table[operand.type.unqualified()].entity;
+        const sema::Class cls =
+            class_of(type_table[operand.type.unqualified()].entity);
         require_complete(cls);
         OwnedArray<EntityIndex> functions, templates;
         QualifiedType to;
         unsigned pointers = 0;
-        bool followed =
-            visible_conversion_functions(class_of(cls), functions, templates);
+        bool followed = visible_conversion_functions(cls, functions, templates);
         /* (clang skips conversion function templates here) */
         if (followed)
             for (EntityIndex f : functions) {

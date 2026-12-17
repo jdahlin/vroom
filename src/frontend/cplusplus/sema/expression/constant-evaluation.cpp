@@ -4463,9 +4463,9 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         x.as<SemanticNode::Kind::Entity>().entity() &&
         frame_object(state, x.entity_a()) == no_frame_object) {
         const Entity &e = entity_table[x.entity_a()];
-        EntityIndex c = type_table[x.type.unqualified()].entity;
-        if (e.kind == Entity::Kind::Variable && empty_class(class_of(c)) &&
-            copy_reads_nothing(class_of(c)) &&
+        const sema::Class c = class_of(type_table[x.type.unqualified()].entity);
+        if (e.kind == Entity::Kind::Variable && empty_class(c) &&
+            copy_reads_nothing(c) &&
             (!e.automatic || !entity_table[c].details().lambda ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
             v = ConstantValue();
@@ -7509,7 +7509,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             }
             if (type_table[to_obj.unqualified()].kind != Type::Kind::ClassType)
                 return CONST_UNKNOWN;
-            EntityIndex dst = type_table[to_obj.unqualified()].entity;
+            const sema::Class dst =
+                class_of(type_table[to_obj.unqualified()].entity);
             /* [expr.dynamic.cast]/9.1: the one dst object derived from the
                subobject v points to, via public bases only, found from v
                itself before the whole object is asked */
@@ -7570,7 +7571,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 };
                 find_member(find_member, dyn_class);
                 /* an empty base has no place of its own here */
-                if (base_member && empty_class(class_of(dst)))
+                if (base_member && empty_class(dst))
                     return CONST_UNKNOWN;
                 if (base_member) {
                     uint32_t sub = 0;

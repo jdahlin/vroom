@@ -443,21 +443,21 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                reference-related to C1, the cv-combined type of T2 and T1 or
                the cv-combined type of T1 and T2, respectively": the base
                class's */
-            EntityIndex cx = type_table[x.unqualified()].entity;
-            EntityIndex cy = type_table[y.unqualified()].entity;
+            const sema::Class cx = class_of(type_table[x.unqualified()].entity);
+            const sema::Class cy = class_of(type_table[y.unqualified()].entity);
             bool ambiguous = false;
             QualifiedType base = x;
-            if (base_step(cx, class_of(cy), ambiguous))
+            if (base_step(cx, cy, ambiguous))
                 base = y;
-            else if (!base_step(cy, class_of(cx), ambiguous) && !ambiguous &&
-                     known_bases(class_of(cx)) && known_bases(class_of(cy)))
+            else if (!base_step(cy, cx, ambiguous) && !ambiguous &&
+                     known_bases(cx) && known_bases(cy))
                 /* [expr.type]/3: no composite pointer type of pointers to
                    unrelated classes (an incomplete one has no bases) */
                 return ill_formed(at,
                                   "a composite pointer type of pointers to "
                                   "unrelated classes",
                                   "expr.type");
-            else if (!base_step(cy, class_of(cx), ambiguous))
+            else if (!base_step(cy, cx, ambiguous))
                 return not_supported_because(at, "expr.type",
                                              "pointers to unrelated classes in "
                                              "a composite pointer type");

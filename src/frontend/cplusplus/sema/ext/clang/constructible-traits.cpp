@@ -66,7 +66,7 @@ bool SemanticAnalysis::default_initializer_throws(EntityIndex e, bool &throws)
    default member initializer or an overload would have to be analysed */
 bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
 {
-    EntityIndex c = entity_table[f].enclosing;
+    const sema::Class c = class_of(entity_table[f].enclosing);
     const Entity &x = entity_table[f];
     const bool copies = !x.details().inherited_constructor &&
                         type_table[x.type.unqualified()].parameter_count != 0;
@@ -98,8 +98,8 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
         if (throws || !known)
             return throws;
     }
-    return !judge_special_member(class_of(c),
-                                 ImplicitMember::DefaultConstructor, {}, from)
+    return !judge_special_member(c, ImplicitMember::DefaultConstructor, {},
+                                 from)
                 .non_throwing;
 }
 

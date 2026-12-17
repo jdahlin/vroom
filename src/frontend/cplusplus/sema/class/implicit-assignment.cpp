@@ -373,10 +373,9 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
 AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
                                                                  EntityIndex f)
 {
-    EntityIndex c = entity_table[f].enclosing;
+    const sema::Class c = class_of(entity_table[f].enclosing);
     if (entity_table[c].kind != Entity::Kind::ClassType ||
-        (!copy_assignment_operator(f, class_of(c)) &&
-         !move_assignment_operator(f, class_of(c))))
+        (!copy_assignment_operator(f, c) && !move_assignment_operator(f, c)))
         return not_supported_because(
             n, "dcl.fct.def.default",
             "an out-of-class default of a function that is no copy or move "
@@ -401,18 +400,18 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
     /* [class.copy.assign]/7: one that would be deleted is ill-formed when
        defaulted after its first declaration ([dcl.fct.def.default]/5) */
     ImplicitMember kind = ImplicitMember::CopyAssignment;
-    if (move_assignment_operator(f, class_of(c)))
+    if (move_assignment_operator(f, c))
         kind = ImplicitMember::MoveAssignment;
     QualifiedType parameter =
         type_table.parameters(entity_table[f].type.unqualified())[0];
-    if (judge_special_member(class_of(c), kind,
+    if (judge_special_member(c, kind,
                              type_table[parameter.unqualified()].operand.cv())
             .deleted)
         return ill_formed(n,
                           "a defaulted assignment operator of a class with a "
                           "subobject that cannot be assigned is deleted",
                           "class.copy.assign");
-    return implicit_assignment_body(class_of(c), n, f, returns);
+    return implicit_assignment_body(c, n, f, returns);
 }
 
 /* the body of implicit assignment operator f of class c: each subobject

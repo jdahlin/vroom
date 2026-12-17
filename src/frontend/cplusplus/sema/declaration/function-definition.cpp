@@ -526,14 +526,13 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            ill-formed ([class.access], [dcl.fct.def.delete]/2); clang
            reports it at the class */
         OwnedArray<EntityIndex> subobjects;
-        EntityIndex owner = entity_table[f].enclosing;
+        const sema::Class owner = class_of(entity_table[f].enclosing);
         if (!entity_table[owner].union_)
-            subobject_classes(class_of(owner), subobjects, false);
+            subobject_classes(owner, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(class_of(sub)) ||
-                 subobject_destructor_inaccessible(class_of(owner),
-                                                   class_of(sub)))) {
+                 subobject_destructor_inaccessible(owner, class_of(sub)))) {
                 result = worse(
                     result, ill_formed_at_token(
                                 entity_table[owner].details().class_key,
@@ -543,8 +542,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                 "class.dtor"));
                 break;
             }
-        destructions =
-            subobject_destructions(class_of(owner), first_token(compound));
+        destructions = subobject_destructions(owner, first_token(compound));
         /* [class.dtor]/12: at the definition of a virtual destructor the
            deallocation function is determined as if for delete this in a
            non-virtual destructor of its class ([expr.delete]/10,

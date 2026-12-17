@@ -924,22 +924,22 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
     if (from.kind != Type::Kind::ClassType ||
         referenced.unqualified() == m.type.unqualified())
         return AnalysisResult::WellFormed;
-    EntityIndex source = from.entity;
+    const sema::Class source = class_of(from.entity);
     require_complete(source);
-    if (!has_conversion_functions(class_of(source)))
+    if (!has_conversion_functions(source))
         return AnalysisResult::WellFormed;
     if (into.kind == Type::Kind::ClassType) {
-        EntityIndex destination = into.entity;
+        const sema::Class destination = class_of(into.entity);
         require_complete(destination);
         bool ambiguous = false;
-        if (base_step(source, class_of(destination), ambiguous) ||
-            base_step(destination, class_of(source), ambiguous))
+        if (base_step(source, destination, ambiguous) ||
+            base_step(destination, source, ambiguous))
             return AnalysisResult::WellFormed;
     }
     bool const_lvalue = target.kind == Type::Kind::LvalueReference &&
                         referenced.cv() == cv_const;
     if (!const_lvalue) {
-        EntityIndex f = own_conversion_functions(class_of(source));
+        EntityIndex f = own_conversion_functions(source);
         if (f && entity_table[f].details().next_overload)
             return not_supported_because(
                 at, "over.match.ref",

@@ -948,8 +948,9 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
         if (class_object && c11)
             f = FundamentalType::UnsignedLongInt;
         if (class_object && generic_form) {
-            EntityIndex c = type_table[pointee.unqualified()].entity;
-            if (!class_trivially_copyable(class_of(c)))
+            const sema::Class c =
+                class_of(type_table[pointee.unqualified()].entity);
+            if (!class_trivially_copyable(c))
                 return not_supported_builtin(
                     n, "ext.gnu", called,
                     "on an object of a class that is not "

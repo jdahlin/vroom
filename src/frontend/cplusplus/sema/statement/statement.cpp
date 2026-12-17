@@ -712,7 +712,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                                                         ExpressionMeaning &m,
                                                         bool ambiguity_is_error)
 {
-    EntityIndex cls = type_table[m.type.unqualified()].entity;
+    const sema::Class cls = class_of(type_table[m.type.unqualified()].entity);
     require_complete(cls);
     /* [expr.const]: a class not complete has no conversion function */
     if (!entity_table[cls].defined && !entity_table[cls].instantiation &&
@@ -722,8 +722,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                           "contextual integral conversion",
                           "expr.const");
     OwnedArray<EntityIndex> functions, templates;
-    bool followed =
-        visible_conversion_functions(class_of(cls), functions, templates);
+    bool followed = visible_conversion_functions(cls, functions, templates);
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;
     for (EntityIndex f : functions) {

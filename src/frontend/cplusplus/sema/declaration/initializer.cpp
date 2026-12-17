@@ -1892,11 +1892,12 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
               !may_be_default_constructible(
                   class_of(type_table[type.unqualified()].entity)))) &&
             type_table[type.unqualified()].kind == Type::Kind::ClassType) {
-            EntityIndex c = type_table[type.unqualified()].entity;
+            const sema::Class c =
+                class_of(type_table[type.unqualified()].entity);
             require_complete(c);
             if (entity_table[c].kind == Entity::Kind::ClassType &&
                 entity_table[c].details().first_constructor &&
-                !is_aggregate(class_of(c))) {
+                !is_aggregate(c)) {
                 OwnedArray<ExpressionMeaning> arguments;
                 OwnedArray<SyntaxElement> written;
                 VTRY(r,
@@ -2271,7 +2272,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
     SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
     QualifiedType type, bool direct, InitializedValue &result)
 {
-    EntityIndex c = type_table[type.unqualified()].entity;
+    const sema::Class c = class_of(type_table[type.unqualified()].entity);
     /* [over.match.list]/1.1: first phase: initializer-list constructors */
     OwnedArray<EntityIndex> ilist_ctors;
     OwnedArray<QualifiedType> ilist_types;
@@ -2706,9 +2707,10 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         while (type_table[destroyed.unqualified()].kind == Type::Kind::Array)
             destroyed = type_table[destroyed.unqualified()].operand;
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
-            EntityIndex sub = type_table[destroyed.unqualified()].entity;
+            const sema::Class sub =
+                class_of(type_table[destroyed.unqualified()].entity);
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                temporary_destructor_unusable(class_of(sub)))
+                temporary_destructor_unusable(sub))
                 return ill_formed(list,
                                   "the destructor of an element of an "
                                   "aggregate is potentially invoked by its "
@@ -2738,9 +2740,9 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
     InitializedValue &result)
 {
     const struct Type target = type_table[type.unqualified()];
-    EntityIndex c = target.entity;
+    const sema::Class c = class_of(target.entity);
     OwnedArray<AggregateClassElement> members;
-    aggregate_class_elements(class_of(c), members);
+    aggregate_class_elements(c, members);
     uint64_t count = members.size();
     if (entity_table[c].union_ && count > 1)
         count = 1;
@@ -2769,11 +2771,11 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
                 elements.append(one.node);
                 continue;
             }
-            EntityIndex base = type_table[element.unqualified()].entity;
+            const sema::Class base =
+                class_of(type_table[element.unqualified()].entity);
             if ((i < arguments.size() && !makes_no_effect(one.node)) ||
-                (i >= arguments.size() &&
-                 !trivial_default_constructor(class_of(base))) ||
-                destroys(class_of(base)))
+                (i >= arguments.size() && !trivial_default_constructor(base)) ||
+                destroys(base))
                 return not_supported_because(
                     at, "dcl.init.aggr",
                     "an empty base initializer that has an effect");
@@ -2795,9 +2797,10 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
         while (type_table[destroyed.unqualified()].kind == Type::Kind::Array)
             destroyed = type_table[destroyed.unqualified()].operand;
         if (type_table[destroyed.unqualified()].kind == Type::Kind::ClassType) {
-            EntityIndex sub = type_table[destroyed.unqualified()].entity;
+            const sema::Class sub =
+                class_of(type_table[destroyed.unqualified()].entity);
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
-                temporary_destructor_unusable(class_of(sub)))
+                temporary_destructor_unusable(sub))
                 return ill_formed(at,
                                   "the destructor of an element of an "
                                   "aggregate is potentially invoked by its "
@@ -2829,7 +2832,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
     SyntaxRef list, const OwnedArray<SyntaxElement> &clauses, size_t &next,
     QualifiedType element, bool aggregate)
 {
-    EntityIndex base = type_table[element.unqualified()].entity;
+    const sema::Class base = class_of(type_table[element.unqualified()].entity);
     /* (an omitted one is only default-constructed and destroyed) */
     bool omitted = next >= clauses.size();
     /* [dcl.init.aggr]/5 (C++20): value-initialization, which a deleted
@@ -2843,9 +2846,9 @@ AnalysisResult SemanticAnalysis::empty_base_element(
                                            "call to deleted constructor of an "
                                            "omitted base",
                                            "dcl.init.aggr");
-    bool trivial = omitted && trivial_default_constructor(class_of(base)) &&
-                   !destroys(class_of(base));
-    if (!trivial && !trivial_special_members(class_of(base)))
+    bool trivial =
+        omitted && trivial_default_constructor(base) && !destroys(base);
+    if (!trivial && !trivial_special_members(base))
         return not_supported_because(
             list, "dcl.init.aggr",
             "an empty base with non-trivial special members");
@@ -2854,7 +2857,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
            constructor */
         /* (a class that is no aggregate is value-initialized by its own
            constructor, which may call it) */
-        if (aggregate && explicit_default_constructor(class_of(base)))
+        if (aggregate && explicit_default_constructor(base))
             return ill_formed_at_token(list.end_token() - 1,
                                        "an omitted base's constructor is "
                                        "explicit",

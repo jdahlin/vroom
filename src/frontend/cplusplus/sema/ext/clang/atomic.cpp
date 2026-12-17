@@ -64,9 +64,9 @@ AnalysisResult SemanticAnalysis::atomic_value_check(SyntaxRef n,
                                      "_Atomic of a _BitInt type");
     if (record.kind != Type::Kind::ClassType)
         return AnalysisResult::WellFormed;
-    const EntityIndex c = record.entity;
+    const sema::Class c = class_of(record.entity);
     require_complete(c);
-    if (!class_trivially_copyable(class_of(c)))
+    if (!class_trivially_copyable(c))
         return ill_formed(n,
                           "_Atomic cannot be applied to a type which is not "
                           "trivially copyable",

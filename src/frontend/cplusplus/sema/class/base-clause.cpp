@@ -559,9 +559,10 @@ bool SemanticAnalysis::in_dependent_base_only(sema::Class c, uint32_t name,
     bool in_dependent = false, in_other = false;
     for (EntityIndex base : bases_of(x)) {
         const Entity &b = entity_table[base];
-        EntityIndex of = type_table[b.type.unqualified()].entity;
+        const sema::Class of =
+            class_of(type_table[b.type.unqualified()].entity);
         bool ambiguous = false;
-        EntityIndex e = class_member_lookup(class_of(of), name, ambiguous);
+        EntityIndex e = class_member_lookup(of, name, ambiguous);
         if (!e && !ambiguous)
             continue;
         if (b.dependent_base)
@@ -806,7 +807,7 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
     OwnedArray<EntityIndex> declares;
     declares.resize(nodes.size());
     for (size_t i = 0; i < nodes.size(); i++) {
-        EntityIndex of = nodes[i].of;
+        const sema::Class of = class_of(nodes[i].of);
         declares[i] = {};
         if (!i)
             continue;
@@ -821,7 +822,7 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
                 (k != Entity::Kind::None || entity_table[e].held_by_template);
             if (filter == LookupFilter::Types && non_type)
                 e = entity_table[e].details().hidden_type;
-            if (e && !names_template_argument(class_of(of), name, e))
+            if (e && !names_template_argument(of, name, e))
                 declares[i] = e;
             continue;
         }
@@ -899,9 +900,8 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
     EntityIndex found = 0;
     EntityIndex found_of = 0;
     for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex of = base_class_of(base_index);
-        EntityIndex one =
-            class_member_lookup(class_of(of), name, ambiguous, filter);
+        const sema::Class of = base_class_of(base_index);
+        EntityIndex one = class_member_lookup(of, name, ambiguous, filter);
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
