@@ -315,7 +315,7 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
     return a;
 }
 
-EntityIndex
+Optional<sema::Pack>
 SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
                                   CheckedSpan<const EntityIndex> elements)
 {
@@ -329,10 +329,10 @@ SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
     for (EntityIndex element : elements)
         pack_elements.append(element);
     entity_table.bind(scope, name, e);
-    return e;
+    return pack_or_none(e);
 }
 
-EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
+Optional<sema::Pack> SemanticAnalysis::find_pack(uint32_t name) const
 {
     /* (as lookup_unqualified: a member-specification's names first) */
     sema::Scope start = current_scope;
@@ -354,7 +354,7 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
                 return {};
             if (entity_table[e].argument_bound)
                 argument_named = true;
-            return e;
+            return pack_or_none(e);
         }
         if (s.global())
             return {};
@@ -474,7 +474,7 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
              token_is(tokens, t - 1, PreprocessingOpOrPunc::Arrow) ||
              token_is(tokens, t - 1, PreprocessingOpOrPunc::ColonColon)))
             continue;
-        EntityIndex e = find_pack(tokens.identifier(t));
+        EntityIndex e = index_of(find_pack(tokens.identifier(t)));
         if (!e) {
             if (own && own_pack_parameter(tokens.identifier(t)))
                 own.value() = true;
@@ -554,7 +554,7 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
     for (auto seq : d.elements()) {
         if (!seq.decl_specifier_seq())
             continue;
-        EntityIndex pack = find_pack(invented_parameter_name(seq));
+        EntityIndex pack = index_of(find_pack(invented_parameter_name(seq)));
         if (pack) {
             uint32_t n = entity_table[pack].member_count;
             if (in_before && before != n)

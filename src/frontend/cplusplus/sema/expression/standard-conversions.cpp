@@ -1341,8 +1341,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
            functions yields what converts to the pointer */
         if (fc.kind == Type::Kind::ClassType && fc.entity) {
             bool several = false, cannot_tell = false;
-            EntityIndex found =
-                conversion_function_for(m, to, false, several, cannot_tell);
+            EntityIndex found = index_of(
+                conversion_function_for(m, to, false, several, cannot_tell));
             if (!found && !several && !cannot_tell)
                 return ill_formed(at, rule, "dcl.init");
         }

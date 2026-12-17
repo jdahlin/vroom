@@ -1372,7 +1372,7 @@ AnalysisResult SemanticAnalysis::define_plain_member_template(
 /* [class.ctor]/1, [class.dtor]/1: the constructor or destructor of the
    specialization that a definition outside the class defines (they are not
    found by name); 0 for any other member */
-EntityIndex
+Optional<sema::Function>
 SemanticAnalysis::defined_special_member(EntityIndex specialization,
                                          const TemplateMemberDefinition &o,
                                          TokenIndex name)
@@ -1381,10 +1381,10 @@ SemanticAnalysis::defined_special_member(EntityIndex specialization,
         return {};
     EntityIndex d = entity_table[specialization].details().destructor;
     if (d && (declared_by(d, o.definition) || declared_by(d, o.declaration)))
-        return d;
+        return function_or_none(d);
     for (EntityIndex k : constructors_of(specialization))
         if (declared_by(k, o.definition) || declared_by(k, o.declaration))
-            return k;
+            return function_or_none(k);
     return {};
 }
 
@@ -1763,7 +1763,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 return member_definition_unsupported(o.declaration, recorded,
                                                      refusals_before);
         }
-        defined = defined_special_member(index_of(owner), o, name);
+        defined = index_of(defined_special_member(index_of(owner), o, name));
         if (!defined) {
             uint32_t lookup_id = member_definition_lookup_id(o, name);
             /* (the overload this definition is the member's) */

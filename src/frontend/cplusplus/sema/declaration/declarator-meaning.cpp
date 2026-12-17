@@ -616,7 +616,7 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
         if (named && is_class_entity(entity_table[named].enclosing) &&
             entity_table[entity_table[named].enclosing].instantiation)
             instantiated = entity_table[named].enclosing.index();
-        if (EntityIndex pack = find_pack(identifier)) {
+        if (EntityIndex pack = index_of(find_pack(identifier))) {
             const Entity &p = entity_table[pack];
             bool dependent = false;
             for (EntityIndex element :

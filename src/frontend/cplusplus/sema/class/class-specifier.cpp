@@ -4650,7 +4650,7 @@ AnalysisResult SemanticAnalysis::member_function_body(sema::Class c,
                                                       SyntaxRef n)
 {
     auto definition = n.function_definition();
-    if (EntityIndex f = friend_defined_by(definition, c))
+    if (EntityIndex f = index_of(friend_defined_by(definition, c)))
         return friend_function_body(c, definition, f);
     current_declaration = definition;
     /* [basic.scope.class]/1: the declaration is in the class's scope, its
@@ -4744,7 +4744,8 @@ SemanticAnalysis::member_function_definition(sema::Class c,
     SyntaxTail tail(definition, lead);
     /* a conversion function ([class.conv.fct]): no parameters for the
        declarator to bind, its body the function-body */
-    if (EntityIndex f = conversion_function_declared_by(c, definition)) {
+    if (EntityIndex f =
+            index_of(conversion_function_declared_by(c, definition))) {
         last_declared = f;
         auto body = definition.function_body();
         if (body.deleted())
@@ -4875,7 +4876,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
         /* [class.spaceship]/3: a defaulted operator<=> implicitly declares a
            defaulted operator== if the class does not declare one */
         /* (declared when the body was put off, or now; defined here) */
-        if (EntityIndex eq = implicit_member_equality(c, fn)) {
+        if (EntityIndex eq = index_of(implicit_member_equality(c, fn))) {
             last_declared = eq;
             VTRY(eq_r, analyse_function_body(definition, body));
         }
@@ -4895,8 +4896,8 @@ SemanticAnalysis::member_function_definition(sema::Class c,
  * defaulted <=> body that defines it may wait, a CRTP base's for the end of
  * the translation unit); 0 when c declares its own == or it is defined.
  */
-EntityIndex SemanticAnalysis::implicit_member_equality(sema::Class c,
-                                                       EntityIndex fn)
+Optional<sema::Function>
+SemanticAnalysis::implicit_member_equality(sema::Class c, EntityIndex fn)
 {
     if (entity_table[fn].details().implemented !=
         PreprocessingOpOrPunc::Spaceship)
@@ -4906,7 +4907,7 @@ EntityIndex SemanticAnalysis::implicit_member_equality(sema::Class c,
         const Entity &p = entity_table[prior];
         if (p.implicit && p.kind == Entity::Kind::Function && !p.definition &&
             p.details().implemented == PreprocessingOpOrPunc::EqualEqual)
-            return prior;
+            return function_or_none(prior);
         return {};
     }
     TypeIndex fn_t = entity_table[fn].type.unqualified();
@@ -4927,7 +4928,7 @@ EntityIndex SemanticAnalysis::implicit_member_equality(sema::Class c,
     entity_table[eq].constexpr_ = entity_table[fn].constexpr_;
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[fn].exceptions);
-    return eq;
+    return function_or_none(eq);
 }
 
 /* the constraint-expression of a member declaration's or definition's

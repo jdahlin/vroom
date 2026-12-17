@@ -1842,12 +1842,12 @@ bool sema::Function::defined_by_friend() const
 /* the function a friend definition n in class c defines (a class
    template's defines one per specialization, [temp.friend]), 0 if n is
    not one */
-EntityIndex SemanticAnalysis::friend_defined_by(SyntaxRef n,
-                                                sema::Class c) const
+Optional<sema::Function>
+SemanticAnalysis::friend_defined_by(SyntaxRef n, sema::Class c) const
 {
     for (const SemanticAnalysis::FriendDefinition &d : friend_definitions)
         if (d.definition == n && d.granting == c)
-            return d.function;
+            return function_or_none(d.function);
     return {};
 }
 
@@ -1882,9 +1882,9 @@ void SemanticAnalysis::withdraw_friend_equality(sema::Class c, EntityIndex f)
  * by argument-dependent lookup ([basic.lookup.argdep]/4.3), defaulted as
  * the <=> is.  The member form is in class-specifier.cpp.
  */
-EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
-                                                      SyntaxRef definition,
-                                                      EntityIndex f)
+Optional<sema::Function>
+SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
+                                          EntityIndex f)
 {
     if (entity_table[f].details().implemented !=
         PreprocessingOpOrPunc::Spaceship)
@@ -1893,7 +1893,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
        of the outermost class too) */
     for (const SemanticAnalysis::FriendDefinition &d : friend_definitions)
         if (d.definition == definition && d.granting == c && d.function != f)
-            return d.function;
+            return function_or_none(d.function);
     uint32_t eq_name = operator_name(PreprocessingOpOrPunc::EqualEqual);
     /* "If the class definition does not explicitly declare an == operator
        function": a member of any parameters, or a friend, is one */
@@ -1936,7 +1936,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
     /* (defined by the friend declaration, which lowering emits) */
     friend_definitions.append(
         {.definition = definition, .function = eq, .granting = c});
-    return eq;
+    return function_or_none(eq);
 }
 
 /* its body, with the <=>'s */
@@ -1945,7 +1945,7 @@ SemanticAnalysis::implicit_friend_equality(sema::Class c,
                                            FunctionDefinition definition,
                                            SyntaxElement body, EntityIndex f)
 {
-    EntityIndex eq = declare_friend_equality(c, definition, f);
+    EntityIndex eq = index_of(declare_friend_equality(c, definition, f));
     if (!eq)
         return AnalysisResult::WellFormed;
     last_declared = eq;

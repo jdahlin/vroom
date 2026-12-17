@@ -615,7 +615,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                 for (auto seq : declarations2[k].elements()) {
                     if (!seq.decl_specifier_seq())
                         continue;
-                    EntityIndex pack = find_pack(invented_parameter_name(seq));
+                    EntityIndex pack =
+                        index_of(find_pack(invented_parameter_name(seq)));
                     if (pack) {
                         elements = entity_table[pack].member_count;
                         has_pack = true;

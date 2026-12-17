@@ -523,7 +523,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         if (f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
             member_class = redeclares_member_class(f.member, s);
         else
-            member = redeclared_member_function(f.member, s);
+            member = index_of(redeclared_member_function(f.member, s));
     }
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
@@ -554,8 +554,8 @@ bool SemanticAnalysis::redeclares_member_class(SyntaxElement elaborated,
    it redeclares, by name, parameter-type-list, cv-qualifiers and (but for
    a constructor or destructor) return type ([over.load]/2, [class.mem]/5);
    a conversion function by its type and cv-qualifiers */
-EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
-                                                         sema::Class s)
+Optional<sema::Function>
+SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
 {
     uint32_t lead = leading_gnu_attributes(inner);
     Specified sp;
@@ -587,13 +587,14 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return s.destructor();
+        return function_or_none(s.destructor());
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
-        return overload_of_type(own_conversion_functions(s), type, cv, ref);
+        return function_or_none(
+            overload_of_type(own_conversion_functions(s), type, cv, ref));
     EntityIndex member = {};
     if (no_type)
-        return index_of(constructor_with_parameters(s, type));
+        return function_or_none(index_of(constructor_with_parameters(s, type)));
     for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)
@@ -601,7 +602,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
             entity_table[o].has_qualifiers(cv, ref) &&
             signature(o).result() == type_table[type.unqualified()].operand)
             member = o;
-    return member;
+    return function_or_none(member);
 }
 
 /* whether a constraint of friend template declaration n (its template-head's

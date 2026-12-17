@@ -132,7 +132,7 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
         return not_supported_because(
             at, "temp.arg.nontype",
             "a class argument with a subobject value of an unhandled kind");
-    EntityIndex object = template_parameter_object(type, node);
+    EntityIndex object = index_of(template_parameter_object(type, node));
     out.kind = TemplateArgument::KindT::Value;
     out.type = type;
     out.value = object.index();
@@ -282,14 +282,15 @@ bool SemanticAnalysis::equivalent_object_values(SemanticIndex a,
 
 /* [temp.param]/8: "All such template parameters in the program of the same
    type with the same value denote the same template parameter object" */
-EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
-                                                        SemanticIndex node)
+Optional<sema::Variable>
+SemanticAnalysis::template_parameter_object(QualifiedType type,
+                                            SemanticIndex node)
 {
     QualifiedType constant = QualifiedType::make(type.unqualified(), cv_const);
     for (EntityIndex e : parameter_objects)
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
-            return e;
+            return variable_or_none(e);
     const sema::VariableDeclaration e = new_variable(0, {});
     Entity &x = entity_table[e];
     e.declare_type(constant);
@@ -302,7 +303,7 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
         e.declare_linkage(Entity::Linkage::Internal);
     entity_table.edit(x).template_parameter_object = true;
     parameter_objects.append(e);
-    return e;
+    return variable_or_none(e);
 }
 
 /* [basic.link]/4: whether a value names an object or function no other

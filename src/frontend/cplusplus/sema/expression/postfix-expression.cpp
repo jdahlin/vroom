@@ -350,7 +350,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                           "use of typeid",
                           "expr.typeid");
     /* /5: "the top-level cv-qualifiers of the glvalue ... are ignored" */
-    EntityIndex object = typeid_object(operand, class_of(info));
+    EntityIndex object = index_of(typeid_object(operand, class_of(info)));
     m = ExpressionMeaning();
     m.type = entity_table[object].type;
     m.category = ValueCategory::Lvalue;
@@ -370,20 +370,20 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     return AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::typeid_object(QualifiedType type,
-                                            sema::Class info)
+Optional<sema::Variable> SemanticAnalysis::typeid_object(QualifiedType type,
+                                                         sema::Class info)
 {
     TypeIndex named = type.unqualified();
     for (EntityIndex e : typeid_objects)
         if (entity_table[e].details().typeinfo_of == named)
-            return e;
+            return variable_or_none(e);
     const sema::VariableDeclaration e = new_variable(0, {});
     e.declare_type(
         QualifiedType::make(entity_table[info].type.unqualified(), cv_const));
     entity_table.set(entity_table[e], &EntityDetails::typeinfo_of, named);
     e.declare_linkage(Entity::Linkage::External);
     typeid_objects.append(e);
-    return e;
+    return variable_or_none(e);
 }
 
 AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)

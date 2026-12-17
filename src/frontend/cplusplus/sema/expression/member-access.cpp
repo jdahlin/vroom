@@ -1048,8 +1048,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         if (qual_class)
             written_class = c;
         bool ambiguous = false, unknown = false;
-        EntityIndex f = conversion_function_for(m, conversion_target, true,
-                                                ambiguous, unknown);
+        EntityIndex f = index_of(conversion_function_for(
+            m, conversion_target, true, ambiguous, unknown));
         /* [class.conv.fct], [class.member.lookup]: the name is a
            conversion function of exactly that type, of the class or a
            base; with no template among them, none of that type is no
@@ -1427,7 +1427,8 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
  */
 /* [ext:microsoft_declspec] a property's get= or put= function named,
    one non-template function of its class (none otherwise) */
-EntityIndex SemanticAnalysis::property_accessor(sema::Class c, uint32_t name)
+Optional<sema::Function> SemanticAnalysis::property_accessor(sema::Class c,
+                                                             uint32_t name)
 {
     if (!name)
         return {};
@@ -1436,7 +1437,7 @@ EntityIndex SemanticAnalysis::property_accessor(sema::Class c, uint32_t name)
         entity_table[f].details().next_overload ||
         entity_table[f].template_record)
         return {};
-    return f;
+    return function_or_none(f);
 }
 
 AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
@@ -1510,8 +1511,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     EntityIndex setter, getter;
     if (operand) {
         const sema::Class cls = c;
-        setter = property_accessor(cls, accessors.put);
-        getter = property_accessor(cls, accessors.get);
+        setter = index_of(property_accessor(cls, accessors.put));
+        getter = index_of(property_accessor(cls, accessors.get));
     }
     if (operand && setter && w.op == Op::Equal) {
         property_write = PropertyWrite();
@@ -1576,7 +1577,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
                                  m);
     }
     if (read) {
-        getter = property_accessor(c, accessor);
+        getter = index_of(property_accessor(c, accessor));
         if (getter) {
             ExpressionMeaning object = m;
             OwnedArray<SyntaxElement> arguments;

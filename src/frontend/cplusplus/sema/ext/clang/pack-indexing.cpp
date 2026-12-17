@@ -134,7 +134,7 @@ bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n,
     /* (in an instantiation the pack is bound: its element's kind) */
     if (dependent)
         return false;
-    EntityIndex pack = find_pack(tokens.identifier(name));
+    EntityIndex pack = index_of(find_pack(tokens.identifier(name)));
     return pack && element < entity_table[pack].member_count &&
            class_template_of(pack_elements[entity_table[pack].value + element]);
 }

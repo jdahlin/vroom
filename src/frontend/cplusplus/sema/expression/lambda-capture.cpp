@@ -456,7 +456,7 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
                                               TokenIndex name,
                                               bool by_reference)
 {
-    EntityIndex pack = find_pack(tokens.identifier(name));
+    EntityIndex pack = index_of(find_pack(tokens.identifier(name)));
     if (!pack)
         return not_supported_because(
             n, "temp.variadic",
@@ -1052,7 +1052,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                enclosing specialization (m(in...)): each element is
                captured, as a capture in... would ([expr.prim.lambda.capture]/17) */
             if (!member_template && !e && !found.ambiguous) {
-                EntityIndex pack = find_pack(name);
+                EntityIndex pack = index_of(find_pack(name));
                 if (pack && !entity_table[pack].nonstatic_member) {
                     auto pack_first =
                         static_cast<uint32_t>(entity_table[pack].value);

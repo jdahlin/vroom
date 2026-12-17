@@ -35,6 +35,12 @@ inline bool SemanticAnalysis::destructor_inaccessible(EntityIndex c) const
     return destructor_of(c) &&
            !accessible(index_of(destructor_of(c)), class_or_none(c));
 }
+inline Optional<sema::Pack> SemanticAnalysis::pack_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return pack_of(e);
+}
 
 } // namespace cplusplus
 

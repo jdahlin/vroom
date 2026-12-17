@@ -248,13 +248,13 @@ EntityIndex SemanticAnalysis::own_conversion_functions(sema::Class c) const
     return entity_table.find(c, conversion_function_name());
 }
 
-EntityIndex
+Optional<sema::Function>
 SemanticAnalysis::conversion_function_declared_by(sema::Class c,
                                                   SyntaxRef definition)
 {
     for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
         if (declared_by(overload, definition))
-            return overload;
+            return function_or_none(overload);
     return {};
 }
 
@@ -691,7 +691,7 @@ bool SemanticAnalysis::implicit_conversion_template(EntityIndex held)
     return false;
 }
 
-EntityIndex
+Optional<sema::Function>
 SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
                                           QualifiedType to, bool direct,
                                           bool &ambiguous, bool &unknown)
@@ -703,7 +703,7 @@ SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
         s = chosen_conversion(m, to, candidates);
     unknown = unknown || s.kind == ConversionSequence::Form::Unknown;
     ambiguous = s.ambiguous;
-    return s.function;
+    return function_or_none(s.function);
 }
 
 bool SemanticAnalysis::result_destructible(QualifiedType t) const
@@ -755,7 +755,8 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
                                                           bool direct)
 {
     bool ambiguous = false, unknown = false;
-    EntityIndex f = conversion_function_for(m, to, direct, ambiguous, unknown);
+    EntityIndex f =
+        index_of(conversion_function_for(m, to, direct, ambiguous, unknown));
     if (unknown)
         return not_supported_because(at, "over.match.conv",
                                      "a conversion for which the choice of "

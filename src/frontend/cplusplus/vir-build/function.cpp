@@ -4969,7 +4969,8 @@ bool Emitter::delete_array(const SemanticNode &n)
     auto deleted = n.as<SemanticNode::Kind::DeleteObject>();
     QualifiedType element = record(deleted.allocated()).operand;
     QualifiedType destroyed;
-    EntityIndex destructor = a.element_destructor(element, destroyed);
+    EntityIndex destructor =
+        a.index_of(a.element_destructor(element, destroyed));
     bool throwing = r.exceptions && destructor &&
                     !function_cannot_throw(a.entity_table[destructor]);
     Value p = value(deleted.operand());
@@ -6683,7 +6684,7 @@ Value Emitter::static_bound(SemanticIndex bound)
         return refused("a guarded static reference");
     }
     QualifiedType element;
-    if (EntityIndex d = a.element_destructor(o.type, element)) {
+    if (EntityIndex d = a.index_of(a.element_destructor(o.type, element))) {
         SymbolIndex destroyer = r.unit.special_symbol_of(d);
         if (record(o.type).kind != Type::Kind::ClassType || !destroyer ||
             !g.atexit || !g.dso_handle)
@@ -6887,7 +6888,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
     const Entity &x = a.entity_table[n.entity_a()];
     QualifiedType element, referee;
-    EntityIndex destructor = a.element_destructor(x.type, element);
+    EntityIndex destructor = a.index_of(a.element_destructor(x.type, element));
     bool constant =
         constants.static_initialized(n.entity_a(), declared.initializer());
     Type::Kind k = record(x.type).kind;
@@ -7019,7 +7020,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
     /* destroyed if an exception leaves, not on return */
     EntityIndex unwound;
     if (named && r.exceptions)
-        unwound = a.element_destructor(x.type, returned);
+        unwound = a.index_of(a.element_destructor(x.type, returned));
     if (unwound && record(x.type).kind != Type::Kind::ClassType)
         return refuse("a named return object an exception would destroy");
     if (inline_named ||
@@ -7061,7 +7062,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         /* (no initializer: [dcl.init]/7.3, nothing is done; a constructor
            that runs is a construct node) */
         QualifiedType element;
-        EntityIndex d = a.element_destructor(x.type, element);
+        EntityIndex d = a.index_of(a.element_destructor(x.type, element));
         if (d && named && !named_inner) {
             named_destroyed = true;
             named_destructor = d;
@@ -9795,7 +9796,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
 bool Emitter::cleanup_of(QualifiedType t, Value object, Cleanup &c) const
 {
     QualifiedType element;
-    EntityIndex d = a.element_destructor(t, element);
+    EntityIndex d = a.index_of(a.element_destructor(t, element));
     if (!d)
         return false;
     c = {.object = object, .destructor = d};
@@ -16877,7 +16878,7 @@ bool Emitter::build_initializer(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     SemanticIndex init = x.definition;
     QualifiedType element, referee;
-    EntityIndex destructor = a.element_destructor(x.type, element);
+    EntityIndex destructor = a.index_of(a.element_destructor(x.type, element));
     bool constant = r.synthesis.constant;
     Type::Kind k = record(x.type).kind;
     Scalar s = Scalar::I64;

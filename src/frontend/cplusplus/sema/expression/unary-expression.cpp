@@ -421,7 +421,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
 AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
 {
     uint32_t name = tokens.identifier(first_element(n.elements(3)).token());
-    EntityIndex pack = find_pack(name);
+    EntityIndex pack = index_of(find_pack(name));
     if (!pack) {
         /* a name that is certainly no pack is the error; one that may be a
            pack the analysis does not bind (a function parameter pack of

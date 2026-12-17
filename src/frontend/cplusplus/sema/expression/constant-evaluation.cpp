@@ -1644,16 +1644,18 @@ bool SemanticAnalysis::initializer_member(EntityIndex member) const
     return !(m.bit_field && !m.name);
 }
 
-EntityIndex SemanticAnalysis::element_destructor(QualifiedType type,
-                                                 QualifiedType &element) const
+Optional<sema::Function>
+SemanticAnalysis::element_destructor(QualifiedType type,
+                                     QualifiedType &element) const
 {
     element = type;
     element = element_type(element);
     if (type_table[element.unqualified()].kind != Type::Kind::ClassType)
         return {};
-    return entity_table[type_table[element.unqualified()].entity]
-        .details()
-        .destructor;
+    return function_or_none(
+        entity_table[type_table[element.unqualified()].entity]
+            .details()
+            .destructor);
 }
 
 /* [stmt.dcl]/2, [expr.call]/8: the object just made (the last of the
@@ -1676,7 +1678,7 @@ Constness SemanticAnalysis::destroy_object(ConstantEvaluation &state,
                                            uint32_t place, QualifiedType type)
 {
     QualifiedType element;
-    EntityIndex destructor = element_destructor(type, element);
+    EntityIndex destructor = index_of(element_destructor(type, element));
     if (!destructor)
         return Constness::Constant;
     const struct Type record = type_table[type.unqualified()];
@@ -4207,7 +4209,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
        the full-expression, which a statement that makes its own ends
        (temporaries_ok) does */
     QualifiedType destroyed;
-    bool destructor = element_destructor(x.type, destroyed) != EntityIndex{};
+    bool destructor = element_destructor(x.type, destroyed).has_value();
     if (destructor && !state.temporaries_ok)
         return CONST_UNKNOWN;
     ConstantValue v;

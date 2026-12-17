@@ -243,7 +243,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
             e = found.unknown_entity;
         if (!e) {
             /* (lookup leaves a pack's name unknown outside a pattern) */
-            EntityIndex pack = find_pack(tokens.identifier(t));
+            EntityIndex pack = index_of(find_pack(tokens.identifier(t)));
             if (pack && pack_depends(pack))
                 return true;
             continue;
@@ -425,7 +425,7 @@ bool SemanticAnalysis::collect_written_expansion(
     for (TokenIndex k = a.first_token(); k < a.end_token(); k++) {
         if (tokens[k].kind != TokenKind::Identifier)
             continue;
-        EntityIndex pack = find_pack(tokens.identifier(k));
+        EntityIndex pack = index_of(find_pack(tokens.identifier(k)));
         if (!pack || pack_depends(pack))
             continue;
         bool seen = false;
@@ -808,7 +808,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             if (tokens[k].kind == TokenKind::Identifier &&
                 !SyntaxElement::from_token(k + 1).is(
                     PreprocessingOpOrPunc::Ellipsis))
-                pack = find_pack(tokens.identifier(k));
+                pack = index_of(find_pack(tokens.identifier(k)));
         }
         uint32_t count = 1;
         if (pack)
@@ -1034,7 +1034,7 @@ void SemanticAnalysis::stand_in_packs(SyntaxRef n,
     for (TokenIndex k = n.first_token(); k < n.end_token(); k++) {
         if (tokens[k].kind != TokenKind::Identifier)
             continue;
-        EntityIndex pack = find_pack(tokens.identifier(k));
+        EntityIndex pack = index_of(find_pack(tokens.identifier(k)));
         if (!pack || pack_depends(pack))
             continue;
         if (!substituted_pack_type) {
@@ -1169,7 +1169,7 @@ void SemanticAnalysis::collect_written_bindings(
                 continue;
             }
         }
-        EntityIndex pack = find_pack(id);
+        EntityIndex pack = index_of(find_pack(id));
         /* [impl.clang] a class template's index pack: each element's value,
            which the mangler expands */
         if (pack && value_pack(pack)) {

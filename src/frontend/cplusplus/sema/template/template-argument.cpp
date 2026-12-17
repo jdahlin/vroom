@@ -210,8 +210,8 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
             entity_table[e].argument_bound = true;
             elements.append(e);
         }
-        EntityIndex bound_pack =
-            make_bound_pack(scope, name, {elements.data(), elements.size()});
+        EntityIndex bound_pack = index_of(
+            make_bound_pack(scope, name, {elements.data(), elements.size()}));
         /* (the parameter's position plus one, for the mangler:
            collect_written_bindings) */
         entity_table[bound_pack].first_member =
@@ -472,7 +472,7 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
     if (!e)
         e = x.unknown_entity;
     if (!e)
-        e = find_pack(tokens.identifier(t));
+        e = index_of(find_pack(tokens.identifier(t)));
     if (!e)
         return {};
     /* [temp.dep.constexpr]/2 with [expr.sizeof]/5: sizeof...(P) of a pack

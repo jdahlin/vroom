@@ -2900,6 +2900,7 @@ class SemanticAnalysis
         return h.value();
     }
     Optional<sema::Function> function_or_none(EntityIndex e) const;
+    Optional<sema::Pack> pack_or_none(EntityIndex e) const;
     Optional<sema::Variable> variable_or_none(EntityIndex e) const;
     Optional<sema::Function> as_function(EntityIndex e) const;
     sema::Function function_of(EntityIndex e) const;
@@ -3517,8 +3518,8 @@ class SemanticAnalysis
     /* [stmt.dcl]/2, [class.temporary]/4: the destructor of the object of
        type type, or of its elements when an array (0: none); element is
        the innermost element type (type itself when not an array) */
-    EntityIndex element_destructor(QualifiedType type,
-                                   QualifiedType &element) const;
+    Optional<sema::Function> element_destructor(QualifiedType type,
+                                                QualifiedType &element) const;
     /* the i-th type of a dynamic exception specification that allows types */
     /* the node of a placement allocation call's argument node whose value or address is kept: a
        reference parameter's object (the deallocation function binds its own reference) */
@@ -4411,7 +4412,8 @@ class SemanticAnalysis
     /* [temp.param]/8: the template parameter objects, one per type and
        value (template-parameter-object.cpp) */
     OwnedArray<EntityIndex> parameter_objects;
-    EntityIndex typeid_object(QualifiedType type, sema::Class info);
+    Optional<sema::Variable> typeid_object(QualifiedType type,
+                                           sema::Class info);
     /* [class.friend]/1: a class's friends.  A friend class not declared
        yet ([namespace.memdef]/3: the elaborated-type-specifier declares it
        in the innermost enclosing namespace, where ordinary lookup does
@@ -4494,7 +4496,8 @@ class SemanticAnalysis
                                               TemplateDeclaration n) const;
     void befriend_member(uint32_t k, sema::Class s);
     bool redeclares_member_class(SyntaxElement elaborated, sema::Class s);
-    EntityIndex redeclared_member_function(SyntaxElement inner, sema::Class s);
+    Optional<sema::Function> redeclared_member_function(SyntaxElement inner,
+                                                        sema::Class s);
     AnalysisResult friend_member_template(sema::Class c, TemplateDeclaration n,
                                           SyntaxElement elaborated);
     AnalysisResult qualified_friend_class_template(sema::Class c,
@@ -4580,7 +4583,8 @@ class SemanticAnalysis
        namespace other than its first declaration's: the namespace its
        body looks names up in (function, then namespace) */
     OwnedArray<EntityIndex> c_linkage_definition_scopes;
-    EntityIndex friend_defined_by(SyntaxRef n, sema::Class c) const;
+    Optional<sema::Function> friend_defined_by(SyntaxRef n,
+                                               sema::Class c) const;
     /* f is already defined by the friend definition n of another class
        than c (the one class template's, instantiated twice) */
     bool defined_again_by_friend(EntityIndex f, SyntaxRef n,
@@ -4629,12 +4633,13 @@ class SemanticAnalysis
     AnalysisResult defaulted_equality(TokenIndex at,
                                       const OwnedArray<uint32_t> &parameters,
                                       SemanticIndex &block);
-    EntityIndex implicit_member_equality(sema::Class c, EntityIndex fn);
+    Optional<sema::Function> implicit_member_equality(sema::Class c,
+                                                      EntityIndex fn);
     Optional<sema::Class> defaulted_comparison_class(EntityIndex f);
     AnalysisResult defaulted_comparison_signature(SyntaxRef n, EntityIndex f,
                                                   sema::Class c);
-    EntityIndex declare_friend_equality(sema::Class c, SyntaxRef definition,
-                                        EntityIndex f);
+    Optional<sema::Function>
+    declare_friend_equality(sema::Class c, SyntaxRef definition, EntityIndex f);
     void withdraw_friend_equality(sema::Class c, EntityIndex f);
     AnalysisResult implicit_friend_equality(sema::Class c,
                                             FunctionDefinition definition,
@@ -9521,7 +9526,7 @@ class SemanticAnalysis
     bool plain_function_version(SyntaxRef declaration, TokenIndex id,
                                 const OwnedBuffer &version, const Specified &s,
                                 bool definition) const;
-    EntityIndex property_accessor(sema::Class c, uint32_t name);
+    Optional<sema::Function> property_accessor(sema::Class c, uint32_t name);
     AnalysisResult property_use(SyntaxElement name, EntityIndex property,
                                 ExpressionMeaning &m);
     /* the assignment or increment whose operand is analysed now, while a
@@ -9622,8 +9627,8 @@ class SemanticAnalysis
                                         QualifiedType type,
                                         const ConstantValue &v, TokenIndex at);
     bool equivalent_object_values(SemanticIndex a, SemanticIndex b) const;
-    EntityIndex template_parameter_object(QualifiedType type,
-                                          SemanticIndex node);
+    Optional<sema::Variable> template_parameter_object(QualifiedType type,
+                                                       SemanticIndex node);
     bool names_internal_object(SemanticIndex node) const;
     /* why a non-type template-parameter is refused: the type's kind or the
        decl-specifier, for a refusal's detail */
@@ -10019,9 +10024,9 @@ class SemanticAnalysis
     bool missing_template_headers(SyntaxElement n);
     AnalysisResult define_member_template(uint32_t member, uint32_t index,
                                           bool recorded);
-    EntityIndex defined_special_member(EntityIndex specialization,
-                                       const TemplateMemberDefinition &o,
-                                       TokenIndex name);
+    Optional<sema::Function>
+    defined_special_member(EntityIndex specialization,
+                           const TemplateMemberDefinition &o, TokenIndex name);
     AnalysisResult member_definition_unsupported(SyntaxRef declaration,
                                                  bool recorded,
                                                  size_t refusals_before);
@@ -10334,10 +10339,11 @@ class SemanticAnalysis
     AnalysisResult clause_expression(const OwnedArray<SyntaxElement> &clauses,
                                      size_t i, ExpressionMeaning &e);
     bool bound_pack_is_dependent(EntityIndex e) const;
-    EntityIndex make_bound_pack(sema::Scope scope, uint32_t name,
-                                CheckedSpan<const EntityIndex> elements);
+    Optional<sema::Pack>
+    make_bound_pack(sema::Scope scope, uint32_t name,
+                    CheckedSpan<const EntityIndex> elements);
     /* the pack an identifier names from the current scope, or 0 */
-    EntityIndex find_pack(uint32_t name) const;
+    Optional<sema::Pack> find_pack(uint32_t name) const;
 
   public:
     /* the type that stands for an enclosing instantiation's pack in a
@@ -11605,14 +11611,14 @@ class SemanticAnalysis
                                              QualifiedType &type);
     /* the conversion function of class c the definition declared, 0 if
        none */
-    EntityIndex conversion_function_declared_by(sema::Class c,
-                                                SyntaxRef definition);
+    Optional<sema::Function>
+    conversion_function_declared_by(sema::Class c, SyntaxRef definition);
     /* [over.match.conv]: the conversion function that converts the object
        m (of class type) to the type to, a type that is no class; 0 when
        none does, with ambiguous or unknown (analysis cannot tell) set */
-    EntityIndex conversion_function_for(const ExpressionMeaning &m,
-                                        QualifiedType to, bool direct,
-                                        bool &ambiguous, bool &unknown);
+    Optional<sema::Function>
+    conversion_function_for(const ExpressionMeaning &m, QualifiedType to,
+                            bool direct, bool &ambiguous, bool &unknown);
     /* [over.ics.rank]: less than 0 when a is the better conversion
        sequence, more than 0 when b is, 0 when neither is */
     int compare_conversions(const ConversionSequence &a,

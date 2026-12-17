@@ -364,7 +364,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
             "a conversion function named on an object of no class type");
     bool ambiguous = false, unknown = false;
     EntityIndex f =
-        conversion_function_for(m, target, true, ambiguous, unknown);
+        index_of(conversion_function_for(m, target, true, ambiguous, unknown));
     /* [class.conv.fct]/1, [basic.lookup]: the name operator T finds the
        conversion functions to T alone; with none to T and no template
        among the class's, it names nothing ("use of undeclared 'operator
