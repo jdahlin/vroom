@@ -14,6 +14,14 @@
       "cacheVariables": {}
     },
     {
+      "name": "vbuild",
+      "inherits": "vcc",
+      "displayName": "vbuild with ThinLTO: the compiler inside it inlines across files",
+      "cacheVariables": {
+        "VCC_LTO": "-flto=thin"
+      }
+    },
+    {
       "name": "aarch64-linux-gnu",
       "inherits": "vcc",
       "displayName": "Cross build for arm64 Linux",
@@ -72,7 +80,7 @@
     },
     {
       "name": "vbuild",
-      "configurePreset": "vcc",
+      "configurePreset": "vbuild",
       "targets": [
         "vbuild"
       ]
