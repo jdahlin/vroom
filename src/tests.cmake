@@ -42,6 +42,8 @@ add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/v++ -E -P -xc -std=c17
 set_tests_properties(driver-preprocess-c-trigraph PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "\\(#\\)")
 add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
 set_tests_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
+add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
+set_tests_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
 add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
 set_tests_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")

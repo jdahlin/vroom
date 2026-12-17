@@ -1,0 +1,118 @@
+/*
+ * cxx-token.cpp: [lex.pptoken] C++'s preprocessing tokens from C's.  The
+ * lexer, shared by every translation unit, knows C's; the few that C++ adds
+ * are put together here, from tokens whose characters touch in the source.
+ * So the look ahead crosses no new-line, and no directive runs early.
+ */
+#include <string.h>
+#include "frontend/pp/cxx.h"
+#include "pp-internal.h"
+
+namespace pp
+{
+
+/* [lex.ext]/10 and the library's literals: a suffix without '_' that clang
+   reads as one token with its literal; any other is a macro's or a mistake,
+   and stays apart ([ext:clang_reserved_user_defined_literal]) */
+static bool library_suffix(const char *s, size_t n)
+{
+    static constexpr std::array<const char *, 9> suffixes = {
+        "s", "sv", "h", "min", "ms", "us", "ns", "y", "d"};
+
+    bool found = false;
+
+    for (const char *u : suffixes)
+        found |= strlen(u) == n && !memcmp(u, s, n);
+    return found;
+}
+
+static void cxx_read(pp::Context *p, pp::Ptok *t)
+{
+    if (p->cxx_has_ahead) {
+        *t = p->cxx_ahead;
+        p->cxx_has_ahead = false;
+        return;
+    }
+    pp::token_next(p, t);
+}
+
+/* the token after t, if it starts where t ends; it stays ahead */
+static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
+{
+    pp::temporary_hold(p, 1); /* t's spelling stays */
+    pp::cxx_read(p, &p->cxx_ahead);
+    pp::temporary_hold(p, 0);
+    p->cxx_has_ahead = true;
+    if (p->cxx_ahead.s != t->s + t->len ||
+        (p->cxx_ahead.flags &
+         (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)))
+        return nullptr;
+    return &p->cxx_ahead;
+}
+
+/* the token ahead becomes part of t */
+static void cxx_join(pp::Context *p, pp::Ptok *t)
+{
+    t->len += p->cxx_ahead.len;
+    p->cxx_has_ahead = false;
+}
+
+void cxx_token_next(pp::Context *p, pp::CxxToken *t)
+{
+    pp::Ptok *k = &t->token;
+
+    t->punct = CxxPunct::None;
+    t->suffix_length = 0;
+    pp::cxx_read(p, k);
+    /* the source is zero padded: the character after a token is readable,
+       and says whether there is anything to look ahead for */
+    const char *end = k->s + k->len;
+    const pp::Ptok *n = nullptr;
+
+    switch (k->kind) {
+    case lex::LexTokenLessEqual:
+        if (*end == '>' && (n = pp::cxx_touching(p, k)) &&
+            n->kind == lex::LexTokenGreater) {
+            t->punct = CxxPunct::Spaceship;
+            pp::cxx_join(p, k);
+        }
+        return;
+    case lex::LexTokenPeriod:
+    case lex::LexTokenArrow:
+        if (*end == '*' && (n = pp::cxx_touching(p, k)) &&
+            n->kind == lex::LexTokenStar) {
+            if (k->kind == lex::LexTokenPeriod)
+                t->punct = CxxPunct::PeriodStar;
+            else
+                t->punct = CxxPunct::ArrowStar;
+            pp::cxx_join(p, k);
+        }
+        return;
+    case lex::LexTokenLeftSquare:
+        /* [lex.pptoken]/3.2: <:: not followed by : or > is < and :: */
+        if (k->len == 2 && k->s[0] == '<' && end[0] == ':' && end[1] != ':' &&
+            end[1] != '>' && (n = pp::cxx_touching(p, k)) &&
+            n->kind == lex::LexTokenColon) {
+            p->cxx_ahead.kind = lex::LexTokenColonColon;
+            p->cxx_ahead.s = k->s + 1;
+            p->cxx_ahead.len = 2;
+            p->cxx_ahead.loc = k->loc + 1;
+            k->kind = lex::LexTokenLess;
+            k->len = 1;
+        }
+        return;
+    default:
+        break;
+    }
+    if (k->kind < lex::LexTokenCharacter ||
+        k->kind > lex::LexTokenUtf32String ||
+        !pp::character_is_identifier(static_cast<unsigned char>(*end)) ||
+        !(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
+        return;
+    if (n->s[0] != '_' && !pp::library_suffix(n->s, n->len))
+        return;
+    t->suffix_length = n->len;
+    pp::cxx_join(p, k);
+}
+
+} // namespace pp

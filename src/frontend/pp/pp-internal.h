@@ -364,6 +364,9 @@ struct Context {
     /* assembler mode or C++20: identifiers that are no macro have more to
        do (identifier_hooks_run); one test for C */
     bool identifier_hooks;
+    /* cxx_token_next's look ahead */
+    pp::Ptok cxx_ahead;
+    bool cxx_has_ahead;
     pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;
