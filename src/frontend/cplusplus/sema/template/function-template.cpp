@@ -216,6 +216,18 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a function template's pack may be followed by
        parameters that are deduced or have defaults */
+    /* [class.friend]/2, [class.access]/6: the template-head of a friend
+       function template belongs to the befriended entity */
+    ClassHeadContext befriended_head;
+    if (is_namespace(outer) && !function_state.active) {
+        SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
+        if (id && id.is_identifier()) {
+            befriended_head.scope = outer;
+            befriended_head.name = tokens.identifier(id.token());
+        }
+    }
+    ScopedValue<ClassHeadContext> head_context(friend_function_head,
+                                               befriended_head);
     VTRY(head, template_head_parameters(n, parameters, true, true, true, true));
     /* a function-definition, or a simple-declaration of one declarator
        without an initializer: the template declared, defined later;
