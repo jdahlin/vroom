@@ -302,6 +302,10 @@ class ClassDeclaration : public Declaring<Class>
     using Declaring::Declaring;
 };
 
+inline Scope Class::scope() const
+{
+    return analysis->scope_at(id);
+}
 inline Class::operator Scope() const
 {
     return {*analysis, id};

@@ -213,6 +213,8 @@ class Class : public Declared
   public:
     /* [basic.scope.class]: a class is a scope */
     operator Scope() const;
+    /* [basic.scope]: the scope it introduces */
+    Scope scope() const;
 
   private:
   protected:

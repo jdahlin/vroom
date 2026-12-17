@@ -55,11 +55,11 @@ class TypeTransformation;
 class Variable;
 class VariableDeclaration;
 
-/* what every declared entity has */
-class Declared
+/* what every handle is: one entity of the analysis's table */
+class Node
 {
   public:
-    Declared() = default;
+    Node() = default;
     EntityIndex index() const
     {
         return id;
@@ -68,6 +68,22 @@ class Declared
     {
         return id;
     }
+
+  protected:
+    Node(const SemanticAnalysis &context, EntityIndex entity_index)
+        : analysis(&context), id(entity_index)
+    {
+    }
+    const Entity &entity() const;
+    const SemanticAnalysis *analysis{};
+    EntityIndex id;
+};
+
+/* what every declared entity has */
+class Declared : public Node
+{
+  public:
+    Declared() = default;
     uint32_t name() const;
     /* the class, namespace, function or block it is declared in */
     Scope enclosing() const;
@@ -77,13 +93,7 @@ class Declared
     bool defined() const;
 
   protected:
-    Declared(const SemanticAnalysis &context, EntityIndex entity_index)
-        : analysis(&context), id(entity_index)
-    {
-    }
-    const Entity &entity() const;
-    const SemanticAnalysis *analysis{};
-    EntityIndex id;
+    using Node::Node;
 };
 
 /*

@@ -9,10 +9,6 @@
 namespace cplusplus::sema
 {
 
-inline const Entity &Scope::entity() const
-{
-    return analysis->entity_table[id];
-}
 inline uint32_t Scope::name() const
 {
     if (global())

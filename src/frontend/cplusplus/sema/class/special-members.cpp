@@ -379,7 +379,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     /* [class.access]: c's context alone, not the friendships of whatever
        happens to ask (std::variant used in a friend of its alternative) */
     ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
-    ScopedValue<sema::Scope> scope(current_scope, scope_at(c));
+    ScopedValue<sema::Scope> scope(current_scope, c.scope());
     ScopedValue<EntityIndex> names(access_class, c);
     ScopedValue<EntityIndex> argument(default_argument_function, {});
     ScopedValue<bool> outside_body(function_state.active, false);

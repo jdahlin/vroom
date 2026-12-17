@@ -115,7 +115,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
                     c, function_templates[class_template_of(member)].entity);
                 return AnalysisResult::WellFormed;
             }
-    EntityIndex space = scope_at(c).innermost_namespace();
+    EntityIndex space = c.scope().innermost_namespace();
     /* ([ext.microsoft] clang looks for the template outside the namespace
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
@@ -387,8 +387,8 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     uint32_t index = 0, first = 0;
     sema::Scope scope;
     VTRY(sr, template_parameter_scope(n, parameters,
-                                      scope_at(c).innermost_namespace(), 0,
-                                      index, scope, first));
+                                      c.scope().innermost_namespace(), 0, index,
+                                      scope, first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
@@ -865,7 +865,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
     AnalysisResult r{};
     {
         ScopedValue in_scope(current_scope,
-                             scope_at(scope_at(c).innermost_namespace()));
+                             scope_at(c.scope().innermost_namespace()));
         ScopedValue in_class(defining_class, c);
         ScopedValue allowed(friend_allowed, true);
         r = function_template_definition(n, inner);

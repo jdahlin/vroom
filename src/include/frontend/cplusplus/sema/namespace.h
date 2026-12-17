@@ -22,6 +22,8 @@ class Namespace : public Declared
     bool inline_namespace() const;
     /* [basic.scope]: a namespace is a scope */
     operator Scope() const;
+    /* [basic.scope]: the scope it introduces */
+    Scope scope() const;
 
   protected:
     using Declared::Declared;
@@ -44,6 +46,10 @@ class NamespaceDeclaration : public Declaring<Namespace>
 inline bool Namespace::inline_namespace() const
 {
     return entity().inline_;
+}
+inline Scope Namespace::scope() const
+{
+    return analysis->scope_at(id);
 }
 inline Namespace::operator Scope() const
 {

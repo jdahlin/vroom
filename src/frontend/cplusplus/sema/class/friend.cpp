@@ -462,7 +462,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
        class first declared here belongs to */
     EntityIndex space = local;
     if (!space)
-        space = scope_at(c).innermost_namespace();
+        space = c.scope().innermost_namespace();
     if (!local && entity_table[space].unknown_names)
         return not_supported_because(
             n, "class.friend",
@@ -944,7 +944,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     /* [basic.stc.dynamic.allocation]/1: an allocation function is a class
        member or a function of the global scope */
     if (m.allocation != AllocationFunction::None) {
-        if (scope_at(c).innermost_namespace() != EntityIndex{})
+        if (c.scope().innermost_namespace() != EntityIndex{})
             return ill_formed_at_token(m.id,
                                        "an allocation function cannot be "
                                        "declared inside a namespace",
@@ -969,7 +969,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     if (requires_clause)
         return constrained_friend_function(c, n, m, type, s, requires_clause,
                                            bodies, defaulted_parameters);
-    EntityIndex space = scope_at(c).innermost_namespace();
+    EntityIndex space = c.scope().innermost_namespace();
     /* [namespace.udecl]/14 conflicts a function declaration only with a
        using-declaration's non-template function of the same parameter-type-
        list: where using-declarations add function templates to a name the
@@ -1185,7 +1185,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     bool satisfied = true;
     VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
                                  current_scope, lookup_horizon, satisfied));
-    sema::Scope space = scope_at(c).innermost_namespace();
+    sema::Scope space = c.scope().innermost_namespace();
     const sema::FunctionDeclaration f =
         new_function(tokens.identifier(m.id), space);
     Entity &made = entity_table[f];
@@ -1437,7 +1437,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
                 class_names = true;
     if (name && !class_names &&
         entity_table.find(c, tokens.identifier(name.token()))) {
-        scope = scope_at(c).innermost_namespace();
+        scope = c.scope().innermost_namespace();
         in_class = {};
     }
     ScopedValue<sema::Scope> looked_in(current_scope, scope);
@@ -1901,7 +1901,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
             entity_table[fr.befriended].kind == Entity::Kind::Function &&
             entity_table[fr.befriended].name == eq_name)
             return 0;
-    sema::Scope space = scope_at(c).innermost_namespace();
+    sema::Scope space = c.scope().innermost_namespace();
     TypeIndex fn_t = entity_table[f].type.unqualified();
     const struct Type &ft = type_table[fn_t];
     OwnedArray<QualifiedType> params;

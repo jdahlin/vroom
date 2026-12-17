@@ -15,6 +15,8 @@ class Function : public Declared
 {
   public:
     Function() = default;
+    /* [basic.scope]: the scope it introduces */
+    Scope scope() const;
     friend bool operator==(Function a, Function b)
     {
         return a.id == b.id;
@@ -178,6 +180,10 @@ inline void FunctionDeclaration::declare_constexpr(bool immediate) const
     record().immediate = immediate;
 }
 
+inline Scope Function::scope() const
+{
+    return analysis->scope_at(id);
+}
 } // namespace cplusplus::sema
 
 namespace cplusplus
