@@ -4498,6 +4498,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             /* [class.mem]/15: "The type of a non-static data member shall
                not be an incomplete type"; clang drops the member and
                goes on with the class complete */
+            entity_table[c].member_ill_formed = true;
             return recovered_error_at(m.id,
                                       "the type of a non-static data member "
                                       "shall not be an incomplete type",

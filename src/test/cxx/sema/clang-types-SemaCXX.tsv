@@ -7989,6 +7989,10 @@ E	33:15-33:46	prvalue	bool	?
 E	4:15-4:53	prvalue	bool	1
 E	4:16-4:53	prvalue	bool	?
 E	5:15-5:51	prvalue	bool	?
+E	15:15-15:43	prvalue	bool	1
+E	15:16-15:43	prvalue	bool	?
+E	21:15-21:43	prvalue	bool	1
+E	21:16-21:43	prvalue	bool	?
 @	SemaCXX/builtin-is-constant-evaluated.cpp	-std=c++2a -Wno-constant-evaluated
 D	5:7	unsigned long
 D	8:23	bool () noexcept
