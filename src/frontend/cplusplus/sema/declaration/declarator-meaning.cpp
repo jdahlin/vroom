@@ -1038,7 +1038,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
     if (record) {
         /* the elements would be constructed and destroyed in a loop at
            run time */
-        if (!is_class_entity(entity_of(record)) || destroys(record.value()) ||
+        if ((!record || !record->declared()) || destroys(record.value()) ||
             (has_constructors(record.value()) &&
              !constructs_nothing(record.value())))
             return not_supported_because(

@@ -328,7 +328,7 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
         if (kind == Type::Kind::LvalueReference)
             return true;
         Optional<sema::Class> k = element_class(m.type);
-        if (!is_class_entity(entity_of(k)))
+        if ((!k || !k->declared()))
             continue;
         bool pod = false;
         if (!class_property_trait(

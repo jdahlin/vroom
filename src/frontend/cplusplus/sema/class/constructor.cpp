@@ -3556,7 +3556,7 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(sema::Class c, SyntaxRef n)
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
             continue;
         Optional<sema::Class> k = element_class(m.type);
-        if (!is_class_entity(entity_of(k)))
+        if ((!k || !k->declared()))
             continue;
         if (!trivial_default_constructor(k.value()) ||
             !trivial_member(k.value(), ImplicitMember::CopyConstructor) ||

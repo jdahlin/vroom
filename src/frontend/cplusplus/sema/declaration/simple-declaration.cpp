@@ -1338,8 +1338,9 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
     Optional<sema::Class> record = element_class(object);
     /* [temp.inst]/2: the object's class is instantiated, an array's
        elements' too, before its constructors are asked for */
-    require_complete(entity_of(record));
-    if (is_class_entity(entity_of(record)) &&
+    if (record)
+        require_complete(record.value());
+    if (record && record->declared() &&
         default_constructor_deleted(record.value())) {
         /* C++03 has no deleted functions: the implicit default
            constructor's definition is ill-formed ([class.ctor]/7 there),
@@ -1357,8 +1358,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                           "as deleted",
                           "class.default.ctor");
     }
-    if (is_class_entity(entity_of(record)) &&
-        has_constructors(record.value()) &&
+    if (record && record->declared() && has_constructors(record.value()) &&
         !constructs_nothing(record.value())) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
@@ -1470,7 +1470,7 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     const Optional<sema::Class> record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
        is not constexpr */
-    if (!is_class_entity(entity_of(record)) ||
+    if ((!record || !record->declared()) ||
         entity_table[record.value()].details().virtual_base_count)
         return;
     SemanticIndex data = {};
@@ -2357,8 +2357,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].defined && !s.extern_ &&
         !entity_table[declared_entity].nonstatic_member) {
         Optional<sema::Class> record = element_class(element_type(type));
-        if (is_class_entity(entity_of(record)) &&
-            destructor_deleted(record.value()))
+        if (record && record->declared() && destructor_deleted(record.value()))
             return ill_formed(declaration,
                               "a program that refers to a deleted function "
                               "implicitly or explicitly is ill-formed: the "
@@ -2366,7 +2365,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "class.dtor");
         /* [class.access]/1: a private or protected one is named from
            here, by the declaration's context */
-        if (is_class_entity(entity_of(record)) &&
+        if (record && record->declared() &&
             destructor_inaccessible(record.value())) {
             VTRY(denied,
                  access_error(declaration,
@@ -2396,7 +2395,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         Optional<sema::Class> k =
             element_class(entity_table[declared_entity].type);
         bool pod = true;
-        if (is_class_entity(entity_of(k)) && !default_constructed &&
+        if (k && k->declared() && !default_constructed &&
             !class_property_trait(
                 static_cast<int>(UnaryTraitKind::IsPod),
                 QualifiedType::make(entity_table[k.value()].type.unqualified(),
@@ -2443,7 +2442,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].automatic) {
         Optional<sema::Class> k =
             element_class(entity_table[declared_entity].type);
-        if (is_class_entity(entity_of(k)) &&
+        if (k && k->declared() &&
             entity_table[k.value()].details().destructor) {
             JumpPoint point;
             point.scope = current_scope;

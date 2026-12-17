@@ -100,6 +100,8 @@ class Class
         return a.id == b.id;
     }
     /* the entity's own facts (inline below) */
+    /* false for one given up after an error */
+    bool declared() const;
     bool defined() const;
     /* [class.mem]/6: defined, with its size known */
     bool complete() const;
@@ -352,6 +354,11 @@ inline Optional<sema::Class> SemanticAnalysis::access_enclosing_class() const
     if (unrelated_access_context)
         return {};
     return current_class();
+}
+
+inline bool sema::Class::declared() const
+{
+    return analysis->entity_table[index()].kind == Entity::Kind::ClassType;
 }
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(QualifiedType t) const

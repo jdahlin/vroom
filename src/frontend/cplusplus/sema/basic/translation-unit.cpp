@@ -58,7 +58,7 @@ bool same_parameters(const Types &table, TypeIndex a, TypeIndex b)
 bool SemanticAnalysis::unnamed_class_object(QualifiedType t) const
 {
     Optional<sema::Class> k = element_class(t);
-    return is_class_entity(entity_of(k)) && !entity_table[k.value()].name &&
+    return k && k->declared() && !entity_table[k.value()].name &&
            !entity_table[k.value()].details().linkage_name;
 }
 
