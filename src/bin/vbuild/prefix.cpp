@@ -5,6 +5,8 @@
 #include "port/fd.h"
 #include "vbuild.h"
 
+#include "driver/driver.h"
+#include "frontend/cplusplus/compile.h"
 #include "scan.h"
 
 #include <algorithm>
@@ -89,6 +91,21 @@ pid_t spawn(const std::vector<std::string> &argv, int out, int err)
     return pid;
 }
 
+// argv run by vcc on this thread, its output to FD: the job's status
+int compile_here(std::vector<std::string> argv, int fd)
+{
+    std::vector<char *> a;
+    a.reserve(argv.size() + 1);
+    for (std::string &s : argv)
+        a.push_back(s.data());
+    a.push_back(nullptr);
+    driver::Environment env = {};
+    env.outfd = fd;
+    env.errfd = fd;
+    JobSlot slot;
+    return driver::job_run(static_cast<int>(argv.size()), a.data(), &env);
+}
+
 std::string slurp(const std::string &path)
 {
     std::ifstream f(path, std::ios::binary);
@@ -140,13 +157,12 @@ bool compiles(const PrefixGroup &g, const std::string &header,
     std::ofstream(main) << "#include \"" << header << "\"\n";
     std::vector<std::string> argv = g.common;
     std::string object = stem + ".check.o";
-    argv.insert(argv.end(), {"-c", main, "-o", object});
+    // (header_in_error reads clang's form of a diagnostic)
+    argv.insert(argv.end(),
+                {"-fdiagnostics-style=clang", "-c", main, "-o", object});
     int fd = port::file_create(log.c_str(), 0666);
-    pid_t pid = spawn(argv, fd, fd);
+    int status = compile_here(argv, fd);
     port::file_close(fd);
-    int status = 1;
-    if (pid < 0 || waitpid(pid, &status, 0) < 0)
-        return false;
     *errors = slurp(log);
     return status == 0 && emits_nothing(object);
 }
@@ -392,11 +408,9 @@ std::vector<std::string> system_headers(const PrefixGroup &g,
                 std::vector<std::string> argv = g.common, found;
                 argv.insert(argv.end(), {"-M", "-MF", deps, probe});
                 int fd = port::file_create((stem + ".log").c_str(), 0666);
-                pid_t pid = spawn(argv, fd, fd);
+                int status = compile_here(argv, fd);
                 port::file_close(fd);
-                int status = 1;
-                if (pid >= 0 && waitpid(pid, &status, 0) >= 0 && status == 0 &&
-                    read_depfile(deps, &found)) {
+                if (status == 0 && read_depfile(deps, &found)) {
                     std::lock_guard<std::mutex> lock(mu);
                     for (const std::string &f : found)
                         if (f != probe)
@@ -502,6 +516,7 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     }
     if (may.empty())
         return;
+    name_thread("pfx", "build");
     if (!make_prefix(g, jobs)) {
         for (size_t i : may)
             done(context, i, false, std::string());
@@ -541,13 +556,112 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
               << m.target << '\n';
         }
     }
+    const PrefixGroup::Member &first = g.members[use[0]];
+    if (const char *inproc = std::getenv("VBUILD_INPROCESS_PREFIX");
+        inproc && inproc[0] && inproc[0] != '0') {
+        std::vector<std::string> build_args(g.common.begin(), g.common.end());
+        build_args.push_back("-fcxx-prefix-early");
+        build_args.push_back("-fcxx-prefix-checked");
+        build_args.push_back("-fcxx-prefix=" + g.header);
+        build_args.push_back("-fsyntax-only");
+        build_args.push_back(first.source);
+        std::vector<char *> build_argv;
+        build_argv.reserve(build_args.size());
+        for (std::string &s : build_args)
+            build_argv.push_back(s.data());
+        CplusplusPrefix *built = nullptr;
+        driver::Environment build_env = {};
+        build_env.outfd = 1;
+        build_env.errfd = 2;
+        build_env.cxx_prefix_out = &built;
+        int build_status = 1;
+        {
+            JobSlot slot;
+            build_status = driver::job_run(static_cast<int>(build_argv.size()),
+                                           build_argv.data(), &build_env);
+        }
+        if (!build_status && built) {
+            std::atomic<size_t> next{0};
+            std::mutex report_mu;
+            size_t nthreads = std::min<size_t>(
+                static_cast<size_t>(std::max(1, jobs)), use.size());
+            std::vector<std::thread> workers;
+            workers.reserve(nthreads);
+            for (size_t t = 0; t < nthreads; t++) {
+                workers.emplace_back([&]() {
+                    for (;;) {
+                        size_t idx = next.fetch_add(1);
+                        if (idx >= use.size())
+                            break;
+                        const PrefixGroup::Member &m = g.members[use[idx]];
+                        name_thread("p", m.object);
+                        std::vector<std::string> args(g.common.begin(),
+                                                      g.common.end());
+                        args.push_back("-fcxx-prefix-early");
+                        args.push_back("-fcxx-prefix-checked");
+                        args.push_back("-fcxx-prefix=" + g.header);
+                        if (!m.depfile.empty()) {
+                            args.push_back("-MD");
+                            args.push_back("-MF");
+                            args.push_back(m.depfile);
+                            if (!m.target.empty()) {
+                                args.push_back("-MT");
+                                args.push_back(m.target);
+                            }
+                        }
+                        args.push_back("-c");
+                        args.push_back(m.source);
+                        args.push_back("-o");
+                        args.push_back(m.object);
+                        std::vector<char *> cargv;
+                        cargv.reserve(args.size());
+                        for (std::string &s : args)
+                            cargv.push_back(s.data());
+                        std::string log = m.object + ".vbuild-log";
+                        int errfd = open(log.c_str(),
+                                         O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                        driver::Environment env = {};
+                        env.outfd = errfd >= 0 ? errfd : 1;
+                        env.errfd = errfd >= 0 ? errfd : 2;
+                        env.cxx_prefix = built;
+                        int bad = 1;
+                        {
+                            JobSlot slot;
+                            bad =
+                                driver::job_run(static_cast<int>(cargv.size()),
+                                                cargv.data(), &env);
+                        }
+                        if (errfd >= 0)
+                            close(errfd);
+                        std::lock_guard<std::mutex> lock(report_mu);
+                        std::set<std::string> reached;
+                        if (!bad && !m.depfile.empty() &&
+                            scan.closure(m.source, &reached))
+                            narrow_depfile(m.depfile, m.target, prefix, reached,
+                                           absolute_path(g.header));
+                        if (bad)
+                            verified.set("!" + m.object,
+                                         scan.fingerprint(m.source));
+                        done(context, use[idx], !bad, slurp(log));
+                        std::remove(log.c_str());
+                    }
+                });
+            }
+            for (std::thread &w : workers)
+                w.join();
+            cplusplus_prefix_destroy(built);
+            return;
+        }
+        if (built)
+            cplusplus_prefix_destroy(built);
+    }
     std::vector<std::string> argv = {"/proc/self/exe", "--prefix-server", list,
                                      "-j", std::to_string(jobs)};
     argv.insert(argv.end(), g.common.begin(), g.common.end());
-    const PrefixGroup::Member &first = g.members[use[0]];
     // the project's templates are instantiated before the forks: a compile
     // that fails with that runs its own command
     argv.push_back("-fcxx-prefix-early");
+    argv.push_back("-fcxx-prefix-checked");
     // a depfile asked for here, so the preprocessor keeps the dependencies
     argv.insert(argv.end(),
                 {"-MD", "-MF", g.header + ".d", "-fcxx-prefix=" + g.header,
@@ -574,7 +688,8 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
         if (bad)
             verified.set("!" + m.object, scan.fingerprint(m.source));
         done(context, use[i], !bad, slurp(log));
-        std::remove(log.c_str());
+        if (!bad)
+            std::remove(log.c_str());
     }
     if (from)
         std::fclose(from);

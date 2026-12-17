@@ -14,6 +14,7 @@
 #include "port/fd.h"
 #include "vbuild.h"
 
+#include "port/task.h"
 #include "scan.h"
 
 #include <algorithm>
@@ -559,7 +560,8 @@ struct Finished {
     int64_t duration_ms;
     int64_t peak_rss_kb;
     int64_t cpu_ms;
-    bool prefixed = false; // compiled with a shared prefix
+    bool prefixed = false;    // compiled with a shared prefix
+    bool from_prefix = false; // started by start_prefixed
 };
 
 struct Runner {
@@ -567,6 +569,11 @@ struct Runner {
     std::condition_variable cv;
     std::deque<Finished> finished;
     int running = 0;
+    int prefixed_running = 0;
+    int direct_running() const
+    {
+        return running - prefixed_running;
+    }
 
     void push(Finished r)
     {
@@ -612,7 +619,11 @@ struct Runner {
                 Edge *e = edges.front();
                 edges.pop_front();
                 lock.unlock();
-                runner->push(runner->run(e, e->command(), false));
+                if (!e->outputs.empty())
+                    name_thread("a", e->outputs[0]->path);
+                Finished r = runner->run(e, e->command(), false);
+                r.from_prefix = true;
+                runner->push(std::move(r));
                 lock.lock();
             }
         }
@@ -635,8 +646,10 @@ struct Runner {
     void start_prefixed(std::vector<PrefixGroup> groups, int jobs,
                         Verified &verified)
     {
-        for (const PrefixGroup &g : groups)
+        for (const PrefixGroup &g : groups) {
             running += int(g.members.size());
+            prefixed_running += int(g.members.size());
+        }
         std::thread([this, jobs, &verified,
                      groups = std::move(groups)]() mutable {
             for (PrefixGroup &g : groups) {
@@ -679,6 +692,8 @@ struct Runner {
     {
         running++;
         std::thread([this, edge, cmd, console]() {
+            if (!edge->outputs.empty())
+                name_thread("a", edge->outputs[0]->path);
             Finished r = run(edge, cmd, console);
             std::lock_guard<std::mutex> lock(mu);
             finished.push_back(std::move(r));
@@ -689,6 +704,7 @@ struct Runner {
     static Finished run(Edge *edge, const std::string &cmd, bool console)
     {
         Finished r{edge, -1, std::string(), 0, 0, 0};
+        JobSlot slot;
         int64_t t0 = now_ms();
         int fds[2] = {-1, -1};
         posix_spawn_file_actions_t fa;
@@ -779,6 +795,8 @@ struct Runner {
         Finished r = std::move(finished.front());
         finished.pop_front();
         running--;
+        if (r.from_prefix)
+            prefixed_running--;
         return r;
     }
 };
@@ -1094,6 +1112,8 @@ struct Builder {
             long n = sysconf(_SC_NPROCESSORS_ONLN);
             jobs = int(n) + 2;
         }
+        port::task_budget_set(jobs);
+        JobSlot::limit(jobs);
         Runner runner;
         int64_t t0 = now_ms();
         auto by_priority = [](Edge *a, Edge *b) {
@@ -1136,9 +1156,11 @@ struct Builder {
             if (opts.shared_prefix && !opts.dry_run && !stop &&
                 runner.running == 0)
                 start_prefix_groups(waiting, runner, jobs, by_priority);
-            // start what the job limit and the pools allow
+            // start what the job limit and the pools allow (the edges and a
+            // prefix batch's compiles share the limit's slots: JobSlot)
             std::vector<Edge *> held;
-            while (!stop && !waiting.empty() && runner.running < jobs) {
+            while (!stop && !waiting.empty() &&
+                   runner.direct_running() < jobs) {
                 std::pop_heap(waiting.begin(), waiting.end(), by_priority);
                 Edge *e = waiting.back();
                 waiting.pop_back();

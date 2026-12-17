@@ -976,13 +976,13 @@ struct CplusplusPrefix {
     uint32_t answered = UINT32_MAX;
 
     CplusplusPrefix(const CplusplusCompileOptions *o, const cc::Options *co)
-        : settings(), behavior(cplusplus::compile_behavior(o, co)),
+        : behavior(cplusplus::compile_behavior(o, co)),
           arguments_ok(cplusplus::compile_arguments(o, *behavior, *settings,
                                                     request, prefix_header,
                                                     prefix_lazy, prefix_early)),
-          diagnostics(*settings), files(*behavior, *diagnostics), options(),
-          pp(*files, *options), tokens(*pp), tree(), names(),
-          parse(*tokens, *tree, *names, *diagnostics), prefix_nodes()
+          diagnostics(*settings), files(*behavior, *diagnostics),
+          pp(*files, *options), tokens(*pp),
+          parse(*tokens, *tree, *names, *diagnostics)
     {
     }
     ~CplusplusPrefix()
@@ -1015,7 +1015,8 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
         return nullptr;
     }
     (*built->behavior).pedantic_errors = (*built->settings).pedantic_errors;
-    (*built->files).directory = o->directory;
+    if (o->directory)
+        (*built->files).directory = o->directory;
     (*built->diagnostics).files = *built->files;
     (*built->files).file_options.preprocessed_input =
         o->preprocessed_input != 0;
@@ -1030,7 +1031,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
            line.size());
     (*built->options).stop_before_main = true;
     cplusplus::compile_search_path(o->search, *built->options);
-    for (auto &embed_directory :
+    for (const auto &embed_directory :
          common::vspan(o->embed_directories, o->embed_directory_count))
         (*built->options).embed_directories.append(embed_directory);
     if (!(*built->pp).start(o->path)) {
@@ -1113,7 +1114,8 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
     DiagnosticConsumer &diagnostics = *diagnostics_object;
     OwnedObject<SourceFiles> files_object(behavior, diagnostics);
     SourceFiles &files = *files_object;
-    files.directory = o->directory;
+    if (o->directory)
+        files.directory = o->directory;
     diagnostics.files = files;
     files.share_from(*prefix->files);
     OwnedObject<PreprocessorOptions> options_object;
@@ -1122,7 +1124,7 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
     options.dependency = PreprocessorHook<const char *, bool>{
         .call = compile_dependency, .context = p};
     compile_search_path(o->search, options);
-    for (auto &embed_directory :
+    for (const auto &embed_directory :
          common::vspan(o->embed_directories, o->embed_directory_count))
         options.embed_directories.append(embed_directory);
     OwnedObject<Preprocessor> pp_object(files, options);

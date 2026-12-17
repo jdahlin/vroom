@@ -80,14 +80,11 @@ template <typename T, typename Index = size_t> class StableArray
     StableArray(const StableArray &) = delete;
     StableArray &operator=(const StableArray &) = delete;
 
-    /* attach a frozen read-only base array (zero copy, zero locks, cross-platform);
-       reads < base_count hit base_elements, appends go to this thread's region */
+    /* base's elements, then this thread's own.  Copied: every reader takes
+       the table as one run (data(), begin(), run()) */
     void share_base(const StableArray &base)
     {
-        clear();
-        base_elements = base.elements;
-        base_count = base.count;
-        count = base.count;
+        clone_from(base);
     }
     T &append(const T &value)
     {
