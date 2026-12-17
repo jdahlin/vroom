@@ -451,14 +451,58 @@ void SemanticAnalysis::note_hidden(EntityIndex e) const
 /* a name found: some overload of it must be visible.  (A lookup an
    instantiation or the unit's end makes is not the file's; an operator's
    candidates are every one declared: what is chosen is checked, note_use) */
-void SemanticAnalysis::note_visibility(EntityIndex found, uint32_t name) const
+void SemanticAnalysis::note_binding(EntityIndex found, uint32_t name,
+                                    EntityIndex from) const
+{
+    /* found where it is declared (or through an inline or unnamed
+       namespace): no using brought it */
+    EntityIndex home = entity_table[found].enclosing;
+    if (!is_namespace(home))
+        return;
+    for (EntityIndex h = home;; h = entity_table[h].enclosing) {
+        for (EntityIndex s = from;; s = lexical_parent(s)) {
+            if (s == h)
+                return;
+            if (!s)
+                break;
+        }
+        if (!h || (!entity_table[h].inline_ && entity_table[h].name))
+            break;
+    }
+    bool brought = false;
+    for (const UsingSite &u : using_sites) {
+        if (u.name != name)
+            continue;
+        if (!tokens.pp.hidden(u.location))
+            return;
+        brought = true;
+    }
+    for (const UsingDirectiveRecord &u : using_directives) {
+        if (u.nominated != home || !u.at)
+            continue;
+        if (!tokens.pp.hidden(tokens[u.at].location))
+            return;
+        brought = true;
+    }
+    if (brought) {
+        size_t length = 0;
+        const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+        tokens.pp.note_hidden_use(spelling, length);
+    }
+}
+
+void SemanticAnalysis::note_visibility(EntityIndex found, uint32_t name,
+                                       EntityIndex from) const
 {
     if (!found || found.index() >= prefix_entities || !tokens.pp.hides() ||
         instantiation_depth || finishing || querying)
         return;
     for (EntityIndex e : overloads_of(found))
-        if (declaration_visible(e))
+        if (declaration_visible(e)) {
+            if (!in_hidden_code())
+                note_binding(found, name, from);
             return;
+        }
     size_t length = 0;
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
     /* an operator's name, not an identifier that begins like one */
@@ -513,7 +557,7 @@ SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
     LookupResult r = with_value(querying, querying + 1, [&] {
         return unqualified_found(name, filter);
     });
-    note_visibility(r.entity, name);
+    note_visibility(r.entity, name, current_scope);
     return r;
 }
 
@@ -524,7 +568,7 @@ SemanticAnalysis::lookup_qualified(EntityIndex scope, uint32_t name,
     LookupResult r = with_value(querying, querying + 1, [&] {
         return qualified_found(scope, name, filter);
     });
-    note_visibility(r.entity, name);
+    note_visibility(r.entity, name, scope);
     return r;
 }
 

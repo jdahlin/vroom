@@ -4271,7 +4271,17 @@ class SemanticAnalysis
     LookupResult unqualified_found(uint32_t name, LookupFilter filter) const;
     LookupResult qualified_found(EntityIndex scope, uint32_t name,
                                  LookupFilter filter) const;
-    void note_visibility(EntityIndex found, uint32_t name) const;
+    void note_visibility(EntityIndex found, uint32_t name,
+                         EntityIndex from) const;
+    /* a name of another namespace reached from `from`: a using-declaration
+       or directive the file includes made it visible */
+    void note_binding(EntityIndex found, uint32_t name, EntityIndex from) const;
+    /* each namespace-scope using-declarator's name, for note_binding */
+    struct UsingSite {
+        uint32_t name = 0;
+        SourceLocation location = 0;
+    };
+    OwnedArray<UsingSite> using_sites;
     bool declaration_visible(EntityIndex e) const;
     void note_hidden(EntityIndex e) const;
     bool in_hidden_code() const;

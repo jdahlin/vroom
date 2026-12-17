@@ -436,6 +436,11 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     {
         VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
         uint32_t name = tokens.identifier(first_element(n.elements(2)).token());
+        if (is_namespace(current_scope))
+            using_sites.append(
+                {.name = name,
+                 .location =
+                     tokens[first_element(n.elements(2)).token()].location});
         LookupResult found;
         bool definite = false;
         if (q.entity && is_namespace(q.entity)) {
@@ -554,6 +559,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
     uint32_t name = tokens.identifier(t);
+    if (is_namespace(current_scope))
+        using_sites.append({.name = name, .location = tokens[t].location});
     /* [class.qual]/2: the name of the class in its own scope names its
        constructors: [namespace.udecl]/3 inheriting constructors */
     if (defining_class && !is_namespace(q.entity) &&

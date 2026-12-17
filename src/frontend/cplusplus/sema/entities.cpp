@@ -299,6 +299,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     swap_hack_name = base.swap_hack_name;
     class_definitions.clone_from(base.class_definitions);
     redeclarations.clone_from(base.redeclarations);
+    using_sites.clone_from(base.using_sites);
     finishing = base.finishing;
     renamed_member_definitions.clone_from(base.renamed_member_definitions);
     renamed_by_class.clone_from(base.renamed_by_class);
