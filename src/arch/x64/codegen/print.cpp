@@ -328,7 +328,7 @@ static void x64_callee_save_cfi_append(common::Tbuf *b, int r, int64_t off)
 
     if (r < 8)
         number = dwarf[static_cast<size_t>(r)];
-    common::vtext_format_append(b, "\t.cfi_escape %u, %u, %u, %u",
+    common::vtext_format_append(b, "\t.cfi_escape 0x%x, %u, %u, 0x%x",
                                 unsigned{dwarf::DW_CFA_expression}, number,
                                 n + 1, dwarf::DW_OP_breg0 + 12U);
     for (auto entry : common::vspan(leb.data(), n))
