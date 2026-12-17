@@ -37826,6 +37826,14 @@ E	471:24-471:25	prvalue	int	0
 E	476:11-476:12	prvalue	int	2
 E	492:20-492:21	prvalue	int	0
 E	502:22-502:23	prvalue	int	0
+E	504:13-504:24	lvalue	int
+E	504:14-504:24	prvalue	int *
+E	504:22-504:23	prvalue	int	4
+E	505:13-505:26	prvalue	int
+E	505:14-505:22	prvalue	void
+E	505:14-505:25	prvalue	int
+E	505:21-505:22	lvalue	int *const
+E	505:24-505:25	prvalue	int	2
 E	513:22-513:24	prvalue	int *
 E	513:23-513:24	lvalue	int
 E	513:31-513:33	prvalue	int *
