@@ -695,9 +695,13 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     /* an array of an abstract class: ill-formed before C++20 (C++17's
        [dcl.array]/1: "T ... shall not be ... an abstract class type"),
        where clang still reports it */
-    if (abstract_class(type))
-        return ill_formed(at, "an array of an abstract class",
-                          "class.abstract");
+    if (abstract_class(type)) {
+        /* [impl.clang] declared all the same, as above */
+        AnalysisResult checked =
+            access_error(at, "an array of an abstract class", "class.abstract");
+        if (checked != AnalysisResult::WellFormed)
+            return checked;
+    }
     /* [ext:clang_vla] an array of variable length arrays: not analysed */
     if (has_variable_bound(type))
         return not_supported_because(at, "dcl.array",

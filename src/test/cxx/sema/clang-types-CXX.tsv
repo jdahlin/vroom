@@ -1287,6 +1287,12 @@ D	15:6	void ()
 @	CXX/class.derived/class.abstract/p3.cpp	-std=c++1z
 D	59:6	void ()
 E	17:34-17:35	-
+E	43:10-43:11	-
+E	48:8-48:9	-
+E	49:8-49:9	-
+E	54:7-54:8	-
+E	55:9-55:10	-
+E	55:14-55:15	-
 @	CXX/class.derived/class.abstract/p4.cpp	-std=gnu++17
 D	18:8	void ()
 D	38:8	void ()

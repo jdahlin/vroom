@@ -4259,7 +4259,7 @@ src/test/cxx/sema/gram/clang-trivially-constructible-copy.cpp	-std=c++20	err=	sy
 src/test/cxx/sema/gram/clang-unique-representation-bitfields.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/clang-unique-representation-types.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/clang-vector-scalar-splat.cpp	-std=c++20	err=15,16,17,18,19,20,21	syn=
-src/test/cxx/sema/gram/class.abstract-declaration-parameter-and-return.cpp	-std=c++98	err=16,17,18	syn=
+src/test/cxx/sema/gram/class.abstract-declaration-parameter-and-return.cpp	-std=c++98	err=16,17,18,22,24,26	syn=
 src/test/cxx/sema/gram/class.abstract.construction.cpp	-std=c++17	err=14,17	syn=
 src/test/cxx/sema/gram/class.access-error-keeps-declaration.cpp	-std=c++98	err=9	syn=
 src/test/cxx/sema/gram/class.access.base-inherited-access.cpp	-std=c++98	err=13,19,20,21	syn=

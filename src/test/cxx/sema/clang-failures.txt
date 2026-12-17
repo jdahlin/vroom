@@ -50,7 +50,6 @@ verdict CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp -std=c++17: ill-formed
 verdict CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 44 (1 declarations)
 verdict CXX/class.access/class.friend/p1.cpp -std=c++11: ill-formed for us, accepted by clang: line 271 (2 declarations)
 verdict CXX/class.access/class.friend/p1.cpp -std=c++14: ill-formed for us, accepted by clang: line 271 (2 declarations)
-verdict CXX/class.derived/class.abstract/p3.cpp -std=c++1z: ill-formed for us, accepted by clang: line 42 (6 declarations)
 verdict CXX/class/class.compare/class.compare.default/p1.cpp -std=c++2a: ill-formed for us, accepted by clang: line 196 (1 declarations)
 verdict CXX/class/class.compare/class.spaceship/p2.cpp -std=c++2a: ill-formed for us, accepted by clang: line 87 (9 declarations)
 verdict CXX/dcl.dcl/basic.namespace/namespace.udecl/p15.cpp -std=c++11: ill-formed for us, accepted by clang: line 89 (1 declarations)
