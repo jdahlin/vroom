@@ -1592,7 +1592,8 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            declaration, written without it, shall repeat ([impl.clang] an
            error there) */
         OwnedArray<EntityIndex> subobjects;
-        subobject_classes(class_of(k), subobjects);
+        const sema::Class k_class = class_of(k);
+        subobject_classes(k_class, subobjects);
         if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
             !m.exceptions.written) {
             /* (an error clang recovers from: the befriending class stays
@@ -1621,7 +1622,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
             !entity_table[k].member_count &&
             type_table[type.unqualified()].parameter_count == 1 &&
             edition >= StandardEdition::Cplusplus11;
-        if (!bare_copy && !trivial_special_members(class_of(k))) {
+        if (!bare_copy && !trivial_special_members(k_class)) {
             /* (before C++11 no constexpr and no exception specification
                of the type to agree with) */
             if (edition < StandardEdition::Cplusplus11 &&

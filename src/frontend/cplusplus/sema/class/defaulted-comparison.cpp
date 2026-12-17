@@ -421,8 +421,9 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
     const Entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
+    const sema::Class compared_class = class_of(compared);
     entity_table[last_declared].compares_scalars =
-        cannot_throw_comparison(class_of(compared));
+        cannot_throw_comparison(compared_class);
     declared_constexpr = entity_table[last_declared].constexpr_;
     /* (provisionally: a body analysis does not complete is a function not
        known to be non-constexpr) */
@@ -488,7 +489,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (EntityIndex e : class_of(compared).direct_subobjects()) {
+    for (EntityIndex e : compared_class.direct_subobjects()) {
         bool is_base = entity_table[e].base_subobject;
         QualifiedType type = entity_table[e].type;
         std::array<ExpressionMeaning, 2> sides;

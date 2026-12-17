@@ -1036,7 +1036,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
         }
         step = nonvirtual_step(derived, to);
         if (check_access && entity_table[step].access != Access::Public &&
-            access_enclosing_class() != c && !in_friend_of(class_of(c))) {
+            access_enclosing_class() != c && !in_friend_of(derived)) {
             EntityIndex cur = access_enclosing_class();
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the

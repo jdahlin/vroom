@@ -1508,8 +1508,9 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     }
     EntityIndex setter, getter;
     if (operand) {
-        setter = property_accessor(class_of(c), accessors.put);
-        getter = property_accessor(class_of(c), accessors.get);
+        const sema::Class cls = class_of(c);
+        setter = property_accessor(cls, accessors.put);
+        getter = property_accessor(cls, accessors.get);
     }
     if (operand && setter && w.op == Op::Equal) {
         property_write = PropertyWrite();

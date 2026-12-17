@@ -106,12 +106,13 @@ bool SemanticAnalysis::destructor_deleted_in(
     /* (C++03 has no deleted functions: the implicit destructor's
        definition destroys no element of a zero-length array) */
     OwnedArray<EntityIndex> classes;
+    const sema::Class cls2 = class_of(c);
     subobject_classes(
-        class_of(c), classes,
+        cls2, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes)
         if (destructor_deleted_in(k, seen) ||
-            subobject_destructor_inaccessible(class_of(c), k))
+            subobject_destructor_inaccessible(cls2, k))
             return true;
     return false;
 }

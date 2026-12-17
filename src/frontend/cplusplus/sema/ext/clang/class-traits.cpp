@@ -1734,28 +1734,24 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
        ([class.copy.ctor]/6, [class.copy.assign]/2) unless that is
        defaulted too (deletion by a base or member is theirs to answer,
        below) */
-    const bool moves =
-        defaults_member(class_of(c), ImplicitMember::MoveConstructor);
-    const bool copies =
-        defaults_member(class_of(c), ImplicitMember::CopyConstructor);
+    const sema::Class cls2 = class_of(c);
+    const bool moves = defaults_member(cls2, ImplicitMember::MoveConstructor);
+    const bool copies = defaults_member(cls2, ImplicitMember::CopyConstructor);
     if (cpp26 && moves &&
-        !defaults_member(class_of(c), ImplicitMember::MoveAssignment) &&
-        !defaults_member(class_of(c), ImplicitMember::CopyAssignment))
+        !defaults_member(cls2, ImplicitMember::MoveAssignment) &&
+        !defaults_member(cls2, ImplicitMember::CopyAssignment))
         return false;
-    if (cpp26 && defaults_member(class_of(c), ImplicitMember::MoveAssignment) &&
+    if (cpp26 && defaults_member(cls2, ImplicitMember::MoveAssignment) &&
         !moves && !copies)
         return false;
     /* (both operations an xvalue takes defaulted) */
     bool defaulted_pair =
         cpp26 &&
-        ((moves &&
-          defaults_member(class_of(c), ImplicitMember::MoveAssignment)) ||
-         (copies &&
-          defaults_member(class_of(c), ImplicitMember::CopyAssignment) &&
-          !moves &&
-          !defaults_member(class_of(c), ImplicitMember::MoveAssignment)));
+        ((moves && defaults_member(cls2, ImplicitMember::MoveAssignment)) ||
+         (copies && defaults_member(cls2, ImplicitMember::CopyAssignment) &&
+          !moves && !defaults_member(cls2, ImplicitMember::MoveAssignment)));
     if (!defaulted_pair &&
-        user_declared_member(class_of(c), ImplicitMember::CopyAssignment)) {
+        user_declared_member(cls2, ImplicitMember::CopyAssignment)) {
         if (cpp26)
             return false;
         known = false;

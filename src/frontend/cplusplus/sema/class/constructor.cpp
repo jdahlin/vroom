@@ -2463,7 +2463,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
        initialized in the order they were declared": the subobjects in that
        order */
     OwnedArray<EntityIndex> subobjects;
-    construction_order(class_of(c), subobjects);
+    const sema::Class cls = class_of(c);
+    construction_order(cls, subobjects);
     uint32_t base_count = 0;
     for (EntityIndex e : subobjects)
         if (entity_table[e].base_subobject)
@@ -2585,7 +2586,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                    base class and an inherited virtual base class, the
                    mem-initializer is ill-formed." */
                 if (e && !entity_table[e].virtual_base &&
-                    virtual_base_of(class_of(c), class_of(base)))
+                    virtual_base_of(cls, class_of(base)))
                     return ill_formed_at_token(
                         id,
                         "if a mem-initializer-id is ambiguous because it "
@@ -2596,7 +2597,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType)
-                    e = virtual_base_of(class_of(c), class_of(base));
+                    e = virtual_base_of(cls, class_of(base));
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType) {
                     bool ambiguous = false;
@@ -4732,11 +4733,12 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
         OwnedArray<EntityIndex> subobjects;
-        subobject_classes(class_of(g.enclosing), subobjects, false);
+        const sema::Class g_class = class_of(g.enclosing);
+        subobject_classes(g_class, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
-                 subobject_destructor_inaccessible(class_of(g.enclosing), sub)))
+                 subobject_destructor_inaccessible(g_class, sub)))
                 return worse(result,
                              ill_formed(definition,
                                         "the destructor of a potentially "

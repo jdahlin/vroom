@@ -1454,14 +1454,15 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
     EntityIndex enclosing_scope = current_scope;
-    result = worse(result, member_default_arguments(class_of(c)));
+    const sema::Class cls = class_of(c);
+    result = worse(result, member_default_arguments(cls));
     {
         /* (a static constexpr member function they call, whose body is
            among the class's, is defined on demand: abseil's
            noexcept(NoexceptCopyable())) */
         ScopedValue waiting(defining_bodies, bodies);
         ScopedValue<EntityIndex> waiting_class(defining_bodies_class, c);
-        result = worse(result, member_noexcept_specifiers(class_of(c)));
+        result = worse(result, member_noexcept_specifiers(cls));
     }
     current_declaration = outer_declaration;
     bool incomplete_argument = false;
@@ -1607,7 +1608,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    before the end of the translation unit finds it (V8's
                    TimeTicks : TimeBase<TimeTicks>, whose base TimeConstants'
                    == was found instead: every two times were equal) */
-                (void)implicit_member_equality(class_of(c), body_fn);
+                (void)implicit_member_equality(cls, body_fn);
                 body_fn = {};
             }
             postponed_bodies.append(
@@ -1680,7 +1681,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 /* the outcome is kept on the member (defined, unsupported_body) */
                 (void)instantiated_member_body(c, body);
             } else
-                result = worse(result, member_function_body(class_of(c), body));
+                result = worse(result, member_function_body(cls, body));
             current_declaration = outer_declaration;
         }
         while (next_nested < nested_end)
@@ -1705,7 +1706,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    entity_table[outer].kind == Entity::Kind::ClassType &&
                    !entity_table[c].instantiation &&
                    !entity_table[outer].instantiation && entity_table[c].name &&
-                   default_initializer_names_later_member(class_of(c))) {
+                   default_initializer_names_later_member(cls)) {
             /* [class.mem]/6: a default member initializer of a nested
                class is a complete-class context of the enclosing class:
                the constructors that use it are defined at its closing }
@@ -1719,7 +1720,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             d.implicit = true;
             nested_bodies.append(d);
         } else {
-            AnalysisResult implicit = implicit_definitions(class_of(c), n);
+            AnalysisResult implicit = implicit_definitions(cls, n);
             if (result == AnalysisResult::WellFormed ||
                 implicit != AnalysisResult::WellFormed)
                 result = worse(result, implicit);
