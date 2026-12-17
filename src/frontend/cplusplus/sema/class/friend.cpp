@@ -1548,6 +1548,11 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 entity_table[o].has_qualifiers(function_cv, function_ref))
                 befriended = o;
     } else if (special) {
+        /* [impl.clang] not diagnosed where the class is known only by
+           instantiating a template ("FIXME: We should diagnose this"):
+           the friend grants nothing */
+        if (m.destructor && name != entity_table[k].name && instantiation_depth)
+            return AnalysisResult::WellFormed;
         if (m.destructor && name != entity_table[k].name)
             return ill_formed(n,
                               "the class name after ~ shall name the "
