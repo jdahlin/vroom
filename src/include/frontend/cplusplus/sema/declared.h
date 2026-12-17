@@ -59,21 +59,38 @@ inline bool Function::defaulted() const
 {
     return entity().defaulted;
 }
-inline Entity &FunctionDeclaration::record() const
+template <typename Handle> inline Entity &Declaring<Handle>::record() const
 {
-    return writer->entity_table[id];
+    return writer->entity_table[this->id];
 }
-inline void FunctionDeclaration::declare_type(QualifiedType declared) const
+template <typename Handle>
+inline void Declaring<Handle>::declare_type(QualifiedType declared) const
 {
-    record().type = declared;
+    this->record().type = declared;
 }
-inline void FunctionDeclaration::declare_access(Access declared) const
+template <typename Handle>
+inline void Declaring<Handle>::declare_access(Access declared) const
 {
-    record().access = declared;
+    this->record().access = declared;
 }
-inline void FunctionDeclaration::declare_linkage(Entity::Linkage declared) const
+template <typename Handle>
+inline void Declaring<Handle>::declare_linkage(Entity::Linkage declared) const
 {
-    record().linkage_of_name = declared;
+    this->record().linkage_of_name = declared;
+}
+template <typename Handle> inline void Declaring<Handle>::declare_inline() const
+{
+    this->record().inline_ = true;
+}
+template <typename Handle>
+inline void Declaring<Handle>::declare_constexpr(bool immediate) const
+{
+    this->record().constexpr_ = true;
+    this->record().immediate = immediate;
+}
+template <typename Handle> inline void Declaring<Handle>::define() const
+{
+    this->record().defined = true;
 }
 inline void FunctionDeclaration::declare_exceptions(
     const ExceptionSpecification &declared) const
@@ -104,15 +121,6 @@ inline void FunctionDeclaration::declare_operator() const
 {
     record().operator_function = true;
 }
-inline void FunctionDeclaration::declare_inline() const
-{
-    record().inline_ = true;
-}
-inline void FunctionDeclaration::declare_constexpr(bool immediate) const
-{
-    record().constexpr_ = true;
-    record().immediate = immediate;
-}
 inline void FunctionDeclaration::declare_explicit(bool is_explicit) const
 {
     record().explicit_ = is_explicit;
@@ -121,16 +129,32 @@ inline void FunctionDeclaration::declare_deleted(bool is_deleted) const
 {
     record().deleted = is_deleted;
 }
-inline void FunctionDeclaration::define() const
-{
-    record().defined = true;
-}
 inline void FunctionDeclaration::define_implicitly() const
 {
     Entity &x = record();
     x.inline_ = true;
     x.defined = true;
     x.implicit = true;
+}
+inline void VariableDeclaration::declare_nonstatic_member() const
+{
+    record().nonstatic_member = true;
+}
+inline void VariableDeclaration::declare_field_number(uint32_t number) const
+{
+    record().field = number;
+}
+inline void VariableDeclaration::declare_automatic() const
+{
+    record().automatic = true;
+}
+inline void ScopeDeclaration::declare_parameter_scope() const
+{
+    record().parameter_scope = true;
+}
+inline void ScopeDeclaration::declare_template_scope() const
+{
+    record().template_scope = true;
 }
 inline bool Variable::static_member() const
 {
@@ -185,23 +209,24 @@ SemanticAnalysis::new_function(uint32_t name, EntityIndex scope)
 {
     return {*this, entity_table.make(Entity::Kind::Function, name, scope)};
 }
-inline sema::Variable SemanticAnalysis::new_variable(uint32_t name,
-                                                     EntityIndex scope)
+inline sema::VariableDeclaration
+SemanticAnalysis::new_variable(uint32_t name, EntityIndex scope)
 {
     return {*this, entity_table.make(Entity::Kind::Variable, name, scope)};
 }
-inline sema::Typedef SemanticAnalysis::new_typedef(uint32_t name,
-                                                   EntityIndex scope)
+inline sema::TypedefDeclaration SemanticAnalysis::new_typedef(uint32_t name,
+                                                              EntityIndex scope)
 {
     return {*this, entity_table.make(Entity::Kind::TypedefName, name, scope)};
 }
-inline sema::Namespace SemanticAnalysis::new_namespace(uint32_t name,
-                                                       EntityIndex scope)
+inline sema::NamespaceDeclaration
+SemanticAnalysis::new_namespace(uint32_t name, EntityIndex scope)
 {
     return {*this,
             entity_table.make(Entity::Kind::NamespaceEntity, name, scope)};
 }
-inline sema::Scope SemanticAnalysis::new_block_scope(EntityIndex outer)
+inline sema::ScopeDeclaration
+SemanticAnalysis::new_block_scope(EntityIndex outer)
 {
     return {*this, entity_table.make(Entity::Kind::BlockScope, 0, outer)};
 }

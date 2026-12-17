@@ -351,26 +351,26 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
                                            "a direct base class of a derived "
                                            "class more than once",
                                            "class.mi");
-        EntityIndex e = new_variable(0, c);
-        entity_table[e].type = entity_table[base].type;
-        entity_table[e].nonstatic_member = true;
+        const sema::VariableDeclaration e = new_variable(0, c);
+        e.declare_type(entity_table[base].type);
+        e.declare_nonstatic_member();
         entity_table[e].base_subobject = true;
         entity_table[e].dependent_base = dependent_base_specifier(c, name);
-        entity_table[e].defined = true;
-        entity_table[e].access = access;
+        e.define();
+        e.declare_access(access);
         entity_table[e].virtual_base = is_virtual;
         entity_table.add_declaration(e, current_declaration);
         if (is_virtual) {
             /* [class.mi]/4: no member of the class; its offset is in the
                complete object's layout */
-            entity_table[e].field = UINT32_MAX;
+            e.declare_field_number(UINT32_MAX);
         } else if (empty_class(class_of(base))) {
             /* [class.derived]/4 (Note): "A base class subobject may be of
                zero size": an empty class's ([abi:definitions]; a dynamic class
                has its virtual table pointer) */
-            entity_table[e].field = UINT32_MAX;
+            e.declare_field_number(UINT32_MAX);
         } else {
-            entity_table[e].field = entity_table[c].member_count;
+            e.declare_field_number(entity_table[c].member_count);
             /* (a class analysed since added its members after c's) */
             make_members_contiguous(c);
             class_members.append(e);

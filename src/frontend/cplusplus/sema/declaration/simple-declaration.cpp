@@ -286,9 +286,9 @@ EntityIndex SemanticAnalysis::make_typedef_name(EntityIndex scope,
                                                 uint32_t name,
                                                 QualifiedType type)
 {
-    EntityIndex e = new_typedef(name, scope);
-    entity_table[e].type = type;
-    entity_table[e].defined = true;
+    const sema::TypedefDeclaration e = new_typedef(name, scope);
+    e.declare_type(type);
+    e.define();
     entity_table.bind(scope, name, e);
     return e;
 }

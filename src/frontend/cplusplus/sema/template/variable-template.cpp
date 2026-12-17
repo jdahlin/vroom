@@ -584,7 +584,8 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
     FunctionTemplate definition = ft;
     if (pattern) {
         definition = function_templates[TemplateRef::from_number(pattern)];
-        EntityIndex bound = new_block_scope(entity_table[ft.entity].enclosing);
+        const sema::ScopeDeclaration bound =
+            new_block_scope(entity_table[ft.entity].enclosing);
         for (uint32_t i = 0; i < definition.parameter_count; i++)
             bind_template_argument(bound, template_parameters_of(definition)[i],
                                    deduced[i]);

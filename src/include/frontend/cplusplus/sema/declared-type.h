@@ -83,46 +83,6 @@ class Function : public Declared
     friend class cplusplus::SemanticAnalysis;
 };
 
-/*
- * A function new_function has just made: the facts its declaration gives it,
- * recorded here.  A Function found later only answers.
- */
-class FunctionDeclaration : public Function
-{
-  public:
-    void declare_type(QualifiedType declared) const;
-    void declare_access(Access declared) const;
-    void declare_linkage(Entity::Linkage declared) const;
-    void declare_exceptions(const ExceptionSpecification &declared) const;
-    /* [class.mfct.non.static]: it has `this`, qualified as written */
-    void declare_nonstatic_member(Qualifiers cv = {},
-                                  RefQualifier ref = RefQualifier::None) const;
-    /* [class.ctor], [class.dtor] */
-    void declare_special_member(Entity::SpecialMember which) const;
-    /* [over.oper] */
-    void declare_operator(PreprocessingOpOrPunc op) const;
-    void declare_operator() const;
-    /* [dcl.inline] */
-    void declare_inline() const;
-    /* [dcl.constexpr]; immediate: [dcl.consteval] */
-    void declare_constexpr(bool immediate = false) const;
-    void declare_explicit(bool is_explicit) const;
-    /* [dcl.fct.def.delete] */
-    void declare_deleted(bool is_deleted) const;
-    void define() const;
-    /* [special]: declared and defined by the implementation, inline */
-    void define_implicitly() const;
-
-  private:
-    friend class cplusplus::SemanticAnalysis;
-    FunctionDeclaration(SemanticAnalysis &context, EntityIndex made)
-        : Function(context, made), writer(&context)
-    {
-    }
-    Entity &record() const;
-    SemanticAnalysis *writer{};
-};
-
 /* [basic.pre]/6: a variable or a static data member */
 class Variable : public Declared
 {
@@ -136,9 +96,11 @@ class Variable : public Declared
     /* [basic.scope.param]: it is a function's parameter */
     bool parameter() const;
 
+  protected:
+    using Declared::Declared;
+
   private:
     friend class cplusplus::SemanticAnalysis;
-    using Declared::Declared;
 };
 
 /* [class.mem]: a non-static data member, or an unnamed bit-field */
@@ -168,9 +130,11 @@ class Typedef : public Declared
         return a.id == b.id;
     }
 
+  protected:
+    using Declared::Declared;
+
   private:
     friend class cplusplus::SemanticAnalysis;
-    using Declared::Declared;
 };
 
 /* [basic.namespace] */
@@ -183,9 +147,11 @@ class Namespace : public Declared
         return a.id == b.id;
     }
 
+  protected:
+    using Declared::Declared;
+
   private:
     friend class cplusplus::SemanticAnalysis;
-    using Declared::Declared;
 };
 
 /* [basic.scope]: a namespace, class, function or block whose names are
@@ -203,9 +169,103 @@ class Scope : public Declared
         return !id;
     }
 
+  protected:
+    using Declared::Declared;
+
   private:
     friend class cplusplus::SemanticAnalysis;
-    using Declared::Declared;
+};
+
+/*
+ * An entity new_X has just made: the facts its declaration gives it are
+ * recorded through this handle.  A handle found later only answers.
+ */
+template <typename Handle> class Declaring : public Handle
+{
+  public:
+    void declare_type(QualifiedType declared) const;
+    void declare_access(Access declared) const;
+    void declare_linkage(Entity::Linkage declared) const;
+    /* [dcl.inline]; an inline namespace, [namespace.def] */
+    void declare_inline() const;
+    /* [dcl.constexpr]; immediate: [dcl.consteval] */
+    void declare_constexpr(bool immediate = false) const;
+    void define() const;
+
+  protected:
+    Declaring(SemanticAnalysis &context, EntityIndex made)
+        : Handle(context, made), writer(&context)
+    {
+    }
+    Entity &record() const;
+    SemanticAnalysis *writer{};
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+class FunctionDeclaration : public Declaring<Function>
+{
+  public:
+    void declare_exceptions(const ExceptionSpecification &declared) const;
+    /* [class.mfct.non.static]: it has `this`, qualified as written */
+    void declare_nonstatic_member(Qualifiers cv = {},
+                                  RefQualifier ref = RefQualifier::None) const;
+    /* [class.ctor], [class.dtor] */
+    void declare_special_member(Entity::SpecialMember which) const;
+    /* [over.oper] */
+    void declare_operator(PreprocessingOpOrPunc op) const;
+    void declare_operator() const;
+    void declare_explicit(bool is_explicit) const;
+    /* [dcl.fct.def.delete] */
+    void declare_deleted(bool is_deleted) const;
+    /* [special]: declared and defined by the implementation, inline */
+    void define_implicitly() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+/* a variable; a Field once declare_nonstatic_member has made it one */
+class VariableDeclaration : public Declaring<Variable>
+{
+  public:
+    void declare_nonstatic_member() const;
+    /* its number among the class's members ([class.mem]) */
+    void declare_field_number(uint32_t number) const;
+    /* [basic.stc.auto] */
+    void declare_automatic() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class TypedefDeclaration : public Declaring<Typedef>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class NamespaceDeclaration : public Declaring<Namespace>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class ScopeDeclaration : public Declaring<Scope>
+{
+  public:
+    /* [basic.scope.param], [basic.scope.temp] */
+    void declare_parameter_scope() const;
+    void declare_template_scope() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
 };
 
 } // namespace cplusplus::sema

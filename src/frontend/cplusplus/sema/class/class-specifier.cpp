@@ -312,14 +312,14 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
                 break;
         }
     }
-    EntityIndex e = new_variable(symbol_name, c);
+    const sema::VariableDeclaration e = new_variable(symbol_name, c);
     /* [impl.defects] const union { ... }; as a member: the members are
        taken as not const, so that only a program assigning one, ill-formed,
        is told apart (and an overload on a non-const reference to one) */
-    entity_table[e].type = QualifiedType::make(s.type.unqualified(), cv_none);
+    e.declare_type(QualifiedType::make(s.type.unqualified(), cv_none));
     if (in_namespace) {
-        entity_table[e].defined = true;
-        entity_table[e].linkage_of_name = Entity::Linkage::Internal;
+        e.define();
+        e.declare_linkage(Entity::Linkage::Internal);
         entity_table.add_declaration(e, n);
         entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
         /* the variable is defined here, zero-initialized
@@ -328,17 +328,17 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         return bind_anonymous_members(c, n, u);
     }
     if (in_block) {
-        entity_table[e].defined = true;
-        entity_table[e].automatic = true;
+        e.define();
+        e.declare_automatic();
         entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
         block_variables.append(e);
         return bind_anonymous_members(c, n, u);
     }
-    entity_table[e].nonstatic_member = true;
-    entity_table[e].defined = true;
-    entity_table[e].field = entity_table[c].member_count;
-    entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
-    entity_table[e].access = access;
+    e.declare_nonstatic_member();
+    e.define();
+    e.declare_field_number(entity_table[c].member_count);
+    e.declare_linkage(entity_table[c].linkage_of_name);
+    e.declare_access(access);
     entity_table.add_declaration(e, n);
     /* (a class analysed since added its members after c's) */
     make_members_contiguous(class_of(c));

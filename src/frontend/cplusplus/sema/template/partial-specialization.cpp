@@ -1252,7 +1252,8 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
             last_element(written.elements()).is(SyntaxKind::SimpleTemplateId))
             id = last_element(written.elements());
     }
-    EntityIndex scope = new_block_scope(entity_table[s.entity].enclosing);
+    const sema::ScopeDeclaration scope =
+        new_block_scope(entity_table[s.entity].enclosing);
     for (uint32_t i = 0; i < s.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(s)[i], deduced[i]);
     SubstitutionMark mark = mark_substitution();

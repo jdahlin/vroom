@@ -903,10 +903,10 @@ EntityIndex SemanticAnalysis::make_automatic_variable(EntityIndex scope,
                                                       uint32_t name,
                                                       QualifiedType type)
 {
-    EntityIndex v = new_variable(name, scope);
-    entity_table[v].type = type;
-    entity_table[v].defined = true;
-    entity_table[v].automatic = true;
+    const sema::VariableDeclaration v = new_variable(name, scope);
+    v.declare_type(type);
+    v.define();
+    v.declare_automatic();
     return v;
 }
 

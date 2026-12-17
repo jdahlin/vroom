@@ -789,11 +789,11 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
     OwnedArray<SyntaxRef> inner;
     template_head_list(form.head, inner);
     auto own = function_templates.size();
-    EntityIndex inner_scope = new_block_scope(scope);
+    const sema::ScopeDeclaration inner_scope = new_block_scope(scope);
     /* (a template parameter scope: the class an elaborated-type-specifier
        of an inner parameter declares is the enclosing namespace's,
        [basic.scope.pdecl]/7.2) */
-    entity_table[inner_scope].template_scope = true;
+    inner_scope.declare_template_scope();
     FunctionTemplate record;
     record.entity = e;
     record.name = e;

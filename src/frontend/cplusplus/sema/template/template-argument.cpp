@@ -326,7 +326,7 @@ EntityIndex SemanticAnalysis::argument_scope(
             return argument_scopes[found - 1].scope;
         }
     }
-    EntityIndex scope = new_block_scope(outer);
+    const sema::ScopeDeclaration scope = new_block_scope(outer);
     for (uint32_t i = 0; i < count; i++) {
         EntityIndex parameter = template_parameter_entities[first + i];
         if (!forwarded.empty() && forwarded[i]) {

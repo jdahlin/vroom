@@ -2488,11 +2488,11 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
             declaration, "temp.inst",
             "a variable template definition declared extern or typedef, or "
             "differing in constexpr");
-    EntityIndex e = new_variable(t.name, t.enclosing);
-    entity_table[e].type = type;
-    entity_table[e].linkage_of_name = t.linkage_of_name;
+    const sema::VariableDeclaration e = new_variable(t.name, t.enclosing);
+    e.declare_type(type);
+    e.declare_linkage(t.linkage_of_name);
     if (s.static_ || type_without_external_linkage(type))
-        entity_table[e].linkage_of_name = Entity::Linkage::Internal;
+        e.declare_linkage(Entity::Linkage::Internal);
     /* ([temp.expl.spec]/12: an explicit specialization's as declared) */
     /* ([dcl.constexpr]/1: a static data member declared constexpr is
        inline) */

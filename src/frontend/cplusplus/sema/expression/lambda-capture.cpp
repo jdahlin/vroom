@@ -61,11 +61,11 @@ EntityIndex SemanticAnalysis::make_data_member(sema::Class c, uint32_t name,
 {
     /* (a class analysed since added its members after c's) */
     make_members_contiguous(c);
-    EntityIndex e = new_variable(name, c);
-    entity_table[e].type = type;
-    entity_table[e].nonstatic_member = true;
-    entity_table[e].defined = true;
-    entity_table[e].field = entity_table[c].member_count;
+    const sema::VariableDeclaration e = new_variable(name, c);
+    e.declare_type(type);
+    e.declare_nonstatic_member();
+    e.define();
+    e.declare_field_number(entity_table[c].member_count);
     class_members.append(e);
     entity_table[c].member_count++;
     return e;

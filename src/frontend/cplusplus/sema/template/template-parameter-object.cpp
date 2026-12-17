@@ -291,16 +291,16 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    EntityIndex e = new_variable(0, {});
+    const sema::VariableDeclaration e = new_variable(0, {});
     Entity &x = entity_table[e];
-    x.type = constant;
-    x.constexpr_ = true;
-    x.defined = true;
+    e.declare_type(constant);
+    e.declare_constexpr();
+    e.define();
     x.definition = node;
-    x.linkage_of_name = Entity::Linkage::External;
+    e.declare_linkage(Entity::Linkage::External);
     if (type_without_external_linkage(type, true, true) ||
         names_internal_object(node))
-        x.linkage_of_name = Entity::Linkage::Internal;
+        e.declare_linkage(Entity::Linkage::Internal);
     entity_table.edit(x).template_parameter_object = true;
     parameter_objects.append(e);
     return e;

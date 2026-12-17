@@ -547,9 +547,9 @@ void SemanticAnalysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        EntityIndex e = new_variable(name, scope);
-        entity_table[e].type = parameter.type;
-        entity_table[e].automatic = true;
+        const sema::VariableDeclaration e = new_variable(name, scope);
+        e.declare_type(parameter.type);
+        e.declare_automatic();
         if (parameter.pack_name) {
             pack.append(e);
             pack_name = parameter.pack_name;

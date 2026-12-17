@@ -278,9 +278,9 @@ void SemanticAnalysis::bind_guide_member_types(SyntaxRef definition,
                     AnalysisResult::WellFormed &&
                 ds.typedef_ && ds.type.unqualified()) {
                 uint32_t td_name = tokens.identifier(declared_name.token());
-                EntityIndex td = new_typedef(td_name, scope);
-                entity_table[td].type = ds.type;
-                entity_table[td].defined = true;
+                const sema::TypedefDeclaration td = new_typedef(td_name, scope);
+                td.declare_type(ds.type);
+                td.define();
                 entity_table.bind(scope, td_name, td);
             }
             unsupported.resize(u);

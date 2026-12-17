@@ -1038,7 +1038,7 @@ void SemanticAnalysis::stand_in_packs(SyntaxRef n,
         if (!pack || pack_depends(pack))
             continue;
         if (!substituted_pack_type) {
-            EntityIndex e = new_typedef(0, 0);
+            const sema::TypedefDeclaration e = new_typedef(0, 0);
             substituted_pack_type =
                 type_table.of_entity(Type::Kind::TemplateParameter, e);
         }

@@ -1421,7 +1421,7 @@ void SemanticAnalysis::record_renamed_parameters(
     for (const RenamedMemberDefinition &d : renamed_member_definitions)
         if (d.definition == o.definition && d.member_of == x.specialization)
             return;
-    EntityIndex scope =
+    const sema::ScopeDeclaration scope =
         new_block_scope(entity_table[x.template_entity].enclosing);
     auto parameters =
         template_parameter_entities.run(o.first_parameter, of.parameter_count);
@@ -1576,7 +1576,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         while (scope_parent &&
                entity_table[scope_parent].kind == Entity::Kind::ClassType)
             scope_parent = entity_table[scope_parent].enclosing;
-    EntityIndex scope = new_block_scope(scope_parent);
+    const sema::ScopeDeclaration scope = new_block_scope(scope_parent);
     /* [temp.local]/1, [basic.scope.temp]/1: the definition's own parameter
        names ([impl.clang] clang does not find the class's, if they differ) */
     uint32_t names = o.first_parameter;

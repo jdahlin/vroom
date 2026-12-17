@@ -2996,12 +2996,12 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     FunctionContext outer = std::move(function_state);
     EntityIndex outer_scope = current_scope;
     function_state = FunctionContext();
-    EntityIndex this_object_entity = new_variable(0, owner);
-    entity_table[this_object_entity].type = QualifiedType::make(
+    const sema::VariableDeclaration this_object_entity = new_variable(0, owner);
+    this_object_entity.declare_type(QualifiedType::make(
         type_table.pointer_to(QualifiedType::make(
             entity_table[owner].type.unqualified(), cv_none)),
-        cv_none);
-    entity_table[this_object_entity].automatic = true;
+        cv_none));
+    this_object_entity.declare_automatic();
     function_state.this_entity = this_object_entity;
     function_state.this_class = class_or_none(owner);
     current_scope = owner;

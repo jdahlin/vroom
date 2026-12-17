@@ -2114,7 +2114,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
 
 EntityIndex SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
 {
-    EntityIndex s = new_block_scope(current_scope);
+    const sema::ScopeDeclaration s = new_block_scope(current_scope);
     entity_table[s].conflicts = conflicts;
     entity_table[s].parameter_scope = parameters;
     current_scope = s;
