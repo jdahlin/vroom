@@ -26,10 +26,6 @@ inline uint32_t FunctionType::parameter_count() const
 {
     return record().parameter_count;
 }
-inline FunctionType Function::signature() const
-{
-    return analysis->signature(id);
-}
 inline bool FunctionType::variadic() const
 {
     return record().variadic;

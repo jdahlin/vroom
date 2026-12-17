@@ -2737,6 +2737,8 @@ struct MemberTail {
 
 } // namespace cplusplus
 
+#include "frontend/cplusplus/sema/declared-type.h"
+#include "frontend/cplusplus/sema/scope-type.h"
 #include "frontend/cplusplus/sema/class-type.h"
 #include "frontend/cplusplus/sema/compound-type.h"
 
@@ -2886,7 +2888,7 @@ class SemanticAnalysis
     Optional<sema::Class> as_class(EntityIndex e) const;
     /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
-    /* the other handles (sema/declared-type.h) */
+    /* the other handles (sema/function.h, variable.h, ...) */
     Optional<sema::Function> as_function(EntityIndex e) const;
     sema::Function function_of(EntityIndex e) const;
     Optional<sema::Variable> as_variable(EntityIndex e) const;
@@ -12302,9 +12304,23 @@ struct AbiNames {
 
 } // namespace cplusplus
 
-#endif
-
-/* sema::Class is complete wherever the analysis is: its functions take it */
-#include "frontend/cplusplus/sema/class.h"
+/* the handles, a header per kind of declaration, complete wherever the
+   analysis is */
 #include "frontend/cplusplus/sema/declared.h"
+#include "frontend/cplusplus/sema/scope.h"
+#include "frontend/cplusplus/sema/function.h"
+#include "frontend/cplusplus/sema/variable.h"
+#include "frontend/cplusplus/sema/field.h"
+#include "frontend/cplusplus/sema/typedef.h"
+#include "frontend/cplusplus/sema/namespace.h"
+#include "frontend/cplusplus/sema/enumerator.h"
+#include "frontend/cplusplus/sema/structured-binding.h"
+#include "frontend/cplusplus/sema/pack.h"
+#include "frontend/cplusplus/sema/dependent.h"
+#include "frontend/cplusplus/sema/template.h"
+#include "frontend/cplusplus/sema/specialization.h"
+#include "frontend/cplusplus/sema/class.h"
+#include "frontend/cplusplus/sema/enum.h"
 #include "frontend/cplusplus/sema/compound.h"
+
+#endif

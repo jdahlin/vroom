@@ -131,4 +131,44 @@ inline Access Enum::access() const
 }
 } // namespace cplusplus::sema
 
+namespace cplusplus::sema
+{
+
+/* an enumeration being declared; sema::Enum answers for one */
+class Enumeration : public Declared
+{
+  public:
+    Enumeration() = default;
+    friend bool operator==(Enumeration a, Enumeration b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+class EnumerationDeclaration : public Declaring<Enumeration>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+} // namespace cplusplus::sema
+
+namespace cplusplus
+{
+
+inline sema::EnumerationDeclaration
+SemanticAnalysis::new_enumeration(uint32_t name, sema::Scope scope)
+{
+    return {*this, entity_table.make(Entity::Kind::Enumeration, name, scope)};
+}
+
+} // namespace cplusplus
+
 #endif

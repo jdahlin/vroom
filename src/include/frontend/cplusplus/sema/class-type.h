@@ -221,14 +221,6 @@ class Class : public Declared
   private:
 };
 
-/* a class new_class has just made */
-class ClassDeclaration : public Declaring<Class>
-{
-  private:
-    friend class cplusplus::SemanticAnalysis;
-    using Declaring::Declaring;
-};
-
 } // namespace cplusplus::sema
 
 #endif

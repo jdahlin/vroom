@@ -1,0 +1,69 @@
+/*
+ * sema/scope-type.h: the type sema::Scope, ahead of SemanticAnalysis, which holds the
+ * current one by value.  Inline definitions in sema/scope.h.
+ */
+#ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_SCOPE_TYPE_H
+#define VCC_FRONTEND_CPLUSPLUS_SEMA_SCOPE_TYPE_H
+
+#include "frontend/cplusplus/sema/declared-type.h"
+
+namespace cplusplus::sema
+{
+
+/* [basic.scope]: a namespace, class, function or block whose names are
+   looked up; index 0 is the global namespace */
+class Scope : public Declared
+{
+  public:
+    Scope() = default;
+    friend bool operator==(Scope a, Scope b)
+    {
+        return a.id == b.id;
+    }
+    bool global() const
+    {
+        return !id;
+    }
+    /* a default-constructed one is the global scope: nothing here reads
+       the context for it */
+    /* the scope this one is declared in; of the global scope, itself */
+    Scope parent() const;
+    /* [basic.scope.namespace], the global scope included */
+    bool namespace_scope() const;
+    /* [basic.scope.class] */
+    bool class_scope() const;
+    /* this namespace scope, or the innermost namespace enclosing it */
+    Scope innermost_namespace() const;
+    /* [namespace.def]/7: this scope, or where it is an inline namespace the
+       nearest one enclosing it that is not */
+    Scope outside_inline_namespaces() const;
+    bool inline_namespace() const;
+    /* whether inner is this scope or one nested in it */
+    bool encloses(Scope inner) const;
+    /* [basic.link]/4 */
+    bool within_unnamed_namespace() const;
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    friend class Namespace;
+    friend class Class;
+};
+
+class ScopeDeclaration : public Declaring<Scope>
+{
+  public:
+    /* [basic.scope.param], [basic.scope.temp] */
+    void declare_parameter_scope() const;
+    void declare_template_scope() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+} // namespace cplusplus::sema
+
+#endif

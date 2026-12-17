@@ -6,6 +6,8 @@
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_CLASS_H
 
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/field.h"
+#include "frontend/cplusplus/sema/function.h"
 
 namespace cplusplus::sema
 {
@@ -282,6 +284,35 @@ inline Optional<sema::Class> SemanticAnalysis::as_class(QualifiedType t) const
     if (r.kind != Type::Kind::ClassType)
         return {};
     return as_class(r.entity);
+}
+
+} // namespace cplusplus
+
+namespace cplusplus::sema
+{
+
+/* a class new_class has just made */
+class ClassDeclaration : public Declaring<Class>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+inline Class::operator Scope() const
+{
+    return {*analysis, id};
+}
+
+} // namespace cplusplus::sema
+
+namespace cplusplus
+{
+
+inline sema::ClassDeclaration SemanticAnalysis::new_class(uint32_t name,
+                                                          sema::Scope scope)
+{
+    return {*this, entity_table.make(Entity::Kind::ClassType, name, scope)};
 }
 
 } // namespace cplusplus
