@@ -547,8 +547,8 @@ struct IfValue {
 VPRIV void *address_space_reserve(size_t n);
 static inline int unsigned_format(char *b, unsigned long long v);
 /* next-token.c */
-VPRIV int token_spelling_equals(const lex::File *f, const lex::Token *v,
-                                const char *s);
+VPRIV bool token_spelling_equals(const lex::File *f, const lex::Token *v,
+                                 const char *s);
 VPRIV void header_cache_mode_set(pp::Context *p, int mode);
 /* file.c */
 extern std::atomic<size_t> shared_region_used;

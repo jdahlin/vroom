@@ -229,7 +229,7 @@ static void alternative_token_replace(pp::Ptok *t)
 VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
                                         uint32_t loc)
 {
-    if (!p->options->cxx)
+    if (!p->options->cxx || p->options->no_operator_names)
         return false;
     const AlternativeToken *a = pp::alternative_token_find(id);
     if (!a)
@@ -243,7 +243,8 @@ static void if_token_advance(pp::IfEvaluation *e)
 {
     e->previous_location = e->lookahead.loc;
     pp::token_expanded_next(e->p, &e->lookahead);
-    if (e->p->options->cxx && e->lookahead.kind == lex::LexTokenIdentifier)
+    if (e->p->options->cxx && !e->p->options->no_operator_names &&
+        e->lookahead.kind == lex::LexTokenIdentifier)
         pp::alternative_token_replace(&e->lookahead);
 }
 

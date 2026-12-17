@@ -2279,6 +2279,8 @@ static bool raw_string_next(const char *s, size_t n, size_t *i, size_t *from,
                     *i = end;
                     return true;
                 }
+                *i = bad; /* not scanned again from inside */
+                continue;
             }
             /* a digit separator does not start a character literal */
             if (s[q] >= '0' && s[q] <= '9')
@@ -2298,7 +2300,7 @@ static bool raw_string_next(const char *s, size_t n, size_t *i, size_t *from,
     return false;
 }
 
-const lex::File *file_trigraphs_replace(const lex::File *f)
+const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings)
 {
     static constexpr char from[] = "=/'()!<>-", to[] = "#\\^[]|{}~";
     const char *s = f->src,
@@ -2317,7 +2319,7 @@ const lex::File *file_trigraphs_replace(const lex::File *f)
     b = static_cast<char *>(lex::region_allocate(n + 128));
     size_t scan = 0, raw = n, raw_to = n;
 
-    if (memmem(s, n, "R\"", 2))
+    if (raw_strings && memmem(s, n, "R\"", 2))
         lex::raw_string_next(s, n, &scan, &raw, &raw_to);
     for (size_t i = 0; i < n; i++) {
         const char *t = nullptr;

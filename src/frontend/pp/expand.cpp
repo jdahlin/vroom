@@ -684,6 +684,11 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
                 i += pp::ucn_length(s, n, i) - 1;
                 continue;
             }
+            /* a digit separator, kept in the spelling */
+            if (c == '\'' && i + 1 < n &&
+                pp::character_is_identifier(
+                    static_cast<unsigned char>(s[i + 1])))
+                continue;
             if (!pp::character_is_identifier(c) && c != '.')
                 return -1;
         }
@@ -867,6 +872,8 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
                        (ngs ? lex::LexTokenFlagSpaceBefore : 0) |
                        pp::PpTokenFlagFromMacro;
             ngs = false;
+            if (cur->kind != lex::LexTokenHashHash)
+                owed = false;
             continue;
         }
         before_nonempty = p->scratch_token_count > base &&
@@ -888,6 +895,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
                        lex::LexTokenFlagSpaceBefore)) |
                     (ngs ? lex::LexTokenFlagSpaceBefore : 0);
                 ngs = false;
+                owed = false;
             }
             continue;
         }
@@ -968,6 +976,8 @@ static void scratch_tokens_paste(pp::Context *p, size_t base)
             }
             r2 = pp::paste_tokens(p, &cur, &p->scratch_tokens[i + 1]);
             cur = r2;
+            if (cur.kind == lex::LexTokenHashHash)
+                cur.flags |= pp::PpTokenFlagNoPaste;
             i += 2;
         }
         p->scratch_tokens[w++] = cur;
@@ -988,7 +998,8 @@ static bool placemarker_at(const pp::Macro *m, const pp::MacroArguments *a,
         uint32_t k = m->parameter_indices[j];
         int64_t next = j + 2 * step;
 
-        if (!k || a->lengths[k - 1])
+        if (!k || a->lengths[k - 1] ||
+            (j > 0 && body[j - 1].kind == lex::LexTokenHash))
             return false;
         if (next < from || next >= to ||
             body[j + step].kind != lex::LexTokenHashHash)
@@ -1033,8 +1044,8 @@ static uint32_t va_opt_expand(pp::Context *p, const pp::Macro *m,
         if (m->flags & pp::PpMacroFlagPaste)
             pp::scratch_tokens_paste(p, start);
         /* a placemarker at either end: the outer ## has nothing to paste */
-        if (!str && before && pp::placemarker_at(m, a, b, 1, b, e) &&
-            start > base &&
+        if (!str && before && p->scratch_token_count > start &&
+            pp::placemarker_at(m, a, b, 1, b, e) && start > base &&
             pp::paste_operator_is(&p->scratch_tokens[start - 1])) {
             size_t n = p->scratch_token_count - start;
 
@@ -1043,8 +1054,9 @@ static uint32_t va_opt_expand(pp::Context *p, const pp::Macro *m,
             p->scratch_token_count--;
             start--;
         }
-        if (!str && e + 1 < to && body[e + 1].kind == lex::LexTokenHashHash &&
-            e > b && pp::placemarker_at(m, a, e - 1, -1, b, e))
+        if (!str && p->scratch_token_count > start && e + 1 < to &&
+            body[e + 1].kind == lex::LexTokenHashHash && e > b &&
+            pp::placemarker_at(m, a, e - 1, -1, b, e))
             trailing_placemarker = true;
     }
     if (str) {

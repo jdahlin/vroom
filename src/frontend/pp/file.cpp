@@ -51,8 +51,8 @@ VPRIV const char *shared_base()
         .load(std::memory_order_acquire);
 }
 
-VPRIV int token_spelling_equals(const lex::File *f, const lex::Token *v,
-                                const char *s)
+VPRIV bool token_spelling_equals(const lex::File *f, const lex::Token *v,
+                                 const char *s)
 {
     size_t n = strlen(s);
 

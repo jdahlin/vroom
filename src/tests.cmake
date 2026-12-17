@@ -20,17 +20,28 @@ endforeach()
 # C++ phases 1 to 4 as clang's (trigraphs, raw strings, separators, alternative tokens)
 add_test(NAME driver-preprocess-cxx COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
 set_tests_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
-  "\\?\\?=define replaced 1\nlong big = 1'000'000;\nconst char \\*raw = R\"x\\(\\?\\?=\\)x\";\nint attribute = 201907L;")
+  "\\?\\?=define replaced 1\nlong big = 1'000'000\;\nconst char \\*raw = R\"x\\(\\?\\?=\\)x\"\;\nint attribute = 201907L;")
 # C++20's module and import directives in the C preprocessor
 add_test(NAME driver-preprocess-cxx-module COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
 set_tests_properties(driver-preprocess-cxx-module PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
-  "^__preprocessed_module;\nexport __preprocessed_module foo\\.bar:part;\n__preprocessed_import baz;\nexport __preprocessed_import :other;\n__preprocessed_import <h\\.h>;\nint module = 1, import = 2;\nmodule qq;\nexport\nimport x;\n$")
+  "__preprocessed_module\;\nexport __preprocessed_module foo\\.bar:part\;\n__preprocessed_import baz\;\nexport __preprocessed_import :other\;\n__preprocessed_import <h\\.h>\;\nint module = 1, import = 2\;\nmodule qq\;\nexport\nimport x\;\n$")
+# ... and they succeed (PASS_REGULAR_EXPRESSION ignores the exit status)
+add_test(NAME driver-preprocess-cxx-status COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
+add_test(NAME driver-preprocess-cxx-module-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
+set_tests_properties(driver-preprocess-cxx-status driver-preprocess-cxx-module-status PROPERTIES LABELS fast)
 add_test(NAME driver-preprocess-cxx-operator-name COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-operator-name.cpp)
 set_tests_properties(driver-preprocess-cxx-operator-name PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "'and'.*'or'.*'not'.*'xor'")
 add_test(NAME driver-preprocess-cxx-errors COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-errors.cpp)
 set_tests_properties(driver-preprocess-cxx-errors PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "missing '\\(' following.*cannot appear at start.*cannot be nested.*expected end of line.*parenthesized identifier")
+add_test(NAME driver-preprocess-cxx-paste COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
+set_tests_properties(driver-preprocess-cxx-paste PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
+  "int x = 1'000\;\n\"foo bar-Bz\"\na ## b\nb\nint not_is_a_name\;\n$")
+add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/v++ -E -P -xc -std=c17 ${SRC}/test/driver/preprocess-cxx-trigraph.c)
+set_tests_properties(driver-preprocess-c-trigraph PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "\\(#\\)")
+add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
+set_tests_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
 add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
 set_tests_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")

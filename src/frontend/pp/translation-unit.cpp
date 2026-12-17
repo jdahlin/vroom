@@ -190,7 +190,7 @@ pp::Context *pp_open(const pp::Opts *o)
     if (o->main_src) {
         mf = pp::stdin_file_lex(p, o);
         if (o->trigraphs)
-            mf = lex::file_trigraphs_replace(mf);
+            mf = lex::file_trigraphs_replace(mf, o->cxx != 0);
         if (o->c89)
             mf = lex::file_c89_convert(mf);
         if (o->no_digraphs)

@@ -145,6 +145,9 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.fatal_continue = !job->emit_assembly && !job->object_mode &&
                                      !job->syntax_only && !job->layout_checks &&
                                      !job->token_hash;
+    for (int i = 0; i < job->cxx_argument_count; i++)
+        if (!strcmp(job->cxx_arguments[i], "-fno-operator-names"))
+            job->pp_options.no_operator_names = 1;
     if (job->trigraphs >= 0) {
         job->pp_options.trigraphs = job->trigraphs;
     } else {
