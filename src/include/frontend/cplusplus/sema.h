@@ -2733,6 +2733,7 @@ struct MemberTail {
 } // namespace cplusplus
 
 #include "frontend/cplusplus/sema/class-type.h"
+#include "frontend/cplusplus/sema/compound-type.h"
 
 namespace cplusplus
 {
@@ -2933,6 +2934,12 @@ class SemanticAnalysis
     Optional<sema::DependentWritten> as_dependent_written(EntityIndex e) const;
     sema::DependentWritten dependent_written_of(EntityIndex e) const;
     Optional<sema::Scope> as_scope(EntityIndex e) const;
+    Optional<sema::FunctionType> as_function_type(QualifiedType t) const;
+    Optional<sema::PointerType> as_pointer_type(QualifiedType t) const;
+    Optional<sema::ReferenceType> as_reference_type(QualifiedType t) const;
+    Optional<sema::ArrayType> as_array_type(QualifiedType t) const;
+    Optional<sema::MemberPointerType>
+    as_member_pointer_type(QualifiedType t) const;
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */
@@ -12271,3 +12278,4 @@ struct AbiNames {
 /* sema::Class is complete wherever the analysis is: its functions take it */
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/declared.h"
+#include "frontend/cplusplus/sema/compound.h"
