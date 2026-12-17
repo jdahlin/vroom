@@ -484,7 +484,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        to ADL: the function chosen, resolve_call / call_function) */
     if (x.kind == Entity::Kind::Function &&
         ((!x.details().next_overload && t != overloaded_callee) || chosen)) {
-        VTRY(r, deleted_use(t, e));
+        VTRY(r, deleted_use(t, function_of(e)));
     }
     if (x.kind == Entity::Kind::Variable) {
         VTRY(r, unavailable_use(t, e));
@@ -1217,7 +1217,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     complete_static_member_array(e);
     const Entity &x = entity_table[e];
     if (x.kind == Entity::Kind::Function && !x.details().next_overload) {
-        VTRY(r, deleted_use(t, e));
+        VTRY(r, deleted_use(t, function_of(e)));
     }
     if (contains_placeholder(x.type)) {
         VTRY(r, undeduced_use(t, e));

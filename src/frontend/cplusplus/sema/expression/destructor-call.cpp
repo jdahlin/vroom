@@ -146,7 +146,7 @@ AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
     destructor = c.destructor();
     if (!destructor)
         return AnalysisResult::WellFormed;
-    return deleted_use(at, destructor);
+    return deleted_use(at, function_of(destructor));
 }
 
 /*

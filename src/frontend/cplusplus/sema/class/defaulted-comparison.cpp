@@ -46,7 +46,7 @@ bool SemanticAnalysis::defaulted_equality_declared(sema::Class c, uint32_t name,
            (parameters[0] == object || parameters[0] == reference);
 }
 
-void SemanticAnalysis::note_defaulted_equality(sema::Class c, EntityIndex f)
+void SemanticAnalysis::note_defaulted_equality(sema::Class c, sema::Function f)
 {
     CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
     /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
@@ -632,7 +632,7 @@ bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
  * another function.
  */
 Optional<sema::Class>
-SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
+SemanticAnalysis::defaulted_comparison_class(sema::Function f)
 {
     const Entity &e = entity_table[f];
     if (e.name != operator_name(PreprocessingOpOrPunc::EqualEqual) &&
@@ -666,9 +666,9 @@ SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
  * [class.eq]/1: == has the declared return type bool.  Of f, defaulted
  * outside its class c (n).
  */
-AnalysisResult SemanticAnalysis::defaulted_comparison_signature(SyntaxRef n,
-                                                                EntityIndex f,
-                                                                sema::Class c)
+AnalysisResult
+SemanticAnalysis::defaulted_comparison_signature(SyntaxRef n, sema::Function f,
+                                                 sema::Class c)
 {
     const Entity &e = entity_table[f];
     const struct Type &t = type_table[e.type.unqualified()];

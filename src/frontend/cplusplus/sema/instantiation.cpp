@@ -406,8 +406,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
 
 /* [temp.inst]/4: queue or instantiate the definition of a function template
    specialization when it is odr-used outside an unevaluated operand. */
-AnalysisResult SemanticAnalysis::need_specialization_definition(SyntaxRef at,
-                                                                EntityIndex f)
+AnalysisResult
+SemanticAnalysis::need_specialization_definition(SyntaxRef at, sema::Function f)
 {
     if (!entity_table[f].instantiation || unevaluated)
         return AnalysisResult::WellFormed;
@@ -2219,7 +2219,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 size_t unsupported_before = unsupported.size();
                 AnalysisResult r = analyse_any_function_body(
                     b.body, b.body.function_definition().function_body());
-                (void)defer_unsupported_body(b.body, b.function,
+                (void)defer_unsupported_body(b.body, function_of(b.function),
                                              unsupported_before, r);
                 leave_instantiation(context);
                 progress = true;
@@ -2807,7 +2807,7 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
 }
 
 void SemanticAnalysis::instantiations_specializing(
-    EntityIndex f, OwnedArray<uint32_t> &out) const
+    sema::Function f, OwnedArray<uint32_t> &out) const
 {
     out.clear();
     instantiations_by_specialization.update(
@@ -2816,10 +2816,10 @@ void SemanticAnalysis::instantiations_specializing(
     late_specializations_by_entity.update(
         late_specializations,
         [](const LateSpecialization &l) { return l.specialization; });
-    for (uint32_t i = instantiations_by_specialization.first(f); i;
+    for (uint32_t i = instantiations_by_specialization.first(f.index()); i;
          i = instantiations_by_specialization.after(i))
         out.append(i - 1);
-    for (uint32_t i = late_specializations_by_entity.first(f); i;
+    for (uint32_t i = late_specializations_by_entity.first(f.index()); i;
          i = late_specializations_by_entity.after(i))
         out.append(late_specializations[i - 1].index);
     std::sort(out.begin(), out.begin() + out.size(),

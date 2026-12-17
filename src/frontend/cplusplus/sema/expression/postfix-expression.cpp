@@ -2644,7 +2644,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            is a failure (a requires-expression's): elsewhere the call of a
            template's definition may not be resolved yet */
         if (substituting) {
-            VTRY(du, deleted_use(semantics[f.node].at, set[0]));
+            VTRY(du, deleted_use(semantics[f.node].at, function_of(set[0])));
         } else {
             VTRY(du, unavailable_use(semantics[f.node].at, set[0]));
         }
@@ -3782,7 +3782,7 @@ AnalysisResult SemanticAnalysis::template_call(
                function is overloaded, it is referenced only if the
                function is selected by overload resolution." */
             EntityIndex c = candidates[chosen].function;
-            VTRY_SET(r, deleted_use(name, c));
+            VTRY_SET(r, deleted_use(name, function_of(c)));
             r = with_value(overloaded_callee, name,
                            [&] { return named_entity(name, c, f); });
             return r;
@@ -3901,7 +3901,7 @@ AnalysisResult SemanticAnalysis::template_call(
            (std::ranges::swap's poison pill) */
         if (substituting && specialization &&
             entity_table[specialization].deleted) {
-            VTRY(referred, deleted_use(name, specialization));
+            VTRY(referred, deleted_use(name, function_of(specialization)));
         }
     }
     /* [dcl.fct.def.delete]/2: the specialization chosen, in a substitution
@@ -3914,7 +3914,7 @@ AnalysisResult SemanticAnalysis::template_call(
                 .at_index(entity_table[specialization].instantiation.index())
                 .explicit_specialization;
     if (substituting || written_specialization) {
-        VTRY(deleted, deleted_use(name, specialization));
+        VTRY(deleted, deleted_use(name, function_of(specialization)));
     } else if (specialization) {
         /* [ext:gnu_attributes] a call of an unavailable specialization */
         VTRY(unavailable, unavailable_use(name, specialization));
@@ -3959,7 +3959,7 @@ static bool callee_is_qualified(SyntaxRef n)
  * with its corresponding argument."  The call of f, its function chosen.
  */
 AnalysisResult
-SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, EntityIndex f,
+SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, sema::Function f,
                                 const OwnedArray<ExpressionMeaning> &arguments,
                                 ExpressionMeaning &m)
 {
@@ -4075,7 +4075,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
             tokens.pp.identifier_spelling(written - 1, &length);
             /* (__builtin_operator_delete's 25 characters) */
             bool deallocation = length == 25;
-            if (!usual_global_allocation(called, deallocation))
+            if (!usual_global_allocation(function_of(called), deallocation))
                 return ill_formed(n,
                                   "__builtin_operator_new and "
                                   "__builtin_operator_delete call a usual "
@@ -4092,20 +4092,21 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     /* [over.match.viable]/3: the only function of its name is no more
        viable with its constraints unsatisfied */
     if (called && entity_table[called].trailing_requires &&
-        constraint_unsatisfied_now(called))
+        constraint_unsatisfied_now(function_of(called)))
         return ill_formed(n,
                           "overload resolution fails when there is no viable "
                           "function, and the invocation is ill-formed",
                           "over.match.viable");
     size_t defaults = 0;
     if (called)
-        defaults = visible_default_arguments(called);
+        defaults = visible_default_arguments(function_of(called));
     bool by_argument_dependence =
         called && !operator_expression && !callee_through_using &&
         !entity_table[called].unknown_defaults &&
-        defaults_unknown_here(called) &&
-        argument_dependent_defaults(n, called, early, defaults);
-    if (called && !by_argument_dependence && defaults_unknown_here(called) &&
+        defaults_unknown_here(function_of(called)) &&
+        argument_dependent_defaults(n, function_of(called), early, defaults);
+    if (called && !by_argument_dependence &&
+        defaults_unknown_here(function_of(called)) &&
         arguments.size() < count &&
         !(entity_table[called].details().unknown_defaults_through &&
           arguments.size() >=
@@ -4139,7 +4140,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     if (called && entity_table[called].kind == Entity::Kind::Function &&
         entity_table[called].deleted && !entity_table[called].instantiation &&
         (substituting || function_state.active)) {
-        VTRY(referred, deleted_use(n.first_token(), called));
+        VTRY(referred, deleted_use(n.first_token(), function_of(called)));
     }
     /* [expr.call]/7: "When a function is called, the type of any parameter
        shall not be a class type that is either incomplete or abstract." */
@@ -4332,8 +4333,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         dispatched = operator_expression || !callee_is_qualified(n);
     if (called) {
         VTRY(dq,
-             diagnose_if_call(n.first_token(), called, argument_nodes.data(),
-                              argument_nodes.size()));
+             diagnose_if_call(n.first_token(), function_of(called),
+                              argument_nodes.data(), argument_nodes.size()));
     }
     uint8_t virtual_call = 0;
     if (dispatched)

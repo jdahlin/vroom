@@ -593,13 +593,15 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
        ctor-initializer and = default are not analysed yet */
     auto body = definition.function_body();
     if (body.deleted())
-        return deleted_definition(n, f);
+        return deleted_definition(n, function_of(f));
     if (body.defaulted()) {
         /* [class.compare.default]/1: a comparison operator function of
            class C defaulted outside it: a member of C, or a friend of C
            whose first parameter is const C& or C */
-        if (Optional<sema::Class> c = defaulted_comparison_class(f)) {
-            VTRY(signature, defaulted_comparison_signature(n, f, c.value()));
+        if (Optional<sema::Class> c =
+                defaulted_comparison_class(function_of(f))) {
+            VTRY(signature,
+                 defaulted_comparison_signature(n, function_of(f), c.value()));
             ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
                                                         c);
             last_declared = f;
@@ -620,7 +622,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
                               "a defaulted comparison operator function "
                               "shall be a member or a friend of its class",
                               "class.compare.default");
-        return defaulted_assignment_definition(n, f);
+        return defaulted_assignment_definition(n, function_of(f));
     }
     /* [class.base.init]/1: a ctor-initializer is in the definition of a
        constructor ([dcl.fct.def.general]/1's grammar allows it to any) */
@@ -631,11 +633,12 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
-    if (postponable && postpone_inline_definition(n, f))
+    if (postponable && postpone_inline_definition(n, function_of(f)))
         return AnalysisResult::WellFormed;
     size_t unsupported_before = unsupported.size();
     AnalysisResult result = analyse_any_function_body(n, body);
-    return defer_unsupported_body(n, f, unsupported_before, result);
+    return defer_unsupported_body(n, function_of(f), unsupported_before,
+                                  result);
 }
 
 /*
@@ -644,7 +647,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
  * (queue_body_until_used); most never are.  An error in an unused one is
  * not diagnosed; the main file's are analysed where they are.
  */
-bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
+bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, sema::Function f)
 {
     Entity &x = entity_table[f];
     if (!x.inline_ || x.constexpr_ || x.placeholder_return || x.virtual_ ||
@@ -679,7 +682,7 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
  * hundreds of them over the __builtin_ia32_ functions vcc has no rules for.
  */
 AnalysisResult SemanticAnalysis::defer_unsupported_body(SyntaxRef n,
-                                                        EntityIndex f,
+                                                        sema::Function f,
                                                         size_t before,
                                                         AnalysisResult r)
 {

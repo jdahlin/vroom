@@ -133,14 +133,14 @@ void walk_constexpr_body(const SemanticTree &tree, SemanticIndex n,
 /* [temp.inst]/4: an instantiated function nobody is known to use needs
    nothing yet: what its body needs waits for its own use (the caller
    restores needs_deferred_by) */
-void SemanticAnalysis::defer_needs_of_instantiated_body(EntityIndex f)
+void SemanticAnalysis::defer_needs_of_instantiated_body(sema::Function f)
 {
     /* (a body analysed while another's needs wait, an instantiation that
        body asked for: its needs are its own function's, which may be
        needed without the other, emitted_functions_needed) */
     bool defer = defer_next_body_needs || needs_deferred_by;
     defer_next_body_needs = false;
-    if (!defer || !f)
+    if (!defer || !f.index())
         return;
     if (!entity_table[f].member_definition_needed && !entity_table[f].virtual_)
         needs_deferred_by = f;
@@ -155,7 +155,7 @@ void SemanticAnalysis::defer_needs_of_instantiated_body(EntityIndex f)
  * attributes before the body; the lowering gives them to the symbol.
  */
 void SemanticAnalysis::record_target_features(SyntaxRef definition,
-                                              EntityIndex f, TokenIndex body)
+                                              sema::Function f, TokenIndex body)
 {
     TokenIndex first = definition.first_token();
     uint32_t pragma = tokens.target_pragma_at(first);
@@ -275,14 +275,15 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
         }
     }
     if (f)
-        record_target_features(definition, f, first_token(compound));
+        record_target_features(definition, function_of(f),
+                               first_token(compound));
     size_t before = unsupported.size();
     ScopedValue<EntityIndex> deferring(needs_deferred_by, needs_deferred_by);
-    defer_needs_of_instantiated_body(f);
+    defer_needs_of_instantiated_body(function_of(f));
     AnalysisResult result =
         analyse_function_body_of(definition, compound, ctor_init, handlers);
     if (f) {
-        AnalysisResult uses = resolve_not_odr_usable_uses(f);
+        AnalysisResult uses = resolve_not_odr_usable_uses(function_of(f));
         if (result == AnalysisResult::WellFormed)
             result = uses;
     }
@@ -880,7 +881,8 @@ void SemanticAnalysis::require_parameter_destructors(const uint32_t *parameters,
 
 /* the definition of a function analysis makes itself
    (synthesized_function): analysed as a function of its own */
-void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
+void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s,
+                                         sema::Function f,
                                          QualifiedType returns,
                                          QualifiedType this_type)
 {

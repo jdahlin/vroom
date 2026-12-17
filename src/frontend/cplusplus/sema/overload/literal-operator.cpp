@@ -337,8 +337,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 SemanticNode::Kind::PredefinedName, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
             arguments.append(str);
-            AnalysisResult rr =
-                call_function(current_declaration, t, raw, arguments, m);
+            AnalysisResult rr = call_function(current_declaration, t,
+                                              function_of(raw), arguments, m);
             if (rr == AnalysisResult::WellFormed)
                 used(t, raw);
             return rr;
@@ -448,8 +448,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         chosen = set[index];
     }
     /* the call's node is the literal's own: its first token */
-    AnalysisResult r =
-        call_function(current_declaration, t, chosen, arguments, m);
+    AnalysisResult r = call_function(current_declaration, t,
+                                     function_of(chosen), arguments, m);
     if (r == AnalysisResult::WellFormed)
         used(t, chosen);
     return r;
@@ -491,8 +491,8 @@ AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(argument);
     /* the call's node is the literal's own: its first token */
-    AnalysisResult r =
-        call_function(current_declaration, t, chosen, arguments, m);
+    AnalysisResult r = call_function(current_declaration, t,
+                                     function_of(chosen), arguments, m);
     if (r == AnalysisResult::WellFormed)
         used(t, chosen);
     return r;

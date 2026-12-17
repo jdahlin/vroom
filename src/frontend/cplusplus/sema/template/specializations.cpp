@@ -604,7 +604,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     define_waiting_members(class_of(m.qualifier), m.id, true);
                     if (m.destructor) {
                         match = index_of(destructor_of(class_of(m.qualifier)));
-                        if (match && !same_signature(match, type))
+                        if (match && !same_signature(function_of(match), type))
                             return ill_formed(
                                 n, "a destructor shall have no parameters",
                                 "class.dtor");
@@ -3192,7 +3192,8 @@ SemanticAnalysis::overload_of_type(EntityIndex first, QualifiedType type,
         if (ignore_exception_specification &&
             have.kind == Type::Kind::Function &&
             wanted.kind == Type::Kind::Function &&
-            have.operand == wanted.operand && same_signature(o, type))
+            have.operand == wanted.operand &&
+            same_signature(function_of(o), type))
             return o;
     }
     return 0;
@@ -3222,7 +3223,7 @@ EntityIndex SemanticAnalysis::most_constrained_of_type(EntityIndex first,
             best = o;
         else if (entity_table[o].trailing_requires &&
                  (!entity_table[best].trailing_requires ||
-                  member_constraint_order(o, best) > 0))
+                  member_constraint_order(function_of(o), best) > 0))
             best = o;
     }
     if (!best)

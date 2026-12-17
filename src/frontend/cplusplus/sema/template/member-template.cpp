@@ -857,7 +857,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
         if (explicit_object_pending && entity_table[f].explicit_object)
             callee = f;
         ScopedValue<EntityIndex> callee_scope(explicit_object_callee, callee);
-        return static_member_call(n, f, object, arguments, early, m, through);
+        return static_member_call(n, function_of(f), object, arguments, early,
+                                  m, through);
     }
     if (!object && !current_class() && !defining_class)
         /* [expr.prim.id]/2: "An id-expression that denotes a non-static
@@ -876,8 +877,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
         return ill_formed(
             n, "a non-static member function template called with no object",
             "class.mfct.non-static");
-    return bound_member_call(n, f, object.value(), arguments, early, m,
-                             through);
+    return bound_member_call(n, function_of(f), object.value(), arguments,
+                             early, m, through);
 }
 
 /*
@@ -886,7 +887,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
  * ([over.match.funcs]/4), or by name alone: a comma's left operand.
  */
 AnalysisResult
-SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
+SemanticAnalysis::static_member_call(SyntaxRef n, sema::Function f,
                                      Optional<const ExpressionMeaning &> object,
                                      const OwnedArray<SyntaxElement> &arguments,
                                      OwnedArray<ExpressionMeaning> &early,
@@ -945,7 +946,7 @@ bool SemanticAnalysis::has_this_object()
 /* member function f called on object (of its class or a class derived
    from it) with the arguments: [expr.call]/2's class member access */
 AnalysisResult
-SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
+SemanticAnalysis::bound_member_call(SyntaxRef n, sema::Function f,
                                     const ExpressionMeaning &object,
                                     const OwnedArray<SyntaxElement> &arguments,
                                     OwnedArray<ExpressionMeaning> &early,

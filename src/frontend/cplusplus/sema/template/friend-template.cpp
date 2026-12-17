@@ -598,7 +598,7 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
     for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)
-        if (same_signature(o, type) &&
+        if (same_signature(function_of(o), type) &&
             entity_table[o].has_qualifiers(cv, ref) &&
             signature(o).result() == type_table[type.unqualified()].operand)
             member = o;

@@ -890,7 +890,7 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
  * entity is odr-used in a declarative region in which it is not
  * odr-usable, the program is ill-formed."
  */
-AnalysisResult SemanticAnalysis::resolve_not_odr_usable_uses(EntityIndex f)
+AnalysisResult SemanticAnalysis::resolve_not_odr_usable_uses(sema::Function f)
 {
     size_t keep = 0;
     AnalysisResult result = AnalysisResult::WellFormed;

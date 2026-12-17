@@ -37,7 +37,8 @@ bool SemanticAnalysis::explicit_body(SyntaxElement body,
            first_element(body.elements(1)).keyword() == k;
 }
 
-AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n, EntityIndex f)
+AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n,
+                                                    sema::Function f)
 {
     Entity &x = entity_table[f];
     if (x.first_declaration != x.last_declaration)
@@ -79,7 +80,7 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
                                "ext.gnu");
 }
 
-AnalysisResult SemanticAnalysis::deleted_use(TokenIndex at, EntityIndex f)
+AnalysisResult SemanticAnalysis::deleted_use(TokenIndex at, sema::Function f)
 {
     VTRY(u, unavailable_use(at, f));
     if (!as_function(f) || !function_of(f).deleted_as_declared())

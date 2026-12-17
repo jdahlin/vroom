@@ -396,7 +396,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
         return not_supported_because(e, "class.conv.fct",
                                      "a conversion function name with no "
                                      "single exactly matching function");
-    VTRY_SET(r, need_specialization_definition(e, f));
+    VTRY_SET(r, need_specialization_definition(e, function_of(f)));
     return member_access(e.first_token(), f, m);
 }
 

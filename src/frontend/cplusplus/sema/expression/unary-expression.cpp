@@ -1439,8 +1439,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         "initializers are not complete");
                 if (c.implicit) {
                     bool known = true;
-                    if (implicit_constructor_throws(built.constructor(),
-                                                    known)) {
+                    if (implicit_constructor_throws(
+                            function_of(built.constructor()), known)) {
                         throwing = true;
                         break;
                     }

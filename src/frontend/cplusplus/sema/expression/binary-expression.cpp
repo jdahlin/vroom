@@ -1177,7 +1177,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         if (s.function && !s.ambiguous &&
             entity_table[s.function].conversion_function) {
             const ExpressionMeaning yields =
-                conversion_function_result(s.function);
+                conversion_function_result(function_of(s.function));
             /* ([dcl.init.ref]/5.3.2: an rvalue reference binds directly to a
                class prvalue too) */
             if (to.category == ValueCategory::Xvalue &&
@@ -1193,8 +1193,8 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
                 if (!apply)
                     return AnalysisResult::WellFormed;
                 converted = from;
-                VTRY(r,
-                     call_conversion_function(n, converted, s.function, false));
+                VTRY(r, call_conversion_function(
+                            n, converted, function_of(s.function), false));
                 if (converted.type == to.type)
                     return AnalysisResult::WellFormed;
                 if (target_class &&

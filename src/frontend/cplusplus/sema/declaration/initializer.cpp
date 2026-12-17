@@ -524,7 +524,8 @@ AnalysisResult SemanticAnalysis::converting_reference_binding(
         return ill_formed(at, "an ambiguous user-defined conversion",
                           "over.match.ref");
     if (entity_table[s.function].conversion_function) {
-        VTRY(r, call_conversion_function(at, m, s.function, direct));
+        VTRY(r,
+             call_conversion_function(at, m, function_of(s.function), direct));
         return reference_binding(at, m, reference);
     }
     const QualifiedType made_type =

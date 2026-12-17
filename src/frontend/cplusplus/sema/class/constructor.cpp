@@ -1426,7 +1426,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
            deleted, which a delete-expression checks (deleted_use); an
            object of the class is never destroyed in a well-formed
            program */
-        return deleted_definition(n, last_declared);
+        return deleted_definition(n, function_of(last_declared));
     }
     if (!form.defaulted())
         return not_supported_because(
@@ -1557,7 +1557,8 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     every_constructor(c, declared);
     for (EntityIndex k : declared)
         if (!requires_clause && !entity_table[k].constraint_unsatisfied &&
-            !entity_table[k].trailing_requires && same_signature(k, type))
+            !entity_table[k].trailing_requires &&
+            same_signature(function_of(k), type))
             return ill_formed(n, "a member shall not be declared twice",
                               "class.mem");
     EntityIndex e = declare_implicit(c, kind, nonconst);
@@ -1881,7 +1882,7 @@ bool SemanticAnalysis::exact_function(
     for (const OverloadCandidate &one : candidates) {
         if (!one.function ||
             entity_table[one.function].gnu_flags.has(GnuFlag::EnableIf) ||
-            constraint_unsatisfied_now(one.function))
+            constraint_unsatisfied_now(function_of(one.function)))
             continue;
         const struct Type &f = type_table[one.type.unqualified()];
         if (f.kind != Type::Kind::Function || f.variadic ||
@@ -2002,7 +2003,7 @@ AnalysisResult SemanticAnalysis::construct(
            ([class.conv.ctor]) of that class" */
         if ((copy && entity_table[k].explicit_) ||
             entity_table[k].constraint_unsatisfied ||
-            ignored_by_overload_resolution(k))
+            ignored_by_overload_resolution(function_of(k)))
             continue;
         /* [over.match.funcs]/8: "A constructor inherited from class type C
            that has a first parameter of type 'reference to cv1 P' ... is
@@ -2108,7 +2109,8 @@ AnalysisResult SemanticAnalysis::construct(
     if (entity_table[chosen].conversion_function) {
         /* /17.6.3: the call's result, or its base class subobject,
            "is then used to direct-initialize" the object */
-        VTRY(called, call_conversion_function(at, arguments[0], chosen, !copy));
+        VTRY(called, call_conversion_function(at, arguments[0],
+                                              function_of(chosen), !copy));
         if (arguments[0].type.unqualified() != type.unqualified())
             VTRY_SET(called, to_base(at.first_token(), cls, arguments[0]));
         /* (no copy elided into a base class subobject or by a delegation; a
@@ -2150,7 +2152,7 @@ AnalysisResult SemanticAnalysis::construct(
         return AnalysisResult::WellFormed;
     }
     /* [dcl.fct.def.delete]/2 */
-    VTRY(deleted, deleted_use(at.first_token(), chosen));
+    VTRY(deleted, deleted_use(at.first_token(), function_of(chosen)));
     if (entity_table[chosen].trivial && arguments.empty() &&
         entity_table[chosen].access == Access::Public) {
         /* [dcl.init]/8.2: value-initialization of a class with a trivial
@@ -2271,8 +2273,8 @@ AnalysisResult SemanticAnalysis::construct(
         constexpr_calls++;
     }
     result.value = 0;
-    VTRY(du, diagnose_if_call(at.first_token(), chosen, nodes.data(),
-                              nodes.size()));
+    VTRY(du, diagnose_if_call(at.first_token(), function_of(chosen),
+                              nodes.data(), nodes.size()));
     /* an immediate construction is a value, not constructed into object:
        only a caller that stores the value can take it */
     bool immediate = entity_table[chosen].immediate && !unevaluated &&
@@ -2335,8 +2337,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     const sema::Class c = current_class().value();
     TokenIndex at = current_declaration.first_token();
     if (defining_defaulted_member)
-        at =
-            default_constructor_location(index_of(function_state.function), at);
+        at = default_constructor_location(
+            function_of(index_of(function_state.function)), at);
     OwnedArray<SyntaxElement> items;
     OwnedArray<bool> item_expands;
     OwnedArray<SyntaxElement> mem_list;
@@ -3267,7 +3269,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
 /* [ext:clang_source_location] where the default constructor f of a class
    with S() = default; is defined from: that declaration.  Any other
    function (a constructor template instantiated meanwhile): otherwise */
-TokenIndex SemanticAnalysis::default_constructor_location(EntityIndex f,
+TokenIndex SemanticAnalysis::default_constructor_location(sema::Function f,
                                                           TokenIndex otherwise)
 {
     const Entity &x = entity_table[f];
@@ -3762,8 +3764,8 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
               !function_of(f).trailing_default_arguments() &&
               !signature(f).variadic()));
         if (judges)
-            judge_member(c, f, kind);
-        yield_if_ignored(f, declared);
+            judge_member(c, function_of(f), kind);
+        yield_if_ignored(function_of(f), declared);
         const Entity &made = entity_table[f];
         const bool from_const =
             judges && kind == ImplicitMember::CopyConstructor &&
@@ -3795,7 +3797,7 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
             (made.deleted ||
              (made.trivial && (made.access == Access::Public ||
                                kind != ImplicitMember::DefaultConstructor)));
-        append_constructor(c, f, uncalled);
+        append_constructor(c, function_of(f), uncalled);
     }
     return AnalysisResult::WellFormed;
 }
@@ -4111,7 +4113,7 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
 
 /* f, a constructor of class c, put last in its chain: the one of those
    nothing calls, or the others' */
-void SemanticAnalysis::append_constructor(sema::Class c, EntityIndex f,
+void SemanticAnalysis::append_constructor(sema::Class c, sema::Function f,
                                           bool uncalled)
 {
     auto head = &EntityDetails::first_constructor;
@@ -4202,7 +4204,7 @@ EntityIndex SemanticAnalysis::declare_implicit(sema::Class c,
  * members, at the end of its definition n.
  */
 AnalysisResult SemanticAnalysis::define_defaulted_special_member(
-    sema::Class c, EntityIndex f, SyntaxRef n, bool after_declaration)
+    sema::Class c, sema::Function f, SyntaxRef n, bool after_declaration)
 {
     current_declaration = n;
     /* [class.base.init]/13: an abstract class's constructor does not
@@ -4359,7 +4361,8 @@ AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
         ScopedValue deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
             needs_deferred_by = f;
-        AnalysisResult r = define_defaulted_special_member(c, f, n);
+        AnalysisResult r =
+            define_defaulted_special_member(c, function_of(f), n);
         if (r != AnalysisResult::WellFormed)
             return r;
     }
@@ -4627,7 +4630,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
 {
     SyntaxElement init = body.any_ctor_initializer();
     ScopedValue<EntityIndex> deferring(needs_deferred_by, needs_deferred_by);
-    defer_needs_of_instantiated_body(last_declared);
+    defer_needs_of_instantiated_body(function_of(last_declared));
     if (body.defaulted()) {
         /* [dcl.fct.def.default]/1: out-of-class = default for a constructor
            or destructor (e.g. X::X() = default; X::~X() = default;) */
@@ -4641,7 +4644,8 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                               "dcl.fct.def.default");
         if (entity_table[f].special == Entity::SpecialMember::Constructor ||
             entity_table[f].special == Entity::SpecialMember::Destructor)
-            return define_defaulted_special_member(c, f, definition, true);
+            return define_defaulted_special_member(c, function_of(f),
+                                                   definition, true);
     }
     if (body.deleted() && entity_table[last_declared].first_declaration !=
                               entity_table[last_declared].last_declaration)

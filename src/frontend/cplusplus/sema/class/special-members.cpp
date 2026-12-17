@@ -83,14 +83,14 @@ void SemanticAnalysis::special_members(sema::Class c, ImplicitMember kind,
     declared_special_members(c, kind, declared);
     for (EntityIndex f : declared)
         if (!entity_table[f].constraint_unsatisfied &&
-            !ignored_by_overload_resolution(f))
+            !ignored_by_overload_resolution(function_of(f)))
             out.append(f);
 }
 
 /* [over.match.funcs]/8: "A defaulted move special member function that is
    defined as deleted is excluded from the set of candidate functions in all
    contexts" */
-bool SemanticAnalysis::ignored_by_overload_resolution(EntityIndex f) const
+bool SemanticAnalysis::ignored_by_overload_resolution(sema::Function f) const
 {
     const Entity &x = entity_table[f];
     return x.implicit && x.deleted &&
@@ -114,7 +114,8 @@ void SemanticAnalysis::keep_most_constrained(
                 x.same_qualifiers(y) &&
                 same_parameters(type_table, x.type.unqualified(),
                                 y.type.unqualified()) &&
-                (!x.trailing_requires || member_constraint_order(o, f) > 0))
+                (!x.trailing_requires ||
+                 member_constraint_order(function_of(o), f) > 0))
                 entity_table[f].constraint_unsatisfied = true;
         }
 }
@@ -122,7 +123,7 @@ void SemanticAnalysis::keep_most_constrained(
 /* [over.match.funcs]/8: f, when it is ignored, leaves an unconstrained one of
    its signature that keep_most_constrained took out a candidate again */
 void SemanticAnalysis::yield_if_ignored(
-    EntityIndex f, const OwnedArray<EntityIndex> &functions)
+    sema::Function f, const OwnedArray<EntityIndex> &functions)
 {
     if (!entity_table[f].trailing_requires ||
         !ignored_by_overload_resolution(f))
@@ -494,7 +495,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
 /* f, an implicitly-declared, defaulted or deleted special member of class c,
    is judged: trivial, deleted and, but for a default constructor
    (implicit_constructor_throws), non-throwing */
-void SemanticAnalysis::judge_member(sema::Class c, EntityIndex f,
+void SemanticAnalysis::judge_member(sema::Class c, sema::Function f,
                                     ImplicitMember kind)
 {
     Qualifiers source_cv;

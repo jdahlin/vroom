@@ -518,7 +518,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     entity_table[e].name == name) {
                     unbound = true;
                     if (kind == Entity::Kind::Function &&
-                        same_signature(e, type)) {
+                        same_signature(function_of(e), type)) {
                         block_function = e;
                         for (const FriendRecord &f : friends)
                             if (f.befriended == e)
@@ -586,7 +586,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     entity_table[e].name == name &&
                     (kind != Entity::Kind::Function ||
                      entity_table[e].kind != Entity::Kind::Function ||
-                     same_signature(e, type))) {
+                     same_signature(function_of(e), type))) {
                     /* [dcl.array]/8: a bound given in the block is not
                        this scope's: the entity has this declaration's type
                        (a definition's initializer then completes it) */
@@ -758,7 +758,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             entity_table[scope].kind != Entity::Kind::ClassType && !qualified &&
             entity_table[prior].kind == Entity::Kind::Function &&
             is_namespace(entity_table[prior].enclosing) &&
-            same_signature(prior, type))
+            same_signature(function_of(prior), type))
             prior = {};
         else if (!join && kind == Entity::Kind::Function &&
                  is_namespace(scope) && !c_language && !qualified &&
@@ -1130,7 +1130,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         EntityIndex same = {};
         for (EntityIndex o = prior; o && !same;
              o = entity_table[o].details().next_overload)
-            if (same_signature(o, type) &&
+            if (same_signature(function_of(o), type) &&
                 entity_table[o].gnu_flags.has(GnuFlag::EnableIf) ==
                     s.gnu_flags.has(GnuFlag::EnableIf))
                 same = o;
@@ -1196,9 +1196,10 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* ([impl.clang] a function's second definition: an error, the
            function still the one the first declared, its other overloads
            unaffected) */
-        bool redefinition = definition && e.defined &&
-                            !(kind == Entity::Kind::Function &&
-                              another_function_version(prior, declaration));
+        bool redefinition =
+            definition && e.defined &&
+            !(kind == Entity::Kind::Function &&
+              another_function_version(function_of(prior), declaration));
         if (redefinition && kind == Entity::Kind::Function &&
             e.kind == Entity::Kind::Function)
             static_cast<void>(recovered_error_at(
@@ -1425,7 +1426,8 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     overload_set(prior, introduced);
     for (EntityIndex f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
-            entity_table[f].enclosing != home && same_signature(f, type))
+            entity_table[f].enclosing != home &&
+            same_signature(function_of(f), type))
             return ill_formed_at_token(
                 id,
                 "a function declaration with the same name and "
@@ -1627,7 +1629,8 @@ EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
     if (first)
         overload_set(first, functions);
     for (EntityIndex f : functions)
-        if (entity_table[f].enclosing == space && same_signature(f, type) &&
+        if (entity_table[f].enclosing == space &&
+            same_signature(function_of(f), type) &&
             entity_table[f].gnu_flags.has(GnuFlag::EnableIf) == enable_if)
             return f;
     return declared_unbound(space, name, type);
@@ -1723,7 +1726,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         entity_table[here].kind == Entity::Kind::Function &&
         entity_table[here].enclosing == space &&
         !entity_table[here].details().next_overload &&
-        same_signature(here, type)) {
+        same_signature(function_of(here), type)) {
         target = here;
     } else if (here) {
         const Entity &x = entity_table[here];
@@ -2234,7 +2237,7 @@ bool SemanticAnalysis::plain_function_version(SyntaxRef declaration,
 /* [ext.clang] a definition of function f that is a version no earlier
    definition of f is: f is multiversioned (each version's definition is
    analysed; lowering refuses the function) */
-bool SemanticAnalysis::another_function_version(EntityIndex f,
+bool SemanticAnalysis::another_function_version(sema::Function f,
                                                 SyntaxRef declaration)
 {
     OwnedBuffer mine;

@@ -52,7 +52,8 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
         }
         if (entity_table[overload].explicit_ && !explicit_counts)
             continue;
-        QualifiedType to = conversion_function_result(overload).type;
+        QualifiedType to =
+            conversion_function_result(function_of(overload)).type;
         if (type_table[to.unqualified()].kind != Type::Kind::ClassType)
             return true;
     }
@@ -684,7 +685,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         for (size_t i = 0; i < candidates.size(); i++)
             if (!candidates[i].function ||
                 (!entity_table[candidates[i].function].constraint_unsatisfied &&
-                 !ignored_by_overload_resolution(candidates[i].function)))
+                 !ignored_by_overload_resolution(
+                     function_of(candidates[i].function))))
                 candidates[kept++] = candidates[i];
         candidates.resize(kept);
     }
@@ -811,7 +813,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         VTRY(allowed, member_access_allowed(n.first_token(), f, object_class));
     }
     /* [dcl.fct.def.delete]/2 */
-    VTRY_SET(r, deleted_use(at, f));
+    VTRY_SET(r, deleted_use(at, function_of(f)));
     if (c.member && x.trivial && op == PreprocessingOpOrPunc::Equal &&
         operands.size() == 2) {
         /* [class.copy.assign]/9: selected and accessible, a trivial one

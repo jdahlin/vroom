@@ -632,7 +632,7 @@ SemanticAnalysis::overload_with_parameters(EntityIndex first,
     for (EntityIndex o = first;
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)
-        if (same_signature(o, type))
+        if (same_signature(function_of(o), type))
             return function_or_none(o);
     return {};
 }
@@ -648,7 +648,8 @@ EntityIndex SemanticAnalysis::last_overload(EntityIndex first,
     }
 }
 
-bool SemanticAnalysis::same_signature(EntityIndex f, QualifiedType type) const
+bool SemanticAnalysis::same_signature(sema::Function f,
+                                      QualifiedType type) const
 {
     return entity_table[f].kind == Entity::Kind::Function &&
            same_parameters(type_table, entity_table[f].type.unqualified(),
@@ -989,7 +990,8 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         OwnedArray<EntityIndex> functions;
         inline_set_functions(prior, functions);
         for (EntityIndex f : functions)
-            if (entity_table[f].enclosing != space && same_signature(f, type))
+            if (entity_table[f].enclosing != space &&
+                same_signature(function_of(f), type))
                 conflicting = true;
     }
     /* [namespace.udecl]/14: a friend with the parameters of a function a
@@ -1073,7 +1075,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
        [class.mem]/6, and a later declaration of it is an error) */
     bool keeps_defaults = !befriended && default_argument && defines;
     if (befriended) {
-        withdraw_friend_equality(c, befriended);
+        withdraw_friend_equality(c, function_of(befriended));
         /* /4: "Otherwise, the function retains its previous linkage";
            [over.load]/2, [dcl.link]: a return type or language linkage of
            its own is not analysed.  [dcl.link]/5: an extern "C" function
@@ -1128,9 +1130,11 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     apply_instantiation_visibility(befriended,
                                    (s.gnu_flags | leading_written.gnu_flags) &
                                        gnu_visibility_flags);
-    VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
+    VTRY(rf, befriend_function(c, n, function_of(befriended), s, m, defines,
+                               bodies));
     if (keeps_defaults) {
-        defer_default_arguments(befriended, n, defaulted_parameters, c);
+        defer_default_arguments(function_of(befriended), n,
+                                defaulted_parameters, c);
         friend_default_functions.append(befriended);
     }
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default)) {
@@ -1139,7 +1143,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         if (!entity_table[befriended].exceptions.written)
             entity_table[befriended].exceptions.allows =
                 ExceptionSpecification::Allowance::Implicit;
-        declare_friend_equality(c, n, befriended);
+        declare_friend_equality(c, n, function_of(befriended));
     }
     return AnalysisResult::WellFormed;
 }
@@ -1220,7 +1224,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
  * friendship.
  */
 AnalysisResult SemanticAnalysis::befriend_function(
-    sema::Class c, SyntaxRef n, EntityIndex f, const Specified &s,
+    sema::Class c, SyntaxRef n, sema::Function f, const Specified &s,
     const DeclaratorMeaning &m, bool defines, OwnedArray<SyntaxRef> &bodies)
 {
     if (defines) {
@@ -1550,7 +1554,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         for (EntityIndex o = first;
              o && entity_table[o].kind == Entity::Kind::Function;
              o = entity_table[o].details().next_overload)
-            if (same_signature(o, type) &&
+            if (same_signature(function_of(o), type) &&
                 entity_table[o].has_qualifiers(function_cv, function_ref))
                 befriended = o;
         /* [over.load]/2: "Function declarations that differ only in the
@@ -1816,14 +1820,14 @@ EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
     return entity_table[s].enclosing;
 }
 
-bool SemanticAnalysis::defined_again_by_friend(EntityIndex f, SyntaxRef n,
+bool SemanticAnalysis::defined_again_by_friend(sema::Function f, SyntaxRef n,
                                                sema::Class c) const
 {
     friends_by_function.update(friend_definitions,
                                [](const SemanticAnalysis::FriendDefinition &d) {
                                    return d.function.index();
                                });
-    for (uint32_t i = friends_by_function.first(f); i;
+    for (uint32_t i = friends_by_function.first(f.index()); i;
          i = friends_by_function.after(i)) {
         const SemanticAnalysis::FriendDefinition &d = friend_definitions[i - 1];
         if (d.function == f && d.definition == n && d.granting != c)
@@ -1860,7 +1864,7 @@ SemanticAnalysis::friend_defined_by(SyntaxRef n, sema::Class c) const
  * explicitly, here a friend after that <=>: f, found as that
  * declaration's prior one, is then only what this declaration says.
  */
-void SemanticAnalysis::withdraw_friend_equality(sema::Class c, EntityIndex f)
+void SemanticAnalysis::withdraw_friend_equality(sema::Class c, sema::Function f)
 {
     if (!entity_table[f].implicit || entity_table[f].details().implemented !=
                                          PreprocessingOpOrPunc::EqualEqual)
@@ -1887,7 +1891,7 @@ void SemanticAnalysis::withdraw_friend_equality(sema::Class c, EntityIndex f)
  */
 Optional<sema::Function>
 SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
-                                          EntityIndex f)
+                                          sema::Function f)
 {
     if (entity_table[f].details().implemented !=
         PreprocessingOpOrPunc::Spaceship)
@@ -1946,7 +1950,7 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
 AnalysisResult
 SemanticAnalysis::implicit_friend_equality(sema::Class c,
                                            FunctionDefinition definition,
-                                           SyntaxElement body, EntityIndex f)
+                                           SyntaxElement body, sema::Function f)
 {
     EntityIndex eq = index_of(declare_friend_equality(c, definition, f));
     if (!eq)
@@ -1958,7 +1962,7 @@ SemanticAnalysis::implicit_friend_equality(sema::Class c,
 /* /7: the body of a friend defined in class c, in the class's scope: its
    declarator again for the parameters, then the body */
 AnalysisResult SemanticAnalysis::friend_function_body(
-    sema::Class c, FunctionDefinition definition, EntityIndex f)
+    sema::Class c, FunctionDefinition definition, sema::Function f)
 {
     current_declaration = definition;
     ScopedValue in_class(current_scope, c);

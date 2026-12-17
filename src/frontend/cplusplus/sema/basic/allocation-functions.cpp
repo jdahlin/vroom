@@ -226,7 +226,8 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
    deallocation), then std::size_t when sized deallocation is on
    (deallocation only), std::align_val_t when aligned allocation is, and
    const std::nothrow_t &, each optional, in that order */
-bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
+bool SemanticAnalysis::usual_global_allocation(sema::Function f,
+                                               bool deallocation)
 {
     const Entity &x = entity_table[f];
     if (x.enclosing || x.kind != Entity::Kind::Function ||
@@ -330,8 +331,8 @@ AnalysisResult SemanticAnalysis::invalid_allocation_function(
  * [impl.clang] a violation is an error clang recovers from: the function is
  * declared and its class stays usable (invalid_allocation_function).
  */
-AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
-                                                                 EntityIndex f)
+AnalysisResult
+SemanticAnalysis::allocation_function_declaration(SyntaxRef n, sema::Function f)
 {
     Entity &x = entity_table[f];
     bool allocation = x.details().allocation == AllocationFunction::New ||

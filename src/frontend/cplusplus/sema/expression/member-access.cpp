@@ -366,7 +366,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
                 "an overloaded member function named without a call");
         if (!next_overload) {
             /* [dcl.fct.def.delete]/2 */
-            VTRY(r, deleted_use(at, e));
+            VTRY(r, deleted_use(at, function_of(e)));
         }
         if (m.type.cv().without(x.member_cv | cv_unaligned) && !next_overload &&
             !explicit_object)
@@ -1078,7 +1078,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             return not_supported_because(n, "expr.ref",
                                          "a conversion function name with no "
                                          "single exactly matching function");
-        VTRY_SET(r, need_specialization_definition(n, f));
+        VTRY_SET(r, need_specialization_definition(n, function_of(f)));
         return member_access(member.first_token(), f, m, written_class);
     }
     Optional<sema::Scope> lookup_class = optional_scope(c);
@@ -1521,8 +1521,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
         OwnedArray<SyntaxElement> arguments;
         arguments.append(w.right);
         OwnedArray<ExpressionMeaning> early;
-        return bound_member_call(w.expression, setter, object, arguments, early,
-                                 m);
+        return bound_member_call(w.expression, function_of(setter), object,
+                                 arguments, early, m);
     }
     /* (the others name the object twice: one that is a name or this) */
     bool simple_object = name.is_token() || name.is(SyntaxKind::QualifiedId);
@@ -1550,7 +1550,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
         OwnedArray<SyntaxElement> none;
         OwnedArray<ExpressionMeaning> none_early;
         ExpressionMeaning got;
-        VTRY(g, bound_member_call(n, getter, object, none, none_early, got));
+        VTRY(g, bound_member_call(n, function_of(getter), object, none,
+                                  none_early, got));
         ExpressionMeaning right;
         SyntaxElement at = w.right;
         Op op = Op::Plus;
@@ -1573,8 +1574,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
         property_put_left = name;
         if (w.postfix)
             property_put_whole = w.expression;
-        return bound_member_call(w.expression, setter, object, arguments, early,
-                                 m);
+        return bound_member_call(w.expression, function_of(setter), object,
+                                 arguments, early, m);
     }
     if (read) {
         getter = index_of(property_accessor(c, accessor));
@@ -1582,7 +1583,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
             ExpressionMeaning object = m;
             OwnedArray<SyntaxElement> arguments;
             OwnedArray<ExpressionMeaning> early;
-            return bound_member_call(n, getter, object, arguments, early, m);
+            return bound_member_call(n, function_of(getter), object, arguments,
+                                     early, m);
         }
     }
     return not_supported_because(n, "ext.gnu",

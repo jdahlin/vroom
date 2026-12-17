@@ -86,7 +86,8 @@ bool SemanticAnalysis::default_initializer_throws(sema::Field e, bool &throws)
    (default, or copy: one parameter) can throw, one of its subobjects'
    constructors it calls being potentially-throwing; known is false when a
    default member initializer or an overload would have to be analysed */
-bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
+bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
+                                                   bool &known)
 {
     const sema::Class c = class_of(entity_table[f].enclosing);
     const Entity &x = entity_table[f];
@@ -100,7 +101,7 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
     if (EntityIndex inherited = x.details().inherited_constructor) {
         bool throws = !function_of(inherited).non_throwing_as_declared();
         if (entity_table[inherited].implicit)
-            throws = implicit_constructor_throws(inherited, known);
+            throws = implicit_constructor_throws(function_of(inherited), known);
         if (throws || !known)
             return throws;
         for (sema::Base b : c.bases())

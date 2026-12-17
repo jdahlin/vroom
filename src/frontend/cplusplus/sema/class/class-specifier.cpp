@@ -2941,7 +2941,7 @@ SemanticAnalysis::member_declaration(sema::Class c, MemberDeclaration m,
         }});
 }
 
-bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
+bool SemanticAnalysis::constraint_unsatisfied_now(sema::Function f)
 {
     if (!entity_table[f].constraint_pending)
         return entity_table[f].constraint_unsatisfied;
@@ -3307,7 +3307,7 @@ AnalysisResult SemanticAnalysis::untemplated_requires_clause(SyntaxRef n,
  */
 AnalysisResult SemanticAnalysis::unordered_constraints(sema::Class c,
                                                        SyntaxRef at,
-                                                       EntityIndex f)
+                                                       sema::Function f)
 {
     if (entity_table[f].kind != Entity::Kind::Function)
         return AnalysisResult::WellFormed;
@@ -3319,7 +3319,7 @@ AnalysisResult SemanticAnalysis::unordered_constraints(sema::Class c,
             entity_table[o].same_qualifiers(entity_table[f]) &&
             same_parameters(type_table, entity_table[o].type.unqualified(),
                             entity_table[f].type.unqualified()) &&
-            !member_constraint_order(o, f)) {
+            !member_constraint_order(function_of(o), f)) {
             /* (the first is taken, no use is called ambiguous) */
             entity_table[f].constraint_unsatisfied = true;
             return not_supported_because(
@@ -3448,14 +3448,14 @@ AnalysisResult SemanticAnalysis::member_declarators(
                       operator_name(PreprocessingOpOrPunc::Spaceship) &&
                   !entity_table.find(
                       c, operator_name(PreprocessingOpOrPunc::EqualEqual)))))
-                note_defaulted_equality(c, last_declared);
+                note_defaulted_equality(c, function_of(last_declared));
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
             if (constrained && defining_class_postponed)
                 entity_table[last_declared].constraint_pending = true;
             if (satisfied)
                 bodies.append(n);
             if (satisfied && constrained && !defining_class_postponed)
-                r = unordered_constraints(c, n, last_declared);
+                r = unordered_constraints(c, n, function_of(last_declared));
         }
         return r;
     }
@@ -3508,7 +3508,9 @@ AnalysisResult SemanticAnalysis::member_declarators(
         if (last_declared && !satisfied)
             entity_table[last_declared].constraint_unsatisfied = true;
         if (last_declared && satisfied && has_trailing_requires(n, d))
-            result = worse(result, unordered_constraints(c, n, last_declared));
+            result =
+                worse(result,
+                      unordered_constraints(c, n, function_of(last_declared)));
     }
     return result;
 }
@@ -4652,7 +4654,7 @@ AnalysisResult SemanticAnalysis::member_function_body(sema::Class c,
 {
     auto definition = n.function_definition();
     if (EntityIndex f = index_of(friend_defined_by(definition, c)))
-        return friend_function_body(c, definition, f);
+        return friend_function_body(c, definition, function_of(f));
     current_declaration = definition;
     /* [basic.scope.class]/1: the declaration is in the class's scope, its
        names (a member type as the return type) found there */
@@ -4750,7 +4752,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
         last_declared = f;
         auto body = definition.function_body();
         if (body.deleted())
-            return deleted_definition(definition, f);
+            return deleted_definition(definition, function_of(f));
         if (!body.plain() && !body.try_handlers())
             return not_supported_because(
                 definition, "dcl.fct.def.general",
@@ -4866,7 +4868,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
     /* the function-body after any virt-specifier-seq */
     auto body = definition.function_body();
     if (body.deleted())
-        return deleted_definition(definition, last_declared);
+        return deleted_definition(definition, function_of(last_declared));
     if (body.defaulted()) {
         /* [class.compare.default]: the member operator== / operator<=>
            member_declarators declared */

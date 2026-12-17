@@ -67,7 +67,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             for (EntityIndex f : functions) {
                 if (entity_table[f].explicit_)
                     continue;
-                QualifiedType result = conversion_function_result(f).type;
+                QualifiedType result =
+                    conversion_function_result(function_of(f)).type;
                 if (type_table[result.unqualified()].kind !=
                     Type::Kind::Pointer)
                     continue;
@@ -232,7 +233,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         arguments.append(deleted);
         arguments.append(tag);
         ExpressionMeaning call;
-        VTRY_SET(r, call_function(n, at, destroying, arguments, call));
+        VTRY_SET(
+            r, call_function(n, at, function_of(destroying), arguments, call));
         m = ExpressionMeaning();
         m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::Void), cv_none);
@@ -323,7 +325,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         }
     }
     ExpressionMeaning call;
-    VTRY_SET(r, call_function(n, at, function, arguments, call));
+    VTRY_SET(r, call_function(n, at, function_of(function), arguments, call));
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.fundamental(FundamentalType::Void),
                                  cv_none);

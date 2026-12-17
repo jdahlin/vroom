@@ -328,7 +328,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */
-    VTRY_SET(r, deleted_use(callee_at, c));
+    VTRY_SET(r, deleted_use(callee_at, function_of(c)));
     if (use < name_uses.size() && !name_uses[use].entity)
         name_uses[use].entity = c;
     /* the expression the name is, as analysed: its type and entity are

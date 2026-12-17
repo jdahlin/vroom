@@ -1153,7 +1153,7 @@ bool ItaniumMangler::default_constructor_arguments(QualifiedType t)
             continue;
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
             SemanticAnalysis::WrittenDefaultLiteral w =
-                analysis.default_argument_literal(k, i);
+                analysis.default_argument_literal(analysis.function_of(k), i);
             if (w.literal == LiteralKind::None)
                 return refuse("a default constructor's default argument "
                               "other than a literal or a negated one");

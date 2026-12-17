@@ -5095,7 +5095,7 @@ bool SemanticAnalysis::subobject_of_class(const ConstantEvaluation &state,
    a pointer to the subobject of g's class that is its `this` */
 Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
                                            const ConstantValue &self,
-                                           EntityIndex f, EntityIndex &g,
+                                           sema::Function f, EntityIndex &g,
                                            ConstantValue &adjusted) const
 {
     uint32_t place = 0;
@@ -5578,7 +5578,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
         return CONST_UNKNOWN;
     const Entity &k = entity_table[impl.entity];
     OwnedBuffer function_text;
-    if (function && (!keep_pretty_function(function) ||
+    if (function && (!keep_pretty_function(function_of(function)) ||
                      !predefined_name_text(function, PredefinedNameForm::Pretty,
                                            function_text, at)))
         return CONST_UNKNOWN;
@@ -9378,7 +9378,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         x.as<SemanticNode::Kind::Call>().object()) {
         /* [class.virtual]/16: the final overrider in the object's dynamic
            class, called on its own subobject */
-        Constness c = virtual_target(state, self, called, function, self);
+        Constness c =
+            virtual_target(state, self, function_of(called), function, self);
         if (c != Constness::Constant)
             return c;
     }
@@ -9411,8 +9412,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         return CONST_UNKNOWN;
     /* [class.virtual]/8: a covariant overrider's result converted to the
        class the function called returns */
-    Optional<sema::Class> expected = returned_class(called);
-    Optional<sema::Class> got = returned_class(function);
+    Optional<sema::Class> expected = returned_class(function_of(called));
+    Optional<sema::Class> got = returned_class(function_of(function));
     if (function != called && expected && got &&
         got.value() != expected.value() &&
         result.kind == ConstantValue::Kind::Pointer) {
@@ -9474,7 +9475,7 @@ EntityIndex SemanticAnalysis::postponed_body_key(const PostponedBody &b)
 
 /* the indexes of the postponed bodies from index from on that may be f's
    (postponed_body_key f, f's enclosing class or none), in order */
-void SemanticAnalysis::postponed_body_candidates(EntityIndex f, size_t from,
+void SemanticAnalysis::postponed_body_candidates(sema::Function f, size_t from,
                                                  OwnedArray<uint32_t> &out)
 {
     out.clear();
@@ -9498,7 +9499,7 @@ void SemanticAnalysis::postponed_body_candidates(EntityIndex f, size_t from,
               [](uint32_t a, uint32_t b) { return a < b; });
 }
 
-void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
+void SemanticAnalysis::analyse_postponed_body(sema::Function f)
 {
     if (entity_table[f].definition)
         return;
@@ -10023,12 +10024,12 @@ Constness SemanticAnalysis::evaluate_invocation(
        before it is read (the analysis moves the entities) */
     if (!entity_table[f].definition && entity_table[f].operator_function &&
         function_of(f).defaulted_as_declared())
-        analyse_postponed_body(f);
+        analyse_postponed_body(function_of(f));
     /* [class.dtor]/7, [class.copy.ctor]/12: an implicitly declared special
        member of a class template's specialization is defined when it is
        odr-used, here by the evaluation (a vector's layout destroyed) */
     if (!entity_table[f].definition && entity_table[f].implicit)
-        analyse_postponed_body(f);
+        analyse_postponed_body(function_of(f));
     const Entity &e = entity_table[f];
     if (e.kind != Entity::Kind::Function)
         return CONST_UNKNOWN;
@@ -10147,7 +10148,7 @@ Constness SemanticAnalysis::evaluate_invocation(
     uint32_t nonnull_offset = 0;
     if (self.kind == ConstantValue::Kind::Pointer || state.deferred_self)
         nonnull_offset = 1;
-    analyse_postponed_body(f);
+    analyse_postponed_body(function_of(f));
     SemanticIndex body = entity_table[f].definition;
     /* ... which until C++23 it does not where its body defines a variable
        of non-literal type, executed or not ([dcl.constexpr]/3.5.3) */
@@ -10468,7 +10469,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
        template's member class's, Exponent(int) from using UP::UP in
        llvm-libc's FPStorage<T>) */
     if (k.implicit && k.details().inherited_constructor && !k.definition)
-        analyse_postponed_body(x.entity_b());
+        analyse_postponed_body(function_of(x.entity_b()));
     if (k.implicit && !k.details().inherited_constructor) {
         /* [class.default.ctor]/4: the implicit default constructor of a
            class with no members does nothing where its bases' do; one with a
@@ -10479,7 +10480,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                 bases_construct_nothing(c_entity.value()))
                 return Constness::Constant;
             if (!k.definition && c_entity)
-                analyse_postponed_body(x.entity_b());
+                analyse_postponed_body(function_of(x.entity_b()));
             if (!entity_table[x.entity_b()].definition || !c_entity) {
                 /* [expr.const]/5.3: an implicit default constructor of a class
                    still being defined is undefined here */

@@ -237,7 +237,7 @@ bool SemanticAnalysis::other_function_of_placeholder(EntityIndex prior,
     if (first.kind == Entity::Kind::Function) {
         for (EntityIndex overload : overloads_of(prior))
             if (entity_table[overload].kind != Entity::Kind::Function ||
-                same_signature(overload, type))
+                same_signature(function_of(overload), type))
                 return false;
         return true;
     }
@@ -340,11 +340,13 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
             /* (another parameter-type-list: an overload, not a
                redeclaration: LLVM's m_Value(Value *&) beside auto
                m_Value()) */
-            if (kind == Entity::Kind::Function && !same_signature(f, type) &&
+            if (kind == Entity::Kind::Function &&
+                !same_signature(function_of(f), type) &&
                 !depends_on_template_parameter(type) &&
                 !depends_on_template_parameter(entity_table[f].type))
                 continue;
-            if (kind == Entity::Kind::Function && same_signature(f, type))
+            if (kind == Entity::Kind::Function &&
+                same_signature(function_of(f), type))
                 return ill_formed_at_token(
                     m.id,
                     "redeclarations of a function with a declared return "

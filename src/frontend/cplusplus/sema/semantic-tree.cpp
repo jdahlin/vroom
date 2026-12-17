@@ -143,7 +143,8 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                    evaluated (std::declval, whose definition is ill-formed) */
                 if (entity_table[f].special ==
                         Entity::SpecialMember::Constructor &&
-                    need_specialization_definition(current_declaration, f) !=
+                    need_specialization_definition(current_declaration,
+                                                   function_of(f)) !=
                         AnalysisResult::WellFormed)
                     return;
                 /* another function template's specialization (V8's

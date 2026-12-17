@@ -634,11 +634,11 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             first = 1;
         size_t defaults = 0;
         if (c.function)
-            defaults = visible_default_arguments(c.function);
+            defaults = visible_default_arguments(function_of(c.function));
         /* default arguments that are not known: the candidate is taken to
            have them until an argument given rules it out */
         bool assumed =
-            c.function && defaults_unknown_here(c.function) &&
+            c.function && defaults_unknown_here(function_of(c.function)) &&
             n < count + first &&
             !(entity_table[c.function].details().unknown_defaults_through &&
               n >= first + entity_table[c.function]
@@ -657,7 +657,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            parameters following the mth have default arguments." */
         if (n < first || n - first + defaults < count ||
             (n - first > count && !f.variadic) ||
-            (c.function && constraint_unsatisfied_now(c.function)))
+            (c.function && constraint_unsatisfied_now(function_of(c.function))))
             v = Viability::NotViable;
         if (at && at == address_of_set_call && c.function &&
             entity_table[c.function].nonstatic_member)
@@ -666,7 +666,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         s.kind = Sequence::Form::Standard;
         s.any_object = true;
         if (object && c.function && v == Viability::Viable)
-            s = object_sequence(object.value(), c.function);
+            s = object_sequence(object.value(), function_of(c.function));
         ics.append(s);
         size_t base = ics.size();
         ics.extend(n);
@@ -683,7 +683,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                 a.kind = Sequence::Form::Bad;
             } else if (i < first) {
                 /* [over.match.funcs]/5: the implied object argument */
-                a = object_sequence(argument, c.function);
+                a = object_sequence(argument, function_of(c.function));
             } else if (i - first < count) {
                 /* [over.match.viable]/3: "for F to be a viable function,
                    there shall exist for each argument an implicit
@@ -901,8 +901,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         }
         if (v == Viability::Viable && c.function && !c.template_index &&
             entity_table[c.function].gnu_flags.has(GnuFlag::EnableIf)) {
-            ConditionAnswer answer =
-                enable_if_answer(at, c.function, c.type, arguments);
+            ConditionAnswer answer = enable_if_answer(
+                at, function_of(c.function), c.type, arguments);
             if (answer == ConditionAnswer::Fails)
                 v = Viability::NotViable;
             else if (answer == ConditionAnswer::Unknown &&
@@ -1170,7 +1170,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         if (x.function && y.function && !x.template_index &&
             !y.template_index && entity_table[x.function].trailing_requires &&
             (!entity_table[y.function].trailing_requires ||
-             member_constraint_order(x.function, y.function) > 0) &&
+             member_constraint_order(function_of(x.function), y.function) >
+                 0) &&
             /* ([impl.clang]: the object parameter's qualifiers aside) */
             entity_table[x.function].nonstatic_member ==
                 entity_table[y.function].nonstatic_member) {

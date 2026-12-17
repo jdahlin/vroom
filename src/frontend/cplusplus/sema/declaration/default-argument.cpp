@@ -26,7 +26,7 @@
 namespace cplusplus
 {
 
-void SemanticAnalysis::block_defaults_open(EntityIndex f)
+void SemanticAnalysis::block_defaults_open(sema::Function f)
 {
     for (const BlockDefaultSave &b : block_default_saves)
         if (b.scope == current_scope && b.function == f)
@@ -67,7 +67,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                     current_scope == block_defaults_scope &&
                     is_namespace(entity_table[f].enclosing);
     if (in_block)
-        block_defaults_open(f);
+        block_defaults_open(function_of(f));
     /* /4: a declaration in another scope has its own set: its arguments
        analysed, the function's defaults then unknown */
     bool own_set = !in_block && kind == Entity::Kind::Function && f &&
@@ -462,7 +462,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
 }
 
 void SemanticAnalysis::defer_default_arguments(
-    EntityIndex f, SyntaxRef declaration,
+    sema::Function f, SyntaxRef declaration,
     const OwnedArray<ParameterMeaning> &list, EntityIndex complete_class)
 {
     PendingDefaultArguments p;
@@ -482,7 +482,7 @@ void SemanticAnalysis::defer_default_arguments(
    default argument T{} uses ([abi:expressions], clang mangles the argument
    as written) */
 SemanticAnalysis::WrittenDefaultLiteral
-SemanticAnalysis::default_argument_literal(EntityIndex f, uint32_t i) const
+SemanticAnalysis::default_argument_literal(sema::Function f, uint32_t i) const
 {
     WrittenDefaultLiteral w;
     uint32_t first = entity_table[f].details().first_default;
@@ -592,7 +592,7 @@ static bool among_found(const Entities &table, EntityIndex found, EntityIndex f)
     return o == f;
 }
 
-uint32_t SemanticAnalysis::visible_default_arguments(EntityIndex f) const
+uint32_t SemanticAnalysis::visible_default_arguments(sema::Function f) const
 {
     if (callee_through_using && among_found(entity_table, callee_found, f))
         for (const UsingDefaultsView &v : using_default_views)
@@ -610,8 +610,8 @@ uint32_t SemanticAnalysis::visible_default_arguments(EntityIndex f) const
  * function's own namespace, when associated, gives all it has.
  */
 bool SemanticAnalysis::argument_dependent_defaults(
-    SyntaxRef call, EntityIndex f, const OwnedArray<ExpressionMeaning> &early,
-    size_t &defaults) const
+    SyntaxRef call, sema::Function f,
+    const OwnedArray<ExpressionMeaning> &early, size_t &defaults) const
 {
     PostfixOperationCall syntax = call.postfix_operation().call();
     if (!syntax)
@@ -648,7 +648,7 @@ bool SemanticAnalysis::argument_dependent_defaults(
     return true;
 }
 
-bool SemanticAnalysis::defaults_unknown_here(EntityIndex f) const
+bool SemanticAnalysis::defaults_unknown_here(sema::Function f) const
 {
     if (entity_table[f].unknown_defaults)
         return true;

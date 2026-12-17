@@ -173,7 +173,7 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
 
 /* the class of the pointer or reference virtual function f returns, 0 for
    another return type */
-Optional<sema::Class> SemanticAnalysis::returned_class(EntityIndex f) const
+Optional<sema::Class> SemanticAnalysis::returned_class(sema::Function f) const
 {
     const struct Type &ft = type_table[entity_table[f].type.unqualified()];
     if (ft.kind != Type::Kind::Function)
@@ -471,7 +471,8 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                 }
             }
             Optional<sema::Class> derived = returned_class(e),
-                                  base = returned_class(overridden);
+                                  base =
+                                      returned_class(function_of(overridden));
             if (derived && base && derived->derives_from(base.value()) &&
                 !nonvirtual_subobjects(derived.value(), base.value()))
                 return not_supported_because(
@@ -1258,7 +1259,8 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
                 optional_scope(vtable_returns[slot]);
             if (!expected)
                 continue;
-            Optional<sema::Class> returned = returned_class(vtable_slots[slot]);
+            Optional<sema::Class> returned =
+                returned_class(function_of(vtable_slots[slot]));
             /* (the same class needs none, whether it was analysed or not) */
             vtable_return_adjustments[slot] = 0;
             if (scope_of(returned) == expected)

@@ -306,7 +306,7 @@ bool SemanticAnalysis::has_conversion_functions(sema::Class c) const
  * rvalue reference to object type, and a prvalue otherwise."
  */
 ExpressionMeaning
-SemanticAnalysis::conversion_function_result(EntityIndex f) const
+SemanticAnalysis::conversion_function_result(sema::Function f) const
 {
     QualifiedType result = signature(f).result();
     ExpressionMeaning value;
@@ -780,7 +780,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
             "standard conversion sequences are not compared)");
     if (!f)
         return false;
-    AnalysisResult r = call_conversion_function(at, m, f, direct);
+    AnalysisResult r = call_conversion_function(at, m, function_of(f), direct);
     if (r != AnalysisResult::WellFormed)
         return r;
     return true;
@@ -789,7 +789,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
 /* ... the conversion function f chosen: m becomes its call, what f yields */
 AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
                                                           ExpressionMeaning &m,
-                                                          EntityIndex f,
+                                                          sema::Function f,
                                                           bool direct)
 {
     sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);

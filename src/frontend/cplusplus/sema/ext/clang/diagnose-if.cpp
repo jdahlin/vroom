@@ -131,7 +131,7 @@ void SemanticAnalysis::diagnose_if_declared(SyntaxRef declaration,
 }
 
 AnalysisResult
-SemanticAnalysis::diagnose_if_call(TokenIndex at, EntityIndex f,
+SemanticAnalysis::diagnose_if_call(TokenIndex at, sema::Function f,
                                    const SemanticIndex *arguments, size_t count)
 {
     if (!entity_table[f].gnu_flags.has(GnuFlag::DiagnoseIf))
@@ -216,7 +216,7 @@ void SemanticAnalysis::enable_if_declared(SyntaxRef declaration,
  * converted to their types ([expr.call]/8).
  */
 SemanticAnalysis::ConditionAnswer SemanticAnalysis::enable_if_answer(
-    SyntaxRef at, EntityIndex f, QualifiedType function,
+    SyntaxRef at, sema::Function f, QualifiedType function,
     const OwnedArray<ExpressionMeaning> &arguments)
 {
     ConditionAnswer answer = ConditionAnswer::Holds;

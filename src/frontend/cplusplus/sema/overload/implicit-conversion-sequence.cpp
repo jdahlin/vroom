@@ -755,7 +755,7 @@ SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
  */
 SemanticAnalysis::ConversionSequence
 SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
-                                  EntityIndex f) const
+                                  sema::Function f) const
 {
     const Entity &x = entity_table[f];
     Sequence s = of_form(Sequence::Form::Standard);

@@ -275,7 +275,7 @@ bool SemanticAnalysis::gnu_member_trait(int which, sema::Class c, bool &answer)
             continue;
         if (kind == ImplicitMember::DefaultConstructor && x.implicit &&
             !x.trivial)
-            throws |= implicit_constructor_throws(f, known);
+            throws |= implicit_constructor_throws(function_of(f), known);
         else if (!x.trivial)
             throws |= !function_of(f).non_throwing_as_declared() ||
                       /* (clang's HasNoThrowConstructor asks for no
@@ -1484,7 +1484,7 @@ bool SemanticAnalysis::passable_through_ellipsis(sema::Class c) const
            which is not decided here: not passed) */
         if ((entity_table[k].deleted ||
              entity_table[k].access != Access::Public) &&
-            !ignored_by_overload_resolution(k) &&
+            !ignored_by_overload_resolution(function_of(k)) &&
             copy_or_move_constructor(c, k))
             return false;
     return true;

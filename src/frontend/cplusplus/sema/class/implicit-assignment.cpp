@@ -226,7 +226,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     /* ([temp.constr.decl]/3 leaves a member's constraint for its use; which
        special members are eligible is known from the class's end) */
     for (EntityIndex f : declared)
-        constraint_unsatisfied_now(f);
+        constraint_unsatisfied_now(function_of(f));
     keep_most_constrained(declared);
     const bool deletes_copy =
         entity_table[c].closure_assignment_deleted ||
@@ -261,8 +261,8 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
         ImplicitMember kind = ImplicitMember::CopyAssignment;
         if (move_assignment_operator(f, c))
             kind = ImplicitMember::MoveAssignment;
-        judge_member(c, f, kind);
-        yield_if_ignored(f, declared);
+        judge_member(c, function_of(f), kind);
+        yield_if_ignored(function_of(f), declared);
         Entity &made = entity_table[f];
         if (made.deleted &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
@@ -334,7 +334,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
                                                needs_deferred_by);
             if (!entity_table[f].member_definition_needed)
                 needs_deferred_by = f;
-            r = implicit_assignment_body(c, n, f, returns);
+            r = implicit_assignment_body(c, n, function_of(f), returns);
         }
         if (r == AnalysisResult::WellFormed)
             continue;
@@ -362,8 +362,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
  * the class) is user-provided; its definition n is the implicit one's
  * ([class.copy.assign]/12).
  */
-AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
-                                                                 EntityIndex f)
+AnalysisResult
+SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n, sema::Function f)
 {
     const Optional<sema::Class> cls = as_class(entity_table[f].enclosing);
     if (!cls || (!copy_assignment_operator(f, cls.value()) &&
@@ -409,7 +409,7 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
    assigned, then return *this */
 AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
                                                           SyntaxRef n,
-                                                          EntityIndex f,
+                                                          sema::Function f,
                                                           QualifiedType returns)
 {
     TokenIndex at = n.first_token();

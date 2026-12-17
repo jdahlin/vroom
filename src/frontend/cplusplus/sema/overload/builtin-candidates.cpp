@@ -158,7 +158,8 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
     for (EntityIndex f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields = conversion_function_result(f);
+        const ExpressionMeaning yields =
+            conversion_function_result(function_of(f));
         add_builtin_types(yields, types);
         arithmetic += arithmetic_or_enumeration(yields.type);
     }
@@ -413,7 +414,8 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
     for (EntityIndex f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields = conversion_function_result(f);
+        const ExpressionMeaning yields =
+            conversion_function_result(function_of(f));
         QualifiedType to =
             QualifiedType::make(yields.type.unqualified(), cv_none);
         const struct Type t = type_table[to.unqualified()];
@@ -469,7 +471,8 @@ SemanticAnalysis::convert_for_builtin(SyntaxRef n, const OverloadCandidate &c,
                 n, "over.built",
                 "a built-in operator whose class operand no conversion "
                 "function converts");
-        VTRY(r, call_conversion_function(n, operands[i], s.function, false));
+        VTRY(r, call_conversion_function(n, operands[i],
+                                         function_of(s.function), false));
     }
     return AnalysisResult::WellFormed;
 }

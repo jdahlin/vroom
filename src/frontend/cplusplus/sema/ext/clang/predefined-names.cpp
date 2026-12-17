@@ -1250,7 +1250,7 @@ bool SemanticAnalysis::predefined_name_text(EntityIndex f,
 
 /* the characters of __PRETTY_FUNCTION__ in f, kept for the lowering
    (predefined_name_text); false when they are not clang's */
-bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
+bool SemanticAnalysis::keep_pretty_function(sema::Function f)
 {
     for (const PrettyText &p : pretty_texts)
         if (p.function == f)
@@ -1334,7 +1334,8 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
     EntityIndex named = f;
     if (EntityIndex outer = function_around_block(f))
         named = outer;
-    if (f && form == PredefinedNameForm::Pretty && !keep_pretty_function(named))
+    if (f && form == PredefinedNameForm::Pretty &&
+        !keep_pretty_function(function_of(named)))
         return not_supported_because(current_declaration, "ext.clang",
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");

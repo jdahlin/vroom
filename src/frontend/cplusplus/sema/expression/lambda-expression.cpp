@@ -517,7 +517,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
  * analysed here (/8, [dcl.fct.default]/9: mostly ill-formed).
  */
 AnalysisResult SemanticAnalysis::lambda_default_arguments(
-    SyntaxRef n, EntityIndex f, const OwnedArray<ParameterMeaning> &list)
+    SyntaxRef n, sema::Function f, const OwnedArray<ParameterMeaning> &list)
 {
     bool any = false;
     for (const ParameterMeaning &p : list) {

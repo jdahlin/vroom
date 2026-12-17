@@ -60,7 +60,8 @@ bool SemanticAnalysis::conversion_function_candidates(
     for (EntityIndex f : functions) {
         if (explicit_only && !entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields = conversion_function_result(f);
+        const ExpressionMeaning yields =
+            conversion_function_result(function_of(f));
         /* [dcl.spec.auto]/11: a return type not deduced yet */
         if (contains_placeholder(yields.type))
             return false;

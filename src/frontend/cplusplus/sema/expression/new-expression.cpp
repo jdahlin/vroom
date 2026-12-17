@@ -972,7 +972,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                             placement_arguments.size()},
                                            scope, array, placement_free));
     ExpressionMeaning call;
-    VTRY_SET(r, call_function(n, at, function, arguments, call));
+    VTRY_SET(r, call_function(n, at, function_of(function), arguments, call));
     if (reserved) {
         /* [new.delete.placement]/1-/3: the reserved non-allocating form
            "Returns: ptr" and "Intentionally performs no other action",
@@ -1262,7 +1262,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             release.append(integer_constant(size_fundamental_type(), size, at));
         }
         ExpressionMeaning release_call;
-        VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
+        VTRY_SET(r, call_function(n, at, function_of(deallocation), release,
+                                  release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
             changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
                 release_call.node);
@@ -1312,8 +1313,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             release.append(e);
         }
         ExpressionMeaning release_call;
-        VTRY_SET(r,
-                 call_function(n, at, placement_free, release, release_call));
+        VTRY_SET(r, call_function(n, at, function_of(placement_free), release,
+                                  release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
             changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
                 release_call.node);
