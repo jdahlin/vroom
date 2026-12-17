@@ -305,7 +305,22 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                  Type::Kind::ClassType ||
              type_table[entity_table[tp].type.unqualified()].kind ==
                  Type::Kind::Placeholder);
-        if (parameters.size() != 1 || (!char_pack && !class_nttp) ||
+        /* [ext:gnu] template<class C, C...>, a string literal's */
+        bool string_pack = false;
+        if (parameters.size() == 2 && template_parameter_entities[first] &&
+            template_parameter_entities[first + 1] &&
+            !template_parameter_is_pack(first) &&
+            template_parameter_is_pack(first + 1)) {
+            const Entity &type_parameter =
+                entity_table[template_parameter_entities[first]];
+            const Entity &pack =
+                entity_table[template_parameter_entities[first + 1]];
+            string_pack = type_parameter.kind == Entity::Kind::TypedefName &&
+                          pack.kind == Entity::Kind::None &&
+                          pack.type == type_parameter.type;
+        }
+        if ((!string_pack &&
+             (parameters.size() != 1 || (!char_pack && !class_nttp))) ||
             type_table[type.unqualified()].parameter_count != 0)
             return ill_formed(n,
                               "a literal operator template whose parameter "

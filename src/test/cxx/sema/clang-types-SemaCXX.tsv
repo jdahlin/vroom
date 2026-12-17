@@ -44521,6 +44521,8 @@ E	32:18-32:25	prvalue	std::nullptr_t
 E	34:18-34:26	prvalue	const char *
 E	36:18-36:26	prvalue	const char *
 E	38:18-38:31	prvalue	const char *
+E	59:14-59:15	-
+E	60:3-60:19	prvalue	void
 @	SemaCXX/cxx11-attr-print.cpp	-std=c++11 -fms-extensions
 D	4:5	int
 D	7:26	int
