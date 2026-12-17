@@ -1729,7 +1729,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             out_of_class_variable_member(o.definition, name);
             /* (a member of a member class, X<T>::Y::m: Y's of the
                specialization) */
-            EntityIndex holder = x.specialization;
+            Optional<sema::Scope> holder = optional_scope(x.specialization);
             SyntaxRef qualifier = DeclaratorParts::of_declaration(o.definition)
                                       .id.qualified_id()
                                       .nested_name_specifier();
@@ -1741,7 +1741,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                     return member_definition_unsupported(
                         o.declaration, recorded, refusals_before);
             }
-            EntityIndex v = entity_table.find(holder, tokens.identifier(name));
+            EntityIndex v =
+                entity_table.find(index_of(holder), tokens.identifier(name));
             if (v && entity_table[v].kind == Entity::Kind::Variable &&
                 (declared_by(v, o.definition) || declared_by(v, o.declaration)))
                 defined = v;
@@ -1753,7 +1754,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         out_of_class_member(o.definition, name);
         /* [class.mfct]/1: a member of a member class Y of the class
            template, X<T>::Y::f: the class is Y of the specialization */
-        EntityIndex owner = x.specialization;
+        Optional<sema::Scope> owner = optional_scope(x.specialization);
         SyntaxRef qualifier = out_of_class_nested(o.definition);
         Qualification path(qualifier);
         if (!o.inner && path.member_classes) {
@@ -1762,13 +1763,13 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 return member_definition_unsupported(o.declaration, recorded,
                                                      refusals_before);
         }
-        defined = defined_special_member(owner, o, name);
+        defined = defined_special_member(index_of(owner), o, name);
         if (!defined) {
             uint32_t lookup_id = member_definition_lookup_id(o, name);
             /* (the overload this definition is the member's) */
             EntityIndex first2 = {};
             if (lookup_id)
-                first2 = entity_table.find(owner, lookup_id);
+                first2 = entity_table.find(index_of(owner), lookup_id);
             for (EntityIndex f = first2;
                  f && !defined &&
                  entity_table[f].kind == Entity::Kind::Function;

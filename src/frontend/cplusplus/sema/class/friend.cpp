@@ -417,10 +417,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             tokens[template_name.token()].kind == TokenKind::Identifier) {
             LookupResult x = lookup_unqualified(
                 tokens.identifier(template_name.token()), LookupFilter::Any);
-            EntityIndex named_template = x.entity;
+            Optional<sema::Scope> named_template = optional_scope(x.entity);
             if (!named_template)
-                named_template = x.unknown_entity;
-            if (alias_template_of(named_template)) {
+                named_template = optional_scope(x.unknown_entity);
+            if (alias_template_of(index_of(named_template))) {
                 declaring_specializations--;
                 return ill_formed(n,
                                   "an elaborated-type-specifier shall not "
@@ -881,10 +881,11 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
        declare names the specialization of one that the type picks */
     if (!defines && !no_type && m.has_id &&
         (!m.qualifier.global() || m.qualified_namespace)) {
-        EntityIndex in = m.qualifier;
+        Optional<sema::Scope> in = optional_scope(m.qualifier);
         if (!in)
             in = m.namespace_qualifier;
-        EntityIndex named = entity_table.find(in, tokens.identifier(m.id));
+        EntityIndex named =
+            entity_table.find(index_of(in), tokens.identifier(m.id));
         if (named && entity_table[named].kind == Entity::Kind::None &&
             entity_table[named].held_by_template) {
             /* (a non-template function of the type comes first, /1.2) */

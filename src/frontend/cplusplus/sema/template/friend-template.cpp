@@ -790,9 +790,9 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                                                       scope);
                 ScopedValue<bool> declarator_of_friend(friend_declarator,
                                                        in_namespace);
-                EntityIndex member_of = target;
+                Optional<sema::Scope> member_of = optional_scope(target);
                 if (in_namespace)
-                    member_of = 0;
+                    member_of = {};
                 AnalysisResult dr{};
                 Qualifiers cv;
                 RefQualifier ref{};
@@ -802,8 +802,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                     ScopedValue outer_ref(function_ref);
                     ScopedValue no_class(defining_class, {});
                     ScopedValue allowed(friend_allowed, true);
-                    dr = function_template_declarator(inner, lead, member_of,
-                                                      scope, s, m, type);
+                    dr = function_template_declarator(
+                        inner, lead, index_of(member_of), scope, s, m, type);
                     cv = function_cv;
                     ref = function_ref;
                 }

@@ -428,10 +428,10 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
         kind = AllocationFunction::DeleteArray;
     OwnedArray<EntityIndex> set;
     bool in_class = false;
-    EntityIndex scope = c;
+    Optional<sema::Scope> scope = optional_scope(c);
     if (how.has(Deallocation::Global))
-        scope = 0;
-    VTRY(r, allocation_functions(n, kind, scope, set, in_class,
+        scope = {};
+    VTRY(r, allocation_functions(n, kind, index_of(scope), set, in_class,
                                  how.has(Deallocation::ClassComplete)));
     /* [basic.stc.dynamic.deallocation]/3: "A usual deallocation function
        is a deallocation function whose parameters after the first are ...

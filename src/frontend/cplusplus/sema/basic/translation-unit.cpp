@@ -126,10 +126,11 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
                unit) */
             if (entity_table[named].kind == Entity::Kind::Variable &&
                 !entity_table[named].automatic) {
-                EntityIndex owner = enclosing_function(entity_table, named);
-                if (owner && !entity_table[owner].instantiation &&
-                    (!entity_table[owner].inline_ ||
-                     entity_table[owner].linkage_of_name ==
+                Optional<sema::Scope> owner =
+                    optional_scope(enclosing_function(entity_table, named));
+                if (owner && !entity_table[index_of(owner)].instantiation &&
+                    (!entity_table[index_of(owner)].inline_ ||
+                     entity_table[index_of(owner)].linkage_of_name ==
                          Entity::Linkage::Internal))
                     return true;
             }
@@ -193,14 +194,16 @@ SemanticAnalysis::default_argument_closure_context(EntityIndex function) const
     EntityIndex pattern = specialized_template(function);
     if (!pattern)
         return 0;
-    EntityIndex owner = entity_table[pattern].enclosing;
-    if (!owner || entity_table[owner].kind != Entity::Kind::ClassType ||
-        entity_table[owner].instantiation)
+    Optional<sema::Scope> owner =
+        optional_scope(entity_table[pattern].enclosing);
+    if (!owner ||
+        entity_table[index_of(owner)].kind != Entity::Kind::ClassType ||
+        entity_table[index_of(owner)].instantiation)
         return 0;
     SyntaxRef definition = template_definition(pattern);
     if (!definition)
         return 0;
-    for (uint32_t d = entity_table[owner].first_declaration; d;
+    for (uint32_t d = entity_table[index_of(owner)].first_declaration; d;
          d = entity_table.declaration(d).next) {
         SyntaxRef inside = entity_table.declaration(d).node;
         if (inside.first_token() <= definition.first_token() &&

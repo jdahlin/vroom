@@ -989,25 +989,25 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    SyntaxElement q)
 {
-    EntityIndex from = {};
+    Optional<sema::Scope> from = {};
     for (SyntaxElement x : q.elements()) {
         if (!x.is_identifier())
             continue;
         EntityIndex named = {};
         if (from)
-            named =
-                lookup_qualified(scope_at(from), tokens.identifier(x.token()),
-                                 LookupFilter::Any)
-                    .entity;
+            named = lookup_qualified(scope_at(index_of(from)),
+                                     tokens.identifier(x.token()),
+                                     LookupFilter::Any)
+                        .entity;
         else
             named = constraint_name(scope, x.token());
         if (!named)
             return scope;
-        from = named;
+        from = optional_scope(named);
     }
     if (!from)
         return scope;
-    return from;
+    return index_of(from);
 }
 
 EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
@@ -1113,13 +1113,13 @@ void SemanticAnalysis::constraint_atoms(
         }
     }
     SyntaxElement id = e;
-    EntityIndex from = scope;
+    Optional<sema::Scope> from = optional_scope(scope);
     while (id.is_node() && !id.is(SyntaxKind::SimpleTemplateId) && id.size()) {
         SyntaxElement last = last_element(id.elements());
         if (id.size() == 2 &&
             first_element(id.elements()).is(SyntaxKind::NestedNameSpecifier)) {
-            from = constraint_qualifier(scope_at(from),
-                                        first_element(id.elements()));
+            from = optional_scope(constraint_qualifier(
+                scope_at(index_of(from)), first_element(id.elements())));
         } else if (id.size() != 1) {
             break;
         }
@@ -1128,7 +1128,7 @@ void SemanticAnalysis::constraint_atoms(
     if (id.is(SyntaxKind::SimpleTemplateId) && id.size() >= 4 &&
         first_element(id.elements()).is_token() && depth < 32) {
         EntityIndex named = constraint_member_concept(
-            scope_at(from), first_element(id.elements()).token());
+            scope_at(index_of(from)), first_element(id.elements()).token());
         TemplateRef ct;
         if (named)
             ct = concept_of(named);
@@ -1271,20 +1271,20 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
             continue;
         SyntaxElement q = parts.constraint;
         uint32_t at = 0;
-        EntityIndex from = scope;
+        Optional<sema::Scope> from = optional_scope(scope);
         if (!q.is_token() && q.size() >= 2 &&
             first_element(q.elements()).is(SyntaxKind::NestedNameSpecifier)) {
             at = 1;
-            from = constraint_qualifier(scope_at(from),
-                                        first_element(q.elements()));
+            from = optional_scope(constraint_qualifier(
+                scope_at(index_of(from)), first_element(q.elements())));
         }
         SyntaxElement name = q;
         if (!q.is_token())
             name = first_element(q.elements(at));
         TemplateRef ct;
         if (name.is_token()) {
-            EntityIndex named =
-                constraint_member_concept(scope_at(from), name.token());
+            EntityIndex named = constraint_member_concept(
+                scope_at(index_of(from)), name.token());
             if (named)
                 ct = concept_of(named);
         }

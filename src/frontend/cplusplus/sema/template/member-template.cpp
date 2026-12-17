@@ -896,12 +896,12 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
     EntityIndex object_class = {};
     if (object)
         object_class = type_table[object.value().type.unqualified()].entity;
-    EntityIndex named_in = object_class;
+    Optional<sema::Scope> named_in = optional_scope(object_class);
     if (through)
-        named_in = through;
+        named_in = optional_scope(through);
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(at, f, named_in));
+    VTRY(allowed, member_access_allowed(at, f, index_of(named_in)));
     if (object && object.value().category == ValueCategory::Prvalue &&
         entity_table[object_class].details().destructor)
         /* the temporary's destruction ([class.temporary]/4) */

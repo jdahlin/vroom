@@ -703,7 +703,7 @@ void SemanticAnalysis::class_template_definition_checks(
     SyntaxRef n, SyntaxRef specifier, uint32_t name, sema::Scope outer_scope,
     uint32_t first, uint32_t count)
 {
-    EntityIndex outer = outer_scope;
+    Optional<sema::Scope> outer = optional_scope(outer_scope);
     if (instantiation_depth || substituting ||
         !specifier.is(SyntaxKind::ClassSpecifier) || !specifier.size() ||
         !n.is(SyntaxKind::TemplateDeclaration) || !n.size())
@@ -864,8 +864,8 @@ void SemanticAnalysis::class_template_definition_checks(
             if (bases && q.size() == 2 && qualifier.is_token() &&
                 tokens[qualifier.token()].kind == TokenKind::Identifier &&
                 tokens.identifier(qualifier.token()) == name &&
-                ambiguous_injected_base(scope_at(outer), base_clause, members,
-                                        member_name, parameters))
+                ambiguous_injected_base(scope_at(index_of(outer)), base_clause,
+                                        members, member_name, parameters))
                 (void)recovered_error_at(
                     member,
                     "an injected-class-name found in more than one base "

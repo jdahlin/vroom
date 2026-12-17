@@ -1450,17 +1450,18 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
                                           const LookupResult &found)
 {
     sema::Scope naming = scope_at(found.naming_class);
-    EntityIndex declared = found.found_in;
+    Optional<sema::Scope> declared = optional_scope(found.found_in);
     Access access = entity_table[e].access;
     bool ambiguous = false;
     if (entity_table[e].kind == Entity::Kind::ClassType &&
         (e == naming || base_step(naming, class_of(e), ambiguous))) {
-        declared = e;
+        declared = optional_scope(e);
         access = Access::Public;
     }
     if (declared == naming ||
-        entity_table[declared].kind != Entity::Kind::ClassType ||
-        accessible_named_in(class_of(naming), class_of(declared), access))
+        entity_table[index_of(declared)].kind != Entity::Kind::ClassType ||
+        accessible_named_in(class_of(naming), class_of(index_of(declared)),
+                            access))
         return AnalysisResult::WellFormed;
     return access_error(t,
                         "a member of a base class named in a derived "

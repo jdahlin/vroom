@@ -1081,19 +1081,20 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         VTRY_SET(r, need_specialization_definition(n, f));
         return member_access(member.first_token(), f, m, written_class);
     }
-    EntityIndex lookup_class = c;
+    Optional<sema::Scope> lookup_class = optional_scope(c);
     if (qual_class) {
         if (qual_class != c) {
             VTRY(br, to_base(name, class_of(qual_class), m, true, true));
         }
-        lookup_class = qual_class;
+        lookup_class = optional_scope(qual_class);
     }
     if (tokens.identifier(name) ==
         operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY_SET(r, named_assignment_operators(class_of(lookup_class), n));
+        VTRY_SET(
+            r, named_assignment_operators(class_of(index_of(lookup_class)), n));
     }
     bool ambiguous = false;
-    const sema::Class lookup_class_class = class_of(lookup_class);
+    const sema::Class lookup_class_class = class_of(index_of(lookup_class));
     EntityIndex e = class_member_lookup(lookup_class_class,
                                         tokens.identifier(name), ambiguous);
     if (ambiguous &&
