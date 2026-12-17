@@ -1182,6 +1182,8 @@ struct Preprocessor {
     struct IdentifierState {
         int32_t macro = -1;
         bool poisoned = false;
+        /* where another file's #define was undone: -fcxx-prefix-checked */
+        SourceLocation undefined_at = 0;
     };
     OwnedArray<InternedIdentifier> identifiers;
     OwnedArray<IdentifierState> identifier_states;
@@ -1378,6 +1380,8 @@ struct Preprocessor {
     }
     bool hidden(SourceLocation location) const;
     void note_macro_use(int32_t macro);
+    /* a name looked up that a hidden file's #undef left no macro */
+    void note_undefined(uint32_t id);
     void note_hidden_use(const char *what, size_t length);
     /* the first use of something hidden, "" if none */
     const char *hidden_use() const
@@ -1385,7 +1389,6 @@ struct Preprocessor {
         return first_hidden_use.data();
     }
 
-  private:
     struct PrefixFile {
         uint64_t device = 0, inode = 0;
         uint32_t index = 0;
@@ -1403,7 +1406,6 @@ struct Preprocessor {
     bool hiding = false;
     std::array<char, 96> first_hidden_use = {};
 
-  public:
     void finish_replacement(const PreprocessingToken &name,
                             OwnedArray<PreprocessingToken> &result);
     bool collect_arguments(const PreprocessingToken &name,

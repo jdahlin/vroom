@@ -957,7 +957,7 @@ struct CplusplusPrefix {
     cplusplus::OwnedObject<cplusplus::ImplementationDefinedBehavior> behavior;
     /* before the members that read the behavior at construction */
     cplusplus::DumpRequest request;
-    const char *prefix_header = nullptr;
+    const char *prefix_header = {};
     bool prefix_lazy = true;
     bool prefix_early = false;
     bool arguments_ok = false;
@@ -970,14 +970,14 @@ struct CplusplusPrefix {
     cplusplus::OwnedObject<cplusplus::DeclaredNames> names;
     cplusplus::OwnedObject<cplusplus::Parser> parse;
     /* made once the prefix is parsed: it reads the tree as it stands */
-    cplusplus::SemanticAnalysis *analysis = nullptr;
+    cplusplus::SemanticAnalysis *analysis = {};
     cplusplus::OwnedObject<cplusplus::OwnedArray<cplusplus::NodeIndex>>
         prefix_nodes;
     uint32_t answered = UINT32_MAX;
     /* the files the prefix read, for each member's depfile: a system flag,
        then the path and its NUL */
     cplusplus::OwnedArray<char> dependencies;
-    pp::Context *context = nullptr;
+    pp::Context *context = {};
 
     CplusplusPrefix(const CplusplusCompileOptions *o, const cc::Options *co)
         : behavior(cplusplus::compile_behavior(o, co)),
@@ -1021,7 +1021,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     auto *mem = static_cast<CplusplusPrefix *>(
         cplusplus::heap_malloc(sizeof(CplusplusPrefix)));
     if (!mem)
-        return nullptr;
+        return {};
     auto *built = new (cplusplus::OwnedPlacement{}, mem) CplusplusPrefix(o, co);
     auto destroy = [](CplusplusPrefix *x) {
         x->~CplusplusPrefix();
@@ -1030,7 +1030,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     const char *prefix = built->prefix_header;
     if (!built->arguments_ok || !prefix) {
         destroy(built);
-        return nullptr;
+        return {};
     }
     (*built->behavior).pedantic_errors = (*built->settings).pedantic_errors;
     if (o->directory)
@@ -1055,13 +1055,13 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
         (*built->options).embed_directories.append(embed_directory);
     if (!(*built->pp).start(o->path)) {
         destroy(built);
-        return nullptr;
+        return {};
     }
     (*built->parse).prefix_declarations(&*built->prefix_nodes);
     void *storage = cplusplus::heap_malloc(sizeof(cplusplus::SemanticAnalysis));
     if (!storage) {
         destroy(built);
-        return nullptr;
+        return {};
     }
     built->analysis = new (cplusplus::OwnedPlacement{}, storage)
         cplusplus::SemanticAnalysis(*built->tree, *built->tokens, *built->parse,
@@ -1079,9 +1079,11 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     (*built->tokens).freeze(true);
     (*built->analysis).type_table.freeze(true);
     (*built->analysis).entity_table.freeze_details(true);
-    if ((*built->diagnostics).error_count) {
+    /* a prefix that advances __COUNTER__ would start each member further on
+       than its own includes do */
+    if ((*built->diagnostics).error_count || (*built->pp).counter) {
         destroy(built);
-        return nullptr;
+        return {};
     }
     return built;
 }
@@ -1120,7 +1122,7 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         compile_behavior(o, co));
     ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
-    const char *prefix_arg = nullptr;
+    const char *prefix_arg = {};
     bool prefix_lazy = prefix->prefix_lazy;
     bool prefix_early = prefix->prefix_early;
     if (!compile_arguments(o, behavior, settings, request, prefix_arg,

@@ -17,6 +17,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_STABLE_ARRAY_H
 #define VCC_FRONTEND_CPLUSPLUS_STABLE_ARRAY_H
 
+#include <atomic>
 #include <type_traits>
 #include <stddef.h>
 
@@ -219,20 +220,20 @@ template <typename T, typename Index = size_t> class StableArray
         if (in_zone || mapping || VCC_ASAN)
             return false;
         size_t bytes = other.count * sizeof(T);
-        int from = __atomic_load_n(&other.snapshot, __ATOMIC_ACQUIRE);
-        if (from < 0) {
-            from = port::page_snapshot_make(other.elements, bytes);
-            if (from < 0)
+        int memory =
+            std::atomic_ref(other.snapshot).load(std::memory_order_acquire);
+        if (memory < 0) {
+            memory = port::page_snapshot_make(other.elements, bytes);
+            if (memory < 0)
                 return false;
             int none = -1;
-            if (!__atomic_compare_exchange_n(&other.snapshot, &none, from,
-                                             false, __ATOMIC_ACQ_REL,
-                                             __ATOMIC_ACQUIRE)) {
-                port::page_snapshot_close(from);
-                from = none;
+            if (!std::atomic_ref(other.snapshot)
+                     .compare_exchange_strong(none, memory)) {
+                port::page_snapshot_close(memory);
+                memory = none;
             }
         }
-        mapping = port::page_snapshot_map(from, bytes, STABLE_ARRAY_BYTES);
+        mapping = port::page_snapshot_map(memory, bytes, STABLE_ARRAY_BYTES);
         if (!mapping)
             return false;
         /* (the region taken from the pool stays untouched, and goes back) */

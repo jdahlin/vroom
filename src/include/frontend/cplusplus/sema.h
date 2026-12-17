@@ -4281,7 +4281,7 @@ class SemanticAnalysis
     /* the declarations of a class that declare it again (class C;), which
        its chain does not keep: note_visibility counts them */
     struct Redeclaration {
-        EntityIndex entity = {};
+        EntityIndex entity;
         SourceLocation location = 0;
     };
     OwnedArray<Redeclaration> redeclarations;
@@ -12335,9 +12335,6 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
 bool itanium_symbol_name(const SemanticAnalysis &analysis,
                          const Preprocessor &pp, EntityIndex e,
                          common::Buffer *out, int variant = 2);
-bool microsoft_symbol_name(const SemanticAnalysis &analysis,
-                           TokenStream &tokens, EntityIndex e,
-                           common::Buffer *out);
 /* the same; when it is false, why: the first construct the mangler has no
    rule for and the part of the symbol it is in */
 bool itanium_symbol_name(const SemanticAnalysis &analysis,

@@ -670,7 +670,7 @@ struct Runner {
                         c.reported[i] = true;
                         if (ok)
                             c.runner->push(Finished{e, 0, std::move(output), 0,
-                                                    0, 0, true});
+                                                    0, 0, true, true});
                         else
                             c.own.add(e);
                     },

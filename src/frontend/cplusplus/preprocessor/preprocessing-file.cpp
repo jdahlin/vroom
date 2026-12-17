@@ -641,6 +641,8 @@ PreprocessingToken Preprocessor::next()
                 diagnostics.issue(DiagnosticId::ErrPpUsedPoisonedId,
                                   t.location);
             int32_t m = identifier_states[id].macro;
+            if (m < 0 && identifier_states[id].undefined_at)
+                note_undefined(id);
             if (m >= 0 && replace_macro(t, m))
                 continue;
         }

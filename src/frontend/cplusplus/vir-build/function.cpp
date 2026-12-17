@@ -9430,8 +9430,10 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         Wide to_w = wide_kind(record(t).operand);
         Wide from_w = wide_kind(record(source_type).operand);
         /* (a bool vector is a bit a lane: not this byte-wise store) */
+        /* (nor a bool source, which load_lane reads by the byte) */
         if ((from_w == Wide::Half || from_w == Wide::Bfloat) &&
-            !bool_vector(t) && scalar_of(record(t).operand, to)) {
+            !bool_vector(t) && !bool_vector(source_type) &&
+            scalar_of(record(t).operand, to)) {
             Address source;
             if (!materialize(operand, source))
                 return false;
@@ -9463,6 +9465,10 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
             if (!materialize(operand, source))
                 return false;
             bool floating = ::codegen::gen::scalar_is_float(from);
+            /* (through F32 a wide integer would round twice) */
+            if (!floating && to_w == Wide::Bfloat &&
+                ::codegen::gen::scalar_size(from) > 2)
+                return refuse("a conversion of this vector");
             Scalar src_s = Scalar::F32;
             if (floating)
                 src_s = from;

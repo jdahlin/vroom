@@ -688,6 +688,11 @@ void Preprocessor::directive_undef(const PreprocessingToken &directive)
                               name.location);
         warn_unused_macro(m);
         identifier_states[id].macro = -1;
+        Optional<const SourceFiles::Entry &> defined =
+            files.find(macros[static_cast<size_t>(m)].location);
+        Optional<const SourceFiles::Entry &> undone = files.find(name.location);
+        if (defined && undone && defined->index != undone->index)
+            identifier_states[id].undefined_at = name.location;
     }
     expect_end_of_directive("undef");
 }

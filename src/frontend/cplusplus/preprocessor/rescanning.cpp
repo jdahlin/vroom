@@ -93,7 +93,10 @@ bool Preprocessor::read_expanded(PreprocessingToken &t)
         if (!read_unexpanded(t))
             return false;
         if (is_identifier(t) && !t.not_replaceable) {
-            int32_t m = identifier_states[identifier(t)].macro;
+            uint32_t id = identifier(t);
+            int32_t m = identifier_states[id].macro;
+            if (m < 0 && identifier_states[id].undefined_at)
+                note_undefined(id);
             if (m >= 0 && replace_macro(t, m))
                 continue;
         }

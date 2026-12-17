@@ -845,7 +845,8 @@ bool Preprocessor::evaluate_defined_condition(const PreprocessingToken &name,
     if (m >= 0) {
         macros[static_cast<size_t>(m)].used = true;
         note_macro_use(m);
-    }
+    } else if (identifier_states[operand].undefined_at)
+        note_undefined(operand);
     defined_condition_operand = operand; /* OPTIMIZATION: the guard */
     char name_text[16];
     snprintf(name_text, sizeof name_text, "%.*s",

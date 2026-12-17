@@ -274,7 +274,7 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
     for (const PrefixCompile &c : all) {
         PrefixGroup::Member m{c.edge, "", "", "", ""};
         std::vector<std::string> common;
-        bool usable = true;
+        bool usable = true, dependencies = false;
         for (size_t i = 0; i < c.argv.size(); i++) {
             const std::string &a = c.argv[i];
             bool more = i + 1 < c.argv.size();
@@ -286,16 +286,22 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
                 m.depfile = c.argv[++i];
             else if ((a == "-MT" || a == "-MQ") && more)
                 m.target = c.argv[++i];
-            else if (a != "-MD" && a != "-MMD") {
+            else if (a == "-MD" || a == "-MMD")
+                dependencies = true;
+            else {
                 // a prefix's fork takes no debug information, and one
                 // file of its own
                 if (a.rfind("-g", 0) == 0 && a != "-g0")
                     usable = false;
-                if (a == "-include")
+                // (a response file is expanded by the compile's own command)
+                if (a == "-include" || a.rfind("@", 0) == 0)
                     usable = false;
                 common.push_back(a);
             }
         }
+        // (-MD without -MF: the driver names the file)
+        if (dependencies && m.depfile.empty())
+            usable = false;
         if (!usable || m.object.empty() ||
             !(ends_with(m.source, ".cpp") || ends_with(m.source, ".cc") ||
               ends_with(m.source, ".cxx")))
@@ -440,7 +446,10 @@ void narrow_depfile(const std::string &path, const std::string &target,
     std::vector<std::string> deps;
     if (!read_depfile(path, &deps))
         return;
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    // written beside it and renamed, so that a failed write keeps the
+    // compiler's
+    std::string written = path + ".vbuild-narrow";
+    std::ofstream out(written, std::ios::binary | std::ios::trunc);
     auto escaped = [](const std::string &s) {
         std::string r;
         for (char c : s) {
@@ -460,6 +469,9 @@ void narrow_depfile(const std::string &path, const std::string &target,
         out << " \\\n  " << escaped(dep);
     }
     out << '\n';
+    out.close();
+    if (!out || std::rename(written.c_str(), path.c_str()) != 0)
+        std::remove(written.c_str());
 }
 
 } // namespace
@@ -545,6 +557,13 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
             done(context, i, false, std::string());
         return;
     }
+    // an #include of a macro the command line defines is one the scan does
+    // not follow: the depfile is left whole
+    bool header_define = false;
+    for (const std::string &a : g.common)
+        if (a.find("=\"") != std::string::npos ||
+            a.find("=<") != std::string::npos)
+            header_define = true;
     std::atomic<size_t> next{0};
     std::mutex report_mu;
     size_t nthreads =
@@ -593,7 +612,8 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
                 port::file_close(errfd);
             std::lock_guard<std::mutex> lock(report_mu);
             std::set<std::string> reached;
-            if (!bad && !m.depfile.empty() && scan.closure(m.source, &reached))
+            if (!bad && !m.depfile.empty() && !header_define &&
+                scan.closure(m.source, &reached))
                 narrow_depfile(m.depfile, m.target, prefix, reached,
                                absolute_path(g.header));
             if (bad)

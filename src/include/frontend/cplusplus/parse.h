@@ -117,8 +117,8 @@ class TokenStream
        or one the conversion changed: those have their preprocessing tokens
        kept, preprocessing_tokens[first .. first + count), in token order */
     struct KeptPieces {
-        TokenIndex at;
-        uint32_t first, count;
+        TokenIndex at = 0;
+        uint32_t first = 0, count = 0;
     };
     OwnedArray<KeptPieces> kept;
     /* token i's entry, empty if it has none */
@@ -127,8 +127,8 @@ class TokenStream
     /* the names name_token gave, rare (an identifier's own number is its
        preprocessing token's, set when first asked) */
     struct NamedToken {
-        TokenIndex at;
-        uint32_t name;
+        TokenIndex at = 0;
+        uint32_t name = 0;
     };
     OwnedArray<NamedToken> named;
     uint32_t frozen_tokens = 0;
@@ -136,8 +136,8 @@ class TokenStream
     /* OPTIMIZATION: preprocessing_token::expansion by runs of tokens, from
        each run's first token on (tokens of one macro invocation share it) */
     struct ExpansionRun {
-        TokenIndex first;
-        SourceLocation expansion;
+        TokenIndex first = 0;
+        SourceLocation expansion = 0;
     };
     OwnedArray<ExpansionRun> expansion_runs;
     SourceLocation last_expansion = 0;

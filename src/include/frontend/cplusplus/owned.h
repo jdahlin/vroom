@@ -19,6 +19,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_OWNED_H
 #define VCC_FRONTEND_CPLUSPLUS_OWNED_H
 
+#include <atomic>
 #include "port/page-snapshot.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -529,22 +530,22 @@ template <typename T, typename Index = size_t> class OwnedArray
     bool map_from(const OwnedArray &other)
     {
         size_t bytes = other.count * sizeof(T);
-        int from = __atomic_load_n(&other.snapshot, __ATOMIC_ACQUIRE);
-        if (from < 0) {
-            from = port::page_snapshot_make(other.elements, bytes);
-            if (from < 0)
+        int memory =
+            std::atomic_ref(other.snapshot).load(std::memory_order_acquire);
+        if (memory < 0) {
+            memory = port::page_snapshot_make(other.elements, bytes);
+            if (memory < 0)
                 return false;
             int none = -1;
-            if (!__atomic_compare_exchange_n(&other.snapshot, &none, from,
-                                             false, __ATOMIC_ACQ_REL,
-                                             __ATOMIC_ACQUIRE)) {
-                port::page_snapshot_close(from);
-                from = none;
+            if (!std::atomic_ref(other.snapshot)
+                     .compare_exchange_strong(none, memory)) {
+                port::page_snapshot_close(memory);
+                memory = none;
             }
         }
         /* room to grow into before the elements move to the heap */
         size_t room = (bytes * 4 + 0xfffff) & ~static_cast<size_t>(0xfffff);
-        void *p = port::page_snapshot_map(from, bytes, room);
+        void *p = port::page_snapshot_map(memory, bytes, room);
         if (!p)
             return false;
         unpoison_room();
