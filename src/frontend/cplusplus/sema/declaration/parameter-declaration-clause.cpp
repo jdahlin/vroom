@@ -692,7 +692,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* [basic.scope.param]/1: a parameter's name is in scope from its
            point of declaration ([basic.scope.pdecl]/1), so a later
            parameter's declaration (an array bound, a decltype) finds it */
-        EntityIndex outer = current_scope;
+        sema::Scope outer = current_scope;
         if (names_earlier_parameter(declarations2[k], named))
             open_parameter_scope(named, 0);
         bool named_before = argument_named;
@@ -701,7 +701,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   default_argument);
         bool parameter_dependent = argument_named;
         argument_named = named_before || parameter_dependent;
-        current_scope = scope_at(outer);
+        current_scope = outer;
         if (r != AnalysisResult::WellFormed)
             return r;
         if (k == 0 && explicit_object) {

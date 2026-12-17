@@ -234,8 +234,8 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
     VTRY_VALUE(ns,
                nested_name_specifier(first_element(elaborated.elements(1))));
     /* (entity 0 is the global namespace: friend struct ::C) */
-    EntityIndex scope = ns.entity;
-    if (ns.dependent || (!is_namespace(scope) &&
+    sema::Scope scope = scope_at(ns.entity);
+    if (ns.dependent || (!scope.namespace_scope() &&
                          entity_table[scope].kind != Entity::Kind::ClassType))
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template in a "
@@ -243,12 +243,11 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
     uint32_t name =
         tokens.identifier(first_element(elaborated.elements(2)).token());
     EntityIndex prior = entity_table.find(scope, name);
-    if (!prior && is_namespace(scope)) {
+    if (!prior && scope.namespace_scope()) {
         /* [namespace.def]/6: a member of an inline namespace of the
            namespace is found by a qualified name of it
            (::nlohmann::json_pointer, declared in an inline namespace) */
-        LookupResult q =
-            lookup_qualified(scope_at(scope), name, LookupFilter::Any);
+        LookupResult q = lookup_qualified(scope, name, LookupFilter::Any);
         EntityIndex found = q.entity;
         if (!found)
             found = q.unknown_entity;
@@ -263,7 +262,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template naming "
                                      "no declared class template");
-    befriend_by_name(c, scope_at(scope), name);
+    befriend_by_name(c, scope, name);
     return AnalysisResult::WellFormed;
 }
 
@@ -498,10 +497,10 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     /* for a function, a scope in s (whose parameters the declarator then
        analyses there, [basic.lookup.qual]/3, keeping the parameters' names
        as a member template's out-of-class definition does) */
-    EntityIndex outer = scope_at(f.granting).innermost_namespace();
+    sema::Scope outer = scope_at(f.granting).innermost_namespace();
     if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
-        outer = s;
-    const sema::ScopeDeclaration scope = new_block_scope(scope_at(outer));
+        outer = scope_at(s);
+    const sema::ScopeDeclaration scope = new_block_scope(outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
     size_t issued = diagnostics.messages.size();

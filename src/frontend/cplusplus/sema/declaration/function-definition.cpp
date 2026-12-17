@@ -360,12 +360,13 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                     function_state.labels[i].point.at,
                     "labels shall not be redeclared within a function",
                     "stmt.label");
-    EntityIndex outer_scope = current_scope;
+    sema::Scope outer_scope = current_scope;
     /* [basic.lookup.unqual]/4: the body's names are looked up from the
        scope the definition is in (a C function's first declaration may be
        in another namespace, [dcl.link]/6) */
     if (entity_table[f].c_language_linkage && !instantiation_depth &&
-        outer_scope != entity_table[f].enclosing && is_namespace(outer_scope)) {
+        outer_scope != entity_table[f].enclosing &&
+        outer_scope.namespace_scope()) {
         c_linkage_definition_scopes.append(f);
         c_linkage_definition_scopes.append(outer_scope);
     }
@@ -846,7 +847,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     result = worse(result, check_indirect_gotos());
     if (!function_state.label_addresses.empty())
         label_address_functions.append(function_state.function);
-    current_scope = scope_at(outer_scope);
+    current_scope = outer_scope;
     function_state.active = false;
     function_state.function = 0;
     function_state.this_entity = 0;

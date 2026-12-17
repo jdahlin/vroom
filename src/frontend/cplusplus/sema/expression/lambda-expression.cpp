@@ -232,7 +232,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     }
 
     /* the closure type, a local class with no name */
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     EntityIndex member = 0;
     /* [abi:closure-types] a closure type in a default member initializer
        belongs to the data member, whose class is its scope */
@@ -255,17 +255,17 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
             outermost == entity_table[default_argument_function].enclosing;
     }
     if ((in_default || in_default_call) && !current_lambda()) {
-        scope = default_argument_function;
+        scope = scope_at(default_argument_function);
         /* [abi:closure-types] "d [<number>] _": the parameter, counted
            from the last (omitted), 0 the one before it */
         default_parameter = default_argument_from_end;
     } else if (initialized_member && !current_lambda()) {
         member = initialized_member;
-        scope = entity_table[member].enclosing;
+        scope = scope_at(entity_table[member].enclosing);
     } else if (defining_class && !current_lambda() && !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
            (e.g. a static data member's initializer) is in the class's scope */
-        scope = scope_of(defining_class);
+        scope = scope_at(scope_of(defining_class));
     }
     /* the key of the closures kept: the member's, or a deduction's */
     EntityIndex kept_key = member;
@@ -280,7 +280,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                     again.append(member_closure_captures[k.first_capture + i]);
                 return closure_object(l, again, m);
             }
-    const sema::Class c = new_class(0, scope_at(scope));
+    const sema::Class c = new_class(0, scope);
     entity_table.set(entity_table[c], &EntityDetails::closure_variable, member);
     entity_table.set(entity_table[c],
                      &EntityDetails::default_argument_parameter,
@@ -734,7 +734,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 /* [basic.scope.param]/1: the lambda-declarator's
                    parameters are in scope in the trailing-return-type:
                    their types first (analysed again below) */
-                EntityIndex outer = current_scope;
+                sema::Scope outer = current_scope;
                 QualifiedType probe = placeholder_type(false);
                 r = function(d, probe);
                 if (r == AnalysisResult::WellFormed) {
@@ -743,7 +743,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                     placeholder_allowed = true;
                     r = type_id(first_element(part.elements(1))).into(returns);
                 }
-                current_scope = scope_at(outer);
+                current_scope = outer;
                 /* (a claim of what a name's type is there is clang's from
                    outside the lambda: not checkable) */
                 if (declared_view_used)

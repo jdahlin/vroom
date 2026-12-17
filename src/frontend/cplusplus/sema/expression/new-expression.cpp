@@ -807,9 +807,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         kind = AllocationFunction::NewArray;
     OwnedArray<EntityIndex> set;
     bool in_class = false;
-    EntityIndex scope = c;
+    sema::Scope scope = scope_at(c);
     if (global)
-        scope = 0;
+        scope = global_scope();
     EntityIndex templates = 0;
     VTRY_SET(r, allocation_functions(n, kind, scope, set, in_class, false,
                                      templates));
@@ -974,11 +974,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
              1);
     EntityIndex placement_free;
     if (placement_form && !reserved)
-        VTRY_SET(r,
-                 placement_deallocation(
-                     n, function,
-                     {placement_arguments.data(), placement_arguments.size()},
-                     scope_at(scope), array, placement_free));
+        VTRY_SET(r, placement_deallocation(n, function,
+                                           {placement_arguments.data(),
+                                            placement_arguments.size()},
+                                           scope, array, placement_free));
     ExpressionMeaning call;
     VTRY_SET(r, call_function(n, at, function, arguments, call));
     if (reserved) {

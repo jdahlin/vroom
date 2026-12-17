@@ -606,9 +606,9 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
     uint32_t pattern = 0;
     if (partial)
         pattern = instantiations.at_index(index).pattern;
-    EntityIndex scope = instantiations.at_index(index).scope;
+    sema::Scope scope = scope_at(instantiations.at_index(index).scope);
     InstantiationContext context;
-    enter_instantiation(context, scope_at(scope), definition.declaration);
+    enter_instantiation(context, scope, definition.declaration);
     template_member_scope = scope;
     expanding = false;
     instantiating = 0;

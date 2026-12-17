@@ -1197,15 +1197,15 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     bool satisfied = true;
     VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
                                  current_scope, lookup_horizon, satisfied));
-    EntityIndex space = scope_at(c).innermost_namespace();
+    sema::Scope space = scope_at(c).innermost_namespace();
     const sema::FunctionDeclaration f =
-        new_function(tokens.identifier(m.id), scope_at(space));
+        new_function(tokens.identifier(m.id), space);
     Entity &made = entity_table[f];
     f.declare_type(type);
     entity_table.set(made, &EntityDetails::implemented, m.implemented);
     made.operator_function = m.operator_function;
     f.declare_linkage(Entity::Linkage::External);
-    if (scope_at(space).within_unnamed_namespace())
+    if (space.within_unnamed_namespace())
         f.declare_linkage(Entity::Linkage::Internal);
     made.constraint_unsatisfied = !satisfied;
     block_declared.append(f);
@@ -1433,7 +1433,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
     ScopedValue<bool> allowed(friend_allowed, true);
     /* [class.friend]/11, [namespace.memdef]/3: an unqualified name is not
        looked up in the class: its own member of the name is passed over */
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     Optional<sema::Class> in_class = defining_class;
     SyntaxElement id = DeclaratorParts::of_declaration(n).id;
     SyntaxElement name;
@@ -1452,7 +1452,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
         scope = scope_at(c).innermost_namespace();
         in_class = {};
     }
-    ScopedValue<sema::Scope> looked_in(current_scope, scope_at(scope));
+    ScopedValue<sema::Scope> looked_in(current_scope, scope);
     ScopedValue<Optional<sema::Class>> past_class(defining_class, in_class);
     VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
     FriendRecord f;
@@ -1697,9 +1697,8 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
     sema::Class c, SyntaxRef n, const DeclaratorMeaning &m, QualifiedType type)
 {
     uint32_t name = tokens.identifier(m.id);
-    EntityIndex scope = m.namespace_qualifier;
-    LookupResult found =
-        lookup_in_namespace(scope_at(scope), name, LookupFilter::Any);
+    sema::Scope scope = m.namespace_qualifier;
+    LookupResult found = lookup_in_namespace(scope, name, LookupFilter::Any);
     /* [temp.over]/1: a name the namespace's function templates hold (LLVM's
        llvm::operator<< beside its templates): the friend is the
        namespace's non-template function of its type */
@@ -1913,7 +1912,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
             entity_table[fr.befriended].kind == Entity::Kind::Function &&
             entity_table[fr.befriended].name == eq_name)
             return 0;
-    EntityIndex space = scope_at(c).innermost_namespace();
+    sema::Scope space = scope_at(c).innermost_namespace();
     TypeIndex fn_t = entity_table[f].type.unqualified();
     const struct Type &ft = type_table[fn_t];
     OwnedArray<QualifiedType> params;
@@ -1930,7 +1929,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
         if (entity_table[prior].kind == Entity::Kind::Function &&
             overload_with_parameters(prior, eq_type))
             return 0;
-    const sema::FunctionDeclaration eq = new_function(eq_name, scope_at(space));
+    const sema::FunctionDeclaration eq = new_function(eq_name, space);
     Entity &made = entity_table[eq];
     eq.declare_type(eq_type);
     eq.define_implicitly();
@@ -1938,7 +1937,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[f].exceptions);
     eq.declare_linkage(Entity::Linkage::External);
-    if (scope_at(space).within_unnamed_namespace())
+    if (space.within_unnamed_namespace())
         eq.declare_linkage(Entity::Linkage::Internal);
     block_declared.append(eq);
     befriend(c, eq);

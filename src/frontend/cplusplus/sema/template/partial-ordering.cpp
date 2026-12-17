@@ -958,7 +958,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 {
     specialization_atoms(f.number(), atoms);
     const FunctionTemplate ft = function_templates[f];
-    EntityIndex scope = entity_table[ft.entity].enclosing;
+    sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         EntityIndex p = template_parameters_of(ft)[i];
@@ -967,7 +967,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
     }
     auto add = [&](SyntaxElement constraint) {
         if (constraint)
-            constraint_atoms(constraint, scope_at(scope), env, atoms, 0);
+            constraint_atoms(constraint, scope, env, atoms, 0);
     };
     add(trailing_constraint(ft.declaration));
     if (!ft.implicit_guide || !ft.guide_constructor)
@@ -1256,7 +1256,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
                                             OwnedArray<uint64_t> &atoms)
 {
     const FunctionTemplate ft = function_templates[TemplateRef::from_number(s)];
-    EntityIndex scope = entity_table[ft.entity].enclosing;
+    sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         EntityIndex p = template_parameters_of(ft)[i];
@@ -1305,7 +1305,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         concept_atoms(ct, arguments, atoms, 0);
     }
     if (SyntaxElement head = head_constraint(ft.declaration))
-        constraint_atoms(head, scope_at(scope), env, atoms, 0);
+        constraint_atoms(head, scope, env, atoms, 0);
 }
 
 /* [temp.constr.order]: whether specialization s's constraints subsume t's

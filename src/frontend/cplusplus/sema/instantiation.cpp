@@ -87,7 +87,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
            arguments' */
         auto d_syntax = ft.declarator;
         uint32_t d_skip = leading_gnu_attributes(ft.declarator);
-        EntityIndex saved_scope = current_scope;
+        sema::Scope saved_scope = current_scope;
         Qualifiers saved_cv = function_cv;
         RefQualifier saved_ref = function_ref;
         OwnedArray<ParameterMeaning> saved_parameters =
@@ -294,7 +294,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                 !incomplete)
                 entity_table[e].defaults_ill_formed = true;
         }
-        current_scope = scope_at(saved_scope);
+        current_scope = saved_scope;
         lookup_horizon = saved_horizon;
         analysing = saved_analysing;
         expanding = saved_expanding;
@@ -1010,8 +1010,8 @@ AnalysisResult SemanticAnalysis::instantiate_class(
            needs no completely-defined type ([temp.inst]/2; libc++'s
            __desugars_to_v<__plus_tag, plus<void>, ...> before
            plus<void>'s explicit specialization, [temp.expl.spec]/7) */
-        EntityIndex scope = entity_table[ft.entity].enclosing;
-        c = new_class(entity_table[ft.entity].name, scope_at(scope));
+        sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
+        c = new_class(entity_table[ft.entity].name, scope);
         entity_table[c].linkage_of_name =
             entity_table[ft.entity].linkage_of_name;
         entity_table[c].type = QualifiedType::make(
@@ -1883,7 +1883,8 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     uint32_t lookup_id = member_definition_lookup_id(o, name);
     if (!lookup_id)
         return true;
-    EntityIndex scope = instantiations.at_index(b.instantiation).specialization;
+    sema::Scope scope =
+        scope_at(instantiations.at_index(b.instantiation).specialization);
     /* [temp.mem]/1, [basic.lookup.qual]/1: of S<T>::C::f the member is C's,
        C looked up in the specialization (not S's own member of that name) */
     if (SyntaxRef nested = out_of_class_nested(o.definition, none_value);
@@ -1891,13 +1892,12 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         SyntaxElement member = first_element(nested.elements(2));
         if (!member.is_identifier())
             return true;
-        LookupResult found =
-            lookup_qualified(scope_at(scope), tokens.identifier(member.token()),
-                             LookupFilter::Any);
+        LookupResult found = lookup_qualified(
+            scope, tokens.identifier(member.token()), LookupFilter::Any);
         if (found.ambiguous || !found.entity ||
             entity_table[found.entity].kind != Entity::Kind::ClassType)
             return true;
-        scope = found.entity;
+        scope = scope_at(found.entity);
     }
     /* (a virtual function is needed by the vtable, [temp.inst]/11, unless
        pure: [basic.def.odr]/7, only a call by qualified name odr-uses one;

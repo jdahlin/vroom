@@ -2195,7 +2195,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     }
     /* the head: ( ptr-declarator ) or the declarator-id, or none in an
        abstract declarator; then the suffixes */
-    EntityIndex scope_before = current_scope;
+    sema::Scope scope_before = current_scope;
     /* the scope a qualified declarator-id changes is back however this
        function returns */
     ScopedValue in_qualifier(current_scope);
@@ -2396,20 +2396,20 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            member's template-parameters' scope, whose enclosing scope is
            the class's, [temp.local]) */
         if (m.qualifier && entity_table[scope_before].enclosing == m.qualifier)
-            current_scope = scope_at(scope_before);
+            current_scope = scope_before;
         else if (m.qualifier && entity_table[scope_before].template_scope &&
                  entity_table[m.qualifier].instantiation) {
             /* (a member template's definition instantiated for a
                specialization of its class: its template-parameters'
                scope inside that specialization, [temp.local]) */
             entity_table[scope_before].enclosing = m.qualifier;
-            current_scope = scope_at(scope_before);
+            current_scope = scope_before;
         } else if (m.qualifier)
             current_scope = scope_at(m.qualifier);
         else if (entity_table[scope_before].kind == Entity::Kind::BlockScope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)
             /* (a friend template's: its template-parameters' scope) */
-            current_scope = scope_at(scope_before);
+            current_scope = scope_before;
         else if (entity_table[scope_before].template_scope &&
                  is_namespace(entity_table[scope_before].enclosing)) {
             /* [basic.lookup.qual]/3: what follows a function template's
@@ -2417,7 +2417,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                namespace, behind the template-parameters: their scope
                is the namespace's inner one */
             entity_table[scope_before].enclosing = m.namespace_qualifier;
-            current_scope = scope_at(scope_before);
+            current_scope = scope_before;
         } else
             current_scope = m.namespace_qualifier;
     } else if (auto u = qualified.destructor_type_id()) {
@@ -2570,7 +2570,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
        the parentheses: (g() throw(U))) */
     if (!suffixes.empty() || !has_head || !head.is(SyntaxKind::NoptrDeclarator))
         in_member_declarator = false;
-    current_scope = scope_at(scope_before);
+    current_scope = scope_before;
     if (!has_head)
         return AnalysisResult::WellFormed;
     AnalysisResult r = declarator(declaration, head, type, m);

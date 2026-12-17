@@ -2995,7 +2995,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     ScopedValue<EntityIndex> of_dmi_caller(dmi_enclosing_function,
                                            caller_function);
     FunctionContext outer = std::move(function_state);
-    EntityIndex outer_scope = current_scope;
+    sema::Scope outer_scope = current_scope;
     function_state = FunctionContext();
     const sema::VariableDeclaration this_object_entity =
         new_variable(0, scope_at(owner));
@@ -3017,7 +3017,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     AnalysisResult r = initializer(default_initializer, member_type, one);
     member_defaults_analysed.resize(member_defaults_analysed.size() - 1);
     function_state = std::move(outer);
-    current_scope = scope_at(outer_scope);
+    current_scope = outer_scope;
     if (r != AnalysisResult::WellFormed)
         return r;
     /* [ext:clang_source_location] a builtin in it is the place of the

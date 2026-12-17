@@ -1675,7 +1675,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
 {
     uint32_t name = tokens.identifier(id);
     EntityIndex block = current_scope;
-    EntityIndex space = scope_at(block).innermost_namespace();
+    sema::Scope space = scope_at(block).innermost_namespace();
     const bool enable_if =
         (s.gnu_flags | declarator_flags).has(GnuFlag::EnableIf);
     /* [dcl.stc]/4: "There can be no static function declarations within a
@@ -1777,12 +1777,11 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                still what a declaration of its signature would redeclare */
             target = visible.entity;
             if (kind == Entity::Kind::Function) {
-                target = linked_function(visible.entity, scope_at(space), name,
-                                         type, enable_if);
+                target = linked_function(visible.entity, space, name, type,
+                                         enable_if);
                 if (!target)
-                    target =
-                        linked_function(entity_table.find(space, name),
-                                        scope_at(space), name, type, enable_if);
+                    target = linked_function(entity_table.find(space, name),
+                                             space, name, type, enable_if);
             }
             overloading = !target;
         } else if (visible.found_in == space && has_linkage &&
@@ -1833,8 +1832,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             }
         if (!target && functions) {
             /* (a function of another signature is an overload) */
-            target =
-                linked_function(member, scope_at(space), name, type, enable_if);
+            target = linked_function(member, space, name, type, enable_if);
             overloading = !target;
         }
         /* the variable the block declares is the namespace's, declared
@@ -1876,7 +1874,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
            it is the specialization's, as a local variable of such a type */
         made.argument_bound = kind == Entity::Kind::Function && argument_named;
         /* [basic.link]/4: within an unnamed namespace, internal */
-        if (scope_at(space).within_unnamed_namespace())
+        if (space.within_unnamed_namespace())
             made.linkage_of_name = Entity::Linkage::Internal;
         /* [dcl.link]/5 */
         if (c_language && !(kind == Entity::Kind::Function &&

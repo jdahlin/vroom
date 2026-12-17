@@ -1646,16 +1646,16 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
        from the primary class template's non-template constructors */
     const FunctionTemplate ct_rec = function_templates[ct];
     if (ct_rec.definition && ct_rec.definition.is(SyntaxKind::ClassSpecifier)) {
-        EntityIndex outer_scope = entity_table[ct_rec.entity].enclosing;
+        sema::Scope outer_scope =
+            scope_at(entity_table[ct_rec.entity].enclosing);
         uint32_t class_name = entity_table[ct_rec.entity].name;
-        EntityIndex saved_scope = current_scope;
+        sema::Scope saved_scope = current_scope;
         Optional<sema::Class> saved_class = defining_class;
         Qualifiers saved_cv = function_cv;
         RefQualifier saved_ref = function_ref;
         OwnedArray<ParameterMeaning> saved_params =
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
-        const sema::ScopeDeclaration param_scope =
-            new_block_scope(scope_at(outer_scope));
+        const sema::ScopeDeclaration param_scope = new_block_scope(outer_scope);
         for (EntityIndex parameter : template_parameters_of(ct_rec)) {
             EntityIndex pe = parameter;
             if (entity_table[pe].name)
@@ -1713,7 +1713,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 fr = function(ctor.parameters(), ctor_type);
             }
             unsupported.resize(unsup_before);
-            current_scope = scope_at(saved_scope);
+            current_scope = saved_scope;
             defining_class = saved_class;
             function_cv = saved_cv;
             function_ref = saved_ref;
@@ -1754,7 +1754,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             name_uses.resize(uses_before);
             return instantiate_class(n, ct, values.data(), values.size(), c);
         }
-        current_scope = scope_at(saved_scope);
+        current_scope = saved_scope;
         defining_class = saved_class;
         function_cv = saved_cv;
         function_ref = saved_ref;

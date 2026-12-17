@@ -322,9 +322,9 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
        specialization declares its template-id, not the name again */
     if (m.template_id && kind == Entity::Kind::Variable)
         return AnalysisResult::WellFormed;
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     if (m.qualifier)
-        scope = m.qualifier;
+        scope = scope_at(m.qualifier);
     else if (m.qualified_namespace)
         scope = m.namespace_qualifier;
     EntityIndex prior = entity_table.find(scope, tokens.identifier(m.id));
@@ -382,7 +382,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         }
     }
     if (prior && (kind != Entity::Kind::Function ||
-                  !other_function_of_placeholder(prior, scope_at(scope), type)))
+                  !other_function_of_placeholder(prior, scope, type)))
         return not_supported_because(
             declaration, "dcl.spec.auto",
             "a placeholder redeclaration of an earlier name");

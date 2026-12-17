@@ -525,9 +525,9 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
         return not_supported_because(
             node, "temp.param",
             "a non-type template parameter of an unhandled form");
-    EntityIndex scope = argument_scope(ft.first_parameter, position, before,
-                                       template_lexical_outer(ft));
-    ScopedValue in_scope(current_scope, scope_at(scope));
+    sema::Scope scope = scope_at(argument_scope(
+        ft.first_parameter, position, before, template_lexical_outer(ft)));
+    ScopedValue in_scope(current_scope, scope);
     ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
     SyntaxElement specifiers = first_element(node.elements());
     uint32_t pack_count = 0;
@@ -640,8 +640,8 @@ bool SemanticAnalysis::template_parameters_accept(
             return false;
     }
     const FunctionTemplate ft = function_templates[outer];
-    EntityIndex scope = argument_scope(ft.first_parameter, position, before,
-                                       template_lexical_outer(ft));
+    sema::Scope scope = scope_at(argument_scope(
+        ft.first_parameter, position, before, template_lexical_outer(ft)));
     for (uint32_t j = 0; j < given.parameter_count; j++) {
         uint32_t i = j;
         if (i >= wanted.parameter_count) {
@@ -669,7 +669,7 @@ bool SemanticAnalysis::template_parameters_accept(
             AnalysisResult r = AnalysisResult::WellFormed;
             {
                 DiagnosticsSuppressedIf hush(diagnostics, true);
-                ScopedValue in_scope(current_scope, scope_at(scope));
+                ScopedValue in_scope(current_scope, scope);
                 ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
                 r = decl_specifier_seq(first_element(node.elements()), sp,
                                        false);
@@ -2416,9 +2416,9 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
            ([temp.param]/12, merged: they may differ from the
            definition's) */
         uint32_t names = default_names[i];
-        EntityIndex scope = argument_scope(names, i, arguments.data(),
-                                           template_lexical_outer(ft));
-        ScopedValue in_scope(current_scope, scope_at(scope));
+        sema::Scope scope = scope_at(argument_scope(
+            names, i, arguments.data(), template_lexical_outer(ft)));
+        ScopedValue in_scope(current_scope, scope);
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         /* ([temp.param]/10: a later redeclaration may have given it,
            after names the first declaration did not see) */

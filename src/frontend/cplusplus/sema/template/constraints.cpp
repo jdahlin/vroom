@@ -32,7 +32,7 @@ namespace cplusplus
 AnalysisResult
 SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true));
     SyntaxElement concept_name = first_element(definition.elements(1));
@@ -49,11 +49,11 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
     FunctionTemplate record =
-        new_template(name, scope_at(outer), n, index, first, parameters.size());
+        new_template(name, outer, n, index, first, parameters.size());
     entity_table[record.entity].defined = true;
     record.definition = definition;
     record.is_concept = true;
-    hold_template_name(record, name, scope_at(outer));
+    hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
 }
 
@@ -1337,7 +1337,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         auto q = x.constraint;
         uint32_t parts = q.size();
         uint32_t name_at = 0;
-        EntityIndex lookup_scope = template_lexical_outer(ft);
+        sema::Scope lookup_scope = scope_at(template_lexical_outer(ft));
         bool qualified = false;
         DeclarationTail written(SyntaxRef(q), 0);
         SyntaxElement concept_name = written.first;
@@ -1349,10 +1349,9 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                                                  horizon_of(ft.declaration));
         if (parts >= 2 && written.first.is(SyntaxKind::NestedNameSpecifier)) {
             NominatedScope ns;
-            AnalysisResult nr =
-                with_value(current_scope, scope_at(lookup_scope), [&] {
-                    return nested_name_specifier(written.first).into(ns);
-                });
+            AnalysisResult nr = with_value(current_scope, lookup_scope, [&] {
+                return nested_name_specifier(written.first).into(ns);
+            });
             if (nr != AnalysisResult::WellFormed)
                 return nr;
             if (!is_namespace(ns.entity))
@@ -1360,7 +1359,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                     x.constraint, "temp.param",
                     "a constrained parameter's type-constraint qualified by a "
                     "non-namespace");
-            lookup_scope = ns.entity;
+            lookup_scope = scope_at(ns.entity);
             name_at = 1;
             concept_name = written.second;
             qualified = true;
@@ -1374,15 +1373,14 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         EntityIndex named = 0;
         if (qualified) {
             LookupResult found = lookup_qualified(
-                scope_at(lookup_scope), tokens.identifier(concept_name.token()),
+                lookup_scope, tokens.identifier(concept_name.token()),
                 LookupFilter::Any);
             if (found.entity)
                 named = found.entity;
             else if (found.unknown_entity)
                 named = found.unknown_entity;
         } else {
-            named = constraint_concept(scope_at(lookup_scope),
-                                       concept_name.token());
+            named = constraint_concept(lookup_scope, concept_name.token());
         }
         TemplateRef ct = 0;
         if (named)
@@ -1466,7 +1464,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 constraint, "temp.constr",
                 "a constraint whose satisfaction depends on itself");
     constraints_in_progress.append(key);
-    EntityIndex constraint_scope = scope;
+    sema::Scope constraint_scope = scope_at(scope);
     if (is_trailing && lambda_declarator) {
         /* [basic.scope.param]/1: the lambda-declarator's parameters are in
            scope in its requires-clause */
@@ -1543,9 +1541,8 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                                     cv & (cv_const | cv_volatile))),
                                 cv_none);
     }
-    AnalysisResult r =
-        constraint_satisfied(constraint, scope_at(constraint_scope),
-                             ft.declaration.first_token(), satisfied);
+    AnalysisResult r = constraint_satisfied(
+        constraint, constraint_scope, ft.declaration.first_token(), satisfied);
     constraints_in_progress.resize(constraints_in_progress.size() - 1);
     return r;
 }

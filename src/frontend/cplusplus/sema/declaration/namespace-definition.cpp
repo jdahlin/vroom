@@ -322,12 +322,12 @@ AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
  */
 AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
 {
-    EntityIndex scope = current_scope;
+    sema::Scope scope = current_scope;
     /* until the directive is analysed, what it makes visible is not
        known */
     auto unknown = [&](AnalysisResult r) {
         if (r != AnalysisResult::WellFormed)
-            note_unknown_scope(scope_at(scope));
+            note_unknown_scope(scope);
         return r;
     };
     if (defining_class)

@@ -41,7 +41,7 @@ TokenIndex first_dynamic_specification(SyntaxElement n)
 AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                                            SyntaxRef specifier)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* class-head: class-key identifier base-clause_opt */
     if (!specifier.size() ||
@@ -87,7 +87,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             return not_supported_because(n, "temp.class",
                                          "a qualified class template in a "
                                          "scope not a class or namespace");
-        outer = ns.entity;
+        outer = scope_at(ns.entity);
         head_name = qualified.identifier();
     }
     if (!head_name.is_token() ||
@@ -218,10 +218,10 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                          scope, first));
     /* [temp.res]/6: the members' constructs that depend on no template
        parameter, checked here */
-    class_template_definition_checks(n, specifier, name, scope_at(outer), first,
+    class_template_definition_checks(n, specifier, name, outer, first,
                                      parameters.size());
     if (specifier.is(SyntaxKind::ClassSpecifier))
-        template_member_elaborated_classes(specifier, scope_at(outer), first,
+        template_member_elaborated_classes(specifier, outer, first,
                                            parameters.size());
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             "an exception specification that needs itself through its own "
             "template");
     FunctionTemplate record =
-        new_template(name, scope_at(outer), n, index, first, parameters.size());
+        new_template(name, outer, n, index, first, parameters.size());
     EntityIndex t = record.entity;
     entity_table[t].defined = true;
     record.definition = specifier;
@@ -340,7 +340,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             if (other.name == held)
                 other.unusable = true;
     } else {
-        held = make_held_name(name, scope_at(outer));
+        held = make_held_name(name, outer);
         entity_table.bind(outer, name, held);
     }
     record.name = held;
@@ -413,7 +413,7 @@ AnalysisResult SemanticAnalysis::redeclared_template_defaults(
 AnalysisResult
 SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     /* [impl.clang] preferred_name in the attributes after the class-key of
        a redeclaration (libc++'s basic_string): its tokens */
     bool preferred_names_valid = false;
@@ -586,10 +586,10 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             "argument, each subsequent template-parameter shall have one",
             "temp.param");
     FunctionTemplate record =
-        new_template(name, scope_at(outer), n, index, first, parameters.size());
+        new_template(name, outer, n, index, first, parameters.size());
     record.is_class = true;
     record.alignas_declared = alignment_declared;
-    hold_template_name(record, name, scope_at(outer));
+    hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
 }
 

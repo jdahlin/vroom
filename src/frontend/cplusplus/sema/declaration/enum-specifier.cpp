@@ -83,11 +83,11 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
         bool scoped = false;
         if (EnumHead head = EnumSpecifier(n).enum_head(); head.enum_key())
             scoped = true;
-        EntityIndex scope = current_scope;
+        sema::Scope scope = current_scope;
         if (defining_class)
-            scope = scope_of(defining_class);
+            scope = scope_at(scope_of(defining_class));
         if (!scoped)
-            note_unknown_scope(scope_at(scope));
+            note_unknown_scope(scope);
     }
     return r;
 }

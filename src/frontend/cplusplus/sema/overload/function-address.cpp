@@ -254,16 +254,16 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
                                                     size_t count, TokenIndex at,
                                                     FunctionSet &out) const
 {
-    EntityIndex scope = 0;
+    sema::Scope scope = global_scope();
     for (size_t i = 0; i < count; i++) {
         uint32_t name = tokens.identifier(names[i]);
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (i)
-            found = lookup_qualified(scope_at(scope), name, LookupFilter::Any);
+            found = lookup_qualified(scope, name, LookupFilter::Any);
         if (!found.entity || found.ambiguous || found.unknown)
             return false;
-        scope = named_scope(found.entity);
-        if (!is_class_entity(scope) && !is_namespace(scope))
+        scope = scope_at(named_scope(found.entity));
+        if (!is_class_entity(scope) && !scope.namespace_scope())
             return false;
     }
     return scoped_function_set(scope, at, out);

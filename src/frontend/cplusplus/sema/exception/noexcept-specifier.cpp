@@ -538,7 +538,7 @@ void SemanticAnalysis::open_parameter_scope(
        class's names and its template's parameters are found past it) */
     if (current_scope.namespace_scope() && defining_class)
         current_scope = scope_at(scope_of(defining_class));
-    EntityIndex scope = open_scope({}, true);
+    sema::Scope scope = scope_at(open_scope({}, true));
     OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
     for (const ParameterMeaning &parameter : list) {
@@ -547,7 +547,7 @@ void SemanticAnalysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        const sema::VariableDeclaration e = new_variable(name, scope_at(scope));
+        const sema::VariableDeclaration e = new_variable(name, scope);
         e.declare_type(parameter.type);
         e.declare_automatic();
         if (parameter.pack_name) {
@@ -558,9 +558,9 @@ void SemanticAnalysis::open_parameter_scope(
         }
     }
     if (!pack_name && empty_pack)
-        make_bound_pack(scope_at(scope), empty_pack, {});
+        make_bound_pack(scope, empty_pack, {});
     if (pack_name && !entity_table.find(scope, pack_name))
-        make_bound_pack(scope_at(scope), pack_name, {pack.data(), pack.size()});
+        make_bound_pack(scope, pack_name, {pack.data(), pack.size()});
 }
 
 /*

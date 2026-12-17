@@ -1942,7 +1942,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                    "uses of the template keyword outside a "
                                    "template"));
         }
-        EntityIndex scope = 0;
+        sema::Scope scope = global_scope();
         bool qualified = false;
         if (parts.qualifier) {
             VTRY_VALUE(q, nested_name_specifier(parts.qualifier, true));
@@ -1951,7 +1951,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 type = dependent_written_type(n);
                 return AnalysisResult::WellFormed;
             }
-            scope = q.entity;
+            scope = scope_at(q.entity);
             qualified = true;
         }
         /* [dcl.type.elab]/3: the template-id names a class template's
@@ -1965,8 +1965,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 uint32_t identifier = tokens.identifier(name.token());
                 LookupResult x;
                 if (qualified)
-                    x = lookup_qualified(scope_at(scope), identifier,
-                                         LookupFilter::Any);
+                    x = lookup_qualified(scope, identifier, LookupFilter::Any);
                 else
                     x = lookup_unqualified(identifier, LookupFilter::Any);
                 named = x.entity;

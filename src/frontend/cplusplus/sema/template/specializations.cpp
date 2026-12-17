@@ -1116,10 +1116,10 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     record.argument_count = count;
     for (const auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
-    EntityIndex scope = entity_table[ft.entity].enclosing;
+    sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
     if (ft.friend_class)
-        scope = ft.friend_class;
-    record.scope = new_block_scope(scope_at(scope));
+        scope = scope_at(ft.friend_class);
+    record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
         bind_template_argument(scope_at(record.scope), parameter, arguments[i]);
@@ -1248,14 +1248,13 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
     /* [temp.class.spec.mfunc]/1, [temp.expl.spec]/2: the member template
        of a class that is no template's, specialized in the namespace scope
        enclosing the class (the namespace scope of its definition) */
-    EntityIndex home = {};
+    sema::Scope home = scope_at({});
     EntityIndex named = {};
     if (m.qualified_namespace) {
         home = m.namespace_qualifier;
         qualifier = home;
         LookupResult x = lookup_in_namespace(
-            scope_at(home), tokens.identifier(named_id.first_token()),
-            LookupFilter::Any);
+            home, tokens.identifier(named_id.first_token()), LookupFilter::Any);
         named = x.entity;
         if (!named)
             named = x.unknown_entity;
@@ -1264,7 +1263,7 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
     } else if (m.qualifier &&
                entity_table[m.qualifier].kind == Entity::Kind::ClassType) {
         qualifier = m.qualifier;
-        home = entity_table[qualifier].enclosing;
+        home = scope_at(entity_table[qualifier].enclosing);
         named = entity_table.find(qualifier,
                                   tokens.identifier(named_id.first_token()));
     }
@@ -2062,7 +2061,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     TemplateRef ft = 0;
     OwnedArray<TemplateArgument> values;
     bool qualified = false;
-    EntityIndex owner_scope = current_scope;
+    sema::Scope owner_scope = current_scope;
     if (friend_of)
         owner_scope = scope_at(friend_of).innermost_namespace();
     /* [temp.expl.spec]/2 (CWG727): in a class's member-specification the
@@ -2094,7 +2093,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     if (member_of && entity_table[member_of].details().lambda)
         return not_supported_because(n, rule, "a member of a closure type");
     if (member_of) {
-        owner_scope = member_of;
+        owner_scope = scope_at(member_of);
         EntityIndex held = 0;
         if (constructor) {
             held = entity_table[member_of].details().constructor_templates;
@@ -2110,12 +2109,12 @@ AnalysisResult SemanticAnalysis::named_specialization(
         /* [temp.explicit]/3: in an enclosing namespace of the template */
         /* ([impl.clang] before C++11 an instantiation from another
            namespace is accepted) */
-        if (!friend_of && !current_scope.encloses(scope_at(owner_scope)) &&
+        if (!friend_of && !current_scope.encloses(owner_scope) &&
             (specialization ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
             return ill_formed_at_token(
                 m.id, "outside the template's enclosing namespaces", rule);
-        ft = function_template_of(lookup_in_namespace(scope_at(owner_scope),
+        ft = function_template_of(lookup_in_namespace(owner_scope,
                                                       tokens.identifier(m.id),
                                                       LookupFilter::Any)
                                       .unknown_entity);
@@ -2152,8 +2151,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         if (!member_of) {
             LookupResult x;
             if (m.qualified_namespace)
-                x = lookup_in_namespace(scope_at(owner_scope),
-                                        tokens.identifier(m.id),
+                x = lookup_in_namespace(owner_scope, tokens.identifier(m.id),
                                         LookupFilter::Any);
             else
                 x = lookup_unqualified(tokens.identifier(m.id),
@@ -2264,14 +2262,14 @@ AnalysisResult SemanticAnalysis::named_specialization(
        enclosing scope (friend void f2<>(int); in a namespace's class names
        ::f2) */
     if (friend_of && m.template_id && !m.qualifier && !m.qualified_namespace)
-        owner_scope = template_home;
+        owner_scope = scope_at(template_home);
     /* C++03 14.7.2/5: an explicit instantiation in another namespace than
        the template's is a warning before C++11 [impl.clang] (an error
        after, [temp.explicit]/4) */
     if (!specialization && !friend_of && !f.primary &&
         !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        is_namespace(owner_scope) && is_namespace(template_home))
-        owner_scope = template_home;
+        owner_scope.namespace_scope() && is_namespace(template_home))
+        owner_scope = scope_at(template_home);
     if (template_home != owner_scope || f.primary)
         return ill_formed(
             n, "the template is a member of another scope or primary", rule);

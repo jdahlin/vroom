@@ -311,10 +311,10 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
 {
     /* "the class or namespace to which the nested-name-specifier refers" */
     VTRY_VALUE(refers_to, this->nested_name_specifier(nested_name_specifier));
-    EntityIndex class_or_namespace = refers_to.entity;
+    sema::Scope class_or_namespace = scope_at(refers_to.entity);
 
-    LookupResult found = lookup_qualified(scope_at(class_or_namespace),
-                                          identifier, LookupFilter::Types);
+    LookupResult found =
+        lookup_qualified(class_or_namespace, identifier, LookupFilter::Types);
     if (found.unknown)
         return not_supported_because(
             nested_name_specifier, "dcl.enum",
@@ -331,7 +331,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
         found.found_in != entity_table[enumeration].enclosing;
     bool declared_directly =
         refers_to_enumeration && !introduced_by_using_declaration &&
-        declared_in_scope_of(enumeration, scope_at(class_or_namespace));
+        declared_in_scope_of(enumeration, class_or_namespace);
     if (!declared_directly)
         return ill_formed_at_token(
             at,
@@ -347,14 +347,13 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
     /* (a member definition of a class template is instantiated in
        define_template_member's scope, which stands for the template's
        namespace) */
-    EntityIndex namespace_appeared_in = current_scope;
+    sema::Scope namespace_appeared_in = current_scope;
     if (current_scope == template_member_scope)
-        namespace_appeared_in = current_scope.innermost_namespace();
+        namespace_appeared_in = scope_at(current_scope.innermost_namespace());
     EntityIndex namespace_of_previous_declaration =
         scope_at(entity_table[enumeration].enclosing).innermost_namespace();
-    if (!appears_in_namespace ||
-        !scope_at(namespace_appeared_in)
-             .encloses(scope_at(namespace_of_previous_declaration)))
+    if (!appears_in_namespace || !namespace_appeared_in.encloses(scope_at(
+                                     namespace_of_previous_declaration)))
         return ill_formed_at_token(
             at,
             "an enum-specifier with a qualified enum-head-name shall appear "

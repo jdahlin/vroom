@@ -1564,10 +1564,10 @@ AnalysisResult SemanticAnalysis::template_id_arguments_in(
 {
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    EntityIndex saved_scope = current_scope;
+    sema::Scope saved_scope = current_scope;
     current_scope = scope_at(scope);
     AnalysisResult r = template_id_arguments(id, ct, arguments);
-    current_scope = scope_at(saved_scope);
+    current_scope = saved_scope;
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     return r;
