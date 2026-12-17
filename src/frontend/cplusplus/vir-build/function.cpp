@@ -800,6 +800,7 @@ class Emitter
     bool throw_expression(const SemanticNode &n);
     /* what __cxa_begin_catch gave the handler being built */
     Value caught;
+    void keep_handler_typeinfo(const SemanticNode &handlers);
     bool end_try(const SemanticNode &handlers, bool rethrown);
     /* the pad's cleanups, last first */
     /* handled: the pad branches to a handler of this frame, so a variable
@@ -10431,12 +10432,32 @@ bool Emitter::handler(const SemanticNode &h, Value exception, bool rethrown)
     return ok && leave(mark, true);
 }
 
+void Emitter::keep_handler_typeinfo(const SemanticNode &handlers)
+{
+    auto statement_node = handlers.as<SemanticNode::Kind::TryStatement>();
+    NodeList items = a.semantics.nodes(statement_node.handlers_first());
+    for (uint32_t k = 0; k < statement_node.handlers_count(); k++) {
+        const SemanticNode &h = node(items[k]);
+        if (h.as<SemanticNode::Kind::Handler>().caught() == QualifiedType())
+            continue;
+        if (SymbolIndex type = r.unit.typeinfo_symbol(
+                h.as<SemanticNode::Kind::Handler>().caught().unqualified(),
+                h.at))
+            r.unit.keep_symbol(type);
+    }
+}
+
 bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
 {
     auto try_statement_node = handlers.as<SemanticNode::Kind::TryStatement>();
     TryScope t = tries.back();
     /* nothing may throw into the handlers: they have no code */
     if (try_pads.size() == t.first_pad && !t.reached) {
+        /* [impl.clang] their std::type_info objects are emitted all the
+           same */
+        if (a.entity_table[r.function].linkage_of_name ==
+            Entity::Linkage::External)
+            keep_handler_typeinfo(handlers);
         tries.resize(tries.size() - 1);
         return true;
     }
