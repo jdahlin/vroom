@@ -2890,6 +2890,16 @@ SemaCXX/cxx2c-pack-indexing.cpp:63 -std=c++2c
 SemaCXX/cxx2c-trivially-relocatable.cpp:227 -std=c++2c
 SemaCXX/cxx2c-trivially-relocatable.cpp:231 -std=c++2c
 SemaCXX/cxx2c-variadic-friends.cpp:145 -std=c++2c
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:187 -std=c++20
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:187 -std=c++23
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:187 -std=c++26
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:51 -std=c++03
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:51 -std=c++11
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:51 -std=c++14
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:51 -std=c++17
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:51 -std=c++20
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:51 -std=c++23
+SemaCXX/cxx2d-defaulted-postfix-operators.cpp:51 -std=c++26
 SemaCXX/cxx98-compat-pedantic.cpp:32778 -std=c++11 -Wc++98-compat -Werror
 SemaCXX/cxx98-compat-pedantic.cpp:32778 -std=c++1y -DCXX1Y -Wc++98-compat -Werror -DCXX1Y2
 SemaCXX/cxx98-compat-pedantic.cpp:32835 -std=c++11 -Wc++98-compat -Werror
@@ -3463,6 +3473,8 @@ SemaCXX/source_location_err.cpp:37 -std=c++1z -DTEST=2
 SemaCXX/source_location_err.cpp:51 -std=c++1z -DTEST=3
 SemaCXX/source_location_err.cpp:65 -std=c++1z -DTEST=4
 SemaCXX/statements.cpp:70 -std=gnu++17 -pedantic
+SemaCXX/static-assert-cxx26.cpp:303 -std=c++2c
+SemaCXX/static-assert-cxx26.cpp:304 -std=c++2c
 SemaCXX/static-assert.cpp:17 -std=c++11 -pedantic -Wno-invalid-utf8
 SemaCXX/static-assert.cpp:24 -std=c++11 -pedantic -Wno-invalid-utf8
 SemaCXX/static-assert.cpp:387 -std=c++11 -pedantic -Wno-invalid-utf8

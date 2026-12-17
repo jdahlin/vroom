@@ -4856,6 +4856,9 @@ class SemanticAnalysis
     bool defaulted_member_equality(sema::Class c, SyntaxElement d,
                                    const Specified &s);
     Optional<sema::Class> defaulted_comparison;
+    /* the instantiations made before the explicit specialization being
+       declared */
+    size_t instantiated_before_specialization = 0;
     bool cannot_throw_comparison(sema::Class c);
     bool declared_constexpr = false;
     AnalysisResult constexpr_compatible(SyntaxRef n, bool compatible);

@@ -248,6 +248,8 @@ AnalysisResult
 SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
 {
     FlagSet exempt(explicit_declaration_names, true);
+    ScopedValue<size_t> mark(instantiated_before_specialization,
+                             instantiations.size());
     if (!nested_explicit_specialization && extraneous_template_headers(n))
         return ill_formed(n,
                           "extraneous 'template<>' in the declaration of a "

@@ -1258,11 +1258,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 /* [impl.clang] a member whose syntax error was reported:
                    dropped, the class goes on without it (parsed_completely) */
                 entity_table[cls].member_ill_formed = true;
+                /* (a specialization's error is the template's, reported
+                   there: its instantiation recovers as the definition) */
                 if (analysing && !cls.instantiated(*this) &&
                     !instantiation_depth)
                     record_recovered_error();
-                else
-                    result = worse(result, AnalysisResult::IllFormed);
                 continue;
             }
             auto declaration = member.member_declaration();

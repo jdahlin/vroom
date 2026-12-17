@@ -53659,8 +53659,14 @@ E	168:15-168:39	prvalue	bool
 E	168:36-168:39	prvalue	int	121
 @	SemaCXX/cxx2d-pack-indexing-template-ext-diags.cpp	-std=c++11 -Wc++2d-extensions
 D	44:6	void ()
+E	46:3-46:10	prvalue	void
+E	48:3-48:10	prvalue	void
+E	49:3-49:31	prvalue	void
 @	SemaCXX/cxx2d-pack-indexing-template-ext-diags.cpp	-std=c++98 -Wc++2d-extensions -Wno-c++11-extensions
 D	44:6	void ()
+E	46:3-46:10	prvalue	void
+E	48:3-48:10	prvalue	void
+E	49:3-49:31	prvalue	void
 @	SemaCXX/cxx2d-pack-indexing-template.cpp	-std=c++2c -Wno-c++2d-extensions
 D	22:6	void ()
 D	80:6	void ()

@@ -2327,10 +2327,14 @@ D	22:8	void ()
 @	SemaTemplate/derived.cpp	-std=gnu++17
 D	10:6	void ()
 D	39:9	void *
+E	23:13-23:15	-
+E	24:13-24:15	-
 E	48:13-48:14	prvalue	int	0
 @	SemaTemplate/derived.cpp	-std=c++11
 D	10:6	void ()
 D	39:9	void *
+E	23:13-23:15	-
+E	24:13-24:15	-
 E	48:13-48:14	prvalue	int	0
 @	SemaTemplate/destructor-template.cpp	-std=c++11
 D	81:8	void ()
