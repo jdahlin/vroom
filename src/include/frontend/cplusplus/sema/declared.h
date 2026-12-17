@@ -43,6 +43,17 @@ inline Scope Scope::innermost_namespace() const
         at = at.parent();
     return at;
 }
+inline bool Scope::inline_namespace() const
+{
+    return !global() && namespace_scope() && entity().inline_;
+}
+inline Scope Scope::outside_inline_namespaces() const
+{
+    Scope at = *this;
+    while (at.inline_namespace())
+        at = at.parent();
+    return at;
+}
 inline bool Scope::encloses(Scope inner) const
 {
     for (;; inner = inner.parent()) {

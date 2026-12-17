@@ -1204,17 +1204,12 @@ void SemanticAnalysis::function_template_overloads(
         return;
     /* [namespace.def]/7: members of an inline namespace are treated as if they
        were members of the enclosing namespace for lookup and overload sets */
-    auto non_inline_ns = [&](EntityIndex s) {
-        while (s && entity_table[s].kind == Entity::Kind::NamespaceEntity &&
-               entity_table[s].inline_)
-            s = entity_table[s].enclosing;
-        return s;
-    };
     bool in_ns = is_namespace(entity_table[held].enclosing);
     EntityIndex base_ns = 0;
     uint32_t held_id = entity_table[held].name;
     if (in_ns)
-        base_ns = non_inline_ns(entity_table[held].enclosing);
+        base_ns =
+            scope_at(entity_table[held].enclosing).outside_inline_namespaces();
     auto usable = [&](uint32_t i) {
         const FunctionTemplate &f =
             function_templates[TemplateRef::from_number(i)];
@@ -1237,7 +1232,8 @@ void SemanticAnalysis::function_template_overloads(
             EntityIndex fn =
                 function_templates[TemplateRef::from_number(i)].name;
             if (usable(i) && fn && is_namespace(entity_table[fn].enclosing) &&
-                non_inline_ns(entity_table[fn].enclosing) == base_ns)
+                scope_at(entity_table[fn].enclosing)
+                        .outside_inline_namespaces() == base_ns)
                 out.append(TemplateRef::from_number(i));
         }
     }
@@ -1279,9 +1275,7 @@ void SemanticAnalysis::inline_set_functions(EntityIndex held,
        namespace": the namespace that is no inline one, then its inline
        namespaces and theirs (as function_template_overloads takes their
        templates) */
-    while (scope && entity_table[scope].kind == Entity::Kind::NamespaceEntity &&
-           entity_table[scope].inline_)
-        scope = entity_table[scope].enclosing;
+    scope = scope_at(scope).outside_inline_namespaces();
     OwnedArray<EntityIndex> set;
     set.append(scope);
     for (size_t i = 0; i < set.size(); i++) {

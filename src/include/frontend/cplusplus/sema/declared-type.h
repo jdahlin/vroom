@@ -186,6 +186,10 @@ class Scope : public Declared
     bool class_scope() const;
     /* this namespace scope, or the innermost namespace enclosing it */
     Scope innermost_namespace() const;
+    /* [namespace.def]/7: this scope, or where it is an inline namespace the
+       nearest one enclosing it that is not */
+    Scope outside_inline_namespaces() const;
+    bool inline_namespace() const;
     /* whether inner is this scope or one nested in it */
     bool encloses(Scope inner) const;
     /* [basic.link]/4 */

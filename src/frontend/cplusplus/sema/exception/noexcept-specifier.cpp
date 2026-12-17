@@ -228,12 +228,8 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
         if (named(p.function, "swap") &&
             !p.specifier.dynamic_exception_specification() &&
             in_system_header(p.specifier.first_token())) {
-            EntityIndex home = c.enclosing();
-            while (home &&
-                   entity_table[home].kind == Entity::Kind::NamespaceEntity &&
-                   entity_table[home].inline_)
-                home = entity_table[home].enclosing;
-            if (std_namespace(scope_at(home))) {
+            const sema::Scope home = c.enclosing().outside_inline_namespaces();
+            if (std_namespace(home)) {
                 swap_hack_class = c;
                 swap_hack_name = entity_table[p.function].name;
             }

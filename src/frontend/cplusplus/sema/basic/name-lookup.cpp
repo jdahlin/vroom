@@ -466,7 +466,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             size_t next = visible.size();
             using_directives_by_scope.update(
                 using_directives,
-                [](const UsingDirectiveRecord &u) { return u.scope; });
+                [](const UsingDirectiveRecord &u) { return u.scope.index(); });
             for (uint32_t i = using_directives_by_scope.first(s); i;
                  i = using_directives_by_scope.after(i)) {
                 const UsingDirectiveRecord &u = using_directives[i - 1];

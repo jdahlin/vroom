@@ -8986,11 +8986,8 @@ SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
             found = true;
     if (!found)
         return {};
-    EntityIndex scope = entity_table[f].enclosing;
-    while (scope && entity_table[scope].kind == Entity::Kind::NamespaceEntity &&
-           entity_table[scope].inline_)
-        scope = entity_table[scope].enclosing;
-    if (!std_namespace(scope_at(scope)))
+    const sema::Scope scope = declaring_scope(f).outside_inline_namespaces();
+    if (!std_namespace(scope))
         return {};
     return semantics.nodes(
         x.as<SemanticNode::Kind::Call>().arguments_first())[0];
@@ -9675,13 +9672,11 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                                              SemanticIndex argument,
                                              QualifiedType made) const
 {
-    EntityIndex scope = state.function;
-    while (scope && entity_table[scope].kind != Entity::Kind::NamespaceEntity)
-        scope = entity_table[scope].enclosing;
-    while (scope && entity_table[scope].inline_)
-        scope = entity_table[scope].enclosing;
+    const sema::Scope scope = scope_at(state.function)
+                                  .innermost_namespace()
+                                  .outside_inline_namespaces();
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 &&
-        !std_namespace(scope_at(scope)))
+        !std_namespace(scope))
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
     if (!where.count)
         return CONST_NOT_CONSTANT_RULE;

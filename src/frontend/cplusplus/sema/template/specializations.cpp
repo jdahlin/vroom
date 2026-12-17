@@ -199,10 +199,9 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
     }
     if (!is_class_entity(named_class))
         return AnalysisResult::WellFormed;
-    EntityIndex space = entity_table[named_class].enclosing;
-    while (space && entity_table[space].kind != Entity::Kind::NamespaceEntity)
-        space = entity_table[space].enclosing;
-    if (space && !current_scope.encloses(scope_at(space)))
+    const sema::Scope space =
+        declaring_scope(named_class).innermost_namespace();
+    if (!space.global() && !current_scope.encloses(space))
         return ill_formed(n,
                           "an explicit specialization of a member shall be "
                           "declared in a namespace that encloses the class",

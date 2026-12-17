@@ -4723,8 +4723,8 @@ class SemanticAnalysis
        one ([namespace.unnamed]/1) and an inline namespace's
        ([namespace.def]/7) are among them */
     struct UsingDirectiveRecord {
-        EntityIndex scope = 0;
-        EntityIndex nominated = 0;
+        sema::Scope scope;
+        sema::Scope nominated;
         TokenIndex at = 0;
     };
     OwnedArray<UsingDirectiveRecord> using_directives;
