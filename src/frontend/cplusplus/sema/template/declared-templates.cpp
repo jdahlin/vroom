@@ -753,7 +753,7 @@ AnalysisResult SemanticAnalysis::validate_template_parameters(
  * template_parameter_entities[first] on, in scope); UINT32_MAX otherwise.
  */
 uint32_t SemanticAnalysis::own_type_parameter_position(QualifiedType t,
-                                                       EntityIndex scope,
+                                                       sema::Scope scope,
                                                        uint32_t first) const
 {
     const struct Type &record = type_table[t.unqualified()];
@@ -2669,8 +2669,8 @@ bool SemanticAnalysis::same_template_parameters(uint32_t first,
         /* (a non-type parameter's type: the same, or each list's type
            parameter at the same position, template<class T, T...>) */
         if (a.kind == Entity::Kind::None && !(a.type == b.type)) {
-            uint32_t at =
-                own_type_parameter_position(a.type, a.enclosing, first);
+            uint32_t at = own_type_parameter_position(
+                a.type, scope_at(a.enclosing), first);
             if (at == UINT32_MAX) {
                 /* a dependent type written the same in both heads
                    (template<class C, typename C::T>: [temp.over.link]/5's
@@ -2682,8 +2682,8 @@ bool SemanticAnalysis::same_template_parameters(uint32_t first,
                         other_first, count))
                     return false;
             } else if (a.type.cv() != b.type.cv() ||
-                       at != own_type_parameter_position(b.type, b.enclosing,
-                                                         other_first))
+                       at != own_type_parameter_position(
+                                 b.type, scope_at(b.enclosing), other_first))
                 return false;
         }
         if (a.kind == Entity::Kind::TemplateEntity) {

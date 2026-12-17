@@ -205,7 +205,7 @@ MemberTail SemanticAnalysis::member_tail(SyntaxRef node, uint32_t from) const
  * named one; a name of a member is bound in c to the member, whose class
  * says which object it is in (entity::anonymous_object).
  */
-AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
+AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
                                                         SyntaxRef n,
                                                         const Specified &s,
                                                         Access access)
@@ -409,7 +409,7 @@ bool SemanticAnalysis::variant_initialized(sema::Field m) const
 
 /* the names of the members of anonymous union u, and of the anonymous
    unions among them, bound in c ([class.union.anon]/1) */
-AnalysisResult SemanticAnalysis::bind_anonymous_members(EntityIndex c,
+AnalysisResult SemanticAnalysis::bind_anonymous_members(sema::Scope c,
                                                         SyntaxRef n,
                                                         sema::Class u)
 {
@@ -3283,12 +3283,13 @@ bool SemanticAnalysis::templated_class(sema::Class c) const
  * Whether c and every class enclosing it are members of namespaces: none
  * is local to a function (which may be a template's specialization).
  */
-bool SemanticAnalysis::namespace_scope_class(EntityIndex c) const
+bool SemanticAnalysis::namespace_scope_class(sema::Scope c) const
 {
-    for (; c && entity_table[c].kind == Entity::Kind::ClassType;
-         c = entity_table[c].enclosing)
+    EntityIndex at = c;
+    for (; at && entity_table[at].kind == Entity::Kind::ClassType;
+         at = entity_table[at].enclosing)
         ;
-    return !c || entity_table[c].kind == Entity::Kind::NamespaceEntity;
+    return !at || entity_table[at].kind == Entity::Kind::NamespaceEntity;
 }
 
 /*

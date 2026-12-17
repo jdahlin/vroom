@@ -1233,7 +1233,7 @@ EntityIndex SemanticAnalysis::constraint_concept(sema::Scope scope,
 
 /* what token i names as a member of namespace ns, held there by the
    namespace that declares it: ns or one of its inline namespaces */
-EntityIndex SemanticAnalysis::constraint_member(EntityIndex ns,
+EntityIndex SemanticAnalysis::constraint_member(sema::Scope ns,
                                                 TokenIndex i) const
 {
     uint32_t name = tokens.identifier(i);

@@ -531,7 +531,7 @@ SemanticAnalysis::default_argument_literal(sema::Function f, uint32_t i) const
 /* the default arguments of e's overloads a using-declaration in the
    current scope introduces, naming them in from: those they have now, or
    those from's own using-declaration saw */
-void SemanticAnalysis::record_using_defaults(sema::Function e, EntityIndex from,
+void SemanticAnalysis::record_using_defaults(sema::Function e, sema::Scope from,
                                              uint32_t name)
 {
     bool through = entity_table.bound_by_using(from, name);

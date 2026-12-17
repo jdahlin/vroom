@@ -1930,7 +1930,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
  * is the variable's; another block giving another one is an error.
  */
 AnalysisResult SemanticAnalysis::block_array_type(TokenIndex id,
-                                                  EntityIndex block,
+                                                  sema::Scope block,
                                                   sema::Variable variable,
                                                   QualifiedType type)
 {

@@ -173,7 +173,7 @@ AnalysisResult SemanticAnalysis::using_declarator_pack(UsingDeclarator n,
  * the special members have no rules here.
  */
 AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
-                                                   TokenIndex t, EntityIndex c,
+                                                   TokenIndex t, sema::Scope c,
                                                    uint32_t name,
                                                    sema::Function head,
                                                    sema::Function e)

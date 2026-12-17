@@ -106,3 +106,5 @@ enumerator (sema::Enumerator).  Left, each needing a decision:
 - the rest take three or more kinds: stay sema::Declared candidates.
 - mixed kinds, never "no entity": 59 more parameters take sema::Declared;
   13 whose bodies test for none or reassign are left.
+- scopes: the parameters that name a scope (0 is the global namespace)
+  take sema::Scope; those where 0 means none are left.

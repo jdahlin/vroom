@@ -4269,7 +4269,7 @@ class SemanticAnalysis
         uint32_t seen = 0;
     };
     OwnedArray<UsingDefaultsView> using_default_views;
-    void record_using_defaults(sema::Function e, EntityIndex from,
+    void record_using_defaults(sema::Function e, sema::Scope from,
                                uint32_t name);
     /* the scope a callee's name was found in through a using-declaration,
        while the call is analysed */
@@ -4732,7 +4732,7 @@ class SemanticAnalysis
         QualifiedType type;
     };
     OwnedArray<BlockType> block_types;
-    AnalysisResult block_array_type(TokenIndex id, EntityIndex block,
+    AnalysisResult block_array_type(TokenIndex id, sema::Scope block,
                                     sema::Variable variable,
                                     QualifiedType type);
     QualifiedType block_type_of(sema::Variable variable) const;
@@ -4816,7 +4816,7 @@ class SemanticAnalysis
     AnalysisResult using_enumerator(UsingDeclarator n, TokenIndex t,
                                     sema::Enumerator e, uint32_t name);
     AnalysisResult using_join_chains(UsingDeclarator n, TokenIndex t,
-                                     EntityIndex c, uint32_t name,
+                                     sema::Scope c, uint32_t name,
                                      sema::Function head, sema::Function e);
     /* [basic.lookup.udir]: the namespace a namespace-name, after a
        nested-name-specifier (0: none), names */
@@ -6699,7 +6699,7 @@ class SemanticAnalysis
     OwnedArray<ParameterMeaning> pending_noexcept_parameters;
     size_t deferred_first_parameter = 0, deferred_parameter_count = 0;
     bool templated_class(sema::Class c) const;
-    bool namespace_scope_class(EntityIndex c) const;
+    bool namespace_scope_class(sema::Scope c) const;
     AnalysisResult untemplated_requires_clause(SyntaxRef n, sema::Class c,
                                                const char *what);
     bool noexcept_needs_complete_class(SyntaxRef n);
@@ -8274,9 +8274,9 @@ class SemanticAnalysis
     AnalysisResult added_special_defaults(SyntaxRef n, sema::Class c,
                                           sema::Function k);
     AnalysisResult cxx03_union_members(sema::Class c, SyntaxRef n);
-    AnalysisResult anonymous_union_member(EntityIndex c, SyntaxRef n,
+    AnalysisResult anonymous_union_member(sema::Scope c, SyntaxRef n,
                                           const Specified &s, Access access);
-    AnalysisResult bind_anonymous_members(EntityIndex c, SyntaxRef n,
+    AnalysisResult bind_anonymous_members(sema::Scope c, SyntaxRef n,
                                           sema::Class u);
     /* whether the declarator d with no decl-specifier-seq declares a
        constructor or destructor of c */
@@ -9684,7 +9684,7 @@ class SemanticAnalysis
                                          const Specified &sp) const;
     /* [temp.param]/4: the position of the earlier type parameter of the
        same template-parameter-list that is t, UINT32_MAX if none */
-    uint32_t own_type_parameter_position(QualifiedType t, EntityIndex scope,
+    uint32_t own_type_parameter_position(QualifiedType t, sema::Scope scope,
                                          uint32_t first) const;
     bool address_parameter_type(QualifiedType t) const;
     Entity::Kind value_argument_entity_kind(QualifiedType t) const;
@@ -10982,7 +10982,7 @@ class SemanticAnalysis
     /* the concept or variable template token i names in namespace ns, as
        ns::v<args> in a requires-clause ([basic.lookup.qual], its inline
        namespaces too; 0: none) */
-    EntityIndex constraint_member(EntityIndex ns, TokenIndex i) const;
+    EntityIndex constraint_member(sema::Scope ns, TokenIndex i) const;
     /* [abi:mangle.type]: the concept a placeholder type's type-constraint
        names alone (C auto) for the placeholder's constraint position
        (0: with arguments or a qualifier) */

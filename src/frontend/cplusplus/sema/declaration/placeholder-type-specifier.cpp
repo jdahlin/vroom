@@ -866,7 +866,8 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
              deduced.kind == Type::Kind::Enumeration) &&
             (scope_at(deduced.entity).within_unnamed_namespace() ||
              unnamed_class_object(type)) &&
-            namespace_scope_class(entity_table[deduced.entity].enclosing) &&
+            namespace_scope_class(
+                scope_at(entity_table[deduced.entity].enclosing)) &&
             !entity_table[deduced.entity].details().lambda;
         if (!closure && (!first_only || c_language || !unnamed_namespace_type))
             return not_supported_because(

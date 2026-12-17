@@ -793,7 +793,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
        of the template (template <class T, T v>): that argument's type, the
        cv-qualifiers ignored (/6) */
     uint32_t typed_by = own_type_parameter_position(
-        to, entity_table[p].enclosing, ft.first_parameter);
+        to, scope_at(entity_table[p].enclosing), ft.first_parameter);
     if (typed_by != UINT32_MAX) {
         if (!before || typed_by >= position ||
             before[typed_by].kind != TemplateArgument::KindT::Type)

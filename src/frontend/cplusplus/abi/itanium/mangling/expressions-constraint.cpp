@@ -145,7 +145,8 @@ bool ItaniumMangler::constraint_namespace(EntityIndex t,
             next = analysis.constraint_name(analysis.declaring_scope(t),
                                             name.token());
         else
-            next = analysis.constraint_member(scope, name.token());
+            next = analysis.constraint_member(analysis.scope_at(scope),
+                                              name.token());
         if (!next ||
             analysis.entity_table[next].kind != Entity::Kind::NamespaceEntity)
             return false;
@@ -381,7 +382,8 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
         EntityIndex scope = 0;
         if (!constraint_namespace(t, named.nested_name_specifier(), scope))
             return false;
-        found = analysis.constraint_member(scope, named.concept_name().token());
+        found = analysis.constraint_member(analysis.scope_at(scope),
+                                           named.concept_name().token());
     } else {
         found = analysis.constraint_name(analysis.declaring_scope(t),
                                          named.concept_name().token());
