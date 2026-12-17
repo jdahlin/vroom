@@ -2,10 +2,10 @@
  * sema/declared.h: the inline definitions of sema/declared-type.h.  Included
  * by sema.h.
  */
+#include "frontend/cplusplus/sema.h"
+
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_DECLARED_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_DECLARED_H
-
-#include "frontend/cplusplus/sema.h"
 
 namespace cplusplus::sema
 {
