@@ -81,9 +81,12 @@ Read from the table, not yet measured per function.  Candidates in order:
 2. **C front end vs C11**: no spec text in `work/spec`, 15 files cite it.
    Decide whether it is worth a `c-spec` fetch (C23 draft is free) or stays
    "clang is the reference".
-3. **DWARF, CFI, LSDA, SEH emission**: say which DWARF section or opcode each
-   record follows; a short `[dwarf5 7.5.5]`-style marker would let a script
-   list uncited emitters.
+3. **DWARF, CFI, LSDA, SEH emission** carry the specifications' names
+   (`include/common/dwarf.h`, `obj.h`'s `UWOP_`/`UNW_FLAG_`) and links, in
+   `codegen/debug-unit.cpp`, `as/dwarf-line-table.cpp`,
+   `as/call-frame-information.cpp`, `ld/eh-frame-header.cpp`,
+   `codegen/eh-table.cpp` and `platform/win/unwind.cpp`.  Left: the debug
+   section readers (`ld/`), and no script checks these citations.
 4. **ELF/COFF/Mach-O writers and linkers**: they match LLVM MC and lld byte
    for byte, so the comment should name the psABI relocation or PE section the
    code applies, not just "as lld does".

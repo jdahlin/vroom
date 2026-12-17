@@ -23,17 +23,19 @@
  */
 #include "runtime-internal.h"
 
+/* RUNTIME_FUNCTION and DISPATCHER_CONTEXT, with Windows' field names:
+   https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64 */
 typedef struct {
-    vccrt_u32 begin, end, unwind;
-} Function;
+    vccrt_u32 BeginAddress, EndAddress, UnwindData;
+} RuntimeFunction;
 typedef struct {
-    vccrt_u64 control_pc, image_base;
-    const Function *function;
-    vccrt_u64 frame, target_ip;
-    vccrt_u64 *context;
-    void *language_handler;
-    const vccrt_u32 *handler_data;
-    void *history;
+    vccrt_u64 ControlPc, ImageBase;
+    const RuntimeFunction *FunctionEntry;
+    vccrt_u64 EstablisherFrame, TargetIp;
+    vccrt_u64 *ContextRecord;
+    void *LanguageHandler;
+    const vccrt_u32 *HandlerData;
+    void *HistoryTable;
 } Dispatcher;
 
 enum { UNWINDING = 2, EXIT_UNWIND = 4, TARGET_UNWIND = 0x20 };
@@ -151,9 +153,10 @@ typedef struct {
 static int site_find(const Dispatcher *dispatch, Site *site)
 {
     const vccrt_u8 *table =
-        (const vccrt_u8 *)(dispatch->image_base + dispatch->handler_data[0]);
-    vccrt_u64 ip = dispatch->control_pc - 1 -
-                   (dispatch->image_base + dispatch->function->begin);
+        (const vccrt_u8 *)(dispatch->ImageBase + dispatch->HandlerData[0]);
+    vccrt_u64 ip =
+        dispatch->ControlPc - 1 -
+        (dispatch->ImageBase + dispatch->FunctionEntry->BeginAddress);
     const vccrt_u8 *p = table + 2;
     const vccrt_u8 *types = 0;
     if (table[0] != 0xff || (table[1] != 0xff && table[1] != 0x9b))
@@ -332,14 +335,14 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
         c->image_base = words[INFO + 3];
         words[SELECTOR_WORD] = (vccrt_u64)selector;
         RtlUnwindEx(frame,
-                    (void *)(dispatch->image_base + dispatch->function->begin +
-                             site.pad),
-                    record, c, context, dispatch->history);
+                    (void *)(dispatch->ImageBase +
+                             dispatch->FunctionEntry->BeginAddress + site.pad),
+                    record, c, context, dispatch->HistoryTable);
         return CONTINUE_SEARCH;
     }
     if (site.pad && site_cleanup(&site))
-        __vccxx_run_pad(dispatch->image_base + dispatch->function->begin +
-                            site.pad,
+        __vccxx_run_pad(dispatch->ImageBase +
+                            dispatch->FunctionEntry->BeginAddress + site.pad,
                         context);
     return CONTINUE_SEARCH;
 }

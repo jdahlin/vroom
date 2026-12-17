@@ -721,7 +721,7 @@ static bool pe_write_run()
             pe_error("unexpected .pdata size: %ld is not a multiple of 12",
                      static_cast<long>(e - b));
         } else {
-            /* RUNTIME_FUNCTION rows of begin, end, unwind: sorted as a typed
+            /* RUNTIME_FUNCTION rows of BeginAddress, EndAddress, UnwindData: sorted as a typed
                copy of the image's bytes */
             using Row = std::array<uint8_t, 12>;
             size_t n = static_cast<size_t>(e - b) / 12;

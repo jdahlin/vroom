@@ -76,18 +76,22 @@ VPRIV int x64_pcrel(uint32_t t);
 /* COFF (platform/win): what an object keeps besides the model, created on first use in the arena
  * (so elf_reset drops it): the .file names, the .drectve section, and the SEH frames with their unwind
  * codes in order (a frame's codes are contiguous: frames do not nest). */
+/* one UNWIND_CODE, before it is encoded: UnwindOp (a UWOP_), the register for OpInfo, the label
+   that gives CodeOffset, the allocation size or save offset */
 struct CoffSehCode {
-    uint8_t op, reg;
+    uint8_t UnwindOp, reg;
     uint32_t label;
     uint64_t offset;
 };
+/* one function: its RUNTIME_FUNCTION (BeginAddress, EndAddress, UnwindData) and UNWIND_INFO */
 struct CoffSehFrame {
-    uint32_t function, begin, end,
-        prolog_end;   /* the .seh_proc symbol and the labels */
-    uint32_t section; /* the function's section */
-    uint32_t handler,
-        info; /* .seh_handler symbol; the UNWIND_INFO's label once written */
-    uint32_t first, count; /* its codes */
+    uint32_t function;                             /* the .seh_proc symbol */
+    uint32_t BeginAddress, EndAddress, prolog_end; /* labels */
+    uint32_t section;                              /* the function's section */
+    uint32_t ExceptionHandler,
+        UnwindData; /* .seh_handler's symbol; the UNWIND_INFO's label once written */
+    uint32_t first,
+        CountOfCodes;   /* its codes (CountOfCodes: entries here, not slots) */
     int32_t frame_code; /* the SET_FPREG code (index in the frame), -1 none */
     uint8_t handles_unwind, handles_except, in_epilogue;
 };
