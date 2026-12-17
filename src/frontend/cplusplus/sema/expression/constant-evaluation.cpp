@@ -2490,7 +2490,7 @@ SemanticAnalysis::converted_member_class(Optional<sema::Class> target,
 /* the object of unknown origin the reference e designates
    ([expr.const]/5.12): one per reference, named twice the same */
 uint32_t SemanticAnalysis::unknown_referent_object(ConstantEvaluation &state,
-                                                   EntityIndex e)
+                                                   sema::Declared e)
 {
     for (size_t i = 0; i < state.objects.size(); i++)
         if (state.objects[i].unknown_referent && state.objects[i].entity == e)
@@ -3287,7 +3287,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             ((e.automatic && !e.constexpr_) ||
              (!e.automatic && !e.defined && !e.definition &&
               !e.instantiation))) {
-            object = unknown_referent_object(state, entity_node.entity());
+            object = unknown_referent_object(state,
+                                             declared_of(entity_node.entity()));
             return Constness::Constant;
         }
         /* [basic.life]/1: the reference variable named in its own
@@ -3425,7 +3426,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            captured reference designates an object of unknown origin, as a
            reference parameter's does */
         if (captured_reference_outside(state, node)) {
-            object = unknown_referent_object(state, member_node.member());
+            object = unknown_referent_object(state,
+                                             declared_of(member_node.member()));
             return Constness::Constant;
         }
         /* (a static member reads nothing of the object expression) */

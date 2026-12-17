@@ -73,7 +73,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
        weak so that the copies link as one, in a COMDAT group
        ([abi:vague-inline]) */
     EntityDetails::InstantiationKind explicit_ =
-        analysis.explicitly_instantiated(e);
+        analysis.explicitly_instantiated(analysis.declared_of(e));
     if (explicit_ == EntityDetails::InstantiationKind::Definition) {
         /* [temp.explicit]/10's explicit instantiation definition: emitted
            whether used or not, weak (clang's weak_odr) */

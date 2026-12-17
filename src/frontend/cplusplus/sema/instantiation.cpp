@@ -1922,13 +1922,13 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
             if (entity_table[d].member_definition_needed ||
                 (entity_table[d].virtual_ && !vtable_elsewhere) ||
                 (explicit_definition &&
-                 explicitly_instantiated(d) ==
+                 explicitly_instantiated(declared_of(d)) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
         for (EntityIndex constructor : constructors_of(class_of(scope)))
             if (entity_table[constructor].member_definition_needed ||
                 (explicit_definition &&
-                 explicitly_instantiated(constructor) ==
+                 explicitly_instantiated(declared_of(constructor)) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
         return false;
@@ -1955,14 +1955,14 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
             (entity_table[overload].virtual_ && !entity_table[overload].pure &&
              !vtable_elsewhere) ||
             (explicit_definition &&
-             explicitly_instantiated(overload) ==
+             explicitly_instantiated(declared_of(overload)) ==
                  EntityDetails::InstantiationKind::Definition))
             return true;
     }
     return false;
 }
 
-void SemanticAnalysis::explicit_instantiation_record(EntityIndex e,
+void SemanticAnalysis::explicit_instantiation_record(sema::Declared e,
                                                      SyntaxRef declaration)
 {
     ExplicitInstantiationUnit x;
@@ -2109,10 +2109,10 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (x.kind != Entity::Kind::Function || !x.defined ||
             x.member_definition_needed || x.member_body_deferred ||
             x.details().unsupported_body || x.deleted || x.implicit ||
-            (x.inline_ && explicitly_instantiated(f) !=
+            (x.inline_ && explicitly_instantiated(declared_of(f)) !=
                               EntityDetails::InstantiationKind::Definition))
             continue;
-        if (explicitly_instantiated(f) ==
+        if (explicitly_instantiated(declared_of(f)) ==
             EntityDetails::InstantiationKind::Declaration)
             continue;
         x.member_definition_needed = true;
@@ -2234,7 +2234,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
                         (b.after_explicit_instantiation ||
-                         explicitly_instantiated(b.function) !=
+                         explicitly_instantiated(declared_of(b.function)) !=
                              EntityDetails::InstantiationKind::Definition))
                         continue;
                 } else if (!member_definition_wanted(b)) {
@@ -2251,7 +2251,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                class's virtual table needs it, [temp.inst]/11) */
             if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
                          !entity_table[b.function].member_definition_needed &&
-                         explicitly_instantiated(b.function) !=
+                         explicitly_instantiated(declared_of(b.function)) !=
                              EntityDetails::InstantiationKind::Definition))
                 continue;
             postponed_bodies[i].c = 0;
@@ -2350,7 +2350,7 @@ void SemanticAnalysis::bind_specialization_parameters(sema::Scope e,
     const InstantiationRecord x = instantiations.at_index(index);
     for (uint32_t i = 0; i < ft.parameter_count && i < x.argument_count; i++)
         bind_template_argument(
-            e, template_parameter_entities[ft.first_parameter + i],
+            e, declared_of(template_parameter_entities[ft.first_parameter + i]),
             template_arguments[x.first_argument + i]);
 }
 

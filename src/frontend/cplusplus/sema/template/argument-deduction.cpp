@@ -277,7 +277,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         bool ttp_trailing_pack = false;
         uint32_t ttp_fixed = 0;
         uint32_t ttp_defaulted = 0;
-        if (template_template_parameter(pt)) {
+        if (template_template_parameter(declared_of(pt))) {
             /* /8's TT<T> or TT<T, Rest...>: TT a template template-parameter,
                deduced as A's template when their parameters match
                ([temp.arg.template]/3) */

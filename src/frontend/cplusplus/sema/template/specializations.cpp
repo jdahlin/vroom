@@ -1123,7 +1123,8 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
-        bind_template_argument(scope_at(record.scope), parameter, arguments[i]);
+        bind_template_argument(scope_at(record.scope), declared_of(parameter),
+                               arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
             EntityIndex old_p =
@@ -1132,8 +1133,8 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
             EntityIndex new_p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[old_p].name != entity_table[new_p].name)
-                bind_template_argument(scope_at(record.scope), old_p,
-                                       arguments[i]);
+                bind_template_argument(scope_at(record.scope),
+                                       declared_of(old_p), arguments[i]);
         }
     }
     if (ft.outer_instantiation) {
@@ -1151,7 +1152,8 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
         for (uint32_t i = 0; i < oof.parameter_count; i++)
             bind_template_argument(
                 scope_at(record.scope),
-                template_parameter_entities[ft.outer_first_parameter + i],
+                declared_of(
+                    template_parameter_entities[ft.outer_first_parameter + i]),
                 template_arguments[first + i]);
     }
     auto index = instantiations.size();
@@ -2460,7 +2462,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        (instantiate_pending), whose verdict the explicit instantiation
        takes (explicit_instantiation_verdict) */
     if (!specialization && !extern_) {
-        explicit_instantiation_record(e, n);
+        explicit_instantiation_record(declared_of(e), n);
         uint32_t at = entity_table[e].instantiation.index();
         if (!instantiations.at_index(at).defined &&
             !instantiations.at_index(at).pending &&
@@ -2534,7 +2536,8 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
        set"; [impl.clang] before C++11 clang accepts it */
     EntityIndex home = entity_table[function_templates[ct].entity].enclosing;
     if (!qualifier &&
-        !declared_in_scope_of(function_templates[ct].entity, current_scope) &&
+        !declared_in_scope_of(declared_of(function_templates[ct].entity),
+                              current_scope) &&
         current_scope.namespace_scope() && is_namespace(home) &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11)
         return ill_formed(n,
@@ -2544,7 +2547,8 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     /* (before C++11 [impl.clang] warns and instantiates) */
     if (!qualifier &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11 &&
-        !declared_in_scope_of(function_templates[ct].entity, current_scope))
+        !declared_in_scope_of(declared_of(function_templates[ct].entity),
+                              current_scope))
         return not_supported_because(
             n, "temp.explicit",
             "a class template instantiation from another scope");
@@ -3063,7 +3067,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
            written yet: the end of the unit judges it) */
         EntityIndex pattern =
             sole_member_pattern(f, class_of(m.qualifier), m.id);
-        if (explicitly_instantiated(f) ==
+        if (explicitly_instantiated(declared_of(f)) ==
             EntityDetails::InstantiationKind::Specialization)
             return AnalysisResult::WellFormed;
         if (!entity_table[f].defined && pattern &&
@@ -3089,7 +3093,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        [temp.explicit]/7; none written yet: the end of the unit judges
        it) */
     if (!extern_ && !entity_table[f].defined &&
-        explicitly_instantiated(f) !=
+        explicitly_instantiated(declared_of(f)) !=
             EntityDetails::InstantiationKind::Specialization) {
         EntityIndex pattern =
             sole_member_pattern(f, class_of(m.qualifier), m.id);
@@ -3104,7 +3108,8 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     }
     /* (a declaration: whether a use before it was emitted is left to
        clang) */
-    EntityDetails::InstantiationKind was = explicitly_instantiated(f);
+    EntityDetails::InstantiationKind was =
+        explicitly_instantiated(declared_of(f));
     if (was == EntityDetails::InstantiationKind::Definition)
         return not_supported_because(
             n, "temp.explicit",
@@ -3295,7 +3300,7 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
 }
 
 EntityDetails::InstantiationKind
-SemanticAnalysis::explicitly_instantiated(EntityIndex f) const
+SemanticAnalysis::explicitly_instantiated(sema::Declared f) const
 {
     const Entity &x = entity_table[f];
     /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member

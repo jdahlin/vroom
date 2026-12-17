@@ -331,7 +331,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
         found.found_in != entity_table[enumeration].enclosing;
     bool declared_directly =
         refers_to_enumeration && !introduced_by_using_declaration &&
-        declared_in_scope_of(enumeration, class_or_namespace);
+        declared_in_scope_of(declared_of(enumeration), class_or_namespace);
     if (!declared_directly)
         return ill_formed_at_token(
             at,

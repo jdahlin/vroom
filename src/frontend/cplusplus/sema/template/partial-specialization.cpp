@@ -850,7 +850,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        ([namespace.memdef]/3, [temp.expl.spec]/2), or in a namespace
        enclosing it ([temp.class.spec]/5: any scope in which the primary
        may be defined; found through a using-directive) */
-    if (!declared_in_scope_of(function_templates[ct].entity, outer) &&
+    if (!declared_in_scope_of(declared_of(function_templates[ct].entity),
+                              outer) &&
         !(is_namespace(outer) &&
           outer.encloses(declaring_scope(function_templates[ct].entity)))) {
         /* [temp.class.spec]/6, [temp.expl.spec]/2: a member class
@@ -1255,7 +1256,8 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     const sema::ScopeDeclaration scope =
         new_block_scope(declaring_scope(s.entity));
     for (uint32_t i = 0; i < s.parameter_count; i++)
-        bind_template_argument(scope, template_parameters_of(s)[i], deduced[i]);
+        bind_template_argument(scope, declared_of(template_parameters_of(s)[i]),
+                               deduced[i]);
     SubstitutionMark mark = mark_substitution();
     OwnedArray<TemplateArgument> again;
     substituting++;
@@ -1611,7 +1613,7 @@ AnalysisResult SemanticAnalysis::matching_specialization(
            decide the non-deduced context ([temp.class.spec.match]/2). */
         for (uint32_t i = 0; i < s.parameter_count; i++) {
             EntityIndex parameter = template_parameters_of(s)[i];
-            if (!template_template_parameter(parameter))
+            if (!template_template_parameter(declared_of(parameter)))
                 continue;
             bool direct = false;
             for (const TemplateArgument &a :

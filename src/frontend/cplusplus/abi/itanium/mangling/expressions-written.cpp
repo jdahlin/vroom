@@ -195,7 +195,8 @@ bool ItaniumMangler::type_of_written_operand(
            arguments substituted) */
         if (pe && !in_constraint() &&
             !analysis.constraint_parameter_is_own(
-                analysis.template_name_of(encoding_template), pe))
+                analysis.template_name_of(encoding_template),
+                analysis.declared_of(pe)))
             for (EntityIndex sc =
                      analysis.entity_table[encoding_template].enclosing;
                  sc; sc = analysis.entity_table[sc].enclosing) {
@@ -532,7 +533,7 @@ ItaniumMangler::unresolved_qualifier_form(SyntaxElement q,
             Entity::Kind::TemplateSpecialization &&
         analysis.entity_table[r.entity].instantiation) {
         if (analysis.template_template_parameter(
-                analysis.specialized_template(r.entity)))
+                analysis.declared_of(analysis.specialized_template(r.entity))))
             return QualifierLevel::TemplateParam;
         if (!id || analysis.token_identifier(id.name().token()) ==
                        analysis.entity_table[r.entity].name)
@@ -1494,7 +1495,8 @@ bool ItaniumMangler::template_param_of_written(EntityIndex parameter)
 {
     if (in_specialization_signature && !leveled_template &&
         analysis.constraint_parameter_is_own(
-            analysis.template_name_of(encoding_template), parameter)) {
+            analysis.template_name_of(encoding_template),
+            analysis.declared_of(parameter))) {
         template_param(analysis.entity_table[parameter].value);
         return true;
     }

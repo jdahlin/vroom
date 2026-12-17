@@ -1180,7 +1180,7 @@ bool CEmitter::function_definition(EntityIndex e)
         /* ([temp.explicit]/10: an explicit instantiation definition's
            is emitted whether used or not) */
         if (x.inline_ && !complete_symbols[e] &&
-            analysis.explicitly_instantiated(e) !=
+            analysis.explicitly_instantiated(analysis.declared_of(e)) !=
                 EntityDetails::InstantiationKind::Definition) {
             /* [abi:vague-inline]: made where called (complete_variants) */
             worklist.queue_variant(e);
@@ -1207,7 +1207,7 @@ bool CEmitter::function_definition(EntityIndex e)
        any inline one, with no COMDAT group) */
     if (x.special == Entity::SpecialMember::None ||
         (x.inline_ &&
-         (analysis.explicitly_instantiated(e) !=
+         (analysis.explicitly_instantiated(analysis.declared_of(e)) !=
               EntityDetails::InstantiationKind::Definition ||
           symbol_linkage_of(analysis, e).storage == SymbolStorage::Local)))
         return true;
@@ -1231,7 +1231,7 @@ bool CEmitter::function_definition(EntityIndex e)
             abi().symbol(e, group_name.get(), 5, why.get())) {
             cc::ast_builder_symbol_alias(c, complete, base_name.data(),
                                          base_name.size());
-            if (analysis.explicitly_instantiated(e) ==
+            if (analysis.explicitly_instantiated(analysis.declared_of(e)) ==
                 EntityDetails::InstantiationKind::Definition)
                 cc::ast_builder_symbol_comdat(c, s, group_name.data(),
                                               group_name.size());
@@ -1440,7 +1440,7 @@ bool CEmitter::explicit_instantiations_complete()
         const Entity &x = analysis.entity_table[f];
         if (x.kind != Entity::Kind::Function || !x.details().unsupported_body ||
             x.deleted ||
-            analysis.explicitly_instantiated(f) !=
+            analysis.explicitly_instantiated(analysis.declared_of(f)) !=
                 EntityDetails::InstantiationKind::Definition)
             continue;
         /* (the refusal a use of it would report) */
@@ -1626,7 +1626,7 @@ bool CEmitter::translation_unit()
         /* [temp.explicit]/11: an explicit instantiation declaration's
            specialization is defined in another translation unit (clang
            emits none, not even an inline one) */
-        if (analysis.explicitly_instantiated(d.entity) ==
+        if (analysis.explicitly_instantiated(analysis.declared_of(d.entity)) ==
             EntityDetails::InstantiationKind::Declaration)
             continue;
         while (done.size() <= d.entity.index())
@@ -1694,7 +1694,7 @@ bool CEmitter::translation_unit()
              (!x.enclosing || analysis.entity_table[x.enclosing].kind !=
                                   Entity::Kind::ClassType)))
             continue;
-        if (analysis.explicitly_instantiated(d.entity) ==
+        if (analysis.explicitly_instantiated(analysis.declared_of(d.entity)) ==
             EntityDetails::InstantiationKind::Declaration)
             continue;
         if (!function_definition_or_drop(d.entity))

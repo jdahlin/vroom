@@ -97,7 +97,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
             EntityIndex p = template_parameters_of(c)[i];
-            bind_template_argument(scope, p, arguments[i]);
+            bind_template_argument(scope, declared_of(p), arguments[i]);
             if (i < failed.size() && failed[i]) {
                 EntityIndex bound =
                     entity_table.find(scope, entity_table[p].name);
@@ -390,7 +390,7 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
     const sema::ScopeDeclaration scope =
         new_block_scope(declaring_scope(c.entity));
     for (uint32_t i = 0; i < c.parameter_count; i++)
-        bind_template_argument(scope, template_parameters_of(c)[i],
+        bind_template_argument(scope, declared_of(template_parameters_of(c)[i]),
                                arguments[i]);
     AnalysisResult r =
         constraint_satisfied(first_element(c.definition.elements(3)), scope,
@@ -705,7 +705,7 @@ SemanticAnalysis::template_trailing_constraint(sema::TemplateName t) const
 }
 
 bool SemanticAnalysis::constraint_parameter_is_own(sema::TemplateName t,
-                                                   EntityIndex p) const
+                                                   sema::Declared p) const
 {
     TemplateRef ft = template_record(t);
     if (!ft)
@@ -863,7 +863,7 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
         if (rebind_scope && entity_table.find(rebind_scope, name))
             continue;
         EntityIndex pe = constraint_parameter(t, k);
-        if (pe && (constraint_parameter_is_own(t, pe) ||
+        if (pe && (constraint_parameter_is_own(t, declared_of(pe)) ||
                    type_table[entity_table[pe].type.unqualified()].kind !=
                        Type::Kind::TemplateParameter))
             continue;
@@ -1573,7 +1573,8 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
     const sema::ScopeDeclaration scope =
         new_block_scope(declaring_scope(ft.entity));
     for (uint32_t i = 0; i < ft.parameter_count; i++)
-        bind_template_argument(scope, template_parameters_of(ft)[i], values[i]);
+        bind_template_argument(
+            scope, declared_of(template_parameters_of(ft)[i]), values[i]);
     const struct Type function =
         type_table[entity_table[ft.entity].type.unqualified()];
     if (function.kind != Type::Kind::Function)
@@ -1589,7 +1590,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
             !entity_table[r.entity].instantiation)
             continue;
         EntityIndex tt = specialized_template(r.entity);
-        if (!template_template_parameter(tt))
+        if (!template_template_parameter(declared_of(tt)))
             continue;
         const struct FunctionTemplate head =
             function_templates[entity_table[tt].template_record];

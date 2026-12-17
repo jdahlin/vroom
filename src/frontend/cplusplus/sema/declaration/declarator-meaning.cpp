@@ -506,7 +506,8 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
         of = type_structure(r.operand);
     else if (r.kind == Type::Kind::Dependent &&
              entity_table[r.entity].instantiation &&
-             !template_template_parameter(specialized_template(r.entity))) {
+             !template_template_parameter(
+                 declared_of(specialized_template(r.entity)))) {
         uint32_t arguments = 0;
         for (uint32_t i = specialization_argument_count(r.entity); i > 0; i--) {
             const TemplateArgument a =

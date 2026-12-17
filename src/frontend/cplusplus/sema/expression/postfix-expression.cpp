@@ -2658,7 +2658,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         if (substituting) {
             VTRY(du, deleted_use(semantics[f.node].at, function_of(set[0])));
         } else {
-            VTRY(du, unavailable_use(semantics[f.node].at, set[0]));
+            VTRY(du,
+                 unavailable_use(semantics[f.node].at, declared_of(set[0])));
         }
     }
     return call_with(n, f, function_type, object, function_or_none(member),
@@ -3936,7 +3937,7 @@ AnalysisResult SemanticAnalysis::template_call(
         VTRY(deleted, deleted_use(name, function_of(specialization)));
     } else if (specialization) {
         /* [ext:gnu_attributes] a call of an unavailable specialization */
-        VTRY(unavailable, unavailable_use(name, specialization));
+        VTRY(unavailable, unavailable_use(name, declared_of(specialization)));
     }
     AnalysisResult r = AnalysisResult::WellFormed;
     /* no claim is made about the name, whose declaration clang finds is

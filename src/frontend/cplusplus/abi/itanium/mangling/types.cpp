@@ -59,8 +59,9 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
         /* (a template template-parameter's specialization, TT<args>::name:
            [abi:mangle.template-param], written as the type is) */
         bool of_parameter =
-            prefix.instantiation && analysis.template_template_parameter(
-                                        analysis.specialized_template(c));
+            prefix.instantiation &&
+            analysis.template_template_parameter(
+                analysis.declared_of(analysis.specialized_template(c)));
         if (!prefix.enclosing || is_std(prefix.enclosing) || of_parameter) {
             if (!class_enum_type(t))
                 return false;
@@ -118,7 +119,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
        prefix, is a <substitution> before the arguments */
     if (x.instantiation && x.enclosing && !is_std(x.enclosing) && !local &&
         !analysis.template_template_parameter(
-            analysis.specialized_template(c))) {
+            analysis.declared_of(analysis.specialized_template(c)))) {
         /* [abi:mangle.name]:
 
                <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <template-prefix> <template-args> E
@@ -137,8 +138,9 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
                substitution(analysis.specialized_template(c))) {
         return template_args(c);
     }
-    if (x.instantiation && analysis.template_template_parameter(
-                               analysis.specialized_template(c))) {
+    if (x.instantiation &&
+        analysis.template_template_parameter(
+            analysis.declared_of(analysis.specialized_template(c)))) {
         /* [abi:mangling-type]: a template template-parameter's
            specialization,
 
@@ -157,7 +159,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
            named another symbol than vcc's) */
         if (leveled_template && constraint_level(leveled_template) &&
             analysis.constraint_parameter_is_own(
-                analysis.template_name_of(leveled_template), t2)) {
+                analysis.template_name_of(leveled_template),
+                analysis.declared_of(t2))) {
             if (!template_param_of_constraint(leveled_template, t2))
                 return false;
             Candidate y;

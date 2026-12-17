@@ -152,7 +152,7 @@ Entity::Kind SemanticAnalysis::value_argument_entity_kind(QualifiedType t) const
    or [temp.arg.nontype]'s value, a prvalue ([temp.param]/8) that
    enumerator_value gives as an enumerator's */
 void SemanticAnalysis::bind_template_argument(sema::Scope scope,
-                                              EntityIndex parameter,
+                                              sema::Declared parameter,
                                               const TemplateArgument &a)
 {
     uint32_t name = entity_table[parameter].name;
@@ -334,7 +334,7 @@ sema::Scope SemanticAnalysis::argument_scope(
                               forwarded[i]);
             continue;
         }
-        bind_template_argument(scope, parameter, arguments[i]);
+        bind_template_argument(scope, declared_of(parameter), arguments[i]);
     }
     if (shared) {
         /* (found again: binding the arguments may have grown the table) */
@@ -1761,7 +1761,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        argument names has linkage, which C++17 dropped (a deduction failure
        in a substitution) */
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
-        entity_without_linkage(e))
+        entity_without_linkage(declared_of(e)))
         return ill_formed(at,
                           "a non-type template argument refers to an object "
                           "or function with linkage",
@@ -2441,7 +2441,7 @@ bool SemanticAnalysis::type_names_local_class(QualifiedType t) const
     case Type::Kind::ClassType:
     case Type::Kind::Enumeration:
         return entity_table[record.entity].kind != Entity::Kind::None &&
-               entity_without_linkage(record.entity);
+               entity_without_linkage(declared_of(record.entity));
     case Type::Kind::Pointer:
     case Type::Kind::Array:
     case Type::Kind::LvalueReference:
@@ -2463,7 +2463,7 @@ bool SemanticAnalysis::type_names_local_class(QualifiedType t) const
     }
 }
 
-bool SemanticAnalysis::entity_without_linkage(EntityIndex e) const
+bool SemanticAnalysis::entity_without_linkage(sema::Declared e) const
 {
     if (is_local_class(e))
         return true;

@@ -32,7 +32,7 @@ bool SemanticAnalysis::is_namespace(EntityIndex s) const
     return !s || entity_table[s].kind == Entity::Kind::NamespaceEntity;
 }
 
-bool SemanticAnalysis::declared_in_scope_of(EntityIndex e,
+bool SemanticAnalysis::declared_in_scope_of(sema::Declared e,
                                             sema::Scope scope) const
 {
     EntityIndex home = entity_table[e].enclosing;

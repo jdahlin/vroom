@@ -88,7 +88,8 @@ bool SemanticAnalysis::names_local_class(SyntaxRef qualifier)
 {
     auto q = nested_name_specifier(qualifier);
     return q.result() == AnalysisResult::WellFormed &&
-           !is_namespace(q.value().entity) && is_local_class(q.value().entity);
+           !is_namespace(q.value().entity) &&
+           is_local_class(declared_of(q.value().entity));
 }
 
 void SemanticAnalysis::abandon(sema::Class c)
@@ -98,7 +99,7 @@ void SemanticAnalysis::abandon(sema::Class c)
     entity_table.set(entity_table[c], &EntityDetails::size, 0);
 }
 
-bool SemanticAnalysis::is_local_class(EntityIndex c) const
+bool SemanticAnalysis::is_local_class(sema::Declared c) const
 {
     for (sema::Scope s = declaring_scope(c); !s.global(); s = s.parent())
         if (!s.namespace_scope() &&
@@ -958,13 +959,15 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 function_templates[TemplateRef::from_number(record.pattern)];
             for (auto [i, argument] : enumerate(template_arguments.run(
                      record.first_deduced, ps.parameter_count)))
-                bind_template_argument(scope_at(c),
-                                       template_parameters_of(ps)[i], argument);
+                bind_template_argument(
+                    scope_at(c), declared_of(template_parameters_of(ps)[i]),
+                    argument);
         } else {
             for (auto [i, argument] : enumerate(template_arguments.run(
                      record.first_argument, ft.parameter_count)))
-                bind_template_argument(scope_at(c),
-                                       template_parameters_of(ft)[i], argument);
+                bind_template_argument(
+                    scope_at(c), declared_of(template_parameters_of(ft)[i]),
+                    argument);
         }
     } else if (!unnamed) {
         id = head_name;

@@ -104,3 +104,5 @@ enumerator (sema::Enumerator).  Left, each needing a decision:
 - template argument kinds (dependent value, dependent written, template
   template parameter): need handles of their own;
 - the rest take three or more kinds: stay sema::Declared candidates.
+- mixed kinds, never "no entity": 59 more parameters take sema::Declared;
+  13 whose bodies test for none or reassign are left.

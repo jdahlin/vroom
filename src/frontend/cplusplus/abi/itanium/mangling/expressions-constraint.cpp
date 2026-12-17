@@ -242,7 +242,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
        Base = maybe_const<C, V>;: [impl.clang] the type its type-id names in
        the template's parameters) */
     auto emit_param = [&](EntityIndex pe) {
-        if (!analysis.template_template_parameter(pe) &&
+        if (!analysis.template_template_parameter(analysis.declared_of(pe)) &&
             record(analysis.entity_table[pe].type).kind !=
                 Type::Kind::TemplateParameter) {
             enc.write(Terminal::XTemplateArgExpression);
@@ -256,8 +256,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (a.is_token()) {
         EntityIndex own_pe = analysis.constraint_parameter(
             analysis.template_name_of(t), a.token());
-        if (own_pe && analysis.constraint_parameter_is_own(
-                          analysis.template_name_of(t), own_pe))
+        if (own_pe &&
+            analysis.constraint_parameter_is_own(analysis.template_name_of(t),
+                                                 analysis.declared_of(own_pe)))
             return emit_param(own_pe);
     }
     TokenIndex alone{};
@@ -436,12 +437,14 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
 {
     const Entities &table = analysis.entity_table;
     uint64_t level = constraint_level(t);
-    if (!level || !analysis.constraint_parameter_is_own(
-                      analysis.template_name_of(t), parameter)) {
+    if (!level ||
+        !analysis.constraint_parameter_is_own(
+            analysis.template_name_of(t), analysis.declared_of(parameter))) {
         /* [abi:mangling-compression] a template template-parameter named
            as an argument is a candidate, the one its specializations'
            <template-template-param> adds */
-        if (analysis.template_template_parameter(parameter)) {
+        if (analysis.template_template_parameter(
+                analysis.declared_of(parameter))) {
             if (!substitution(parameter)) {
                 template_param(table[parameter].value);
                 add_candidate(parameter);

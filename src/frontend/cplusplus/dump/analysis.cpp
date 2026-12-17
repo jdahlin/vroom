@@ -433,7 +433,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             defined = "inline";
         /* [temp.explicit]/10 and /11: emitted, or not here */
         EntityDetails::InstantiationKind explicit_ =
-            analysis.explicitly_instantiated(d.entity);
+            analysis.explicitly_instantiated(analysis.declared_of(d.entity));
         if (e.defined &&
             explicit_ == EntityDetails::InstantiationKind::Definition)
             defined = "defined";

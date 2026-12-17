@@ -538,7 +538,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                the scope of class N (an injected-class-name, [class.pre]/2,
                a public member of its class) is named in N */
             if (e && found.naming_class) {
-                VTRY(r, base_member_type_access(t, e, found));
+                VTRY(r, base_member_type_access(t, declared_of(e), found));
             }
             if (e && (entity_table[e].kind == Entity::Kind::ClassType ||
                       entity_table[e].kind == Entity::Kind::Enumeration ||
@@ -577,8 +577,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 if (cand) {
                     TypeIndex aliased{};
                     AnalysisResult defaulted = AnalysisResult::WellFormed;
-                    if (alias_template_defaulted(seq, cand, aliased,
-                                                 defaulted)) {
+                    if (alias_template_defaulted(seq, declared_of(cand),
+                                                 aliased, defaulted)) {
                         if (defaulted != AnalysisResult::WellFormed)
                             return defaulted;
                         if (named || !k.first)
@@ -1341,7 +1341,8 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
         if (!e && cand) {
             TypeIndex aliased{};
             AnalysisResult defaulted = AnalysisResult::WellFormed;
-            if (alias_template_defaulted(n, cand, aliased, defaulted)) {
+            if (alias_template_defaulted(n, declared_of(cand), aliased,
+                                         defaulted)) {
                 if (defaulted != AnalysisResult::WellFormed)
                     return defaulted;
                 type = aliased;
@@ -1446,7 +1447,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
  * ([class.pre]/2), a public member of the base itself, is named in N.
  */
 AnalysisResult
-SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
+SemanticAnalysis::base_member_type_access(TokenIndex t, sema::Declared e,
                                           const LookupResult &found)
 {
     sema::Scope naming = scope_at(found.naming_class);
@@ -1454,7 +1455,7 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
     Access access = entity_table[e].access;
     bool ambiguous = false;
     if (entity_table[e].kind == Entity::Kind::ClassType &&
-        (e == naming ||
+        (EntityIndex(e) == EntityIndex(naming) ||
          base_step(class_or_none(naming), class_of(e), ambiguous))) {
         declared = optional_scope(e);
         access = Access::Public;

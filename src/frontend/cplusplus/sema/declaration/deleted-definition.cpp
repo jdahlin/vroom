@@ -55,7 +55,8 @@ AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n,
 /* clang: "'f' is unavailable" for a use of an entity declared with the
    unavailable attribute, except where the use is in an unavailable function
    (the diagnostic is delayed there, as a deprecated one is) */
-AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
+AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at,
+                                                 sema::Declared e)
 {
     if (!entity_table[e].gnu_flags.has(GnuFlag::Unavailable))
         return AnalysisResult::WellFormed;

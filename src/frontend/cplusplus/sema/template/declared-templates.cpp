@@ -1646,7 +1646,7 @@ bool SemanticAnalysis::depends_on_parameter_from(QualifiedType t,
         /* [temp.deduct.type]/8's TT<int>: the template-name TT is a
            template-parameter that participates in deduction, whatever
            its arguments are */
-        if (template_template_parameter(x.template_entity) &&
+        if (template_template_parameter(declared_of(x.template_entity)) &&
             entity_table[x.template_entity].value >= from)
             return true;
         auto depends_on = [&](const TemplateArgument &a) {
@@ -1832,7 +1832,7 @@ bool SemanticAnalysis::deduces_parameter_from(QualifiedType t,
             instantiations[entity_table[r.entity].instantiation];
         /* [temp.deduct.type]/8's TT<T>: the template template-parameter TT
            participates in deduction regardless of its arguments */
-        if (template_template_parameter(x.template_entity) &&
+        if (template_template_parameter(declared_of(x.template_entity)) &&
             entity_table[x.template_entity].value >= from)
             return true;
         /* [temp.alias]/2, [temp.deduct.type]/5.1: an unexpanded alias

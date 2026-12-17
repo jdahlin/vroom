@@ -112,7 +112,9 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
         if (EntityIndex member = entity_table.find(k, name))
             if (class_template_of(member)) {
                 befriend_template(
-                    c, function_templates[class_template_of(member)].entity);
+                    c,
+                    declared_of(
+                        function_templates[class_template_of(member)].entity));
                 return AnalysisResult::WellFormed;
             }
     EntityIndex space = c.scope().innermost_namespace();
@@ -185,7 +187,8 @@ SemanticAnalysis::friend_member_template(sema::Class c, TemplateDeclaration n,
                                      "a friend member template of a class "
                                      "that declares no class template of its "
                                      "name");
-    befriend_template(c, function_templates[class_template_of(prior)].entity);
+    befriend_template(
+        c, declared_of(function_templates[class_template_of(prior)].entity));
     return AnalysisResult::WellFormed;
 }
 
@@ -253,7 +256,8 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
             found = q.unknown_entity;
         if (found && class_template_of(found)) {
             befriend_template(
-                c, function_templates[class_template_of(found)].entity);
+                c, declared_of(
+                       function_templates[class_template_of(found)].entity));
             return AnalysisResult::WellFormed;
         }
     }
@@ -502,7 +506,8 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         outer = s;
     const sema::ScopeDeclaration scope = new_block_scope(outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
-        bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
+        bind_template_argument(scope, declared_of(template_parameters_of(f)[i]),
+                               deduced[i]);
     size_t issued = diagnostics.messages.size();
     size_t refused = unsupported.size();
     EntityIndex member = {};
@@ -528,7 +533,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
     if (member)
-        befriend(f.granting, member);
+        befriend(f.granting, declared_of(member));
     if (member_class)
         befriend_by_name(
             f.granting, s,
@@ -847,7 +852,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                     if (!equivalent_template(f, n, first, parameters.size(),
                                              type))
                         continue;
-                    befriend_template(c, f.entity);
+                    befriend_template(c, declared_of(f.entity));
                     return AnalysisResult::WellFormed;
                 }
                 return not_supported_because(n, "temp.friend",
@@ -884,7 +889,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
     if (!inner.is(SyntaxKind::FunctionDefinition) &&
         function_templates.size() != records)
         function_templates[last_function_template].friend_declaration = true;
-    befriend_template(c, function_templates[last_function_template].entity);
+    befriend_template(
+        c, declared_of(function_templates[last_function_template].entity));
     return AnalysisResult::WellFormed;
 }
 

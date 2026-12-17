@@ -174,7 +174,7 @@ bool SemanticAnalysis::template_head_list(
     return true;
 }
 
-bool SemanticAnalysis::template_template_parameter(EntityIndex e) const
+bool SemanticAnalysis::template_template_parameter(sema::Declared e) const
 {
     const Entity &x = entity_table[e];
     return x.kind == Entity::Kind::TemplateEntity && x.template_record &&

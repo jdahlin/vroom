@@ -202,7 +202,8 @@ AnalysisResult SemanticAnalysis::alias_template_type(SyntaxRef id,
     return alias_template_specialization(id, at, arguments, type, cv);
 }
 
-bool SemanticAnalysis::alias_template_defaulted(SyntaxRef at, EntityIndex named,
+bool SemanticAnalysis::alias_template_defaulted(SyntaxRef at,
+                                                sema::Declared named,
                                                 TypeIndex &type,
                                                 AnalysisResult &result)
 {

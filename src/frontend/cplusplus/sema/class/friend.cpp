@@ -51,7 +51,7 @@ namespace cplusplus
 /* [class.friend]/1: c grants friendship to e.  Every friend declaration
    that names its friend ends here, in befriend_by_name or in
    befriend_template. */
-void SemanticAnalysis::befriend(sema::Class c, EntityIndex e)
+void SemanticAnalysis::befriend(sema::Class c, sema::Declared e)
 {
     FriendRecord f;
     f.granting = c;
@@ -73,7 +73,7 @@ void SemanticAnalysis::befriend_by_name(sema::Class c, sema::Scope scope,
 
 /* [temp.friend]/1, /3: every specialization of template t (a template's
    entity) is a friend of c */
-void SemanticAnalysis::befriend_template(sema::Class c, EntityIndex t)
+void SemanticAnalysis::befriend_template(sema::Class c, sema::Declared t)
 {
     FriendRecord f;
     f.granting = c;
@@ -94,8 +94,8 @@ AnalysisResult SemanticAnalysis::closure_member_friend(SyntaxRef n,
                         PreprocessingOpOrPunc::RightParenthesis)) {
             EntityIndex op = entity_table[closure].details().call_operator;
             if (op) {
-                befriend(c, op);
-                befriend_template(c, op);
+                befriend(c, declared_of(op));
+                befriend_template(c, declared_of(op));
             }
             break;
         }
@@ -342,7 +342,7 @@ AnalysisResult SemanticAnalysis::friend_type(sema::Class c, SyntaxRef n,
     if (t.kind != Type::Kind::ClassType ||
         entity_table[t.entity].kind != Entity::Kind::ClassType)
         return AnalysisResult::WellFormed;
-    befriend(c, t.entity);
+    befriend(c, declared_of(t.entity));
     return AnalysisResult::WellFormed;
 }
 
@@ -396,7 +396,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             return not_supported_because(n, "class.friend",
                                          "a qualified friend class that does "
                                          "not name a non-template class");
-        befriend(c, record.entity);
+        befriend(c, declared_of(record.entity));
         return AnalysisResult::WellFormed;
     }
     if (type.size() == 2 &&
@@ -449,7 +449,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
                 n, "class.friend",
                 "a friend template specialization that is no class or differs "
                 "in union-ness");
-        befriend(c, record.entity);
+        befriend(c, declared_of(record.entity));
         return AnalysisResult::WellFormed;
     }
     if (type.size() != 2 || !first_element(type.elements(1)).is_identifier())
@@ -481,7 +481,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            itself: class Pointer : Table<int>, a member class of Table
            naming friend class Pointer) */
         if (being_defined)
-            befriend(c, later);
+            befriend(c, declared_of(later));
         else
             befriend_by_name(c, scope_at(space), name);
         return AnalysisResult::WellFormed;
@@ -556,7 +556,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
                                   "the class-key of an elaborated-type-"
                                   "specifier agrees in kind with the class",
                                   "dcl.type.elab");
-            befriend(c, found.entity);
+            befriend(c, declared_of(found.entity));
             return AnalysisResult::WellFormed;
         }
         /* [dcl.type.elab]/3: a class-key naming an enumeration does not
@@ -1299,7 +1299,7 @@ AnalysisResult SemanticAnalysis::local_friend_function(
                                      "a local friend function of another type "
                                      "than its prior declaration");
     entity_table.add_declaration(befriended, n);
-    befriend(c, befriended);
+    befriend(c, declared_of(befriended));
     return AnalysisResult::WellFormed;
 }
 
@@ -1679,7 +1679,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                                          is_constexpr));
         entity_table.add_declaration(befriended, n);
     }
-    befriend(c, befriended);
+    befriend(c, declared_of(befriended));
     return AnalysisResult::WellFormed;
 }
 
@@ -1711,7 +1711,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                 entity_table[f].type == type &&
                 !entity_table[f].c_language_linkage) {
                 entity_table.add_declaration(f, n);
-                befriend(c, f);
+                befriend(c, declared_of(f));
                 return AnalysisResult::WellFormed;
             }
     }
@@ -1742,7 +1742,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                                   "a friend declaration specifying a default "
                                   "argument shall be the only declaration",
                                   "dcl.fct.default");
-        befriend(c, prior);
+        befriend(c, declared_of(prior));
         return AnalysisResult::WellFormed;
     }
     /* [impl.clang] a function the namespace has only by a
@@ -1789,7 +1789,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                               "argument shall be the only declaration",
                               "dcl.fct.default");
     entity_table.add_declaration(befriended, n);
-    befriend(c, befriended);
+    befriend(c, declared_of(befriended));
     return AnalysisResult::WellFormed;
 }
 

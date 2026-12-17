@@ -554,7 +554,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                 "a redeclaration with a different scope, constexpr or linkage");
         /* [except.spec]/4 */
         VTRY(compatible,
-             compatible_exceptions(m.id, f.entity,
+             compatible_exceptions(m.id, declared_of(f.entity),
                                    resolved_exceptions(m.exceptions, type,
                                                        attributes.gnu_flags)));
         /* different names: the definition's are the ones its body uses

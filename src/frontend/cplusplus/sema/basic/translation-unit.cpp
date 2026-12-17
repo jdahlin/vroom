@@ -723,8 +723,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "target of a using-declaration in its "
                                        "scope",
                                        "basic.scope.declarative");
-        if (AnalysisResult conflict =
-                using_function_conflict(id, prior, scope, kind, type);
+        if (AnalysisResult conflict = using_function_conflict(
+                id, declared_of(prior), scope, kind, type);
             conflict != AnalysisResult::WellFormed)
             return conflict;
         bool join = kind == Entity::Kind::Function && is_namespace(scope) &&
@@ -1361,7 +1361,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
  * function's type (above).
  */
 AnalysisResult
-SemanticAnalysis::compatible_exceptions(TokenIndex id, EntityIndex prior,
+SemanticAnalysis::compatible_exceptions(TokenIndex id, sema::Declared prior,
                                         ExceptionSpecification now)
 {
     ExceptionSpecification before = entity_table[prior].exceptions;
@@ -1409,7 +1409,7 @@ AnalysisResult SemanticAnalysis::mismatched_exceptions(TokenIndex id)
  * instantiation: [impl.clang] clang does not diagnose those either.)
  */
 VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
-    TokenIndex id, EntityIndex prior, sema::Scope scope, Entity::Kind kind,
+    TokenIndex id, sema::Declared prior, sema::Scope scope, Entity::Kind kind,
     QualifiedType type)
 {
     if (kind != Entity::Kind::Function || instantiating ||

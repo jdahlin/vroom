@@ -887,7 +887,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     EntityIndex function = candidates[chosen].function;
     /* [ext:gnu_attributes] an unavailable allocation function (clang:
        "'operator new[]' is unavailable") */
-    VTRY_SET(r, unavailable_use(n.first_token(), function));
+    VTRY_SET(r, unavailable_use(n.first_token(), declared_of(function)));
     /* [expr.new]/24: "... access and ambiguity control are done" */
     VTRY_SET(r, member_access_allowed(n.first_token(), declared_of(function),
                                       class_or_none(c)));

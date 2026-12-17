@@ -267,7 +267,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
         skip_unneeded_member_body = false;
         if (f && !entity_table[f].member_definition_needed &&
             !entity_table[f].virtual_ &&
-            explicitly_instantiated(f) !=
+            explicitly_instantiated(declared_of(f)) !=
                 EntityDetails::InstantiationKind::Definition) {
             entity_table[f].defined = false;
             skipped_member_body = f;

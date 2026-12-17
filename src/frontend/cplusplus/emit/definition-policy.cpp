@@ -36,15 +36,16 @@ DefinitionPolicy definition_policy(const SemanticAnalysis &analysis,
        emitted whether used or not: never dropped) */
     /* [ext:gnu_attributes] used, constructor and destructor: emitted
        though nothing refers to it */
-    bool droppable = x.kind == Entity::Kind::Function && x.definition &&
-                     !(x.gnu_flags & (GnuFlag::Used | GnuFlag::Constructor |
-                                      GnuFlag::Destructor)) &&
-                     analysis.explicitly_instantiated(e) !=
-                         EntityDetails::InstantiationKind::Definition &&
-                     (x.inline_ || x.implicit || instantiated_member ||
-                      (x.linkage_of_name == Entity::Linkage::Internal &&
-                       analysis.token_in_system_header(
-                           analysis.semantics[x.definition].at)));
+    bool droppable =
+        x.kind == Entity::Kind::Function && x.definition &&
+        !(x.gnu_flags &
+          (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) &&
+        analysis.explicitly_instantiated(analysis.declared_of(e)) !=
+            EntityDetails::InstantiationKind::Definition &&
+        (x.inline_ || x.implicit || instantiated_member ||
+         (x.linkage_of_name == Entity::Linkage::Internal &&
+          analysis.token_in_system_header(
+              analysis.semantics[x.definition].at)));
     if (droppable)
         return DefinitionPolicy::WhenUsed;
     return DefinitionPolicy::Always;

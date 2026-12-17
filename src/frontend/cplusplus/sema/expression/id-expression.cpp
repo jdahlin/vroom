@@ -487,7 +487,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         VTRY(r, deleted_use(t, function_of(e)));
     }
     if (x.kind == Entity::Kind::Variable) {
-        VTRY(r, unavailable_use(t, e));
+        VTRY(r, unavailable_use(t, declared_of(e)));
     }
     /* [ext:gnu_attributes] clang: the address of a function with a
        non-tautological enable_if condition cannot be taken */

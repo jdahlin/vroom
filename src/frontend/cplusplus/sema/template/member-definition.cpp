@@ -899,7 +899,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
        one the definition is in (found through a using-directive) */
     EntityIndex template_home =
         entity_table[function_templates[ct].entity].enclosing;
-    if (!declared_in_scope_of(function_templates[ct].entity,
+    if (!declared_in_scope_of(declared_of(function_templates[ct].entity),
                               scope_at(expected_scope)) &&
         !(is_namespace(expected_scope) && is_namespace(template_home) &&
           scope_at(expected_scope).encloses(scope_at(template_home))))
@@ -1431,7 +1431,7 @@ void SemanticAnalysis::record_renamed_parameters(
         template_parameter_entities.run(o.first_parameter, of.parameter_count);
     auto arguments = template_arguments.run(first, of.parameter_count);
     for (uint32_t i = 0; i < of.parameter_count; i++)
-        bind_template_argument(scope, parameters[i], arguments[i]);
+        bind_template_argument(scope, declared_of(parameters[i]), arguments[i]);
     renamed_member_definitions.append({.definition = o.definition,
                                        .member_of = x.specialization,
                                        .names = scope,
@@ -1590,7 +1590,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         template_parameter_entities.run(names, of.parameter_count);
     auto arguments = template_arguments.run(first, of.parameter_count);
     for (uint32_t i = 0; i < of.parameter_count; i++)
-        bind_template_argument(scope, parameters[i], arguments[i]);
+        bind_template_argument(scope, declared_of(parameters[i]), arguments[i]);
     /* a parameter the class's declaration left unnamed: the class's
        members see the class template's names, so the definition's name of it
        is bound there ([temp.local], [basic.scope.temp]) */
@@ -1601,9 +1601,10 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             !entity_table[template_parameter_entities[of.first_parameter + i]]
                  .name &&
             !entity_table.find(x.specialization, mine))
-            bind_template_argument(scope_at(x.specialization),
-                                   template_parameter_entities[names + i],
-                                   template_arguments[first + i]);
+            bind_template_argument(
+                scope_at(x.specialization),
+                declared_of(template_parameter_entities[names + i]),
+                template_arguments[first + i]);
     }
     /* (the qualifier's outer class templates' parameters, as bound for
        their specializations, each level's) */
@@ -1624,7 +1625,9 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         }
         for (uint32_t i = 0; i < oof.parameter_count; i++)
             bind_template_argument(
-                scope, template_parameter_entities[outer.first_parameter + i],
+                scope,
+                declared_of(
+                    template_parameter_entities[outer.first_parameter + i]),
                 template_arguments[ofirst + i]);
     }
     InstantiationContext context;
@@ -2082,9 +2085,10 @@ void SemanticAnalysis::bind_renamed_parameters(const FunctionTemplate &f,
             x.argument_count != f.parameter_count || !x.scope)
             continue;
         for (uint32_t i = 0; i < x.argument_count; i++)
-            bind_template_argument(scope_at(x.scope),
-                                   template_parameter_entities[first + i],
-                                   template_arguments[x.first_argument + i]);
+            bind_template_argument(
+                scope_at(x.scope),
+                declared_of(template_parameter_entities[first + i]),
+                template_arguments[x.first_argument + i]);
     }
 }
 
@@ -2388,7 +2392,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             EntityIndex pe =
                 template_parameter_entities[od.first_parameter + i];
             if (!entity_table.find(scope, entity_table[pe].name))
-                bind_template_argument(scope, pe,
+                bind_template_argument(scope, declared_of(pe),
                                        template_arguments[ofirst + i]);
         }
     }

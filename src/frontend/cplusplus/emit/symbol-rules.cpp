@@ -14,7 +14,7 @@ SymbolRefusal symbol_refusal_early(const SemanticAnalysis &analysis,
     if (x.automatic_variable() && !x.defined && !declaring && !made)
         return SymbolRefusal::AggregateMemberInitializer;
     if (x.member_body_deferred && !declaring &&
-        analysis.explicitly_instantiated(e) !=
+        analysis.explicitly_instantiated(analysis.declared_of(e)) !=
             EntityDetails::InstantiationKind::Declaration)
         return SymbolRefusal::DeferredMemberBody;
     return SymbolRefusal::None;

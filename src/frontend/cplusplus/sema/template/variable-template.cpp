@@ -587,8 +587,9 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
         const sema::ScopeDeclaration bound =
             new_block_scope(declaring_scope(ft.entity));
         for (uint32_t i = 0; i < definition.parameter_count; i++)
-            bind_template_argument(bound, template_parameters_of(definition)[i],
-                                   deduced[i]);
+            bind_template_argument(
+                bound, declared_of(template_parameters_of(definition)[i]),
+                deduced[i]);
         instantiations.at_index(index).scope = bound;
         instantiations.at_index(index).pattern = pattern;
     }
