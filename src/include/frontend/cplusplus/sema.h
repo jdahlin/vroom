@@ -10574,8 +10574,17 @@ class SemanticAnalysis
                           OwnedArray<uint64_t> &atoms, unsigned depth);
     void concept_atoms(TemplateRef ct, const OwnedArray<uint64_t> &arguments,
                        OwnedArray<uint64_t> &atoms, unsigned depth);
+    /* a template argument of literals alone, tokens [first, end) */
+    struct LiteralArgument {
+        TokenIndex first = 0, end = 0;
+        uint64_t hash = 0;
+    };
+    /* each one analysed once */
+    OwnedArray<LiteralArgument> known_literal_arguments;
+    void literal_arguments(SyntaxElement e, OwnedArray<LiteralArgument> &out);
+    bool only_literals(SyntaxElement e) const;
     uint64_t constraint_mapping(SyntaxElement a,
-                                const OwnedArray<ConstraintBinding> &env) const;
+                                const OwnedArray<ConstraintBinding> &env);
     uint64_t concept_argument_mapping(SyntaxElement a,
                                       const OwnedArray<ConstraintBinding> &env);
     EntityIndex constraint_qualifier(sema::Scope scope, SyntaxElement q);

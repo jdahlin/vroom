@@ -61208,6 +61208,9 @@ S<long>	1,1,1
 N::V<char *>	1,1,1
 N::V<int>	1,1,1
 @	src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	-std=c++20
+@	src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	-std=c++20
+X<1, int>	1,1,1
+X<2, int>	1,1,1
 @	src/test/cxx/sema/gram/temp.deduct-all-explicit-failure.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.deduct-default-template-argument-substitution-failure.cpp	-std=c++98 -Wno-c++11-extensions
 enable_if<false>	1,1,1

@@ -1221,10 +1221,83 @@ uint64_t SemanticAnalysis::concept_argument_mapping(
     return mapped;
 }
 
-/* the tokens of a, each name env binds replaced by what it stands for */
-uint64_t SemanticAnalysis::constraint_mapping(
-    SyntaxElement a, const OwnedArray<ConstraintBinding> &env) const
+/* whether e names nothing and has a literal: its value is the same wherever
+   it is written */
+bool SemanticAnalysis::only_literals(SyntaxElement e) const
 {
+    if (e.is(SyntaxKind::TypeId))
+        return false;
+    TokenIndex first = 0, end = 0;
+    if (e.is_token()) {
+        first = e.token();
+        end = first + 1;
+    } else {
+        first = e.first_token();
+        end = tree[e.index()].end_token;
+    }
+    bool literal = false;
+    for (TokenIndex t = first; t < end; t++) {
+        if (tokens[t].kind == TokenKind::Identifier)
+            return false;
+        literal |= tokens[t].kind == TokenKind::Literal;
+    }
+    return literal;
+}
+
+/*
+ * [temp.type]/1: template-ids are the same type when their constant template
+ * arguments are equivalent in value, however written: each argument below e
+ * that only_literals, with its value's and type's hash
+ */
+void SemanticAnalysis::literal_arguments(SyntaxElement e,
+                                         OwnedArray<LiteralArgument> &out)
+{
+    if (!e.is_node())
+        return;
+    const bool list = e.is(SyntaxKind::TemplateArgumentList);
+    for (SyntaxElement x : e.elements()) {
+        if (!list || !only_literals(x)) {
+            literal_arguments(x, out);
+            continue;
+        }
+        LiteralArgument one;
+        if (x.is_token()) {
+            one.first = x.token();
+            one.end = one.first + 1;
+        } else {
+            one.first = x.first_token();
+            one.end = tree[x.index()].end_token;
+        }
+        bool known = false;
+        for (const LiteralArgument &k : known_literal_arguments)
+            if (k.first == one.first && k.end == one.end) {
+                out.append(k);
+                known = true;
+                break;
+            }
+        if (known)
+            continue;
+        ScopedValue<unsigned> quiet(diagnostics.suppressed,
+                                    diagnostics.suppressed + 1);
+        ExpressionMeaning m;
+        if (expression(x, m) != AnalysisResult::WellFormed ||
+            m.evaluation != Constness::Constant || !is_integral(m.type))
+            continue;
+        one.hash =
+            (m.value * 0x9e3779b97f4a7c15ull) ^ m.type.unqualified().index();
+        known_literal_arguments.append(one);
+        out.append(one);
+    }
+}
+
+/* the tokens of a, each name env binds replaced by what it stands for, each
+   literal template argument by its value */
+uint64_t
+SemanticAnalysis::constraint_mapping(SyntaxElement a,
+                                     const OwnedArray<ConstraintBinding> &env)
+{
+    OwnedArray<LiteralArgument> literals;
+    literal_arguments(a, literals);
     uint64_t h = 0xcbf29ce484222325ull;
     TokenIndex first = 0, end = 0;
     if (a.is_token()) {
@@ -1237,6 +1310,15 @@ uint64_t SemanticAnalysis::constraint_mapping(
     bool alone = end == first + 1;
     for (TokenIndex t = first; t < end; t++) {
         auto x = static_cast<uint64_t>(tokens[t].kind);
+        bool replaced = false;
+        for (const LiteralArgument &l : literals)
+            if (l.first == t) {
+                h = (h ^ l.hash) * 0x100000001b3ull;
+                t = l.end - 1;
+                replaced = true;
+            }
+        if (replaced)
+            continue;
         if (tokens[t].kind == TokenKind::Identifier) {
             uint32_t name = tokens.identifier(t);
             x = name;

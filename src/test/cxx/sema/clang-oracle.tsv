@@ -4827,6 +4827,7 @@ src/test/cxx/sema/gram/temp.class.spec.mfunc-variable-partial.cpp	-std=c++98 -Wn
 src/test/cxx/sema/gram/temp.class.spec.permuted.cpp	-std=c++20	err=3,5	syn=
 src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	-std=c++20	err=17	syn=
 src/test/cxx/sema/gram/temp.deduct-all-explicit-failure.cpp	-std=c++98	err=9,10,12	syn=
 src/test/cxx/sema/gram/temp.deduct-default-template-argument-substitution-failure.cpp	-std=c++98 -Wno-c++11-extensions	err=19	syn=
 src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	-std=c++20	err=	syn=

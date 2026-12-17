@@ -153806,6 +153806,8 @@
 12:29	7:26
 13:26	10:26
 @	src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	-std=c++20
+@	src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	-std=c++20
+12:9	11:5
 @	src/test/cxx/sema/gram/temp.deduct-all-explicit-failure.cpp	-std=c++98
 11:8	6:28
 @	src/test/cxx/sema/gram/temp.deduct-default-template-argument-substitution-failure.cpp	-std=c++98 -Wno-c++11-extensions
