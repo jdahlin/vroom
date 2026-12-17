@@ -1143,7 +1143,7 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                             other)
                         among = true;
                     for (sema::Base base : w.bases())
-                        work.append(base);
+                        work.append(base.cls());
                 }
                 if (other != primary && !among)
                     continue;

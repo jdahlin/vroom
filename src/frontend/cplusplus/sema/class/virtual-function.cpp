@@ -203,6 +203,20 @@ uint64_t SemanticAnalysis::base_path_offset(sema::Class c,
     return at;
 }
 
+/* whether an object of class c has a subobject of class k, at any depth */
+bool SemanticAnalysis::holds_subobject(sema::Class c, sema::Class k) const
+{
+    for (sema::Class base : c.base_classes())
+        if (base == k || holds_subobject(base, k))
+            return true;
+    for (sema::Field field : c.data_members()) {
+        const Optional<sema::Class> of = element_class(field.type());
+        if (of && (of.value() == k || holds_subobject(of.value(), k)))
+            return true;
+    }
+    return false;
+}
+
 /* A dynamic base is at offset 0 exactly when it is on the primary base
    chain ([abi:class-types] I); another one's offset is in the layout */
 Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
@@ -215,7 +229,9 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
     if (!base.dynamic()) {
         if (k == c) {
             /* (an empty base of a dynamic class shares its offset 0) */
-            if (empty_class(base))
+            if (empty_class(base) &&
+                !(primary &&
+                  holds_subobject(class_of(base_class_of(primary)), base)))
                 return true;
             return none_value;
         }

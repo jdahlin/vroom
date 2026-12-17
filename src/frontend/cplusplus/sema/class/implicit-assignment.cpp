@@ -365,13 +365,14 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
 AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
                                                                  EntityIndex f)
 {
-    const sema::Class c = class_of(entity_table[f].enclosing);
-    if (entity_table[c].kind != Entity::Kind::ClassType ||
-        (!copy_assignment_operator(f, c) && !move_assignment_operator(f, c)))
+    const Optional<sema::Class> cls = as_class(entity_table[f].enclosing);
+    if (!cls || (!copy_assignment_operator(f, cls.value()) &&
+                 !move_assignment_operator(f, cls.value())))
         return not_supported_because(
             n, "dcl.fct.def.default",
             "an out-of-class default of a function that is no copy or move "
             "assignment operator");
+    const sema::Class c = cls.value();
     /* [dcl.fct.def.default]/2: of the implicit declaration's type */
     if (entity_table[f].member_cv.any(cv_const | cv_volatile))
         return ill_formed(n,

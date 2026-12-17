@@ -1,0 +1,4 @@
+cxx-using-enum-assignment.cpp:3:11: error: a using-declaration of an ambiguous or unfound name ([namespace.udecl])
+    3 |     using E::operator=;
+      |           ^
+1 error generated.

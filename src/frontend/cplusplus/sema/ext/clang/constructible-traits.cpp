@@ -33,6 +33,28 @@ bool SemanticAnalysis::declared_non_throwing(EntityIndex f) const
     return x.exceptions.allows == ExceptionSpecification::Allowance::None;
 }
 
+/* whether a parenthesized list of arguments would initialize an array
+   element of aggregate c from an array */
+bool SemanticAnalysis::array_from_array(
+    sema::Class c, const OwnedArray<ExpressionMeaning> &arguments) const
+{
+    size_t i = 0;
+    for (sema::Base base : c.bases()) {
+        (void)base;
+        i++;
+    }
+    for (sema::Field field : c.data_members()) {
+        if (field.unnamed_bit_field())
+            continue;
+        if (i >= arguments.size())
+            break;
+        if (as_array_type(field.type()) && as_array_type(arguments[i].type))
+            return true;
+        i++;
+    }
+    return false;
+}
+
 /* [class.dtor]: whether an object of class c can be destroyed: its
    destructor is neither deleted nor inaccessible here; throws is set when
    the destructor can throw ([except.spec]) */
@@ -204,6 +226,10 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         arguments.append(declval_meaning(type));
     bool is_class = k.kind == Type::Kind::ClassType;
     Optional<sema::Class> cls = as_class(t);
+    if (is_class && !cls)
+        return not_supported_because(
+            n, "dcl.init",
+            "a constructibility trait of a class that has no size");
     EntityIndex c = 0;
     if (cls) {
         c = cls->index();
@@ -246,6 +272,10 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         if (cls->aggregate() && count &&
             (count != 1 || !is_class_type(arguments[0].type))) {
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+                return AnalysisResult::WellFormed;
+            /* [dcl.init]/17.5: an array is not initialized by an
+               expression (a declval is no string literal) */
+            if (array_from_array(cls.value(), arguments))
                 return AnalysisResult::WellFormed;
             InitializedValue made;
             bool ok = false;

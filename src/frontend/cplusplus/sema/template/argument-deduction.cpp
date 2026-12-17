@@ -10,6 +10,17 @@
 namespace cplusplus
 {
 
+/* whether deducing p deduces a noexcept-specifier: a pointer to a function
+   noexcept(B), B a template parameter ([temp.deduct.type]/8) */
+bool SemanticAnalysis::deduces_noexcept(QualifiedType p) const
+{
+    const Optional<sema::PointerType> pointer = as_pointer_type(p);
+    if (!pointer)
+        return false;
+    const struct Type &f = type_table[pointer->pointee().unqualified()];
+    return f.kind == Type::Kind::Function && f.dependent_noexcept && f.entity;
+}
+
 /* a pointer to a noexcept function as the pointer to the same function
    type without it ([conv.fctptr]/1); none (bits 0) for any other type */
 QualifiedType SemanticAnalysis::throwing_function_pointer(QualifiedType a)
@@ -1901,8 +1912,11 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
                the deduced A via a function pointer conversion"
                ([conv.fctptr]): a pointer to a noexcept function (glibc's
                strtof) against N (*)(const char *, char **) */
+            /* (not where the noexcept is deduced: two arguments that
+               deduce it differently conflict) */
             QualifiedType throwing = throwing_function_pointer(a);
-            if (throwing.bits && deduce_type(p, throwing, values, set))
+            if (throwing.bits && !deduces_noexcept(p) &&
+                deduce_type(p, throwing, values, set))
                 continue;
             copy_deduction(before, before_set, values, set);
             int base = deduce_from_base(p, a, values, set);

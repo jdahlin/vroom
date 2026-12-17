@@ -595,7 +595,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             return inheriting_using(n, t, class_of(q.entity));
     }
     /* (the base's implicit assignment operators are named: entities) */
-    if (defining_class && !is_namespace(q.entity) &&
+    if (defining_class && is_class_entity(q.entity) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
         VTRY(declared, named_assignment_operators(class_of(q.entity), n));
     }

@@ -1,0 +1,5 @@
+cxx-default-namespace-function.cpp:2:1: error: the rules of [dcl.fct.def.default] are not implemented yet: an out-of-class default of a function that is no copy or move assignment operator
+    2 | void N::f() = default;
+      | ^ refused by vcc's frontend/cplusplus/sema/class/implicit-assignment.cpp:371 (defaulted_assignment_definition)
+cxx-default-namespace-function.cpp:2:1: note: refused by vcc's frontend/cplusplus/sema/class/implicit-assignment.cpp:371 (defaulted_assignment_definition)
+1 error generated.

@@ -3161,7 +3161,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                    [class.copy.ctor]/14) */
                 o.static_unusable =
                     !e.constexpr_ && e.usable == Constness::NotConstant &&
-                    (tk == Type::Kind::Array ||
+                    (tk != Type::Kind::ClassType ||
                      !copy_reads_nothing(
                          class_of(type_table[e.type.unqualified()].entity)));
                 o.outside = o.static_unusable;

@@ -501,8 +501,13 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                     "enable_if condition cannot be taken",
                     "ext.clang");
     }
-    if (x.nonstatic_member && default_argument_function &&
-        unevaluated == default_argument_unevaluated && !current_lambda())
+    /* [dcl.fct.default]: whether the use is potentially evaluated in a
+       default argument (in an init-capture, from no unevaluated operand) */
+    bool evaluated_in_default =
+        unevaluated == default_argument_unevaluated && !current_lambda();
+    if (init_capture_in_default)
+        evaluated_in_default = unevaluated == 0;
+    if (x.nonstatic_member && default_argument_function && evaluated_in_default)
         return ill_formed_at_token(
             t,
             "a non-static member shall not appear in a default argument "
@@ -544,13 +549,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     /* [dcl.fct.default]/7: "A local variable shall not appear as a
        potentially-evaluated expression in a default argument" (a const
        object or a reference may be no odr-use: not decided here) */
-    bool evaluated_in_default =
-        unevaluated == default_argument_unevaluated && !current_lambda();
-    if (init_capture_in_default)
-        evaluated_in_default = unevaluated == 0;
     if (default_argument_param_scope &&
-        x.enclosing == default_argument_param_scope &&
-        unevaluated == default_argument_unevaluated && !current_lambda())
+        x.enclosing == default_argument_param_scope && evaluated_in_default)
         return ill_formed_at_token(t,
                                    "a parameter shall not appear as a "
                                    "potentially-evaluated expression in a "
@@ -776,6 +776,11 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         name = tokens.identifier(t);
     } else if (auto conversion =
                    first_element(n.elements(1)).conversion_function_id()) {
+        if (!is_class_entity(scope.entity))
+            return ill_formed(n,
+                              "a conversion-function-id shall name a member "
+                              "of a class",
+                              "class.conv.fct");
         return qualified_conversion_function(n, conversion,
                                              class_of(scope.entity), m);
     } else {

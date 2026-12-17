@@ -2971,6 +2971,10 @@ class SemanticAnalysis
     {
         return {*this, entity_table[e].type.unqualified()};
     }
+    bool array_from_array(sema::Class c,
+                          const OwnedArray<ExpressionMeaning> &arguments) const;
+    bool holds_subobject(sema::Class c, sema::Class k) const;
+    bool deduces_noexcept(QualifiedType p) const;
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */
