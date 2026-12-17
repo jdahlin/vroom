@@ -76,7 +76,7 @@ bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
  * from both could make the parameter of its implicit assignment operator.
  */
 bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
-    EntityIndex c, EntityIndex e) const
+    sema::Class c, EntityIndex e) const
 {
     CheckedSpan<const QualifiedType> p =
         type_table.parameters(entity_table[e].type.unqualified());
@@ -98,7 +98,7 @@ bool SemanticAnalysis::base_step_accessible(EntityIndex step)
 {
     EntityIndex c = entity_table[step].enclosing;
     return entity_table[step].access == Access::Public ||
-           current_class() == c || in_friend_of(c);
+           current_class() == c || in_friend_of(class_of(c));
 }
 
 /*
@@ -208,8 +208,8 @@ uint64_t SemanticAnalysis::base_path_offset(sema::Class c,
 /* A dynamic base is at offset 0 exactly when it is on the primary base
    chain ([abi:class-types] I); another one's offset is in the layout */
 Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
-                                                   EntityIndex base,
-                                                   EntityIndex c,
+                                                   sema::Class base,
+                                                   sema::Class c,
                                                    EntityIndex primary) const
 {
     if (k == base)
@@ -221,7 +221,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
                 return true;
             return none_value;
         }
-        return base_path_offset(class_of(k), class_of(base)) == 0;
+        return base_path_offset(class_of(k), base) == 0;
     }
     while (k != base) {
         EntityIndex step = primary;
@@ -245,7 +245,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
  * class"), with the virt-specifiers and pure-specifier its
  * member-declarator had (virt_override, virt_final, virt_pure).
  */
-AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
+AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
                                                 SyntaxRef declaration,
                                                 TokenIndex id,
                                                 bool virtual_specified)
@@ -645,13 +645,13 @@ bool SemanticAnalysis::primary_chain_has(sema::Class k, sema::Class v) const
  * [abi:vague-vtable]: the key function is "the first non-pure virtual
  * function that is not inline at the point of class definition".
  */
-AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
+AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                                                       SyntaxRef n)
 {
     /* a copy: declare_implicit below adds an entity, which may move
        entity_table's (its bases, members and type, read here, stay) */
     const Entity x = entity_table[c];
-    const sema::Class cls = class_of(c);
+    const sema::Class cls = c;
     EntityIndex primary = primary_base_choice(cls);
     /* [abi:class-types] I: without a non-virtual dynamic base, "a nearly
        empty virtual base class" (one with nothing but its virtual table
@@ -888,7 +888,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             EntityIndex expected = vtable_returns[d.first_slot + use];
             Optional<bool> unchanged = true;
             if (returned && expected)
-                unchanged = returned_at_start(returned, expected, c, primary);
+                unchanged =
+                    returned_at_start(returned, class_of(expected), c, primary);
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",
@@ -1175,7 +1176,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            function's parameter or return type): [basic.def]/5 and
            [class.abstract]/3, which clang applies at the closing } */
         TypeIndex self = x.type.unqualified();
-        for (EntityIndex e = c + 1; e.index() < entity_table.size(); e++) {
+        for (EntityIndex e = c.index() + 1; e.index() < entity_table.size();
+             e++) {
             const Entity &m = entity_table[e];
             if (m.enclosing != c)
                 continue;
@@ -1271,7 +1273,7 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
  * bases are constructed, before the members.  The statement that does,
  * 0 when class c is not dynamic.
  */
-SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
+SemanticIndex SemanticAnalysis::vtable_pointer_store(sema::Class c,
                                                      TokenIndex at)
 {
     if (!entity_table[c].details().dynamic)
@@ -1297,12 +1299,12 @@ SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
  * and every virtual function of a class template's specialization that
  * nothing else needs.
  */
-bool SemanticAnalysis::destructor_vtable_store_unneeded(EntityIndex c)
+bool SemanticAnalysis::destructor_vtable_store_unneeded(sema::Class c)
 {
     const Entity &x = entity_table[c];
     if (x.final_)
         return true;
-    for (EntityIndex member : class_of(c).data_members()) {
+    for (EntityIndex member : c.data_members()) {
         EntityIndex k = element_class(entity_table[member].type);
         if (k && entity_table[k].kind == Entity::Kind::ClassType && destroys(k))
             return false;

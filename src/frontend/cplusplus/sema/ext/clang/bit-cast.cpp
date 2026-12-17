@@ -161,7 +161,7 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
             return not_supported_because(n, "bit.cast",
                                          "__builtin_bit_cast of this type");
         require_complete(x.entity);
-        if (!class_trivially_copyable(x.entity))
+        if (!class_trivially_copyable(class_of(x.entity)))
             return ill_formed(n,
                               "__builtin_bit_cast requires trivially copyable "
                               "types",

@@ -114,7 +114,7 @@ bool SemanticAnalysis::is_cast_to(SyntaxElement clause, uint32_t name) const
 
 /* [impl.clang] a candidate is not viable when a list mixing designated and
    positional clauses initializes a member of its aggregate twice */
-bool SemanticAnalysis::overrides_element(SyntaxRef list, EntityIndex c)
+bool SemanticAnalysis::overrides_element(SyntaxRef list, sema::Class c)
 {
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
@@ -180,7 +180,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     QualifiedType element = target;
     if (t.kind == Type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
-            return !overrides_element(list, t.entity);
+            return !overrides_element(list, class_of(t.entity));
     } else if (t.kind == Type::Kind::Array) {
         element = t.operand;
     } else {
@@ -978,7 +978,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                 return false;
             return entity_table[k].special ==
                        Entity::SpecialMember::Constructor &&
-                   copy_or_move_constructor(entity_table[k].enclosing, k);
+                   copy_or_move_constructor(class_of(entity_table[k].enclosing),
+                                            k);
         };
         if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
             !converting_copy(f2))

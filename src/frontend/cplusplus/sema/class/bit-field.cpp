@@ -51,7 +51,7 @@ void SemanticAnalysis::fold_reinterpreted_integer(ExpressionMeaning &m,
  * padding bits, with an initializer or attributes are not
  * analysed yet.
  */
-AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
+AnalysisResult SemanticAnalysis::member_bit_field(sema::Class c,
                                                   SyntaxRef declaration,
                                                   SyntaxElement d,
                                                   const Specified &s,

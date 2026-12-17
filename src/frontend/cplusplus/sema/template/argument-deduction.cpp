@@ -314,8 +314,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                        arguments are not compared with the defaults) */
                     DefaultsMatch dm = DefaultsMatch::Yes;
                     if (!dependent)
-                        dm = trailing_arguments_are_defaults(ar.entity,
-                                                             x.parameter_count);
+                        dm = trailing_arguments_are_defaults(
+                            class_of(ar.entity), x.parameter_count);
                     switch (dm) {
                     case DefaultsMatch::Yes:
                         break;

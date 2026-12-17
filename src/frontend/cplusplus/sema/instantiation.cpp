@@ -1175,7 +1175,7 @@ bool SemanticAnalysis::argument_being_defined(EntityIndex specialization) const
    depth) and the class-specifier writes c's name as a template argument
    (WP<C> state_;), a specialization that needs c complete */
 bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
-                                                     EntityIndex c) const
+                                                     sema::Class c) const
 {
     EntityIndex outer = entity_table[c].enclosing;
     while (outer && entity_table[outer].kind == Entity::Kind::ClassType &&
@@ -1489,7 +1489,7 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
        again after the specialization's, as after a nested class
        (class_definition) */
     if (context.defining_class)
-        make_members_contiguous(context.defining_class);
+        make_members_contiguous(class_of(context.defining_class));
     if (r == AnalysisResult::WellFormed && c)
         return r;
     /* the class's rules broken, or not known: [temp.inst]/1 makes the
@@ -1624,7 +1624,7 @@ SemanticAnalysis::member_definition_name(const TemplateMemberDefinition &o)
 /* [temp.inst]/3: a scoped member enumeration of a class template's
    specialization, e, whose definition waits: defined where its scope is
    named (E::x) */
-bool SemanticAnalysis::implicitly_instantiated_class(EntityIndex c) const
+bool SemanticAnalysis::implicitly_instantiated_class(sema::Class c) const
 {
     uint32_t record = entity_table[c].instantiation.number();
     return record &&
@@ -2200,7 +2200,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 postponed_bodies[i].c = {};
                 InstantiationContext context;
                 enter_instantiation(context, b.scope, b.declaration);
-                (void)implicit_definitions(b.c, b.body);
+                (void)implicit_definitions(class_of(b.c), b.body);
                 leave_instantiation(context);
                 progress = true;
                 continue;

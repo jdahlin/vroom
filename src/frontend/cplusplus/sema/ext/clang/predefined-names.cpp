@@ -125,7 +125,7 @@ static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
                             OwnedBuffer &out)
 {
     bool first = true;
-    uint32_t count = a.shown_template_arguments(spec);
+    uint32_t count = a.shown_template_arguments(a.class_of(spec));
     for (uint32_t i = 0; i < count; i++) {
         uint32_t pack = a.specialization_pack(spec, i);
         uint32_t n = 1;
@@ -1280,7 +1280,7 @@ bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
    specialization c clang prints: those before the trailing ones that are
    the parameters' default template-arguments for the arguments before them
    (clang leaves out the arguments a default gave) */
-uint32_t SemanticAnalysis::shown_template_arguments(EntityIndex c)
+uint32_t SemanticAnalysis::shown_template_arguments(sema::Class c)
 {
     uint32_t count = specialization_argument_count(c);
     EntityIndex t = specialized_template(c);

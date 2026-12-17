@@ -106,7 +106,7 @@ bool SemanticAnalysis::converting_constructor_candidates(
         candidates.append(one);
     }
     return !entity_table[c].details().constructor_templates ||
-           converting_specializations(a, c, candidates) ==
+           converting_specializations(a, class_of(c), candidates) ==
                AnalysisResult::WellFormed;
 }
 

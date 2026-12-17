@@ -72,7 +72,7 @@ Constness SemanticAnalysis::literal_type(QualifiedType t) const
  * defaultedDefaultConstructorIsConstexpr.  unknown where the constructor
  * a subobject's default construction chooses is not plain
  */
-Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
+Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
@@ -91,7 +91,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
         if (y->aggregate()) {
             /* an aggregate's default initialization: as its implicit
                constructor would do */
-            return implicit_default_constexpr(k);
+            return implicit_default_constexpr(class_of(k));
         }
         if (entity_table[k].details().constructor_templates)
             return Constness::Unknown;
@@ -111,7 +111,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
             /* none without parameters (one with default arguments is not
                followed) */
             return Constness::Unknown;
-        return implicit_default_constexpr(k);
+        return implicit_default_constexpr(class_of(k));
     };
     for (EntityIndex base : cls->bases()) {
         Optional<sema::Class> b = as_class(entity_table[base].type);
@@ -181,7 +181,8 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
             if (!entity_table[k].implicit)
                 constructor = Constness::NotConstant;
         for (EntityIndex k : cls->constructors())
-            if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
+            if (entity_table[k].constexpr_ &&
+                !copy_or_move_constructor(class_of(c), k))
                 constructor = Constness::Constant;
         /* no constructor declared: the implicit default constructor,
            constexpr when it would satisfy a constexpr constructor's
@@ -197,14 +198,14 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
             if (!entity_table[k].implicit)
                 declared = true;
         if (!declared && constructor != Constness::Constant)
-            constructor = implicit_default_constexpr(c);
+            constructor = implicit_default_constexpr(class_of(c));
         /* an implicit constructor that is no copy or move one (the
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
         for (EntityIndex k : cls->constructors())
             if (declared && entity_table[k].implicit &&
-                !copy_or_move_constructor(c, k) &&
+                !copy_or_move_constructor(class_of(c), k) &&
                 constructor == Constness::NotConstant)
                 constructor = Constness::Unknown;
         /* "or constructor template", never a copy or move one: one not

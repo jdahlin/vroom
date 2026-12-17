@@ -966,7 +966,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             return ill_formed(n, "a type trait of an incomplete class",
                               "ext.clang");
         m = integer_constant(FundamentalType::Bool,
-                             passes_in_registers(k.entity), n.first_token());
+                             passes_in_registers(class_of(k.entity)),
+                             n.first_token());
         return AnalysisResult::WellFormed;
     }
     /* ( type-id ): a trait of the type's category */
@@ -1057,7 +1058,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                    expression clang asks about: a destructor that may throw
                    makes it false */
                 bool throws = false;
-                if (class_destructible(to.entity, throws) && throws)
+                if (class_destructible(class_of(to.entity), throws) && throws)
                     throwing = true;
                 /* [dcl.init]/17.6.3 before C++17: a source of another
                    class is converted to a temporary of To, which To's
@@ -1065,9 +1066,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                    from (P0135R1 made it the result object) */
                 const struct Type &from =
                     type_table[referenced_type(t).unqualified()];
-                bool same_class =
-                    from.kind == Type::Kind::ClassType &&
-                    same_or_derived_class(declval_meaning(t), to.entity);
+                bool same_class = from.kind == Type::Kind::ClassType &&
+                                  same_or_derived_class(declval_meaning(t),
+                                                        class_of(to.entity));
                 if (!throwing && !same_class &&
                     !tokens.files.behavior.has(
                         LanguageFeature::GuaranteedCopyElision)) {

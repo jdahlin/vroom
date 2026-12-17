@@ -38,7 +38,7 @@ bool SemanticAnalysis::constructs_nothing(EntityIndex c) const
 /* [class.copy.ctor]/11: whether each copy and move constructor of class c is
    trivial and can be used anywhere, so that a copy of an object of it copies
    its bytes, from a source that is not volatile */
-bool SemanticAnalysis::copies_bytes(EntityIndex c) const
+bool SemanticAnalysis::copies_bytes(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     special_members(c, ImplicitMember::CopyConstructor, members);
@@ -91,7 +91,7 @@ bool SemanticAnalysis::trivial_class(EntityIndex c) const
  * implicitly deleted for the union."  Whether class c has none of them
  * non-trivial.
  */
-bool SemanticAnalysis::trivial_special_members(EntityIndex c) const
+bool SemanticAnalysis::trivial_special_members(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     for (ImplicitMember kind :

@@ -135,7 +135,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
 
 /* [class.dtor]/14, [class.access]/1: the destructor of class c that a use at
    `at` calls, 0 for a trivial one, which is checked as well */
-AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, EntityIndex c,
+AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
                                                    EntityIndex &destructor)
 {
     if (destructor_inaccessible(c)) {
@@ -413,7 +413,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     result.evaluation = Constness::NotConstant;
     EntityIndex destructor = 0;
     if (c) {
-        VTRY(r2, called_destructor(at, c, destructor));
+        VTRY(r2, called_destructor(at, class_of(c), destructor));
     }
     if (!destructor) {
         /* a pseudo-destructor, a trivial destructor: the object expression

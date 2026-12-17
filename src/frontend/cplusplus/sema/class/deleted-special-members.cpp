@@ -107,11 +107,11 @@ bool SemanticAnalysis::destructor_deleted_in(
        definition destroys no element of a zero-length array) */
     OwnedArray<EntityIndex> classes;
     subobject_classes(
-        c, classes,
+        class_of(c), classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes)
         if (destructor_deleted_in(k, seen) ||
-            subobject_destructor_inaccessible(c, k))
+            subobject_destructor_inaccessible(class_of(c), k))
             return true;
     return false;
 }
@@ -119,7 +119,7 @@ bool SemanticAnalysis::destructor_deleted_in(
 /* [class.default.ctor]/2: whether class c's default constructor is
    implicitly declared or defaulted, and defined as deleted, or it has only
    defaulted copy and move constructors (/1: no default one) */
-bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
+bool SemanticAnalysis::default_constructor_deleted(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);

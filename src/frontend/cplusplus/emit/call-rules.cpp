@@ -18,7 +18,8 @@ static bool class_type_of(const SemanticAnalysis &analysis, QualifiedType t,
 bool passed_indirectly(const SemanticAnalysis &analysis, QualifiedType t)
 {
     EntityIndex k;
-    return class_type_of(analysis, t, &k) && !analysis.passes_in_registers(k);
+    return class_type_of(analysis, t, &k) &&
+           !analysis.passes_in_registers(analysis.class_of(k));
 }
 
 bool nontrivial_object(const SemanticAnalysis &analysis, QualifiedType t)
@@ -67,7 +68,7 @@ bool drops_trivial_abi(const SemanticAnalysis &analysis, QualifiedType t)
 {
     EntityIndex k;
     return class_type_of(analysis, t, &k) &&
-           analysis.passes_by_dropped_trivial_abi(k);
+           analysis.passes_by_dropped_trivial_abi(analysis.class_of(k));
 }
 
 QualifiedType member_object_type(const SemanticAnalysis &analysis,

@@ -395,7 +395,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
  * volatile X&."
  */
 bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
-                                                EntityIndex c) const
+                                                sema::Class c) const
 {
     const Entity &x = entity_table[f];
     /* (/1: a function template's specialization is none, whatever its

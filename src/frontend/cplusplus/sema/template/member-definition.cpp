@@ -1356,7 +1356,7 @@ EntityIndex SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
  * define_member_template does for a specialization of a class template.
  */
 AnalysisResult SemanticAnalysis::define_plain_member_template(
-    SyntaxRef n, SyntaxRef definition, EntityIndex c)
+    SyntaxRef n, SyntaxRef definition, sema::Class c)
 {
     /* [class.mfct]/2: in a namespace scope enclosing the class definition */
     if (!namespace_encloses(current_scope, entity_table[c].enclosing))
@@ -2144,8 +2144,8 @@ AnalysisResult SemanticAnalysis::define_member_template(uint32_t member,
                                                      unsupported.size());
             c = found.entity;
         }
-        return define_member_class_template_of(c, o.declaration, o.inner,
-                                               o.definition, recorded);
+        return define_member_class_template_of(class_of(c), o.declaration,
+                                               o.inner, o.definition, recorded);
     }
     /* [temp.mem]/1, [basic.lookup.qual]/1: of a member class of the
        specialization (template<class T> template<class U> S<T>::C::f), the
@@ -2166,8 +2166,9 @@ AnalysisResult SemanticAnalysis::define_member_template(uint32_t member,
         if (!entity_table[c].defined)
             return AnalysisResult::WellFormed;
     }
-    return define_member_template_of(c, o.declaration, o.inner, o.definition,
-                                     recorded, false, member + 1, index + 1);
+    return define_member_template_of(class_of(c), o.declaration, o.inner,
+                                     o.definition, recorded, false, member + 1,
+                                     index + 1);
 }
 
 /*
@@ -2179,7 +2180,7 @@ AnalysisResult SemanticAnalysis::define_member_template(uint32_t member,
  * template's specialization (instantiate_class).
  */
 AnalysisResult SemanticAnalysis::define_member_class_template_of(
-    EntityIndex c, SyntaxRef declaration, SyntaxRef inner, SyntaxRef definition,
+    sema::Class c, SyntaxRef declaration, SyntaxRef inner, SyntaxRef definition,
     bool recorded, bool specialization)
 {
     size_t refusals_before = unsupported.size();
@@ -2314,7 +2315,7 @@ void SemanticAnalysis::ignore_partial_specializations(TemplateRef t)
 /* the member template of class c that the template-declaration
    (declaration, whose template-head is inner) defines */
 AnalysisResult SemanticAnalysis::define_member_template_of(
-    EntityIndex c, SyntaxRef declaration, SyntaxRef inner, SyntaxRef definition,
+    sema::Class c, SyntaxRef declaration, SyntaxRef inner, SyntaxRef definition,
     bool recorded, bool allow_redefine, uint32_t outer_member,
     uint32_t outer_instantiation)
 {

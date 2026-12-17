@@ -599,7 +599,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
            class C defaulted outside it: a member of C, or a friend of C
            whose first parameter is const C& or C */
         if (EntityIndex c = defaulted_comparison_class(f)) {
-            VTRY(signature, defaulted_comparison_signature(n, f, c));
+            VTRY(signature, defaulted_comparison_signature(n, f, class_of(c)));
             ScopedValue<EntityIndex> compared(defaulted_comparison, c);
             last_declared = f;
             /* (inline only as declared: [dcl.fct.def.default]/5's
@@ -1337,13 +1337,14 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
     /* [temp.inst]/2: the object's class is instantiated, an array's
        elements' too, before its constructors are asked for */
     require_complete(record);
-    if (is_class_entity(record) && default_constructor_deleted(record)) {
+    if (is_class_entity(record) &&
+        default_constructor_deleted(class_of(record))) {
         /* C++03 has no deleted functions: the implicit default
            constructor's definition is ill-formed ([class.ctor]/7 there),
            reported at the class */
         /* (C++03: [impl.clang] the error is the class's, the
            declaration that uses it is well-formed) */
-        if (cxx03_default_used(record))
+        if (cxx03_default_used(class_of(record)))
             return AnalysisResult::WellFormed;
         if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return not_supported_because(
@@ -1382,7 +1383,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                     entity_table[k].details().default_arguments)
                 written = true;
         if (constexpr_variable && entity_table[e].automatic && !written &&
-            !default_initializers_name_nothing(record)) {
+            !default_initializers_name_nothing(class_of(record))) {
             /* (a constexpr variable not known to be unusable) */
             entity_table[e].usable = Constness::Unknown;
             entity_table[e].constexpr_ = true;
@@ -2649,8 +2650,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 (semantics[value.node].kind == SemanticNode::Kind::Construct &&
                  entity_table[semantics[value.node].entity_b()].special ==
                      Entity::SpecialMember::Constructor &&
-                 defaults_member(type_table[element.unqualified()].entity,
-                                 ImplicitMember::DefaultConstructor));
+                 defaults_member(
+                     class_of(type_table[element.unqualified()].entity),
+                     ImplicitMember::DefaultConstructor));
             /* (a constructor of the class's own: asked, but only a
                constant answer is taken, as the constexpr constructor may
                leave subobjects uninitialized, which constinit allows,

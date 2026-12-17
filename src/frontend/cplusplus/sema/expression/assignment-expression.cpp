@@ -177,7 +177,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
         EntityIndex c = type_table[record.operand.unqualified()].entity;
         if (entity_table[c].kind == Entity::Kind::ClassType) {
             require_complete(c);
-            if (class_trivially_copyable(c)) {
+            if (class_trivially_copyable(class_of(c))) {
                 ExpressionMeaning value = left;
                 value.type = QualifiedType::make(record.operand.unqualified(),
                                                  left.type.cv());
@@ -385,7 +385,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
                           "overload resolution fails when there is no viable "
                           "function, and the invocation is ill-formed",
                           "over.match");
-    static_cast<void>(cxx03_assignment_used(c));
+    static_cast<void>(cxx03_assignment_used(class_of(c)));
     /* [over.match.viable]: the implicit object parameter of the copy
        assignment operator, which is not const, binds only to a non-const
        object; an rvalue binds to it too ([over.match.funcs]/5) */

@@ -356,7 +356,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
 /* whether none of the member function templates of the name of head are
    class c's own: all brought in by using-declarations (a pack's elements,
    one base each) */
-bool SemanticAnalysis::no_own_member_templates(EntityIndex c,
+bool SemanticAnalysis::no_own_member_templates(sema::Class c,
                                                EntityIndex head) const
 {
     EntityIndex held = entity_table[head].details().member_templates;
@@ -484,7 +484,8 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     t.name = first_element(n.elements(2)).token();
     t.type = QualifiedType::make(type, cv);
     if (defining_class)
-        return member_typedef(defining_class, n, t, declaration_access);
+        return member_typedef(class_of(defining_class), n, t,
+                              declaration_access);
     /* [namespace.udecl]/7 */
     if (class_member)
         return ill_formed_at_token(t.name,
@@ -559,7 +560,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (defining_class && !is_namespace(q.entity) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType) {
         if (name == entity_table[q.entity].name)
-            return inheriting_using(n, t, q.entity);
+            return inheriting_using(n, t, class_of(q.entity));
         /* [class.qual]/2.2: "in a using-declarator of a using-declaration
            that is a member-declaration, if the name specified after the
            nested-name-specifier is the same as the identifier or the
@@ -584,18 +585,18 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             }
         }
         if (later && last_name == name)
-            return inheriting_using(n, t, q.entity);
+            return inheriting_using(n, t, class_of(q.entity));
         EntityIndex alias = entity_table.find(defining_class, name);
         if (later && alias &&
             entity_table[alias].kind == Entity::Kind::TypedefName &&
             entity_table[alias].type.unqualified() ==
                 entity_table[q.entity].type.unqualified())
-            return inheriting_using(n, t, q.entity);
+            return inheriting_using(n, t, class_of(q.entity));
     }
     /* (the base's implicit assignment operators are named: entities) */
     if (defining_class && !is_namespace(q.entity) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY(declared, named_assignment_operators(q.entity, n));
+        VTRY(declared, named_assignment_operators(class_of(q.entity), n));
     }
     LookupResult found = lookup_qualified(q.entity, name, LookupFilter::Any);
     /* [temp.res]/5 (with [namespace.udecl]/20's typename): a qualifier
@@ -726,12 +727,12 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         } else if (prior != held && class_base_template_using &&
                    entity_table[prior].kind == Entity::Kind::Function &&
                    entity_table[prior].enclosing == scope &&
-                   no_own_member_templates(scope, prior)) {
+                   no_own_member_templates(class_of(scope), prior)) {
             /* [namespace.udecl]/14: the base's member function templates
                beside the class's own functions of the name, which keep
                it (as one declared after the using-declaration,
                introduce_member_templates) */
-            introduce_member_templates(scope, prior, held);
+            introduce_member_templates(class_of(scope), prior, held);
         } else if (prior != held) {
             bool poisoned = false;
             if (entity_table[prior].kind == Entity::Kind::Function) {
@@ -1039,7 +1040,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                      templates);
                     if (entity_table[e].details().member_templates)
                         introduce_member_templates(
-                            c, head,
+                            class_of(c), head,
                             entity_table[e].details().member_templates);
                     entity_table.bind(c, name, head, true, declaration_access);
                 }
@@ -1069,7 +1070,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                              e);
             if (entity_table[e].details().member_templates)
                 introduce_member_templates(
-                    c, own, entity_table[e].details().member_templates);
+                    class_of(c), own,
+                    entity_table[e].details().member_templates);
             used(t, e);
             return AnalysisResult::WellFormed;
         }

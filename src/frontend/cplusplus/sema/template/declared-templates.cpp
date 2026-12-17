@@ -94,7 +94,7 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
             if (SyntaxRef nested = out_of_class_nested(f))
                 if (EntityIndex c =
                         explicit_specialization_nominated(t, nested))
-                    return define_plain_member_template(t, f, c);
+                    return define_plain_member_template(t, f, class_of(c));
             /* [class.dtor]/1: "a nested-name-specifier followed by ~ and
                a class-name that names the same class as the
                nested-name-specifier" (clang: "expected the class name
@@ -118,7 +118,7 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                                   "class.ctor");
             if (SyntaxRef nested = out_of_class_nested(f))
                 if (EntityIndex c = plain_class_nominated(nested))
-                    return define_plain_member_template(t, f, c);
+                    return define_plain_member_template(t, f, class_of(c));
             return function_template_definition(t, f);
         },
         /* [temp.mem]/1: "A member template can be defined within or
@@ -2621,7 +2621,7 @@ SemanticAnalysis::merge_template_defaults(SyntaxRef n, uint32_t old_first,
  * with the arguments before them ([temp.param]/12)
  */
 SemanticAnalysis::DefaultsMatch
-SemanticAnalysis::trailing_arguments_are_defaults(EntityIndex c, uint32_t given)
+SemanticAnalysis::trailing_arguments_are_defaults(sema::Class c, uint32_t given)
 {
     TemplateRef ct = entity_table[specialized_template(c)].template_record;
     if (!ct)

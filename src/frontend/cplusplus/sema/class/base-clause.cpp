@@ -143,7 +143,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
  * order of their construction ([class.base.init]/13.1), each a subobject
  * entity whose offset the layout gives (abi/itanium/layout.cpp).
  */
-AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
+AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
                                              StandardKeyword key)
 {
     /* [temp.spec]/6: a base-clause is checked */
@@ -517,7 +517,7 @@ uint32_t SemanticAnalysis::base_subobjects(EntityIndex c,
  * is found in such a base and in nothing else of c's; unknown when a
  * dependent base and c itself or another base may both have it.
  */
-bool SemanticAnalysis::dependent_base_specifier(EntityIndex c,
+bool SemanticAnalysis::dependent_base_specifier(sema::Class c,
                                                 SyntaxElement name) const
 {
     if (!entity_table[c].instantiation)
@@ -545,7 +545,7 @@ bool SemanticAnalysis::dependent_base_specifier(EntityIndex c,
     return false;
 }
 
-bool SemanticAnalysis::in_dependent_base_only(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::in_dependent_base_only(sema::Class c, uint32_t name,
                                               bool &unknown) const
 {
     unknown = false;
@@ -584,7 +584,7 @@ bool SemanticAnalysis::in_dependent_base_only(EntityIndex c, uint32_t name,
  * specialization's injected-class-name, names a dependent type that is
  * not c's current instantiation: a dependent base ([temp.dep]/3)
  */
-bool SemanticAnalysis::member_class_dependent_base(EntityIndex c,
+bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
                                                    SyntaxElement name) const
 {
     TokenIndex first = name.token();
@@ -698,7 +698,7 @@ EntityIndex SemanticAnalysis::base_member_lookup(EntityIndex c, uint32_t name,
     if (merged_ambiguous) {
         bool proven = false;
         if (filter == LookupFilter::Any)
-            if (EntityIndex one = dominant_member(c, name, proven))
+            if (EntityIndex one = dominant_member(class_of(c), name, proven))
                 return one;
         ambiguous = true;
     }
@@ -721,7 +721,7 @@ EntityIndex SemanticAnalysis::base_member_lookup(EntityIndex c, uint32_t name,
  * first_base + base_count)): a node per non-virtual base, one per virtual
  * base class however many classes have it
  */
-void SemanticAnalysis::subobject_graph(EntityIndex c,
+void SemanticAnalysis::subobject_graph(sema::Class c,
                                        OwnedArray<SubobjectNode> &nodes,
                                        OwnedArray<uint32_t> &edges) const
 {
@@ -794,7 +794,7 @@ bool SemanticAnalysis::subobject_reaches(const OwnedArray<SubobjectNode> &nodes,
     return false;
 }
 
-EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
+EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
                                               bool &proven,
                                               LookupFilter filter) const
 {
@@ -1036,7 +1036,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
         }
         step = nonvirtual_step(derived, to);
         if (check_access && entity_table[step].access != Access::Public &&
-            access_enclosing_class() != c && !in_friend_of(c)) {
+            access_enclosing_class() != c && !in_friend_of(class_of(c))) {
             EntityIndex cur = access_enclosing_class();
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
@@ -1169,8 +1169,8 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
  * `from`, to a pointer to its base `to` (to's cv-qualified type in type).
  */
 AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
-                                                 EntityIndex from,
-                                                 EntityIndex to,
+                                                 sema::Class from,
+                                                 sema::Class to,
                                                  QualifiedType type,
                                                  ExpressionMeaning &m)
 {
@@ -1180,7 +1180,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
             current_declaration, "class.derived",
             "a pointer conversion to a class for which no base step is found");
     /* (base_step found one: both are classes) */
-    sema::Class derived = class_of(from), base = class_of(to);
+    sema::Class derived = from, base = to;
     if (ambiguous)
         if (EntityIndex step =
                 direct_base_by_microsoft_extension(derived, base)) {
@@ -1224,7 +1224,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
                 type_table[type.unqualified()].operand.cv())),
             cv_none);
         converted(m, ConversionKind::DerivedToBase, subobject);
-        return pointer_to_base(at, v->index(), to, type, m);
+        return pointer_to_base(at, v.value(), to, type, m);
     }
     /* [conv.ptr]/3: "The result of the conversion is a pointer to the base
        class subobject of the derived class object.  The null pointer value
@@ -1264,7 +1264,7 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
                                                      EntityIndex step)
 {
     if (entity_table[step].access == Access::Public ||
-        access_enclosing_class() == c.index() || in_friend_of(c.index()))
+        access_enclosing_class() == c || in_friend_of(c))
         return AnalysisResult::WellFormed;
     /* [class.access.base]/5: "an invented public member of B" accessible
        as a member of c here (a member or friend of c, a class nested in
@@ -1292,8 +1292,8 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
  * (the caller checks the cv-qualifiers).
  */
 AnalysisResult SemanticAnalysis::pointer_to_derived(TokenIndex at,
-                                                    EntityIndex from,
-                                                    EntityIndex to,
+                                                    sema::Class from,
+                                                    sema::Class to,
                                                     QualifiedType type,
                                                     ExpressionMeaning &m)
 {
@@ -1307,14 +1307,13 @@ AnalysisResult SemanticAnalysis::pointer_to_derived(TokenIndex at,
                                    "\"pointer to D\" to \"pointer to B\" "
                                    "exists, the program is ill-formed",
                                    "expr.static.cast");
-    if (!nonvirtual_subobjects(class_of(to), class_of(from)))
+    if (!nonvirtual_subobjects(to, from))
         return ill_formed_at_token(at,
                                    "if B is a virtual base class of D or a "
                                    "base class of a virtual base class of D, "
                                    "the program is ill-formed",
                                    "expr.static.cast");
-    return pointer_along_path(at, class_of(to), class_of(from), type, true,
-                              true, m);
+    return pointer_along_path(at, to, from, type, true, true, m);
 }
 
 /*
@@ -1456,7 +1455,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
 {
     auto walk = [&](auto &&self, EntityIndex cur_class,
                     bool friend_of_derived) -> bool {
-        bool inside = in_friend_of(cur_class);
+        bool inside = in_friend_of(class_of(cur_class));
         bool derived = inside || friend_of_derived;
         for (EntityIndex enc = access_enclosing_class(); enc;
              enc = entity_table[enc].enclosing) {

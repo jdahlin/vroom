@@ -89,6 +89,12 @@ class Class
     {
         return id;
     }
+    /* a class is an entity wherever one is taken (the way back is
+       class_of, which checks) */
+    operator EntityIndex() const
+    {
+        return id;
+    }
     friend bool operator==(Class a, Class b)
     {
         return a.id == b.id;
@@ -304,7 +310,10 @@ inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
 
 inline sema::Class SemanticAnalysis::class_of(EntityIndex e) const
 {
-    VCHECK(e && entity_table[e].kind == Entity::Kind::ClassType);
+    /* (a class given up after an error has kind None, and whoever was
+       working on it goes on) */
+    VCHECK(e && (entity_table[e].kind == Entity::Kind::ClassType ||
+                 entity_table[e].kind == Entity::Kind::None));
     return sema::Class(*this, e);
 }
 

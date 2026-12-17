@@ -1390,8 +1390,8 @@ AnalysisResult SemanticAnalysis::named_member_type(
             naming && entity_table[naming].kind == Entity::Kind::ClassType &&
             entity_table[naming].defined &&
             entity_table[naming].details().size && naming != defining_class &&
-            !class_defined_with_errors(naming) && !function_state.active &&
-            !substituting && !resolving_calls;
+            !class_defined_with_errors(class_of(naming)) &&
+            !function_state.active && !substituting && !resolving_calls;
         if (!e && naming && (!instantiation_depth || complete_class) &&
             (!defining_class || complete_class) &&
             !n.is(SyntaxKind::TypeRequirement) &&

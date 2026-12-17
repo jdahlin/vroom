@@ -333,7 +333,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
+AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
 {
     /* [temp.spec]/6: a default argument is checked */
     FlagSet checked(explicit_declaration_names, false);

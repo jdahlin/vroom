@@ -1027,7 +1027,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            T, T shall be a const-default-constructible class type" */
         if (c && entity_table[c].kind == Entity::Kind::ClassType &&
             (entity_table[c].details().first_constructor ||
-             default_constructor_deleted(c))) {
+             default_constructor_deleted(class_of(c)))) {
             r = construct(n, type, none, object.node, value);
         } else {
             /* (an array is const as its elements are, new const T[n][2]) */
@@ -1077,7 +1077,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                     is_aggregate(c) ||
                     (list.size() == 1 &&
                      written[0].end_token() <= written[0].first_token() + 2 &&
-                     may_be_default_constructible(c))))
+                     may_be_default_constructible(class_of(c)))))
             return not_supported_because(
                 n, "over.match.list",
                 "a braced-init-list argument of a new-initializer that is "

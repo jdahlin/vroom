@@ -2835,7 +2835,8 @@ AnalysisResult SemanticAnalysis::member_callee(
            the class's operator= templates */
         if (tokens.identifier(name) ==
             operator_name(PreprocessingOpOrPunc::Equal)) {
-            VTRY(declared, named_assignment_operators(scope.entity, callee));
+            VTRY(declared,
+                 named_assignment_operators(class_of(scope.entity), callee));
         }
         x = lookup_qualified(scope.entity, tokens.identifier(name),
                              LookupFilter::Any);
@@ -3998,7 +3999,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
         type_table.pointer_to(QualifiedType::make(
             entity_table[to].type.unqualified(), pointer.operand.cv())),
         cv_none);
-    VTRY(r, pointer_to_base(at, from, to, type, m));
+    VTRY(r, pointer_to_base(at, class_of(from), class_of(to), type, m));
     object = m.node;
     return AnalysisResult::WellFormed;
 }
@@ -4431,7 +4432,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            (C++03's non-POD one above covers it) */
         if (!builtin_call && !deferred_comparison &&
             argument_type.kind == Type::Kind::ClassType &&
-            !class_trivially_copyable(argument_type.entity)) {
+            !class_trivially_copyable(class_of(argument_type.entity))) {
             if (tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
                 VTRY(r, extension_used(DiagnosticId::SemaNonTrivialVarargs,
                                        n.first_token(), ""));
@@ -4451,7 +4452,8 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
             OwnedArray<EntityIndex> constructors;
             every_constructor(argument_type.entity, constructors);
             for (EntityIndex k : constructors)
-                if (copy_or_move_constructor(argument_type.entity, k)) {
+                if (copy_or_move_constructor(class_of(argument_type.entity),
+                                             k)) {
                     any = true;
                     usable =
                         usable || (!entity_table[k].deleted && accessible(k));
@@ -4465,8 +4467,8 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
         }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
-            !class_trivially_copyable(argument_type.entity) ||
-            !passable_through_ellipsis(argument_type.entity))
+            !class_trivially_copyable(class_of(argument_type.entity)) ||
+            !passable_through_ellipsis(class_of(argument_type.entity)))
             return not_supported_because(
                 n, "expr.call", "an ellipsis argument of an unhandled type");
         return AnalysisResult::WellFormed;

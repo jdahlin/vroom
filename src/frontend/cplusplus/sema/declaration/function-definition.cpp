@@ -476,11 +476,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
              !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
-               destructor_vtable_store_unneeded(entity_table[f].enclosing)))
+               destructor_vtable_store_unneeded(
+                   class_of(entity_table[f].enclosing))))
         /* [class.cdtor]/4: in the destructor, a virtual call finds this
            class's final overriders: its virtual table pointer stored on
            entry ([abi:vtable-ctor]) */
-        members = vtable_pointer_store(entity_table[f].enclosing,
+        members = vtable_pointer_store(class_of(entity_table[f].enclosing),
                                        first_token(compound));
     open_scope(parameters, false);
     SemanticIndex block = {};
@@ -527,11 +528,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         OwnedArray<EntityIndex> subobjects;
         EntityIndex owner = entity_table[f].enclosing;
         if (!entity_table[owner].union_)
-            subobject_classes(owner, subobjects, false);
+            subobject_classes(class_of(owner), subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
-                 subobject_destructor_inaccessible(owner, sub))) {
+                 subobject_destructor_inaccessible(class_of(owner), sub))) {
                 result = worse(
                     result, ill_formed_at_token(
                                 entity_table[owner].details().class_key,
@@ -541,7 +542,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                 "class.dtor"));
                 break;
             }
-        destructions = subobject_destructions(owner, first_token(compound));
+        destructions =
+            subobject_destructions(class_of(owner), first_token(compound));
         /* [class.dtor]/12: at the definition of a virtual destructor the
            deallocation function is determined as if for delete this in a
            non-virtual destructor of its class ([expr.delete]/10,

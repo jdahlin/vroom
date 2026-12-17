@@ -456,7 +456,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
 }
 
 /* /5: the number of non-static data members of class c and its bases */
-uint32_t SemanticAnalysis::binding_member_count(EntityIndex c) const
+uint32_t SemanticAnalysis::binding_member_count(sema::Class c) const
 {
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
@@ -468,7 +468,7 @@ uint32_t SemanticAnalysis::binding_member_count(EntityIndex c) const
             count++;
     }
     for (sema::Class base : cls->base_classes())
-        count += binding_member_count(base.index());
+        count += binding_member_count(base);
     return count;
 }
 
@@ -478,7 +478,7 @@ uint32_t SemanticAnalysis::binding_member_count(EntityIndex c) const
  * member": the class whose members they are
  */
 AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
-                                                       EntityIndex c,
+                                                       sema::Class c,
                                                        EntityIndex &holder)
 {
     require_complete(c);
@@ -500,7 +500,7 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
     }
     EntityIndex with_members = 0;
     for (sema::Class base : cls->base_classes()) {
-        if (!binding_member_count(base.index()))
+        if (!binding_member_count(base))
             continue;
         if (own || with_members)
             return ill_formed(n,
@@ -511,7 +511,7 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
         with_members = base.index();
     }
     if (with_members)
-        return binding_members_class(n, with_members, holder);
+        return binding_members_class(n, class_of(with_members), holder);
     holder = c;
     return AnalysisResult::WellFormed;
 }
@@ -792,7 +792,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
            where Ti is the declared type of that member; the referenced
            type is cv Ti." */
         EntityIndex holder = 0;
-        r = binding_members_class(declaration, object.entity, holder);
+        r = binding_members_class(declaration, class_of(object.entity), holder);
         if (r != AnalysisResult::WellFormed)
             return give_up(r);
         /* named outside the function it is declared in, a member is named

@@ -394,7 +394,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     OwnedArray<CaptureRecord> captures;
     r = lambda_body(n, body, l, parameters, captures);
     if (r == AnalysisResult::WellFormed)
-        r = closure_class(c, n, has_capture);
+        r = closure_class(class_of(c), n, has_capture);
     if (r != AnalysisResult::WellFormed) {
         entity_table[c].kind = Entity::Kind::None;
         note_held(c);
@@ -498,7 +498,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     if (r == AnalysisResult::WellFormed)
         r = lambda_body(n, n.compound_statement(), l, parameters, captures);
     if (r == AnalysisResult::WellFormed)
-        r = closure_class(c, n, true);
+        r = closure_class(class_of(c), n, true);
     if (r == AnalysisResult::WellFormed)
         r = closure_object(l, captures, m);
     if (r != AnalysisResult::WellFormed) {
@@ -1014,7 +1014,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     for (const CaptureRecord &x : captures)
         generic_closure_captures.append(x);
     generic_closures.append(g);
-    VTRY_SET(r, closure_class(c, n, has_capture));
+    VTRY_SET(r, closure_class(class_of(c), n, has_capture));
     return closure_object(l, captures, m);
 }
 

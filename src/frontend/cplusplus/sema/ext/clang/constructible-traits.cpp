@@ -36,7 +36,7 @@ bool SemanticAnalysis::declared_non_throwing(EntityIndex f) const
 /* [class.dtor]: whether an object of class c can be destroyed: its
    destructor is neither deleted nor inaccessible here; throws is set when
    the destructor can throw ([except.spec]) */
-bool SemanticAnalysis::class_destructible(EntityIndex c, bool &throws) const
+bool SemanticAnalysis::class_destructible(sema::Class c, bool &throws) const
 {
     EntityIndex f = destructor_of(c);
     throws |= f && !declared_non_throwing(f);
@@ -98,14 +98,14 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
         if (throws || !known)
             return throws;
     }
-    return !judge_special_member(c, ImplicitMember::DefaultConstructor, {},
-                                 from)
+    return !judge_special_member(class_of(c),
+                                 ImplicitMember::DefaultConstructor, {}, from)
                 .non_throwing;
 }
 
 /* whether class c has a default member initializer and is a member of a
    class whose definition is not complete */
-bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
+bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
 {
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
@@ -132,7 +132,7 @@ bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
 
 /* whether the argument's class is class c or derives from it */
 bool SemanticAnalysis::same_or_derived_class(const ExpressionMeaning &a,
-                                             EntityIndex c)
+                                             sema::Class c)
 {
     const struct Type &k = type_table[a.type.unqualified()];
     if (k.kind != Type::Kind::ClassType)
@@ -229,7 +229,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
                 n, "dcl.init",
                 "a constructibility trait of a class that has no size");
         bool throws = false;
-        if (!class_destructible(c, throws))
+        if (!class_destructible(class_of(c), throws))
             return AnalysisResult::WellFormed;
         /* [impl.clang] the variable's destruction counts too */
         if ((throws && nothrow) ||
@@ -239,7 +239,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
            context of the outermost enclosing class: while that class is
            being defined, the nested class cannot be default-constructed
            (clang: it is not constructible yet) */
-        if (!count && default_initializer_pending(c))
+        if (!count && default_initializer_pending(class_of(c)))
             return AnalysisResult::WellFormed;
         /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
            parenthesized list since C++20 only (P0960R3), where nothing

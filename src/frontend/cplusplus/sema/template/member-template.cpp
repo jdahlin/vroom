@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::allocation_template_form(
  * template-head function-definition in the member-specification of class
  * c: the template declared, its definition kept for instantiation.
  */
-AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
+AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                                                           SyntaxRef n,
                                                           SyntaxRef definition,
                                                           Access access)
@@ -587,7 +587,7 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
  * one (/4); the best one's definition is instantiated ([temp.inst]/4) and
  * called.
  */
-void SemanticAnalysis::introduce_member_templates(EntityIndex c,
+void SemanticAnalysis::introduce_member_templates(sema::Class c,
                                                   EntityIndex head,
                                                   EntityIndex from)
 {
@@ -617,7 +617,7 @@ void SemanticAnalysis::introduce_member_templates(EntityIndex c,
  * `.`, `->` or `::`) is not analysed.
  */
 VNOINLINE AnalysisResult SemanticAnalysis::explicit_object_body(
-    SyntaxRef n, EntityIndex c, SyntaxElement body, bool members,
+    SyntaxRef n, sema::Class c, SyntaxElement body, bool members,
     uint32_t own_name)
 {
     for (TokenIndex t = body.first_token(); t < body.end_token(); t++) {

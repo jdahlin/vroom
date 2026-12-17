@@ -651,7 +651,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            class without conversion functions converts to) */
         if (operand_kind == Type::Kind::Enumeration ||
             (operand_class &&
-             !has_implicit_conversion_functions(operand_class)))
+             !has_implicit_conversion_functions(class_of(operand_class))))
             return ill_formed(n,
                               "the type of the operand shall be an arithmetic "
                               "type other than cv bool, or a pointer to a "
@@ -1178,7 +1178,8 @@ bool SemanticAnalysis::temporary_destructor_throws(SemanticIndex x)
     if (!element_destructor(s.type, object))
         return false;
     bool throws = false;
-    class_destructible(type_table[object.unqualified()].entity, throws);
+    class_destructible(class_of(type_table[object.unqualified()].entity),
+                       throws);
     return throws;
 }
 
@@ -1202,7 +1203,7 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
         if (x.defaulted_member_throws)
             return true;
         OwnedArray<EntityIndex> subobjects;
-        subobject_classes(classes[i], subobjects);
+        subobject_classes(class_of(classes[i]), subobjects);
         for (EntityIndex c : subobjects)
             if (std::find(classes.begin(), classes.end(), c) == classes.end())
                 classes.append(c);
@@ -1430,7 +1431,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 /* the default member initializers are the default
                    constructor's alone: a copy or move has none */
                 if (c.implicit && !built.arguments_count() &&
-                    default_initializer_pending(c.enclosing))
+                    default_initializer_pending(class_of(c.enclosing)))
                     return not_supported_because(
                         n, "except.spec",
                         "noexcept of a constructor whose default member "
@@ -1478,7 +1479,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             if (destroyed.destructor()) {
                 bool throws = false;
                 class_destructible(
-                    entity_table[destroyed.destructor()].enclosing, throws);
+                    class_of(entity_table[destroyed.destructor()].enclosing),
+                    throws);
                 if (throws) {
                     throwing = true;
                     break;

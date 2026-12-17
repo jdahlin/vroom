@@ -404,7 +404,7 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
         cc::ast_builder_type_record_set_size(c, made, whole, whole_alignment);
     if (no_data)
         cc::ast_builder_type_record_no_data(c, made);
-    if (!analysis.passes_in_registers(e))
+    if (!analysis.passes_in_registers(analysis.class_of(e)))
         /* [abi:calls]: "If the return type is a class type that is
            non-trivial for the purposes of calls, the caller passes an
            address as an implicit parameter" (x8 on AArch64), whatever its

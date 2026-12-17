@@ -379,8 +379,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         defining_class = {};
                         current_scope = member_of;
                     }
-                    return define_member_class_template_of(ns.entity, n, inner,
-                                                           def, false, true);
+                    return define_member_class_template_of(
+                        class_of(ns.entity), n, inner, def, false, true);
                 }
             }
             if (only && only.is(SyntaxKind::ClassSpecifier))
@@ -439,8 +439,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     explicitly_specialized_class(ns.entity))
                     return extraneous_template_header(n);
                 if (is_class_entity(ns.entity))
-                    return define_member_template_of(ns.entity, n, inner, def,
-                                                     false, true);
+                    return define_member_template_of(class_of(ns.entity), n,
+                                                     inner, def, false, true);
             }
         }
         return not_supported_because(
@@ -606,7 +606,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                                 n, "a destructor shall have no parameters",
                                 "class.dtor");
                     } else {
-                        match = constructor_with_parameters(m.qualifier, type);
+                        match = constructor_with_parameters(
+                            class_of(m.qualifier), type);
                     }
                 }
                 if (match) {
@@ -3049,7 +3050,8 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
            `declared`) */
         /* (explicitly specialized: no effect, [temp.explicit]/7; none
            written yet: the end of the unit judges it) */
-        EntityIndex pattern = sole_member_pattern(f, m.qualifier, m.id);
+        EntityIndex pattern =
+            sole_member_pattern(f, class_of(m.qualifier), m.id);
         if (explicitly_instantiated(f) ==
             EntityDetails::InstantiationKind::Specialization)
             return AnalysisResult::WellFormed;
@@ -3077,7 +3079,8 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     if (!extern_ && !entity_table[f].defined &&
         explicitly_instantiated(f) !=
             EntityDetails::InstantiationKind::Specialization) {
-        EntityIndex pattern = sole_member_pattern(f, m.qualifier, m.id);
+        EntityIndex pattern =
+            sole_member_pattern(f, class_of(m.qualifier), m.id);
         if (pattern && !member_definition_written(m.id, pattern))
             undefined_explicit_members.append(
                 {.node = n, .name = m.id, .pattern = pattern});
@@ -3124,7 +3127,7 @@ bool SemanticAnalysis::member_definition_written(TokenIndex name,
 /* the class template whose specialization c declares f, f the only
    member named name (no overload, whose choice the definition might
    make); 0 otherwise */
-EntityIndex SemanticAnalysis::sole_member_pattern(EntityIndex f, EntityIndex c,
+EntityIndex SemanticAnalysis::sole_member_pattern(EntityIndex f, sema::Class c,
                                                   TokenIndex name)
 {
     EntityIndex found = entity_table.find(c, tokens.identifier(name));

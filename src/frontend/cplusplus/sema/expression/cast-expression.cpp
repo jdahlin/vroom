@@ -892,9 +892,11 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
            inaccessible" */
         r = pointer_along_path(t, derived, base, via, to_derived, false, m);
     else if (upward)
-        r = pointer_to_base(t, fp.entity, tp.entity, via, m);
+        r = pointer_to_base(t, class_of(fp.entity), class_of(tp.entity), via,
+                            m);
     else
-        r = pointer_to_derived(t, fp.entity, tp.entity, via, m);
+        r = pointer_to_derived(t, class_of(fp.entity), class_of(tp.entity), via,
+                               m);
     if (r != AnalysisResult::WellFormed || !lesser)
         return r;
     m.type = QualifiedType::make(to.unqualified(), cv_none);

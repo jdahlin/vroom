@@ -430,7 +430,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
 /* whether the class has a conversion function that is no explicit one
    (or conversion functions this does not follow): one a copy-initialization
    may use ([class.conv.fct]/2) */
-bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
+bool SemanticAnalysis::has_implicit_conversion_functions(sema::Class c) const
 {
     if (entity_table[c].kind != Entity::Kind::ClassType ||
         base_has_conversion_functions(c))
@@ -447,7 +447,7 @@ bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
    class or one that is no constant, whose type and category are all that
    deduction sees, until a declaration may change it */
 AnalysisResult SemanticAnalysis::converting_specializations(
-    const ExpressionMeaning &a, EntityIndex to,
+    const ExpressionMeaning &a, sema::Class to,
     OwnedArray<OverloadCandidate> &specializations)
 {
     const struct Type &from = type_table[a.type.unqualified()];

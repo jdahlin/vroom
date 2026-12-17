@@ -48,8 +48,8 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
         if (!require_complete(t))
             return not_supported_because(n, "expr.call",
                                          "va_arg of an incomplete class");
-        kept = class_trivially_copyable(record.entity) &&
-               passable_through_ellipsis(record.entity);
+        kept = class_trivially_copyable(class_of(record.entity)) &&
+               passable_through_ellipsis(class_of(record.entity));
         return AnalysisResult::WellFormed;
     }
     if (auto enumeration = enumeration_of(t))

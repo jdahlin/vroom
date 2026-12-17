@@ -18,7 +18,7 @@
 namespace cplusplus
 {
 
-AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
+AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
                                                bool has_capture)
 {
     /* [expr.prim.lambda.closure]/13: "The closure type associated with a
@@ -195,7 +195,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         a.evaluation = Constness::NotConstant;
         a.node = expression_node(SemanticNode::Kind::Entity, a, at, p.index());
         if (record.kind == Type::Kind::ClassType &&
-            !passes_in_registers(record.entity)) {
+            !passes_in_registers(class_of(record.entity))) {
             /* [impl.clang] a class passed by address ([abi:calls]) is
                handed on as the call operator's parameter object itself,
                no copy or move: its caller destroys it */
@@ -281,7 +281,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
  * conversion function, and convert m through it.
  */
 AnalysisResult
-SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
+SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
                                              SyntaxRef at, ExpressionMeaning &m)
 {
     if (entity_table[c].member_count != 0)

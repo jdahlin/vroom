@@ -252,7 +252,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     }
     EntityIndex destructor;
     if (c)
-        VTRY_SET(r, called_destructor(at, c, destructor));
+        VTRY_SET(r, called_destructor(at, class_of(c), destructor));
     if (destructor) {
         ExpressionMeaning target;
         target.type = unqualified;

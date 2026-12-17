@@ -1015,7 +1015,7 @@ SemanticAnalysis::reference_initialization(SyntaxRef at, ExpressionMeaning &m,
  * rvalue ([over.ics.rank]/3.2.3); constructor templates are not followed.
  */
 AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
-                                                               EntityIndex c)
+                                                               sema::Class c)
 {
     const Entity &x = entity_table[c];
     if (x.details().constructor_template || x.details().constructor_templates)
@@ -1100,7 +1100,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
        instantiated ([temp.inst]/5, /13; clang's "in instantiation of
        default function argument expression") */
     if (same && m.category == ValueCategory::Prvalue && before17)
-        VTRY_SET(r, elided_copy_default_arguments(at, target.entity));
+        VTRY_SET(r, elided_copy_default_arguments(at, class_of(target.entity)));
     /* /17.6.1, or a copy constructor that copies the bytes ([class.copy.ctor]
        /11), of the base class subobject of a derived object */
     const bool bytes =
@@ -1109,7 +1109,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         !entity_table[target.entity].details().constructor_templates &&
         /* (a closure type being made has no size yet) */
         (!entity_table[target.entity].details().size ||
-         copies_bytes(target.entity));
+         copies_bytes(class_of(target.entity)));
     if (bytes || (same && m.category == ValueCategory::Prvalue)) {
         if (related)
             VTRY_SET(r,
@@ -1126,7 +1126,8 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     arguments.append(m);
     VTRY_SET(r, construct(at, type, arguments, {}, result, !direct));
     /* (a conversion function's glvalue result was copied just now) */
-    const bool by_function = same_or_derived_class(arguments[0], target.entity);
+    const bool by_function =
+        same_or_derived_class(arguments[0], class_of(target.entity));
     if (direct || same || related || !before17 ||
         (by_function && arguments[0].category != ValueCategory::Prvalue))
         return AnalysisResult::WellFormed;
@@ -1889,7 +1890,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
             (parts.list.end_token() > parts.list.first_token() + 2 ||
              (type_table[type.unqualified()].kind == Type::Kind::ClassType &&
               !may_be_default_constructible(
-                  type_table[type.unqualified()].entity))) &&
+                  class_of(type_table[type.unqualified()].entity)))) &&
             type_table[type.unqualified()].kind == Type::Kind::ClassType) {
             EntityIndex c = type_table[type.unqualified()].entity;
             require_complete(c);
@@ -2032,7 +2033,7 @@ bool SemanticAnalysis::has_user_constructor_template(EntityIndex c) const
  * without one, /3.7 and [over.match.list]/1.1: the constructors taking a
  * std::initializer_list are candidates with the empty list.
  */
-bool SemanticAnalysis::empty_list_uses_constructors(EntityIndex c) const
+bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
 {
     /* std::initializer_list<E> itself: [dcl.init.list]/3.6 */
     if (named(c, "initializer_list") &&
@@ -2215,7 +2216,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
            cv-qualified) class type with ... a user-provided ... default
            constructor, then the object is default-initialized" */
         if (clauses.empty() && entity_table[c].details().first_constructor &&
-            empty_list_uses_constructors(c))
+            empty_list_uses_constructors(class_of(c)))
             return constructor_list_initialization(list, clauses, type, direct,
                                                    result);
         if (clauses.empty()) {
@@ -2242,7 +2243,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
         ExpressionMeaning e;
         VTRY(r, clause_expression(clauses, 0, e));
         if (e.type.unqualified() == type.unqualified() ||
-            same_or_derived_class(e, c))
+            same_or_derived_class(e, class_of(c)))
             return initialize_with(list, e, type,
                                    initialization_form(direct, true))
                 .into(result);
@@ -2425,8 +2426,9 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
            elided ([class.copy.elision]/1) but is called all the same: its
            default arguments are instantiated, as for T t = prvalue */
         if (tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
-            VTRY(copied, elided_copy_default_arguments(
-                             list, type_table[type.unqualified()].entity));
+            VTRY(copied,
+                 elided_copy_default_arguments(
+                     list, class_of(type_table[type.unqualified()].entity)));
         }
         result.node = arguments[0].node;
         result.evaluation = arguments[0].evaluation;
@@ -2538,7 +2540,7 @@ AnalysisResult SemanticAnalysis::too_many_clauses(
 /* whether a constructor of class c may be callable with no arguments: an
    implicit or defaulted default one, one with no parameters or default
    arguments, or a constructor template */
-bool SemanticAnalysis::may_be_default_constructible(EntityIndex c)
+bool SemanticAnalysis::may_be_default_constructible(sema::Class c)
 {
     require_complete(c);
     const Entity &x = entity_table[c];
@@ -2590,7 +2592,7 @@ bool SemanticAnalysis::initializer_names_nothing(SyntaxRef init) const
  * fields (empty_base); a non-empty one is the field it is.
  */
 void SemanticAnalysis::aggregate_class_elements(
-    EntityIndex c, OwnedArray<AggregateClassElement> &out) const
+    sema::Class c, OwnedArray<AggregateClassElement> &out) const
 {
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
@@ -2636,7 +2638,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         count = target.bound;
         unknown_bound = target.kind == Type::Kind::Array && !target.bound_known;
     } else {
-        aggregate_class_elements(target.entity, members);
+        aggregate_class_elements(class_of(target.entity), members);
         count = members.size();
         if (entity_table[target.entity].union_ && count > 1)
             count = 1;
@@ -2737,7 +2739,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
     const struct Type target = type_table[type.unqualified()];
     EntityIndex c = target.entity;
     OwnedArray<AggregateClassElement> members;
-    aggregate_class_elements(c, members);
+    aggregate_class_elements(class_of(c), members);
     uint64_t count = members.size();
     if (entity_table[c].union_ && count > 1)
         count = 1;
@@ -2841,7 +2843,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
                                            "dcl.init.aggr");
     bool trivial =
         omitted && trivial_default_constructor(base) && !destroys(base);
-    if (!trivial && !trivial_special_members(base))
+    if (!trivial && !trivial_special_members(class_of(base)))
         return not_supported_because(
             list, "dcl.init.aggr",
             "an empty base with non-trivial special members");
@@ -2933,7 +2935,7 @@ AnalysisResult SemanticAnalysis::omitted_element_checks(SyntaxRef list,
    templated is not part of any template, though one analysed where it is
    first needed may be inside an instantiation ([class.mem]/7: it is a
    complete-class context of its class) */
-TokenIndex SemanticAnalysis::member_initializer_horizon(EntityIndex cls) const
+TokenIndex SemanticAnalysis::member_initializer_horizon(sema::Class cls) const
 {
     for (EntityIndex c = cls; c; c = entity_table[c].enclosing)
         if (entity_table[c].instantiation)
@@ -3002,8 +3004,8 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     uint32_t locations_before = source_location_uses;
     SemanticIndex nodes_before(semantics.size());
     member_defaults_analysed.append(default_initializer);
-    ScopedValue<TokenIndex> horizon(lookup_horizon,
-                                    member_initializer_horizon(owner));
+    ScopedValue<TokenIndex> horizon(
+        lookup_horizon, member_initializer_horizon(class_of(owner)));
     /* (its names are the class's uses, whoever initializes the aggregate) */
     ScopedValue own_access(unrelated_access_context, false);
     AnalysisResult r = initializer(default_initializer, member_type, one);
@@ -3072,7 +3074,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
         if (entity_table[member_index].details().default_initializer)
             return true;
     OwnedArray<EntityIndex> classes;
-    subobject_classes(t.entity, classes);
+    subobject_classes(class_of(t.entity), classes);
     for (EntityIndex k : classes)
         if (empty_list_runs_code(entity_table[k].type))
             return true;
@@ -3120,7 +3122,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
             entity_table[member.entity].kind == Entity::Kind::ClassType &&
             (entity_table[member.entity].details().first_constructor ||
              destroys(member.entity)) &&
-            !aggregate_value_stored(member.entity, made) &&
+            !aggregate_value_stored(class_of(member.entity), made) &&
             !aggregate_built_in_place(made) &&
             (!made || semantics[made].kind != SemanticNode::Kind::Construct) &&
             !(made && semantics[made].kind == SemanticNode::Kind::Call &&
@@ -3179,7 +3181,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
                 list, "dcl.init.list",
                 "an omitted initializer_list without a default constructor");
         OwnedArray<ExpressionMeaning> none;
-        if (empty_list_uses_constructors(of_element.entity)) {
+        if (empty_list_uses_constructors(class_of(of_element.entity))) {
             OwnedArray<SyntaxElement> no_clauses;
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
@@ -3461,7 +3463,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
                               "dcl.init.aggr");
         is_union = entity_table[target.entity].union_;
         OwnedArray<AggregateClassElement> elements;
-        aggregate_class_elements(target.entity, elements);
+        aggregate_class_elements(class_of(target.entity), elements);
         for (const AggregateClassElement &e : elements) {
             /* [dcl.init.aggr]/5.2: an empty base class is an element too,
                which no designator initializes: value-initialized (nothing
@@ -3469,7 +3471,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
             if (e.empty_base) {
                 empty_base = true;
                 if (!trivial_special_members(
-                        type_table[e.type.unqualified()].entity))
+                        class_of(type_table[e.type.unqualified()].entity)))
                     return not_supported_because(
                         list, "dcl.init.aggr",
                         "an empty base with non-trivial members before "
@@ -3698,7 +3700,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
 
 /* Whether the class declares a member named name, or has an anonymous union
    or structure member that does ([class.union.anon]/1) */
-bool SemanticAnalysis::anonymous_member_declares(EntityIndex cls, uint32_t name)
+bool SemanticAnalysis::anonymous_member_declares(sema::Class cls, uint32_t name)
 {
     const Entity &x = entity_table[cls];
     for (EntityIndex member_index : members_of(x)) {
@@ -3709,7 +3711,7 @@ bool SemanticAnalysis::anonymous_member_declares(EntityIndex cls, uint32_t name)
             continue;
         const struct Type mt = type_table[m.type.unqualified()];
         if (mt.kind == Type::Kind::ClassType &&
-            anonymous_member_declares(mt.entity, name))
+            anonymous_member_declares(class_of(mt.entity), name))
             return true;
     }
     return false;
@@ -3762,7 +3764,7 @@ AnalysisResult SemanticAnalysis::designator_elements(
                 continue;
             const struct Type mt = type_table[m.type.unqualified()];
             if (mt.kind == Type::Kind::ClassType &&
-                anonymous_member_declares(mt.entity, name)) {
+                anonymous_member_declares(class_of(mt.entity), name)) {
                 first = last = i;
                 through = true;
                 return AnalysisResult::WellFormed;

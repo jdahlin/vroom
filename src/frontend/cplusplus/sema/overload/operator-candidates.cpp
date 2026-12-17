@@ -318,7 +318,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         "function");
                 overload_set(found.entity, members);
                 if (op == PreprocessingOpOrPunc::Equal)
-                    remove_hidden_assignments(c, members);
+                    remove_hidden_assignments(class_of(c), members);
             }
         }
         /* /3.2: "The set of non-member candidates is the result of the
@@ -695,9 +695,11 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     if (builtins && (any_class || !candidates.empty()))
         VTRY_SET(r, builtin_candidates(n, op, postfix, operands, candidates));
     if (call && class_operand(operands[0]))
-        VTRY_SET(r, surrogate_candidates(
-                        n, type_table[operands[0].type.unqualified()].entity,
-                        candidates));
+        VTRY_SET(
+            r,
+            surrogate_candidates(
+                n, class_of(type_table[operands[0].type.unqualified()].entity),
+                candidates));
     if (candidates.empty())
         return AnalysisResult::WellFormed;
     /* [over.match.oper]/2, Table 15: a@ is "(a).operator@ (0)" or
@@ -855,8 +857,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 entity_table[x.enclosing].type.unqualified(), e.type.cv());
             QualifiedType pointer =
                 QualifiedType::make(type_table.pointer_to(base), cv_none);
-            VTRY_SET(r, pointer_to_base(at, object_class, x.enclosing, pointer,
-                                        address));
+            VTRY_SET(r,
+                     pointer_to_base(at, class_of(object_class),
+                                     class_of(x.enclosing), pointer, address));
         }
         object = address.node;
         member = f;
@@ -1004,7 +1007,7 @@ AnalysisResult SemanticAnalysis::binary_operator_function(
    names is hidden by c's own, implicit or not, of the same parameter (a
    CRTP base's operator=(const Derived &)) */
 void SemanticAnalysis::remove_hidden_assignments(
-    EntityIndex c, OwnedArray<EntityIndex> &members) const
+    sema::Class c, OwnedArray<EntityIndex> &members) const
 {
     size_t kept = 0;
     for (EntityIndex f : members) {

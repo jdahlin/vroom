@@ -364,7 +364,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     /* [temp.inst]/3: a scoped member enumeration of a class template's
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
-        scope == defining_class && implicitly_instantiated_class(scope)) {
+        scope == defining_class &&
+        implicitly_instantiated_class(class_of(scope))) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
         d.scope = current_scope;
@@ -708,7 +709,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             (is_namespace(q.entity) ||
              (entity_table[q.entity].kind == Entity::Kind::ClassType &&
               entity_table[q.entity].defined &&
-              !class_defined_with_errors(q.entity)));
+              !class_defined_with_errors(class_of(q.entity))));
         if (!found.ambiguous && !found.unknown && !found.entity &&
             !found.unknown_entity && complete_scope && !instantiation_depth &&
             !unparsed_may_declare_in(tokens.identifier(t), q.entity))

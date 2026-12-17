@@ -2367,7 +2367,8 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         if (destructor_id) {
             /* (looked up in the class, [basic.lookup.qual]/3) */
             ScopedValue<EntityIndex> in_class(current_scope, m.qualifier);
-            VTRY_SET(r, destructor_template_id(destructor_id, m.qualifier));
+            VTRY_SET(r, destructor_template_id(destructor_id,
+                                               class_of(m.qualifier)));
         }
         has_head = true;
         if (template_name || operator_template) {
@@ -2442,7 +2443,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             EntityIndex owner = special_member_class;
             if (!owner)
                 owner = defining_class;
-            VTRY(r, destructor_template_id(class_id, owner));
+            VTRY(r, destructor_template_id(class_id, class_of(owner)));
             head = SyntaxRef(class_id).simple_template_id().template_name();
         }
         i = 1;
@@ -2579,7 +2580,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
    a simple-template-id, "names the same class as the nested-name-specifier"
    or, in its member-declaration, the class */
 AnalysisResult SemanticAnalysis::destructor_template_id(SyntaxRef id,
-                                                        EntityIndex c)
+                                                        sema::Class c)
 {
     TypeIndex named;
     VTRY(r, template_type(id, {}, false, named));

@@ -621,7 +621,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                of a member (specialized_member) is neither. */
             bool unknown = false;
             if ((e || ambiguous) && !specialized_member &&
-                in_dependent_base_only(s, name, unknown)) {
+                in_dependent_base_only(class_of(s), name, unknown)) {
                 e = 0;
                 ambiguous = false;
                 /* (clang's -fms-compatibility finds a name
@@ -635,7 +635,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             /* (not when a dependent base, which this lookup does not
                examine, is among those that have the name: [temp.dep]/3) */
             if (ambiguous && !unknown &&
-                proven_member_ambiguity(s, name, filter)) {
+                proven_member_ambiguity(class_of(s), name, filter)) {
                 r.ambiguous = true;
                 r.naming_class = s;
             } else if (ambiguous)
@@ -836,7 +836,7 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
  * analysis knows, and the lookup takes every declaration (/4: another
  * construct's lookup ignores some kinds)
  */
-bool SemanticAnalysis::proven_member_ambiguity(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::proven_member_ambiguity(sema::Class c, uint32_t name,
                                                LookupFilter filter) const
 {
     if (filter != LookupFilter::Any && filter != LookupFilter::Types)
@@ -877,7 +877,8 @@ SemanticAnalysis::lookup_qualified(EntityIndex scope, uint32_t name,
     if (entity_table[scope].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
         EntityIndex e = class_member_lookup(scope, name, ambiguous, filter);
-        if (ambiguous && proven_member_ambiguity(scope, name, filter)) {
+        if (ambiguous &&
+            proven_member_ambiguity(class_of(scope), name, filter)) {
             r.ambiguous = true;
             r.naming_class = scope;
             return r;
@@ -1438,7 +1439,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                    in nested name specifier"); in a requires-expression's
                    substitution that is the requirement not satisfied
                    ([expr.prim.req]/5) */
-                if (undefined_specialization(st.entity))
+                if (undefined_specialization(class_of(st.entity)))
                     return ill_formed(n,
                                       "a name cannot be looked up in an "
                                       "incomplete class: the class template "
@@ -1675,7 +1676,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
 /* c, a class template's specialization, has no definition to instantiate:
    neither its template nor a partial or explicit specialization matching
    it defines a class-specifier ([temp.class.spec.match]) */
-bool SemanticAnalysis::undefined_specialization(EntityIndex c) const
+bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType || !x.instantiation || x.defined ||

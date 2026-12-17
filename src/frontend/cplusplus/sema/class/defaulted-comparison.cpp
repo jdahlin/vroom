@@ -19,7 +19,7 @@ namespace cplusplus
  * operator function shall have a declared return type bool."  The
  * friend operator== of a class without base classes is analysed.
  */
-bool SemanticAnalysis::defaulted_equality_declared(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::defaulted_equality_declared(sema::Class c, uint32_t name,
                                                    QualifiedType type)
 {
     const struct Type &f = type_table[type.unqualified()];
@@ -46,7 +46,7 @@ bool SemanticAnalysis::defaulted_equality_declared(EntityIndex c, uint32_t name,
            (parameters[0] == object || parameters[0] == reference);
 }
 
-void SemanticAnalysis::note_defaulted_equality(EntityIndex c, EntityIndex f)
+void SemanticAnalysis::note_defaulted_equality(sema::Class c, EntityIndex f)
 {
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(entity_table[f].type.unqualified());
@@ -377,7 +377,7 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
    nothing that can throw: no noexcept-specifier, no base class, members
    that are fundamental types or pointers (or arrays of them), and a result
    of bool, auto or a comparison category */
-bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
+bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
 {
     for (TokenIndex t = current_declaration.first_token();
          t < current_declaration.end_token(); t++)
@@ -422,7 +422,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     const Entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
     entity_table[last_declared].compares_scalars =
-        cannot_throw_comparison(compared);
+        cannot_throw_comparison(class_of(compared));
     declared_constexpr = entity_table[last_declared].constexpr_;
     /* (provisionally: a body analysis does not complete is a function not
        known to be non-constexpr) */
@@ -587,7 +587,7 @@ namespace cplusplus
  * is such an operator==, the only defaulted comparison analysed as a
  * member.  [class.eq]/1: its declared return type is bool.
  */
-bool SemanticAnalysis::defaulted_member_equality(EntityIndex c, SyntaxElement d,
+bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
                                                  const Specified &s)
 {
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
@@ -670,7 +670,7 @@ EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
  */
 AnalysisResult SemanticAnalysis::defaulted_comparison_signature(SyntaxRef n,
                                                                 EntityIndex f,
-                                                                EntityIndex c)
+                                                                sema::Class c)
 {
     const Entity &e = entity_table[f];
     const struct Type &t = type_table[e.type.unqualified()];

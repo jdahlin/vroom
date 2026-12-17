@@ -835,7 +835,7 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                    defined outside it (int S::m(auto) {...}) */
                 if (SyntaxRef nested = out_of_class_nested(f))
                     if (EntityIndex c = plain_class_nominated(nested))
-                        return define_plain_member_template(f, f, c);
+                        return define_plain_member_template(f, f, class_of(c));
                 return function_template_definition(f, f);
             }
             /* (a declaration of the translation unit's own, not a

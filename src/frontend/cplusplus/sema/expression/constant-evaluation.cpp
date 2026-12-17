@@ -1588,7 +1588,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
            copy reads its member) */
         const struct Type &t = type_table[m.type.unqualified()];
         if (!cls->is_union() && t.kind == Type::Kind::ClassType &&
-            copy_reads_nothing(t.entity, true))
+            copy_reads_nothing(class_of(t.entity), true))
             continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
@@ -1619,7 +1619,7 @@ bool SemanticAnalysis::has_default_member_initializer(EntityIndex c) const
 /* whether every default member initializer of class c, and of the classes
    of its members, has only literals and operators (initializer_names_nothing):
    none reads a member, or anything, before its lifetime */
-bool SemanticAnalysis::default_initializers_name_nothing(EntityIndex c) const
+bool SemanticAnalysis::default_initializers_name_nothing(sema::Class c) const
 {
     const Entity &k = entity_table[c];
     for (EntityIndex member_index : members_of(k)) {
@@ -1631,7 +1631,7 @@ bool SemanticAnalysis::default_initializers_name_nothing(EntityIndex c) const
         while (t->kind == Type::Kind::Array)
             t = &type_table[t->operand.unqualified()];
         if (t->kind == Type::Kind::ClassType && t->entity != c &&
-            !default_initializers_name_nothing(t->entity))
+            !default_initializers_name_nothing(class_of(t->entity)))
             return false;
     }
     return true;
@@ -2471,7 +2471,7 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
    would need the conversion's path: not followed) */
 Constness
 SemanticAnalysis::converted_member_class(EntityIndex target,
-                                         EntityIndex member_class) const
+                                         sema::Class member_class) const
 {
     if (!target || target == member_class)
         return Constness::Constant;
@@ -2577,7 +2577,7 @@ uint64_t SemanticAnalysis::complete_object_of(const ConstantEvaluation &state,
    array of t) whose value is not loaded: its class has the member of class
    target, or a base that does */
 Constness SemanticAnalysis::complete_object_has_member(QualifiedType t,
-                                                       EntityIndex target) const
+                                                       sema::Class target) const
 {
     /* (an array's element: a complete object too) */
     while (type_table[t.unqualified()].kind == Type::Kind::Array)
@@ -2610,7 +2610,7 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         state.objects[place].entity) {
         out = place;
         return complete_object_has_member(
-            entity_table[state.objects[place].entity].type, target);
+            entity_table[state.objects[place].entity].type, class_of(target));
     }
     /* (a base subobject of such a variable: the member is in the complete
        object, [expr.mptr.oper]/4's dynamic type) */
@@ -3161,7 +3161,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                     !e.constexpr_ && e.usable == Constness::NotConstant &&
                     (tk == Type::Kind::Array ||
                      !copy_reads_nothing(
-                         type_table[e.type.unqualified()].entity));
+                         class_of(type_table[e.type.unqualified()].entity)));
                 o.outside = o.static_unusable;
                 append_object(state, o);
                 /* (named first inside an invocation, it outlives it: a
@@ -4459,7 +4459,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         const Entity &e = entity_table[x.entity_a()];
         EntityIndex c = type_table[x.type.unqualified()].entity;
         if (e.kind == Entity::Kind::Variable && empty_class(c) &&
-            copy_reads_nothing(c) &&
+            copy_reads_nothing(class_of(c)) &&
             (!e.automatic || !entity_table[c].details().lambda ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
             v = ConstantValue();
@@ -4482,7 +4482,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         /* (an empty class's copy reads nothing, as above: the object a
            reference parameter designates) */
         EntityIndex copied = type_table[x.type.unqualified()].entity;
-        if (tk == Type::Kind::ClassType && copy_reads_nothing(copied) &&
+        if (tk == Type::Kind::ClassType &&
+            copy_reads_nothing(class_of(copied)) &&
             (!entity_table[copied].details().lambda ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
             if (empty_class(copied) && !entity_table[copied].member_count) {
@@ -7095,7 +7096,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 return Constness::Constant;
             return converted_member_class(
                 type_table[x.type.unqualified()].entity,
-                entity_table[v.designator].enclosing);
+                class_of(entity_table[v.designator].enclosing));
         }
         if (k == ConversionKind::MemberPointerQualification) {
             c = evaluate_node(state, conversion_node.operand(), v);
@@ -9338,8 +9339,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                                      .entity];
                 QualifiedType element =
                     type_table[array.type.unqualified()].operand;
-                c = complete_object_has_member(element,
-                                               entity_table[called].enclosing);
+                c = complete_object_has_member(
+                    element, class_of(entity_table[called].enclosing));
                 if (c != Constness::Constant)
                     return c;
                 /* (a member of the element's own class: `this` is the
@@ -9620,7 +9621,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             b.c = {};
             InstantiationContext context;
             enter_instantiation(context, taken.scope, taken.declaration);
-            (void)implicit_definitions(taken.c, taken.body);
+            (void)implicit_definitions(class_of(taken.c), taken.body);
             leave_instantiation(context);
             return;
         }
@@ -10423,7 +10424,7 @@ Constness SemanticAnalysis::evaluate_invocation(
    default-initializing its base class subobjects does nothing a constant
    initialization would have to show.  A user-declared default constructor
    does only if it is a constexpr one of an empty class */
-bool SemanticAnalysis::bases_construct_nothing(EntityIndex c) const
+bool SemanticAnalysis::bases_construct_nothing(sema::Class c) const
 {
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
@@ -10446,7 +10447,7 @@ bool SemanticAnalysis::bases_construct_nothing(EntityIndex c) const
                 return false;
             provided = true;
         }
-        if (!provided && !bases_construct_nothing(k))
+        if (!provided && !bases_construct_nothing(class_of(k)))
             return false;
     }
     return true;
@@ -10481,7 +10482,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
            below ([class.default.ctor]/4) */
         if (!x.as<SemanticNode::Kind::Construct>().arguments_count()) {
             if (c_entity && !entity_table[c_entity].member_count &&
-                bases_construct_nothing(c_entity))
+                bases_construct_nothing(class_of(c_entity)))
                 return Constness::Constant;
             if (!k.definition && c_entity)
                 analyse_postponed_body(x.entity_b());
@@ -10508,7 +10509,8 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
             }
         } else {
             if (x.as<SemanticNode::Kind::Construct>().arguments_count() != 1 ||
-                !c_entity || !copy_or_move_constructor(c_entity, x.entity_b()))
+                !c_entity ||
+                !copy_or_move_constructor(class_of(c_entity), x.entity_b()))
                 return CONST_UNKNOWN;
             SemanticIndex argument = semantics.nodes(
                 x.as<SemanticNode::Kind::Construct>().arguments_first())[0];

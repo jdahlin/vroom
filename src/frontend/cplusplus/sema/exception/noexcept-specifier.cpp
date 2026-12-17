@@ -86,7 +86,7 @@ bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
     /* (a parameter of the class's type: noexcept(Base(std::move(m), a)) of
        libstdc++'s match_results(match_results&&, const _Alloc&), whose
        conversion to its base needs the class's bases) */
-    if (names_parameter_of_class(n, defining_class))
+    if (names_parameter_of_class(n, class_of(defining_class)))
         return true;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -167,7 +167,7 @@ bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
  * that name c, analysed with c complete: each function's type then says
  * whether it is non-throwing ([except.spec]/1).
  */
-AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
+AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
 {
     AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<PendingNoexcept> mine;
@@ -506,7 +506,7 @@ bool SemanticAnalysis::names_earlier_parameter(
    names a parameter of type c, c&, c* or one of those with cv ([class.mem]/6:
    a complete-class context, which c's layout is needed for until its
    closing }) */
-bool SemanticAnalysis::names_parameter_of_class(SyntaxRef n, EntityIndex c)
+bool SemanticAnalysis::names_parameter_of_class(SyntaxRef n, sema::Class c)
 {
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -620,7 +620,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         friend_declarator && defining_class &&
         !entity_table[defining_class].details().size &&
         !names_dependent_entity(n.first_token(), n.end_token()) &&
-        names_parameter_of_class(n, defining_class);
+        names_parameter_of_class(n, class_of(defining_class));
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
          (noexcept_needs_complete_class(n) ||

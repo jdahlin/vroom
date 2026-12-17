@@ -36,7 +36,7 @@ namespace cplusplus
  * innermost enclosing namespace only, and with none the template is the
  * one of that name declared there later.  seq is the decl-specifier-seq.
  */
-AnalysisResult SemanticAnalysis::friend_class_template(EntityIndex c,
+AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
                                                        TemplateDeclaration n,
                                                        SyntaxElement seq)
 {
@@ -168,7 +168,7 @@ static SyntaxElement last_component(SyntaxElement nested, bool &earlier_id)
 /* template<...> friend class-key C<...>::identifier ; where C's arguments
    name no parameter of the head: the member class template of C */
 AnalysisResult
-SemanticAnalysis::friend_member_template(EntityIndex c, TemplateDeclaration n,
+SemanticAnalysis::friend_member_template(sema::Class c, TemplateDeclaration n,
                                          SyntaxElement elaborated)
 {
     VTRY_VALUE(ns,
@@ -205,7 +205,7 @@ SemanticAnalysis::friend_member_template(EntityIndex c, TemplateDeclaration n,
  * declared before in that scope; all its specializations are friends (/3).
  */
 AnalysisResult SemanticAnalysis::qualified_friend_class_template(
-    EntityIndex c, TemplateDeclaration n, SyntaxElement elaborated)
+    sema::Class c, TemplateDeclaration n, SyntaxElement elaborated)
 {
     if (!first_element(elaborated.elements(1))
              .is(SyntaxKind::NestedNameSpecifier))
@@ -292,7 +292,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
  * A<T>::B".
  */
 AnalysisResult
-SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
+SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
                                           SyntaxElement declaration,
                                           SyntaxElement id)
 {
@@ -527,10 +527,10 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
     if (member)
-        befriend(f.granting, member);
+        befriend(class_of(f.granting), member);
     if (member_class)
         befriend_by_name(
-            f.granting, s,
+            class_of(f.granting), s,
             tokens.identifier(first_element(f.member.elements(2)).token()));
 }
 
@@ -592,7 +592,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
         return overload_of_type(own_conversion_functions(s), type, cv, ref);
     EntityIndex member = 0;
     if (no_type)
-        return constructor_with_parameters(s, type);
+        return constructor_with_parameters(class_of(s), type);
     for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
          o && entity_table[o].kind == Entity::Kind::Function;
          o = entity_table[o].details().next_overload)
@@ -611,7 +611,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
    template parameter from an enclosing template" (by name: the
    specialization's arguments are bound to those names) */
 bool SemanticAnalysis::constraint_names_enclosing_parameter(
-    EntityIndex c, TemplateDeclaration n) const
+    sema::Class c, TemplateDeclaration n) const
 {
     OwnedArray<uint32_t> names;
     for (EntityIndex k = c; !is_namespace(k); k = entity_table[k].enclosing) {
@@ -698,7 +698,7 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
     return false;
 }
 
-AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
+AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                                                           TemplateDeclaration n,
                                                           SyntaxRef inner)
 {

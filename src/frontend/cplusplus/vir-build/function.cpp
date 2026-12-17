@@ -2013,7 +2013,7 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
        the C lowering's) */
     if (r.target == vir::Target::X8664linux && !result && align == 65536 &&
         size < uint64_t{1} << 28 && k.kind == Type::Kind::ClassType &&
-        a.passes_in_registers(k.entity)) {
+        a.passes_in_registers(a.class_of(k.entity))) {
         out.passing = {
             .kind = Passing::Kind::Memory, .size = size, .align = 32768};
         return true;
@@ -2028,7 +2028,8 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         out.scalar = Scalar::Ptr;
         return true;
     }
-    if (k.kind == Type::Kind::ClassType && !a.passes_in_registers(k.entity)) {
+    if (k.kind == Type::Kind::ClassType &&
+        !a.passes_in_registers(a.class_of(k.entity))) {
         /* [abi:calls]: a class non-trivial for the purposes of calls is
            passed by the address of a temporary, returned through it */
         out.indirect = true;

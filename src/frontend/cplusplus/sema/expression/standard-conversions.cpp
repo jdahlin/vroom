@@ -1220,8 +1220,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 entity_table[fp.entity].details().size &&
                 !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
                 base_step(fp.entity, tp.entity, ambiguous))
-                return pointer_to_base(at.first_token(), fp.entity, tp.entity,
-                                       to, m);
+                return pointer_to_base(at.first_token(), class_of(fp.entity),
+                                       class_of(tp.entity), to, m);
             /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D
                is a complete class type, can be converted to a prvalue of
                type "pointer to cv B", where B is a base class of D": a
@@ -1327,7 +1327,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             entity_table[source.entity].details().call_operator &&
             entity_table[entity_table[source.entity].details().call_operator]
                     .kind == Entity::Kind::TemplateEntity)
-            return generic_closure_conversion(source.entity, to, at, m);
+            return generic_closure_conversion(class_of(source.entity), to, at,
+                                              m);
         /* [conv]/1: no standard conversion takes another class type to a
            pointer; a class with conversion functions is not analysed here, and
            [over.best.ics]/4 leaves them to the

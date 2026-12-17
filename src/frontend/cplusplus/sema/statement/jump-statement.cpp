@@ -253,7 +253,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                 declares_move_constructor(
                     type_table[returns.unqualified()].entity) ||
                 /* (... or a conversion function with a ref-qualifier) */
-                !conversion_ignores_value_category(object.entity)) &&
+                !conversion_ignores_value_category(class_of(object.entity))) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == ValueCategory::Lvalue &&
@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
            analysed) */
         if (m.type.unqualified() == returns.unqualified())
             m.category = ValueCategory::Xvalue;
-        else if (!conversion_ignores_value_category(object.entity))
+        else if (!conversion_ignores_value_category(class_of(object.entity)))
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move that converts to another type");

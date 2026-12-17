@@ -326,7 +326,7 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             if (found.entity)
                 in = entity_table[found.entity].enclosing;
             if (in && entity_table[in].kind == Entity::Kind::ClassType) {
-                VTRY(declared, named_assignment_operators(in, e));
+                VTRY(declared, named_assignment_operators(class_of(in), e));
             }
         }
         return id_expression(function_name.id, m);

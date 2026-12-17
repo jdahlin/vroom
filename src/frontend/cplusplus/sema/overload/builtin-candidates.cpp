@@ -403,7 +403,7 @@ AnalysisResult SemanticAnalysis::builtin_candidates(
  * function".  [impl.clang] A conversion function template makes none.
  */
 AnalysisResult SemanticAnalysis::surrogate_candidates(
-    SyntaxRef n, EntityIndex c, OwnedArray<OverloadCandidate> &candidates)
+    SyntaxRef n, sema::Class c, OwnedArray<OverloadCandidate> &candidates)
 {
     OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(c, functions, templates))

@@ -776,7 +776,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         name = tokens.identifier(t);
     } else if (auto conversion =
                    first_element(n.elements(1)).conversion_function_id()) {
-        return qualified_conversion_function(n, conversion, scope.entity, m);
+        return qualified_conversion_function(n, conversion,
+                                             class_of(scope.entity), m);
     } else {
         return ill_formed(n,
                           "a qualified-id ending in neither an "
@@ -815,7 +816,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     }
     if (!is_namespace(c) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY(declared, named_assignment_operators(c, n));
+        VTRY(declared, named_assignment_operators(class_of(c), n));
     }
     LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
     if (!is_namespace(c) && entity_table[c].kind == Entity::Kind::ClassType) {
@@ -1317,7 +1318,7 @@ namespace cplusplus
  * call, [class.virtual]/16).
  */
 AnalysisResult SemanticAnalysis::qualified_conversion_function(
-    QualifiedId n, SyntaxElement conversion, EntityIndex c,
+    QualifiedId n, SyntaxElement conversion, sema::Class c,
     ExpressionMeaning &m)
 {
     if (is_namespace(c) || entity_table[c].kind != Entity::Kind::ClassType)

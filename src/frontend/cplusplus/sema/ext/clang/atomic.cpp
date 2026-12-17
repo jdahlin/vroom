@@ -66,7 +66,7 @@ AnalysisResult SemanticAnalysis::atomic_value_check(SyntaxRef n,
         return AnalysisResult::WellFormed;
     const EntityIndex c = record.entity;
     require_complete(c);
-    if (!class_trivially_copyable(c))
+    if (!class_trivially_copyable(class_of(c)))
         return ill_formed(n,
                           "_Atomic cannot be applied to a type which is not "
                           "trivially copyable",

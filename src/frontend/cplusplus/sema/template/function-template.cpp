@@ -45,9 +45,9 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     bool specifiers = first_element(definition.elements(lead))
                           .is(SyntaxKind::DeclSpecifierSeq);
     bool constructor =
-        member_of &&
-        declares_special_member(
-            member_of, first_element(definition.elements(lead + specifiers)));
+        member_of && declares_special_member(
+                         class_of(member_of),
+                         first_element(definition.elements(lead + specifiers)));
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     ScopedValue in_scope(current_scope, scope);

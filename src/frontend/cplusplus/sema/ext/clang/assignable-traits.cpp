@@ -196,7 +196,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             if (!u_reference)
                 for (EntityIndex k : constructors_of(uc))
                     if (entity_table[k].deleted &&
-                        copy_or_move_constructor(uc, k))
+                        copy_or_move_constructor(class_of(uc), k))
                         return not_supported_because(
                             n, "dcl.init.ref",
                             "a reference-temporary trait of a class with a "

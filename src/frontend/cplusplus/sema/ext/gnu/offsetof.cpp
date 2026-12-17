@@ -27,7 +27,7 @@ namespace cplusplus
 /* the member `name` of class c or of its base classes
    ([class.member.lookup]): added to found, its subobject's offset in c to
    offset.  False for a virtual base, whose offset is not one of the class */
-bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::offsetof_member(sema::Class c, uint32_t name,
                                        uint64_t at,
                                        OwnedArray<EntityIndex> &found,
                                        uint64_t &offset)
@@ -43,8 +43,8 @@ bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
         const Entity &b = entity_table[base_index];
         const struct Type &t = type_table[b.type.unqualified()];
         if (b.virtual_base || t.kind != Type::Kind::ClassType ||
-            !offsetof_member(t.entity, name, at + b.details().offset, found,
-                             offset))
+            !offsetof_member(class_of(t.entity), name, at + b.details().offset,
+                             found, offset))
             return false;
     }
     return true;
@@ -129,8 +129,9 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                               "ext.gnu");
         OwnedArray<EntityIndex> found;
         uint64_t base_offset = 0;
-        if (!offsetof_member(record.entity, tokens.identifier(c.token()), 0,
-                             found, base_offset) ||
+        if (!offsetof_member(class_of(record.entity),
+                             tokens.identifier(c.token()), 0, found,
+                             base_offset) ||
             found.size() != 1) {
             /* [impl.clang] a data member of a virtual base: "invalid
                application of 'offsetof' to a field of a virtual base" */

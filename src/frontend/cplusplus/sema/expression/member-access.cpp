@@ -1090,13 +1090,13 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     if (tokens.identifier(name) ==
         operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY_SET(r, named_assignment_operators(lookup_class, n));
+        VTRY_SET(r, named_assignment_operators(class_of(lookup_class), n));
     }
     bool ambiguous = false;
     EntityIndex e =
         class_member_lookup(lookup_class, tokens.identifier(name), ambiguous);
     if (ambiguous &&
-        proven_member_ambiguity(lookup_class, tokens.identifier(name),
+        proven_member_ambiguity(class_of(lookup_class), tokens.identifier(name),
                                 LookupFilter::Any))
         return ambiguous_member_name(name);
     if (ambiguous)
@@ -1426,7 +1426,7 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
  */
 /* [ext:microsoft_declspec] a property's get= or put= function named,
    one non-template function of its class (none otherwise) */
-EntityIndex SemanticAnalysis::property_accessor(EntityIndex c, uint32_t name)
+EntityIndex SemanticAnalysis::property_accessor(sema::Class c, uint32_t name)
 {
     if (!name)
         return {};
@@ -1508,8 +1508,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     }
     EntityIndex setter, getter;
     if (operand) {
-        setter = property_accessor(c, accessors.put);
-        getter = property_accessor(c, accessors.get);
+        setter = property_accessor(class_of(c), accessors.put);
+        getter = property_accessor(class_of(c), accessors.get);
     }
     if (operand && setter && w.op == Op::Equal) {
         property_write = PropertyWrite();
@@ -1574,7 +1574,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
                                  m);
     }
     if (read) {
-        getter = property_accessor(c, accessor);
+        getter = property_accessor(class_of(c), accessor);
         if (getter) {
             ExpressionMeaning object = m;
             OwnedArray<SyntaxElement> arguments;

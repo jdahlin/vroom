@@ -949,7 +949,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
             f = FundamentalType::UnsignedLongInt;
         if (class_object && generic_form) {
             EntityIndex c = type_table[pointee.unqualified()].entity;
-            if (!class_trivially_copyable(c))
+            if (!class_trivially_copyable(class_of(c)))
                 return not_supported_builtin(
                     n, "ext.gnu", called,
                     "on an object of a class that is not "
@@ -1165,7 +1165,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
         complete = declared.unqualified() == pointee.unqualified();
     }
     if (held.kind == Type::Kind::ClassType && !complete &&
-        !class_trivially_copyable(held.entity))
+        !class_trivially_copyable(class_of(held.entity)))
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "
                           "pointer to a trivially copyable type",
