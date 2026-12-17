@@ -7355,6 +7355,22 @@ bool Emitter::discard(SemanticIndex index)
     if (n.kind == SemanticNode::Kind::ThrowException)
         return throw_expression(n);
     if (n.category != ValueCategory::Prvalue) {
+        /* [impl.clang] a discarded name of a std::type_info object or of
+           an internal variable refers to it: clang emits it */
+        /* (not in an internal function, which may be dropped with its
+           reference) */
+        if (n.kind == SemanticNode::Kind::Entity &&
+            a.entity_table[r.function].linkage_of_name ==
+                Entity::Linkage::External) {
+            const Entity &named = a.entity_table[n.entity_a()];
+            if (named.kind == Entity::Kind::Variable && !named.automatic &&
+                (named.details().typeinfo_of ||
+                 named.linkage_of_name == Entity::Linkage::Internal)) {
+                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                if (symbol)
+                    r.unit.keep_symbol(symbol);
+            }
+        }
         /* an object of class or array type: its address is evaluated */
         Scalar kept = Scalar::I64;
         if (!scalar_of(n.type, kept)) {

@@ -169,6 +169,8 @@ class UnitServices
     /* the symbol of an entity the function refers to, none if it has no
        symbol */
     virtual SymbolIndex symbol_of(EntityIndex e) = 0;
+    /* a symbol the object holds though no code is left referring to it */
+    virtual void keep_symbol(SymbolIndex s) = 0;
     /* [msvc.member-pointers] the function a pointer to virtual member
        function f holds: the call through f's virtual table slot, defined
        here as a weak function; 0 if none */
