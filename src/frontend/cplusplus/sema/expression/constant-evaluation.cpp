@@ -2473,15 +2473,16 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
    undefined.  (A member of a base target has more than one subobject of
    would need the conversion's path: not followed) */
 Constness
-SemanticAnalysis::converted_member_class(EntityIndex target,
+SemanticAnalysis::converted_member_class(Optional<sema::Class> target,
                                          sema::Class member_class) const
 {
     if (!target || target == member_class)
         return Constness::Constant;
-    uint32_t below = base_subobjects(class_of(target), member_class);
+    uint32_t below = base_subobjects(class_of(index_of(target)), member_class);
     if (below > 1)
         return CONST_UNKNOWN;
-    if (below || base_subobjects(member_class, target))
+    if (below ||
+        base_subobjects(class_of(member_class), class_of(index_of(target))))
         return Constness::Constant;
     return CONST_NOT_CONSTANT_RULE;
 }
@@ -7103,7 +7104,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (!v.designator)
                 return Constness::Constant;
             return converted_member_class(
-                type_table[x.type.unqualified()].entity,
+                class_or_none(type_table[x.type.unqualified()].entity),
                 class_of(entity_table[v.designator].enclosing));
         }
         if (k == ConversionKind::MemberPointerQualification) {

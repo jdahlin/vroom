@@ -1460,13 +1460,15 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
    a complete class with no base, whose own conversion functions are no
    templates (one of a base, or a template's specialization, is not
    looked for) */
-bool SemanticAnalysis::friend_conversion_known(EntityIndex k) const
+bool SemanticAnalysis::friend_conversion_known(Optional<sema::Class> k) const
 {
-    if (!k || entity_table[k].kind != Entity::Kind::ClassType ||
-        !entity_table[k].defined || base_has_conversion_functions(class_of(k)))
+    if (!k || entity_table[index_of(k)].kind != Entity::Kind::ClassType ||
+        !entity_table[index_of(k)].defined ||
+        base_has_conversion_functions(class_of(index_of(k))))
         return false;
     bool templates = false;
-    for (EntityIndex o : overloads_of(own_conversion_functions(class_of(k))))
+    for (EntityIndex o :
+         overloads_of(own_conversion_functions(class_of(index_of(k)))))
         templates = templates || entity_table[o].kind != Entity::Kind::Function;
     return !templates;
 }
@@ -1496,8 +1498,8 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         return closure_member_friend(n, c, class_of(k));
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator ||
-        (m.conversion_function && !friend_conversion_known(k)) || m.aligned ||
-        m.gnu_flags || c_language ||
+        (m.conversion_function && !friend_conversion_known(class_or_none(k))) ||
+        m.aligned || m.gnu_flags || c_language ||
         entity_table[k].kind != Entity::Kind::ClassType ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(

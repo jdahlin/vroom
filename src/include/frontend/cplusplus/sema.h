@@ -7231,7 +7231,7 @@ class SemanticAnalysis
                                     SemanticIndex node) const;
     uint64_t complete_object_of(const ConstantEvaluation &state,
                                 const ConstantValue &p) const;
-    Constness converted_member_class(EntityIndex target,
+    Constness converted_member_class(Optional<sema::Class> target,
                                      sema::Class member_class) const;
     Constness complete_object_has_member(QualifiedType t,
                                          sema::Class target) const;
@@ -11012,7 +11012,8 @@ class SemanticAnalysis
        the lambda no parameter scope, numbered when the definition is
        inline (1), else unique to the translation unit (2); 0 for any other
        function */
-    uint8_t default_argument_closure_context(EntityIndex function) const;
+    uint8_t
+    default_argument_closure_context(Optional<sema::Function> function) const;
     bool specialization_visible(sema::FunctionOrVariable e) const;
     bool unit_local(sema::Declared e) const;
     bool unit_local_uncached(sema::Declared e) const;
@@ -11632,7 +11633,7 @@ class SemanticAnalysis
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
     EntityIndex own_conversion_functions(sema::Class c) const;
-    bool friend_conversion_known(EntityIndex k) const;
+    bool friend_conversion_known(Optional<sema::Class> k) const;
     bool conversion_ignores_value_category(sema::Class c) const;
     /* [class.conv.fct]/4, [over.match.conv]/1: the conversion functions of
        class c and of its bases that no conversion function to the same type

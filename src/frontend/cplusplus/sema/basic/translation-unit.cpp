@@ -187,12 +187,12 @@ bool SemanticAnalysis::unit_local(sema::Declared e) const
     return local;
 }
 
-uint8_t
-SemanticAnalysis::default_argument_closure_context(EntityIndex function) const
+uint8_t SemanticAnalysis::default_argument_closure_context(
+    Optional<sema::Function> function) const
 {
-    if (!function || !entity_table[function].instantiation)
+    if (!function || !entity_table[index_of(function)].instantiation)
         return 0;
-    EntityIndex pattern = specialized_template(function);
+    EntityIndex pattern = specialized_template(index_of(function));
     if (!pattern)
         return 0;
     Optional<sema::Scope> owner =

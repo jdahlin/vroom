@@ -286,9 +286,9 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                      &EntityDetails::default_argument_parameter,
                      default_parameter);
     if (default_parameter)
-        entity_table.set(entity_table[c],
-                         &EntityDetails::default_argument_definition,
-                         default_argument_closure_context(scope));
+        entity_table.set(
+            entity_table[c], &EntityDetails::default_argument_definition,
+            default_argument_closure_context(function_or_none(scope)));
     entity_table[c].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table.set(entity_table[c], &EntityDetails::lambda, n);
