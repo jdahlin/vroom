@@ -270,8 +270,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     bool in_class = member_of != EntityIndex{};
     ScopedValue<Optional<sema::Class>> member_specialization(defining_class,
                                                              defining_class);
-    ScopedValue<sema::Scope> member_scope(current_scope,
-                                          scope_at(current_scope));
+    ScopedValue<sema::Scope> member_scope(current_scope, current_scope);
 
     if (inner && (inner.is(SyntaxKind::SimpleDeclaration) || in_class)) {
         SyntaxRef only = sole_decl_specifier(inner);

@@ -2256,7 +2256,7 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
        linkage; [basic.link]/8: one of a block scope none */
     if (is_namespace(scope)) {
         entity_table[c].linkage_of_name = Entity::Linkage::External;
-        if (scope_at(scope).within_unnamed_namespace())
+        if (scope.within_unnamed_namespace())
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
     } else if (scope.class_scope()) {
         entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
@@ -2953,7 +2953,7 @@ bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
         return false;
     SyntaxElement constraint = clause.requires_clause().clause().constraint();
     const sema::Class c = class_of(entity_table[f].enclosing);
-    ScopedValue<sema::Scope> scope(current_scope, scope_at(c));
+    ScopedValue<sema::Scope> scope(current_scope, c);
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     declarator_this =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
@@ -4654,7 +4654,7 @@ AnalysisResult SemanticAnalysis::member_function_body(sema::Class c,
     current_declaration = definition;
     /* [basic.scope.class]/1: the declaration is in the class's scope, its
        names (a member type as the return type) found there */
-    AnalysisResult r = with_value(current_scope, scope_at(c), [&] {
+    AnalysisResult r = with_value(current_scope, c, [&] {
         return member_function_definition(c, definition);
     });
     return r;

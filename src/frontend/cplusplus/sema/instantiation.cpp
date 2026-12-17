@@ -2745,7 +2745,7 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     linkage_without_braces = false;
     linkage_direct_specifiers = false;
     argument_named = false;
-    current_scope = scope_at(scope);
+    current_scope = scope;
     current_declaration = declaration;
     lookup_horizon = horizon_of(declaration);
     defining_class = {};

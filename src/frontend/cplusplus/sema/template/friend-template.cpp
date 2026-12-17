@@ -499,7 +499,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
        as a member template's out-of-class definition does) */
     sema::Scope outer = scope_at(f.granting).innermost_namespace();
     if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
-        outer = scope_at(s);
+        outer = s;
     const sema::ScopeDeclaration scope = new_block_scope(outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
@@ -508,7 +508,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     EntityIndex member = 0;
     bool member_class = false;
     {
-        ScopedValue in_scope(current_scope, scope_at(scope));
+        ScopedValue in_scope(current_scope, scope);
         ScopedValue no_class(defining_class, {});
         ScopedValue declaration(current_declaration);
         ScopedValue cv(function_cv);

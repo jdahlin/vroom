@@ -687,7 +687,7 @@ void SemanticAnalysis::template_member_elaborated_classes(
                     skip = true;
             if (skip)
                 continue;
-            ScopedValue<sema::Scope> at(current_scope, scope_at(outer));
+            ScopedValue<sema::Scope> at(current_scope, outer);
             LookupResult found = lookup_unqualified(name, LookupFilter::Types);
             if (found.entity || found.unknown || found.ambiguous)
                 continue;

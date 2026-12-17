@@ -1697,7 +1697,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 !ctor.parameters())
                 continue;
             has_constructor = true;
-            current_scope = scope_at(param_scope);
+            current_scope = param_scope;
             defining_class = {};
             function_cv = cv_none;
             function_ref = RefQualifier::None;

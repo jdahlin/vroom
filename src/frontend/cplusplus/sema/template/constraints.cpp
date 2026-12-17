@@ -504,7 +504,7 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
     ScopedValue<TokenIndex> first_of_atom(atom_first, first_token(e));
     ScopedValue<TokenIndex> end_of_atom(atom_end, element_end(e));
     {
-        ScopedValue in_scope(current_scope, scope_at(scope));
+        ScopedValue in_scope(current_scope, scope);
         ScopedValue at_horizon(lookup_horizon, horizon);
         substituting++;
         /* [temp.constr.atomic]/3: its parameter mapping names a parameter
@@ -1610,8 +1610,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
             if (a.kind != TemplateArgument::KindT::Type ||
                 depends_on_template_parameter(a.type))
                 continue;
-            ScopedValue<sema::Scope> saved_scope(current_scope,
-                                                 scope_at(scope));
+            ScopedValue<sema::Scope> saved_scope(current_scope, scope);
             VTRY(checked,
                  type_constraint_satisfied(form.constraint, a.type, satisfied));
         }

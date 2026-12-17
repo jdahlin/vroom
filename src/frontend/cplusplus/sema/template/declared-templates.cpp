@@ -897,7 +897,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
         } else {
             /* the parameter's type, in the scope of those before it */
             EntityIndex saved = current_scope;
-            current_scope = scope_at(scope);
+            current_scope = scope;
             uint32_t pack_count = 0;
             bool expanded_pack =
                 form.pack &&
@@ -1559,7 +1559,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_in(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     sema::Scope saved_scope = current_scope;
-    current_scope = scope_at(scope);
+    current_scope = scope;
     AnalysisResult r = template_id_arguments(id, ct, arguments);
     current_scope = saved_scope;
     expressions.resize(expressions_before);
@@ -2733,7 +2733,7 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
         entity_table.make(Entity::Kind::TemplateEntity, name, outer);
     entity_table[t].template_record = TemplateRef::at(index);
     entity_table[t].linkage_of_name = Entity::Linkage::External;
-    if (scope_at(outer).within_unnamed_namespace())
+    if (outer.within_unnamed_namespace())
         entity_table[t].linkage_of_name = Entity::Linkage::Internal;
     entity_table.add_declaration(t, n);
     FunctionTemplate record;

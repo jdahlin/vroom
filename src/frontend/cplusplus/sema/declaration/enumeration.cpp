@@ -379,7 +379,7 @@ sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
     x.access = declaration_access;
     if (is_namespace(scope)) {
         x.linkage_of_name = Entity::Linkage::External;
-        if (scope_at(scope).within_unnamed_namespace())
+        if (scope.within_unnamed_namespace())
             x.linkage_of_name = Entity::Linkage::Internal;
     } else if (defining_class) {
         x.linkage_of_name =

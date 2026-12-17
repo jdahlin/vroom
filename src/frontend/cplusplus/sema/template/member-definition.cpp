@@ -1362,7 +1362,7 @@ AnalysisResult SemanticAnalysis::define_plain_member_template(
     SyntaxRef n, SyntaxRef definition, sema::Class c)
 {
     /* [class.mfct]/2: in a namespace scope enclosing the class definition */
-    if (!current_scope.encloses(scope_at(c.enclosing())))
+    if (!current_scope.encloses(c.enclosing()))
         return not_supported_because(n, "class.mfct",
                                      "a member template definition outside the "
                                      "class's enclosing namespaces");
@@ -2194,7 +2194,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
     size_t refusals_before = unsupported.size();
     OwnedArray<SyntaxRef> parameters;
     InstantiationContext context;
-    enter_instantiation(context, scope_at(c.enclosing()), declaration);
+    enter_instantiation(context, c.enclosing(), declaration);
     /* [temp.class.spec]/6: the head of a definition where a class encloses
        c (A<T>::C::B<U*>), as define_member_template_of's */
     if (entity_table[current_scope].kind == Entity::Kind::ClassType)
@@ -2211,7 +2211,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
                                              refusals_before);
     }
     uint32_t name = tokens.identifier(name_token);
-    current_scope = scope_at(c);
+    current_scope = c;
     /* [temp.class.spec]/5: a partial specialization of the member class
        template, X<U*>: declared in the specialization as one written in
        its class is */
@@ -2330,7 +2330,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     size_t refusals_before = unsupported.size();
     OwnedArray<SyntaxRef> parameters;
     InstantiationContext context;
-    enter_instantiation(context, scope_at(c.enclosing()), declaration);
+    enter_instantiation(context, c.enclosing(), declaration);
     /* [temp.mem]/1: the head of an out-of-class definition, also where a
        class encloses c (A::B::f) */
     template_member_scope = current_scope;
@@ -2346,7 +2346,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             return member_definition_unsupported(declaration, recorded,
                                                  refusals_before);
         }
-    current_scope = scope_at(c);
+    current_scope = c;
     uint32_t number = 0, first = 0;
     EntityIndex scope = 0;
     Specified s;

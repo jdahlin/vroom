@@ -1417,7 +1417,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     EntityIndex home = scope;
     if (!is_namespace(scope) &&
         entity_table[scope].kind != Entity::Kind::ClassType)
-        home = scope_at(scope).innermost_namespace();
+        home = scope.innermost_namespace();
     OwnedArray<EntityIndex> introduced;
     overload_set(prior, introduced);
     for (EntityIndex f : introduced)
@@ -2116,7 +2116,7 @@ EntityIndex SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
     const sema::ScopeDeclaration s = new_block_scope(current_scope);
     entity_table[s].conflicts = conflicts;
     entity_table[s].parameter_scope = parameters;
-    current_scope = scope_at(s);
+    current_scope = s;
     return s;
 }
 

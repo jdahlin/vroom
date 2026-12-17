@@ -247,7 +247,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
         if (p.specifier.dynamic_exception_specification()) {
             OwnedArray<uint32_t> types;
             {
-                ScopedValue in_class(current_scope, scope_at(c));
+                ScopedValue in_class(current_scope, c);
                 r = dynamic_exception_types(p.specifier, true, types);
             }
             result = worse(result, r);
@@ -257,7 +257,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
             continue;
         }
         {
-            ScopedValue in_class(current_scope, scope_at(c));
+            ScopedValue in_class(current_scope, c);
             DiagnosticsSuppressedIf hush(diagnostics, specialization);
             /* the parameters the specifier names ([basic.scope.param]) */
             ScopedValue outer(current_scope);

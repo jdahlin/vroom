@@ -50,7 +50,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
                          first_element(definition.elements(lead + specifiers)));
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    ScopedValue in_scope(current_scope, scope_at(scope));
+    ScopedValue in_scope(current_scope, scope);
     /* [class.access]/6: the types of a friend function template's
        declaration outside the class have the friend's access */
     ClassHeadContext head;

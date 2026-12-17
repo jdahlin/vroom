@@ -2035,7 +2035,7 @@ bool SemanticAnalysis::has_user_constructor_template(sema::Class c) const
 bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
 {
     /* std::initializer_list<E> itself: [dcl.init.list]/3.6 */
-    if (named(c, "initializer_list") && std_namespace(scope_at(c.enclosing())))
+    if (named(c, "initializer_list") && std_namespace(c.enclosing()))
         return true;
     bool initializer_list_constructor = false;
     for (sema::Function ctor : c.constructors()) {
@@ -2094,8 +2094,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* [dcl.init.list]/3.6: "Otherwise, if T is a specialization of
        std::initializer_list<E>, the object is constructed as described
        below" */
-    if (named(c, "initializer_list") &&
-        std_namespace(scope_at(c.enclosing()))) {
+    if (named(c, "initializer_list") && std_namespace(c.enclosing())) {
         if (!c.instantiated())
             return not_supported_because(
                 list, "dcl.init.list",

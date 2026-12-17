@@ -1965,7 +1965,7 @@ AnalysisResult SemanticAnalysis::friend_function_body(
     sema::Class c, FunctionDefinition definition, EntityIndex f)
 {
     current_declaration = definition;
-    ScopedValue in_class(current_scope, scope_at(c));
+    ScopedValue in_class(current_scope, c);
     ScopedValue<Optional<sema::Class>> grant_class(defining_class,
                                                    class_or_none(c));
     Specified s;
