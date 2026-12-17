@@ -486,7 +486,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
         return placeholder_constraint(at, named_concept, replacement);
     }
     if (!invented_parameter) {
-        invented_parameter = entity_table.make(Entity::Kind::TypedefName, 0, 0);
+        invented_parameter = new_typedef(0, 0);
         entity_table[invented_parameter].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::TemplateParameter,
                                  invented_parameter),

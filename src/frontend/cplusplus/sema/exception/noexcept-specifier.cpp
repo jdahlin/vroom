@@ -547,7 +547,7 @@ void SemanticAnalysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        EntityIndex e = entity_table.make(Entity::Kind::Variable, name, scope);
+        EntityIndex e = new_variable(name, scope);
         entity_table[e].type = parameter.type;
         entity_table[e].automatic = true;
         if (parameter.pack_name) {

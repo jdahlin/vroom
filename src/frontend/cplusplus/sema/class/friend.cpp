@@ -1120,7 +1120,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                 "a first declaration by friend with a type without linkage or "
                 "under Microsoft compatibility");
         /* /4: first declared here, it has the linkage of its namespace */
-        befriended = entity_table.make(Entity::Kind::Function, name, space);
+        befriended = new_function(name, space);
         Entity &made = entity_table[befriended];
         made.type = type;
         entity_table.set(made, &EntityDetails::implemented, m.implemented);
@@ -1197,8 +1197,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
                                  current_scope, lookup_horizon, satisfied));
     EntityIndex space = enclosing_namespace(c);
-    EntityIndex f = entity_table.make(Entity::Kind::Function,
-                                      tokens.identifier(m.id), space);
+    EntityIndex f = new_function(tokens.identifier(m.id), space);
     Entity &made = entity_table[f];
     made.type = type;
     entity_table.set(made, &EntityDetails::implemented, m.implemented);
@@ -1928,7 +1927,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
         if (entity_table[prior].kind == Entity::Kind::Function &&
             overload_with_parameters(prior, eq_type))
             return 0;
-    EntityIndex eq = entity_table.make(Entity::Kind::Function, eq_name, space);
+    EntityIndex eq = new_function(eq_name, space);
     Entity &made = entity_table[eq];
     made.type = eq_type;
     made.inline_ = true;

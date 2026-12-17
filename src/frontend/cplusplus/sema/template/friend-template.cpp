@@ -499,7 +499,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     EntityIndex outer = enclosing_namespace(f.granting);
     if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
         outer = s;
-    EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0, outer);
+    EntityIndex scope = new_block_scope(outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
     size_t issued = diagnostics.messages.size();

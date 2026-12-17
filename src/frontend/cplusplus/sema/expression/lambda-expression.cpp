@@ -365,7 +365,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        ([class.mfct.non-static]) if and only if the lambda-expression's
        parameter-declaration-clause is not followed by mutable." */
     uint32_t call_name = operator_name(PreprocessingOpOrPunc::LeftParenthesis);
-    EntityIndex f = entity_table.make(Entity::Kind::Function, call_name, c);
+    EntityIndex f = new_function(call_name, c);
     entity_table[f].type = type;
     entity_table[f].nonstatic_member = !l.static_;
     entity_table[f].member_cv = cv_const;
@@ -471,7 +471,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     AnalysisResult r =
         lambda_call_type(n, n.lambda_declarator(), l, type, parameters);
     uint32_t call_name = operator_name(PreprocessingOpOrPunc::LeftParenthesis);
-    EntityIndex f = entity_table.make(Entity::Kind::Function, call_name, c);
+    EntityIndex f = new_function(call_name, c);
     entity_table[f].type = type;
     entity_table[f].nonstatic_member = true;
     entity_table[f].member_cv = cv_const;

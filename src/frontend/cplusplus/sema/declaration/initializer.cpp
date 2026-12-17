@@ -2996,8 +2996,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     FunctionContext outer = std::move(function_state);
     EntityIndex outer_scope = current_scope;
     function_state = FunctionContext();
-    EntityIndex this_object_entity =
-        entity_table.make(Entity::Kind::Variable, 0, owner);
+    EntityIndex this_object_entity = new_variable(0, owner);
     entity_table[this_object_entity].type = QualifiedType::make(
         type_table.pointer_to(QualifiedType::make(
             entity_table[owner].type.unqualified(), cv_none)),

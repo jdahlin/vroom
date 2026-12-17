@@ -351,7 +351,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
                                            "a direct base class of a derived "
                                            "class more than once",
                                            "class.mi");
-        EntityIndex e = entity_table.make(Entity::Kind::Variable, 0, c);
+        EntityIndex e = new_variable(0, c);
         entity_table[e].type = entity_table[base].type;
         entity_table[e].nonstatic_member = true;
         entity_table[e].base_subobject = true;
@@ -418,7 +418,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
         EntityIndex v = direct[k];
         if (!v) {
             /* an indirect virtual base: a subobject entity of its own */
-            v = entity_table.make(Entity::Kind::Variable, 0, c);
+            v = new_variable(0, c);
             entity_table[v].type = entity_table[order[k]].type;
             entity_table[v].nonstatic_member = true;
             entity_table[v].base_subobject = true;

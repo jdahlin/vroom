@@ -182,7 +182,7 @@ EntityIndex SemanticAnalysis::declare_builtin(
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
 {
-    EntityIndex e = entity_table.make(Entity::Kind::Function, symbol, 0);
+    EntityIndex e = new_function(symbol, 0);
     entity_table[e].type = QualifiedType::make(
         type_table.function(result, parameters, variadic, non_throwing),
         cv_none);

@@ -101,7 +101,7 @@ EntityIndex SemanticAnalysis::declare_assignment(sema::Class c,
         type_table.lvalue_reference_to(QualifiedType::make(self, cv_none)),
         cv_none);
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-    EntityIndex e = entity_table.make(Entity::Kind::Function, name, c);
+    EntityIndex e = new_function(name, c);
     Entity &f = entity_table[e];
     f.type = QualifiedType::make(
         type_table.function(result, {&parameter, 1}, false), cv_none);

@@ -789,8 +789,7 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
     OwnedArray<SyntaxRef> inner;
     template_head_list(form.head, inner);
     auto own = function_templates.size();
-    EntityIndex inner_scope =
-        entity_table.make(Entity::Kind::BlockScope, 0, scope);
+    EntityIndex inner_scope = new_block_scope(scope);
     /* (a template parameter scope: the class an elaborated-type-specifier
        of an inner parameter declares is the enclosing namespace's,
        [basic.scope.pdecl]/7.2) */
@@ -889,7 +888,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
             set_template_parameter_entity(first + static_cast<uint32_t>(i), e);
             VTRY(rr, template_template_record(n, node, e, scope));
         } else if (form.type) {
-            e = entity_table.make(Entity::Kind::TypedefName, name, scope);
+            e = new_typedef(name, scope);
             entity_table[e].type = QualifiedType::make(
                 type_table.of_entity(Type::Kind::TemplateParameter, e),
                 cv_none);
@@ -1529,7 +1528,7 @@ AnalysisResult SemanticAnalysis::template_parameter_scope(
     uint32_t reserved, uint32_t &index, EntityIndex &scope, uint32_t &first)
 {
     index = function_templates.size();
-    scope = entity_table.make(Entity::Kind::BlockScope, 0, outer);
+    scope = new_block_scope(outer);
     entity_table[scope].template_scope = true;
     first = template_parameter_entities.size();
     return declare_template_parameters(n, parameters, scope, index, reserved);

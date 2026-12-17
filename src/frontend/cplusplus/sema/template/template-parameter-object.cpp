@@ -291,7 +291,7 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    EntityIndex e = entity_table.make(Entity::Kind::Variable, 0, {});
+    EntityIndex e = new_variable(0, {});
     Entity &x = entity_table[e];
     x.type = constant;
     x.constexpr_ = true;

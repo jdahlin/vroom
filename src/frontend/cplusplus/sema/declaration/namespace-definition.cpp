@@ -209,7 +209,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                     "that initially declared the namespace-name",
                     "namespace.def");
         } else {
-            e = entity_table.make(Entity::Kind::NamespaceEntity, x.name, scope);
+            e = new_namespace(x.name, scope);
             Entity &made = entity_table[e];
             made.inline_ = x.inline_;
             made.defined = true;

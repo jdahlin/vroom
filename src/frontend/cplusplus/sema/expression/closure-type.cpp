@@ -88,8 +88,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     static constexpr char invoke_spelling[] = "__invoke";
     uint32_t invoke_name =
         tokens.pp.identifier(invoke_spelling, sizeof invoke_spelling - 1) + 1;
-    EntityIndex invoke =
-        entity_table.make(Entity::Kind::Function, invoke_name, c);
+    EntityIndex invoke = new_function(invoke_name, c);
     entity_table[invoke].type = function_type;
     entity_table[invoke].inline_ = true;
     entity_table[invoke].defined = true;
@@ -101,8 +100,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     bool non_throwing = tokens.files.behavior.has(
         LanguageFeature::ExceptionSpecificationInType);
     uint32_t conversion_name = conversion_function_name();
-    EntityIndex conversion =
-        entity_table.make(Entity::Kind::Function, conversion_name, c);
+    EntityIndex conversion = new_function(conversion_name, c);
     entity_table[conversion].type = QualifiedType::make(
         type_table.function(pointer, {}, false, non_throwing), cv_none);
     entity_table[conversion].nonstatic_member = true;

@@ -82,7 +82,7 @@ void SemanticAnalysis::declare_implicit_allocation_function(
     bool allocation =
         kind == AllocationFunction::New || kind == AllocationFunction::NewArray;
     uint32_t name = allocation_function_name(kind);
-    EntityIndex e = entity_table.make(Entity::Kind::Function, name, 0);
+    EntityIndex e = new_function(name, 0);
     Entity &x = entity_table[e];
     /* [basic.stc.dynamic]/2: the deallocation functions are declared
        noexcept, part of their type since C++17 */

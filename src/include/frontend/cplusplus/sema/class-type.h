@@ -6,6 +6,8 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_CLASS_TYPE_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_CLASS_TYPE_H
 
+#include "frontend/cplusplus/sema/declared-type.h"
+
 namespace cplusplus::sema
 {
 
@@ -127,28 +129,14 @@ using BaseClasses = EntityRange<BaseClassSteps>;
  * base-specifier.  Only SemanticAnalysis::as_class and class_of make one, and
  * both check the entity's kind, so a function taking a Class checks nothing.
  */
-class Class
+class Class : public Declared
 {
   public:
     Class() = default;
-    EntityIndex index() const
-    {
-        return id;
-    }
-    /* a class is an entity wherever one is taken (the way back is
-       class_of, which checks) */
-    operator EntityIndex() const
-    {
-        return id;
-    }
     friend bool operator==(Class a, Class b)
     {
         return a.id == b.id;
     }
-    /* the entity's own facts (inline below) */
-    uint32_t name() const;
-    /* the class or namespace it is a member of */
-    EntityIndex enclosing() const;
     Entity::Linkage linkage_of_name() const;
     /* [temp.spec]: it was instantiated from a template */
     bool instantiated() const;
@@ -157,7 +145,6 @@ class Class
     Optional<const DynamicClass &> dynamic_record() const;
     /* false for one given up after an error */
     bool declared() const;
-    bool defined() const;
     /* [class.mem]/6: defined, with its size known */
     bool complete() const;
     uint64_t size() const;
@@ -213,13 +200,7 @@ class Class
   private:
     friend class cplusplus::SemanticAnalysis;
     friend struct BaseClassSteps;
-    Class(const SemanticAnalysis &context, EntityIndex cls)
-        : analysis(&context), id(cls)
-    {
-    }
-    const Entity &entity() const;
-    const SemanticAnalysis *analysis{};
-    EntityIndex id;
+    using Declared::Declared;
 };
 
 } // namespace cplusplus::sema

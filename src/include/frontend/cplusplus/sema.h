@@ -2880,6 +2880,22 @@ class SemanticAnalysis
     Optional<sema::Class> as_class(EntityIndex e) const;
     /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
+    /* the other handles (sema/declared-type.h) */
+    Optional<sema::Function> as_function(EntityIndex e) const;
+    sema::Function function_of(EntityIndex e) const;
+    Optional<sema::Variable> as_variable(EntityIndex e) const;
+    sema::Variable variable_of(EntityIndex e) const;
+    Optional<sema::Field> as_field(EntityIndex e) const;
+    sema::Field field_of(EntityIndex e) const;
+    Optional<sema::Typedef> as_typedef(EntityIndex e) const;
+    sema::Typedef typedef_of(EntityIndex e) const;
+    Optional<sema::Namespace> as_namespace(EntityIndex e) const;
+    sema::Namespace namespace_of(EntityIndex e) const;
+    sema::Function new_function(uint32_t name, EntityIndex scope);
+    sema::Variable new_variable(uint32_t name, EntityIndex scope);
+    sema::Typedef new_typedef(uint32_t name, EntityIndex scope);
+    sema::Namespace new_namespace(uint32_t name, EntityIndex scope);
+    sema::Scope new_block_scope(EntityIndex outer);
     /* none for EntityIndex{} */
     /* gives c up after an error: it is no longer declared() */
     void abandon(sema::Class c);
@@ -12215,3 +12231,4 @@ struct AbiNames {
 
 /* sema::Class is complete wherever the analysis is: its functions take it */
 #include "frontend/cplusplus/sema/class.h"
+#include "frontend/cplusplus/sema/declared.h"

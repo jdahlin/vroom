@@ -2393,8 +2393,7 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
             declaration, "temp.inst",
             "a member function template definition whose inline or constexpr "
             "differs from its declaration");
-    EntityIndex e =
-        entity_table.make(Entity::Kind::Function, t.name, t.enclosing);
+    EntityIndex e = new_function(t.name, t.enclosing);
     entity_table[e].type = type;
     /* [temp.inst]/15: the specification its declarator's substitution
        gave */
@@ -2490,8 +2489,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
             declaration, "temp.inst",
             "a variable template definition declared extern or typedef, or "
             "differing in constexpr");
-    EntityIndex e =
-        entity_table.make(Entity::Kind::Variable, t.name, t.enclosing);
+    EntityIndex e = new_variable(t.name, t.enclosing);
     entity_table[e].type = type;
     entity_table[e].linkage_of_name = t.linkage_of_name;
     if (s.static_ || type_without_external_linkage(type))

@@ -377,7 +377,7 @@ EntityIndex SemanticAnalysis::typeid_object(QualifiedType type,
     for (EntityIndex e : typeid_objects)
         if (entity_table[e].details().typeinfo_of == named)
             return e;
-    EntityIndex e = entity_table.make(Entity::Kind::Variable, 0, {});
+    EntityIndex e = new_variable(0, {});
     entity_table[e].type =
         QualifiedType::make(entity_table[info].type.unqualified(), cv_const);
     entity_table.set(entity_table[e], &EntityDetails::typeinfo_of, named);
@@ -1653,8 +1653,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         RefQualifier saved_ref = function_ref;
         OwnedArray<ParameterMeaning> saved_params =
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
-        EntityIndex param_scope =
-            entity_table.make(Entity::Kind::BlockScope, 0, outer_scope);
+        EntityIndex param_scope = new_block_scope(outer_scope);
         for (EntityIndex parameter : template_parameters_of(ct_rec)) {
             EntityIndex pe = parameter;
             if (entity_table[pe].name)

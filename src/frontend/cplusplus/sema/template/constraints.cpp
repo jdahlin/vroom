@@ -92,8 +92,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
         any = any || f;
     if (any) {
         const FunctionTemplate c = function_templates[ct];
-        EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
-                                              entity_table[c.entity].enclosing);
+        EntityIndex scope = new_block_scope(entity_table[c.entity].enclosing);
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
             EntityIndex p = template_parameters_of(c)[i];
@@ -387,8 +386,7 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
     ClassMatchingScope in_progress(concepts_in_progress, ct,
                                    {arguments.begin(), arguments.size()});
     const FunctionTemplate c = function_templates[ct];
-    EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
-                                          entity_table[c.entity].enclosing);
+    EntityIndex scope = new_block_scope(entity_table[c.entity].enclosing);
     for (uint32_t i = 0; i < c.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(c)[i],
                                arguments[i]);
@@ -873,8 +871,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                     stand = o;
             if (!stand.parameter) {
                 stand.parameter = pe;
-                stand.stand_in =
-                    entity_table.make(Entity::Kind::TypedefName, 0, 0);
+                stand.stand_in = new_typedef(0, 0);
                 entity_table[stand.stand_in].value = entity_table[pe].value;
                 stand.type = type_table.of_entity(Type::Kind::TemplateParameter,
                                                   stand.stand_in);
@@ -916,8 +913,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
         }
         if (!rebind_scope)
             rebind_scope = open_scope({}, true);
-        EntityIndex shadow =
-            entity_table.make(Entity::Kind::TypedefName, name, rebind_scope);
+        EntityIndex shadow = new_typedef(name, rebind_scope);
         entity_table[shadow].type = type;
         entity_table.bind(rebind_scope, name, shadow);
     }
@@ -1564,8 +1560,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
 {
     satisfied = true;
     const struct FunctionTemplate ft = function_templates[function_template];
-    EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
-                                          entity_table[ft.entity].enclosing);
+    EntityIndex scope = new_block_scope(entity_table[ft.entity].enclosing);
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(ft)[i], values[i]);
     const struct Type function =

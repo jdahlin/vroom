@@ -184,7 +184,7 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
                                       scope);
                 entity_table[e].value = x.value;
             } else if (x.kind == TemplateArgument::KindT::Type) {
-                e = entity_table.make(Entity::Kind::TypedefName, name, scope);
+                e = new_typedef(name, scope);
             } else if (x.kind == TemplateArgument::KindT::TemplateName &&
                        x.template_entity) {
                 elements.append(x.template_entity);
@@ -247,7 +247,7 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
         e = entity_table.make(value_argument_entity_kind(a.type), name, scope);
         entity_table[e].value = a.value;
     } else {
-        e = entity_table.make(Entity::Kind::TypedefName, name, scope);
+        e = new_typedef(name, scope);
     }
     entity_table[e].type = a.type;
     entity_table[e].defined = true;
@@ -326,7 +326,7 @@ EntityIndex SemanticAnalysis::argument_scope(
             return argument_scopes[found - 1].scope;
         }
     }
-    EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0, outer);
+    EntityIndex scope = new_block_scope(outer);
     for (uint32_t i = 0; i < count; i++) {
         EntityIndex parameter = template_parameter_entities[first + i];
         if (!forwarded.empty() && forwarded[i]) {

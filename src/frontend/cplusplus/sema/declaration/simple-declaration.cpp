@@ -286,7 +286,7 @@ EntityIndex SemanticAnalysis::make_typedef_name(EntityIndex scope,
                                                 uint32_t name,
                                                 QualifiedType type)
 {
-    EntityIndex e = entity_table.make(Entity::Kind::TypedefName, name, scope);
+    EntityIndex e = new_typedef(name, scope);
     entity_table[e].type = type;
     entity_table[e].defined = true;
     entity_table.bind(scope, name, e);

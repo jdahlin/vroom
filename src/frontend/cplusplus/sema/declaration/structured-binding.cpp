@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
                                                   bool named, InitForm form,
                                                   EntityIndex &v)
 {
-    v = entity_table.make(Entity::Kind::Variable, 0, current_scope);
+    v = new_variable(0, current_scope);
     entity_table[v].defined = true;
     entity_table[v].automatic = binding_storage == Entity::Linkage::None;
     if (is_namespace(current_scope))

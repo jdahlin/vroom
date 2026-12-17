@@ -312,7 +312,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
                 break;
         }
     }
-    EntityIndex e = entity_table.make(Entity::Kind::Variable, symbol_name, c);
+    EntityIndex e = new_variable(symbol_name, c);
     /* [impl.defects] const union { ... }; as a member: the members are
        taken as not const, so that only a program assigning one, ill-formed,
        is told apart (and an overload on a non-const reference to one) */
@@ -4196,7 +4196,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "be declared const, volatile, or "
                                        "const volatile",
                                        "class.static.mfct");
-        e = entity_table.make(Entity::Kind::Function, name, c);
+        e = new_function(name, c);
         entity_table[e].type = type;
         entity_table[e].exceptions =
             resolved_exceptions(m.exceptions, type, m.gnu_flags);
@@ -4339,7 +4339,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             return not_supported_because(
                 declaration, "class.static.data",
                 "a static data member of abstract class type");
-        e = entity_table.make(Entity::Kind::Variable, name, c);
+        e = new_variable(name, c);
         entity_table[e].type = type;
         /* [class.static.data]/1: "A static data member is not part of the
            subobjects of a class." */
@@ -4915,7 +4915,7 @@ EntityIndex SemanticAnalysis::implicit_member_equality(sema::Class c,
         QualifiedType::make(type_table.fundamental(FundamentalType::Bool),
                             cv_none),
         {params.data(), params.size()}, false);
-    EntityIndex eq = entity_table.make(Entity::Kind::Function, eq_name, c);
+    EntityIndex eq = new_function(eq_name, c);
     entity_table.bind(c, eq_name, eq);
     entity_table[eq].type = QualifiedType::make(eq_type, cv_none);
     entity_table[eq].nonstatic_member = true;

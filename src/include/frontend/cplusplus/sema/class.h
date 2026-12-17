@@ -10,14 +10,6 @@
 namespace cplusplus::sema
 {
 
-inline const Entity &Class::entity() const
-{
-    return analysis->entity_table[id];
-}
-inline bool Class::defined() const
-{
-    return entity().defined;
-}
 inline bool Class::complete() const
 {
     return size() != 0;
@@ -108,14 +100,6 @@ inline VirtualBases Class::virtual_bases() const
     const EntityDetails &d = entity().details();
     return {*analysis, d.first_virtual_base,
             d.first_virtual_base + d.virtual_base_count};
-}
-inline uint32_t Class::name() const
-{
-    return entity().name;
-}
-inline EntityIndex Class::enclosing() const
-{
-    return entity().enclosing;
 }
 inline Entity::Linkage Class::linkage_of_name() const
 {

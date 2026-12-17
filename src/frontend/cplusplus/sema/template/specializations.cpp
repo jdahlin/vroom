@@ -1117,7 +1117,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     EntityIndex scope = entity_table[ft.entity].enclosing;
     if (ft.friend_class)
         scope = ft.friend_class;
-    record.scope = entity_table.make(Entity::Kind::BlockScope, 0, scope);
+    record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
         bind_template_argument(record.scope, parameter, arguments[i]);

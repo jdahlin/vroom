@@ -1290,7 +1290,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr constructor or destructor of "
                                      "a class with virtual bases");
-    EntityIndex e = entity_table.make(Entity::Kind::Function, c.name(), c);
+    EntityIndex e = new_function(c.name(), c);
     Entity &x = entity_table[e];
     x.type = type;
     x.trailing_requires = trailing_requires;
@@ -3942,8 +3942,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                     v, {parameters.data(), base_type.parameter_count},
                     base_type.variadic, base_type.non_throwing),
                 cv_none);
-            EntityIndex e =
-                entity_table.make(Entity::Kind::Function, c.name(), c);
+            EntityIndex e = new_function(c.name(), c);
             Entity &f = entity_table[e];
             f.type = type;
             f.nonstatic_member = true;
@@ -4015,7 +4014,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
             chosen = s.constructor;
             return AnalysisResult::WellFormed;
         }
-    EntityIndex e = entity_table.make(Entity::Kind::Function, c.name(), c);
+    EntityIndex e = new_function(c.name(), c);
     const Entity from = entity_table[inner];
     Entity &f = entity_table[e];
     f.type = from.type;
@@ -4178,7 +4177,7 @@ EntityIndex SemanticAnalysis::declare_implicit(sema::Class c,
     QualifiedType type = QualifiedType::make(
         type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
-    EntityIndex e = entity_table.make(Entity::Kind::Function, c.name(), c);
+    EntityIndex e = new_function(c.name(), c);
     Entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
