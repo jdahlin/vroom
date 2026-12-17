@@ -1,50 +1,94 @@
 /* cxx-token-test: pp::cxx_token_next's tokens of a source in memory */
+#include <array>
 #include <stdio.h>
 #include <string.h>
 
 #include "frontend/pp/cxx.h"
 
+/* each token as used (line:column) and as written */
+static int locations(pp::Opts o)
+{
+    static constexpr const char *source = "#define M(a) a+__LINE__\n"
+                                 "  M(x) y\n";
+    static constexpr const char *expected =
+        "x 2:5 2:5 + 2:6 1:15 2 2:6 - y 2:8 2:8 ";
+    o.main_src = source;
+    o.main_len = strlen(source);
+    pp::Context *p = pp::pp_open(&o);
+    if (!p)
+        return 2;
+    std::array<char, 1024> out{};
+    size_t n = 0;
+    for (;;) {
+        pp::CxxToken t{};
+        pp::cxx_token_next(p, &t);
+        if (t.token.kind == lex::LexTokenEof)
+            break;
+        const char *name = nullptr;
+        uint32_t length = 0, line = 0, column = 0;
+        uint32_t written = pp::cxx_spelling_location(p, &t);
+        pp::location_describe(p, t.token.loc, &name, &length, &line, &column);
+        n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n,
+                                          "%.*s %u:%u ",
+                                          static_cast<int>(t.token.len),
+                                          t.token.s, line, column));
+        if (written) {
+            pp::location_describe(p, written, &name, &length, &line, &column);
+            n += static_cast<size_t>(
+                snprintf(out.data() + n, out.size() - n, "%u:%u ", line, column));
+        } else {
+            n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n, "- "));
+        }
+    }
+    pp::pp_close(p);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
+        return 1;
+    }
+    return 0;
+}
+
 int main()
 {
-    static const char source[] =
+    static constexpr const char *source =
         "#define CMP(a, b) a<=>b\n"
         "CMP(x, y) x.*p a->*b a<=>b a<= >b . * v<::n> v<:::n>\n"
         "\"a\"s 'c'_x \"%\"PRIu L\"w\"_w\n";
     /* a token a word: its spelling, then what kind does not say */
-    static const char expected[] =
+    static constexpr const char *expected =
         "x <=>(1) y x .*(2) p a ->*(3) b a <=>(1) b a <= > b . * v < :: n > "
         "v <: :: n > \"a\"s[1] 'c'_x[2] \"%\" PRIu L\"w\"_w[2] ";
     pp::Opts o = {};
     o.main = "cxx-token-test.cpp";
     o.main_src = source;
-    o.main_len = sizeof source - 1;
+    o.main_len = strlen(source);
     o.predef = "";
     o.cxx = 20;
     pp::Context *p = pp::pp_open(&o);
     if (!p)
         return 2;
-    char out[1024];
+    std::array<char, 1024> out{};
     size_t n = 0;
     for (;;) {
-        pp::CxxToken t;
+        pp::CxxToken t{};
         pp::cxx_token_next(p, &t);
         if (t.token.kind == lex::LexTokenEof)
             break;
-        n += static_cast<size_t>(snprintf(out + n, sizeof out - n, "%.*s",
+        n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n, "%.*s",
                                           static_cast<int>(t.token.len),
                                           t.token.s));
         if (t.punct != pp::CxxPunct::None)
-            n += static_cast<size_t>(snprintf(out + n, sizeof out - n, "(%d)",
+            n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n, "(%d)",
                                               static_cast<int>(t.punct)));
         if (t.suffix_length)
             n += static_cast<size_t>(
-                snprintf(out + n, sizeof out - n, "[%u]", t.suffix_length));
-        n += static_cast<size_t>(snprintf(out + n, sizeof out - n, " "));
+                snprintf(out.data() + n, out.size() - n, "[%u]", t.suffix_length));
+        n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n, " "));
     }
     pp::pp_close(p);
-    if (strcmp(out, expected)) {
-        fprintf(stderr, "got:      %s\nexpected: %s\n", out, expected);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
         return 1;
     }
-    return 0;
+    return locations(o);
 }

@@ -27,6 +27,16 @@ struct CxxToken {
    translation unit */
 void cxx_token_next(pp::Context *p, pp::CxxToken *t);
 
+/*
+ * Where t's characters are written.  t.token.loc is where the token appears,
+ * which for one of a macro's body is where the macro was used (a
+ * function-like macro: its closing parenthesis, not its name); this is in the
+ * macro's definition or argument.  0: nowhere (#x, a##b, __LINE__), or in a
+ * definition shared from another translation unit.  Call it before the next
+ * token is asked for.
+ */
+uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t);
+
 } // namespace pp
 
 #endif

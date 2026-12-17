@@ -5,6 +5,7 @@
  * So the look ahead crosses no new-line, and no directive runs early.
  */
 #include <string.h>
+#include <bit>
 #include "frontend/pp/cxx.h"
 #include "pp-internal.h"
 
@@ -113,6 +114,21 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
         return;
     t->suffix_length = n->len;
     pp::cxx_join(p, k);
+}
+
+uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t)
+{
+    auto s = std::bit_cast<uintptr_t>(t->token.s);
+
+    for (uint32_t i = 0; i < p->file_count; i++) {
+        const pp::FileEntry *e = &p->files[i];
+        /* addresses as numbers: s may be in no file's text */
+        auto src = std::bit_cast<uintptr_t>(e->lex_file->src);
+
+        if (s >= src && s < src + e->lex_file->size)
+            return e->location_base + static_cast<uint32_t>(s - src);
+    }
+    return 0;
 }
 
 } // namespace pp

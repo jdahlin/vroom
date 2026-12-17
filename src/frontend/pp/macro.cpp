@@ -295,7 +295,10 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                              z); /* the same definition, built by another TU */
             m = n;
         } else {
-            m = pp::macro_canonical_get(n);
+            /* C++ keeps its own, whose text says where a token is written
+               (cxx_spelling_location) */
+            if (!p->options->cxx)
+                m = pp::macro_canonical_get(n);
             if (!m)
                 m = n;
         }
