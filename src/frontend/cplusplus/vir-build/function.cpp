@@ -7370,6 +7370,13 @@ bool Emitter::discard(SemanticIndex index)
                 if (symbol)
                     r.unit.keep_symbol(symbol);
             }
+            /* (and a function template's specialization, used, is
+               defined) */
+            if (named.kind == Entity::Kind::Function && named.instantiation) {
+                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                if (symbol)
+                    r.unit.keep_symbol(symbol);
+            }
         }
         /* an object of class or array type: its address is evaluated */
         Scalar kept = Scalar::I64;
