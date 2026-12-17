@@ -1264,7 +1264,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         default:
             break;
         }
-        if (conversion_type)
+        /* [impl.clang] an operator declared ill-formed is none: clang
+           drops it from overload resolution */
+        if (conversion_type || hold_ill_formed)
             continue;
         operators_held = true;
         if (t + 1 < end &&

@@ -39277,6 +39277,9 @@ D	3:8	double (double, double)
 D	10:5	int ()
 D	13:7	int
 D	14:7	int
+E	13:12-13:17	prvalue	int
+E	13:16-13:17	prvalue	int	1
+E	14:12-14:17	prvalue	int
 @	CXX/expr/p8.cpp	-std=gnu++17
 D	4:5	int
 D	5:20	const volatile int

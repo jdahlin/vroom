@@ -62,7 +62,6 @@ verdict CXX/expr/expr.prim/expr.prim.general/p12-0x.cpp -std=c++11: ill-formed f
 verdict CXX/expr/expr.prim/expr.prim.lambda/p23.cpp -std=c++1y -Wno-c++2a-extensions: ill-formed for us, accepted by clang: line 90 (1 declarations)
 verdict CXX/expr/expr.prim/expr.prim.lambda/p23.cpp -std=c++2a: ill-formed for us, accepted by clang: line 90 (1 declarations)
 verdict CXX/expr/expr.prim/expr.prim.req/equivalence.cpp -std=c++2a: ill-formed for us, accepted by clang: line 16 (6 declarations)
-verdict CXX/expr/p3.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 10 (1 declarations)
 verdict CXX/special/class.copy/p12-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 56 (4 declarations)
 verdict CXX/special/class.copy/p25-0x.cpp -std=c++11 -Wno-deprecated-builtins -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 87 (5 declarations)
 verdict CXX/special/class.ctor/p5-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: ill-formed for us, accepted by clang: line 47 (1 declarations)
