@@ -441,7 +441,7 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         if (!declaring)
             continue;
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
-        if (!found.found_in || is_namespace(found.found_in))
+        if (found.found_in.namespace_scope())
             return true;
         if (found.found_in != scope_of(defining_class))
             continue;

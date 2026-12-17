@@ -3990,7 +3990,7 @@ class SemanticAnalysis
         /* ... or its namespace (0: the global one): a member of it
            declared again outside it ([namespace.memdef]/2) */
         bool qualified_namespace = false;
-        EntityIndex namespace_qualifier = 0;
+        sema::Scope namespace_qualifier;
         /* [dcl.align]/1: an alignas after the declarator-id appertains to
            the entity; declare_with_initializer allows it (alignas_allowed)
            and checks what it appertains to (alignas_suffix) */
@@ -4118,7 +4118,7 @@ class SemanticAnalysis
         EntityIndex entity = 0;
         /* the scope the name was found bound in: a using-declaration's,
            not the scope of the entity it names */
-        EntityIndex found_in = 0;
+        sema::Scope found_in;
         /* a declaration analysis did not follow has the name (hold_names),
            or the declarations found are functions of more than one
            namespace (an overload set): nothing is concluded */

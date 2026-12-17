@@ -1992,7 +1992,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     defining_class = {};
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
-        m.namespace_qualifier = scope.entity;
+        m.namespace_qualifier = scope_at(scope.entity);
         return AnalysisResult::WellFormed;
     }
     require_complete(scope.entity);
@@ -2419,7 +2419,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             entity_table[scope_before].enclosing = m.namespace_qualifier;
             current_scope = scope_at(scope_before);
         } else
-            current_scope = scope_at(m.namespace_qualifier);
+            current_scope = m.namespace_qualifier;
     } else if (auto u = qualified.destructor_type_id()) {
         /* [class.dtor]/1: ~ class-name, in its class */
         SyntaxElement class_id;

@@ -523,7 +523,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            outside the space), is not considered by the lookup either */
         bool outside = is_namespace(found.found_in) &&
                        found.found_in != space &&
-                       !scope_at(space).encloses(scope_at(found.found_in));
+                       !scope_at(space).encloses(found.found_in);
         /* the scopes lookup considers: the innermost enclosing namespace
            (or block, /11) and the classes inside it, c and those around
            c (friend class Nested; names c's own member class) */
@@ -534,7 +534,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            using-directive of the space (or inside it), appears as if its
            names were the space's own: found by the lookup */
         if (is_namespace(found.found_in) && found.found_in != space &&
-            scope_at(space).encloses(scope_at(found.found_in)) &&
+            scope_at(space).encloses(found.found_in) &&
             x.enclosing == found.found_in)
             considered = true;
         /* ... a base's injected-class-name is a member of those classes

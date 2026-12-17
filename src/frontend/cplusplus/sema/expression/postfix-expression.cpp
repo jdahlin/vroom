@@ -2291,7 +2291,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 }
                 for (EntityIndex o = x.entity; o && !first_early;
                      o = entity_table[o].details().next_overload)
-                    if (!declared_past_horizon(o, scope_at(x.found_in)))
+                    if (!declared_past_horizon(o, x.found_in))
                         first_early = o;
             }
             if (!held.empty()) {

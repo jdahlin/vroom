@@ -293,7 +293,7 @@ void SemanticAnalysis::found_also(LookupResult &r, EntityIndex e,
     }
     if (!r.entity) {
         r.entity = e;
-        r.found_in = in;
+        r.found_in = scope_at(in);
         return;
     }
     if (r.entity == e)
@@ -316,7 +316,7 @@ void SemanticAnalysis::found_also(LookupResult &r, EntityIndex e,
             if (entity_table[r.entity].kind == Entity::Kind::TypedefName &&
                 entity_table[e].kind != Entity::Kind::TypedefName) {
                 r.entity = e;
-                r.found_in = in;
+                r.found_in = scope_at(in);
             }
             return;
         }
@@ -669,7 +669,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
            lookup at the point of instantiation decides (when no enclosing
            namespace declares the name, which the definition's lookup
            would find instead) */
-        bool outer = declared_around(scope_at(r.found_in), name);
+        bool outer = declared_around(r.found_in, name);
         if (late && !early && !functions &&
             entity_table[r.entity].kind == Entity::Kind::ClassType &&
             named_by_elaborated_specifier(name, lookup_horizon))
@@ -677,7 +677,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
         if (late && !early && functions && !outer && !r.unknown &&
             !r.ambiguous) {
             r.entity = 0;
-            r.found_in = 0;
+            r.found_in = scope_at(0);
             horizon_hidden++;
         } else if (late) {
             if (early && functions && collected_names && !r.unknown &&

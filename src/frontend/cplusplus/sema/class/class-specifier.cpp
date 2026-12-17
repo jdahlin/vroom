@@ -797,7 +797,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (friend_introduced &&
                 current_scope.encloses(scope_at(q.entity))) {
                 found.entity = {};
-                found.found_in = q.entity;
+                found.found_in = scope_at(q.entity);
             }
             /* [ext:using-declared class] [impl.clang]: one a
                using-declaration binds in the nominated namespace is defined
@@ -812,7 +812,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 current_scope.encloses(
                     scope_at(entity_table[found.entity].enclosing)))
                 nominated = found.found_in =
-                    entity_table[found.entity].enclosing;
+                    scope_at(entity_table[found.entity].enclosing);
             if (friend_introduced &&
                 current_scope.encloses(scope_at(q.entity))) {
                 scope = q.entity;
@@ -846,7 +846,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 if (directly && current_scope == found.found_in) {
                     VTRY(r, extra_qualification(head_name));
                 } else if (directly &&
-                           !current_scope.encloses(scope_at(found.found_in))) {
+                           !current_scope.encloses(found.found_in)) {
                     /* [class.pre]/3: "the class-specifier shall appear in a
                        namespace enclosing the previous declaration" */
                     return ill_formed_at_token(head_name,
@@ -867,7 +867,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                         "nominated namespace",
                         "class.pre");
                 } else if (!directly ||
-                           !current_scope.encloses(scope_at(found.found_in))) {
+                           !current_scope.encloses(found.found_in)) {
                     entity_table[found.entity].kind = Entity::Kind::None;
                     note_held(found.entity);
                     entity_table.set(entity_table[found.entity],
