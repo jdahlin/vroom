@@ -1159,7 +1159,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool final_ = name && at_word("final") &&
                   (at(PreprocessingOpOrPunc::LeftBrace, 1) ||
                    at(PreprocessingOpOrPunc::Colon, 1));
-    bool definition = !facts.type_specifier_seq &&
+    bool definition = (!facts.type_specifier_seq || facts.definitions_parsed) &&
                       (final_ || at(PreprocessingOpOrPunc::LeftBrace) ||
                        at(PreprocessingOpOrPunc::Colon));
     if (definition) {
