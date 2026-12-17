@@ -3976,16 +3976,23 @@ AnalysisResult SemanticAnalysis::member_declarator(
         /* [dcl.spec.auto]/6: the subclause lists where a placeholder type may
            appear: a non-static data member is none of them
            ("'auto' not allowed in non-static struct member") */
-        if (!is_static)
-            return ill_formed_at_token(m.id,
-                                       "a placeholder type is not allowed in "
-                                       "a non-static data member",
-                                       "dcl.spec.auto");
+        if (!is_static) {
+            AnalysisResult checked =
+                access_error(m.id,
+                             "a placeholder type is not allowed in a "
+                             "non-static data member",
+                             "dcl.spec.auto");
+            if (checked != AnalysisResult::WellFormed)
+                return checked;
+            /* ([impl.clang] the member stays, of type int) */
+            type = QualifiedType::make(
+                type_table.fundamental(FundamentalType::Int), cv_none);
+        }
         /* [dcl.spec.auto]/4 with [dcl.type.auto.deduct]: the type is
            deduced from the initializer, and a declaration without one has
            nothing to deduce it from (clang: "declaration of variable 'a'
            with deduced type 'const auto' requires an initializer") */
-        if (!initialized)
+        if (is_static && !initialized)
             return ill_formed_at_token(m.id,
                                        "a static data member whose type has "
                                        "a placeholder needs an initializer",

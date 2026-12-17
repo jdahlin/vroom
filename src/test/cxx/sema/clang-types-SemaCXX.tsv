@@ -79466,6 +79466,20 @@ E	261:12-261:13	prvalue	int	0
 E	266:6-266:7	prvalue	int	0
 E	266:9-266:10	prvalue	int	0
 E	275:16-275:19	prvalue	char	97
+E	284:10-284:11	prvalue	int	0
+E	285:12-285:13	-
+E	291:7-291:8	prvalue	int	0
+E	291:10-291:11	prvalue	int	1
+E	292:7-292:8	prvalue	int	0
+E	293:7-293:8	prvalue	int	0
+E	293:10-293:11	prvalue	int	0
+E	293:13-293:14	prvalue	int	1
+E	295:8-295:9	prvalue	int	0
+E	295:11-295:12	prvalue	int	1
+E	296:8-296:9	prvalue	int	0
+E	297:8-297:9	prvalue	int	0
+E	297:11-297:12	prvalue	int	0
+E	297:14-297:15	prvalue	int	1
 E	322:14-322:15	-
 E	322:38-322:40	prvalue	int	42
 E	324:14-324:15	-
@@ -79579,6 +79593,20 @@ E	261:12-261:13	prvalue	int	0
 E	266:6-266:7	prvalue	int	0
 E	266:9-266:10	prvalue	int	0
 E	275:16-275:19	prvalue	char	97
+E	284:10-284:11	prvalue	int	0
+E	285:12-285:13	-
+E	291:7-291:8	prvalue	int	0
+E	291:10-291:11	prvalue	int	1
+E	292:7-292:8	prvalue	int	0
+E	293:7-293:8	prvalue	int	0
+E	293:10-293:11	prvalue	int	0
+E	293:13-293:14	prvalue	int	1
+E	295:8-295:9	prvalue	int	0
+E	295:11-295:12	prvalue	int	1
+E	296:8-296:9	prvalue	int	0
+E	297:8-297:9	prvalue	int	0
+E	297:11-297:12	prvalue	int	0
+E	297:14-297:15	prvalue	int	1
 E	322:14-322:15	-
 E	322:38-322:40	prvalue	int	42
 E	324:14-324:15	-
@@ -106232,6 +106260,8 @@ E	208:8-208:10	prvalue	int	17
 E	209:3-209:11	prvalue	int
 E	209:8-209:10	prvalue	int	17
 E	268:24-268:25	-
+E	279:6-279:7	-
+E	279:9-279:10	-
 @	SemaCXX/virtuals.cpp	-std=c++11
 D	40:15	int (int)
 D	41:9	int (*())(int)

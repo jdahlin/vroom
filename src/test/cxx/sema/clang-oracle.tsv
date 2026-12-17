@@ -4352,6 +4352,7 @@ src/test/cxx/sema/gram/class.union.anon-empty-member-struct-with-storage-class.c
 src/test/cxx/sema/gram/class.union.anon-namespace-static.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/class.union.anon-static-member.ill-formed.cpp	-std=c++20	err=5	syn=
 src/test/cxx/sema/gram/class.union.anon-storage-class-and-non-member-anonymous-struct.cpp	-std=c++98	err=5,6,9,11	syn=
+src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17	err=	syn=
 src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/constant-parameter-read.cpp	-std=c++20	err=11,15,19,23,27,31	syn=
 src/test/cxx/sema/gram/constexpr-declaration-paths.cpp	-std=c++20	err=5,7,11,13,15,17,21	syn=
@@ -4414,6 +4415,7 @@ src/test/cxx/sema/gram/dcl.mptr-incomplete-class.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.pre-specifiers-ignored-on-class-declaration.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-before-cxx11-unknown-name.cpp	-std=c++98	err=17,25	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	-std=c++20	err=8,9,10,11,13,14,36,37,42,51	syn=
+src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17	err=6	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98	err=8,9,10,11,12	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-static-member-without-initializer.cpp	-std=c++98 -Wno-c++11-extensions	err=5	syn=
 src/test/cxx/sema/gram/dcl.spec.auto-use-of-variable-deduced-in-error.cpp	-std=c++98 -Wno-c++11-extensions	err=6,7	syn=

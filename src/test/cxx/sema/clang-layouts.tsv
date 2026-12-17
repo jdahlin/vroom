@@ -60013,6 +60013,11 @@ S::(unnamed at 4:3)	4,4,4	field:0:a
 E	12,12,4	field:0:	field:4:	field:8:c
 E::(unnamed at 5:10)	4,4,4	field:0:a
 E::(unnamed at 6:11)	4,4,4	field:0:b
+@	src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17
+Bar	8,8,8	base:0:Foo
+Base	1,1,1
+Derived<int>	1,0,1	base:0:Base
+Foo	8,8,8	vptr:0
 @	src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20
 S	8,8,8	vptr:0
 @	src/test/cxx/sema/gram/constant-parameter-read.cpp	-std=c++20
@@ -60198,6 +60203,7 @@ D<int>::(lambda at dcl.spec.auto-before-cxx11-unknown-name.cpp:25:9)	8,8,8	field
 @	src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	-std=c++20
 Conv	4,4,4	field:0:v
 S	4,4,4	field:0:v
+@	src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17
 @	src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98
 @	src/test/cxx/sema/gram/dcl.spec.auto-static-member-without-initializer.cpp	-std=c++98 -Wno-c++11-extensions
 S	1,1,1

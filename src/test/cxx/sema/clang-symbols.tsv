@@ -1525,6 +1525,7 @@ src/test/cxx/sema/gram/class.temporary-member-access.cpp	-std=c++20	_GLOBAL__sub
 src/test/cxx/sema/gram/class.temporary-static-assert-conversion.cpp	-std=c++20
 src/test/cxx/sema/gram/class.union.anon-empty-member-struct-with-storage-class.cpp	-std=c++98	n
 src/test/cxx/sema/gram/class.union.anon-namespace-static.cpp	-std=c++20
+src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17
 src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20	_Z4testv	_ZTIZ4testvE1S	_ZTSZ4testvE1S	_ZTVZ4testvE1S	_ZZ4testvEN1SC2Ev
 src/test/cxx/sema/gram/conv.ptr-cxx03-null-pointer-constant-lvalues.cpp	-std=c++98	_Z1hi	a	b	c	gz
 src/test/cxx/sema/gram/dcl.array-folded-null-member-address.cpp	-std=c++98	check1	check2	x1	x2

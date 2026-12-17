@@ -383,6 +383,10 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
             declaration, "class.virtual",
             "a constexpr virtual function of a local class");
     if (overridden) {
+        /* [class.virtual]/8: a covariant return type's class is complete,
+           so a specialization in it is instantiated here */
+        if (returned_class(e))
+            (void)require_complete(returned_class(e));
         const Entity &g = entity_table[overridden];
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden

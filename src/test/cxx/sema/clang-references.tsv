@@ -151160,6 +151160,7 @@
 @	src/test/cxx/sema/gram/class.union.anon-namespace-static.cpp	-std=c++20
 @	src/test/cxx/sema/gram/class.union.anon-static-member.ill-formed.cpp	-std=c++20
 @	src/test/cxx/sema/gram/class.union.anon-storage-class-and-non-member-anonymous-struct.cpp	-std=c++98
+@	src/test/cxx/sema/gram/class.virtual-covariant-return-specialization.cpp	-std=c++17
 @	src/test/cxx/sema/gram/class.virtual-local-undefined.cpp	-std=c++20
 @	src/test/cxx/sema/gram/constant-parameter-read.cpp	-std=c++20
 11:23	9:25
@@ -151417,6 +151418,7 @@
 43:18	39:5
 50:34	49:7
 53:31	50:3	53:19
+@	src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17
 @	src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98
 8:19	7:6
 @	src/test/cxx/sema/gram/dcl.spec.auto-static-member-without-initializer.cpp	-std=c++98 -Wno-c++11-extensions

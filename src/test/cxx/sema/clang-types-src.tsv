@@ -4476,6 +4476,10 @@ E	40:22-40:24	lvalue	int ()
 E	43:16-43:17	lvalue	void (int (*)())
 E	43:16-43:21	prvalue	void
 E	43:18-43:20	lvalue	int ()
+@	src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17
+D	8:6	void ()
+E	8:16-8:17	prvalue	int	0
+E	8:19-8:20	prvalue	int	1
 @	src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98
 D	7:6	void (int)
 D	11:6	void ()
