@@ -496,7 +496,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     /* for a function, a scope in s (whose parameters the declarator then
        analyses there, [basic.lookup.qual]/3, keeping the parameters' names
        as a member template's out-of-class definition does) */
-    EntityIndex outer = enclosing_namespace(f.granting);
+    EntityIndex outer = enclosing_namespace(scope_at(f.granting));
     if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
         outer = s;
     const sema::ScopeDeclaration scope = new_block_scope(outer);

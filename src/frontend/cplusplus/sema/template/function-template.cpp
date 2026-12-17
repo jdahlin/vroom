@@ -435,7 +435,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        declarator-id defines a template of that namespace declared before,
        from an enclosing namespace */
     if (m.qualified_namespace) {
-        if (!defines || !namespace_encloses(outer, m.namespace_qualifier))
+        if (!defines || !namespace_encloses(scope_at(outer),
+                                            scope_at(m.namespace_qualifier)))
             return not_supported_because(
                 n, "namespace.memdef",
                 "a qualified function template declaration that is no "

@@ -201,6 +201,11 @@ class Class : public Declared
     friend class cplusplus::SemanticAnalysis;
     friend struct BaseClassSteps;
 
+  public:
+    /* [basic.scope.class]: a class is a scope */
+    operator Scope() const;
+
+  private:
   protected:
     using Declared::Declared;
 

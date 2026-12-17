@@ -3157,7 +3157,7 @@ class SemanticAnalysis
     /* whether entity k is a class (not a union or an enumeration) */
     /* [namespace.std]: whether scope is ::std, the namespace std of the
        global namespace */
-    bool std_namespace(EntityIndex scope) const;
+    bool std_namespace(sema::Scope scope) const;
     SemanticIndex std_identity_argument(SemanticIndex node) const;
     bool constant_p_call(SemanticIndex node) const;
     /* class c declares a constructor template not deleted on its first
@@ -4078,7 +4078,7 @@ class SemanticAnalysis
        held_by_template): that declaration gives it its reason when it is
        refused */
     void note_held(EntityIndex e);
-    void note_unknown_scope(EntityIndex scope);
+    void note_unknown_scope(sema::Scope scope);
     EntityIndex make_held_name(uint32_t name, EntityIndex scope);
     bool declared_by(EntityIndex e, SyntaxRef node) const;
     AnalysisResult declare_local(SyntaxRef declaration, TokenIndex id,
@@ -4297,7 +4297,7 @@ class SemanticAnalysis
     /* [basic.scope.namespace]: whether s is a namespace (0: the global
        one), and the innermost namespace that encloses the scope s */
     bool is_namespace(EntityIndex s) const;
-    EntityIndex enclosing_namespace(EntityIndex s) const;
+    EntityIndex enclosing_namespace(sema::Scope s) const;
     /* whether analysis is at block scope (in a function's body or its
        parameters) */
     bool at_block_scope() const
@@ -4309,7 +4309,7 @@ class SemanticAnalysis
        which stands for the class template's namespace */
     EntityIndex template_member_scope = 0;
     /* whether namespace inner is n or is enclosed by it */
-    bool namespace_encloses(EntityIndex n, EntityIndex inner) const;
+    bool namespace_encloses(sema::Scope n, sema::Scope inner) const;
     /* [namespace.memdef]/3: whether the entity e, a member of namespace n or
        of an inline namespace n contains (transitively), is declared in
        scope (a specialization of a template is declared there) */
@@ -4714,7 +4714,7 @@ class SemanticAnalysis
     bool unnamed_class_object(QualifiedType t) const;
     /* [basic.link]/4: whether the namespace n is an unnamed namespace or
        declared directly or indirectly within one */
-    bool within_unnamed_namespace(EntityIndex n) const;
+    bool within_unnamed_namespace(sema::Scope n) const;
     /* [namespace.udir]: the using-directives, each in the scope (a
        namespace or a block) it appears in; an unnamed namespace's implied
        one ([namespace.unnamed]/1) and an inline namespace's

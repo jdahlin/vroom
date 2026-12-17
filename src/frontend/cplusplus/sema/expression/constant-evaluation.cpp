@@ -8990,7 +8990,7 @@ SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
     while (scope && entity_table[scope].kind == Entity::Kind::NamespaceEntity &&
            entity_table[scope].inline_)
         scope = entity_table[scope].enclosing;
-    if (!std_namespace(scope))
+    if (!std_namespace(scope_at(scope)))
         return {};
     return semantics.nodes(
         x.as<SemanticNode::Kind::Call>().arguments_first())[0];
@@ -9680,7 +9680,7 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
     while (scope && entity_table[scope].inline_)
         scope = entity_table[scope].enclosing;
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 &&
-        !std_namespace(scope))
+        !std_namespace(scope_at(scope)))
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
     if (!where.count)
         return CONST_NOT_CONSTANT_RULE;

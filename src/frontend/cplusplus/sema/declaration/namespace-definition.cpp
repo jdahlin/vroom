@@ -325,7 +325,7 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
        known */
     auto unknown = [&](AnalysisResult r) {
         if (r != AnalysisResult::WellFormed)
-            note_unknown_scope(scope);
+            note_unknown_scope(scope_at(scope));
         return r;
     };
     if (defining_class)
@@ -436,11 +436,11 @@ void SemanticAnalysis::declaration_seq_in(SyntaxRef container)
 }
 
 /* [namespace.std]/1: "the namespace std" of the global namespace */
-bool SemanticAnalysis::std_namespace(EntityIndex scope) const
+bool SemanticAnalysis::std_namespace(sema::Scope scope) const
 {
     const Entity &n = entity_table[scope];
-    return scope && n.kind == Entity::Kind::NamespaceEntity && !n.enclosing &&
-           named(scope, "std");
+    return !scope.global() && n.kind == Entity::Kind::NamespaceEntity &&
+           !n.enclosing && named(scope, "std");
 }
 
 bool SemanticAnalysis::named(EntityIndex e, const char *text) const

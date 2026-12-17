@@ -138,6 +138,8 @@ class Typedef : public Declared
 };
 
 /* [basic.namespace] */
+class Scope;
+
 class Namespace : public Declared
 {
   public:
@@ -148,6 +150,8 @@ class Namespace : public Declared
     }
     /* [namespace.def]/7 */
     bool inline_namespace() const;
+    /* [basic.scope]: a namespace is a scope */
+    operator Scope() const;
 
   protected:
     using Declared::Declared;
@@ -176,6 +180,8 @@ class Scope : public Declared
 
   private:
     friend class cplusplus::SemanticAnalysis;
+    friend class Namespace;
+    friend class Class;
 };
 
 /* [dcl.enum]: an enumerator */

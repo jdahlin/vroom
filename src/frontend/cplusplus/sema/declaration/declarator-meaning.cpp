@@ -1800,7 +1800,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             /* a namespace-definition that was not analysed: the
                namespace's members are not all known; the namespace is
                still the namespace */
-            note_unknown_scope(found);
+            note_unknown_scope(scope_at(found));
             continue;
         }
         /* (a declaration not analysed leaves a namespace's name in its

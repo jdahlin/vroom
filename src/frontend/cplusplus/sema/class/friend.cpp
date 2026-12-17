@@ -521,9 +521,9 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            lie inside the space ([namespace.udir]/2: its names appear as
            if in the nearest namespace that encloses both, which is then
            outside the space), is not considered by the lookup either */
-        bool outside = is_namespace(found.found_in) &&
-                       found.found_in != space &&
-                       !namespace_encloses(space, found.found_in);
+        bool outside =
+            is_namespace(found.found_in) && found.found_in != space &&
+            !namespace_encloses(scope_at(space), scope_at(found.found_in));
         /* the scopes lookup considers: the innermost enclosing namespace
            (or block, /11) and the classes inside it, c and those around
            c (friend class Nested; names c's own member class) */
@@ -534,7 +534,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            using-directive of the space (or inside it), appears as if its
            names were the space's own: found by the lookup */
         if (is_namespace(found.found_in) && found.found_in != space &&
-            namespace_encloses(space, found.found_in) &&
+            namespace_encloses(scope_at(space), scope_at(found.found_in)) &&
             x.enclosing == found.found_in)
             considered = true;
         /* ... a base's injected-class-name is a member of those classes
@@ -1099,7 +1099,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         /* (within an unnamed namespace the function's linkage is internal
            whatever its type's) */
         bool no_linkage = type_without_external_linkage(type) &&
-                          !within_unnamed_namespace(space);
+                          !within_unnamed_namespace(scope_at(space));
         /* (one defined here is defined whatever its type's linkage) */
         bool local_definition = no_linkage && defines;
         /* ([ext.microsoft] clang's MS compatibility makes the same first
@@ -1130,7 +1130,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
            function has its language linkage: C's */
         made.c_language_linkage = c_language;
         /* [basic.link]/4: within an unnamed namespace, internal */
-        if (within_unnamed_namespace(space))
+        if (within_unnamed_namespace(scope_at(space)))
             made.linkage_of_name = Entity::Linkage::Internal;
         block_declared.append(befriended);
     }
@@ -1204,7 +1204,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     entity_table.set(made, &EntityDetails::implemented, m.implemented);
     made.operator_function = m.operator_function;
     f.declare_linkage(Entity::Linkage::External);
-    if (within_unnamed_namespace(space))
+    if (within_unnamed_namespace(scope_at(space)))
         f.declare_linkage(Entity::Linkage::Internal);
     made.constraint_unsatisfied = !satisfied;
     block_declared.append(f);
@@ -1936,7 +1936,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[f].exceptions);
     eq.declare_linkage(Entity::Linkage::External);
-    if (within_unnamed_namespace(space))
+    if (within_unnamed_namespace(scope_at(space)))
         eq.declare_linkage(Entity::Linkage::Internal);
     block_declared.append(eq);
     befriend(c, eq);

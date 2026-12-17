@@ -32,16 +32,18 @@ bool SemanticAnalysis::is_namespace(EntityIndex s) const
     return !s || entity_table[s].kind == Entity::Kind::NamespaceEntity;
 }
 
-EntityIndex SemanticAnalysis::enclosing_namespace(EntityIndex s) const
+EntityIndex SemanticAnalysis::enclosing_namespace(sema::Scope s_scope) const
 {
+    EntityIndex s = s_scope;
     while (!is_namespace(s))
         s = entity_table[s].enclosing;
     return s;
 }
 
-bool SemanticAnalysis::namespace_encloses(EntityIndex n,
-                                          EntityIndex inner) const
+bool SemanticAnalysis::namespace_encloses(sema::Scope n,
+                                          sema::Scope inner_scope) const
 {
+    EntityIndex inner = inner_scope;
     for (;; inner = entity_table[inner].enclosing) {
         if (inner == n)
             return true;
@@ -65,15 +67,16 @@ bool SemanticAnalysis::declared_in_scope_of(EntityIndex e,
 EntityIndex SemanticAnalysis::common_namespace(EntityIndex a,
                                                EntityIndex b) const
 {
-    while (!namespace_encloses(a, b))
+    while (!namespace_encloses(scope_at(a), scope_at(b)))
         a = entity_table[a].enclosing;
     return a;
 }
 
 /* [basic.link]/4: "An unnamed namespace or a namespace declared directly
    or indirectly within an unnamed namespace has internal linkage." */
-bool SemanticAnalysis::within_unnamed_namespace(EntityIndex n) const
+bool SemanticAnalysis::within_unnamed_namespace(sema::Scope n_scope) const
 {
+    EntityIndex n = n_scope;
     for (; n; n = entity_table[n].enclosing)
         if (entity_table[n].kind == Entity::Kind::NamespaceEntity &&
             !entity_table[n].name)
@@ -182,7 +185,7 @@ void SemanticAnalysis::note_held(EntityIndex e)
 
 /* scope's names are not all known from now on, for the reason the
    declaration being analysed is refused for */
-void SemanticAnalysis::note_unknown_scope(EntityIndex scope)
+void SemanticAnalysis::note_unknown_scope(sema::Scope scope)
 {
     entity_table[scope].unknown_names = true;
     unknown_scopes_pending.append(scope);
@@ -487,7 +490,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (entity_table[s].has_using_directive && !closure_cached) {
-            EntityIndex from = enclosing_namespace(s);
+            EntityIndex from = enclosing_namespace(scope_at(s));
             /* the directives of s, and of each namespace they nominate
                (visible grows as they are added) */
             size_t next = visible.size();
@@ -962,7 +965,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                                        bool complete) const
 {
     auto add_namespace = [&](EntityIndex scope) {
-        EntityIndex n = enclosing_namespace(scope);
+        EntityIndex n = enclosing_namespace(scope_at(scope));
         for (EntityIndex other : namespaces)
             if (other == n)
                 return;

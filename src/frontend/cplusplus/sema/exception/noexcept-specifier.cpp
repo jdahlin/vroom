@@ -233,7 +233,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
                    entity_table[home].kind == Entity::Kind::NamespaceEntity &&
                    entity_table[home].inline_)
                 home = entity_table[home].enclosing;
-            if (std_namespace(home)) {
+            if (std_namespace(scope_at(home))) {
                 swap_hack_class = c;
                 swap_hack_name = entity_table[p.function].name;
             }

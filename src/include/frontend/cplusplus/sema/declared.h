@@ -173,6 +173,14 @@ inline bool Namespace::inline_namespace() const
 {
     return entity().inline_;
 }
+inline Namespace::operator Scope() const
+{
+    return {*analysis, id};
+}
+inline Class::operator Scope() const
+{
+    return {*analysis, id};
+}
 inline bool Field::bit_field() const
 {
     return entity().bit_field;

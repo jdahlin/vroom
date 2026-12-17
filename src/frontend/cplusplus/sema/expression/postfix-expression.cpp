@@ -327,7 +327,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     EntityIndex std_ =
         entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
     EntityIndex info = typeid_class;
-    if (!info && std_ && is_namespace(std_) && std_namespace(std_)) {
+    if (!info && std_ && is_namespace(std_) && std_namespace(scope_at(std_))) {
         LookupResult found = lookup_in_namespace(
             std_, tokens.pp.identifier("type_info", 9) + 1, LookupFilter::Any);
         if (found.ambiguous)

@@ -87,7 +87,7 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
         if (defining_class)
             scope = scope_of(defining_class);
         if (!scoped)
-            note_unknown_scope(scope);
+            note_unknown_scope(scope_at(scope));
     }
     return r;
 }
