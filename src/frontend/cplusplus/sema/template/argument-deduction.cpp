@@ -248,8 +248,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
            written as a typename-specifier names a member by a
            qualified-id, a non-deduced context
            ([temp.deduct.type]/5.1) */
-        if (TemplateRef alias =
-                template_record(specialized_template(pr.entity))) {
+        if (TemplateRef alias = template_record(
+                template_name_or_none(specialized_template(pr.entity)))) {
             const FunctionTemplate &f = function_templates[alias];
             if (f.is_alias && f.definition) {
                 for (TokenIndex t = f.definition.first_token();

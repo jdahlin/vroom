@@ -2316,9 +2316,10 @@ AnalysisResult SemanticAnalysis::construct(
  * mem-initializers)."  /9: a member not named is default-initialized: no
  * initialization for the members analysis has.
  */
-bool SemanticAnalysis::exclusive_initializers(sema::Field e,
-                                              EntityIndex p) const
+bool SemanticAnalysis::exclusive_initializers(
+    sema::Field e, Optional<sema::Field> p_field) const
 {
+    EntityIndex p = index_of(p_field);
     for (EntityIndex x = e; x;
          x = entity_table[entity_table[x].enclosing].details().anonymous_object)
         for (EntityIndex y = p; y; y = entity_table[entity_table[y].enclosing]
@@ -2716,8 +2717,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            struct's distinct members share one unnamed object */
             bool repeated = initialized[slot] && target == e;
             for (size_t k = 0; k < designated.size() && !repeated; k++)
-                repeated =
-                    exclusive_initializers(field_of(e), designated[k].member);
+                repeated = exclusive_initializers(
+                    field_of(e), field_or_none(designated[k].member));
             if (repeated)
                 return ill_formed_at_token(
                     id,
@@ -3885,7 +3886,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
         const bool user_declared = user_declares_constructor(c);
         const bool others_deleted =
             judge_special_member(c, ImplicitMember::DefaultConstructor, {},
-                                 inheriting[current].base)
+                                 field_or_none(inheriting[current].base))
                 .deleted;
         if (entity_table[base_class].details().constructor_templates) {
             EntityIndex from =

@@ -1837,7 +1837,8 @@ bool SemanticAnalysis::deduces_parameter_from(QualifiedType t,
             return true;
         /* [temp.alias]/2, [temp.deduct.type]/5.1: an unexpanded alias
            template whose body uses typename or decltype is non-deduced */
-        if (TemplateRef alias = template_record(x.template_entity)) {
+        if (TemplateRef alias =
+                template_record(template_name_or_none(x.template_entity))) {
             const FunctionTemplate &f = function_templates[alias];
             if (f.is_alias && f.definition) {
                 for (TokenIndex tok = f.definition.first_token();

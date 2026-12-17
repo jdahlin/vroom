@@ -348,9 +348,11 @@ struct VisibleNamespace {
 /* the entity the member definition being analysed binds to name as its
    template parameter, where class s's scope is searched; 0 if none.  A
    member of the class of that name hides it ([temp.local]/7). */
-EntityIndex SemanticAnalysis::renamed_parameter(EntityIndex s, uint32_t name,
+EntityIndex SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
+                                                uint32_t name,
                                                 LookupFilter filter) const
 {
+    EntityIndex s = index_of(s_class);
     renamed_by_class.update(
         renamed_member_definitions,
         [](const RenamedMemberDefinition &d) { return d.member_of; });
@@ -567,7 +569,8 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                         entity_table[v.nominated].details().unknown_by);
             }
         } else if (entity_table[s].kind == Entity::Kind::ClassType) {
-            if (EntityIndex own = renamed_parameter(s, name, filter)) {
+            if (EntityIndex own =
+                    renamed_parameter(class_or_none(s), name, filter)) {
                 found_also(r, declared_of(own), s);
                 break;
             }

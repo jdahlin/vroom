@@ -678,8 +678,10 @@ bool SemanticAnalysis::same_token_spelling(TokenIndex a, TokenIndex b)
 }
 
 /* the function template whose entity (not held name) t is, plus one */
-TemplateRef SemanticAnalysis::template_record(EntityIndex t) const
+TemplateRef SemanticAnalysis::template_record(
+    Optional<sema::TemplateName> t_template_name) const
 {
+    EntityIndex t = index_of(t_template_name);
     if (!t)
         return 0;
     templates_by_entity.update(
@@ -1170,7 +1172,8 @@ EntityIndex SemanticAnalysis::constraint_parameter(sema::TemplateName t,
         if (pattern)
             ft = TemplateRef::from_number(pattern);
         else
-            ft = template_record(specialized_template(s));
+            ft =
+                template_record(template_name_or_none(specialized_template(s)));
     }
 }
 

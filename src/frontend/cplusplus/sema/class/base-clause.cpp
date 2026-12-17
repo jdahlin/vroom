@@ -1181,7 +1181,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
                 direct_base_by_microsoft_extension(derived, base)) {
             /* the direct base subobject itself, one step */
             m.type = type;
-            converted(m, ConversionKind::DerivedToBase, step);
+            converted(m, ConversionKind::DerivedToBase, field_or_none(step));
             return AnalysisResult::WellFormed;
         }
     if (ambiguous)
@@ -1208,7 +1208,8 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
         EntityIndex subobject = virtual_base_of(derived, v.value());
         if (v.value() == base) {
             m.type = type;
-            converted(m, ConversionKind::DerivedToBase, subobject);
+            converted(m, ConversionKind::DerivedToBase,
+                      field_or_none(subobject));
             return AnalysisResult::WellFormed;
         }
         /* a base inside the virtual base: to the virtual base first, then
@@ -1218,7 +1219,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
                 entity_table[v->index()].type.unqualified(),
                 type_table[type.unqualified()].operand.cv())),
             cv_none);
-        converted(m, ConversionKind::DerivedToBase, subobject);
+        converted(m, ConversionKind::DerivedToBase, field_or_none(subobject));
         return pointer_to_base(at, v.value(), to, type, m);
     }
     /* [conv.ptr]/3: "The result of the conversion is a pointer to the base
@@ -1347,7 +1348,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
         m.type = type;
         if (to_derived && m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        converted(m, kind, steps[0]);
+        converted(m, kind, field_or_none(steps[0]));
         return AnalysisResult::WellFormed;
     }
     for (size_t k = 0; k < shifts.size(); k++) {
@@ -1366,7 +1367,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
         }
         if (to_derived && m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        converted(m, kind, steps[shifts[k]]);
+        converted(m, kind, field_or_none(steps[shifts[k]]));
     }
     return AnalysisResult::WellFormed;
 }
@@ -1557,7 +1558,8 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, sema::Class c,
         expression_node(SemanticNode::Kind::Address, address, at, m.node);
     address.type =
         QualifiedType::make(type_table.pointer_to(result.type), cv_none);
-    converted(address, ConversionKind::DerivedToBase, virtual_base_of(c, v));
+    converted(address, ConversionKind::DerivedToBase,
+              field_or_none(virtual_base_of(c, v)));
     result.node = expression_node(SemanticNode::Kind::Indirection, result, at,
                                   address.node);
     m = result;

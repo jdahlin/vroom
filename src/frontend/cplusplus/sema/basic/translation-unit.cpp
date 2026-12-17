@@ -1149,7 +1149,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         declaration, "class.friend",
                         "a friend-declared function that cannot join the "
                         "overload set");
-                EntityIndex last = last_overload(prior);
+                EntityIndex last = last_overload(function_or_none(prior));
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, u);
                 entity_table.set(entity_table[u], &EntityDetails::hidden_type,
@@ -1307,7 +1307,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         } else if (overloads) {
             /* another function of the set: last in its chain, the name
                still bound to the first */
-            EntityIndex last = last_overload(overloads);
+            EntityIndex last = last_overload(function_or_none(overloads));
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
@@ -1909,7 +1909,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     if (here && overloading) {
         /* another function of the name this block declared: it follows
            them in the block's overload set */
-        EntityIndex last = last_overload(here);
+        EntityIndex last = last_overload(function_or_none(here));
         if (last != target)
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              target);

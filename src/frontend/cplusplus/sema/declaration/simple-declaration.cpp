@@ -1241,8 +1241,10 @@ AnalysisResult SemanticAnalysis::thread_local_mismatch(SyntaxRef declaration)
    __declspec(thread) variable (static thread storage, not C++11's
    thread_local): clang requires its initialization be constant ("initializer
    for thread-local variable must be a constant expression") */
-bool SemanticAnalysis::static_thread_local(EntityIndex variable) const
+bool SemanticAnalysis::static_thread_local(
+    Optional<sema::Variable> variable_handle) const
 {
+    EntityIndex variable = index_of(variable_handle);
     return variable && entity_table[variable].kind == Entity::Kind::Variable &&
            entity_table[variable].c11_thread_local &&
            !entity_table[variable].cxx_thread_local;
@@ -1270,11 +1272,11 @@ AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration,
  * finds constant; its value then is the initializer, which lowering emits as
  * data.  What is not known to be constant is not claimed either way.
  */
-AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
-                                                      QualifiedType type,
-                                                      InitializedValue &value,
-                                                      EntityIndex variable)
+AnalysisResult SemanticAnalysis::constant_initialized(
+    SyntaxRef declaration, QualifiedType type, InitializedValue &value,
+    Optional<sema::Variable> variable_handle)
 {
+    EntityIndex variable = index_of(variable_handle);
     QualifiedType element = type;
     element = element_type(element);
     const Type::Kind kind = type_table[type.unqualified()].kind;
@@ -2571,7 +2573,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         value.node) {
         value.evaluation = evaluate_reference_binding(
             value.node, entity_table[declared_entity].automatic,
-            declared_entity);
+            variable_or_none(declared_entity));
         /* (bound through a comma: the object the evaluation found, as
            data, which lowering emits for the binding) */
         SemanticIndex bound = semantics[value.node]
@@ -2583,8 +2585,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             !entity_table[declared_entity].automatic) {
             SemanticIndex data = {};
             if (evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data,
-                                  declared_entity) == Constness::Constant &&
+                                  data, variable_or_none(declared_entity)) ==
+                    Constness::Constant &&
                 data)
                 value.node = data;
         }
@@ -2685,7 +2687,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                    and the initialization stays dynamic, unproved) */
                 if (evaluate_variable(type, value.node,
                                       semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                                      variable_or_none(declared_entity)) ==
+                        Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2698,7 +2701,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 SemanticIndex data = {};
                 if (evaluate_variable(type, value.node,
                                       semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                                      variable_or_none(declared_entity)) ==
+                        Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2707,9 +2711,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                        (constinit_here &&
                         (defaulted_construction || address_constant))) {
                 SemanticIndex data = {};
-                Constness c = evaluate_variable(type, value.node,
-                                                semantics[value.node].at, data,
-                                                declared_entity);
+                Constness c = evaluate_variable(
+                    type, value.node, semantics[value.node].at, data,
+                    variable_or_none(declared_entity));
                 if (vector_constexpr) {
                     /* what the evaluator does not follow is left to the
                        check below */
@@ -2747,7 +2751,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             SemanticIndex data = {};
             Constness c =
                 evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data, declared_entity);
+                                  data, variable_or_none(declared_entity));
             if (!s.constexpr_ && !constinit_here) {
                 if (c == Constness::Constant && data) {
                     value.evaluation = c;
@@ -2849,9 +2853,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                    "incomplete type",
                                    "basic.def");
     if (entity_table[declared_entity].constinit_ ||
-        static_thread_local(declared_entity)) {
-        VTRY(made,
-             constant_initialized(declaration, type, value, declared_entity));
+        static_thread_local(variable_or_none(declared_entity))) {
+        VTRY(made, constant_initialized(declaration, type, value,
+                                        variable_or_none(declared_entity)));
     }
     Entity &e = entity_table[declared_entity];
     e.definition = value.node;

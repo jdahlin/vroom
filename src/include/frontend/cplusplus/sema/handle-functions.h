@@ -22,6 +22,20 @@ SemanticAnalysis::variable_or_none(EntityIndex e) const
         return {};
     return variable_of(e);
 }
+inline Optional<sema::Field>
+SemanticAnalysis::field_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return field_of(e);
+}
+inline Optional<sema::TemplateName>
+SemanticAnalysis::template_name_or_none(EntityIndex e) const
+{
+    if (!e)
+        return {};
+    return template_name_of(e);
+}
 inline Optional<sema::Function>
 SemanticAnalysis::destructor_of(sema::Class c) const
 {

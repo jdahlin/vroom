@@ -317,8 +317,9 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
 }
 
 void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
-                                 EntityIndex step)
+                                 Optional<sema::Field> step_field)
 {
+    EntityIndex step = index_of(step_field);
     /* the value of another type is no bit-field's */
     if (kind != ConversionKind::LvalueToRvalue)
         m.bit_field_width = 0;

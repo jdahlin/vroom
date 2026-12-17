@@ -877,7 +877,8 @@ AnalysisResult SemanticAnalysis::instantiate_class(
         lazy_return = true;
     if (lazy_return)
         incomplete_argument = true;
-    if (uint32_t prior = find_instantiation(ft.entity, arguments, count)) {
+    if (uint32_t prior = find_instantiation(template_name_or_none(ft.entity),
+                                            arguments, count)) {
         uint32_t k = prior - 1;
         const InstantiationRecord x = instantiations.at_index(k);
         c = x.specialization;

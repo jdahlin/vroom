@@ -122,7 +122,7 @@ bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
             return throws;
     }
     return !judge_special_member(c, ImplicitMember::DefaultConstructor, {},
-                                 from)
+                                 field_or_none(from))
                 .non_throwing;
 }
 

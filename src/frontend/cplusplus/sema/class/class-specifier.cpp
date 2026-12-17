@@ -4548,7 +4548,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
     entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
     if (overloads) {
         /* another member function of the set, last in its chain */
-        EntityIndex last = last_overload(overloads, c);
+        EntityIndex last = last_overload(function_or_none(overloads), c);
         /* before the base's functions, if any */
         entity_table.set(entity_table[e], &EntityDetails::next_overload,
                          entity_table[last].details().next_overload);

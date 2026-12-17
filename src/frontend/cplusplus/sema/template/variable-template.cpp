@@ -536,7 +536,8 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
         return not_supported_because(
             at, "temp.inst",
             "a variable template-id with a different number of arguments");
-    if (uint32_t prior = find_instantiation(ft.entity, arguments, count)) {
+    if (uint32_t prior = find_instantiation(template_name_or_none(ft.entity),
+                                            arguments, count)) {
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(prior)];
         /* (one whose initializer uses itself, or that failed) */

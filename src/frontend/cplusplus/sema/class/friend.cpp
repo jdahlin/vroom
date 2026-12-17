@@ -637,9 +637,11 @@ SemanticAnalysis::overload_with_parameters(EntityIndex first,
     return {};
 }
 
-EntityIndex SemanticAnalysis::last_overload(EntityIndex first,
-                                            EntityIndex of) const
+EntityIndex
+SemanticAnalysis::last_overload(Optional<sema::Function> first_function,
+                                EntityIndex of) const
 {
+    EntityIndex first = index_of(first_function);
     for (;;) {
         EntityIndex next = entity_table[first].details().next_overload;
         if (!next || (of != any_scope && entity_table[next].enclosing != of))

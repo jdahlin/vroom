@@ -221,11 +221,13 @@ bool SemanticAnalysis::holds_subobject(sema::Class c, sema::Class k) const
 
 /* A dynamic base is at offset 0 exactly when it is on the primary base
    chain ([abi:class-types] I); another one's offset is in the layout */
-Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
-                                                   sema::Class base,
-                                                   sema::Class c,
-                                                   EntityIndex primary) const
+Optional<bool>
+SemanticAnalysis::returned_at_start(Optional<sema::Class> k_class,
+                                    sema::Class base, sema::Class c,
+                                    Optional<sema::Field> primary_field) const
 {
+    EntityIndex k = index_of(k_class);
+    EntityIndex primary = index_of(primary_field);
     if (k == base)
         return true;
     if (!base.dynamic()) {
@@ -906,8 +908,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                 optional_scope(vtable_returns[d.first_slot + use]);
             Optional<bool> unchanged = true;
             if (returned && expected)
-                unchanged = returned_at_start(
-                    returned.value(), class_of(index_of(expected)), c, primary);
+                unchanged = returned_at_start(returned.value(),
+                                              class_of(index_of(expected)), c,
+                                              field_or_none(primary));
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",

@@ -1080,10 +1080,11 @@ size_t SemanticAnalysis::instantiation_bucket(EntityIndex t,
     return h >> 48;
 }
 
-uint32_t SemanticAnalysis::find_instantiation(EntityIndex t,
-                                              const TemplateArgument *a,
-                                              uint32_t count) const
+uint32_t SemanticAnalysis::find_instantiation(
+    Optional<sema::TemplateName> t_template_name, const TemplateArgument *a,
+    uint32_t count) const
 {
+    EntityIndex t = index_of(t_template_name);
     instantiations_by_key.update(
         instantiations, [&](const InstantiationRecord &x) {
             return instantiation_bucket(
@@ -1425,7 +1426,8 @@ AnalysisResult SemanticAnalysis::variable_specialization(
     auto count = arguments.size();
     /* [temp.expl.spec]: a declaration of a specialization already declared
        explicitly, without an initializer, redeclares it (no rules yet) */
-    uint32_t prior = find_instantiation(ft.entity, arguments.data(), count);
+    uint32_t prior = find_instantiation(template_name_or_none(ft.entity),
+                                        arguments.data(), count);
     bool initialized = inner.size() == 3 && DeclarationTail(inner, 0).second.is(
                                                 SyntaxKind::InitDeclarator);
     if (prior && count == ft.parameter_count &&
@@ -1452,7 +1454,8 @@ AnalysisResult SemanticAnalysis::variable_specialization(
         }
     }
     if (count != ft.parameter_count ||
-        find_instantiation(ft.entity, arguments.data(), count))
+        find_instantiation(template_name_or_none(ft.entity), arguments.data(),
+                           count))
         return ill_formed(n,
                           "a variable specialization already used "
                           "or with a wrong argument count",
@@ -1539,8 +1542,9 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
        explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */
     bool specialized = false;
-    if (uint32_t prior = find_instantiation(function_templates[vt].entity,
-                                            arguments.data(), arguments.size()))
+    if (uint32_t prior = find_instantiation(
+            template_name_or_none(function_templates[vt].entity),
+            arguments.data(), arguments.size()))
         specialized =
             instantiations.at_index(prior - 1).explicit_specialization;
     EntityIndex e = 0;
@@ -1601,8 +1605,9 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
        declared in the class only, none inline or constexpr
        ([dcl.constexpr]/1: such a static data member is inline) */
     TemplateRef selected = vt;
-    if (uint32_t used = find_instantiation(function_templates[vt].entity,
-                                           arguments.data(), arguments.size()))
+    if (uint32_t used = find_instantiation(
+            template_name_or_none(function_templates[vt].entity),
+            arguments.data(), arguments.size()))
         if (uint32_t pattern = instantiations.at_index(used - 1).pattern)
             selected = TemplateRef::from_number(pattern);
     if (member && !extern_ && !member_variable_template_defined(selected))
@@ -1774,8 +1779,8 @@ SemanticAnalysis::declared_template_matches(SyntaxRef at, TemplateRef candidate,
         if (!i)
             return AnalysisResult::WellFormed;
     EntityIndex e = 0;
-    const bool existed =
-        find_instantiation(c.entity, values.data(), values.size()) != 0;
+    const bool existed = find_instantiation(template_name_or_none(c.entity),
+                                            values.data(), values.size()) != 0;
     /* [temp.deduct]/8: a substitution failure (an enable_if_t that is
        false for these arguments) only says this template is not the one:
        nothing is reported */
@@ -2309,7 +2314,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
         return not_supported_since(n, "temp.deduct.decl",
                                    "default template arguments fail",
                                    refusals_before);
-    uint32_t prior = find_instantiation(f.entity, values.data(), values.size());
+    uint32_t prior = find_instantiation(template_name_or_none(f.entity),
+                                        values.data(), values.size());
     /* a specialization declared_template_matches made to compare types is
        no use of it: this declaration is its first */
     if (prior && instantiations.at_index(prior - 1).probed) {
@@ -2576,7 +2582,8 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
             n, "temp.explicit",
             "a class instantiation whose template arguments fail",
             refusals_before);
-    uint32_t prior = find_instantiation(t, arguments.data(), arguments.size());
+    uint32_t prior = find_instantiation(template_name_or_none(t),
+                                        arguments.data(), arguments.size());
     TypeIndex type = 0;
     r = template_type(id, qualifier.value_or(global_scope()),
                       qualifier.has_value(), type);

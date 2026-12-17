@@ -407,8 +407,9 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
 SemanticAnalysis::SpecialMemberJudgement
 SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
                                        Qualifiers source_cv,
-                                       EntityIndex inherited)
+                                       Optional<sema::Field> inherited_field)
 {
+    EntityIndex inherited = index_of(inherited_field);
     /* (copies: a trial may make entities, which moves the table) */
     const bool union_ = c.is_union();
     const bool defaults = kind == ImplicitMember::DefaultConstructor;

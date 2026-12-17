@@ -124,7 +124,7 @@ SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
     EntityIndex e = entity_index_in(a.value);
     if (!e)
         return {};
-    for (uint32_t r = template_record(e).number(); r;
+    for (uint32_t r = template_record(template_name_or_none(e)).number(); r;
          r = templates_by_entity.after(r)) {
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(r)];

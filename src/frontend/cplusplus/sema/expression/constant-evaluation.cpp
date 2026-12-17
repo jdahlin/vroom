@@ -1378,10 +1378,11 @@ Constness SemanticAnalysis::evaluate_own_initializer(ConstantEvaluation &state,
     return evaluate_initialization(state, e.type, e.definition, false, object);
 }
 
-Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
-                                                       bool automatic,
-                                                       EntityIndex variable)
+Constness SemanticAnalysis::evaluate_reference_binding(
+    SemanticIndex node, bool automatic,
+    Optional<sema::Variable> variable_handle)
 {
+    EntityIndex variable = index_of(variable_handle);
     if (semantics[node].kind != SemanticNode::Kind::BindReference)
         return Constness::Unknown;
     SemanticIndex root =
@@ -2088,7 +2089,8 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
        bit-field has no initializer and is zero */
     if (c_entity && entity_table[c_entity].union_)
         return evaluate_union_initialization(state, init, zero, given, items,
-                                             read_only, place, c_entity);
+                                             read_only, place,
+                                             class_or_none(c_entity));
     uint32_t listed = count;
     if (c_entity) {
         listed = 0;
@@ -2245,8 +2247,10 @@ uint32_t inactive_slots(State &state, uint32_t count, bool read_only)
  */
 Constness SemanticAnalysis::evaluate_union_initialization(
     ConstantEvaluation &state, SemanticIndex init, bool zero, uint32_t given,
-    NodeList items, bool read_only, uint32_t place, EntityIndex c_entity)
+    NodeList items, bool read_only, uint32_t place,
+    Optional<sema::Class> c_entity_class)
 {
+    EntityIndex c_entity = index_of(c_entity_class);
     const Entity &u = entity_table[c_entity];
     const ConstantValue held = place_value(state, place);
     ConstantValue v;
@@ -3677,8 +3681,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            replace the variable's value; its address is the variable's
            (base_subobject_place) */
         if (entity_table[member_node.member()].base_subobject &&
-            empty_base_of_initialized_variable(state, whole,
-                                               member_node.member())) {
+            empty_base_of_initialized_variable(
+                state, whole, field_or_none(member_node.member()))) {
             ConstantEvaluation::Object scratch;
             object = state.objects.size();
             append_object(state, scratch);
@@ -3764,11 +3768,13 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             return c;
         if (k == ConversionKind::DerivedToBase)
             return base_subobject_place(
-                state, from, conversion_node.base_subobject(), object,
+                state, from, field_or_none(conversion_node.base_subobject()),
+                object,
                 QualifiedType::make(type_table.pointer_to(x.type), cv_none),
                 x.at);
-        return derived_object_place(state, from,
-                                    conversion_node.base_subobject(), object);
+        return derived_object_place(
+            state, from, field_or_none(conversion_node.base_subobject()),
+            object);
     }
     case SemanticNode::Kind::Construct: {
         auto construct_node = x.as<SemanticNode::Kind::Construct>();
@@ -4678,8 +4684,10 @@ uint32_t SemanticAnalysis::empty_base_target(ConstantEvaluation &state,
    subobject of the class object at place, the static variable under
    initialization (not a subobject of another object) */
 bool SemanticAnalysis::empty_base_of_initialized_variable(
-    const ConstantEvaluation &state, uint32_t place, EntityIndex base) const
+    const ConstantEvaluation &state, uint32_t place,
+    Optional<sema::Field> base_field) const
 {
+    EntityIndex base = index_of(base_field);
     if (!base || !initialized_static_object(state, place))
         return false;
     const Entity &b = entity_table[base];
@@ -4692,9 +4700,10 @@ bool SemanticAnalysis::empty_base_of_initialized_variable(
    the class object at place (the subobjects with data are members of
    the class, base-clause.cpp), or unknown: an empty base has none */
 Constness SemanticAnalysis::base_subobject_place(
-    ConstantEvaluation &state, uint32_t place, EntityIndex base, uint32_t &out,
-    QualifiedType pointer_type, TokenIndex at)
+    ConstantEvaluation &state, uint32_t place, Optional<sema::Field> base_field,
+    uint32_t &out, QualifiedType pointer_type, TokenIndex at)
 {
+    EntityIndex base = index_of(base_field);
     if (!base)
         return CONST_UNKNOWN;
     /* an inherited member function called on a variable that is no
@@ -4769,7 +4778,7 @@ Constness SemanticAnalysis::base_subobject_place(
        variable's constructor, abseil's btree EmptyNodeType); nothing of it
        is read: the whole designates it, as for an empty whole above, and
        pointer_tree converts &variable to the base */
-    if (empty_base_of_initialized_variable(state, place, base)) {
+    if (empty_base_of_initialized_variable(state, place, field_or_none(base))) {
         out = place;
         return Constness::Constant;
     }
@@ -4822,11 +4831,11 @@ bool SemanticAnalysis::find_base_subobject(ConstantEvaluation &state,
 
 /* [expr.static.cast]/11: the class object that holds the base subobject at
    place: found among the objects and elements of the evaluation */
-Constness
-SemanticAnalysis::derived_object_place(const ConstantEvaluation &state,
-                                       uint32_t place, EntityIndex base,
-                                       uint32_t &out) const
+Constness SemanticAnalysis::derived_object_place(
+    const ConstantEvaluation &state, uint32_t place,
+    Optional<sema::Field> base_field, uint32_t &out) const
 {
+    EntityIndex base = index_of(base_field);
     if (!base)
         return CONST_UNKNOWN;
     /* [intro.object]/9: an empty base the object of its class stands for
@@ -7569,7 +7578,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 if (base_member) {
                     uint32_t sub = 0;
                     Constness bc = base_subobject_place(
-                        state, root, base_member, sub, to_ptr, x.at);
+                        state, root, field_or_none(base_member), sub, to_ptr,
+                        x.at);
                     if (bc != Constness::Constant)
                         return bc;
                     v = ConstantValue();
@@ -10692,11 +10702,12 @@ Constness SemanticAnalysis::evaluate_spaceship(
     return Constness::Constant;
 }
 
-Constness SemanticAnalysis::evaluate_variable(QualifiedType t,
-                                              SemanticIndex init, TokenIndex at,
-                                              SemanticIndex &value,
-                                              EntityIndex variable)
+Constness
+SemanticAnalysis::evaluate_variable(QualifiedType t, SemanticIndex init,
+                                    TokenIndex at, SemanticIndex &value,
+                                    Optional<sema::Variable> variable_handle)
 {
+    EntityIndex variable = index_of(variable_handle);
     value = {};
     ConstantEvaluation state;
     state.initialized_variable = variable;

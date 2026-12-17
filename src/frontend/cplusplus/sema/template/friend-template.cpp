@@ -627,8 +627,8 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
         /* the primary template's record: its parameters' names */
         EntityIndex te =
             instantiations[InstantiationRef::from_number(i)].template_entity;
-        for (uint32_t r = template_record(te).number(); r;
-             r = templates_by_entity.after(r)) {
+        for (uint32_t r = template_record(template_name_or_none(te)).number();
+             r; r = templates_by_entity.after(r)) {
             const FunctionTemplate &t =
                 function_templates[TemplateRef::from_number(r)];
             if (t.entity != te || !t.is_class || t.primary)

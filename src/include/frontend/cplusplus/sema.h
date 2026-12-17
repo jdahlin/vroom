@@ -2907,6 +2907,8 @@ class SemanticAnalysis
     Optional<sema::Function> function_or_none(EntityIndex e) const;
     Optional<sema::Pack> pack_or_none(EntityIndex e) const;
     Optional<sema::Variable> variable_or_none(EntityIndex e) const;
+    Optional<sema::Field> field_or_none(EntityIndex e) const;
+    Optional<sema::TemplateName> template_name_or_none(EntityIndex e) const;
     Optional<sema::Function> as_function(EntityIndex e) const;
     /* e, which is known to be an entity (checked), of whatever kind */
     sema::Declared declared_of(EntityIndex e) const;
@@ -4244,7 +4246,7 @@ class SemanticAnalysis
     OwnedArray<RenamedMemberDefinition> renamed_member_definitions;
     /* ... by member_of */
     mutable RecordChains renamed_by_class;
-    EntityIndex renamed_parameter(EntityIndex s, uint32_t name,
+    EntityIndex renamed_parameter(Optional<sema::Class> s_class, uint32_t name,
                                   LookupFilter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
@@ -4546,7 +4548,7 @@ class SemanticAnalysis
        namespace of, if given (a base's follow a class's own); 0 is the
        global namespace, so any_scope is none */
     static constexpr EntityIndex any_scope{UINT32_MAX};
-    EntityIndex last_overload(EntityIndex first,
+    EntityIndex last_overload(Optional<sema::Function> first_function,
                               EntityIndex of = any_scope) const;
     /* f is a function with the parameter-type-list of type */
     bool same_signature(sema::Function f, QualifiedType type) const;
@@ -5584,8 +5586,9 @@ class SemanticAnalysis
     /* whether base class subobject base of class k is at offset 0, k's
        layout not needed when k is c, whose primary base is primary; no
        value: not known before c's layout */
-    Optional<bool> returned_at_start(EntityIndex k, sema::Class base,
-                                     sema::Class c, EntityIndex primary) const;
+    Optional<bool> returned_at_start(Optional<sema::Class> k_class,
+                                     sema::Class base, sema::Class c,
+                                     Optional<sema::Field> primary_field) const;
     AnalysisResult dynamic_class_record(sema::Class c, SyntaxRef n);
     EntityIndex primary_base_choice(sema::Class c) const;
     EntityIndex virtual_base_overrider(sema::Class c, sema::Class v,
@@ -5648,7 +5651,7 @@ class SemanticAnalysis
     /* m's node, converted to what m now is; step: the base class a
        conversion between a class and a base goes through */
     void converted(ExpressionMeaning &m, ConversionKind kind,
-                   EntityIndex step = {});
+                   Optional<sema::Field> step_field = {});
     SemanticIndex
     statement_node(SemanticNode::Kind kind, TokenIndex at, NodeSlot a = {},
                    NodeSlot b = {}, NodeSlot c = {}, NodeSlot d = {},
@@ -6735,9 +6738,9 @@ class SemanticAnalysis
     void fold_reinterpreted_integer(ExpressionMeaning &m, bool &constant);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
-    Constness evaluate_reference_binding(SemanticIndex node,
-                                         bool automatic = false,
-                                         EntityIndex variable = {});
+    Constness
+    evaluate_reference_binding(SemanticIndex node, bool automatic = false,
+                               Optional<sema::Variable> variable_handle = {});
     /* whether the last evaluation's not_constant was a rule of [expr.const]/5
        that clang applies as it is */
     bool evaluation_rule_applied() const;
@@ -7027,11 +7030,11 @@ class SemanticAnalysis
     Constness leave_scope(ConstantEvaluation &state, size_t objects,
                           size_t elements, bool &returned,
                           ConstantValue &result, Constness c);
-    Constness evaluate_union_initialization(ConstantEvaluation &state,
-                                            SemanticIndex init, bool zero,
-                                            uint32_t given, NodeList items,
-                                            bool read_only, uint32_t place,
-                                            EntityIndex c_entity);
+    Constness
+    evaluate_union_initialization(ConstantEvaluation &state, SemanticIndex init,
+                                  bool zero, uint32_t given, NodeList items,
+                                  bool read_only, uint32_t place,
+                                  Optional<sema::Class> c_entity_class);
     void assign_value(ConstantEvaluation &state, uint32_t place,
                       const ConstantValue &v);
     bool opaque_element_place(ConstantEvaluation &state, SemanticIndex node,
@@ -7040,12 +7043,14 @@ class SemanticAnalysis
                                uint32_t &part, SemanticIndex tree,
                                EntityIndex key);
     Constness base_subobject_place(ConstantEvaluation &state, uint32_t place,
-                                   EntityIndex base, uint32_t &out,
-                                   QualifiedType pointer_type, TokenIndex at);
+                                   Optional<sema::Field> base_field,
+                                   uint32_t &out, QualifiedType pointer_type,
+                                   TokenIndex at);
     bool find_base_subobject(ConstantEvaluation &state, uint32_t place,
                              sema::Field base, uint32_t &out);
     Constness derived_object_place(const ConstantEvaluation &state,
-                                   uint32_t place, EntityIndex base,
+                                   uint32_t place,
+                                   Optional<sema::Field> base_field,
                                    uint32_t &out) const;
     bool has_indeterminate_member(const ConstantEvaluation &state,
                                   const ConstantValue &v) const;
@@ -7053,9 +7058,10 @@ class SemanticAnalysis
                                uint32_t place);
     bool initialized_static_object(const ConstantEvaluation &state,
                                    uint32_t place) const;
-    bool empty_base_of_initialized_variable(const ConstantEvaluation &state,
-                                            uint32_t place,
-                                            EntityIndex base) const;
+    bool
+    empty_base_of_initialized_variable(const ConstantEvaluation &state,
+                                       uint32_t place,
+                                       Optional<sema::Field> base_field) const;
     SemanticIndex empty_base_pointer_tree(QualifiedType t,
                                           sema::Variable variable,
                                           SemanticIndex variable_node,
@@ -7348,7 +7354,7 @@ class SemanticAnalysis
                                  ConstantValue &v);
     Constness evaluate_variable(QualifiedType t, SemanticIndex init,
                                 TokenIndex at, SemanticIndex &value,
-                                EntityIndex variable = {});
+                                Optional<sema::Variable> variable_handle = {});
     /* the tree of constant and initializer_list nodes for an evaluated
        object of type t, which lowering emits as data (0: a value it cannot
        be, an indeterminate member, a pointer) */
@@ -7357,7 +7363,7 @@ class SemanticAnalysis
     AnalysisResult thread_local_mismatch(SyntaxRef declaration);
     AnalysisResult dynamic_constinit(SyntaxRef declaration,
                                      sema::Variable variable = {});
-    bool static_thread_local(EntityIndex variable) const;
+    bool static_thread_local(Optional<sema::Variable> variable_handle) const;
     AnalysisResult default_initialize_variable(SyntaxRef declaration,
                                                sema::Variable e,
                                                QualifiedType type,
@@ -7433,10 +7439,10 @@ class SemanticAnalysis
         /* the initialization in the semantic tree */
         SemanticIndex node;
     };
-    AnalysisResult constant_initialized(SyntaxRef declaration,
-                                        QualifiedType type,
-                                        InitializedValue &value,
-                                        EntityIndex variable = {});
+    AnalysisResult
+    constant_initialized(SyntaxRef declaration, QualifiedType type,
+                         InitializedValue &value,
+                         Optional<sema::Variable> variable_handle = {});
     /* [basic.start.static]/2: a static variable's construction, evaluated */
     void constant_construction(sema::Variable variable, QualifiedType type,
                                InitializedValue &value);
@@ -8101,10 +8107,10 @@ class SemanticAnalysis
     SpecialMemberChoice choose_special_member(sema::Class c, sema::Field e,
                                               ImplicitMember kind,
                                               Qualifiers source_cv);
-    SpecialMemberJudgement judge_special_member(sema::Class c,
-                                                ImplicitMember kind,
-                                                Qualifiers source_cv,
-                                                EntityIndex inherited = 0);
+    SpecialMemberJudgement
+    judge_special_member(sema::Class c, ImplicitMember kind,
+                         Qualifiers source_cv,
+                         Optional<sema::Field> inherited_field = {});
     static bool assigns(ImplicitMember kind);
     static ImplicitMember copying(ImplicitMember kind);
     bool trivially_declared(sema::Class c, ImplicitMember kind,
@@ -9499,7 +9505,8 @@ class SemanticAnalysis
     };
     OwnedArray<Satisfaction> satisfactions;
     OwnedArray<TemplateArgument> satisfaction_arguments;
-    TemplateRef template_record(EntityIndex t) const;
+    TemplateRef
+    template_record(Optional<sema::TemplateName> t_template_name) const;
     AnalysisResult
     concept_satisfied(SyntaxRef at, TemplateRef ct,
                       const OwnedArray<TemplateArgument> &arguments,
@@ -10424,7 +10431,8 @@ class SemanticAnalysis
                             Optional<const UnsupportedConstruct &> cause);
     /* the instantiation record of the template's specialization for the
        arguments, plus one; 0 if there is none yet */
-    uint32_t find_instantiation(EntityIndex t, const TemplateArgument *a,
+    uint32_t find_instantiation(Optional<sema::TemplateName> t_template_name,
+                                const TemplateArgument *a,
                                 uint32_t count) const;
     /* instantiations in 64K buckets by a hash of template and arguments,
        none of which changes once recorded */
@@ -10590,7 +10598,8 @@ class SemanticAnalysis
     /* [class.union.anon]: whether e and p, initialized members of one
        class, are one member or members of different alternatives of a
        union */
-    bool exclusive_initializers(sema::Field e, EntityIndex p) const;
+    bool exclusive_initializers(sema::Field e,
+                                Optional<sema::Field> p_field) const;
     AnalysisResult
     ctor_initializer(SyntaxElement list, SemanticIndex &built,
                      Optional<const struct InheritedCall &> inherited = {});
