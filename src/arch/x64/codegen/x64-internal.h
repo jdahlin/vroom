@@ -216,47 +216,49 @@ enum {
     X64ConditionG
 };
 
+/* x64_context_get allocates it zeroed; the initializers say the same */
 struct X64LoweringContext {
-    Record *records; /* the function's records */
-    uint32_t record_count, record_capacity;
-    Record *two_address_records; /* twoaddr.c's output */
-    uint32_t temporaries_in_use; /* temporaries in use (bit = register) */
+    Record *records{}; /* the function's records */
+    uint32_t record_count{}, record_capacity{};
+    Record *two_address_records{}; /* twoaddr.c's output */
+    uint32_t temporaries_in_use{}; /* temporaries in use (bit = register) */
     bool
-        asm_callee_saved; /* inside an asm: out of temporaries, take a callee-saved register (saved by the prologue) */
-    int outstanding_pushes; /* 8-byte pushes outstanding (the call alignment) */
-    bool frame_free; /* frame.c: no frame/stack dependency in the final body */
+        asm_callee_saved{}; /* inside an asm: out of temporaries, take a callee-saved register (saved by the prologue) */
+    int outstanding_pushes{}; /* 8-byte pushes outstanding (the call alignment) */
+    bool
+        frame_free{}; /* frame.c: no frame/stack dependency in the final body */
     /* the function's floating-point constants, X64OpFld's pool (printed after it) */
-    std::array<uint64_t, 64> float_pool;
-    uint32_t float_pool_count;
+    std::array<uint64_t, 64> float_pool{};
+    uint32_t float_pool_count{};
     bool
-        red_zone; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
+        red_zone{}; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
     bool
-        stack_pointer_frame; /* allocated VIR: virtual frame base, leaving rbp allocatable */
-    int64_t frame_size,
-        stack_pointer_delta; /* printer's final frame and temporary outgoing arguments */
+        stack_pointer_frame{}; /* allocated VIR: virtual frame base, leaving rbp allocatable */
+    int64_t frame_size{},
+        stack_pointer_delta{}; /* printer's final frame and temporary outgoing arguments */
     /* the function's incoming arguments (abi.c) */
-    int interrupt; /* interrupt handler parameter count, zero for normal ABI */
-    int general_register_arguments,
-        float_register_arguments; /* named arguments in general and vector registers */
-    int32_t stack_argument_bytes; /* bytes of named stack arguments */
+    int interrupt{}; /* interrupt handler parameter count, zero for normal ABI */
+    int general_register_arguments{},
+        float_register_arguments{}; /* named arguments in general and vector registers */
+    int32_t stack_argument_bytes{}; /* bytes of named stack arguments */
     int64_t
-        result_pointer_slot; /* frame slot of the hidden result pointer (0: none) */
+        result_pointer_slot{}; /* frame slot of the hidden result pointer (0: none) */
     int64_t
-        variadic_save_slot; /* variadic: the register save area's slot (0: none) */
+        variadic_save_slot{}; /* variadic: the register save area's slot (0: none) */
     int64_t callee_save_slots
-        [16]; /* callee saves for asm and register locals: prologue/epilogue + CFI */
+        [16]{}; /* callee saves for asm and register locals: prologue/epilogue + CFI */
     /* PLAN-win64.md: the function's convention is Microsoft's (msfn); its frame is the Windows
 	   one (winframe: Windows, or an ms_abi function: print.c saves the callee-saved registers
 	   the body writes, below rbp, and Windows gets the .seh_* directives); csmask: registers
 	   asm and register locals take (x64_callee_save_use); wsave: the bytes of that save area, which the
 	   printer puts between rbp and the locals */
-    bool msfn, winframe;
+    bool msfn{}, winframe{};
     /* preserve_most and preserve_all (ast_preserve): the vector registers
        the prologue saves, their frame slots (0: not saved) and width */
-    int64_t vector_save_slots[16];
-    uint32_t vector_save_bytes;
-    uint64_t csmask;
-    int64_t wsave;
+    int64_t vector_save_slots[16]{};
+    uint32_t vector_save_bytes{};
+    uint64_t csmask{};
+    int64_t wsave{};
 };
 
 /* in an X64_OP_RAW text: the next number is a local's frame displacement, which print.c moves below the
@@ -401,9 +403,9 @@ VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz);
 VPRIV int x64w_argreg(int i);
 
 /* eh.cpp: C++ exceptions' landing pads and table */
-VPRIV uint32_t x64_eh_site_new(WalkState *W);
+VPRIV uint32_t x64_eh_call_site_new(WalkState *W);
 VPRIV bool x64_eh_wanted(CodegenContext *e);
-VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s);
+VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s);
 
 /* the registers' names by size (print.cpp and the VIR lowering print them) */
 inline constexpr const char *const x64_register_names_64[] = {

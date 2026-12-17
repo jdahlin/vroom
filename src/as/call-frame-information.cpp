@@ -28,7 +28,7 @@ namespace as
 
 /* ---------------------------------------------------------------- CFI */
 
-/* the recorded directives, each named after its .cfi_ directive; cfi_frame_emit picks the
+/* the recorded directives, each named after its .cfi_ directive; eh_frame_emit picks the
    DW_CFA_ instruction */
 enum {
     AsCfiDefCfa,
@@ -370,7 +370,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
 
 /* .eh_frame as MC's FrameEmitterImpl writes it: per FDE, its CIE first when
  * it is new; entries padded to 4 with DW_CFA_nop */
-VPRIV void cfi_frame_emit(as::Context *a)
+VPRIV void eh_frame_emit(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     if (a->in_frame_description) {

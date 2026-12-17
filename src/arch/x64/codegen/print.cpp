@@ -2092,7 +2092,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         x64w_tables(e, b, s);
         if (seh && c->o->ms_eh && x64_eh_wanted(e)) {
             common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"\n");
-            x64_eh_table(e, b, s);
+            x64_lsda_append(e, b, s);
             common::vtext_string_append(b, "\t.popsection\n");
             free(e->walk_state->eh_seen);
             e->walk_state->eh_seen = nullptr;
@@ -2121,7 +2121,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     if (cfi && x64_eh_wanted(e)) {
         common::vtext_string_append(
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
-        x64_eh_table(e, b, s);
+        x64_lsda_append(e, b, s);
         common::vtext_string_append(b, "\t.popsection\n");
         free(e->walk_state->eh_seen);
         e->walk_state->eh_seen = nullptr;

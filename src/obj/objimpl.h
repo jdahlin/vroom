@@ -117,7 +117,7 @@ VPRIV void *coff_grow(obj::ElfObj *o, void *old, uint32_t count,
 VPRIV uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec);
 VPRIV uint32_t coff_label_here(obj::ElfObj *o, uint32_t frag);
 /* platform/win/unwind.cpp: .pdata for every frame (coff_finish, before the layout) */
-VPRIV void coff_unwind_finish(obj::ElfObj *o);
+VPRIV void coff_pdata_write(obj::ElfObj *o);
 
 } // namespace obj
 #endif

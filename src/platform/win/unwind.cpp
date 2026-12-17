@@ -11,7 +11,7 @@
  *   a 16-bit pad to an even count | ExceptionHandler's RVA, or 4 zero bytes when there are no codes
  *
  * where every offset is a 1-byte label difference the layout resolves.  coff_finish calls
- * coff_unwind_finish, which writes a RUNTIME_FUNCTION (BeginAddress, EndAddress, UnwindData: three ADDR32NB) per
+ * coff_pdata_write, which writes a RUNTIME_FUNCTION (BeginAddress, EndAddress, UnwindData: three ADDR32NB) per
  * frame to .pdata, in frame order.  The sections follow the function's: .xdata/.pdata for .text,
  * ".xdata$NAME"/".pdata$NAME" (COMDAT, select any, as MinGW has no associative COMDAT) for a COMDAT
  * ".text$NAME", and a .xdata/.pdata of their own for any other section.  Errors are MC's messages,
@@ -71,8 +71,8 @@ const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym, uint32_t label)
     return nullptr;
 }
 
-static void coff_seh_code(obj::ElfObj *o, obj::CoffSehFrame *f, int op,
-                          uint32_t label, unsigned reg, uint64_t offset)
+static void coff_unwind_code_add(obj::ElfObj *o, obj::CoffSehFrame *f, int op,
+                                 uint32_t label, unsigned reg, uint64_t offset)
 {
     obj::CoffState *c = o->coff;
     c->codes = static_cast<obj::CoffSehCode *>(obj::coff_grow(
@@ -87,7 +87,7 @@ const char *coff_seh_push_reg(obj::ElfObj *o, uint32_t label, unsigned reg)
     obj::CoffSehFrame *f = coff_seh_frame(o);
     if (!f)
         return SEH_NO_FRAME;
-    coff_seh_code(o, f, obj::UWOP_PUSH_NONVOL, label, reg, 0);
+    coff_unwind_code_add(o, f, obj::UWOP_PUSH_NONVOL, label, reg, 0);
     return nullptr;
 }
 
@@ -106,7 +106,7 @@ const char *coff_seh_alloc(obj::ElfObj *o, uint32_t label, uint64_t size)
     } else {
         selected = obj::UWOP_ALLOC_SMALL;
     }
-    coff_seh_code(o, f, selected, label, 0, size);
+    coff_unwind_code_add(o, f, selected, label, 0, size);
     return nullptr;
 }
 
@@ -123,7 +123,7 @@ const char *coff_seh_set_frame(obj::ElfObj *o, uint32_t label, unsigned reg,
     if (offset > 240)
         return "frame offset must be less than or equal to 240";
     f->frame_code = static_cast<int32_t>(f->CountOfCodes);
-    coff_seh_code(o, f, obj::UWOP_SET_FPREG, label, reg, offset);
+    coff_unwind_code_add(o, f, obj::UWOP_SET_FPREG, label, reg, offset);
     return nullptr;
 }
 
@@ -141,7 +141,7 @@ const char *coff_seh_save_reg(obj::ElfObj *o, uint32_t label, unsigned reg,
     } else {
         selected = obj::UWOP_SAVE_NONVOL;
     }
-    coff_seh_code(o, f, selected, label, reg, offset);
+    coff_unwind_code_add(o, f, selected, label, reg, offset);
     return nullptr;
 }
 
@@ -159,7 +159,7 @@ const char *coff_seh_save_xmm(obj::ElfObj *o, uint32_t label, unsigned reg,
     } else {
         selected = obj::UWOP_SAVE_XMM128;
     }
-    coff_seh_code(o, f, selected, label, reg, offset);
+    coff_unwind_code_add(o, f, selected, label, reg, offset);
     return nullptr;
 }
 
@@ -176,7 +176,7 @@ const char *coff_seh_push_frame(obj::ElfObj *o, uint32_t label, int code)
     } else {
         offset = 0;
     }
-    coff_seh_code(o, f, obj::UWOP_PUSH_MACHFRAME, label, 0, offset);
+    coff_unwind_code_add(o, f, obj::UWOP_PUSH_MACHFRAME, label, 0, offset);
     return nullptr;
 }
 
@@ -245,7 +245,8 @@ const char *coff_seh_handler(obj::ElfObj *o, uint32_t handler_sym, int unwind,
 }
 
 /* the .xdata (pdata = 0) or .pdata section for a function in section text */
-static uint32_t coff_seh_table_section(obj::ElfObj *o, uint32_t text, int pdata)
+static uint32_t coff_xdata_pdata_section(obj::ElfObj *o, uint32_t text,
+                                         int pdata)
 {
     const char *base;
     if (pdata) {
@@ -294,8 +295,8 @@ static void coff_seh_u16(obj::ElfObj *o, uint32_t frag, unsigned v)
 }
 
 /* label - begin in one byte, resolved at layout */
-static void coff_seh_offset(obj::ElfObj *o, uint32_t frag, uint32_t label,
-                            uint32_t begin)
+static void coff_code_offset_append(obj::ElfObj *o, uint32_t frag,
+                                    uint32_t label, uint32_t begin)
 {
     uint64_t at = obj::elf_frag(o, frag)->size;
     uint8_t *p = obj::elf_grow(o, frag, 1);
@@ -313,7 +314,7 @@ static void coff_seh_rva(obj::ElfObj *o, uint32_t frag, uint32_t sym)
                    VCC_LITERAL(obj::ElfVal, sym, 0, 0));
 }
 
-static unsigned coff_seh_slots(const obj::CoffSehCode *k)
+static unsigned coff_unwind_code_slots(const obj::CoffSehCode *k)
 {
     switch (k->UnwindOp) {
     case obj::UWOP_SAVE_NONVOL:
@@ -334,12 +335,12 @@ static unsigned coff_seh_slots(const obj::CoffSehCode *k)
 }
 
 /* MC's EmitUnwindInfo: once per frame */
-static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
+static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
 {
     if (f->UnwindData)
         return;
-    uint32_t frag =
-        obj::coff_fragment_latest(o, coff_seh_table_section(o, f->section, 0));
+    uint32_t frag = obj::coff_fragment_latest(
+        o, coff_xdata_pdata_section(o, f->section, 0));
     obj::CoffSehCode *codes = o->coff->codes + f->first;
     obj::elf_data(o, frag);
     obj::elf_align(o, frag, 2, 0, 0, 0);
@@ -351,10 +352,10 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
     if (f->handles_except)
         Flags |= obj::UNW_FLAG_EHANDLER;
     for (const auto &code : common::vspan(codes, f->CountOfCodes))
-        CountOfCodes += coff_seh_slots(&code);
+        CountOfCodes += coff_unwind_code_slots(&code);
     coff_seh_byte(o, frag, Version | Flags << 3);
     if (f->prolog_end) /* SizeOfProlog */
-        coff_seh_offset(o, frag, f->prolog_end, f->BeginAddress);
+        coff_code_offset_append(o, frag, f->prolog_end, f->BeginAddress);
     else
         coff_seh_byte(o, frag, 0);
     coff_seh_byte(o, frag, CountOfCodes);
@@ -373,12 +374,12 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
         uint64_t off = k->offset;
         switch (k->UnwindOp) {
         case obj::UWOP_PUSH_NONVOL:
-            coff_seh_offset(o, frag, k->label, f->BeginAddress);
+            coff_code_offset_append(o, frag, k->label, f->BeginAddress);
             coff_seh_byte(o, frag,
                           b | static_cast<unsigned>((k->reg & 15) << 4));
             break;
         case obj::UWOP_ALLOC_LARGE:
-            coff_seh_offset(o, frag, k->label, f->BeginAddress);
+            coff_code_offset_append(o, frag, k->label, f->BeginAddress);
             if (off > 512 * 1024 - 8) {
                 coff_seh_byte(o, frag, b | 0x10);
                 coff_seh_u16(o, frag, static_cast<unsigned>(off & 0xfff8));
@@ -389,17 +390,17 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
             }
             break;
         case obj::UWOP_ALLOC_SMALL:
-            coff_seh_offset(o, frag, k->label, f->BeginAddress);
+            coff_code_offset_append(o, frag, k->label, f->BeginAddress);
             coff_seh_byte(
                 o, frag, b | static_cast<unsigned>(((off - 8) >> 3) & 15) << 4);
             break;
         case obj::UWOP_SET_FPREG:
-            coff_seh_offset(o, frag, k->label, f->BeginAddress);
+            coff_code_offset_append(o, frag, k->label, f->BeginAddress);
             coff_seh_byte(o, frag, b);
             break;
         case obj::UWOP_SAVE_NONVOL:
         case obj::UWOP_SAVE_XMM128:
-            coff_seh_offset(o, frag, k->label, f->BeginAddress);
+            coff_code_offset_append(o, frag, k->label, f->BeginAddress);
             coff_seh_byte(o, frag,
                           b | static_cast<unsigned>((k->reg & 15) << 4));
             coff_seh_u16(
@@ -410,7 +411,7 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
             break;
         case obj::UWOP_SAVE_NONVOL_FAR:
         case obj::UWOP_SAVE_XMM128_FAR:
-            coff_seh_offset(o, frag, k->label, f->BeginAddress);
+            coff_code_offset_append(o, frag, k->label, f->BeginAddress);
             coff_seh_byte(o, frag,
                           b | static_cast<unsigned>((k->reg & 15) << 4));
             coff_seh_u16(
@@ -421,7 +422,7 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
             coff_seh_u16(o, frag, static_cast<unsigned>(off >> 16));
             break;
         case obj::UWOP_PUSH_MACHFRAME:
-            coff_seh_offset(o, frag, k->label, f->BeginAddress);
+            coff_code_offset_append(o, frag, k->label, f->BeginAddress);
             coff_seh_byte(o, frag, b | (off == 1 ? 0x10 : 0));
             break;
         }
@@ -439,7 +440,7 @@ const char *coff_seh_handler_data(obj::ElfObj *o, uint32_t *section)
     obj::CoffSehFrame *f = coff_seh_frame(o);
     if (!f)
         return SEH_NO_FRAME;
-    coff_seh_info(o, f);
+    coff_unwind_info_write(o, f);
     *section = obj::elf_frag(o, obj::elf_symp(o, f->UnwindData)->frag)->sec;
     return nullptr;
 }
@@ -451,12 +452,12 @@ const char *coff_seh_end(obj::ElfObj *o, uint32_t label, uint32_t *section)
         return SEH_NO_FRAME;
     f->EndAddress = label;
     o->coff->current = -1;
-    coff_seh_info(o, f);
+    coff_unwind_info_write(o, f);
     *section = f->section;
     return nullptr;
 }
 
-VPRIV void coff_unwind_finish(obj::ElfObj *o)
+VPRIV void coff_pdata_write(obj::ElfObj *o)
 {
     obj::CoffState *c = o->coff;
     if (c->current >= 0) {
@@ -472,7 +473,7 @@ VPRIV void coff_unwind_finish(obj::ElfObj *o)
             return;
         }
         uint32_t frag = obj::coff_fragment_latest(
-            o, coff_seh_table_section(o, f->section, 1));
+            o, coff_xdata_pdata_section(o, f->section, 1));
         obj::elf_data(o, frag);
         obj::elf_align(o, frag, 2, 0, 0, 0);
         coff_seh_rva(o, frag, f->BeginAddress);

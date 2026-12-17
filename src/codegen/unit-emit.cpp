@@ -999,8 +999,9 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             }
         }
         if (dbg)
-            codegen_debug_unit_append(c, &tail, E.chunks, E.chunk_count,
-                                      E.debug_frames, E.debug_inline_trees);
+            codegen_debug_compile_unit_append(c, &tail, E.chunks, E.chunk_count,
+                                              E.debug_frames,
+                                              E.debug_inline_trees);
         for (uint32_t i = 0;
              E.debug_inline_trees && i < codegen_symbol_count(c); i++) {
             if (!E.debug_inline_trees[i])

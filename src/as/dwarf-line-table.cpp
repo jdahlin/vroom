@@ -268,7 +268,7 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
         as::dwarf_number_parse(a, &p, e, &col))
         return -1;
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     as::DwarfRow *l = &a->dwarf_row_pending;
     l->file = static_cast<uint32_t>(fi);
     l->line = static_cast<uint32_t>(ln);
@@ -319,7 +319,7 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
 }
 
 /* the pending .loc becomes a row at the current position */
-static as::DwarfRow *dwarf_row_new(as::Context *a)
+static as::DwarfRow *dwarf_line_row_new(as::Context *a)
 {
     if (a->dwarf_row_count == a->dwarf_row_capacity) {
         uint32_t nc;
@@ -338,10 +338,10 @@ static as::DwarfRow *dwarf_row_new(as::Context *a)
     return &a->dwarf_rows[a->dwarf_row_count++];
 }
 
-VPRIV void dwarf_row_emit(as::Context *a)
+VPRIV void dwarf_line_row_append(as::Context *a)
 {
     a->dwarf_row_is_pending = 0;
-    as::DwarfRow *l = as::dwarf_row_new(a);
+    as::DwarfRow *l = as::dwarf_line_row_new(a);
     *l = a->dwarf_row_pending;
     l->fragment = a->fragment_current;
     l->offset = obj::elf_frag(a->object, a->fragment_current)->size;
@@ -354,8 +354,10 @@ static constexpr int line_base = -5;
 static constexpr int line_range = 14;
 static constexpr int opcode_base = 13;
 
-static void dwarf_advance_encode(as::ByteSpan *b, int64_t line_increment,
-                                 uint64_t address_advance, int end_sequence)
+static void dwarf_line_address_advance_encode(as::ByteSpan *b,
+                                              int64_t line_increment,
+                                              uint64_t address_advance,
+                                              int end_sequence)
 {
     /* the address advance of special opcode 255, DW_LNS_const_add_pc's */
     constexpr uint64_t const_add_pc = (255 - opcode_base) / line_range;
@@ -406,7 +408,7 @@ static void dwarf_advance_encode(as::ByteSpan *b, int64_t line_increment,
         b->p[b->n++] = static_cast<uint8_t>(opcode);
 }
 
-static uint32_t dwarf_string_add(obj::ElfObj *o, uint32_t ls, as::Text s)
+static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
 {
     /* .debug_line_str: deduplicated, in order of first use */
     obj::ElfFrag *f = obj::elf_frag(o, ls);
@@ -429,7 +431,7 @@ static uint32_t dwarf_string_add(obj::ElfObj *o, uint32_t ls, as::Text s)
     return off;
 }
 
-VPRIV void dwarf_line_finish(as::Context *a)
+VPRIV void dwarf_line_program_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     int v5 = a->dwarf_version >= 5, coff = o->format == obj::ObjCoff;
@@ -560,7 +562,7 @@ VPRIV void dwarf_line_finish(as::Context *a)
     for (const auto &dwarf_directory :
          common::vspan(a->dwarf_directories, a->dwarf_directory_count)) {
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
-        sfix[2 * nsfix + 1] = as::dwarf_string_add(o, ls, dwarf_directory);
+        sfix[2 * nsfix + 1] = as::dwarf_line_str_add(o, ls, dwarf_directory);
         nsfix++;
         memset(b.p + b.n, 0, 4);
         b.n += 4;
@@ -580,7 +582,7 @@ VPRIV void dwarf_line_finish(as::Context *a)
          common::vspan(a->dwarf_files, a->dwarf_file_count)) {
         as::DwarfFile *f = &dwarf_file;
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
-        sfix[2 * nsfix + 1] = as::dwarf_string_add(o, ls, f->name);
+        sfix[2 * nsfix + 1] = as::dwarf_line_str_add(o, ls, f->name);
         nsfix++;
         memset(b.p + b.n, 0, 4);
         b.n += 4;
@@ -663,10 +665,10 @@ program:;
                 nafix++;
                 memset(b.p + b.n, 0, 8);
                 b.n += 8;
-                as::dwarf_advance_encode(&b, ld, 0, 0);
+                as::dwarf_line_address_advance_encode(&b, ld, 0, 0);
                 first = 0;
             } else
-                as::dwarf_advance_encode(&b, ld, at - last, 0);
+                as::dwarf_line_address_advance_encode(&b, ld, at - last, 0);
             disc = 0;
             line = l->line;
             last = at;
@@ -674,7 +676,7 @@ program:;
         uint64_t send = 0;
         for (uint32_t f = sc; f; f = obj::elf_frag(o, f)->next)
             send += obj::elf_frag(o, f)->size;
-        as::dwarf_advance_encode(&b, 0, send - last, 1);
+        as::dwarf_line_address_advance_encode(&b, 0, send - last, 1);
     }
     auto len = static_cast<uint32_t>(b.n - 4);
     memcpy(b.p, &len, 4);
@@ -975,7 +977,7 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
         a->gen_file = a->gen_names[i].file;
     }
     if (a->dwarf_row_is_pending)
-        as::dwarf_row_emit(a);
+        as::dwarf_line_row_append(a);
     as::DwarfRow *l = &a->dwarf_row_pending;
     l->file = a->gen_file;
     l->line = as::gen_dwarf_line(a);
@@ -1001,7 +1003,7 @@ VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
     if (!k || as::whitespace_skip(w.text + w.length, e) >= e ||
         !a->dwarf_row_count)
         return;
-    as::DwarfRow *l = as::dwarf_row_new(a);
+    as::DwarfRow *l = as::dwarf_line_row_new(a);
     *l = l[-1];
     l->offset++;
 }
