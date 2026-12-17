@@ -9527,7 +9527,14 @@ class SemanticAnalysis
     alias_mangled_expansion_of(Optional<sema::Declared> e_declared) const;
 
   private:
+<<<<<<< Updated upstream
     TokenIndex declaring_token(sema::Declared e) const;
+=======
+    TokenIndex declaring_token(EntityIndex e) const;
+    /* a type and a name as a diagnostic writes them */
+    void spell_type_name(QualifiedType t, OwnedBuffer &out);
+    void spell_name(uint32_t name, OwnedBuffer &out);
+>>>>>>> Stashed changes
     /* the function template (member: member function template) whose name
        the held entity is, plus one */
     TemplateRef function_template_of(Optional<sema::Declared> held_declared,

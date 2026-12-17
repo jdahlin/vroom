@@ -1,0 +1,10 @@
+cxx_overload_candidate_notes.cpp:7:24: error: overload resolution fails when there is no viable function for 'f', and the invocation is ill-formed ([over.match])
+    5 |     void f(int);
+      |     - candidate not viable: no conversion from 'A' to 'int' for argument 1
+    6 |     void f(int, int);
+      |     - candidate not viable: takes 2 parameters, got 1
+    7 |     void call() { A a; f(a); }
+      |                        ^
+cxx_overload_candidate_notes.cpp:5:5: note: candidate not viable: no conversion from 'A' to 'int' for argument 1
+cxx_overload_candidate_notes.cpp:6:5: note: candidate not viable: takes 2 parameters, got 1
+1 error generated.

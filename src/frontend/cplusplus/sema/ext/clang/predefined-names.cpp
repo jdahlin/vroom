@@ -1211,7 +1211,7 @@ SemanticAnalysis::function_around_block(Optional<sema::Function> f) const
         if (block_functions[i - 1].call == at)
             at = block_functions[i - 1].outer;
     if (at == index_of(f))
-        return EntityIndex();
+        return {};
     return at;
 }
 
@@ -1252,6 +1252,17 @@ bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
     }
     unqualified_function_name(lazy(), index_of(f), out);
     return true;
+}
+
+void SemanticAnalysis::spell_type_name(QualifiedType t, OwnedBuffer &out)
+{
+    OwnedBuffer none;
+    spell_type(*this, t, none, out);
+}
+
+void SemanticAnalysis::spell_name(uint32_t name, OwnedBuffer &out)
+{
+    append_identifier(*this, name, out);
 }
 
 /* the characters of __PRETTY_FUNCTION__ in f, kept for the lowering

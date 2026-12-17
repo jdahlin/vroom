@@ -1,4 +1,8 @@
-cxx_conversion_prvalue_nonconst_copy.cpp:10:5: error: overload resolution fails when there is no viable function, and the invocation is ill-formed ([over.match])
+cxx_conversion_prvalue_nonconst_copy.cpp:10:5: error: overload resolution fails when there is no viable function for 'C', and the invocation is ill-formed ([over.match])
+    5 | struct C { C(C&); };
+      |            - candidate not viable: no conversion from 'C' to 'C &' for argument 1
+  ...
    10 | C c = f;
       |     ^
+cxx_conversion_prvalue_nonconst_copy.cpp:5:12: note: candidate not viable: no conversion from 'C' to 'C &' for argument 1
 1 error generated.
