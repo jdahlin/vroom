@@ -23,6 +23,7 @@
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
 #include "port/image-zone.h"
+#include "port/page-snapshot.h"
 #ifdef __linux__
 #include <sys/mman.h>
 #endif
@@ -66,6 +67,13 @@ template <typename T, typename Index = size_t> class StableArray
     ~StableArray()
     {
         unprotect();
+        if (mapping) {
+            vregion_unpoison(&region);
+            port::page_snapshot_unmap(mapping, STABLE_ARRAY_BYTES);
+            region.used = 0;
+        }
+        if (snapshot >= 0)
+            port::page_snapshot_close(snapshot);
         if (in_zone)
             return;
         vregion_unpoison(&region);
@@ -80,8 +88,7 @@ template <typename T, typename Index = size_t> class StableArray
     StableArray(const StableArray &) = delete;
     StableArray &operator=(const StableArray &) = delete;
 
-    /* base's elements, then this thread's own.  Copied: every reader takes
-       the table as one run (data(), begin(), run()) */
+    /* base's elements as this array's start: see clone_from */
     void share_base(const StableArray &base)
     {
         clone_from(base);
@@ -97,14 +104,8 @@ template <typename T, typename Index = size_t> class StableArray
     /* shorter: the first n elements kept */
     void truncate(size_t n)
     {
-        if (n <= base_count) {
-            count = n;
-            base_count = n;
-            vregion_truncate(&region, 0);
-            return;
-        }
         count = n;
-        vregion_truncate(&region, (n - base_count) * sizeof(T));
+        vregion_truncate(&region, n * sizeof(T));
     }
     void clear()
     {
@@ -121,14 +122,19 @@ template <typename T, typename Index = size_t> class StableArray
         check_element(first + n <= size());
         return {data() + first, n};
     }
-    /* copy another array's elements into this thread's region (zero syscalls
-       when the pooled region is already mapped; cross-platform, no fork()) */
+    /* other's elements.  A large array is not copied: its pages are
+       published once and mapped copy on write, with room to append, so other
+       must not change while this array lives */
     void clone_from(const StableArray &other)
     {
         clear();
         if (!other.count)
             return;
         size_t bytes = other.count * sizeof(T);
+        if (bytes >= snapshot_from && map_from(other)) {
+            count = other.count;
+            return;
+        }
         void *at =
             common::region_push(&region, bytes, alignof(T),
                                 "too many records in one translation unit");
@@ -144,18 +150,13 @@ template <typename T, typename Index = size_t> class StableArray
     T &operator[](Index i)
     {
         size_t s = table_slot(i);
-        check_element(s < count);
-        if (s < base_count)
-            return const_cast<T &>(base_elements[s]);
-        return elements[s - base_count];
+        return elements[s];
     }
     const T &operator[](Index i) const
     {
         size_t s = table_slot(i);
         check_element(s < count);
-        if (s < base_count)
-            return base_elements[s];
-        return elements[s - base_count];
+        return elements[s];
     }
     T *data()
     {
@@ -163,7 +164,6 @@ template <typename T, typename Index = size_t> class StableArray
     }
     const T *data() const
     {
-        check_element(!base_count); /* not contiguous over a base */
         return elements;
     }
     /* (the region holds at most 4 GiB, so fewer than 2^32 records) */
@@ -173,22 +173,18 @@ template <typename T, typename Index = size_t> class StableArray
     }
     T *begin()
     {
-        check_element(!base_count); /* not contiguous over a base */
         return elements;
     }
     T *end()
     {
-        check_element(!base_count); /* not contiguous over a base */
         return elements + count;
     }
     const T *begin() const
     {
-        check_element(!base_count); /* not contiguous over a base */
         return elements;
     }
     const T *end() const
     {
-        check_element(!base_count); /* not contiguous over a base */
         return elements + count;
     }
 
@@ -215,13 +211,44 @@ template <typename T, typename Index = size_t> class StableArray
     }
 
   private:
+    static constexpr size_t snapshot_from = 64 * 1024;
+    /* a mapping of other's snapshot in place of the region's own memory;
+       false where the host has no snapshots (the caller copies) */
+    bool map_from(const StableArray &other)
+    {
+        if (in_zone || mapping || VCC_ASAN)
+            return false;
+        size_t bytes = other.count * sizeof(T);
+        int from = __atomic_load_n(&other.snapshot, __ATOMIC_ACQUIRE);
+        if (from < 0) {
+            from = port::page_snapshot_make(other.elements, bytes);
+            if (from < 0)
+                return false;
+            int none = -1;
+            if (!__atomic_compare_exchange_n(&other.snapshot, &none, from,
+                                             false, __ATOMIC_ACQ_REL,
+                                             __ATOMIC_ACQUIRE)) {
+                port::page_snapshot_close(from);
+                from = none;
+            }
+        }
+        mapping = port::page_snapshot_map(from, bytes, STABLE_ARRAY_BYTES);
+        if (!mapping)
+            return false;
+        /* (the region taken from the pool stays untouched, and goes back) */
+        region.base = static_cast<uint8_t *>(mapping);
+        region.used = bytes;
+        elements = static_cast<T *>(mapping);
+        return true;
+    }
+    void *mapping = nullptr;
+    /* this array's published bytes, made by the first clone of it */
+    mutable int snapshot = -1;
     port::JobRegion *set = nullptr;
     bool in_zone = false;
     size_t protected_bytes = 0;
     common::Region region{};
     T *elements = nullptr;
-    const T *base_elements = nullptr;
-    size_t base_count = 0;
     size_t count = 0;
 };
 
